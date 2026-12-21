@@ -65,7 +65,9 @@ The graph of the probe kind on a manifold frame (the graph of a corewise point i
 | `z` | site | `z_step` | `eta_D`, `D` | `_corewise` | no |  |
 | `r` | whole | `r_step` | `z`, `y` | `y` | no |  |
 | `f` | whole | `f_step` | `r`, `block_weight`, `full_weight` |  | no |  |
-| `r_block_sumsq` | whole | `r_block_sumsq_step` | `r`, `block_weight`, `full_weight` |  | no |  |
+| `r_block_norm_sq` | whole | `r_block_norm_sq_step` | `r`, `block_weight`, `full_weight` |  | no |  |
+| `y_norm_sq` | whole | `y_norm_sq_step` | `y`, `block_weight`, `full_weight` | `y` | no |  |
+| `y_block_norm_sq` | whole | `r_block_norm_sq_step` | `y`, `block_weight`, `full_weight` | `y` | no |  |
 | `w_tilde` | whole | `w_tilde_step` | `r`, `block_weight`, `full_weight` |  | no |  |
 | `xi_tilde` | site | `xi_tilde_step` | `D`, `w_tilde` |  | no |  |
 | `mu_tilde` | left | `mu_tilde_step` | `L`, `mu`, `xi`, `xi_tilde` |  | no | zeros |
@@ -173,7 +175,7 @@ and it sits on that closing vector. So a right side or a trunk is the plain recu
 ``xi_tilde``, ``mu_tilde``, ``xi_tilde_dot`` and ``mu_tilde_dot`` are zero for apply, and are not names of its
 graphs (asking for one raises, and the message says so). The tilde-dots are the dot recurrences with the tilde forms
 in the plain ones' places, and the blocks have no seed at a leaf. The apply graphs are the plain and dot blocks of
-rows shared with the probe kind (with ``r``, ``f``, ``r_block_sumsq``, ``w_tilde`` and ``Jp_norm_sq``, whose whole
+rows shared with the probe kind (with ``r``, ``f``, ``r_block_norm_sq``, ``w_tilde`` and ``Jp_norm_sq``, whose whole
 steps take the kind) and the apply kind's own rows, its twins included:
 
 | Apply's own row | Driver | Step | Reads | Needs | K | Start |
@@ -228,7 +230,7 @@ short form of a trunk's tilde is the whole trunk, so the short nodes go and the 
 ``eta_D_tilde`` and ``eta_D_tilde_dot`` (its path of the adjoint seeded by ``Jp`` has the full ``eta_tilde``). The
 scatter-add is ``W x n`` in memory, not the one-hot product's ``W x N``, and adds duplicate indices up. Its zero
 names, its corewise point and its shapes (``z``, ``r``, ``w_tilde``, ``Jp`` and ``JtJp_seed`` are ``W + [K] + C``,
-``r_block_sumsq`` a number) are the apply kind's.
+``r_block_norm_sq`` a number) are the apply kind's.
 
 **The short form of** ``eta_tilde``. ``V_tilde`` reads only the slots of ``eta_tilde`` that meet the input at the
 corner: the top ``a = min(F_in_i, F)`` slots on every jet axis (two for a line). The private node ``_eta_tilde_top``
@@ -243,7 +245,7 @@ stack of base points; a block (no jet sizes) is ``C`` and the shape of the core 
 samples (with ``sum_over_samples=False``, ``W`` first: ``W + [K] + C`` and the core's shape).
 ``F = tuple(n + 1 for n in order)`` and ``F_in_i`` are the jet sizes of ``w[i]``. The tilde variables are dual jets,
 stored with every jet axis flipped. For the apply kind ``z``, ``r``, ``w_tilde``, ``Jp`` and ``JtJp_seed`` are one
-array each, ``F + W + [K] + C``, with no index and no mode edge, and ``r_block_sumsq`` has the block shape ``F``. The
+array each, ``F + W + [K] + C``, with no index and no mode edge, and ``r_block_norm_sq`` has the block shape ``F``. The
 last column is the variable's type, explained below the table.
 
 | Variable | Index | Jet sizes | Size | Type |
@@ -290,8 +292,10 @@ last column is the variable's type, explained below the table.
 | `_eta_tilde_dot_top` | site | min(F_in_i, F) | nD_i | P* flipped |
 
 A variable made by a row with ``K = yes`` has ``K`` after ``W`` (``P + W + K + C + (size,)``; a block ``K + C`` and the
-core's shape); a private node's shape is its base's. ``f`` (``ℝ``) has the shape ``C``; ``r_block_sumsq`` (``ℝ`` per
+core's shape); a private node's shape is its base's. ``f`` (``ℝ``) has the shape ``C``; ``r_block_norm_sq`` (``ℝ`` per
 block), ``<r, M r>`` per block (weighted as ``f`` is), the block shape ``(d,) + F`` (``F`` for apply);
+``y_norm_sq`` and ``y_block_norm_sq``, the data's own ``<y, M y>`` per element of ``C`` and per block (a ``y``
+shared by the stack counted once per base point), the shapes of ``f`` and ``r_block_norm_sq``;
 ``Jp_norm_sq`` (``ℝ``) the shape ``K + C``; ``g`` is the pair ``(V_tilde, H_tilde)``, ``JtJp`` the pair of their
 twins and ``Kp`` the pair ``(V_tilde_dot, H_tilde_dot)``, each in ``X*``. On a corewise point the sizes of ``R`` and
 ``U`` are those of ``L`` and ``D``. A bond index runs over ``0 .. d`` (``d + 1`` arrays), a site or a mode index over
@@ -359,7 +363,8 @@ lengths (``GroupLengths``), and every variable is laid out ``P + W + [K] + C`` a
 and its core. Every other operand that carries a stack must have exactly it (the parse of the call,
 ``_parse_arguments``: equality, not broadcast compatibility), since a size-1 axis would broadcast silently. With
 ``sum_over_samples=False`` the block rows (read off the shape table) keep ``W``: ``g``, ``JtJp`` and ``Kp`` are then
-``W + [K] + C``; ``f``, ``r_block_sumsq`` and ``Jp_norm_sq`` are sums, and stay summed over ``W``.
+``W + [K] + C``; ``f``, ``r_block_norm_sq``, ``Jp_norm_sq``, ``y_norm_sq`` and ``y_block_norm_sq`` are sums, and stay
+summed over ``W``.
 
 **The ragged layout takes sequences only.** On a ragged frame every per-mode argument is a tuple or a list of ``d``
 arrays: the sample (the input jets, or the index), a probe ``y`` and full weight, and a held per-mode variable. One
@@ -488,12 +493,18 @@ _PLAIN_ROWS = (
     Rule('eta_D',          ('site', 'eta_step'),            ('mu', 'G', 'nu_L'),           _CEN,              False),
 )
 
+_SUMS = ('f', 'r_block_norm_sq', 'Jp_norm_sq', 'y_norm_sq', 'y_block_norm_sq')   # numbers: no index, no legs, no mask
+
 _RESIDUAL_ROWS = (
     Rule('r',              ('whole', 'r_step'),             ('z', 'y'),                    frozenset({'y'}),  False),
     Rule('f',              ('whole', 'f_step'),             ('r', 'block_weight', 'full_weight'),
                                                                                            _NONE,             False),
-    Rule('r_block_sumsq',  ('whole', 'r_block_sumsq_step'), ('r', 'block_weight', 'full_weight'),
+    Rule('r_block_norm_sq',  ('whole', 'r_block_norm_sq_step'), ('r', 'block_weight', 'full_weight'),
                                                                                            _NONE,             False),
+    Rule('y_norm_sq',        ('whole', 'y_norm_sq_step'),       ('y', 'block_weight', 'full_weight'),
+                                                                                           frozenset({'y'}),  False),
+    Rule('y_block_norm_sq',  ('whole', 'r_block_norm_sq_step'), ('y', 'block_weight', 'full_weight'),
+                                                                                           frozenset({'y'}),  False),
     Rule('w_tilde',        ('whole', 'w_tilde_step'),       ('r', 'block_weight', 'full_weight'),
                                                                                            _NONE,             False),
 )
@@ -1071,7 +1082,7 @@ class HeldVariables:
 
     One slot per public computed variable of the engine's graphs (``w``, the sample, and the private nodes
     excepted); a slot is ``None`` when not held. Each holds the variable as the engine returns it: a tuple over its
-    index with the shapes of the module's table, one array for ``f`` and ``r_block_sumsq``, the pair of tuples for
+    index with the shapes of the module's table, one array for ``f`` and ``r_block_norm_sq``, the pair of tuples for
     ``g``. It reads like a dictionary over its filled slots: ``held['mu']``, ``'mu' in held``, ``held.keys()``,
     iteration and ``len``. An unknown name raises, at construction, in :py:meth:`with_values` and at lookup.
     :py:meth:`with_values` returns a new record; a record is never changed in place.
@@ -1095,43 +1106,45 @@ class HeldVariables:
         ...
     KeyError: "HeldVariables: the slot 'nu' is not filled"
     """
-    xi:             Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=min(F_in[i], F)+W+C+(nD[i],)
-    mu:             Optional[Sequence[NDArray]] = None              # len=d+1, elm_shape=F+W+C+(rL[i],)
-    nu:             Optional[Sequence[NDArray]] = None              # len=d+1, elm_shape=F+W+C+(rR[i],)
-    nu_L:           Optional[Sequence[NDArray]] = None              # len=d+1, elm_shape=F+W+C+(rG[i],)
-    eta:            Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=F+W+C+(nU[i],)
-    eta_D:          Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=F+W+C+(nD[i],)
-    z:              Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=F+W+C+(N[i],)
-    r:              Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=F+W+C+(N[i],)
-    f:              Optional[NDArray] = None                        # shape=C
-    r_block_sumsq:  Optional[NDArray] = None                        # shape=(d,)+F
-    w_tilde:        Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=F+W+C+(N[i],), flipped
-    xi_tilde:       Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=F+W+C+(nD[i],), flipped
-    mu_tilde:       Optional[Sequence[NDArray]] = None              # len=d+1, elm_shape=F+W+C+(rL[i],), flipped
-    nu_tilde:       Optional[Sequence[NDArray]] = None              # len=d+1, elm_shape=F+W+C+(rR[i],), flipped
-    eta_tilde:      Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=F+W+C+(nU[i],), flipped
-    nu_L_tilde:     Optional[Sequence[NDArray]] = None              # len=d+1, elm_shape=F+W+C+(rG[i],), flipped
-    eta_D_tilde:    Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=F+W+C+(nD[i],), flipped
-    V_tilde:        Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=C+(nU[i], N[i])
-    H_tilde:        Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=C+(rL[i], nD[i], rR[i+1])
-    g:              Optional[Tuple] = None                          # (V_tilde, H_tilde)
-    xi_U_dot:       Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=min(F_in[i], F)+W+K+C+(nU[i],)
-    mu_R_dot:       Optional[Sequence[NDArray]] = None              # len=d+1, elm_shape=F+W+K+C+(rR[i],)
-    xi_dot:         Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=min(F_in[i], F)+W+K+C+(nD[i],)
-    mu_dot:         Optional[Sequence[NDArray]] = None              # len=d+1, elm_shape=F+W+K+C+(rG[i],)
-    nu_L_dot:       Optional[Sequence[NDArray]] = None              # len=d+1, elm_shape=F+W+K+C+(rG[i],)
-    eta_D_dot:      Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=F+W+K+C+(nD[i],)
-    Jp:             Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=F+W+K+C+(N[i],)
-    Jp_norm_sq:     Optional[NDArray] = None                        # shape=K+C
-    xi_tilde_dot:   Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=F+W+K+C+(nD[i],), flipped
-    mu_tilde_dot:   Optional[Sequence[NDArray]] = None              # len=d+1, elm_shape=F+W+K+C+(rG[i],), flipped
-    nu_L_tilde_dot: Optional[Sequence[NDArray]] = None              # len=d+1, elm_shape=F+W+K+C+(rG[i],), flipped
-    eta_D_tilde_dot: Optional[Sequence[NDArray]] = None             # len=d,   elm_shape=F+W+K+C+(nD[i],), flipped
-    V_tilde_dot:    Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=K+C+(nD[i], N[i])
-    H_tilde_dot:    Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=K+C+(rG[i], nD[i], rG[i+1])
-    Kp:             Optional[Tuple] = None                          # (V_tilde_dot, H_tilde_dot)
-    JtJp_seed:      Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=F+W+K+C+(N[i],), flipped
-    JtJp:           Optional[Tuple] = None                          # the pair of blocks, K+C+(nU[i], N[i]) and
+    xi:               Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=min(F_in[i], F)+W+C+(nD[i],)
+    mu:               Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+C+(rL[i],)
+    nu:               Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+C+(rR[i],)
+    nu_L:             Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+C+(rG[i],)
+    eta:              Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+C+(nU[i],)
+    eta_D:            Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+C+(nD[i],)
+    z:                Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+C+(N[i],)
+    r:                Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+C+(N[i],)
+    f:                Optional[NDArray] = None            # shape=C
+    r_block_norm_sq:  Optional[NDArray] = None            # shape=(d,)+F
+    y_norm_sq:        Optional[NDArray] = None            # shape=C
+    y_block_norm_sq:  Optional[NDArray] = None            # shape=(d,)+F
+    w_tilde:          Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+C+(N[i],), flipped
+    xi_tilde:         Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+C+(nD[i],), flipped
+    mu_tilde:         Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+C+(rL[i],), flipped
+    nu_tilde:         Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+C+(rR[i],), flipped
+    eta_tilde:        Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+C+(nU[i],), flipped
+    nu_L_tilde:       Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+C+(rG[i],), flipped
+    eta_D_tilde:      Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+C+(nD[i],), flipped
+    V_tilde:          Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=C+(nU[i], N[i])
+    H_tilde:          Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=C+(rL[i], nD[i], rR[i+1])
+    g:                Optional[Tuple] = None              # (V_tilde, H_tilde)
+    xi_U_dot:         Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=min(F_in[i], F)+W+K+C+(nU[i],)
+    mu_R_dot:         Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+K+C+(rR[i],)
+    xi_dot:           Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=min(F_in[i], F)+W+K+C+(nD[i],)
+    mu_dot:           Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+K+C+(rG[i],)
+    nu_L_dot:         Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+K+C+(rG[i],)
+    eta_D_dot:        Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+K+C+(nD[i],)
+    Jp:               Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+K+C+(N[i],)
+    Jp_norm_sq:       Optional[NDArray] = None            # shape=K+C
+    xi_tilde_dot:     Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+K+C+(nD[i],), flipped
+    mu_tilde_dot:     Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+K+C+(rG[i],), flipped
+    nu_L_tilde_dot:   Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+K+C+(rG[i],), flipped
+    eta_D_tilde_dot:  Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+K+C+(nD[i],), flipped
+    V_tilde_dot:      Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=K+C+(nD[i], N[i])
+    H_tilde_dot:      Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=K+C+(rG[i], nD[i], rG[i+1])
+    Kp:               Optional[Tuple] = None              # (V_tilde_dot, H_tilde_dot)
+    JtJp_seed:        Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+K+C+(N[i],), flipped
+    JtJp:             Optional[Tuple] = None              # the pair of blocks, K+C+(nU[i], N[i]) and
                                                                     #   K+C+(rL[i], nD[i], rR[i+1])
     # the names of a corewise point that a manifold call spells with a basis
     nu_dot:         Optional[Sequence[NDArray]] = None              # len=d+1, elm_shape=F+W+K+C+(r[i],)
@@ -1337,10 +1350,10 @@ def _shape(
         setting:  _Setting,
 ) -> Tuple[int, ...]:
     '''The shape of the variable ``name`` at index ``i``, from the table ``_SHAPES`` (``i`` None for ``f``,
-    ``r_block_sumsq`` and a variable of the index ``'one'``, which have no index).'''
-    if name == 'f':
+    ``r_block_norm_sq`` and a variable of the index ``'one'``, which have no index).'''
+    if name in ('f', 'y_norm_sq'):
         return setting.C
-    if name == 'r_block_sumsq':
+    if name in ('r_block_norm_sq', 'y_block_norm_sq'):
         return ((setting.d,) if setting.kind == 'probe' else ()) + setting.box
     K = setting.K if name in setting.with_K else ()
     if name == 'Jp_norm_sq':
@@ -1366,14 +1379,14 @@ def _count(name: str, setting: _Setting) -> int:
 
 
 def _expected(name: str, setting: _Setting) -> Any:
-    '''The shapes of the whole variable ``name``, in its form: a shape for ``f``, ``r_block_sumsq`` and a variable
+    '''The shapes of the whole variable ``name``, in its form: a shape for ``f``, ``r_block_norm_sq`` and a variable
     of the index ``'one'`` (the apply kind's ``z``, ...), a tuple of shapes over the index for an indexed variable, the
     pair of those of ``V_tilde`` and ``H_tilde`` for ``g``.'''
     if name in ('g', 'JtJp', 'Kp'):
         blocks = {'g': ('V_tilde', 'H_tilde'), 'JtJp': (_twin('V_tilde'), _twin('H_tilde')),
                   'Kp': ('V_tilde_dot', 'H_tilde_dot')}[name]
         return tuple(_expected(block, setting) for block in blocks)
-    if name in ('f', 'r_block_sumsq', 'Jp_norm_sq') or _entry(name, setting.kind)[0] == 'one':
+    if name in _SUMS or _entry(name, setting.kind)[0] == 'one':
         return _shape(name, None, setting)
     if setting.masks is not None:                       # uniform: one array, the index leading
         return (_count(name, setting),) + _shape(name, 0, setting)
@@ -1429,7 +1442,7 @@ def _per(name: str, kind: str) -> Optional[str]:
     ``'blocks'`` for the pair of ``g``, ``JtJp`` and ``Kp``; None for a variable held as one array.'''
     if name in ('g', 'JtJp', 'Kp'):
         return 'blocks'
-    if name in ('f', 'r_block_sumsq', 'Jp_norm_sq'):
+    if name in _SUMS:
         return None
     index = _entry(name, kind)[0]
     return None if index == 'one' else index
@@ -1464,7 +1477,7 @@ def _leg_rule(name: str, kind: str) -> Dict[str, str]:
     seed carries both legs and an end its network reaches contracts one, and carries the others.'''
     if name == 'w':
         return {'L': 'constant', 'R': 'constant'}
-    if name in ('f', 'r_block_sumsq', 'Jp_norm_sq', 'g', 'JtJp', 'Kp') or _is_block(name, kind):
+    if name in _SUMS + ('g', 'JtJp', 'Kp') or _is_block(name, kind):
         return {'L': 'summed', 'R': 'summed'}
     if _entry(name, kind)[0] in ('mode', 'one'):
         return {'L': 'carried', 'R': 'carried'}
@@ -1554,7 +1567,7 @@ def _legs_out(
 ) -> Any:                                   # with the legs it carries in place, the others contracted
     '''A variable with its legs in place, by :py:func:`_leg_rule`: each leg it carries after its stacks, the left one
     before its own axes and the right one after; a leg it sums, summed; a leg it does not depend on, read at index 0.'''
-    if not setting.legs or name in ('f', 'r_block_sumsq', 'Jp_norm_sq'):
+    if not setting.legs or name in _SUMS:
         return value
     kind, uniform, nl = setting.kind, setting.masks is not None, len(setting.legs)
     block = name in ('g', 'JtJp', 'Kp') or (name != 'w' and _is_block(name, kind))
@@ -1581,6 +1594,28 @@ def _legs_out(
         to = [n - 1 if leg == 'R' else n - 1 - n_edge - ('R' in kept) for leg in kept]
         return xnp.moveaxis(x, [base + j for j in range(len(kept))], to) if kept else x
     return _each_array(value, out)
+
+
+def _over_stack(
+        y:        Any,                      # the data as given: each C axis 1 or full; None
+        setting:  _Setting,
+        kind:     str,
+) -> Any:                                   # each array with the full stack C, as z has it
+    '''The data with each of its ``C`` axes at the stack's size: data shared by the stack (size-1 ``C`` axes) is the
+    same data at every base point, so a sum over the stack counts it once per base point. The ``C`` axes are the last
+    before the mode edge (probe: one axis; apply and entries: none).'''
+    if y is None or not setting.C:
+        return y
+    edge = 1 if kind == 'probe' else 0
+    xnp, _, _ = get_backend(False, tree_contains_jax(y))
+
+    def full(a):
+        shape = np.shape(a)
+        if len(shape) == 0:
+            return a
+        n = len(shape) - edge - len(setting.C)
+        return xnp.broadcast_to(xnp.asarray(a), shape[:n] + tuple(setting.C) + shape[len(shape) - edge:])
+    return _each_array(y, full)
 
 
 def _legs_in(
@@ -1802,7 +1837,7 @@ def _mask_variable(
         blocks = {'g': ('V_tilde', 'H_tilde'), 'JtJp': (_twin('V_tilde'), _twin('H_tilde')),
                   'Kp': ('V_tilde_dot', 'H_tilde_dot')}[name]
         return tuple(_mask_variable(block, part, setting) for block, part in zip(blocks, value))
-    if name in ('f', 'r_block_sumsq', 'Jp_norm_sq') or _table_name(name) not in _SHAPES:
+    if name in _SUMS or _table_name(name) not in _SHAPES:
         return value
     index, _, size = _entry(name, setting.kind, setting.frame_dot)
     if index == 'one':
@@ -2472,7 +2507,7 @@ def sampling_variables(
     sum_over_samples: bool
         On the blocks (``V_tilde``, ``H_tilde``, ``V_tilde_dot``, ``H_tilde_dot``, and so ``g``, ``JtJp``, ``Kp``):
         ``True`` sums them over the samples; ``False`` keeps one block per sample, ``W`` first, ``W + [K] + C`` and the
-        core's shape. ``f``, ``r_block_sumsq`` and ``Jp_norm_sq`` are sums and ignore it.
+        core's shape. the sums (``f``, ``r_block_norm_sq``, ``Jp_norm_sq``, ``y_norm_sq``, ``y_block_norm_sq``) ignore it.
     centers: tuple, optional
         The base point at the frame, ``(Vc, Hc)``: ``Vc[i]`` of shape ``C+(nUi, Ni)``, ``Hc[i]``
         ``C+(rLi, nDi, rR(i+1))`` (on the uniform layout two supercores). The base point's TT cores are
@@ -2495,7 +2530,7 @@ def sampling_variables(
     -------
     tuple
         One entry per name of ``want``: a tuple over the index for an indexed variable (``d + 1`` bonds, or ``d``
-        sites or modes), an array for ``f`` and ``r_block_sumsq``, and for the apply and entries kinds' ``z``,
+        sites or modes), an array for ``f`` and ``r_block_norm_sq``, and for the apply and entries kinds' ``z``,
         ``r``, ``w_tilde``, ``Jp`` and ``JtJp_seed``. An open leg is an axis of each variable that carries it (the
         module docstring, "The boundary").
 
@@ -2665,10 +2700,11 @@ def sampling_variables(
                   tuple(widen(xnp.asarray(member), n_sample) for member in sample))
         y = _legs_in(y, setting, lead if kind == 'probe' else 0)
         full_weight = _legs_in(full_weight, setting, lead if kind == 'probe' else 0)
-        held_values = {name: value if name in ('f', 'r_block_sumsq', 'Jp_norm_sq') else
+        held_values = {name: value if name in _SUMS else
                        _legs_in(value, setting, lead if kind == 'probe' else 0) for name, value in held_values.items()}
     V, H = coordinates if coordinates is not None else (None, None)
     D_dot, G_dot = core_directions if core_directions is not None else (None, None)
+    y = _over_stack(y, setting, kind)                   # data shared by the stack: the same data at each base point
     inputs = dict(stores, y=y, block_weight=block_weight, full_weight=full_weight,
                   Vc=None if centers is None else centers[0], V=V, H=H, D_dot=D_dot, G_dot=G_dot,
                   b_left=left_boundary if is_ndarray(left_boundary) else None,

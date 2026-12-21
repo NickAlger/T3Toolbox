@@ -252,7 +252,9 @@ A tilde-dot variable is the derivative of its tilde variable along the raw direc
 | `z[i]` | probe: `z_term(eta[i], Vc[i])`; apply and entries: `mu_term(mu[d-1], Hc[d-1], xi[d-1])` closed with the ones of bond `d` | the value: the whole network at the base point (probe: with mode edge `i` open). On a corewise point, probe `z_term(eta[i], B[i])` |
 | `r` | `z - y` | the residual |
 | `f` | `½ <r, M r>` | the misfit, with `M = block_weight² · full_weight²` the data metric |
-| `r_block_sumsq` | the same sum, per block | |
+| `r_block_norm_sq` | the same sum, per block | |
+| `y_norm_sq` | `<y, M y>` | the data's own sum: `2 f` at the zero tensor. A `y` shared by the stack counts once per base point |
+| `y_block_norm_sq` | the same sum, per block | `r_block_norm_sq` at the zero tensor |
 | `Jp[i]` | `z_term(eta_D_dot[i], D[i]) + z_term(eta[i], V[i])` in the frame's form; `z_term(eta_D_dot[i], D[i]) + z_term(eta_D[i], D_dot[i])` in the raw form | the derivative of `z` along the direction: the whole network with the direction at one site and mode edge `i` open |
 | `Jp_norm_sq` | `<Jp, M Jp>` | |
 | `V_tilde[i]` | corner coefficient of `V_term(eta_tilde[i], w[i]) + V_term(eta[i], w_tilde[i])` | a block with the shape of `V[i]`: the whole network with the leaf core under `U[i]` taken out, and the seed in place of one input, which may be input `i` |
@@ -337,7 +339,7 @@ tilde variable the others, since its seed carries both legs and an end its netwo
 | `nu_tilde`, `nu_L_tilde`, `nu_L_tilde_dot` | left |
 | `eta_tilde`, `eta_D_tilde`, `eta_D_tilde_dot` | neither |
 | `xi_tilde`, `xi_tilde_dot` | both |
-| the blocks `V_tilde`, `H_tilde`, `V_tilde_dot`, `H_tilde_dot`, `g`, `JtJp`, `Kp`; `f`, `r_block_sumsq`, `Jp_norm_sq` | neither: they contract the legs |
+| the blocks `V_tilde`, `H_tilde`, `V_tilde_dot`, `H_tilde_dot`, `g`, `JtJp`, `Kp`; `f`, `r_block_norm_sq`, `Jp_norm_sq`, `y_norm_sq`, `y_block_norm_sq` | neither: they contract the legs |
 
 The data `y`, a full weight and a held value carry them as `z` does. With a leg open the engine holds only values and
 sums. A held variable depends on the boundary data it was computed with.

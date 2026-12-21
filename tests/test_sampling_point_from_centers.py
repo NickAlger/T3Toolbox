@@ -296,13 +296,13 @@ class TestAgainstTheDenseReference(unittest.TestCase):
 
     def test_a_stacked_frame_is_its_elements(self):
         """``C = (2,)`` and ``K = (2,)``: each element of the stack is the call on that element's frame and centers;
-        ``r_block_sumsq``, a sum over the stack, is the sum of the elements'."""
+        ``r_block_norm_sq``, a sum over the stack, is the sum of the elements'."""
         x, frame, centers = _point('d=4', self.rng, stack=(2,))
         element = lambda tree, c: tuple(element(t, c) for t in tree) if isinstance(tree, tuple) else tree[c]
         for kind in KINDS:
             names = _names(kind)
             P = _Problem(frame, centers, self.rng)
-            stacked, sums = P.ragged(kind, names), 0.0
+            stacked, sums = P.ragged(kind, names), dict.fromkeys(('r_block_norm_sq', 'y_block_norm_sq'), 0.0)
             for c in range(2):
                 Pc = _Problem(element(frame, c), element(centers, c), self.rng)
                 Pc.ww, Pc.index = P.ww, P.index
@@ -310,13 +310,14 @@ class TestAgainstTheDenseReference(unittest.TestCase):
                 Pc.core_directions = tuple(tuple(A[:, c] for A in part) for part in P.core_directions)
                 Pc.y = {k: (tuple(a[..., c, :] for a in v) if k == 'probe' else v[..., c]) for k, v in P.y.items()}
                 single = Pc.ragged(kind, names)
-                sums = sums + single['r_block_sumsq']
+                sums = {name: total + single[name] for name, total in sums.items()}
                 for name in names:
-                    if name == 'r_block_sumsq':
+                    if name in sums:
                         continue
                     with self.subTest(kind=kind, c=c, name=name):
                         _assert_close(self, _at_C(stacked[name], name, kind, c), single[name], name)
-            _assert_close(self, stacked['r_block_sumsq'], sums, 'r_block_sumsq')
+            for name, total in sums.items():
+                _assert_close(self, stacked[name], total, name)
 
 
 def _at_C(value, name, kind, c):

@@ -160,7 +160,7 @@ class Case:
             return tuple(tuple(self.block(block, k_, c, keep_W) for block in family) for family in value)
         if name in BLOCKS:
             return tuple(self.block(block, k_, c, keep_W) for block in value)
-        if name == 'f':
+        if name in ('f', 'y_norm_sq'):
             return np.asarray(value)[c]
         if name == 'Jp_norm_sq':
             return np.asarray(value)[k + c]
@@ -223,7 +223,7 @@ class TestTheStackMatrix(unittest.TestCase):
             with self.subTest(kind=case.kind, call=case.call, C=repr(case.C), K=repr(case.K), W=repr(case.W),
                               order=repr(case.order), name=name):
                 for (k, c), oracle in oracles.items():
-                    if name == 'r_block_sumsq':         # a sum over C too: the oracles' sum
+                    if name in ('r_block_norm_sq', 'y_block_norm_sq'):  # a sum over C too: the oracles' sum
                         expected = sum(oracles[k, c2][name] for c2 in (tuple(np.ndindex(*case.C)) or ((),)))
                         self.assertLessEqual(defs.relative_error(got[name], expected), TOL)
                         break
@@ -318,7 +318,7 @@ class TestTheReferenceAnchor(unittest.TestCase):
                     frame = case.element_at(c)
                     y_c, weight_c = case.at_element(case.y, c), case.at_element(case.weight, c)   # element c's data
                     for name in names:
-                        if name == 'r_block_sumsq':
+                        if name in ('r_block_norm_sq', 'y_block_norm_sq'):
                             continue                    # a sum over C: the matrix checks it against the engine
                         expected = getattr(sdef, name)('probe', frame, case.sample, None, case.order,
                                                        y=y_c, block_weight=case.block_weight, full_weight=weight_c,
@@ -331,7 +331,7 @@ class TestTheReferenceAnchor(unittest.TestCase):
                             value = tuple(tuple(np.asarray(b)[k_ + c] for b in family) for family in value)
                         elif name in BLOCKS:
                             value = tuple(np.asarray(b)[k_ + c] for b in value)
-                        elif name == 'f':
+                        elif name in ('f', 'y_norm_sq'):
                             value = np.asarray(value)[c]
                         elif name == 'Jp_norm_sq':
                             value = np.asarray(value)[k + c]

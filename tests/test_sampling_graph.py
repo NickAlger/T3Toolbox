@@ -156,7 +156,7 @@ class TestGraph(unittest.TestCase):
             with self.subTest(name=rule.name):
                 is_sweep = rule.step[0] in ('left', 'right')
                 is_bond = sv._SHAPES[sv._table_name(rule.name)][0] == 'bond' if rule.name not in (
-                    'f', 'r_block_sumsq', 'g', 'Jp_norm_sq', 'JtJp', 'Kp') else False
+                    'f', 'r_block_norm_sq', 'y_norm_sq', 'y_block_norm_sq', 'g', 'Jp_norm_sq', 'JtJp', 'Kp') else False
                 if rule.step == ('whole', 'identity_step'):                 # a route over a private node
                     self.assertEqual(is_bond, rows[rule.reads[0]].step[0] in ('left', 'right'))
                 else:
@@ -428,8 +428,8 @@ class TestClosure(unittest.TestCase):
             ('r',):             {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d, 'r_step': 1},
             ('f',):             {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d, 'r_step': 1,
                                  'f_step': 1},
-            ('r_block_sumsq', 'f'): {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d,
-                                     'r_step': 1, 'f_step': 1, 'r_block_sumsq_step': 1},
+            ('r_block_norm_sq', 'f'): {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d,
+                                     'r_step': 1, 'f_step': 1, 'r_block_norm_sq_step': 1},
             ('w',):             {},
             ('z', 'z', 'mu'):   {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d},
         }
@@ -552,7 +552,7 @@ class TestChecks(unittest.TestCase):
                 sv.sampling_variables('probe', self.frame, self.ww, ('JtJp',), centers=self.problem.centers)
         for want, pattern in ((('r',), "'r' needs the argument y, which was not given$"),
                               (('f',), r"'r' needs the argument y, which was not given \(needed through f -> r\)"),
-                              (('r_block_sumsq',), r'needed through r_block_sumsq -> r')):
+                              (('r_block_norm_sq',), r'needed through r_block_norm_sq -> r')):
             with self.subTest(want=want):
                 with self.assertRaisesRegex(ValueError, pattern):
                     sv.sampling_variables('probe', self.frame, self.ww, want)
@@ -591,16 +591,16 @@ class TestChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'the held nu\[1\] has shape \(3, 2\); expected \(3, 3\)'):
             sv.sampling_variables('probe', self.frame, self.ww, ('eta_D',),
                                   centers=self.problem.centers, held=sv.HeldVariables(mu=mu, nu=bad_nu))
-        # the slots that are not a tuple over an index: f (one array, shape C), r_block_sumsq ((d,) + F), g (a pair)
+        # the slots that are not a tuple over an index: f (one array, shape C), r_block_norm_sq ((d,) + F), g (a pair)
         y = self.problem.data('probe', defs.NO_JETS)[0]
-        f, blocks, g = sv.sampling_variables('probe', self.frame, self.ww, ('f', 'r_block_sumsq', 'g'),
+        f, blocks, g = sv.sampling_variables('probe', self.frame, self.ww, ('f', 'r_block_norm_sq', 'g'),
                                              centers=self.problem.centers, y=y)
         sv.sampling_variables('probe', self.frame, self.ww, ('w',),
-                              centers=self.problem.centers, held=sv.HeldVariables(f=f, r_block_sumsq=blocks, g=g))
+                              centers=self.problem.centers, held=sv.HeldVariables(f=f, r_block_norm_sq=blocks, g=g))
         for label, held, pattern in (
                 ('f with an axis', sv.HeldVariables(f=f[None]), r'the held f has shape \(1,\); expected \(\)'),
-                ('blocks of a jet axis', sv.HeldVariables(r_block_sumsq=blocks[:, None]),
-                 r'the held r_block_sumsq has shape \(3, 1\); expected \(3,\)'),
+                ('blocks of a jet axis', sv.HeldVariables(r_block_norm_sq=blocks[:, None]),
+                 r'the held r_block_norm_sq has shape \(3, 1\); expected \(3,\)'),
                 ('g one family', sv.HeldVariables(g=g[0]), r'the held g must be a tuple of 2; got a tuple of length 3'),
                 ('g a block short', sv.HeldVariables(g=(g[0], g[1][:2])),
                  r'the held g\[1\] must be a tuple of 3; got a tuple of length 2'),

@@ -273,11 +273,11 @@ def compare(test, case, name, value, ragged_by_element, keep_W=False):
             block = np.asarray(value)[lead + k_ + c]
             for i in range(D_SITES):
                 check_real_and_zero(test, block[i], ragged[i], label + ' site %d' % i)
-        elif name in ('f',):
+        elif name in ('f', 'y_norm_sq'):
             test.assertLessEqual(defs.relative_error(np.asarray(value)[c], ragged), TOL, label)
         elif name == 'Jp_norm_sq':
             test.assertLessEqual(defs.relative_error(np.asarray(value)[k + c], ragged), TOL, label)
-        elif name == 'r_block_sumsq':
+        elif name in ('r_block_norm_sq', 'y_block_norm_sq'):
             continue                                # a sum over C: below
         elif isinstance(ragged, tuple):             # an indexed variable: (lead,) + P + W + [K] + C + (size,)
             array = np.asarray(value)
@@ -288,7 +288,7 @@ def compare(test, case, name, value, ragged_by_element, keep_W=False):
             array = np.asarray(value)
             taken = array[(slice(None),) * (lead_P + len(case.W)) + k_ + c]
             test.assertLessEqual(defs.relative_error(taken, ragged), TOL, label)
-    if name == 'r_block_sumsq':
+    if name in ('r_block_norm_sq', 'y_block_norm_sq'):
         k0 = next(iter(ragged_by_element))[0]
         expected = sum(ragged_by_element[k0, c] for c in case.elements)
         test.assertLessEqual(defs.relative_error(value, expected), TOL, name)
@@ -553,13 +553,13 @@ class TestKpAtTTSlackEntries(TestKpAtTTSlack):
 class TestAgainstTheDenseReference(unittest.TestCase):
     """The packed data-space steps (one metric, one flip, one reduction on the packed array) against the dense
     reference ``sampling_definitions``, which shares no code with the engine (``TestEquivalence``'s oracle, the ragged
-    engine, shares ``jets._metric`` with it). ``f``, ``r_block_sumsq``, ``g`` and ``Jp_norm_sq`` of the probe kind,
+    engine, shares ``jets._metric`` with it). ``f``, ``r_block_norm_sq``, ``g`` and ``Jp_norm_sq`` of the probe kind,
     with both weights, element ``(k, c)`` by element: once with sizes that coincide (``d = 3``, the jet box
     ``F = (3,)``, ``W = (3,)``, ``K = (3,)``), so that two axes swapped cannot pass, and once with sizes that differ by
     mode and by axis (the modes' ``N_i``, input jets of sizes of their own, forced padding, ranks varying across
     ``C``), so that a left-alignment error shows by shape."""
 
-    NAMES = ('f', 'r_block_sumsq', 'g', 'Jp_norm_sq')
+    NAMES = ('f', 'r_block_norm_sq', 'g', 'Jp_norm_sq')
 
     def check(self, case):
         got = dict(zip(self.NAMES, sv.sampling_variables('probe', case.frame, case.sample, self.NAMES,
@@ -583,9 +583,9 @@ class TestAgainstTheDenseReference(unittest.TestCase):
                             check_real_and_zero(self, np.asarray(block)[(i,) + c], want[i],
                                                 'g family %d site %d' % (family, i))
                 if k == case.directions_k[0]:
-                    block_sumsq = block_sumsq + dense.r_block_sumsq('probe', frame, sample, None, case.order,
+                    block_sumsq = block_sumsq + dense.r_block_norm_sq('probe', frame, sample, None, case.order,
                                                                     **arguments)
-        self.assertLessEqual(defs.relative_error(got['r_block_sumsq'], block_sumsq), TOL)
+        self.assertLessEqual(defs.relative_error(got['r_block_norm_sq'], block_sumsq), TOL)
 
     def test_sizes_that_coincide(self):
         self.check(UniformCase('probe', (2,), (3,), False, False, (2,), (2,), '_manifold', W=(3,), seed=40))
@@ -691,7 +691,7 @@ class TestTheCarriedCases(unittest.TestCase):
         uv = ufv_conversions.t3coordinates_to_ut3coordinates(self.rv, **widths)
         uc = ufv_conversions.t3coordinates_to_ut3coordinates(self.rc, **widths)
         self.assertEqual((uf[2].shape[-3], uf[3].shape[-3], uv[1].shape[-3], uv[1].shape[-1]), (3, 5, 3, 5))
-        names = ('z', 'r', 'f', 'r_block_sumsq', 'g', 'Jp', 'Jp_norm_sq', 'JtJp')
+        names = ('z', 'r', 'f', 'r_block_norm_sq', 'g', 'Jp', 'Jp_norm_sq', 'JtJp')
         ww = [self.rng.standard_normal((6, n)) for n in self.SHAPE]
         index = tuple(self.rng.integers(0, n, size=6) for n in self.SHAPE)
         y_probe = [self.rng.standard_normal((6, n)) for n in self.SHAPE]

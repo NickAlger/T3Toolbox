@@ -1146,12 +1146,12 @@ class TestDispatch(unittest.TestCase):
                 for p, q in zip(jax.tree_util.tree_leaves(g), jax.tree_util.tree_leaves(g_eager)):
                     self.assertLess(norm(np.asarray(p) - np.asarray(q)), 1e-10 * max(norm(np.asarray(q)), 1.0))
                 self.assertEqual(held.keys(), oracle.query(frame, b, ('f',), centers=cen)[1].keys())
-                # the two block sums (M3; y_block_sumsq is the oracle's own, its C read off the frame's shapes)
+                # the two block sums (M3; y_block_norm_sq is the oracle's own, its C read off the frame's shapes)
                 sums = jax.jit(lambda c, cc, bb: oracle.query(tuple(c) + statics, bb,
-                                                              ('r_block_sumsq', 'y_block_sumsq'), centers=cc)[0])
+                                                              ('r_block_norm_sq', 'y_block_norm_sq'), centers=cc)[0])
                 traced = sums(cores, cen, b)
                 self._leaves_all_jax(traced)
-                eager, _ = oracle.query(frame, b, ('r_block_sumsq', 'y_block_sumsq'), centers=cen)
+                eager, _ = oracle.query(frame, b, ('r_block_norm_sq', 'y_block_norm_sq'), centers=cen)
                 for p, q in zip(traced, eager):
                     self.assertLess(norm(np.asarray(p) - np.asarray(q)), 1e-10 * norm(np.asarray(q)))
 
@@ -1211,7 +1211,7 @@ class TestDispatch(unittest.TestCase):
                     self.assert_jit_jax(fn, *args)
 
     def test_jit_sampling_variables(self):
-        """The engine under ``jax.jit`` for ``('f', 'g', 'r_block_sumsq')`` (a stray ``np.`` on a tracer would raise;
+        """The engine under ``jax.jit`` for ``('f', 'g', 'r_block_norm_sq')`` (a stray ``np.`` on a tracer would raise;
         M3's weighted block sums included): jax in, jax out;
         numpy in under the trace (the frame closed over) gives jax too; the numbers are numpy's; the jet shape
         ``(2,)`` along a line and none."""
@@ -1232,7 +1232,7 @@ class TestDispatch(unittest.TestCase):
             y = [rng.standard_normal(F + (2, n)) for n in N]
             weight = 0.5 + rng.random((3,) + F)                                      # the block weight
             fn = lambda frame, sample, y, weight, centers=centers: sv.sampling_variables(
-                'probe', frame, sample, ('f', 'g', 'r_block_sumsq'), order=order, y=y, block_weight=weight,
+                'probe', frame, sample, ('f', 'g', 'r_block_norm_sq'), order=order, y=y, block_weight=weight,
                 centers=centers)
             on_numpy, g_numpy, blocks_numpy = fn(frame, sample, y, weight)
             to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
@@ -1247,6 +1247,13 @@ class TestDispatch(unittest.TestCase):
                     *to_jax((sample, y)))
                 self._leaves_all_jax((closed, g_closed, blocks_closed))
                 self.assertLess(abs(float(closed) - float(on_numpy)), 1e-12 * abs(float(on_numpy)))
+            data_sums = lambda y, weight: sv.sampling_variables(                     # the data's own sums
+                'probe', frame, sample, ('y_norm_sq', 'y_block_norm_sq'), order=order, y=y, block_weight=weight)
+            numpy_sums = data_sums(y, weight)
+            with self.subTest(order=order, sums='data'):
+                self.assert_jit_jax(data_sums, *to_jax((y, weight)))
+                for a, b in zip(jax.jit(data_sums)(*to_jax((y, weight))), numpy_sums):
+                    self.assertLess(norm(np.asarray(a) - b), 1e-12 * norm(b))
 
     def test_jit_sampling_variables_with_a_stack_of_directions(self):
         """The dot grade and the adjoint seeded by ``Jp`` under ``jax.jit``, ``K = (2,)``: ``('Jp', 'JtJp',
@@ -4525,7 +4532,7 @@ def _n_instructions(text):
 class TestTheProgramIsTheSameInD(unittest.TestCase):
     """The rule that no step loops over the modes in Python (the plan's §1.6), pinned: the program of the uniform engine
     and of the oracle's query has the same size at ``d = 3`` and ``d = 5``, for every row of the data-space steps (the
-    probe kind's ``f``, ``g``, ``r_block_sumsq``, ``w_tilde``, ``Jp_norm_sq``, ``JtJp``; the entries one-hot ``'w'``;
+    probe kind's ``f``, ``g``, ``r_block_norm_sq``, ``w_tilde``, ``Jp_norm_sq``, ``JtJp``; the entries one-hot ``'w'``;
     the oracle's sums) and controls with no data-space step. Two counts: the instructions of the OPTIMIZED program
     (``jax.jit(f).lower(...).compile().as_text()``), which a loop over the modes in a step enlarges, and the equations
     of the traced program counted recursively, which shows a shape read made slice by slice (XLA removes those from
@@ -4535,13 +4542,13 @@ class TestTheProgramIsTheSameInD(unittest.TestCase):
     N = 7
     CASES = (   # (kind, want, extra): extra in None, 'coordinates', 'held Jp', 'oracle'
         ('probe', ('xi',), None), ('probe', ('z',), None),                      # controls: no data-space step
-        ('probe', ('f',), None), ('probe', ('f', 'g'), None), ('probe', ('r_block_sumsq',), None),
+        ('probe', ('f',), None), ('probe', ('f', 'g'), None), ('probe', ('r_block_norm_sq',), None),
         ('probe', ('w_tilde',), None), ('probe', ('Jp_norm_sq',), 'coordinates'), ('probe', ('JtJp',), 'coordinates'),
         ('probe', ('JtJp',), 'held Jp'), ('probe', ('w',), None),
         ('apply', ('f', 'g'), None), ('apply', ('Jp_norm_sq', 'JtJp'), 'coordinates'),
         ('entries', ('w',), None), ('entries', ('f', 'g'), None),
-        ('probe', ('f', 'g', 'y_block_sumsq', 'f_resolution'), 'oracle'),
-        ('apply', ('f', 'y_block_sumsq'), 'oracle'),
+        ('probe', ('f', 'g', 'y_block_norm_sq', 'f_resolution'), 'oracle'),
+        ('apply', ('f', 'y_block_norm_sq'), 'oracle'),
     )
 
     def setting(self, d, kind):

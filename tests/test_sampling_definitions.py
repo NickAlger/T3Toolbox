@@ -9,7 +9,7 @@ checked by lines of evidence that share nothing with it but the library's conver
 
 1. **The outputs against dense tensors** (`TestOutputsAgainstDense`): ``z`` and ``Jp`` against the dense tensor and
    the dense tangent tensor, ``g`` and ``JtJp`` against the dense Jacobian, transposed; ``r``, the seed
-   ``w_tilde``, ``f``, ``r_block_sumsq`` and ``Jp_norm_sq`` against their formulas. The sampling of a dense tensor
+   ``w_tilde``, ``f``, ``r_block_norm_sq`` and ``Jp_norm_sq`` against their formulas. The sampling of a dense tensor
    and its jets are computed here by ``np.tensordot`` and by interpolation on a real grid, not by the library's
    dense functions.
 2. **The edge variables against the recurrences** (`TestRecurrences`): every recurrence of ``SAMPLE_VARIABLES.md``
@@ -74,7 +74,7 @@ NAMES = {
     'tilde-dot':        ('xi_tilde_dot', 'mu_tilde_dot', 'nu_L_tilde_dot', 'eta_D_tilde_dot'),
     'outputs':          ('z', 'r', 'Jp', 'g', 'JtJp_seed', 'JtJp', 'Kp', 'V_tilde', 'H_tilde', 'V_tilde_dot',
                          'H_tilde_dot'),
-    'sums':             ('f', 'r_block_sumsq', 'Jp_norm_sq'),
+    'sums':             ('f', 'r_block_norm_sq', 'Jp_norm_sq', 'y_norm_sq', 'y_block_norm_sq'),
 }
 ALL_NAMES = tuple(name for group in NAMES.values() for name in group)
 BOND_NAMES = ('mu', 'nu', 'nu_L', 'mu_R_dot', 'nu_L_dot', 'mu_dot', 'mu_tilde', 'nu_tilde', 'nu_L_tilde',
@@ -82,7 +82,7 @@ BOND_NAMES = ('mu', 'nu', 'nu_L', 'mu_R_dot', 'nu_L_dot', 'mu_dot', 'mu_tilde', 
 SITE_NAMES = ('w', 'xi', 'eta', 'eta_D', 'xi_U_dot', 'eta_D_dot', 'xi_dot', 'xi_tilde', 'eta_tilde', 'eta_D_tilde',
               'xi_tilde_dot', 'eta_D_tilde_dot', 'V_tilde', 'H_tilde', 'V_tilde_dot', 'H_tilde_dot')
 MODE_NAMES = ('z', 'r', 'Jp', 'w_tilde', 'JtJp_seed')       # indexed by the mode for probe, not indexed otherwise
-UNINDEXED_NAMES = ('g', 'JtJp', 'Kp', 'f', 'r_block_sumsq', 'Jp_norm_sq')
+UNINDEXED_NAMES = ('g', 'JtJp', 'Kp', 'f', 'r_block_norm_sq', 'Jp_norm_sq', 'y_norm_sq', 'y_block_norm_sq')
 LEAF_NAMES = ('xi', 'xi_dot', 'xi_U_dot')                   # the declared jet sizes: the input's, clipped to F
 
 
@@ -493,7 +493,7 @@ class TestOutputsAgainstDense(unittest.TestCase):
                 self.assertEqual(np.shape(f), ())
                 self.check(f, 0.5 * sum(np.sum(wr * r_i) for wr, r_i in zip(ring.weighted(r, weight, kind), r)))
 
-                sums = sdef.r_block_sumsq(kind, P.frame, sample, **args)
+                sums = sdef.r_block_norm_sq(kind, P.frame, sample, **args)
                 self.assertEqual(np.shape(sums), ((P.d,) if kind == 'probe' else ()) + case.box)  # the block shape
                 expected = np.array([np.sum(wr * r_i, axis=tuple(range(case.m, r_i.ndim)))   # <r, weight**2 r>
                                      for wr, r_i in zip(ring.weighted(r, weight, kind), r)])      #   per block (M3)
@@ -600,7 +600,7 @@ class TestTheTwoWeights(unittest.TestCase):
 
     The brute force shares nothing with the reference but the library's dense tensors: ``z`` and ``Jp`` are the dense
     tensor and the dense tangent tensor sampled by the tests' own route (`sample_dense_jet`), and the residual, the
-    seed, ``f``, ``r_block_sumsq``, ``Jp_norm_sq`` and the pairings ``<g, p> = sum b**2 f**2 r Jp(p)`` and
+    seed, ``f``, ``r_block_norm_sq``, ``Jp_norm_sq`` and the pairings ``<g, p> = sum b**2 f**2 r Jp(p)`` and
     ``<JtJp(p), q> = sum b**2 f**2 Jp(p) Jp(q)`` are explicit loops over every entry (``np.ndindex``), the block weight
     read at the entry's slot and the full weight at the entry itself, at 0 on its size-1 axes (`at`): no
     broadcasting. The cases: neither weight; a block weight alone (random, so no two slots are equal along any jet
@@ -686,7 +686,7 @@ class TestTheTwoWeights(unittest.TestCase):
                     for a, b in zip(modes_of(kind, sdef.w_tilde(kind, P.frame, sample, **args)), seeds):
                         self.assertLessEqual(relative_error(a, b), TOL)
                     self.check(sdef.f(kind, P.frame, sample, **args), f)
-                    self.assertLessEqual(relative_error(sdef.r_block_sumsq(kind, P.frame, sample, **args), block_sums),
+                    self.assertLessEqual(relative_error(sdef.r_block_norm_sq(kind, P.frame, sample, **args), block_sums),
                                          TOL)
                     self.check(sdef.Jp_norm_sq(kind, P.frame, sample, coordinates=p, **args), norm_Jp)
                     g = sdef.g(kind, P.frame, sample, **args)
@@ -1608,7 +1608,7 @@ class TestStructure(unittest.TestCase):
 
     def test_the_names_are_those_of_the_plan(self):
         self.assertEqual(tuple(sdef.__all__), ALL_NAMES)
-        self.assertEqual(len(ALL_NAMES), 38)
+        self.assertEqual(len(ALL_NAMES), 40)
         self.assertEqual(set(BOND_NAMES + SITE_NAMES + MODE_NAMES + UNINDEXED_NAMES), set(ALL_NAMES))
         for name in ALL_NAMES:
             self.assertIs(getattr(sdef, name).__module__, sdef.__name__)
@@ -1731,7 +1731,7 @@ class TestStructure(unittest.TestCase):
                         self.assertEqual([v.shape for v in value], [F + P.W + (n,) for n in P.shape])
                     else:
                         self.assertEqual(value.shape, F + P.W)
-                self.assertEqual(np.shape(sdef.r_block_sumsq(kind, P.frame, sample, **args)),
+                self.assertEqual(np.shape(sdef.r_block_norm_sq(kind, P.frame, sample, **args)),
                                  ((P.d,) if kind == 'probe' else ()) + F)                   # the block shape
                 V_shapes = [V.shape for V in P.V]
                 H_shapes = [H.shape for H in P.H]
@@ -1776,8 +1776,8 @@ class TestStructure(unittest.TestCase):
                                  'eta_D_tilde_dot', 'Kp', 'V_tilde_dot', 'H_tilde_dot')
         needs_a_seed = NAMES['tilde'] + NAMES['tilde-dot'] + ('w_tilde', 'g', 'Kp', 'V_tilde', 'H_tilde',
                                                                'V_tilde_dot', 'H_tilde_dot')
-        needs_y = ('r', 'f', 'r_block_sumsq')
-        needs_centers = needs_a_seed + needs_y + ('z', 'nu_L', 'eta_D', 'mu_dot')     # the point, or a seed from y
+        needs_y = ('r', 'f', 'r_block_norm_sq', 'y_norm_sq', 'y_block_norm_sq')
+        needs_centers = needs_a_seed + needs_y[:3] + ('z', 'nu_L', 'eta_D', 'mu_dot')  # the point, or a seed from y
         for names, without in ((needs_coordinates, dict(coordinates=None)),
                                (needs_centers, dict(centers=None)),
                                (needs_core_directions, dict(core_directions=None)),

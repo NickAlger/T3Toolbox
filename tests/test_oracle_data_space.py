@@ -14,9 +14,9 @@ each ``W`` and ``C`` axis may be 1; the block weight one number per block, exact
 - ``f_resolution`` is ``eps (sqrt(<y, M y>) sqrt(2 f) + |f|)`` with ``<y, M y>`` summed over ``z``'s shape, per element of
   ``C``, against a dense sum (the dense oracle's ``weighted_two``: the block weight placed by a loop, ``y`` and the full
   weight written out by ``np.repeat``);
-- the oracle's own sums of the data (``y_block_sumsq``, ``f_resolution``): ``inf`` and ``nan`` in the padding of a
+- the oracle's own sums of the data (``y_block_norm_sq``, ``f_resolution``): ``inf`` and ``nan`` in the padding of a
   packed ``y`` and full weight read by nothing, and the engine's rule applied when the engine is not asked
-  (``y_block_sumsq`` alone): a size-1 ``W``, jet or edge axis of ``y``, a block weight of another shape, a ragged mode
+  (``y_block_norm_sq`` alone): a size-1 ``W``, jet or edge axis of ``y``, a block weight of another shape, a ragged mode
   wider than its ``N_i`` beside a packed sample;
 - the named oracles of the M2 design note, at the oracle, with no block weight and with one: **a sample with full
   weight zero and a nonzero residual gives the ``f``, ``g`` and ``JtJp`` of the batch without it**; **per-element
@@ -394,7 +394,7 @@ class TestPacking(Base):
 
     def test_garbage_in_the_packed_padding_changes_nothing(self):
         """Uniform (packed, then finite garbage written into the padding of the sample, ``y`` and the full weight)
-        against ragged: ``f``, ``f_resolution``, ``r_block_sumsq`` and every real block of ``g``; with a block weight
+        against ragged: ``f``, ``f_resolution``, ``r_block_norm_sq`` and every real block of ``g``; with a block weight
         too. (K1 part 4: the old weights' size-1 jet axes and edges written out, the values identical.)"""
         order, W = (1,), (3,)
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=NPACK, n=4, r=4)
@@ -407,7 +407,7 @@ class TestPacking(Base):
                                                               [False, True, True]], positive=True)}
         weights = {label: (None, written_out(w, full)) for label, w in weights.items()}
         weights['both weights'] = (block_of('probe', self.rng, order), weights['mixed edges'][1])
-        want = ('f', 'f_resolution', 'r_block_sumsq', 'g')
+        want = ('f', 'f_resolution', 'r_block_norm_sq', 'g')
         oracle = LeastSquaresOracle()
         for label, (block, w) in weights.items():
             batch = LeastSquaresBatch('probe', order, sample, y, block_weight=block, full_weight=w)
@@ -485,25 +485,25 @@ class TestFResolution(Base):
         self.assertEqual(n, 5 * 2 * 5 * 3)
 
     def test_it_needs_y_even_with_a_held_r(self):
-        """``f`` can come from a held ``r`` with no ``y``; ``<y, M y>`` cannot: a ``ValueError`` saying so."""
+        """``f`` can come from a held ``r`` with no ``y``; ``<y, M y>`` (``y_norm_sq``) cannot: the engine's
+        ``ValueError``."""
         sample = sample_of('apply', self.rng, (), (4,))
         batch = LeastSquaresBatch('apply', (), sample, self.data('apply', self.target, sample, ()))
         oracle = LeastSquaresOracle()
         (f,), held = oracle.query(self.x.data, batch, ('f',))
         (f_held,), _ = oracle.query(self.x.data, dc.replace(batch, y=None), ('f',), held=held)
         self.assertEqual(float(f_held), float(f))
-        with self.assertRaisesRegex(ValueError, "f_resolution .* needs the batch's data y"):
+        with self.assertRaisesRegex(ValueError, "'y_norm_sq' needs the argument y"):
             oracle.query(self.x.data, dc.replace(batch, y=None), ('f', 'f_resolution'), held=held)
 
 
-class TestTheOraclesOwnSums(Base):
-    """K1 part 4: the oracle's own sums of the data, ``y_block_sumsq`` and ``f_resolution``'s ``<y, M y>`` (one private
-    helper; the engine is not asked for them)."""
+class TestTheDataSums(Base):
+    """The data's own sums, ``y_block_norm_sq`` and ``f_resolution``'s ``<y, M y>`` (``y_norm_sq``): engine variables,
+    under the engine's rule like every other."""
 
-    def test_the_engine_s_rule_when_the_engine_is_not_asked(self):
-        """``y_block_sumsq`` alone never reaches the engine, so the oracle applies the engine's rule itself (decision
-        P4-3) before anything is packed, broadcast or placed; each case is refused for ``y_block_sumsq`` alone, and with
-        ``f`` (the engine's own refusal). On a ragged frame: a ``y`` with a ``W`` axis of 1, a jet axis of 1, an edge of
+    def test_the_engine_s_rule(self):
+        """Each case is refused for ``y_block_norm_sq`` alone and for ``f``, by the engine, before anything is packed,
+        broadcast or placed. On a ragged frame: a ``y`` with a ``W`` axis of 1, a jet axis of 1, an edge of
         1 (each otherwise counted once per sample, slot or entry); a full weight with an edge of 1; a padded ``y`` (one
         mode-leading array of width ``N``: read mode by mode against ``N_i``, ruling 70); a block weight of
         another shape, a ``(d,)`` table at ``order = (2,)`` where ``d = 3 = n + 1`` (otherwise read per mode over every
@@ -530,22 +530,22 @@ class TestTheOraclesOwnSums(Base):
             ('ragged', 'a (d,) block weight at (2,)', x.data, dc.replace(good, block_weight=0.5 + self.rng.random(3)),
              'block weight'),
             ('ragged', 'a padded y on a ragged frame', x.data, dc.replace(good, y=packed.y),
-             r'the data y of the probe kind is a tuple or a list of d arrays'),           # one array: a TypeError
+             r'y of the probe kind is a tuple or a list of d arrays'),           # one array: a TypeError
             ('uniform', 'a (d,) block weight at (2,)', xu.data,
              dc.replace(packed, block_weight=0.5 + self.rng.random(3)), 'block weight'),
             ('uniform', 'a packed y with a W of 1', xu.data, dc.replace(packed, y=packed.y[:, :, :1]), 'the data y'),
             ('uniform', 'a ragged y on a uniform frame', xu.data, dc.replace(packed, y=wide),
-             r'on a uniform frame the data y of the probe kind is one packed array'),         # O1: a TypeError
+             r'on a uniform frame y of the probe kind is one packed array'),         # O1: a TypeError
         )
         oracle = LeastSquaresOracle()
-        self.assertEqual(len(oracle.query(x.data, good, ('y_block_sumsq',))[0][0]), 3)       # the good batch passes
-        oracle.query(xu.data, packed, ('y_block_sumsq',))
+        self.assertEqual(len(oracle.query(x.data, good, ('y_block_norm_sq',))[0][0]), 3)       # the good batch passes
+        oracle.query(xu.data, packed, ('y_block_norm_sq',))
         for layout, label, frame, batch, words in cases:
-            for want in (('y_block_sumsq',), ('f',)):
+            for want in (('y_block_norm_sq',), ('f',)):
                 with self.subTest(layout=layout, case=label, want=want):
                     wrong_container = label in ('a padded y on a ragged frame', 'a ragged y on a uniform frame')
                     with self.assertRaisesRegex(TypeError if wrong_container else ValueError,
-                                                words if want == ('y_block_sumsq',) else ''):
+                                                words if want == ('y_block_norm_sq',) else ''):
                         oracle.query(frame, batch, want)
 
 

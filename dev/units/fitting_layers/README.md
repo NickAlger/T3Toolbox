@@ -175,3 +175,8 @@ framing of 2026-12-19 answers it.
   manifold geometry stay: after B2 only `require_frame_structure` reads them, and for a `from_frame` geometry at a
   non-minimal point they are the only record of its frame structure. Test instruments that subclass
   `LeastSquaresOracle` (`_BlockSumApplyOracle`, `_OffsetOracle`, ...) stay until piece C.
+- **Piece C, planned 2026-12-20:** C1 ⟨y, M y⟩ in the engine (`y_norm_sq`, `y_block_norm_sq`; `r_block_sumsq` renamed
+  `r_block_norm_sq`; a shared y broadcast on entry); C2 γ to the optimizer (data metric M alone; the batch loses
+  `minibatch_scale` and `drawn_indices`; a draw returns `(batch, γ)`; `local_model(..., misfit_scale=γ)`); C3 the
+  oracle argument goes, its `query` becomes `fit_variables(frame, batch, want, ...)` (name confirmed),
+  `_refuse_the_old_form` goes. Item 13 moves to piece E (he will think about it meanwhile).

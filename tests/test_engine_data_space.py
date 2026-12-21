@@ -120,7 +120,7 @@ class TestAgainstTheReference(unittest.TestCase):
 
     PATTERNS = ('per entry', 'per sample, written out', 'per slot: a block weight', 'one per mode: a block weight',
                 'edge and first jet axis, written out', 'with W of 1', 'a block and a full weight')
-    PLAIN, WITH_K = ('f', 'r', 'w_tilde', 'g', 'r_block_sumsq'), ('Jp', 'Jp_norm_sq', 'JtJp', 'Kp')
+    PLAIN, WITH_K = ('f', 'r', 'w_tilde', 'g', 'r_block_norm_sq'), ('Jp', 'Jp_norm_sq', 'JtJp', 'Kp')
 
     @staticmethod
     def full_axes(pattern, kind, m, n_W, ndim):
@@ -460,7 +460,7 @@ class TestAZeroBlockDeletesTheBlock(unittest.TestCase):
                     expected = getattr(sdef, name)(kind, P.frame, sample, None, case.order, **reference, **extra)
                     for a, b in zip(leaves(got[name]), leaves(expected)):
                         self.assertLessEqual(defs.relative_error(a, b), defs.TOL, name)
-                sums = sdef.r_block_sumsq(kind, P.frame, sample, None, case.order, y=y,
+                sums = sdef.r_block_norm_sq(kind, P.frame, sample, None, case.order, y=y,
                                           centers=P.centers)                # unweighted, per block
                 self.assertLessEqual(defs.relative_error(got['f'], 0.5 * np.sum(zero ** 2 * sums)), defs.TOL)
                 (f_kept,) = sv.sampling_variables(kind, P.frame, sample, ('f',), order=case.order, y=y,
@@ -521,7 +521,7 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
     stays is the
     masking of the padding of a packed ``y`` and full weight, the full weight always."""
 
-    NAMES = ('f', 'g', 'r_block_sumsq')
+    NAMES = ('f', 'g', 'r_block_norm_sq')
 
     def setUp(self):
         self.rng = np.random.default_rng(3)

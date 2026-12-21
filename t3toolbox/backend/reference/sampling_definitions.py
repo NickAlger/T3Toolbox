@@ -217,8 +217,10 @@ __all__ = [
     'H_tilde_dot',
     # Sums
     'f',
-    'r_block_sumsq',
+    'r_block_norm_sq',
     'Jp_norm_sq',
+    'y_norm_sq',
+    'y_block_norm_sq',
 ]
 
 
@@ -4804,7 +4806,7 @@ def f(
     return _sum(halves[1:], halves[0]) if kind == 'probe' else halves
 
 
-def r_block_sumsq(
+def r_block_norm_sq(
         kind: Literal['probe', 'apply', 'entries'],
         frame: Tuple[
             Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='(nD[i], N[i])')],
@@ -4849,7 +4851,7 @@ def r_block_sumsq(
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> NDArray:  # one number per block: per mode and jet slot (probe), per jet slot (apply), one in all (entries)
-    """``r_block_sumsq``: ``<r, M r>`` in each block, ``M = b**2 f**2``, the weighted sum of squares of the residual
+    """``r_block_norm_sq``: ``<r, M r>`` in each block, ``M = b**2 f**2``, the weighted sum of squares of the residual
     (the sum of squares with no weight). A block is one mode at one slot of the box ``F`` (probe) or one slot (apply;
     entries has the one block), so the result has the block shape; the sum is over the samples and the mode edge.
     Needs ``y``.
@@ -4877,7 +4879,7 @@ def r_block_sumsq(
     >>> pp = [rng.standard_normal((7, n)) for n in N]                      # the direction the inputs move in
     >>> line = [np.stack([w, p]) for w, p in zip(ww, pp)]                  # the input jets: F_in = (2,)
     >>> y = [rng.standard_normal((3, 7, n)) for n in N]                    # the data at (2,): F + W + (Ni,)
-    >>> sums = sdef.r_block_sumsq('probe', frame, line, order=(2,), centers=centers, y=y)
+    >>> sums = sdef.r_block_norm_sq('probe', frame, line, order=(2,), centers=centers, y=y)
     >>> print(sums.shape)                                                  # (d,) + F: one number per mode and slot
     (3, 3)
     >>> r = sdef.r('probe', frame, line, order=(2,), centers=centers, y=y)
@@ -4890,20 +4892,20 @@ def r_block_sumsq(
     >>> full = [np.ones((3, 7, n)) for n in N]                            # F + W + (Ni,)
     >>> for omega in full:
     ...     omega[:, 3, :] = 0.0
-    >>> sums = sdef.r_block_sumsq('probe', frame, line, order=(2,), centers=centers, y=y, full_weight=full)
+    >>> sums = sdef.r_block_norm_sq('probe', frame, line, order=(2,), centers=centers, y=y, full_weight=full)
     >>> print(bool(np.allclose(sums[1, 2], np.sum(np.delete(r[1][2], 3, axis=0) ** 2))))
     True
 
     A block weight scales its block: ``block[i, k]**2`` times the block's sum.
 
     >>> block = 0.5 + rng.random((3, 3))
-    >>> sums = lambda **weight: sdef.r_block_sumsq('probe', frame, line, order=(2,), centers=centers, y=y, **weight)
+    >>> sums = lambda **weight: sdef.r_block_norm_sq('probe', frame, line, order=(2,), centers=centers, y=y, **weight)
     >>> print(bool(np.allclose(sums(block_weight=block), block ** 2 * sums())))
     True
     """
-    _no_index(i, 'r_block_sumsq')
+    _no_index(i, 'r_block_norm_sq')
     S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
-    r_ = _r(S, sample, _need(y, 'r_block_sumsq', 'the data y'))
+    r_ = _r(S, sample, _need(y, 'r_block_norm_sq', 'the data y'))
     xnp, _, _ = get_backend(False, tree_contains_jax((r_,)))
     m = len(S.order)
 
@@ -4911,6 +4913,169 @@ def r_block_sumsq(
         return xnp.sum(_weight_squared(S, block_weight, full_weight, i, r_FX.shape) * r_FX ** 2,
                        axis=tuple(range(m, r_FX.ndim)))
     sums = _map_type_of_z(S, sumsq, r_)
+    return xnp.stack(sums) if kind == 'probe' else sums
+
+
+def y_norm_sq(
+        kind: Literal['probe', 'apply', 'entries'],
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
+        ],
+        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
+        i:       Optional[int] = None,   # None: it has no index
+        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        *,
+        coordinates: Optional[Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+        ]] = None,
+        core_directions: Optional[Tuple[
+            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+        ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
+        centers: Optional[Tuple[
+            Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+        ]] = None,
+        y: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
+        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
+                                                 #   per jet slot (apply), one in all (entries); None = ones
+        full_weight: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # z's shape, each W axis its size or 1; None = ones
+        w_tilde: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the type of z, stored flipped
+
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+) -> Annotated[NDArray, Spec(name='y_norm_sq', shape='()')]:  # <y, M y>
+    """``y_norm_sq``: ``<y, M y>``, ``M = b**2 f**2``, the weighted sum of squares of the data over every block, the
+    samples and the mode edge (the sum of squares with no weight): ``2 f`` at the zero tensor. Needs ``y``; the rest
+    gives the shapes.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.reference.sampling_definitions as sdef
+    >>> rng = np.random.default_rng(0)
+    >>> N, nD, nU, rL, rR = (4, 5, 6), (2, 3, 2), (3, 2, 3), (1, 2, 3, 1), (1, 3, 2, 1)
+    >>> D = [rng.standard_normal((nD[i], N[i])) for i in range(3)]
+    >>> U = [rng.standard_normal((rL[i], nU[i], rR[i + 1])) for i in range(3)]
+    >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
+    >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
+    >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
+    >>> pp = [rng.standard_normal((7, n)) for n in N]                      # the direction the inputs move in
+    >>> line = [np.stack([w, p]) for w, p in zip(ww, pp)]                  # the input jets: F_in = (2,)
+    >>> y = [rng.standard_normal((3, 7, n)) for n in N]                    # the data at (2,): F + W + (Ni,)
+    >>> total = sdef.y_norm_sq('probe', frame, line, order=(2,), centers=centers, y=y)
+    >>> print(bool(np.allclose(total, sum(np.sum(a ** 2) for a in y))))
+    True
+    """
+    _no_index(i, 'y_norm_sq')
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
+    y_ = _modes_of_data(S, _need(y, 'y_norm_sq', 'the data y'), 'the data y')
+    xnp, _, _ = get_backend(False, tree_contains_jax((y_,)))
+    parts = _map_type_of_z(S, lambda i, y_FX: xnp.sum(_weight_squared(S, block_weight, full_weight, i, y_FX.shape)
+                                                      * y_FX ** 2), y_)
+    return _sum(parts[1:], parts[0]) if kind == 'probe' else parts
+
+
+def y_block_norm_sq(
+        kind: Literal['probe', 'apply', 'entries'],
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
+        ],
+        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
+        i:       Optional[int] = None,   # None: it has no index
+        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        *,
+        coordinates: Optional[Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+        ]] = None,
+        core_directions: Optional[Tuple[
+            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+        ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
+        centers: Optional[Tuple[
+            Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+        ]] = None,
+        y: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
+        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
+                                                 #   per jet slot (apply), one in all (entries); None = ones
+        full_weight: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # z's shape, each W axis its size or 1; None = ones
+        w_tilde: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the type of z, stored flipped
+
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+) -> NDArray:  # one number per block: per mode and jet slot (probe), per jet slot (apply), one in all (entries)
+    """``y_block_norm_sq``: ``<y, M y>`` in each block, ``M = b**2 f**2``, the weighted sum of squares of the data
+    (the sum of squares with no weight), in the block shape: ``r_block_norm_sq`` at the zero tensor. Needs ``y``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.reference.sampling_definitions as sdef
+    >>> rng = np.random.default_rng(0)
+    >>> N, nD, nU, rL, rR = (4, 5, 6), (2, 3, 2), (3, 2, 3), (1, 2, 3, 1), (1, 3, 2, 1)
+    >>> D = [rng.standard_normal((nD[i], N[i])) for i in range(3)]
+    >>> U = [rng.standard_normal((rL[i], nU[i], rR[i + 1])) for i in range(3)]
+    >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
+    >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
+    >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
+    >>> pp = [rng.standard_normal((7, n)) for n in N]                      # the direction the inputs move in
+    >>> line = [np.stack([w, p]) for w, p in zip(ww, pp)]                  # the input jets: F_in = (2,)
+    >>> y = [rng.standard_normal((3, 7, n)) for n in N]                    # the data at (2,): F + W + (Ni,)
+    >>> sums = sdef.y_block_norm_sq('probe', frame, line, order=(2,), centers=centers, y=y)
+    >>> print(sums.shape, bool(np.allclose(sums[1, 2], np.sum(y[1][2] ** 2))))
+    (3, 3) True
+    """
+    _no_index(i, 'y_block_norm_sq')
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
+    y_ = _modes_of_data(S, _need(y, 'y_block_norm_sq', 'the data y'), 'the data y')
+    xnp, _, _ = get_backend(False, tree_contains_jax((y_,)))
+    m = len(S.order)
+
+    def sumsq(i, y_FX):
+        return xnp.sum(_weight_squared(S, block_weight, full_weight, i, y_FX.shape) * y_FX ** 2,
+                       axis=tuple(range(m, y_FX.ndim)))
+    sums = _map_type_of_z(S, sumsq, y_)
     return xnp.stack(sums) if kind == 'probe' else sums
 
 

@@ -11,14 +11,14 @@
 - **``query``:**
   - each output against the engine, on a manifold frame and a corewise point, ragged and uniform (``pack_batch``),
     at ``()``, ``(2,)`` and ``(1, 1)`` (entries ``()``);
-  - ``y_block_sumsq`` (``<y, M y>`` per block, M3) and ``f_resolution`` by their formulas;
+  - ``y_block_norm_sq`` (``<y, M y>`` per block, M3) and ``f_resolution`` by their formulas;
   - ``held`` exactly the hold-list names the call computed.
 - **The direction on a corewise point:** ``core_directions``, ``coordinates`` renamed, both the same (and a rebuilt
   tuple of the same arrays), and both different (raises).
 - **The minibatch scale (O-21):**
   - the mean over every subset of the batch size of the drawn ``f`` and ``g`` is the full one, exactly;
   - on a drawn batch ``r`` and ``Jp`` are plain and the block sums scaled (M3), and ``f = 1/2 <r, r>``,
-    ``<Jp, r> = <p, g>``, ``Jp_norm_sq = <Jp, Jp>`` and ``r_block_sumsq = <r, r>`` per block hold in the batch's inner
+    ``<Jp, r> = <p, g>``, ``Jp_norm_sq = <Jp, Jp>`` and ``r_block_norm_sq = <r, r>`` per block hold in the batch's inner
     product;
   - ``f_resolution`` is from the unscaled values, scaled once.
 - **The batch:** ``take`` (scale, indices, jets skipped, packed), ``check`` on each wrong part, the pytree round
@@ -58,7 +58,7 @@ import oracle as dense_oracle                    # noqa: E402  the dense oracle 
 SHAPE, RANKS = (4, 5, 3), ((2, 3, 2), (1, 2, 2, 1))
 HOLD = ('xi', 'mu', 'nu', 'eta', 'r')
 ORDERS = {'probe': [(), (2,), (1, 1)], 'apply': [(), (2,), (1, 1)], 'entries': [()]}
-WANT = ('f', 'g', 'JtJp', 'Jp_norm_sq', 'Jp', 'r', 'r_block_sumsq', 'Kp')
+WANT = ('f', 'g', 'JtJp', 'Jp_norm_sq', 'Jp', 'r', 'r_block_norm_sq', 'Kp')
 
 
 def leaves(x):
@@ -295,7 +295,7 @@ class TestQuery(Fixture):
                                                  block_weight=b.block_weight, full_weight=b.full_weight, **d,
                                                  centers=centers)
                         self.assertEqual(set(held.keys()), free & set(HOLD))
-                        (ybs, fres, f), _ = oracle.query(frame, b, ('y_block_sumsq', 'f_resolution', 'f'),
+                        (ybs, fres, f), _ = oracle.query(frame, b, ('y_block_norm_sq', 'f_resolution', 'f'),
                                                          centers=centers)
                         ybs_ref = y_block_metric_y(kind, order, b.y, b.block_weight, b.full_weight,
                                                    dict(zip(WANT, got))['r'])
@@ -325,7 +325,7 @@ class TestQuery(Fixture):
                 with self.subTest(kind=kind, order=order):
                     if kind != 'entries':
                         self.assertTrue(packing.form_of(pb.sample) == 'uniform')
-                    want = ('f', 'r_block_sumsq', 'y_block_sumsq', 'f_resolution', 'g')
+                    want = ('f', 'r_block_norm_sq', 'y_block_norm_sq', 'f_resolution', 'g')
                     rag, _ = oracle.query(self.x.data, b, want)
                     uni, held = oracle.query(xu.data, pb, want)
                     for name, a, c in zip(want[:4], uni[:4], rag[:4]):
@@ -346,7 +346,7 @@ class TestTheResolutionDtype(Fixture):
         f32 = lambda t: tuple(f32(a) for a in t) if isinstance(t, (tuple, list)) else np.asarray(t, np.float32)
         frame = f32(self.frame.data)
         b32 = LeastSquaresBatch('apply', (2,), f32(b.sample), f32(b.y), block_weight=f32(b.block_weight))
-        (f, fres, ybs), _ = LeastSquaresOracle().query(frame, b32, ('f', 'f_resolution', 'y_block_sumsq'),
+        (f, fres, ybs), _ = LeastSquaresOracle().query(frame, b32, ('f', 'f_resolution', 'y_block_norm_sq'),
                                                        centers=f32(self.centers))
         self.assertEqual(np.asarray(f).dtype, np.float32)
         self.assertEqual(np.asarray(ybs).dtype, np.float32)                  # the block sums in the result dtype too
@@ -408,7 +408,7 @@ class TestTheMinibatchScale(Fixture):
                 full = self.batch(kind, order)
                 sub = full.take(np.array([1, 4]))
                 s = sub.minibatch_scale
-                want = ('f', 'g', 'r', 'Jp', 'Jp_norm_sq', 'JtJp', 'Kp', 'r_block_sumsq', 'y_block_sumsq',
+                want = ('f', 'g', 'r', 'Jp', 'Jp_norm_sq', 'JtJp', 'Kp', 'r_block_norm_sq', 'y_block_norm_sq',
                         'f_resolution')
                 got, _ = oracle.query(self.frame.data, sub, want, coordinates=self.v, core_directions=self.dirs,
                                       centers=self.centers)
@@ -419,8 +419,8 @@ class TestTheMinibatchScale(Fixture):
                     self.assertEqual(s, 3.0)
                     for name in ('r', 'Jp'):                                             # plain
                         self.assertEqual(relerr(values[name], unscaled[name]), 0.0, name)
-                    for name in ('f', 'g', 'Jp_norm_sq', 'JtJp', 'Kp', 'f_resolution', 'r_block_sumsq',
-                                 'y_block_sumsq'):                                      # times the scale, once (M3)
+                    for name in ('f', 'g', 'Jp_norm_sq', 'JtJp', 'Kp', 'f_resolution', 'r_block_norm_sq',
+                                 'y_block_norm_sq'):                                      # times the scale, once (M3)
                         self.assertLess(relerr(values[name], [s * a for a in leaves(unscaled[name])]), 1e-15, name)
                     bw, fw = sub.block_weight, sub.full_weight
                     weighed = lambda a: dense_oracle.weighted_two(kind, a, a, bw, fw)   # b * f * a, written out
@@ -435,7 +435,7 @@ class TestTheMinibatchScale(Fixture):
                     Jn = float(values['Jp_norm_sq'])
                     self.assertLess(abs(Jn - inner(Jp, Jp)), 1e-12 * Jn)
                     blocks = s * dense_oracle.block_sumsq_full(kind, weighed(r), len(order))  # scale * <r, M r>/block
-                    self.assertLess(relerr(values['r_block_sumsq'], blocks), 1e-13)
+                    self.assertLess(relerr(values['r_block_norm_sq'], blocks), 1e-13)
                     # f_resolution from the UNSCALED values, then the scale once (not s**1.5)
                     fb = f / s
                     wy = math.sqrt(y_metric_y(kind, sub.y, bw, fw, values['r']))

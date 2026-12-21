@@ -229,7 +229,7 @@ class TestFrontendOptimizers(unittest.TestCase):
                 return real(self_, frame, b, want, **kw)
             with mock.patch.object(LeastSquaresOracle, 'query', recording), contextlib.redirect_stdout(io.StringIO()):
                 _, st = topt.newton_cg(t3m.MANIFOLD, oracle, batch, x0, verbose=True, max_newton=2, use_jit=use_jit)
-            numerators = [c for c in calls if c[1] == ('r_block_sumsq',)]
+            numerators = [c for c in calls if c[1] == ('r_block_norm_sq',)]
             self.assertEqual(len(numerators), len(st['history']))
             self.assertTrue(all(c[2] is not None for c in numerators), use_jit)   # the fast path: the model's held
 

@@ -1140,7 +1140,31 @@ def f_step(
     return xnp.asarray(half * total)                            # an array, not a numpy scalar
 
 
-def r_block_sumsq_step(
+def y_norm_sq_step(
+        y: Union[
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+C+(N[i],)')],
+            Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+W+C+edge')],
+        ],  # Y*, of the type of z (a y shared by the stack is broadcast to C on entry)
+        block_weight: Optional[Annotated[NDArray, Spec(shape='D+F')]],  # one per block; D: probe (d,), else (); None = ones
+        full_weight: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+~C+(N[i],)')],
+            Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+~W+~C+edge')],
+        ],  # of the type of z; None = ones
+        *,
+        lens:   contractions.GroupLengths,
+        order:  Tuple[int, ...],
+        form:   str,
+        kind:   str,
+) -> Annotated[NDArray, Spec(shape='C')]:  # <y, M y>
+    '''The data's squared norm under the data metric, ``<y, M y>`` with ``M = block_weight**2 * full_weight**2``,
+    summed over the modes, the slots, the samples and the mode edge; the stack ``C`` is kept. It is ``2 f`` at the zero
+    tensor, where ``r = -y``.'''
+    xnp, _, _ = get_backend(False, tree_contains_jax((y, block_weight, full_weight)))
+    return xnp.asarray(_weighted_sum(kind, y, block_weight, full_weight, lens.P + lens.W, xnp))
+
+
+def r_block_norm_sq_step(
         r: Union[
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+C+(N[i],)')],
             Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+W+C+edge')],

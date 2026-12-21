@@ -347,9 +347,9 @@ class TestTheHelpers(Fixture):
 class TestTheOracle(Fixture):
     """The oracle's outputs on a drawn batch (``gamma = 2``), each by its type: ``r``, ``Jp`` in ``Y*``; ``g``,
     ``JtJp``, ``Kp`` in ``X*`` (the ``V`` / ``D`` / ``B`` blocks by ``Delta_i``, the TT blocks fixed); ``f``,
-    ``Jp_norm_sq``, ``f_resolution``, ``r_block_sumsq``, ``y_block_sumsq`` in ``R`` (invariant)."""
+    ``Jp_norm_sq``, ``f_resolution``, ``r_block_norm_sq``, ``y_block_norm_sq`` in ``R`` (invariant)."""
 
-    WANT = ('f', 'g', 'JtJp', 'Jp_norm_sq', 'Kp', 'Jp', 'r', 'r_block_sumsq', 'y_block_sumsq', 'f_resolution')
+    WANT = ('f', 'g', 'JtJp', 'Jp_norm_sq', 'Kp', 'Jp', 'r', 'r_block_norm_sq', 'y_block_norm_sq', 'f_resolution')
     INDICES = np.array([0, 2, 3])
 
     def data(self, kind, order, Wn):
@@ -531,9 +531,9 @@ class TestTheEngineTypeColumn(Fixture):
                     self.assertLessEqual(law_error(lambda v: v, (a,), (b,), mover), 1e-11)
 
     def test_the_outputs_named_in_the_prose(self):
-        """``f``, ``Jp_norm_sq``, ``r_block_sumsq`` (``R``) and ``g``, ``JtJp``, ``Kp`` (pairs of ``X*`` blocks),
+        """``f``, ``Jp_norm_sq``, ``r_block_norm_sq`` (``R``) and ``g``, ``JtJp``, ``Kp`` (pairs of ``X*`` blocks),
         typed in the prose after the table, under the jet law."""
-        names = ('f', 'Jp_norm_sq', 'r_block_sumsq', 'g', 'JtJp', 'Kp')
+        names = ('f', 'Jp_norm_sq', 'r_block_norm_sq', 'g', 'JtJp', 'Kp')
         for (order, ell), kind in itertools.product(JET_ORDERS.items(), ('probe', 'apply')):
             law, F = JetLaw(order, ell), box(order)
             run, dd = self.engine(kind, 'point', order, names)
@@ -691,7 +691,7 @@ class TestTheLegs(unittest.TestCase):
         G_dot2 = tuple(self.moved(a, sv._CORE_LEGS['G_dot' if i < d - 1 else 'Hc'], i, G) for i, a in enumerate(G_dot))
         self.assertLess(_rel(tv_operations.tv_to_dense(frame2, (V2, H2)), tv_operations.tv_to_dense(frame, (V, H))), 1e-11)
 
-        scalars = {'f', 'r_block_sumsq', 'Jp_norm_sq'}
+        scalars = {'f', 'r_block_norm_sq', 'Jp_norm_sq', 'y_norm_sq', 'y_block_norm_sq'}
         cases = (('_manifold', frame, frame2, dict(coordinates=(V, H), centers=centers),
                   dict(coordinates=(V2, H2), centers=centers2)),
                  ('_manifold', frame, frame2, dict(core_directions=(D_dot, G_dot), centers=centers),

@@ -58,7 +58,7 @@ except ImportError:
     HAS_JAX = False
 
 TOL = 1e-10
-NAMES = ('w', 'xi', 'mu', 'nu', 'nu_L', 'eta', 'eta_D', 'z', 'r', 'f', 'r_block_sumsq',
+NAMES = ('w', 'xi', 'mu', 'nu', 'nu_L', 'eta', 'eta_D', 'z', 'r', 'f', 'r_block_norm_sq', 'y_norm_sq', 'y_block_norm_sq',
          'w_tilde', 'xi_tilde', 'mu_tilde', 'nu_tilde', 'eta_tilde', 'V_tilde', 'H_tilde', 'g',
          'xi_U_dot', 'mu_R_dot', 'nu_L_dot', 'eta_D_dot', 'Jp', 'Jp_norm_sq', 'JtJp',
          'xi_dot', 'mu_dot', 'nu_L_tilde', 'eta_D_tilde', 'xi_tilde_dot', 'mu_tilde_dot', 'nu_L_tilde_dot',
@@ -376,9 +376,9 @@ class TestDeclaredJetSizes(unittest.TestCase):
                                                              zip(sample[i].shape[:case.m], case.box)))
                             else:
                                 self.assertEqual(jets, case.box)
-                f, blocks, g, norm_sq, JtJp, Kp = engine(problem, case, ('f', 'r_block_sumsq', 'g', 'Jp_norm_sq', 'JtJp',
+                f, blocks, g, norm_sq, JtJp, Kp = engine(problem, case, ('f', 'r_block_norm_sq', 'g', 'Jp_norm_sq', 'JtJp',
                                                                          'Kp'))
-                with self.subTest(problem=problem_name, jets=case.label, name='f, r_block_sumsq, g, Jp_norm_sq, JtJp'):
+                with self.subTest(problem=problem_name, jets=case.label, name='f, r_block_norm_sq, g, Jp_norm_sq, JtJp'):
                     self.assertEqual(np.shape(f), ())
                     self.assertEqual(np.shape(norm_sq), ())
                     self.assertEqual(blocks.shape, (problem.d,) + case.box)

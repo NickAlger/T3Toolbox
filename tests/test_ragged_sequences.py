@@ -509,7 +509,7 @@ class TestTheBatchReadsAnIndexInItsForm(unittest.TestCase):
         self.assertEqual(batch.n_measurements, 7)
 
     def test_the_oracle_s_own_sums_read_the_sample_by_the_engine_s_rule(self):
-        '''On a ragged frame ``y_block_sumsq`` alone (computed without the engine) refuses what ``f`` (the engine)
+        '''On a ragged frame ``y_block_norm_sq`` alone (computed without the engine) refuses what ``f`` (the engine)
         refuses, with the same exception and the same message, naming the sample: an entries index as one array, input
         jets as one packed array, an index of ``d - 1`` members; and both take the ragged index.'''
         x, fr, var = _point()
@@ -521,7 +521,7 @@ class TestTheBatchReadsAnIndexInItsForm(unittest.TestCase):
         for kind, label, sample, y, exc in cases:
             batch = LeastSquaresBatch(kind, (), sample, y)
             messages = []
-            for want in (('y_block_sumsq',), ('f',)):
+            for want in (('y_block_norm_sq',), ('f',)):
                 with self.subTest(kind=kind, case=label, want=want[0]):
                     with self.assertRaises(exc) as caught:
                         LeastSquaresOracle().query(fr.data, batch, want, centers=var)
@@ -531,7 +531,7 @@ class TestTheBatchReadsAnIndexInItsForm(unittest.TestCase):
                 self.assertEqual(len(messages), 2)
                 self.assertEqual(messages[0], messages[1])
         batch = LeastSquaresBatch('entries', (), idx, np.arange(7.0))
-        (sums,), _ = LeastSquaresOracle().query(fr.data, batch, ('y_block_sumsq',))
+        (sums,), _ = LeastSquaresOracle().query(fr.data, batch, ('y_block_norm_sq',))
         self.assertTrue(np.isclose(float(sums), float(np.sum(np.arange(7.0) ** 2))))
 
     @unittest.skipUnless(jax_available, 'jax is not installed')
@@ -1211,18 +1211,18 @@ class TestTheUniformBackend(unittest.TestCase):
         oracle = LeastSquaresOracle()
         packed = pack_batch(LeastSquaresBatch('probe', (), list(self.ww), list(self.y)), 7)
         ragged = LeastSquaresBatch('probe', (), list(self.ww), list(self.y))
-        want = oracle.query(self.x.data, ragged, ('y_block_sumsq',))[0][0]
+        want = oracle.query(self.x.data, ragged, ('y_block_norm_sq',))[0][0]
         for member, named in (('y', 'y'), ('full_weight', 'full weight')):
             value = list(self.y) if member == 'y' else [np.ones(self.W + (n,)) for n in self.SHAPE]
             batch = dc.replace(packed, **{member: value})
             with self.subTest(member=member):
-                self.refused(TypeError, named, lambda: oracle.query(self.u.data, batch, ('y_block_sumsq',)))
-        got = oracle.query(self.u.data, pack_batch(ragged, 7), ('y_block_sumsq',))[0][0]           # the fix, run
+                self.refused(TypeError, named, lambda: oracle.query(self.u.data, batch, ('y_block_norm_sq',)))
+        got = oracle.query(self.u.data, pack_batch(ragged, 7), ('y_block_norm_sq',))[0][0]           # the fix, run
         self.assertLess(_rel(got, want), 1e-12)
         self.refused(TypeError, 'sample',
-                     lambda: oracle.query(self.u.data, dc.replace(packed, sample=list(self.ww)), ('y_block_sumsq',)))
+                     lambda: oracle.query(self.u.data, dc.replace(packed, sample=list(self.ww)), ('y_block_norm_sq',)))
         entries_batch = LeastSquaresBatch('entries', (), self.index, np.zeros(6))
-        self.refused(TypeError, 'sample', lambda: oracle.query(self.u.data, entries_batch, ('y_block_sumsq',)))
+        self.refused(TypeError, 'sample', lambda: oracle.query(self.u.data, entries_batch, ('y_block_norm_sq',)))
         pv = LeastSquaresBatch('probe', (), ut3.PackedVectors.pack(self.ww, N=7), None)
         self.refused(TypeError, 'sample', lambda: pv.n_measurements)
 
@@ -1260,7 +1260,7 @@ if __name__ == '__main__':
 class TestASampleMemberThatIsNotAnArray(unittest.TestCase):
     """K7 (G-4, F6; decisions 179, 180): a member of a ragged probe or apply sample that is not an array (``None``, a
     string, a list, a tuple, a dict) is refused on entry by the engine's parse (``_parse_arguments``), which the engine
-    makes and the oracle's own sums make without the engine: one ``TypeError`` whatever is asked, ``f`` or ``y_block_sumsq``
+    makes and the oracle's own sums make without the engine: one ``TypeError`` whatever is asked, ``f`` or ``y_block_norm_sq``
     (until K7 a list or a tuple crashed deep in a contraction with an ``AttributeError``, the others met the shape's
     ``ValueError``, and the oracle's own sums ran on all five). The fix, the member as an array, gives the call on
     arrays. A number (or a 0-d array) keeps the engine's ``ValueError`` and words, now on the oracle's own sums too
@@ -1293,7 +1293,7 @@ class TestASampleMemberThatIsNotAnArray(unittest.TestCase):
             ('t3_apply', lambda s: apply.t3_apply(self.x.data, s)),
             ('tv_probe', lambda s: probing.tv_probe(self.frame.data, self.coordinates, s)),
             ('the oracle, f', lambda s: oracle.query(self.x.data, batch(s), ('f',))[0]),
-            ('the oracle, its own sums alone', lambda s: oracle.query(self.x.data, batch(s), ('y_block_sumsq',))[0]),
+            ('the oracle, its own sums alone', lambda s: oracle.query(self.x.data, batch(s), ('y_block_norm_sq',))[0]),
         )
 
     def test_each_reader_refuses_it_and_the_fix_runs(self):
@@ -1323,7 +1323,7 @@ class TestASampleMemberThatIsNotAnArray(unittest.TestCase):
         jets_ = [self.rng.standard_normal((2, 6, n)) for n in self.SHAPE]           # a jet shape (1,): F_in = (2,)
         y = [self.rng.standard_normal((2, 6, n)) for n in self.SHAPE]
         batch = LeastSquaresBatch('probe', (1,), (jets_[0], 3.0, jets_[2]), tuple(y))
-        for want in (('f',), ('y_block_sumsq',)):
+        for want in (('f',), ('y_block_norm_sq',)):
             with self.subTest(order=(1,), want=want):
                 with self.assertRaises(ValueError) as caught:
                     LeastSquaresOracle().query(self.x.data, batch, want)
@@ -1334,7 +1334,7 @@ class TestASampleMemberThatIsNotAnArray(unittest.TestCase):
         ww = [self.rng.standard_normal((n,)) for n in self.SHAPE]
         y = tuple(self.rng.standard_normal((n,)) for n in self.SHAPE)
         (sums, f), _ = LeastSquaresOracle().query(self.x.data, LeastSquaresBatch('probe', (), tuple(ww), y),
-                                                  ('y_block_sumsq', 'f'))
+                                                  ('y_block_norm_sq', 'f'))
         self.assertEqual((np.shape(sums), np.shape(f)), ((3,), ()))
         self.assertEqual([np.shape(z) for z in probing.t3_probe(self.x.data, ww)], [(n,) for n in self.SHAPE])
 

@@ -52,15 +52,15 @@ class TestSlotZero(unittest.TestCase):
                 y, _ = problem.data('probe', case)
                 zero = (0,) * case.m
                 with_jets = sv.sampling_variables('probe', problem.frame, problem.input_jets(case),
-                                                  INDEXED + ('r_block_sumsq',), order=case.order, y=y,
+                                                  INDEXED + ('r_block_norm_sq',), order=case.order, y=y,
                                                   centers=problem.centers)
-                without = sv.sampling_variables('probe', problem.frame, problem.ww, INDEXED + ('r_block_sumsq',),
+                without = sv.sampling_variables('probe', problem.frame, problem.ww, INDEXED + ('r_block_norm_sq',),
                                                 y=[y_i[zero] for y_i in y], centers=problem.centers)
                 for name, a, b in zip(INDEXED, with_jets, without):
                     with self.subTest(problem=problem_name, jets=case.label, name=name):
                         for a_i, b_i in zip(a, b):
                             self.assertLessEqual(defs.relative_error(a_i[zero], b_i), TOL)
-                with self.subTest(problem=problem_name, jets=case.label, name='r_block_sumsq'):
+                with self.subTest(problem=problem_name, jets=case.label, name='r_block_norm_sq'):
                     self.assertLessEqual(defs.relative_error(with_jets[-1][(slice(None),) + zero], without[-1]), TOL)
 
 

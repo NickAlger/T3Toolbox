@@ -83,8 +83,8 @@ def _flat_gather(
 
 _KINDS = ('probe', 'apply', 'entries')
 _HOLD_LIST = ('xi', 'mu', 'nu', 'eta', 'r')            # Part 1's fixed hold list (7.2, "as today")
-_SCALED = ('f', 'g', 'JtJp', 'Jp_norm_sq', 'Kp', 'r_block_sumsq')   # the minibatch scale's reach (O-21), with the
-                                                                      #   oracle's own y_block_sumsq and f_resolution
+_SCALED = ('f', 'g', 'JtJp', 'Jp_norm_sq', 'Kp', 'r_block_norm_sq')   # the minibatch scale's reach (O-21), with the
+                                                                      #   oracle's own y_block_norm_sq and f_resolution
 
 
 def _read_kind_and_order(
@@ -422,111 +422,6 @@ def _scale_tree(
     return value * scale
 
 
-def _y_metric_y_terms(
-        batch:  LeastSquaresBatch,   # its kind, order, y (not None), block_weight and full_weight
-        frame:  Tuple,               # any of the engine's four forms (frame_form): its layout, its N_i and its N
-        W:      Tuple[int, ...],     # the sample stack, read off the sample
-        C:      Tuple[int, ...],     # the stack of base points (frame_stack_shape)
-) -> List[NDArray]:                  # y * M y at gamma = 1, of the type of z: one array per mode for a probe y on a
-                                     #   ragged frame, else one array (the docstring)
-    '''``y * M y`` at ``gamma = 1``, entry by entry at ``z``'s shape: the terms of the oracle's two sums of the data,
-    ``<y, M y>`` per element of ``C`` and ``y_block_sumsq`` per block. ``M`` is the batch's data metric with its two
-    weights, by :py:func:`~t3toolbox.backend.sampling.jets._metric` (the scale is ``query``'s, applied once to the sums).
-
-    ``y``, the full weight and the block weight are first checked by the engine's rule, before anything is packed:
-    ``y`` of ``z``'s shape but that each ``C`` axis may be 1, the full weight of ``z``'s shape but that each ``W`` and
-    each ``C`` axis may be 1 (:py:func:`~t3toolbox.backend.sampling.packing._check_against_z`, against shapes read off the frame:
-    on a ragged frame every probe object a tuple or a list, mode by mode against ``N_i``, as the engine reads it (one
-    array: a ``TypeError``); on a uniform frame one packed array, whole against ``(d,) + F + W + C + (N,)`` (a tuple
-    or a list: a ``TypeError`` naming ``pack_batch``));
-    the block weight of exactly the block shape, ``(d,) + F``, ``F`` or ``()``
-    (:py:func:`~t3toolbox.backend.sampling.jets._read_block_weight`, ``d`` the frame's). A ``ValueError`` (a ``TypeError`` for a
-    wrong container: one array for a probe object on a ragged frame, a tuple or a list for apply or entries data or a
-    block weight), so that a sum the engine is not asked for (``y_block_sumsq`` alone) neither broadcasts a size-1
-    sample or structural axis nor places a block weight of another shape. Then ``y`` and the full weight are broadcast
-    to ``z``'s shape, so a ``y`` shared by the stack counts in every element's sum, as in ``f``.
-
-    On a ragged frame, mode by mode: one product per mode, ``F + W + C + (N_i,)``. On a uniform frame, one array: a
-    ``y`` and the full weight are masked
-    on the last axis with the frame's mode sizes, then one product, ``(d,) + F + W + C + (N,)``. Apply and
-    entries: one array, as on both layouts. The block weight sits on the leading axes, never masked. The dtype is the
-    promotion of ``y``'s with the metric's (the lowest floating precision of ``y`` and the weights given, ``_metric``'s
-    rule).'''
-    kind, order, y, block, full = batch.kind, batch.order, batch.y, batch.block_weight, batch.full_weight
-    layout, _ = sampling_variables.frame_form(frame)
-    mode_sizes = sampling_variables.frame_shape(frame)
-    d, m = len(mode_sizes), len(order)
-    F = tuple(n + 1 for n in order)
-    describe = '(F = %s, W = %s, C = %s)' % (F, W, C)
-    jets._read_block_weight(block, ((d,) if kind == 'probe' else ()) + (F if kind != 'entries' else ()), kind, order,
-                            'LeastSquaresOracle.query')
-    xnp, _, _ = get_backend(False, tree_contains_jax((y, block, full)))
-    if kind != 'probe':                                     # one array, no edge, on both layouts
-        z_shape = (F + W + C) if kind == 'apply' else (W + C)
-        first = m if kind == 'apply' else 0
-        for value, size_one, what in ((y, ('C',), 'the data y'), (full, ('W', 'C'), 'the full weight')):
-            _check_data_space(kind, value, z_shape, first, size_one, what, len(W), len(C), describe)
-        y_z = xnp.broadcast_to(xnp.asarray(y), z_shape)
-        full_z = None if full is None else xnp.broadcast_to(xnp.asarray(full), z_shape)
-        return [y_z * jets._metric(y_z, block, full_z, None, xnp)]
-    per_mode = tuple(F + W + C + (n,) for n in mode_sizes)
-    if layout == 'ragged':                                  # mode by mode: a tuple or a list
-                                                            #   (the core refuses one array)
-        for value, size_one, what in ((y, ('C',), 'the data y'), (full, ('W', 'C'), 'the full weight')):
-            _check_data_space(kind, value, per_mode, m, size_one, what, len(W), len(C), describe)
-        terms = []
-        for i in range(d):
-            y_z = xnp.broadcast_to(xnp.asarray(y[i]), per_mode[i])
-            full_z = None if full is None else xnp.broadcast_to(xnp.asarray(full[i]), per_mode[i])
-            terms.append(y_z * jets._metric(y_z, None if block is None else block[i], full_z, None, xnp))
-        return terms
-    N = sampling_variables.frame_padded_width(frame)
-    packed = (d,) + F + W + C + (N,)
-    for value, size_one, what in ((y, ('C',), 'the data y'), (full, ('W', 'C'), 'the full weight')):
-        if value is not None and packing._form(value) != 'uniform':     # the batch is packed once (pack_batch)
-            raise TypeError('LeastSquaresOracle.query: on a uniform frame %s of the probe kind is one packed array, '
-                            '(d,)+F+W+C+(N,)%s' % (what, packing._packed_refusal_end(
-                                value, 'pack the batch once with uniform_fitting.pack_batch(batch, N=%d)' % N)))
-        _check_data_space(kind, value, packed, 1 + m, size_one, what, len(W), len(C), describe)
-    y = _selected(y, mode_sizes, xnp)                                   # then mask
-    full = None if full is None else _selected(full, mode_sizes, xnp)
-    y_z = xnp.broadcast_to(y, packed)
-    full_z = None if full is None else xnp.broadcast_to(full, packed)
-    return [y_z * jets._metric(y_z, block, full_z, None, xnp)]          # then one product
-
-
-def _check_data_space(
-        kind:      str,
-        value:     Any,                                                 # y or the full weight (None: nothing to check)
-        expected:  Union[Tuple[int, ...], Sequence[Tuple[int, ...]]],   # z's shape: one, or d
-        first:     int,                                                 # where W starts in each shape
-        size_one:  Tuple[str, ...],                                     # ('C',) for y, ('W', 'C') for the full weight
-        what:      str,                                                 # 'the data y' or 'the full weight'
-        n_W:       int,
-        n_C:       int,
-        describe:  str,                                                 # what z's shape is made of, for the messages
-) -> None:
-    """``value`` against ``z``'s shapes read off the frame, by the rule core of :py:mod:`~t3toolbox.backend.sampling.packing`,
-    the checkers' own: the axes of the stacks in ``size_one`` may be 1."""
-    if value is None:
-        return
-    start = first if 'W' in size_one else first + n_W
-    packing._check_against_z(kind, value, expected, tuple(range(start, first + n_W + n_C)), size_one, what, describe)
-
-
-def _selected(
-        x:           Annotated[NDArray, Spec(len='d', elm_shape='stack+(N[i],)')],  # packed: the edge padded
-        mode_sizes:  Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],     # the real widths
-        xnp:         ModuleType,                                                    # the array module of x
-) -> Annotated[NDArray, Spec(len='d', elm_shape='stack+(N[i],)')]:                  # x, its padding zero
-    """``x`` masked: the mask is on the mode axis and the edge (host numpy)."""
-    match_types(_selected, locals())
-    x = xnp.asarray(x)
-    mask = prefix_mask(np.asarray(mode_sizes), x.shape[-1])
-    mask = mask.reshape(mask.shape[:1] + (1,) * (x.ndim - 2) + mask.shape[-1:])
-    return xnp.where(mask, x, xnp.zeros((), x.dtype))
-
-
 def _take_W(
         array:    NDArray,           # one array of a data-space object, its W axes at w_start
         w_start:  int,               # m (an apply or entries array, a ragged probe mode); 1 + m (mode-leading)
@@ -590,19 +485,19 @@ class LeastSquaresOracle(ValueHashedFields):
     every entry of ``z`` (``y`` broadcast to ``z``'s shape, so a ``y`` shared by the stack counts in every element's
     sum, as in ``f``). It needs the batch's ``y`` even when ``f`` comes from a held ``r`` (a ``ValueError`` otherwise).
 
-    **The block sums** ``r_block_sumsq`` and ``y_block_sumsq`` are ``<r, M r>`` and ``<y, M y>`` per block, the block
+    **The block sums** ``r_block_norm_sq`` and ``y_block_norm_sq`` are ``<r, M r>`` and ``<y, M y>`` per block, the block
     shape ``(d,) + F`` (probe: a mode at a slot), ``F`` (apply: a slot) or ``()`` (entries), each summed over the
     samples, the stack ``C`` and the mode edge, over ``z``'s shape (``y`` broadcast to it, as for ``f_resolution``).
     Both carry the scale and the block weight, one number per block, so their ratio per block depends on neither (a
     block weighted zero gives ``0 / 0``); with no weight they are sums of squares. On a drawn batch they estimate the
     full batch's without bias, as ``f`` does. Each batch's sums use that batch's own weights: a validation batch with
     another full weight (or none) gives the ratio under that full weight. On a uniform frame the oracle's own sums of
-    the data (``y_block_sumsq``, and the ``<y, M y>`` of ``f_resolution``) mask a packed ``y`` and full weight;
-    what the engine computes (``f``, ``r_block_sumsq``, ...) the engine masks too. On a uniform frame
+    the data (``y_block_norm_sq``, and the ``<y, M y>`` of ``f_resolution``) mask a packed ``y`` and full weight;
+    what the engine computes (``f``, ``r_block_norm_sq``, ...) the engine masks too. On a uniform frame
     the batch is packed
     (:py:func:`~t3toolbox.backend.optimization.uniform_fitting.pack_batch`): a ragged sample, ``y`` or full weight is refused,
     whatever is asked. On a ragged
-    frame these sums read the sample by the engine's rule, also when the engine is not asked (``y_block_sumsq`` alone):
+    frame these sums read the sample by the engine's rule, also when the engine is not asked (``y_block_norm_sq`` alone):
     one array, an entries index or packed input jets, is the engine's ``TypeError``, and an index of another count its
     ``ValueError``.
 
@@ -661,7 +556,7 @@ class LeastSquaresOracle(ValueHashedFields):
             held:             Any = None,               # a HeldVariables from an earlier query here, or None
     ) -> Tuple[
         Tuple[Any, ...],                                # values, aligned with want: r, Jp Y*; g, JtJp, Kp T*; f,
-                                                        #   Jp_norm_sq, f_resolution ℝ; r_block_sumsq, y_block_sumsq ℝ
+                                                        #   Jp_norm_sq, f_resolution ℝ; r_block_norm_sq, y_block_norm_sq ℝ
                                                         #   per block
         Any,                                            # held: a HeldVariables
     ]:
@@ -676,10 +571,9 @@ class LeastSquaresOracle(ValueHashedFields):
                                  'coordinates and core_directions were given, not the same direction (pass one, or '
                                  'the same arrays as both)')
             coordinates = None
-        local = ('y_block_sumsq', 'f_resolution')
-        engine_want = tuple(name for name in want if name not in local)
-        if 'f_resolution' in want and 'f' not in engine_want:
-            engine_want = engine_want + ('f',)
+        engine_want = tuple(name for name in want if name != 'f_resolution')
+        if 'f_resolution' in want:            # eps (sqrt(<y, M y>) sqrt(2 f) + |f|): the cancellation error of f
+            engine_want = engine_want + tuple(name for name in ('f', 'y_norm_sq') if name not in engine_want)
         values = {}
         held_out = held if held is not None else sampling_variables.HeldVariables()
         if engine_want:
@@ -694,38 +588,14 @@ class LeastSquaresOracle(ValueHashedFields):
             values = dict(zip(engine_want + extras, outs))
             kept = {name: values[name] for name in _HOLD_LIST if name in free}
             held_out = held_out.with_values(**kept) if kept else held_out
-        if 'y_block_sumsq' in want and batch.y is None:
-            raise ValueError('LeastSquaresOracle.query: y_block_sumsq is <y, M y> per block and needs the '
-                             'batch\'s data y, which is None')
-        if 'f_resolution' in want and batch.y is None:  # f can come from a held r; <y, M y> cannot
-            raise ValueError('LeastSquaresOracle.query: f_resolution is eps (sqrt(<y, M y>) sqrt(2 f) + |f|) and '
-                             'needs the batch\'s data y, which is None (f alone can come from a held r; the '
-                             'resolution cannot)')
-        if 'y_block_sumsq' in want or 'f_resolution' in want:      # the terms once, for both sums
-            # the frame and the sample by the engine's rule, as for f
-            sampling_variables._parse_arguments(batch.kind, frame, batch.sample, batch.order)
-            W, C = batch._sample_stack()[0], sampling_variables.frame_stack_shape(frame)
-            terms = _y_metric_y_terms(batch, frame, W, C)
-            xnp, _, _ = get_backend(False, tree_contains_jax((terms,)))
-            n_C, edge = len(C), (1 if batch.kind == 'probe' else 0)
-            if 'y_block_sumsq' in want:               # the data's half of the block sums: <y, M y> per block
-                n_summed = len(W) + n_C + edge          # W, C and the edge: the last axes of each term
-                sums = [xnp.sum(t, axis=tuple(range(t.ndim - n_summed, t.ndim))) for t in terms]
-                per_mode = batch.kind == 'probe' and sampling_variables.frame_form(frame)[0] == 'ragged'
-                values['y_block_sumsq'] = xnp.stack(sums) if per_mode else sums[0]
-            if 'f_resolution' in want:                # from the unscaled batch values; the scale once, below
-                f = values['f']
-                total = None
-                for t in terms:                         # every axis but the C group, found from the end
-                    c0 = t.ndim - edge - n_C
-                    summed = xnp.sum(t, axis=tuple(k for k in range(t.ndim) if not c0 <= k < c0 + n_C))
-                    total = summed if total is None else total + summed
-                xnp, _, _ = get_backend(False, tree_contains_jax((f, batch.y, batch.block_weight, batch.full_weight)))
-                eps = float(np.finfo(np.dtype(f.dtype)).eps)
-                values['f_resolution'] = eps * (xnp.sqrt(total) * xnp.sqrt(2.0 * f) + xnp.abs(f))
+        if 'f_resolution' in want:
+            f, yy = values['f'], values['y_norm_sq']
+            xnp, _, _ = get_backend(False, tree_contains_jax((f, yy)))
+            eps = float(np.finfo(np.dtype(f.dtype)).eps)
+            values['f_resolution'] = eps * (xnp.sqrt(yy) * xnp.sqrt(2.0 * f) + xnp.abs(f))
         scale = batch.minibatch_scale
         if scale is not None:
-            for name in _SCALED + ('y_block_sumsq', 'f_resolution'):
+            for name in _SCALED + ('y_block_norm_sq', 'f_resolution'):
                 if name in values and name in want:
                     values[name] = _scale_tree(values[name], scale)
         return tuple(values[name] for name in want), held_out

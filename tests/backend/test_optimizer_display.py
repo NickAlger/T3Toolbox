@@ -489,20 +489,20 @@ class TestMakeNewtonDisplay(unittest.TestCase):
                     self.assertNotIn('unwt', text)
 
     def test_a_validation_block_weight_of_another_shape_is_refused(self):
-        """K1 part 4 (review r1, finding 1): the display asks the validation batch for ``y_block_sumsq`` alone, a
+        """K1 part 4 (review r1, finding 1): the display asks the validation batch for ``y_block_norm_sq`` alone, a
         query that never reaches the engine; a per-slot block weight ``(n + 1,)`` on a probe batch with ``d = n + 1``
         (``(3,)`` at ``order = (2,)``, ``d = 3``) would be read per mode over every slot, silently, without the
-        oracle's own check of its sums. The run raises, by the oracle's own sums (the message names its query)."""
+        engine's check. The run raises, by the engine's rule for the block weight."""
         self.assertEqual(len(SH), 3)
         batch = _batch('probe', (2,), 40, self.rng, self.target)
         val_batch = dc.replace(_batch('probe', (2,), 15, self.rng, self.target), block_weight=np.array([1., .5, .25]))
-        with self.assertRaisesRegex(ValueError, r'LeastSquaresOracle\.query: the block weight has shape \(3,\)'):
+        with self.assertRaisesRegex(ValueError, r'sampling_variables: the block weight has shape \(3,\)'):
             self.run_display(LeastSquaresOracle(), batch, val_batch, max_newton=1)
 
     def test_the_queries(self):
-        """What the display asks of the oracle: y_block_sumsq once per batch for the callback's life (two runs); each
-        new point's r_block_sumsq at the model's frame, on its batch, with its held (no sweep: the residual is held);
-        the validation r_block_sumsq at the same frame on val_batch, never with a held (the training one belongs to
+        """What the display asks of the oracle: y_block_norm_sq once per batch for the callback's life (two runs); each
+        new point's r_block_norm_sq at the model's frame, on its batch, with its held (no sweep: the residual is held);
+        the validation r_block_norm_sq at the same frame on val_batch, never with a held (the training one belongs to
         the training batch)."""
         import unittest.mock
         oracle = LeastSquaresOracle()
@@ -519,10 +519,10 @@ class TestMakeNewtonDisplay(unittest.TestCase):
             for x0 in (_start(), t3.TuckerTensorTrain.randn(SH, (2, 2, 2), (1, 2, 2, 1)).data):
                 bopt.newton_cg(bgeo.ManifoldGeometryOps(), oracle, batch, x0, max_newton=3,
                                callback=lambda info: (infos.append(info), display(info)))
-        y_calls = [c for c in calls if 'y_block_sumsq' in c[2]]
+        y_calls = [c for c in calls if 'y_block_norm_sq' in c[2]]
         self.assertEqual([(c[1] is batch, c[1] is val_batch) for c in y_calls], [(True, False), (False, True)])
-        train = [c for c in calls if c[2] == ('r_block_sumsq',) and c[1] is batch]
-        val = [c for c in calls if c[2] == ('r_block_sumsq',) and c[1] is val_batch]
+        train = [c for c in calls if c[2] == ('r_block_norm_sq',) and c[1] is batch]
+        val = [c for c in calls if c[2] == ('r_block_norm_sq',) and c[1] is val_batch]
         self.assertEqual(len(train), len(infos))
         self.assertEqual(len(val), len(infos))
         for info, t, v in zip(infos, train, val):
@@ -561,10 +561,10 @@ class TestMakeNewtonDisplay(unittest.TestCase):
             ref = np.linalg.norm(_dense_apply(T, full.sample) - full.y) / np.linalg.norm(full.y)
             np.testing.assert_allclose(rec['train_err'], ref, rtol=1e-8)
             self.assertNotIn('unwt', text)
-        on_full = [c for c in calls if c[0] is full and c[1] == ('r_block_sumsq',)]
+        on_full = [c for c in calls if c[0] is full and c[1] == ('r_block_norm_sq',)]
         self.assertEqual(len(on_full), len(infos))
         self.assertTrue(all(c[2] is None for c in on_full))
-        self.assertEqual(sum(c[0] is full and c[1] == ('y_block_sumsq',) for c in calls), 1)
+        self.assertEqual(sum(c[0] is full and c[1] == ('y_block_norm_sq',) for c in calls), 1)
 
     def test_on_the_runs_batch_no_sweep(self):
         """When the display's batch is the run's, a row's numerator is read through the model's held r: the engine runs
@@ -602,7 +602,7 @@ class TestMakeNewtonDisplay(unittest.TestCase):
         val_queries = []
 
         def recording(self_, frame, b, want, **kw):
-            if b is val_batch and 'r_block_sumsq' in want:
+            if b is val_batch and 'r_block_norm_sq' in want:
                 val_queries.append(1)
             return real(self_, frame, b, want, **kw)
         cb, records = bdisp.make_newton_display(oracle, batch, val_batch, print_fn=None)

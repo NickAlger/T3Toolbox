@@ -1,10 +1,10 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""The block sums on the data metric (the data-metric arc, M3): ``r_block_sumsq`` and ``y_block_sumsq`` are
+"""The block sums on the data metric (the data-metric arc, M3): ``r_block_norm_sq`` and ``y_block_norm_sq`` are
 ``<r, M r>`` and ``<y, M y>`` per block, over ``z``'s shape, the scale inside ``M``.
 
-- **Against dense sums**: the engine's ``r_block_sumsq`` and the oracle's two sums (manifold frame, corewise point,
+- **Against dense sums**: the engine's ``r_block_norm_sq`` and the oracle's two sums (manifold frame, corewise point,
   uniform packed with finite garbage in the padding of ``y`` and the weight, edges of 1 and ``N``) against loops over
   the blocks of ``omega * (z - y)`` and ``omega * y`` written out to ``z``'s shape by ``np.repeat``
   (``tests/oracle_sweeps/oracle.py``: ``weighted_residual_full``, ``weighted_full``, ``block_sumsq_full``), with ``z``
@@ -13,13 +13,13 @@
   ``y`` full, shared by the stack, shared by the samples, and (probe) constant over the mode edge. Since K1's part 2
   the engine, and since K1's part 4 the oracle, get the per-block weight as the block weight and every other weight,
   and ``y``, written out to ``z``'s shape but on the stack axes it may share (the values identical).
-- **Data shared by the stack** count once per entry of ``z``: ``y_block_sumsq`` is ``|C|`` times one copy's (the
+- **Data shared by the stack** count once per entry of ``z``: ``y_block_norm_sq`` is ``|C|`` times one copy's (the
   display's ratio was off by ``sqrt |C|`` before M3); a full weight shared by the samples likewise ``|W|`` times. A
-  ``y`` shared by the samples (a ``W`` of 1) is refused since K1's part 4, even for ``y_block_sumsq`` alone.
+  ``y`` shared by the samples (a ``W`` of 1) is refused since K1's part 4, even for ``y_block_norm_sq`` alone.
 - **No weight is the sum of squares**: no weight, a full weight of ones and a block weight of ones give ``Σ r²``
-  bitwise; ``y_block_sumsq`` unweighted on a full ``y`` is the square of the ``*_data_block_norms``.
+  bitwise; ``y_block_norm_sq`` unweighted on a full ``y`` is the square of the ``*_data_block_norms``.
 - **The scale**: on a drawn batch both sums are ``n / b`` times the dense sums over the drawn samples, and their ratio
-  is the plain subset's; the law ``1/2 Σ_b r_block_sumsq = Σ_C f`` (two routes of the engine, a consistency check).
+  is the plain subset's; the law ``1/2 Σ_b r_block_norm_sq = Σ_C f`` (two routes of the engine, a consistency check).
 
 Garbage in a padding is finite here (the engine masks by multiplication until a later slice). numpy only (jax
 dispatch is ``tests/test_dispatch.py``'s).
@@ -220,14 +220,14 @@ class TestAgainstDenseSums(unittest.TestCase):
                             pb = with_garbage(pb)
                         calls = [('frame', frame, batch, centers), ('point', x.data, batch, None), ('uniform', xu.data, pb, None)]
                         with self.subTest(kind=kind, order=order, C=C, y=y_label, weight=w_label):
-                            (engine,) = sv.sampling_variables(kind, frame, tuple(sample), ('r_block_sumsq',), order=order,
+                            (engine,) = sv.sampling_variables(kind, frame, tuple(sample), ('r_block_norm_sq',), order=order,
                                                               y=written_out(kind, order, y, C, 'C'),
                                                               **engine_weight(kind, order, w_label, weight, C),
                                                               centers=centers)
                             self.assertEqual(np.shape(engine), np.shape(r_ref))
                             self.assertLess(relerr(engine, r_ref), 1e-12, 'engine')
                             for label, fr, b, cen in calls:
-                                (rbs, ybs, f), _ = oracle.query(fr, b, ('r_block_sumsq', 'y_block_sumsq', 'f'),
+                                (rbs, ybs, f), _ = oracle.query(fr, b, ('r_block_norm_sq', 'y_block_norm_sq', 'f'),
                                                                  centers=cen)
                                 self.assertEqual(np.shape(rbs), np.shape(r_ref), label)
                                 self.assertEqual(np.shape(ybs), np.shape(y_ref), label)
@@ -241,11 +241,11 @@ class TestAgainstDenseSums(unittest.TestCase):
 
 
 class TestSharedData(unittest.TestCase):
-    """A ``y`` shared by the stack counts once per entry of ``z``: ``y_block_sumsq`` is ``|C|`` times one copy's.
-    Summed over ``y``'s own shape it would count once, and the display's ratio ``sqrt(r_block_sumsq /
-    y_block_sumsq)`` would be ``sqrt |C|`` too large. K1 part 4: a ``y`` shared by the samples (a ``W`` of 1) is
-    refused, for ``y_block_sumsq`` alone too (the oracle's own check); the count by ``|W|`` is kept for what may be
-    shared by the samples, a full weight with a ``W`` of 1 (``y`` ones of ``z``'s shape: ``y_block_sumsq`` is then the
+    """A ``y`` shared by the stack counts once per entry of ``z``: ``y_block_norm_sq`` is ``|C|`` times one copy's.
+    Summed over ``y``'s own shape it would count once, and the display's ratio ``sqrt(r_block_norm_sq /
+    y_block_norm_sq)`` would be ``sqrt |C|`` too large. K1 part 4: a ``y`` shared by the samples (a ``W`` of 1) is
+    refused, for ``y_block_norm_sq`` alone too (the oracle's own check); the count by ``|W|`` is kept for what may be
+    shared by the samples, a full weight with a ``W`` of 1 (``y`` ones of ``z``'s shape: ``y_block_norm_sq`` is then the
     full weight's squares, ``|W|`` times one copy's)."""
 
     def test_shared_by_the_stack_and_by_the_samples(self):
@@ -272,12 +272,12 @@ class TestSharedData(unittest.TestCase):
                 batch = (LeastSquaresBatch(kind, order, sample, y) if label == 'stack' else
                          LeastSquaresBatch(kind, order, sample, of_type(kind, z_like), full_weight=y))
                 with self.subTest(kind=kind, shared_by=label):
-                    (ybs,), _ = oracle.query(frame, batch, ('y_block_sumsq',))
+                    (ybs,), _ = oracle.query(frame, batch, ('y_block_norm_sq',))
                     self.assertLess(relerr(ybs, counted * one_copy), 1e-13)
                 if label == 'samples':
                     with self.subTest(kind=kind, refused='a y shared by the samples'):
                         with self.assertRaisesRegex(ValueError, 'the data y'):
-                            oracle.query(frame, LeastSquaresBatch(kind, order, sample, y), ('y_block_sumsq',))
+                            oracle.query(frame, LeastSquaresBatch(kind, order, sample, y), ('y_block_norm_sq',))
 
 
 class TestNoWeight(unittest.TestCase):
@@ -304,13 +304,13 @@ class TestNoWeight(unittest.TestCase):
                         'blocks of ones': dict(block_weight=blocks)}
                 for label, weights in ones.items():
                     with self.subTest(kind=kind, order=order, C=C, weight=label):
-                        (got,) = sv.sampling_variables(kind, frame, tuple(sample), ('r_block_sumsq',), order=order, y=y,
+                        (got,) = sv.sampling_variables(kind, frame, tuple(sample), ('r_block_norm_sq',), order=order, y=y,
                                                        **weights, centers=centers)
                         self.assertEqual(np.asarray(got).tobytes(), np.asarray(plain).tobytes())
                 if not C:
-                    with self.subTest(kind=kind, order=order, name='y_block_sumsq'):
+                    with self.subTest(kind=kind, order=order, name='y_block_norm_sq'):
                         (ybs,), _ = LeastSquaresOracle().query(frame, LeastSquaresBatch(kind, order, sample, y),
-                                                                          ('y_block_sumsq',))
+                                                                          ('y_block_norm_sq',))
                         ref = (data_preparation.entries_data_block_norms(y) if kind == 'entries' else
                                {'probe': data_preparation.probe_data_block_norms,
                                 'apply': data_preparation.apply_data_block_norms}[kind](order, y)) ** 2
@@ -352,7 +352,7 @@ class TestTheScale(unittest.TestCase):
             scale = 6 / 2
             with self.subTest(kind=kind):
                 self.assertEqual(float(drawn.minibatch_scale), scale)
-                (rbs, ybs), _ = oracle.query(frame, drawn, ('r_block_sumsq', 'y_block_sumsq'), centers=centers)
+                (rbs, ybs), _ = oracle.query(frame, drawn, ('r_block_norm_sq', 'y_block_norm_sq'), centers=centers)
                 self.assertLess(relerr(rbs, scale * r_ref), 1e-12)
                 self.assertLess(relerr(ybs, scale * y_ref), 1e-12)
                 np.testing.assert_allclose(np.sqrt(np.asarray(rbs) / np.asarray(ybs)), np.sqrt(r_ref / y_ref),

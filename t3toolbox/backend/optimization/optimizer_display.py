@@ -25,7 +25,7 @@ tracking ratio ``e_N / e_GN`` and the hit count, the switching row marked ``⇒ 
 converged line and every row of the other modes print as before.
 
 The relative-error table is ``‖ω⊙r_b‖ / ‖ω⊙y_b‖`` per block ``b``, from the oracle's block sums ``<r, M r>`` and
-``<y, M y>`` (``r_block_sumsq`` at the model's frame with its ``held``, ``y_block_sumsq``), ``M`` the data metric: the
+``<y, M y>`` (``r_block_norm_sq`` at the model's frame with its ``held``, ``y_block_norm_sq``), ``M`` the data metric: the
 per-block recovery error under the fit's own weights. A draw's scale is in both sums and cancels, and so does the block
 weight, one number per block (a block weighted zero shows ``—``); a full weight constant within each block cancels too
 (the plain ``‖r_b‖ / ‖y_b‖``); a sample weighted zero counts in neither. The errors have
@@ -56,14 +56,14 @@ __all__ = ['format_newton_iter', 'make_newton_display', 'relative_errors']
 # Relative-error matrix
 # --------------------------------------------------------------------------------------------------
 def relative_errors(
-        residual_block_sumsq:  NDArray,  # the oracle's r_block_sumsq, <r, M r> by block (its axes: the block shape)
-        data_block_sumsq:      NDArray,  # the oracle's y_block_sumsq: <y, M y> by block, in the same shape
+        residual_block_norm_sq:  NDArray,  # the oracle's r_block_norm_sq, <r, M r> by block (its axes: the block shape)
+        data_block_norm_sq:      NDArray,  # the oracle's y_block_norm_sq: <y, M y> by block, in the same shape
 ) -> NDArray:  # sqrt(num/den) by block, in the same shape; NaN where the data block norm is 0
-    """Per-block relative error ``‖ω⊙r_b‖ / ‖ω⊙y_b‖ = sqrt(r_block_sumsq / y_block_sumsq)``, elementwise (a draw's
+    """Per-block relative error ``‖ω⊙r_b‖ / ‖ω⊙y_b‖ = sqrt(r_block_norm_sq / y_block_norm_sq)``, elementwise (a draw's
     scale, in both sums, cancels), in the block shape: ``(d,) + F`` for probe, ``F`` for apply, ``()`` for entries. A zero data block (no signal in that block, or a weight of zero throughout it) is
     undefined -> ``NaN`` (rendered ``—``)."""
-    num = np.asarray(residual_block_sumsq, dtype=float)
-    den = np.asarray(data_block_sumsq, dtype=float)
+    num = np.asarray(residual_block_norm_sq, dtype=float)
+    den = np.asarray(data_block_norm_sq, dtype=float)
     with np.errstate(divide='ignore', invalid='ignore'):
         rel = np.sqrt(num / den)
     return np.where(den > 0.0, rel, np.nan)
@@ -539,7 +539,7 @@ def _host(value: Union[float, NDArray]) -> NDArray:
 
 
 def make_newton_display(
-        oracle:       Any,                         # the fit's Oracle (its block sums: r_block_sumsq, y_block_sumsq)
+        oracle:       Any,                         # the fit's Oracle (its block sums: r_block_norm_sq, y_block_norm_sq)
         batch:        Any,                         # its batch (the training data: the denominators)
         val_batch:    Any = None,                  # optional validation batch, laid out like batch -> a train|val table
         print_fn:     Optional[Callable] = print,  # where to send each row's text (None = silent)
@@ -553,9 +553,9 @@ def make_newton_display(
     """Build a ``callback(NewtonInfo)`` (+ its ``records`` list) that displays each Newton iteration.
 
     **The errors are on the batch the display is given**: numerator and denominator both on ``batch`` (and on
-    ``val_batch``). The denominators, the data's block sums ``y_block_sumsq``, are queried once, at the first row's
+    ``val_batch``). The denominators, the data's block sums ``y_block_norm_sq``, are queried once, at the first row's
     frame (a packed probe ``y`` reads its mode sizes off the frame). Each row's numerator is the residual's block sums
-    ``r_block_sumsq`` at the row's model's frame (``info.lm``, with its centers):
+    ``r_block_norm_sq`` at the row's model's frame (``info.lm``, with its centers):
 
     - when ``batch`` is the run's batch (``info.lm.batch is batch``), with the model's ``held``: the residual the
       build computed, no sweep;
@@ -620,28 +620,28 @@ def make_newton_display(
             raise ValueError('make_newton_display: the validation batch is of kind %r and order %r, the batch of kind '
                              '%r and order %r; their tables would set two different quantities side by side'
                              % (given + (batch.kind, order)))
-    denominators: dict = {}              # 'train' (and 'val'): y_block_sumsq, queried once at the first row's frame
+    denominators: dict = {}              # 'train' (and 'val'): y_block_norm_sq, queried once at the first row's frame
     records: list = []
     previous = {'lm': None}              # the last row's model if it was a rejected TR trial, and its errors
     timed: list = []                     # this run's (timing, cg_iters) per timed row, for the closing table
 
     def errors(lm):
         if not denominators:
-            (y_bs,), _ = oracle.query(lm.frame, batch, ('y_block_sumsq',))
+            (y_bs,), _ = oracle.query(lm.frame, batch, ('y_block_norm_sq',))
             denominators['train'] = _host(y_bs)
             if val_batch is not None:
-                (y_bs,), _ = oracle.query(lm.frame, val_batch, ('y_block_sumsq',))
+                (y_bs,), _ = oracle.query(lm.frame, val_batch, ('y_block_norm_sq',))
                 denominators['val'] = _host(y_bs)
         own = lm.batch is batch                                         # the run's batch: its held r, no sweep
         if own:
-            (r_bs,), _ = lm.oracle.query(lm.frame, batch, ('r_block_sumsq',), centers=lm.centers, held=lm.held)
+            (r_bs,), _ = lm.oracle.query(lm.frame, batch, ('r_block_norm_sq',), centers=lm.centers, held=lm.held)
         else:                                                           # another batch: a forward on it, never held
-            (r_bs,), _ = lm.oracle.query(lm.frame, batch, ('r_block_sumsq',), centers=lm.centers)
+            (r_bs,), _ = lm.oracle.query(lm.frame, batch, ('r_block_norm_sq',), centers=lm.centers)
         r_bs = _host(r_bs)
         train_err = relative_errors(r_bs, denominators['train'])
         val_err = None
         if val_batch is not None:
-            (r_val,), _ = lm.oracle.query(lm.frame, val_batch, ('r_block_sumsq',),     # never the model's held
+            (r_val,), _ = lm.oracle.query(lm.frame, val_batch, ('r_block_norm_sq',),     # never the model's held
                                           centers=lm.centers)
             val_err = relative_errors(_host(r_val), denominators['val'])
         return train_err, val_err

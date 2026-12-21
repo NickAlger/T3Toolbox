@@ -38,7 +38,8 @@ FORMS = {'raw direction': False, "the frame's direction": True}     # the table'
 
 # The table's public names that are not compared, and why.
 NOT_COMPARED = {
-    'r_block_sumsq': "the reference's return states no pattern",
+    'r_block_norm_sq': "the reference's return states no pattern",
+    'y_block_norm_sq': "as r_block_norm_sq",
     'nu_dot': "a corewise point's name: the reference's corewise point is the frame (B, G, G, G), under the "
               "manifold names",
     'eta_dot': 'as nu_dot',
@@ -46,7 +47,7 @@ NOT_COMPARED = {
     'eta_tilde_dot': 'as nu_dot',
 }
 TYPE_OF_Z = ('z', 'r', 'w_tilde', 'Jp', 'JtJp_seed')                         # a value: its form goes by the kind
-SUMS_AND_PAIRS = ('f', 'r_block_sumsq', 'Jp_norm_sq', 'g', 'JtJp', 'Kp')     # read by _expected beside the table
+SUMS_AND_PAIRS = ('f', 'r_block_norm_sq', 'Jp_norm_sq', 'y_norm_sq', 'y_block_norm_sq', 'g', 'JtJp', 'Kp')   # beside the table
 
 
 def _table_names():
