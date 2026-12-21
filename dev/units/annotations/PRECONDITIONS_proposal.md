@@ -9,23 +9,28 @@ in the open; an agent that wants a new one has to change the function's type; an
 ## Agreed
 
 - Limitations are declared too, under their own word: left in the body, they would be the quiet way round the rule.
-- Returns state what they guarantee, from the start. The library can then be checked statically, as `space=` is now
-  (`flows` in `tests/_comment_checks.py`), and the suite can check the returned values.
+- One field, `properties=`, on arguments and returns alike (the maintainer: the matcher is a parser that makes sure everything fits;
+  that it also checks our functions is incidental). On an argument it is what must hold, on a return what does hold, as a
+  shape is. `limitations=` stays beside it. Returns state theirs from the start.
+- The numbers are checked by a checker, not a parser: pass, or raise.
+- A static check follows from it, as for `space=` (`flows` in `tests/_comment_checks.py`).
 - Work a function does itself is not a precondition: `MANIFOLD.inner` gauges its operands, so gauged coordinates are not one.
 
 ## Proposed
 
-- Three fields of `Spec`: `preconditions=` and `limitations=` on a parameter, `guarantees=` on a return. One closed list of words
-  for all three. A field in the wrong place is a `SyntaxError`.
-- The words, from what the code checks today: orthonormal (a frame); right-orthogonal (`t3svd` with `assume_orthogonal`);
-  tied; minimal ranks; and, as guarantees only, gauged, left-orthogonal.
-- Relations between arguments are not words but letters, as sizes are: two tangents "at `F`". Needed by 29 call sites. A base point
-  that represents a given T3 (fitting) is the other relation.
-- What is read from shapes stays in the shape: unstacked is a shape with no `C`; a boundary leg of size 1 needs `r[0]=1`, a
-  small gap in the language. A limitation of that kind (the optimizers' unstacked point) still needs its label.
-- Numbers are not checked by `match_types`, which remembers results by shape. A second small checker in the frontend, in safe mode only,
-  reads the same declaration. On a backend function the declaration is stated and checked statically, never at run time.
-- A committed list of every declared precondition and limitation, with a test that fails when it changes.
+- **Words from a closed list**, from what the code checks today: orthogonal, orthonormal frame, tied, minimal ranks, gauged.
+- **Relations are letters**, as sizes are: two tangents "at `F`" (29 call sites). A base point that represents a given T3 (fitting) is
+  the other relation.
+- **Shapes stay in the shape**: unstacked is a shape with no `C`; a boundary leg of size 1 needs `r[0]=1`, a small gap in the language.
+- **The checker**: `check_properties(f, locals())`, the line after `match_types`, in the frontend and in safe mode only. It reads the
+  same annotations; each word names the residual function the library already has; the message gives the residual and the
+  tolerance. `match_types` cannot do it: it remembers results by shape.
+- **Orthogonality of a T3 is given by its center**, the one core that is not orthogonal, every other core being orthogonal towards it:
+  `orthogonal(tt[d-1])` is left-orthogonal form, `orthogonal(tt[0])` right-orthogonal form, and `t3_orthogonalize_relative_to_tt_core(x, i)`
+  and `..._tucker_core(x, i)` return the others. Where only one family of cores is orthogonal, the word stands on that family's own
+  `Spec` (`down` on the Tucker cores; `left`, `right`, `up` on the TT cores). A frame has no center: `orthonormal frame` is its own word.
+- **Contingent properties** use the guards of the language: `properties='orthogonal(tt[0]) if assume_orthogonal'`.
+- **A committed list** of every declared property of an argument and every limitation, with a test that fails when it changes.
 
 ## Difficulties to settle
 
@@ -38,7 +43,13 @@ in the open; an agent that wants a new one has to change the function's type; an
    property built into a class is imposed on every function). The check can follow a value within one body, not through an object
    that was passed in.
 4. **Functions that preserve a property** (`reverse`, `stack_frame`, `to_jax`): a guarantee that holds if the input had it.
-5. **Conditions**: `assume_orthogonal=True`; the boundary legs, which depend on `left_boundary=`. The guards of the language may do.
+5. **What a contingent property is worth.** `assume_orthogonal` (`t3svd`) and `already_left_orthogonal` (`t3_orthogonal_representations`)
+   are the two today. Found on 2026-12-21: safe mode checks the first; nothing checks the second, and a false claim returns a frame
+   that is not orthonormal (ragged: run; uniform: accepted too). The optimizers use neither: `ManifoldGeometryOps.base_point`
+   always runs the full sweep on the point the retraction returned. Using the shortcut there keeps another basis of the same
+   spaces, so trajectories change to rounding and frame-dependent numbers change more. The two flags are one idea under two names.
+6. **The cost of checking a shortcut.** A check costs about a Gram product for each core, which eats part of what the shortcut saves.
+   Safe mode pays it; unsafe mode and `jit` do not.
 
 ## First step
 
