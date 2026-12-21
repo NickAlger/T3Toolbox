@@ -42,7 +42,7 @@ orthogonal frame and gauges its operands, and `MANIFOLD.norm` checks the orthogo
   measured case). The frame's orthogonality is a construction invariant (`geometry.base_point(x)` produces it),
   and `evaluate` and the quadratic forms pair through `coordinate_dot`, the coordinate metric, so they make no
   HS claim to check.
-- **Minimal rank is a precondition of nothing.** Each operation was compared on a minimal and a
+- **No operation audited needs minimal ranks.** They could be a precondition, and were expected to be one. Each operation was compared on a minimal and a
   non-minimal orthogonal frame against the dense oracle (the table in the user page): orthogonal plus
   gauged suffices everywhere. Minimal rank survives as the `retract` rank-preservation caveat and as
   diagnostic checkers. `t3_orthogonal_representations` does not guarantee minimality (the frame of

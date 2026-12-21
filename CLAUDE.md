@@ -64,10 +64,10 @@ shortfall is work of its own: raise it, and leave it out of a change made for an
 
 **An object has few properties; a function has preconditions.** A class holds arrays and checks that
 they fit together. Whatever else may be true of them (an orthonormal frame, gauged coordinates, tied
-factors, minimal ranks, a boundary leg of size 1) is a precondition of the functions that would be
-wrong without it, and is stated at the first function that strictly needs it. The aim is generality:
-a property built into an object is imposed on every function that takes the object, including those
-that never needed it, and is hard to take out again.
+factors, minimal ranks, a boundary leg of size 1, an unstacked object) is a precondition of the functions 
+that would be wrong without it, and is stated at the first function that strictly needs it. The aim is 
+generality: a property built into an object is imposed on every function that takes the object, including 
+those that never needed it, and is hard to take out again.
 
 The library is built in tiers. Each tier adds mathematical structure, and its functions state the
 preconditions that structure needs:
@@ -117,6 +117,20 @@ wish to do it is worth raising first. Cases on both sides, with what weighed in 
 the mathematics: a container that keeps the mode axis last, a case not yet written, fitting
 working at boundary size 1 for now. Calling one a limitation where it is stated keeps it from
 being read later as part of the design.
+
+**Don't add preconditions where they are not needed.** Adding new preconditions to functions is not done lightly.
+If you want to add a new precondition to a function, the burden is on you to prove that it is mathematically 
+necessary, or make your case to the maintainer in exceptional circumstances. Helping you fix a downstream bug 
+is not a justification for adding a precondition to a function that is well-defined without it. An exception at
+the present moment are the fitting and optimization layers; in those specific places preconditions may be added 
+more freely.
+
+**Non-minimal ranks, wide boundary legs and stacks are ordinary inputs.** Minimal rank is the kind of property that
+could be a precondition, but outside fitting and optimization no function has turned out to need it: we audited this,
+expecting the manifold operations to, and none did. A function that is well-defined on one of these inputs and fails on
+it has a bug, and the fix goes in that function. Refusing the input, or adding a `has_minimal_ranks` check, is not a
+fix. The uniform optimizers' refusal of a non-minimal start is a limitation of their fixed masks, and not a pattern to
+copy.
 
 ### Where code lives
 
@@ -215,7 +229,7 @@ Considerations that matter in one area only. Each page says more than fits here.
 | work on the exact Hessian | `docs/contributor/curvature_internals.md` | a uniform direction is masked with the frame's masks, not the point's |
 | work on weights | `docs/contributor/weighted_internals.md` | a weight batches with the frame, not the coordinates |
 | touch boundary legs, a frame's end cores, or where the engine's sweeps start | `docs/boundary_legs.md`; `docs/contributor/boundary_internals.md` | some things hold for every caller today that the code does not rely on; the second page lists them |
-| add a check, or weigh whether a function should do the work itself or raise | `docs/contributor/numerical_contract_catalog.md` | precondition versus caveat; cases on both sides; minimal rank is a precondition of nothing |
+| add a check, or weigh whether a function should do the work itself or raise | `docs/contributor/numerical_contract_catalog.md` | precondition versus caveat; cases on both sides; the audit that found no function needing minimal ranks |
 | compare ragged and uniform in a test | `docs/contributor/testing_strategy.md`; `docs/fitting_and_optimization.md` §4.11 | compare gauge-invariant quantities from a nonzero start, not raw coordinates |
 | rename or move anything | `docs/contributor/refactoring_methodology.md`; `docs/contributor/naming_rules.md` | |
 | write or rewrite a docstring | `docs/contributor/docstring_guidelines.md`; `doctest_style.md` | the reader is a person who knows the subject and not the codebase; an agent tends to undervalue a tensor network diagram |
@@ -330,7 +344,8 @@ Problems come in two kinds by how they are detected, and are treated differently
   `with safety.unsafe():` and a jax trace skip the checks; the numbers are the same either way.
 
 A property that only governs what a result means is a **caveat**: it is documented and not checked,
-because checking it would reject legitimate use. Minimal rank is a precondition of nothing.
+because checking it would reject legitimate use. Minimal rank is treated this way: outside fitting and
+optimization, no function needs it.
 
 A default that would give a wrong answer raises and names the choices, as the manifold's metric does
 on a wide boundary leg.
