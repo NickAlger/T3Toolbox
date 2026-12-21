@@ -40,6 +40,7 @@ Sources: `M/` = `dev/archive/matcher_arc_2026-12-20/`; `OUTCOMES` = `M/workshop_
 | 15 | Functions split by kind (`probe_*`, `apply_*`, `entries_*`): simplification question 6; in effect answered by the matcher arc keeping them separate (strict shape typing: an output type does not depend on a string). Not recorded as answered | SR question 6 | — | H (one line) |
 | 16 | The docs build writes the shapes into each parameter list from the annotations, the docstring holding words only. The maintainer, 2026-12-15: "Let's try the build for now and see how it goes for the rest of this arc. We may change this later." Cost named then: `help()` does not show the shapes neatly. Not revisited since | OUTCOMES "Objects, boundaries, the docs" item 3 | no | D (confirm) |
 | 17 | `SharedFrameData`: the maintainer asked (2026-12-16) whether its ragged and uniform forms could be one, as `LiftFactors` now is ("a difference in form between ragged and uniform is a code smell") | OUTCOMES 2026-12-16 | no (`LiftFactors` was unified; this one not checked) | D then B |
+| 18 | Two extensions of the type language, from U1's inventory of hand-written checks (2026-12-20): a lower bound on a length (`d >= 1`, `m >= 1`: `_require_modes` and about 15 sites in `jets`, `packing`, `data_preparation`; whether `d = 0` is refused at all is U14's) and equal padded widths across arguments (`probe_data_metric`, `ut3_unscale_modes`). With them those hand checks go | U1 planning, 2026-12-20 (`dev/units/fitting_layers/README.md`, decisions) | read | D then B |
 
 ## Records not to plan from
 

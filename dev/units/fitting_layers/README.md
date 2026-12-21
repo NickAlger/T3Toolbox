@@ -93,3 +93,80 @@ framing of 2026-12-19 answers it.
 2. May the parser read a `Union` that mixes a class stating its types with others (item 5)?
 3. The regularizer's scaling on a drawn batch (item 11), the two objective values (item 12), the two `LeastSquaresBatch`
    names (item 13), the minimal-rank start of the uniform geometry (item 14).
+
+## Decided in the planning session (2026-12-20)
+
+- **Order of work** (the maintainer: "fine"): A move the model to the fitting side; B remove what served a user's own
+  geometry, oracle or batch; C drop the oracle argument; D the padded start; E the batch checks itself; F typing (items
+  5, 7); G docs; H the dry port. One commit per piece with its tests; each piece's open questions are settled when it
+  starts.
+- **Item 11, the regularizer on a drawn batch:** today's rule is right. In his words: "The misfit is scaled so that it
+  provides a stochastic estimator at the same magnitude, and the regularization does not need to be scaled." The docs
+  near `docs/fitting_and_optimization.md` 493-520 are corrected to it (piece G).
+- **Item 16, part A: the minibatch scale γ belongs to the optimizer.** His reasoning: M (the block and full weights) is
+  the user's inner product on the data space, which the library accepts as given; γ = n/b is a coarse correction for a
+  smaller minibatch, used only when minibatches are; it does not belong in the engine, where many variables (the
+  unsummed edge variables; `g` with `sum_over_samples=False`) have no "sample out of n" meaning. Decided:
+  1. γ leaves the engine, the data-metric functions (`*_data_metric`, `batch.data_metric`) and the batch
+     (`minibatch_scale` goes); the data metric is M alone. `_SCALED` and `_scale_tree` go. (Yes.)
+  2. A draw returns the pair `(batch, γ)`; the default draw returns `(batch.take(indices), n/b)`, and `take` returns a
+     plain sub-batch. A per-sample importance weight is not a scalar γ: noted, not built. (Yes.)
+  3. `local_model(geometry, batch, x, regularizer, misfit_scale=γ)`, default 1: the model of γ·misfit + ρ, each method
+     writing its formula once. The algorithm chooses γ; Newton-CG passes none. (His choice of option (i).)
+  4. `drawn_indices` leaves the batch with γ (left to me; my call: it goes, and the draw returns only the pair).
+  This lands in piece C, where the oracle's `query` is rewritten anyway. The rest of item 16 (the frontend's
+  translation; the two classes of each name) is still to be discussed.
+- **Visible callers decide nothing**, for removing or for keeping (his remark in this session): changes are judged by
+  whether they make mathematical sense.
+- **Item 16, part A, the data's own sums:** ⟨y, M y⟩ per element of C and per block become engine variables,
+  `y_norm_sq` (shape `C`, mirroring `f`) and `y_block_norm_sq` (the block shape, summed over W and C, mirroring the
+  block sums); `r_block_sumsq` is renamed `r_block_norm_sq` to match `Jp_norm_sq`. Inputs `y` (Y*, of the type of z,
+  each C axis 1 or full), `block_weight`, `full_weight`, as the engine reads them today. `f_resolution` stays in the
+  fitting code and reads `y_norm_sq`. A `y` shared by the stack is broadcast to z's shape before the sums (else
+  `y_block_norm_sq` undercounts). Types and names confirmed by the maintainer.
+- **Item 16, the shared y:** broadcast to the full C on the engine's entry, beside the masking of inputs (proposed;
+  no objection). The rows' steps then state `C`, not `~C`.
+- **Item 16, part B:** the geometry helpers (`_is_manifold`, `_sharing_of`, `backend_geometry`) become private to the
+  fitting module once the optimizers' setup moves there (piece A); `_require_layer` goes, its check being the
+  signature's (yes). The reduction to minimal ranks stays a documented recipe (`t3svd`, then a right-to-left
+  `rank_adjustment_sweep`), not a public method; its two copies get one private home on the fitting side. His reason,
+  firm: "I want there to be friction when reducing to minimal ranks": the sweeping SVDs cost, and if it is easy, parts
+  of the library start to assume minimal ranks where they are not needed, as boundary legs of size 1 once crept in.
+  Bears on item 14.
+- **Item 14, ruled:** fitting and optimization may require minimal ranks at this time; removing that assumption there
+  is not part of this arc. Other parts of the library require minimal ranks only where strictly necessary.
+- **Item 4, the checkers (his ruling):** "The matcher obviates the need for checker functions, since the code
+  automatically checks itself, and the user can use the matcher engine to do the checking themselves if desired"; a
+  yes/no answer is a try/except around it. Removing a checker is a win for the matcher arc. His remark of 2026-12-15
+  that the `packing` checkers are important user tools predates the matcher's completion and is obsolete. Open: when
+  and where the checking is done (his suggestion: perhaps one-line backend checkers that state the types and call the
+  matcher).
+- **The kinds, his view (not a ruling):** each kind (probe, apply, entries) is a different type of object; the fitting
+  layer binds them together so that each optimizer is not written three times. Unsure what follows for the batch.
+- **Item 17, split (yes):** in U1, piece E: the `packing` checkers and the kind-chosen block-weight check; the third
+  copy of the block split goes with ⟨y, M y⟩ into the engine (piece C). To U2 (its item 18): two extensions of the
+  type language, a lower bound on a length and equal padded widths across arguments. To U17 (its item 14): leftover
+  hand checks the language already states. The index-range check of `index_to_one_hot` is a check of values and stays.
+- **Piece E's shape (yes):** the batch checks its own consistency when built (its fields state their types, parsed on
+  construction); the batch against the model (N, C) is checked in the signatures of `local_model` and the optimizers;
+  the eight `check_*` functions of `packing`, `LeastSquaresBatch.check` (both layers) and the checking in
+  `prepare_batch` go. A batch type per kind is open until E starts (item 5 makes a `Union` of them parse).
+- **Item 18 (yes):** stays in U1, in piece B: `inner(frame, a, b)` on every geometry, the uniform one reading the
+  frame's masks, so there is one source. Whether the geometry then needs to hold coordinate masks at all is looked at
+  in B and brought to him only if removing them is clean. The scope of U1 is settled.
+- **Piece A, settled:** the one setup function shared by `local_model` and the optimizers is `prepare_fit` (yes). The
+  reduction to minimal ranks keeps both steps, `t3svd` then the right-to-left `rank_adjustment_sweep` (his word: "leave
+  it"; the sweep repairs a bond forced below its structural value by a hard rank cap, which matters near the end of a
+  rank continuation). Checked 2026-12-20: an uncapped `t3svd` alone was minimal in 600 random cases (ragged, uniform,
+  tied), so on the fit's uncapped call the sweep is a lossless extra pass; kept as is. Its two copies
+  (`_ragged_minimal`, the backend `uniform_minimal`) become one private function in the frontend `fitting.py`.
+- **Piece A, the reduction (decided):** the second sweep is guarded by an integer check of minimal ranks after `t3svd`
+  (his suggestion). The backend `uniform_minimal` took a frontend object typed `Any` and called its methods, the only
+  backend function to do so (scan of 2026-12-20; added `3adc1b5b`, 2026-07-07); "not acceptable whatsoever". It is
+  replaced by a raw-data pair `ragged_minimal` / `uniform_minimal` in `backend/optimization/fitting.py` (names
+  confirmed), built on `t3svd`/`t3_rank_adjustment_sweep` and `ut3svd`/`ut3_rank_adjustment_sweep`. Noted for him,
+  not acted on: the backend recognises the frontend's `PackedVectors` by type name for its messages (`jets._is_packed_vectors`).
+- **Piece A, built 2026-12-20.** One departure from the plan: `_require_layer` stays (private to `fitting.py`, no longer
+  called from the optimizers). The parser does not refuse a wrong geometry: `local_model('MANIFOLD-string', ...)`
+  passes `match_types` and, without `_require_layer`, fails later with an `AttributeError`. A class that states no
+  field types is not checked by class (item 5's territory); `_require_layer` goes when piece F settles that.

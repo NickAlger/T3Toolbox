@@ -35,6 +35,7 @@ before building it.
 | 11 | S22: about forty one-line members on frames and tangents that mirror another member; not re-audited since the redesign | SR S22 | no | I |
 | 12 | The packing arc's rulings upstream of sampling (the maintainer, 2026-11-24): `tt_left/right_orthogonalize` return both results; the pad-safe sweep as its own uniform function; `t3_orthogonal_representations` and `fv_to_t3` ragged only; masks required on two uniform orthogonalizations; no `use_jax` on rank functions; recursive tree types on `ut3_to_t3`. Re-verify each | 08 §5a item 2 | not re-checked one by one | re-verify |
 | 13 | T14, the rest: the per-block decomposition once; the dual jet in one place (if U1 has not done it) | SR T14 | — | B |
+| 14 | Hand checks the type language already states, left from before the matcher (U1 inventory, 2026-12-20): `_require_ragged`'s refusal of one packed array where the signature says `Sequence` (the parser refuses it: tested); `derivative_block_weight_to_taylor`'s `D` of at most one axis (a shape with `\|`); `_read_lengths` (a `Union` of a number and `len='m'`). Small deletions; or by whoever next touches the module | U1 planning, 2026-12-20 | ran (one case), read | R |
 
 **Withdrawn, and not to be revived** (the simplification arc): replacing `contract`'s solver; forcing boundary ranks to
 1; a plain SVD in the uniform T3-SVD; one direction and one adjoint per engine call; fewer options on `newton_cg` and the
