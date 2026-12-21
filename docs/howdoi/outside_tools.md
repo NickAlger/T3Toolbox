@@ -76,8 +76,8 @@ True
 True
 ```
 
-`from_vector` copies the numbers, so changing `v` afterwards leaves `x_again` alone. (The tangent
-vector's `from_vector` [does not copy](#tangent-vectors-as-flat-vectors).)
+`from_vector` copies the numbers, so changing `v` afterwards leaves `x_again` alone. The
+tangent vector's [`from_vector`](#tangent-vectors-as-flat-vectors) does the same.
 
 ### The dot product of two vectors is not the inner product
 
@@ -182,19 +182,7 @@ print(np.allclose(u_again.to_dense(), U))
 True
 ```
 
-Unlike the T3 method, `T3Tangent.from_vector` does not copy: the coordinates are views of the
-vector. Copy the vector first if something will write into it later, as an iterative solver may:
-
-```python
-u_kept = t3t.T3Tangent.from_vector(c.copy(), frame)
-c[0] += 1.0  # something writes into c
-print(np.allclose(u_again.to_dense(), U), np.allclose(u_kept.to_dense(), U))
-c[0] -= 1.0
-```
-
-```text
-False True
-```
+`from_vector` copies, so an iterative solver may go on writing into the vector.
 
 There are more coordinates than the tangent space has dimensions; the extra ones are the gauge
 freedom ([How do I work with tangent vectors?](tangent_vectors.md#count-the-dimensions)):
@@ -629,7 +617,7 @@ Complete program: [outside_tools_backend.py](../../examples/howdoi/outside_tools
 [`t3_to_vector`](#t3toolbox.backend.algebra.t3_conversions.t3_to_vector) flattens any pair of core tuples,
 so it serves the coordinates of a tangent vector too.
 [`fv_coordinates_from_vector`](#t3toolbox.backend.algebra.fv_operations.fv_coordinates_from_vector) rebuilds
-coordinates, as views of the vector, from the shapes [`fv_coordinate_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_coordinate_shapes)
+coordinates, as copies, from the shapes [`fv_coordinate_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_coordinate_shapes)
 reads off the frame:
 
 ```python

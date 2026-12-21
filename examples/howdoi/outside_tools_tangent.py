@@ -23,11 +23,6 @@ print(c.shape, u.data_size)
 u_again = t3t.T3Tangent.from_vector(c, frame)
 print(np.allclose(u_again.to_dense(), U))
 
-u_kept = t3t.T3Tangent.from_vector(c.copy(), frame)
-c[0] += 1.0  # something writes into c
-print(np.allclose(u_again.to_dense(), U), np.allclose(u_kept.to_dense(), U))
-c[0] -= 1.0
-
 print(t3t.manifold.manifold_dim(x.structure), c.size)
 
 us = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(4,))
