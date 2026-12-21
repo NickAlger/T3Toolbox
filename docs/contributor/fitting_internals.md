@@ -21,10 +21,10 @@ Some users work only on raw `.data` tuples, and this way they run the same optim
 else. The numerical preconditions are checked in the frontend only, so the backend has nothing for
 `jit` to skip and needs no `unsafe()`.
 
-An optimizer speaks only to a geometry (where it optimizes) and an oracle (what is fitted), so one
-optimizer serves every geometry, kind and layer. A new one is best written the same way.
+An optimizer sees a fit through its model at a point, and reaches T3s only through a geometry and the data only
+through the engine, so one optimizer serves every geometry, kind and layer. A new one is best written the same way.
 
-The same aim decides how work is reused at one frame. An oracle query returns the sweep variables it
+The same aim decides how work is reused at one frame. `fit_variables` returns the sweep variables it
 computed (`HeldVariables`), and handing them back (`held=`) skips recomputing them. This is a public
 argument rather than a private cache, so a raw-`.data` user composes the same public functions, with
 their docstrings, that the optimizers do.
@@ -177,8 +177,8 @@ Each of these is reachable from what exists. The wider ledger is
 | A `fit(...)` entry point | "Fit my tensor": picks a geometry and optimizer, the right `x0`, and runs rank continuation with validation. The current layer is a mid-level toolkit. | The rank ladder is library surface (`x.continuation_ranks(...)`, `backend.algebra.ranks.compute_continuation_ranks`, [`../rank_continuation.md`](../rank_continuation.md)); the outer loop and the validation live in examples. Their defaults: manifold, zero start and warm continuation; corewise, nonzero start and a cold start per level. |
 | A Riemannian L-BFGS with vector transport | The quasi-Newton method only this library can provide. The Euclidean one is left to the scipy bridge on purpose. | |
 | Order-slicing minibatches; continuation in order or polynomial degree | Research, probably outer loops. Order is an output-only axis (the forward computes the whole jet at once), so subsetting orders masks the output rather than slicing the input, and is not a `draw`. | |
-| Per-sample gradients, multi-source fits (SVRG; applies and entries together) | Packaged support. | Reachable in the backend: `sum_over_samples=False`, and a user `Oracle` for a multi-source fit. |
-| Grasedyck–Kramer regularization | A `SingularValueRegularizer` with a frame-dependent SPD `M` built from the matricization and unfolding singular values, penalizing the poorly determined, small-σ directions more. The sharper tool for denoising a good fit, where identity `λ` is a modest knob (user doc §5). | The same four `Regularizer` methods, with no change to `local_model`, `LocalModel`, the optimizers or the oracle; `point_tangent` composed with an `M`-apply on gauged tangents, which is absorb ([`weighted_internals.md`](weighted_internals.md#not-built-yet)). |
+| Per-sample gradients, multi-source fits (SVRG; applies and entries together) | Packaged support. | Reachable in the backend: the engine's `sum_over_samples=False`. |
+| Grasedyck–Kramer regularization | A `SingularValueRegularizer` with a frame-dependent SPD `M` built from the matricization and unfolding singular values, penalizing the poorly determined, small-σ directions more. The sharper tool for denoising a good fit, where identity `λ` is a modest knob (user doc §5). | The same four `Regularizer` methods, with no change to `local_model`, `LocalModel` or the optimizers; `point_tangent` composed with an `M`-apply on gauged tangents, which is absorb ([`weighted_internals.md`](weighted_internals.md#not-built-yet)). |
 | The base point as a tangent, in the frontend | A `T3Tangent` / `UT3Tangent` factory for `v_X`, which is useful beyond the regularizer. | The backend functions `fv_point_coordinates`, `ufv_point_coordinates`. |
 | Reusing the retraction's orthogonality | `MANIFOLD.retract` (`t3svd`) returns left-orthogonal cores, and the next step's `t3_orthogonal_representations` orthogonalizes again from scratch; `already_left_orthogonal=True` skips that sweep, on every Newton step. | The optimizer would carry a "came from a retraction" flag. |
 

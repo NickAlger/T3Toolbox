@@ -805,7 +805,7 @@ def tv_align_padded_frame(
         coordinates: Tuple[
             Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='C+(nU[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
-        ],  # a tangent at `frame`, gauged or not
+        ],  # a tangent at `frame`, gauged or not: the step depends on the tangent only
         old_tucker_ranks:  Annotated[Sequence[int], Spec(value='(old_n[0],...,old_n[d-1])')],  # the old point's; the zero
                                                                                                #   tensor: (0,)*d
         old_tt_ranks:      Annotated[Sequence[int], Spec(value='(old_r[0],...,old_r[d])')],    # the old point's; the zero

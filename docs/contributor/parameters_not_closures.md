@@ -1,7 +1,7 @@
 # Parameters are fields, not closures
 
 For someone adding or changing an object that crosses a `jit` boundary in the optimization layer: a
-geometry, an oracle, a batch, a local model, or a new value on one of them.
+geometry, a regularizer, a batch, a local model, or a new value on one of them.
 
 | If you are asking | Read |
 |---|---|
@@ -57,7 +57,7 @@ class ManifoldGeometryOps(ValueHashedFields):
 ```
 
 - **Parameters are dataclass fields; behaviour is methods.** `common.ValueHashedFields` builds the
-  hash and equality from the fields, so there is nothing to keep in sync, and a geometry or oracle
+  hash and equality from the fields, so there is nothing to keep in sync, and a regularizer
   written by a user gets the right cache behaviour without knowing why.
 - **A variant is a subclass.** The type is part of the key.
 - **Fields hold host data**: hashable values, or numpy arrays, which are compared by content. A

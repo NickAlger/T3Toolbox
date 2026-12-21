@@ -85,7 +85,7 @@ b  = A.apply(ww)                                                         # 120 m
 
 x0 = t3t.TuckerTensorTrain.zeros((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))
 batch = t3t.ApplyBatch((), ww, b)                        # the measurements and where they were taken
-x_fit, stats = t3t.newton_cg(t3t.MANIFOLD, t3t.LeastSquaresOracle(), batch, x0, max_newton=30)
+x_fit, stats = t3t.newton_cg(t3t.MANIFOLD, batch, x0, max_newton=30)
 # relative error of the recovery: < 1e-6
 ```
 

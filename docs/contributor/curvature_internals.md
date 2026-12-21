@@ -53,7 +53,7 @@ retraction.
 | regularizer | `H_R p = λp` (the lowered `p`, on gauged coordinates) | already exact (`X` lies in its own tangent space); the curvature uses the **misfit** gradient only |
 
 The curvature part of `LocalModel.hvp` (with `_curvature_from`) is four calls, each a member of the
-geometry or the oracle: `θ̂ = geom.lift(frame, p, data)`; one `bfit.fit_variables(..., ('JtJp', 'Kp'),
+geometry or `fit_variables`: `θ̂ = geom.lift(frame, p, data)`; one `bfit.fit_variables(..., ('JtJp', 'Kp'),
 core_directions=θ̂)`, shared with the Gauss-Newton product; `k = Kp − geom.tangential_curvature(frame, θ̂,
 data)` (`None` on corewise); and `y = geom.lift_transpose(frame, k, data)`. Everything specific to T3s is
 behind those members, so `backend/optimization/optimizers.py` imports no T3 module. A change that needs
@@ -288,7 +288,7 @@ counts as a boundary step for the `2Δ` rule. `pHp` is `gn_quadratic(Π p) + cur
 two-hole (`== lm.quadratic(Π p)`), the step's form read at its projection as CG's products are.
 
 The floors are checked only after a rejection (an accepted step never stops the run). First
-`objective_floor`, when `|pred| ≤ 10·res`, where `res = _objective_resolution(lm, ρ)` is the oracle's
+`objective_floor`, when `|pred| ≤ 10·res`, where `res = _objective_resolution(lm, ρ)` is the fit's
 `f_resolution`, `ε(‖y‖_M‖r‖_M + |f|)` for least squares, plus `ε|ρ|`, with `ε` read off the dtype of `f`.
 Then `trust_region_floor`, when `Δ < 10⁻¹²·Δ0`. The switch's rounding gate reads the same resolution, at a
 hundred times this floor.

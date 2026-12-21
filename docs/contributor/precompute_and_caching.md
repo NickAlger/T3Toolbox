@@ -1,7 +1,7 @@
 # Precompute and caching
 
 For someone adding data that is computed once and reused during optimization: a geometry's
-`precompute` companion, something the oracle hands back in `held`, an `aux=` argument, or a cache on
+`precompute` companion, something `fit_variables` hands back in `held`, an `aux=` argument, or a cache on
 a frontend object.
 
 | If you are asking | Read |
@@ -24,7 +24,7 @@ object lives and what invalidates it**.
 | Mechanism | Invalidated by | Safe for | Examples |
 |---|---|---|---|
 | A lazy cache on an immutable object: `functools.cached_property` on a frozen dataclass | nothing needed: the object cannot change | what follows from that one object | `T3Frame.orthogonality_residual`, `T3BasePoint.consistency_residual` |
-| A value passed along explicitly, computed when its inputs settle | structure: a new frame simply has a new value | anything, including data from several objects | the oracle's `held`; the geometry's `precompute` (the SF-T3 companion), kept as `LocalModel.geom_aux`; the packed sample |
+| A value passed along explicitly, computed when its inputs settle | structure: a new frame simply has a new value | anything, including data from several objects | the `held` of `fit_variables`; the geometry's `precompute` (the SF-T3 companion), kept as `LocalModel.geom_aux`; the packed sample |
 | A hidden cache on a data object: a memo dict on a frame | nothing reliable | nothing | — |
 
 The second is the pure form of caching: reuse follows **provenance** (the same object flowing

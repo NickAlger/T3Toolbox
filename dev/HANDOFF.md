@@ -14,8 +14,8 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   A (the model at a point moves to the fitting side), B (no user geometry, oracle or batch; `inner(frame, a, b)`) and
   C (⟨y, M y⟩ in the engine; γ to the optimizer; the oracle argument gone, `fit_variables`) are built, pushed to
   `matcher-arc`. D (the frontend `padded_start` is in `fitting`) and
-  E (three batch classes that check themselves) are built too, and F (typing) but for
-  one question (`geom`). Next: G, the docs.
+  E (three batch classes that check themselves) are built too, F (typing) and
+  G (the docs). H, the dry port, passes. Left: items 12 and 15, to bring to him.
   **Resume at the unit page's section "Where U1 stands"**, which lists every decision of the planning session and what
   is left.
 - **Before that:** the matcher arc and the reorganisation of `dev/` (2026-12-20).
@@ -33,7 +33,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| Now | U1 Fitting below, optimizers above | under way: A to F built but one question; G next | nothing | plan, then build | `units/fitting_layers/` |
+| Now | U1 Fitting below, optimizers above | under way: A to H built; items 12, 15 left | nothing | plan, then build | `units/fitting_layers/` |
 | Now, beside | U3 Docs that are false today, and the how-do-I guard | ready | nothing | a list | `units/docs_corrections/` |
 | Now, beside | U4 The bug list: re-run, then fix | ready | nothing | a list | `units/bugs/` |
 | Now, beside | U20 CI, tests and tooling | ready | nothing | a list | `units/ci_tooling/` |

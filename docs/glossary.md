@@ -12,6 +12,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **absorb** (`t3_absorb_weights`, `ut3_absorb_weights`, `fv_absorb_weights`, `ufv_absorb_weights`;
   `T3Tangent.absorb_weights`). Contract diagonal edge weights into the cores (tensor weights) or into the coordinate
   cores only (a tangent metric), keeping all shapes. [Edge weighting](weighting.md)
+- **batch** (`ProbeBatch`, `ApplyBatch`, `EntriesBatch`; also: least-squares batch). The measurements of a fit: the sample,
+  the data `y` and the two weights, one class for each sampling operation.
+  [The pieces](fitting_and_optimization.md#3-the-pieces-structure)
 - **batch block** (also: block; the `C` / `W` / `K` blocks). One of the three independent batches a computation can
   carry: the frame stack `C`, the probe stack `W`, the tangent stack `K`. Each is zero or more leading axes.
   [The three batch blocks](batching_and_stacking.md#2-the-three-batch-blocks-c-w-k)
@@ -340,7 +343,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Notes](entries_apply_probe.md#4-the-riemannian--tangent-versions-and-their-transposes)
 - **gauged** (`T3Tangent.gauged`, `UT3Tangent.gauged`). The same tangent vector in coordinates
   that satisfy the **gauge conditions**: the oblique **gauge projection**. Needs an orthonormal frame.
-- **geometry** (`MANIFOLD`, `COREWISE`, `shared(...)` of each; backend `*GeometryOps`). Where optimization happens: the frame, the Riesz map `Π`, the retraction and the metric,
+- **geometry** (`MANIFOLD`, `COREWISE`, `shared(...)` of each; backend `GeometryOps` and its four classes). Where optimization happens: the frame, the Riesz map `Π`, the retraction and the metric,
   bundled. [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
 - **geometry aux** (`precompute`, `geom_aux`; the frontend's `shared_data=`; also: companion). Per-frame data a geometry computes
   once per local model and hands to `riesz`/`retract`; `None` for the plain geometries.
@@ -452,15 +455,12 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **apply** (`apply`, `t3_apply`, `tv_apply`). The multilinear form `X(w0, …, w(d-1))`: every mode contracted with a
   vector, one scalar per sample. [The three operations](entries_apply_probe.md#1-the-three-operations-precisely)
 - **assembly** (also: coordinate-gradient assembly). The transpose stage that forms the coordinate gradients from the
-  edge-variable jets; its memory is linear in `|W|`, which `chunk_size` bounds.
+  edge-variable jets; its memory is linear in `|W|`.
 - **back-projection**. A sampling adjoint applied to a residual, e.g. `c · (w0 ⊗ … ⊗ w(d-1))` for `apply`.
   [Transposes](transposes.md)
 - **bare Jacobian** (`𝒥`, `𝒥ᵀ`; the tangent `entries`/`apply`/`probe` and their transposes; also: `𝒥⁽ˢ⁾`,
   "Riemannian Jacobian" in older pages). The tangent sampling map applied to coordinates, with no gauge projection.
   [Notes](entries_apply_probe.md#4-the-riemannian--tangent-versions-and-their-transposes)
-- **`chunk_size`** (`'auto'`, `estimate_chunk_size`, `max_chunk_size_within`; also: chunking, W-chunking). Compute the
-  probe-derivative transpose's assembly in slices of that many probes: the same numbers, a lower peak memory on the
-  uniform + jax path.
 - **containment** (`probe ⊃ apply ⊃ entries`). `apply` is `probe` with the free mode contracted too; `entries` is
   `apply` with one-hot vectors. [How they relate](entries_apply_probe.md#2-how-they-relate-the-containment-hierarchy)
 - **corewise transpose** (`*_corewise_transpose`). The derivative of a sampling operation with respect to a T3's own
@@ -477,7 +477,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   one shape `W`, a tuple, which for an unstacked tensor indexes its dense array the same way (packed `(d,) + W` on the
   uniform layer); a scalar per index. Fitting from entries is tensor completion. [The three
   operations](entries_apply_probe.md#1-the-three-operations-precisely)
-- **frame sweep** (`sweep`, `SamplingKind.precompute`, `*_from_sweep`; lean `(xi, mu)`, full `(xi, mu, nu, eta)`). The
+- **frame sweep** (`sweep`, `held`, `HeldVariables`; lean `(xi, mu)`, full `(xi, mu, nu, eta)`). The
   frame's edge variables for a sample, computed once per local model and reused by every `J`/`Jᵀ`.
   [Frame-sweep reuse](fitting_and_optimization.md#43-frame-sweep-reuse-inner-iterations-are-cheap)
 - **Jacobian** (`J: T → Y*`, `Jᵀ: Y → T*`). The derivative of the sampling map at the point, on tangent vectors, and
@@ -527,7 +527,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **`sum_over_samples`**. Transpose flag. `True` sums the sample stack `W`, giving the Gauss-Newton gradient `Jᵀr`
   (the default of the tangent and corewise transposes); `False` keeps `W` as an output stack (the default of the
   ambient transposes, where `True` folds `W` into the CP rank). [Transposes and `sum_over_probes`](batching_and_stacking.md#11-transposes-adjoints-and-sum_over_probes)
-- **symmetric directional derivatives** (`*_derivatives`, `'*_derivatives'` kinds). `y⁽ᵗ⁾ = dᵗ/dsᵗ op(X + sP)` at
+- **symmetric directional derivatives** (a `ProbeBatch` or `ApplyBatch` of jet shape `(k,)`). `y⁽ᵗ⁾ = dᵗ/dsᵗ op(X + sP)` at
   `s = 0`, for `t = 0..order`, in one repeated direction `P`; returned as a jet.
   [Symmetric directional derivatives](entries_apply_probe.md#symmetric-directional-derivatives-a-fourth-dimension)
 - **tangent transpose** (`T3Frame.*_transpose`, uniform `UT3Frame.*_transpose`; also: `𝒥ᵀ`). Back-project a
@@ -604,8 +604,6 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
 - **ladder** (also: continuation ladder). The sequence of levels of one rank-continuation run.
   [Rank continuation](rank_continuation.md)
-- **`least_squares_problem`** (`LeastSquaresSetup`: `.problem`, `.x0_cores`, `.rewrap`). Build the backend `Problem`
-  from the frontend vocabulary, as the four optimizers do. [The pieces](fitting_and_optimization.md#3-the-pieces-structure)
 - **level** (also: rank level, continuation level). One fixed-rank fit within rank continuation, at one rank set.
   [Rank continuation](rank_continuation.md)
 - **lift** (`L`; `tv_corewise_lift`, `LiftFactors`, `fv_lift_factors`; `lift_sigma_min`). Map gauged frame coordinates
@@ -613,7 +611,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   smallest singular value it inverts. [The exact Hessian](fitting_and_optimization.md#412-the-exact-hessian-and-the-trust-region)
 - **local model** (`fitting.LocalModel`, `backend.optimization.fitting.LocalModel`; formerly `GaussNewtonModel`). The objective's
   model at a base point, over one geometry: value, gradient, Hessian actions and retraction, with the frame sweep
-  computed once; it states the **Newton system**. Built by the `*_model` factories. It has one Hessian, so `'switch'` is
+  computed once; it states the **Newton system**. Built by `local_model`. It has one Hessian, so `'switch'` is
   a `newton_cg` option only.
   [Build the local model](fitting_and_optimization.md#22-build-the-local-model-roll-your-own-optimizer)
 - **`mc_sgd`** (also: Manifold Cauchy SGD, MC-SGD). Each step draws a minibatch, takes the Cauchy step along the
@@ -647,8 +645,6 @@ different pages are collected at the end, in [Symbols](#symbols).
   Newton-CG takes none: it runs plain CG on the sandwiched system `Π H Π p = −Π g`, which in exact arithmetic is CG
   preconditioned by the **Riesz map** `Π`. Not a **precondition** (a property an input must have).
   [The Newton system](contributor/fitting_internals.md#the-newton-system-and-its-solver)
-- **`Problem`** (backend `optimizers.Problem`). The least-squares oracle `(geometry, kind, sample, data)`;
-  `local_model(x)` linearizes at a point. [The pieces](fitting_and_optimization.md#3-the-pieces-structure)
 - **rank continuation**. Fit at small ranks, grow the ranks, re-fit warm-started, and stop when more rank stops
   helping. The library proposes the ranks; the user drives the loop. [Rank continuation](rank_continuation.md)
 - **rounding gate** (switch mode). A tracked step counts only if the larger model error, `max(e_GN, e_N)`, is above a
@@ -772,7 +768,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   it is static structure (the masks). [The decode table](reading_signatures.md#the-decode-table)
 - **import-graph test** (`tests/test_import_graph.py`). Checks that the backend import graph is acyclic and that
   `backend/optimization/optimizers.py` imports only `common`, `regularization` and `corewise`.
-  [The padded start](contributor/padded_frame_internals.md#the-padded-start-beside-the-geometry)
+  [The padded start](contributor/padded_frame_internals.md#the-padded-start-on-the-fitting-side)
 - **intended asymmetries**. Places where the uniform layer deliberately offers less (no `to_vector`, no `rtol`/`atol`
   truncation, …); not TODOs. [Intended asymmetries](naming_conventions.md#intended-asymmetries-uniform-vs-ragged)
 - **jax-absent policy** (`common.jax_or_warn`). A request for jax (`use_jax=True`, `to_jax`, `use_jit=True`) without
@@ -794,7 +790,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **oracle sweeps** (`tests/test_oracle_sweep.py`, `tests/oracle_sweeps/`; `T3TOOLBOX_SLOW_TESTS=1`). Dense
   ground-truth checks of fitting and Hessian quantities across kinds, geometries and layers, in an always-on and a
   slow tier. [Testing strategy](contributor/testing_strategy.md)
-- **parameters are fields, not closures** (`ValueHashedFields`). Geometries and oracles are frozen
+- **parameters are fields, not closures** (`ValueHashedFields`). Geometries and regularizers are frozen
   dataclasses whose parameters are fields, so they hash and compare by value as jit cache keys.
   [Parameters are fields](contributor/parameters_not_closures.md)
 - **phantom rank**. A too-permissive mask that claims rank where the supercore is zero; dense comparisons pass, so only
@@ -814,7 +810,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   program silently reuses the old one. [The principles](contributor/scan_body_principles.md#the-principles)
 - **seam**. A boundary where two parts of the library hand data across in a fixed form: the ragged/uniform seam
   (`t3_to_ut3`, `ut3_to_t3`), the split `precompute` → `*_from_sweep` seam, the optimizer seam (geometry members).
-  [The padded start](contributor/padded_frame_internals.md#the-padded-start-beside-the-geometry)
+  [The padded start](contributor/padded_frame_internals.md#the-padded-start-on-the-fitting-side)
 - **semantic markers** (`corewise`, `numerically_`, `_trs`, `_hessian`, `_tangent`, `_from_sweep`, `lift`). Name parts
   that separate same-looking near-twins with different math; `corewise` and `numerically_` are rename-invariant.
   [Semantic markers](naming_conventions.md#semantic-markers-load-bearing--you-can-trust-them)

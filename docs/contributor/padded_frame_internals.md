@@ -11,7 +11,7 @@ the mathematics, with proofs and measurements, is the note [`../padded_frame_con
 | the uniform step or the compaction | [The uniform layer: block layout](#the-uniform-layer-block-layout) |
 | the hint-free start | [The start](#the-start-the-pad-safe-pinned-completion-and-why-a-qr) |
 | what is jitted, or compile counts | [Jit](#jit-kernels-getters-and-compile-accounting) |
-| the start of a fit at higher ranks | [The padded start](#the-padded-start-beside-the-geometry) |
+| the start of a fit at higher ranks | [The padded start](#the-padded-start-on-the-fitting-side) |
 | anything: which tests guard it | [Where the guarantees live](#where-the-guarantees-live) |
 
 ## The step as message passing
@@ -149,18 +149,18 @@ Nothing jits unless asked.
   65,530. The tests release them with `jax.clear_caches()` (`_release_jax_programs` in `tests/test_dispatch.py`).
   The loops do not warn; the user doc recommends `use_jit=True` for jax.
 
-## The padded start (beside the geometry)
+## The padded start (on the fitting side)
 
-`backend/optimization/optimizers.py` imports no T3 module, so the function that starts a fit at higher ranks lives in
-`backend/optimization/geometry.py`, beside the manifold geometries whose Riesz maps it uses, and with their imports:
+The function that starts a fit at higher ranks builds a start from a point and a batch, and runs no optimizer, so it lives
+in `backend/optimization/fitting.py`:
 `padded_start(batch, x_old, tucker_ranks, tt_ranks, sharing=, ...)`. It makes the old frame (the empty frame
 when `x_old` is structurally zero, any Tucker or interior TT rank 0; else `t3_orthogonal_representations` or its
 uniform twin), calls the layer's loop with the hint `(batch, old centers[, old masks])` and the projection
-`_padded_misfit_gradient(sharing, oracle)`, and pads the old centers to the aligned frame. The projection pads the old
-centers to each pass's frame (`fv_padded_centers`, `ufv_padded_centers`), makes one oracle query wanting `g` at that
+`_padded_misfit_gradient(sharing)`, and pads the old centers to the aligned frame. The projection pads the old
+centers to each pass's frame (`fv_padded_centers`, `ufv_padded_centers`), makes one call of `fit_variables` wanting `g` at that
 point, and takes its Riesz image by the manifold geometry at that frame (the ragged geometry with `sharing`; on the
 uniform layer `from_frame` with the frame's own masks, since the loop's frames change width). It is memoized on
-`(sharing, oracle)`, so the uniform whole-loop jit, which takes it as a static, sees one key per fit. On the uniform
+`sharing`, so the uniform whole-loop jit, which takes it as a static, sees one key per fit. On the uniform
 layer the start is compacted to `ufv_frame_widths(N, max(tucker_ranks), max(tt_ranks))`, the widths of a uniform T3 at
 the target ranks, so `newton_cg(start_base_point=)` takes it without a new structure.
 

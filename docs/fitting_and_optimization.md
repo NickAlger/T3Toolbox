@@ -10,22 +10,20 @@ regularization, deferred work — is [`contributor/fitting_internals.md`](contri
 
 ## 1. The one idea: a fit factors into four orthogonal axes
 
-Every fit is a choice along **four independent axes**, and the code is structured so each varies without
-touching the others — `4 optimizers × 2 geometries × N sampling kinds × any minibatch` with **no
-combinatorial code**:
+Every fit is a choice along **four independent axes**, and any choice on one goes with any choice on the others:
 
-| axis | what it answers | the object |
+| axis | what it answers | how you say it |
 |---|---|---|
-| **kind** | *what* you measure | `SamplingKind` — the bare Jacobian `𝒥`, its transpose `𝒥ᵀ`, the point op `S(x)`, the `‖·‖²` reduction |
-| **geometry** | *where* you optimize | `Geometry` — the frame `base_point(x)`, the Riesz map `riesz` (`Π`), the `retract` |
-| **draw** | *how* you subsample | a `draw(rng) → (sample_B, data_B)` function |
-| **optimizer** | *how* you step | `gradient_descent` / `mc_sgd` / `adam` / `newton_cg` |
+| **data** | *what* you measured | a batch: `ProbeBatch`, `ApplyBatch` or `EntriesBatch`, with the sample, the data `y` and the weights |
+| **geometry** | *where* you optimize | `MANIFOLD`, `COREWISE`, or `shared(...)` of one |
+| **draw** | *how* you subsample | a function `draw(rng) → (a smaller batch, its scale)` |
+| **optimizer** | *how* you step | `gradient_descent`, `mc_sgd`, `adam`, `newton_cg` |
 
-The Gauss-Newton model that the optimizers consume — `m(p) = c + ⟨g, p⟩ + ½⟨H p, p⟩` — is the **Newton system**
-`H p = −g`, with `H = 𝒥ᵀω²𝒥: T → T*` and `g = 𝒥ᵀω²r` in `T*`, built from the **kind** alone (the bare `𝒥`/`𝒥ᵀ`):
-the gradient and the Hessian products are covectors. The **geometry** supplies the Riesz map `Π: T* → T`, which turns
-a covector into a direction (the Riemannian gradient is `Π g`); Newton-CG applies it twice per CG iteration. Neither axis
-knows about the other.
+The first two meet in the **local model**: the least-squares objective near a point, `m(p) = c + ⟨g, p⟩ + ½⟨H p, p⟩`.
+An optimizer sees a fit only through it. Minimizing `m` is the **Newton system** `H p = −g`, with `H = 𝒥ᵀω²𝒥: T → T*`
+and `g = 𝒥ᵀω²r` in `T*`: the gradient and the Hessian products are covectors. The **geometry** supplies the Riesz map
+`Π: T* → T`, which turns a covector into a direction (the Riemannian gradient is `Π g`); Newton-CG applies it twice per
+CG iteration.
 
 ---
 
@@ -129,18 +127,18 @@ True
   on its Gauss-Newton-phase rows (§4.14), and `timing=True` a `time` line per row and a closing table (§4.13).
   Backend users get the identical display via
   `backend.optimization.optimizer_display.make_newton_display` + `backend.optimization.optimizers.newton_cg(..., callback=...)`.
-- **Kind** is a string: `'apply'` / `'entries'` / `'probe'`, or `'apply_derivatives'` /
-  `'entries_derivatives'` / `'probe_derivatives'`.
-- **`sample`** is the measurement spec: `ww` (apply/probe — a `len=d` list of `W+(Nᵢ,)` vectors), `index`
-  (entries — `(d,)+W` integer grid), or the paired `(ww, pp)` / `(index, pp)` for derivatives (`pp` = the
-  perturbation directions).
-- **`data`** is the observed `y` — **raw** (the kind applies any weighting internally).
+- **The batch** says what was measured: `ApplyBatch(order, ww, y)`, `ProbeBatch(order, ww, y)` or
+  `EntriesBatch(index, y)`. `ww` holds the vectors, `d` arrays `W + (Nᵢ,)`; `index` is numpy's multi-index, `d` integer
+  arrays of shape `W`; `y` is the observed data, raw (the weights are applied inside the fit).
+- **Derivatives** along directions are the same two classes at a jet shape: `order=(k,)` and the input jets
+  `affine_jet(ww, pp)`, with the data as Taylor coefficients (`prepare_probe_derivative_data`,
+  `prepare_apply_derivative_data`). A derivative of entries is an `ApplyBatch` at the one-hot jet
+  (`index_to_one_hot`).
 - **`block_weight`, `full_weight`** (optional, fields of the batch, §4.6): one number per block (a mode at
   a jet slot for probe), and one per measured number; they multiply in the misfit `½ Σ b² f² r²`.
 - **`regularizer`** (optional, see §4.9) adds a term `ρ(x)` to the objective; `IdentityRegularizer(λ)`
   is `½λ‖x‖²`, and composes with every optimizer / geometry / kind.
-- **Derivative kinds** take keyword `order` (highest derivative order). `mc_sgd`/`adam` also take `draw`
-  (§2.3).
+- **`draw`** (`mc_sgd`, `adam`): your own minibatches (§2.3).
 - **`hessian='exact'`** (`newton_cg` only) solves with the exact Riemannian Hessian under a trust region
   instead of Gauss-Newton under a line search — the superlinear Newton tail on a nonzero-residual fit
   (§4.12).
@@ -170,13 +168,12 @@ True
 
 ```
 
-`fitting.local_model(geometry, batch, x)` takes any oracle and its batch: the kind (`'apply'`, `'entries'`,
-`'probe'`) and the jet shape `order` are the oracle's; the sample, the data and the optional weights (§4.6) the batch's.
+`fitting.local_model(geometry, batch, x)` takes a batch of any kind.
 The model is generic over the geometry — pass `t3m.MANIFOLD` or `t3m.COREWISE`. On a manifold geometry steps are
 `T3Tangent`s at `model.frame` and the gradient and the Hessian products are `T3Cotangent`s there (each member that
 takes a step reads the vector, whatever coordinates represent it); on a corewise one `model.base_point` is the point (the model has no frame), steps
 are `T3CorewiseTangent`s and the gradient and the Hessian products `T3CorewiseCotangent`s. The build
-queries the oracle once and keeps what it computed, so an inner CG does not repeat the sweep per matvec.
+makes one sweep over the sample and keeps what it computed, so an inner CG does not repeat the sweep per matvec.
 
 `local_model` also takes `hessian='gauss_newton'` (the default) or `'exact'`, and the model it returns is a
 `fitting.LocalModel` in that **mode** — derived, never stored: `model.is_exact`. The exact model adds the
@@ -254,83 +251,36 @@ submanifold, `shared(COREWISE, sharing)` to tied cores, and every optimizer work
 
 ## 3. The pieces (structure)
 
+Fitting is below, the optimizers above: the fitting side holds the data and the model at a point, and an optimizer is an
+algorithm that drives that model.
+
 ```
-        t3toolbox/optimizers.py   (frontend adapter: kind-string + order/weight/draw -> TuckerTensorTrain;
-                                   least_squares_problem -> the backend Problem)
-        t3toolbox/fitting.py      (frontend: LocalModel + *_model factories; T3Tangent in/out)
-   ─────────────────────────────  the backend razor: a raw-.data user runs the SAME check-free code ──────
-        backend/optimization/optimizers.py  (algorithms; Problem/LocalModel oracle; flat_draw) -- no T3 imports
-        backend/optimization/geometry.py    (the T3 geometries: Manifold/Corewise + their uniform twins)
-        backend/optimization/fitting.py     (SamplingKind: APPLY/ENTRIES/PROBE + *_derivatives_kind; sumsq helpers)
-        backend/sampling/probing.py         (the bare 𝒥/𝒥ᵀ for apply/entries/probe + frame-sweep reuse hooks)
-        backend/sampling_derivatives.py     (the derivative 𝒥/𝒥ᵀ + frame-sweep-jets reuse hooks)
-        manifold.py               (MANIFOLD/COREWISE geometries; T3Tangent; base_point/riesz/retract)
+   t3toolbox/optimizers.py      gradient_descent, mc_sgd, adam, newton_cg     (frontend objects in and out)
+   t3toolbox/fitting.py         the batches, local_model, padded_start
+   t3toolbox/manifold.py        MANIFOLD, COREWISE, shared(...)
+   ───────────────────────────  below, the same on raw .data: what the frontend calls ───────────────────
+   backend/optimization/
+       optimizers.py            the algorithms; no T3 algebra
+       fitting.py               the batches, fit_variables, local_model, point_objective, flat_draw, padded_start
+       geometry.py              GeometryOps: the manifold and corewise geometries, ragged and uniform
+       regularization.py        Regularizer, IdentityRegularizer
+   backend/sampling/            the engine: every quantity of the fit, from one sweep over the sample
 ```
 
-- **`SamplingKind`** (`backend/optimization/fitting.py`) — the operations the GN model needs for one measurement
-  operator: `precompute` (the reusable frame sweep), `forward` (`𝒥v`), `transpose` (`𝒥ᵀr`, summed over
-  `W`), `sumsq` (the `‖·‖²` reduction), `w_axes`, plus `point_forward` (`S(x)`, for the residual) and the
-  minimal layout for the default draw (`n_measurements`, `take`). It carries **no gauge** — that's the
-  geometry's. Singletons `APPLY`/`ENTRIES`/`PROBE`; parameterized
-  `ProbeKind` / `*DerivativesKind`, also spelled `*_derivatives_kind(order, weight)`.
-
-  **Writing your own** — subclass. Which methods you must supply depends on where you start: from a
-  concrete kind (`ApplyKind`, `ProbeKind`, a `*DerivativesKind`) you override only what differs; from
-  `ScalarOutputKind` or `ProbeOutputKind` — pick the one matching your output shape, and you inherit the
-  `‖·‖²` reductions — you supply the five operations plus `w_axes` / `n_measurements`; from bare
-  `SamplingKind` you supply all nine. Each unimplemented one raises with a message saying so. A sixth
-  operation, `corewise_hessian` (the derivative of `transpose` in the raw cores — §4.12), is needed only for
-  `hessian='exact'`: a kind without it works for Gauss-Newton, and an exact model rejects it up front with a
-  structural error naming the operation.
-  Keep your parameters as dataclass **fields**: a kind rides as jax `aux_data`, so its hash/eq are part
-  of the compilation cache key, and fields give you value identity (a rebuilt kind is the *same* key, a
-  differently-parameterized one is not) for free. A parameter stashed on the instance instead of
-  declared — captured in a hand-written `__init__`, or on a class that forgot its `@dataclass`
-  decorator — is invisible to that identity, and raises a `TypeError` saying so the first time the
-  object is hashed or compared.
-  Deriving a variant by copying an existing kind and swapping a function is prevented outright: a
-  variant is a subclass, hence a distinct type.
-- **`Geometry`** (`manifold.py` `MANIFOLD`/`COREWISE`; `backend/optimization/geometry.py`) — the nine members the
-  `Geometry` protocol in `backend/optimization/optimizers.py` declares: `base_point(x)` (the frame and the
-  point's centers at it), `point_cores(frame, centers)`, `stack_shape(x)`, `riesz` (the Riesz map `Π: T* → T`),
-  `retract`, the coordinate `inner`, `point_norm_sq` / `point_tangent` (the regularizer's hooks), and
-  `precompute(frame, centers)` returning a per-frame **geometry aux** that `riesz`/`retract` then receive. The
-  aux exists so a geometry with per-frame setup pays for it once per local model rather than once per
-  matvec (the shared-factor wrapper's SVD companion is the motivating case); it is `None` for
-  `MANIFOLD`/`COREWISE`. It is
-  carried as a leaf on `backend.optimization.fitting.LocalModel` (`geom_aux`) and on `fitting.LocalModel`
-  (`geometry_aux`) — [`contributor/precompute_and_caching.md`](contributor/precompute_and_caching.md). One more member:
-  `zero_base_point(frame)`, the canonical frame at the zero tensor with zero centers, where the default Newton
-  reference is evaluated (§5). The manifold geometries define it; the corewise ones return `None`, and get the
-  warm-start reference. Three more optional members
-  serve a start frame after a rank increase ([`aligned_padded_frame.md`](aligned_padded_frame.md)), defined on the
-  manifold geometries only: `with_frame(frame)`, the geometry at a frame's structure;
-  `require_frame_structure(x_cores, frame)`, a structural check from integers and held masks (needed by
-  `local_model(base_point=)` and `start_base_point`); and `aligned_padded_frame(x0, x_old, project, hint, ...)`, the frame of
-  `x0` aligned with a hint (needed by `padded_from` and `g0_reference='cone'`). An absent member raises a
-  `ValueError` naming it, only when its feature is asked for. The exact Hessian
-  (§4.12) needs four more, checked only when `hessian='exact'` asks for them: `curvature_precompute`, `lift`,
-  `lift_transpose` and `tangential_curvature` (the `Geometry` protocol documents them); the four built-in
-  geometries, and their shared wrappers, have them.
-- **`Problem` + `backend.optimization.fitting.LocalModel`** (`backend/optimization/optimizers.py`) — the backend oracle.
-  `Problem(geom, kind, sample, data)` is **layout-agnostic**: `local_model(x [, sample_B, data_B])`
-  linearizes at a point on the full data or an explicit minibatch, returning a
-  `backend.optimization.fitting.LocalModel` with `.gradient` / `.objective` / `.hvp` / `.gn_quadratic` /
-  `.retract` / `.quadratic` (the mode's form; built with `hessian='exact'` it adds the curvature term, and
-  `.curvature_hvp` / `.curvature_quadratic` give that term alone; §4.12). Its `.gradient` and `.hvp(p)` are
-  covectors and apply no Riesz map; the members that take a vector read gauged coordinates (tied on a shared
-  geometry), as CG's iterates are. The frame sweep is computed once and shared. **`fitting.LocalModel`**
-  (`fitting.py`) is its interactive frontend twin (same name, one level up; tangents in, cotangents out on a manifold
-  geometry): it gauges a tangent's coordinates before handing them down, and is otherwise the backend model's numbers
-  bit for bit.
-  To get a `Problem` from the frontend vocabulary (a geometry singleton, a kind name, `order` / `weight`,
-  a ragged or uniform `x0`) — say, to drive a backend optimizer or build local models in a research
-  script — call **`optimizers.least_squares_problem(geometry, kind, sample, data, x0, ...)`**, the
-  constructor the four frontend optimizers use. It returns a `LeastSquaresSetup` with `.problem`, the
-  backend starting cores `.x0_cores` (reduced to minimal ranks where the optimizers would reduce them),
-  and `.rewrap` (backend cores → the frontend tensor).
-- **The optimizers** (`backend/optimization/optimizers.py`) consume the oracle hooks + (for the stochastic ones) a
-  `draw`. `flat_draw(problem, batch)` builds the default minibatch draw.
+- **A batch** is the measurements: the sample, the data `y` and the two weights (§4.6). It checks that its fields fit
+  together when it is made, and it is checked against the point where the two meet. Ragged for a `TuckerTensorTrain`; for a
+  `UniformTuckerTensorTrain`, pack it once with `batch.pack(N=x.N)`. `batch.take(indices)` is the batch of some of its
+  samples.
+- **A geometry** has the point's frame, the Riesz map, the retraction and the inner product.
+  [`GeometryOps`](#t3toolbox.backend.optimization.geometry.GeometryOps) lists every member. What a geometry can compute
+  once per frame and reuse (the shared-factor companion) it returns from `precompute`, and the model keeps it
+  ([`contributor/precompute_and_caching.md`](contributor/precompute_and_caching.md)).
+- **The local model** is built by `local_model(geometry, batch, x)` and does not change after: its value, gradient,
+  Hessian products and retraction (§2.2). The frontend and the backend have one each, of the same name. The backend's
+  members that take a vector read gauged coordinates (tied on a shared geometry), as CG's iterates are; the frontend's
+  gauges a tangent before handing it down.
+- **An optimizer** takes a geometry, a batch and a start. `mc_sgd` and `adam` also take a `draw`; the default is
+  `flat_draw(batch, batch_size)`.
 
 ---
 
@@ -364,9 +314,9 @@ linearly at a rate it sets. `hessian='exact'` adds it (§4.12).
 
 The Jacobian's expensive, `W`-scaling part — the **frame edge variables** (`xi`/`mu`/`nu`/`eta`, and
 their order-jets for derivatives) — depends only on the frame + the sample vectors, **not** on the
-tangent direction or the residual. So it is computed **once per frame** (`SamplingKind.precompute`)
-and reused by every `J`/`Jᵀ` (the `*_from_sweep` backend hooks). An inner CG solve fixes the frame
-across many matvecs, so it pays for the sweep once, not per matvec. Per kind the stored sweep is
+tangent direction or the residual. So it is computed **once per frame**, when the model is built, and handed back to
+every later `J`/`Jᵀ` (`model.held`; in the backend, the `held=` argument). An inner CG solve fixes the frame
+across many matvecs, so it pays for the sweep once, not per matvec. What is kept is
 lean (apply/entries) or full (probe) — a deliberate memory tradeoff; the reasoning is in
 [`contributor/fitting_internals.md`](contributor/fitting_internals.md).
 
@@ -375,9 +325,8 @@ lean (apply/entries) or full (probe) — a deliberate memory tradeoff; the reaso
 A stochastic step needs, each iteration, a random *sub-problem* (a subset of the measurements +
 their data), and the most flexible way to produce one is to let you index your own arrays.
 Slice-on-X, slice-on-P, flat random pairs — all are one-line index expressions you control; the
-library needs **zero** knowledge of your data layout. The `Problem` is correspondingly
-layout-agnostic, and the kind retains only the minimal layout needed to build the **default** flat
-draw; a custom draw bypasses it entirely.
+library needs **zero** knowledge of your data layout. `batch.take(indices)` serves the common case, a flat choice of
+samples, and is what the default draw uses; a draw that builds its own smaller batch bypasses it entirely.
 
 ### 4.5 jit composes for free; the draw stays outside the compiled kernel
 
@@ -385,7 +334,7 @@ The numpy/jax dispatch is inferred from the input array types at the lowest leve
 threading), so a single kernel runs numpy-eager, jax-eager, or jit-compiled. **`use_jit=True`** (on
 `mc_sgd`/`adam`/`newton_cg`) jits the per-step kernel — gradient → step → retract, or the inner CG
 loop as one `lax.while_loop`. Asking for jit is opting into "jax world": the optimizer
-**auto-converts** the inputs (`x0`, `sample`, `data`) onto jax, so a `use_jit=True` call on numpy
+**auto-converts** the inputs (`x0` and the batch) onto jax, so a `use_jit=True` call on numpy
 data **returns a jax-backed result** in jax's default **float32** (enable `jax.config.update(
 "jax_enable_x64", True)` first if you need float64), and, if jax is not installed, **warns and runs eager on numpy** — the
 request is honored or explained, never silently dropped. (Passing jax inputs yourself is equivalent;
@@ -514,9 +463,9 @@ directions); on `COREWISE` it is weight decay `½λ Σ_c ‖core_c‖²`.
 - **Stochastic optimizers.** `mc_sgd` / `adam` scale the drawn batch's misfit by the draw's `γ = n / b` and leave
   `ρ` unscaled, so the step objective estimates the full objective and λ keeps the same meaning whatever batch size you
   use — you do **not** rescale λ by hand.
-- **Custom regularizers.** `IdentityRegularizer` is one implementation of the small `Regularizer` protocol
-  (`backend.optimization.regularization`); a custom term supplies its value / gradient / Gauss–Newton contribution and
-  drops into the same slot. (An inverse-singular-value prior on the matricizations and unfoldings, after
+- **Custom regularizers.** `IdentityRegularizer` is one subclass of `Regularizer`
+  (`backend.optimization.regularization`); your own subclass supplies the term's value, gradient, Hessian product and
+  quadratic form, and drops into the same slot. (An inverse-singular-value prior on the matricizations and unfoldings, after
   Grasedyck–Kramer, is future work.)
 
 ---
@@ -524,9 +473,10 @@ directions); on `COREWISE` it is weight decay `½λ Σ_c ‖core_c‖²`.
 ### 4.10 Stacked points: build the model, not the fit
 
 A **stacked** point carries a batch of base points `C`, and every objective is then an array of shape
-`C` — one value per element. The Gauss-Newton model handles that fine: `Problem.local_model` and the
-frontend `fitting.LocalModel` accept a stacked point and return a shape-`C` `objective` with a matching
-per-element gradient, so **driving your own loop over a stacked problem works**.
+`C` — one value per element. The Gauss-Newton model handles that fine: `local_model`
+accepts a stacked point and returns a model with a shape-`C` objective and a matching
+per-element gradient, so **driving your own loop over a stacked fit works**. The data `y` have the stack's axes too, each
+its size or 1 (data shared by the stack).
 
 The four library optimizers do **not** support it, and raise `NotImplementedError` if you try. Their
 convergence tests, Armijo line searches, and plateau detection all reduce the objective with a Python
@@ -567,8 +517,8 @@ the Gauss-Newton term plus the manifold's curvature (the Weingarten term of Absi
 `K_{grad f}` the same second derivative of `⟨grad f, Φ(θ)⟩` at the misfit gradient — together, the
 residual's normal part paired with the manifold's second fundamental form. On a corewise geometry it is
 the plain Hessian of `f ∘ Φ` in the cores (no lift, no gradient term). Every sampling kind implements it,
-on every geometry and representation — `MANIFOLD` / `COREWISE` and `shared(...)` of each, on both layers. The same `hessian='exact'` builds an exact `fitting.LocalModel` from any `*_model` factory
-(§2.2) or an exact backend model from `Problem.local_model`. The derivation is the math note
+on every geometry and representation — `MANIFOLD` / `COREWISE` and `shared(...)` of each, on both layers. The same `hessian='exact'` builds an exact local model
+(`local_model`, §2.2). The derivation is the math note
 [`exact_hessian_two_hole.pdf`](exact_hessian_two_hole.pdf); the design record is
 [`contributor/curvature_internals.md`](contributor/curvature_internals.md).
 
@@ -638,10 +588,7 @@ across the six kinds and two problem sizes; 1.9–3.5× on downstream probe-deri
 is about twice the Gauss-Newton transpose's. Per Newton step the model does **one** misfit transpose
 (shared by the gradient and the curvature term) plus one small T3-to-T3 sweep and `2d − 1` small SVDs (the
 lift's `d` Tucker and `d − 1` bond pseudo-inverses); it adds no `W`-sized state. Under `use_jit=True` the
-exact CG compiles once per run, like Gauss-Newton's (about 1.5× the compile time). For a uniform
-`probe_derivatives` fit — the one chunked path — `chunk_size='auto'` sizes the chunk so the exact Hessian's
-assembly fits too; ragged fits and the other five kinds do not chunk, in
-either mode.
+exact CG compiles once per run, like Gauss-Newton's (about 1.5× the compile time).
 
 **Restarts need nothing special.** From a zero-padded warm start ([`rank_continuation.md`](rank_continuation.md))
 the new directions have zero singular values; the lift's clipped pseudo-inverse drops them (the Hessian
@@ -796,7 +743,7 @@ iter  5 | obj 6.024e-02  ‖g‖ 2.64e-08 (6.4e-13·g₀) | converged (‖g‖ �
                        seconds  % window  compile  mean/row
     previous_callback  5.4e-03       0.3        —   1.1e-03
     frame              5.1e-03       0.3        —   8.5e-04
-    oracle             6.0e-02       3.2        —   1.0e-02
+    fit_variables      6.0e-02       3.2        —   1.0e-02
     companion          2.3e-04       0.0        —   3.9e-05
     curvature          1.4e-02       0.8        —   2.4e-03
     gradient           2.7e-03       0.1        —   4.5e-04
@@ -874,9 +821,7 @@ on numpy. A padded start's alignment is outside the run and reports its own seco
   `last_callback`): a heavy display appears a row late.
 - Work dispatched without a wait is charged to the next phase that waits for it: `-g`, dispatched in the remainder,
   finishes inside `cg` (tiny), and so does any jax work a callback starts without waiting.
-- A `Problem` subclass that overrides `local_model` is called as without timing; its whole build is reported in
-  `frame`, and `sweep` through `curvature` are `None`.
-- The frontend's own setup (building the problem, reducing `x0` to minimal ranks, building the
+- The frontend's own setup (checking the batch, reducing `x0` to minimal ranks, building the
   display) runs before the backend's clock starts: `stats['timing']` describes the backend call, the same for a
   raw-`.data` user.
 
@@ -973,9 +918,8 @@ An option the run would not read raises too: `switch_tau` or `switch_track` with
 `switch_k` or `switch_cg_forcing_power` with `switch_tau=0` (nothing switches). The rest is exact mode's: the kind and
 the geometry must implement the exact Hessian (checked at the call), the default step control is the trust region
 (the line search works too), `curvature_damping` applies to every exact build, the tracking ones included, and
-`tr_radius0` sets the first radius. A local model has one Hessian, so `Problem.local_model` and the `fitting`
-`*_model` factories do not take `'switch'`; `least_squares_problem(hessian='switch')` sizes `chunk_size='auto'` as
-`'exact'`.
+`tr_radius0` sets the first radius. A local model has one Hessian, so `local_model` does
+not take `'switch'`.
 
 **A worked run.** §4.13's problem at rank 2 (a noisy rank-3 target, probe derivatives of order 1; `x_old` is five
 Gauss-Newton steps from a random start), with the warm-start reference, so the stop is relative to `x_old`'s own

@@ -194,7 +194,7 @@ compiles per Newton iteration from 1 to 0.
 The general advice: **when the values a body reads are awkward to move into its arguments, put the
 `jit` boundary where a value-based cache already exists**, rather than making an identity-based
 cache behave like a value-based one by hand. This works only if what crosses the boundary hashes by
-value, which is why geometries and oracles are frozen dataclasses with their parameters as fields
+value, which is why geometries and regularizers are frozen dataclasses with their parameters as fields
 ([`parameters_not_closures.md`](parameters_not_closures.md)). Raw backend tuples mix arrays with
 static structure, so `common.partition_static` splits them on the way through: the masks and shape
 integers go in the aux.

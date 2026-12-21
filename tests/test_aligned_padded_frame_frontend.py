@@ -122,6 +122,23 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
                                                                   utvo.utv_project_ut3_onto_tangent_space, widths, **kw)
         self.assertTrue(equal_trees(UF.data, UFb) and np.array_equal(um, umb))
 
+    def test_align_padded_depends_on_the_tangent_only(self):
+        """Ungauged and gauged coordinates of one tangent give the same tangent space (the slots' bases may differ, so the
+        spaces are compared, by the projection of one tensor); another tangent gives another."""
+        for seed in range(3):
+            np.random.seed(seed)
+            x_old = t3.TuckerTensorTrain.randn((6, 7, 5, 6), (2, 3, 2, 2), (1, 2, 3, 2, 1))
+            F = bvf.T3BasePoint.padded(x_old, (4, 6, 5, 4), (1, 4, 6, 4, 1)).frame
+            raw, other = (bvf.T3Tangent(F, tuple(tuple(np.random.randn(*c.shape) for c in cores)
+                                                 for cores in t3m.MANIFOLD.randn(F).coordinates)) for _ in range(2))
+            T = np.random.randn(*F.shape)
+            seen = [t3m.MANIFOLD.project_ambient(v.align_padded((2, 3, 2, 2), (1, 2, 3, 2, 1))[0], T).to_dense()
+                    for v in (raw, raw.gauged(), other)]
+            with self.subTest(seed=seed):
+                self.assertFalse(raw.is_gauged())
+                self.assertLess(np.linalg.norm(seen[0] - seen[1]), 1e-12 * np.linalg.norm(T))
+                self.assertGreater(np.linalg.norm(seen[0] - seen[2]), 0.05 * np.linalg.norm(T))
+
     def test_align_padded(self):
         x_old, hint, ux_old, uhint = points()
         F = bvf.T3BasePoint.padded(x_old, *TARGET).frame

@@ -1991,7 +1991,8 @@ class T3Tangent(_CoordinatesAtFrame):
         directions, the old blocks (``old_*_ranks``) held fixed.
 
         The frame must be a padded frame of a point at the old ranks (e.g. the frame of :py:meth:`T3BasePoint.padded`);
-        :py:func:`fv_aligned_padded_frame` loops this step. The movement measures how far the new slots turned (0 at a
+        :py:func:`fv_aligned_padded_frame` loops this step. The coordinates may be gauged or not:
+        every representative of a tangent gives the same subspaces. The movement measures how far the new slots turned (0 at a
         fixed point). ``update`` restricts the step to some stores, transporting the others (``('D', 'L')`` /
         ``('U', 'R')`` are the two colours of the loop); output ranks below the frame's truncate. The old point's
         centers at the result are ``fv_padded_centers`` of its centers
