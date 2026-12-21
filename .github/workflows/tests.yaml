@@ -76,9 +76,14 @@ jobs:
       # to the library that invalidates a documented example fails CI instead of rotting quietly.
       # Excluded: contributor/doctest_style.md -- it is the style guide, so its `>>>` blocks are
       # deliberately illustrative fragments (including wrong ones) and doctest cannot even parse it.
+      # One page at a time: doctest given several files stops at the first that fails, hiding the rest.
       - name: Documentation doctests
         run: |
-          python -m doctest $(ls docs/*.md docs/contributor/*.md | grep -v 'doctest_style.md')
+          failed=0
+          for f in $(ls docs/*.md docs/contributor/*.md | grep -v 'doctest_style.md'); do
+            python -m doctest "$f" || { echo "::error file=$f::doctest failed"; failed=1; }
+          done
+          exit $failed
       # Test mode's findings (a return comment false of a value; an input accepted that the comments do not state; a
       # return that is an object or writes a sum, left unchecked)
       # against the committed list tests/comment_test_mode_findings.json: a finding not on it fails, a listed one that
@@ -129,3 +134,8 @@ jobs:
             echo "::endgroup::"
           done
           exit $failed
+      # The suite runs every how-do-I page (tests/test_howdoi.py), but its environments have no scipy or optax, so the
+      # programs that need them are skipped there. Here they run.
+      - name: How-do-I pages that need scipy or optax
+        if: ${{ !cancelled() }}
+        run: python docs/howdoi/check_howdoi.py $(grep -lE 'import (scipy|optax)|from (scipy|optax)' docs/howdoi/*.md)
