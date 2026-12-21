@@ -153,6 +153,23 @@ class TestGeometryValueIdentity(unittest.TestCase):
         self.assertEqual(hash(g), hash(copied))
 
 
+class TestTheBaseClass(unittest.TestCase):
+    """``GeometryOps``: every geometry class is one, and has the members its docstring lists."""
+
+    def test_every_geometry_has_the_listed_members(self):
+        import re
+        import t3toolbox.backend.optimization.geometry as geometry
+        members = re.findall(r'^    ``(\w+)\(', geometry.GeometryOps.__doc__, flags=re.M)
+        self.assertEqual(len(members), 16)
+        classes = geometry.GeometryOps.__subclasses__()
+        self.assertEqual(sorted(c.__name__ for c in classes),
+                         ['CorewiseGeometryOps', 'ManifoldGeometryOps', 'UniformCorewiseGeometryOps',
+                          'UniformManifoldGeometryOps'])
+        for cls in classes:
+            with self.subTest(cls=cls.__name__):
+                self.assertEqual([m for m in members if not callable(getattr(cls, m, None))], [])
+
+
 class TestStackShape(unittest.TestCase):
     """Which axes are the stack is a layout question, so the geometry answers it (like base_point)."""
 

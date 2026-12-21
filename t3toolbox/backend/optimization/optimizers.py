@@ -46,6 +46,7 @@ from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.optimization.regularization import Regularizer, IdentityRegularizer   # re-exported for backend users
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.optimization.fitting as bfit
+import t3toolbox.backend.optimization.geometry as bgeo
 
 __all__ = [
     'NewtonInfo',
@@ -67,7 +68,7 @@ _NEWTON_HESSIAN_MODES = bfit._HESSIAN_MODES + ('switch',)       # newton_cg's: '
 # Optimizers
 # --------------------------------------------------------------------------------------------------
 def _require_unstacked(
-        geom: Any,  # a geometry: one of the four classes of geometry.py
+        geom: bgeo.GeometryOps,
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
@@ -202,7 +203,7 @@ def _model_gradient(
 
 
 def _mc_sgd_step(
-        geom: Any,  # a geometry: one of the four classes of geometry.py; static
+        geom: bgeo.GeometryOps,  # static
         regularizer:  Optional[Regularizer],  # static
         cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -230,7 +231,7 @@ def _mc_sgd_step(
 
 
 def _adam_step(
-        geom: Any,  # a geometry: one of the four classes of geometry.py; static
+        geom: bgeo.GeometryOps,  # static
         regularizer:  Optional[Regularizer],  # static
         cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -298,7 +299,7 @@ def _check_positive_reference(
 
 
 def _zero_reference_gnorm(
-        geom: Any,  # a geometry: one of the four classes of geometry.py
+        geom: bgeo.GeometryOps,
         batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
         frame0:    Tuple,  # the canonical frame at the zero tensor (geom.zero_base_point(frame)[0])
         centers0:  Tuple[RaggedOrUniform, RaggedOrUniform],  # its centers there: zeros (geom.zero_base_point(frame)[1])
@@ -314,7 +315,7 @@ def _zero_reference_gnorm(
 
 
 def _resolve_g0_reference(
-        geom: Any,  # a geometry: one of the four classes of geometry.py
+        geom: bgeo.GeometryOps,
         batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
         frame:         Tuple,          # iteration 0's local-model frame (its structure is copied)
         g0_reference:  Optional[str],  # the validated selector (_check_g0_reference)
@@ -358,7 +359,7 @@ def _resolve_g0_reference(
 
 
 def gradient_descent(
-        geom: Any,  # a geometry: one of the four classes of geometry.py
+        geom: bgeo.GeometryOps,
         batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -442,7 +443,7 @@ def gradient_descent(
 
 
 def mc_sgd(
-        geom: Any,  # a geometry: one of the four classes of geometry.py
+        geom: bgeo.GeometryOps,
         batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -503,7 +504,7 @@ def mc_sgd(
 
 
 def adam(
-        geom: Any,  # a geometry: one of the four classes of geometry.py
+        geom: bgeo.GeometryOps,
         batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -1239,7 +1240,7 @@ def _gauss_newton_view(
 
 
 def newton_cg(
-        geom: Any,  # a geometry: one of the four classes of geometry.py
+        geom: bgeo.GeometryOps,
         batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # uniform: packed, pack_batch
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],

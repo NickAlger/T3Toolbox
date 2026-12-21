@@ -935,8 +935,7 @@ def backend_geometry(
                 Spec(name='masks')
             ],
         ]] = None,  # a uniform manifold geometry: the frame of x, for the geometry's masks (from_frame)
-) -> Union[bgeo.ManifoldGeometryOps, bgeo.CorewiseGeometryOps, bgeo.UniformManifoldGeometryOps,
-           bgeo.UniformCorewiseGeometryOps]:
+) -> bgeo.GeometryOps:
     '''The backend geometry of a frontend geometry at ``x`` (private to the frontend; the optimizers and
     :py:func:`local_model` share it). On the uniform layer the masks are ``x``'s: ``from_point`` for a corewise
     geometry; for a manifold one ``from_frame`` when ``frame_data`` is given (a local model at a point that need not
@@ -1077,7 +1076,7 @@ def prepare_fit(
         start_base_point: Optional[Union[bvf.T3BasePoint, ubv.UT3BasePoint]] = None,  # manifold only: x0, reduced, as
                                                                                       #   a base point of its layer
 ) -> Tuple[
-    Any,  # the backend geometry: one of the four classes of backend.optimization.geometry
+    bgeo.GeometryOps,  # the backend geometry
     Union[
         Annotated[
             t3.TuckerTensorTrain,

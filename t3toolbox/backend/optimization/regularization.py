@@ -22,9 +22,12 @@ the same magnitude, and the regularizer is a term of the full objective, not a s
 ``require_regularizer`` is internal to the library.
 """
 import dataclasses as dc
-from typing import Annotated, Sequence
+from typing import Annotated, Optional, Sequence, Tuple
 
 import t3toolbox.backend.base.corewise as cw
+from t3toolbox.backend.algebra.sharing import SharedFrameData
+from t3toolbox.backend.base.common import *
+from t3toolbox.backend.optimization.geometry import GeometryOps
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 
@@ -43,13 +46,38 @@ class Regularizer:
     ``(D,U,L,R)`` and ``centers`` = ``(Vc, Hc)``, the point at that frame (a corewise frame is the point, with
     ``centers=None``); ``p`` the gauged coordinates ``(tucker_var, tt_var)`` of a vector (tied on a shared
     geometry), as the model's members require; ``x_cores`` = ``(tucker_cores, tt_cores)``."""
-    def value(self, geom, x_cores):        # ρ(X)          -- for point_objective / line search (any point)
+    def value(
+            self,
+            geom:     GeometryOps,
+            x_cores:  Tuple[RaggedOrUniform, RaggedOrUniform],  # any point
+    ) -> NDArray:  # ρ(X), for point_objective and the line search
         raise NotImplementedError
-    def gradient(self, geom, frame, centers, aux=None):   # g_R = dρ  -- a covector (T*) at frame
+
+    def gradient(
+            self,
+            geom:     GeometryOps,
+            frame:    Tuple,
+            centers:  Optional[Tuple[RaggedOrUniform, RaggedOrUniform]],
+            aux:      Optional[SharedFrameData] = None,  # geom.precompute(frame, centers)
+    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: g_R = dρ, a covector at frame
         raise NotImplementedError
-    def hessian(self, geom, frame, p, aux=None):   # H_R p      -- a covector (T*) at frame
+
+    def hessian(
+            self,
+            geom:   GeometryOps,
+            frame:  Tuple,
+            p:      Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at frame
+            aux:    Optional[SharedFrameData] = None,
+    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: H_R p, a covector at frame
         raise NotImplementedError
-    def quadratic(self, geom, frame, p, aux=None): # ⟨H_R p, p⟩ -- scalar, for gn_quadratic
+
+    def quadratic(
+            self,
+            geom:   GeometryOps,
+            frame:  Tuple,
+            p:      Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at frame
+            aux:    Optional[SharedFrameData] = None,
+    ) -> NDArray:  # ⟨H_R p, p⟩, for gn_quadratic
         raise NotImplementedError
 
 

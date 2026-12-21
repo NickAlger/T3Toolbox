@@ -629,8 +629,7 @@ class LocalModel:
     modes (``gn_quadratic`` is always ``<M J p, J p> (+ <H_R p, p>)``); ``quadratic`` is the mode's ``<H p, p>``.
     With ``misfit_scale`` every misfit value is scaled by it (an estimate of the full batch's on a drawn one), the
     regularizer's terms unscaled."""
-    geom:     Any                                                # a geometry: one of the four classes of geometry.py;
-                                                                 #   aux_data, so it must hash by VALUE
+    geom:     bgeo.GeometryOps                                   # aux_data, so it must hash by VALUE
     batch:    Any                                                # a ProbeBatch, an ApplyBatch or an EntriesBatch; leaves;
                                                                  #   held belongs to it
     frame:    Tuple                                              # the frame: (D, U, L, R), a corewise point (B, G), or
@@ -796,7 +795,7 @@ class LocalModel:
 
 
 def local_model(
-        geom: Any,  # a geometry: one of the four classes of geometry.py
+        geom: bgeo.GeometryOps,
         batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -890,7 +889,7 @@ def _lap(
 
 
 def _local_model_phases(
-        geom: Any,  # a geometry: one of the four classes of geometry.py
+        geom: bgeo.GeometryOps,
         batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -939,7 +938,7 @@ def _local_model_phases(
 
 
 def point_objective(
-        geom: Any,  # a geometry: one of the four classes of geometry.py
+        geom: bgeo.GeometryOps,
         batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -975,7 +974,7 @@ def point_objective(
 
 
 def _point_objective_parts(
-        geom: Any,  # a geometry: one of the four classes of geometry.py
+        geom: bgeo.GeometryOps,
         batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -995,7 +994,7 @@ def _point_objective_parts(
 
 
 def _scored(
-        geom: Any,  # a geometry: one of the four classes of geometry.py
+        geom: bgeo.GeometryOps,
         batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],

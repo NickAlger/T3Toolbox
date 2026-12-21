@@ -26,9 +26,8 @@ manifold geometries only, checks a given frame against a point from integers and
 **Parameters are fields, not closures.** Each geometry is a frozen dataclass whose fields *are* its
 defining data -- the mode ``shape``, the rank ``masks`` it is fixed at, and the sharing ``groups``. This
 matters for more than tidiness: a geometry rides as jax ``aux_data``, so its ``__hash__``/``__eq__`` are
-part of the jit compilation cache key. With the parameters sealed in closure cells (the previous
-``GeometryOps`` record-of-lambdas) a rebuilt-but-identical geometry was always a *new* key, so every
-rank-continuation level and every rebuilt model recompiled. Value-based hash/eq over the fields
+part of the jit compilation cache key. With the parameters sealed in closure cells a rebuilt-but-identical
+geometry would always be a *new* key, and every rank-continuation level and every rebuilt model would recompile. Value-based hash/eq over the fields
 (:py:class:`~t3toolbox.backend.base.common.ValueHashedFields`) makes the cache key reflect the geometry's
 actual identity. Mathematically it is also the more faithful encoding: a uniform manifold *at a given
 rank* is a different manifold from one at another rank, so the rank belongs in the object's data.
@@ -90,6 +89,7 @@ from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representatio
 import t3toolbox.backend.base.corewise as cw
 
 __all__ = [
+    'GeometryOps',
     'ManifoldGeometryOps',
     'CorewiseGeometryOps',
     'UniformManifoldGeometryOps',
@@ -264,8 +264,40 @@ def _require_aux(
     return aux
 
 
+class GeometryOps(ValueHashedFields):
+    """A geometry: where a fit is optimized. The base class of the four geometries, and the type of ``geom`` in the
+    fitting layer and the optimizers, which use a geometry only through these members. It is not meant for writing a
+    geometry of your own.
+
+    ``frame`` and ``centers`` are a base point; ``T`` is the tangent space at ``frame`` and ``T*`` its dual, both as
+    coordinates; ``aux`` is ``precompute``'s companion, ``data`` is ``curvature_precompute``'s.
+
+    ================================================================  ====================================================
+    Member                                                            What it computes
+    ================================================================  ====================================================
+    ``base_point(x_cores)``                                           the point as ``(frame, centers)``
+    ``point_cores(frame, centers)``                                   the cores of the point
+    ``zero_base_point(frame)``                                        the zero tensor there; ``None`` on a corewise one
+    ``point_data(x_cores)``                                           the point as ``fit_variables`` reads it
+    ``stack_shape(x_cores)``                                          the stack ``C``
+    ``inner(frame, a, b)``                                            the inner product of two vectors of ``T``
+    ``riesz(frame, covector, aux)``                                   the Riesz map ``T* -> T``
+    ``retract(frame, centers, p, aux)``                               the point a step ``p`` in ``T`` reaches
+    ``point_norm_sq(x_cores)``                                        the squared norm of the point
+    ``point_tangent(frame, centers)``                                 the point as a vector of ``T``
+    ``precompute(frame, centers)``                                    what ``riesz`` and ``retract`` share at a frame
+    ``curvature_precompute(frame, centers, grad, aux, damping)``      what the three members below share at a frame
+    ``lift(frame, p, data)``                                          ``T`` to directions of the point's cores
+    ``lift_transpose(frame, y, data)``                                the transpose of ``lift``
+    ``tangential_curvature(frame, y, data)``                          the curvature term of the gradient, or ``None``
+    ``with_sharing(sharing, shape)``                                  this geometry with tied Tucker factors
+    ================================================================  ====================================================
+
+    The module docstring says more of each. A manifold geometry also has ``require_frame_structure(x_cores, frame)``."""
+
+
 @dc.dataclass(frozen=True, eq=False)   # eq=False + ValueHashedFields: value hash/eq, see the module docstring
-class ManifoldGeometryOps(ValueHashedFields):
+class ManifoldGeometryOps(GeometryOps):
     """The fixed-rank T3 manifold geometry on raw ``(tucker_cores, tt_cores)`` data -- the check-free twin
     of :py:data:`t3toolbox.manifold.MANIFOLD`.
 
@@ -690,7 +722,7 @@ class ManifoldGeometryOps(ValueHashedFields):
 
 
 @dc.dataclass(frozen=True, eq=False)
-class CorewiseGeometryOps(ValueHashedFields):
+class CorewiseGeometryOps(GeometryOps):
     """The core-parameter Euclidean geometry on raw ``(tucker_cores, tt_cores)`` data -- the check-free
     twin of :py:data:`t3toolbox.manifold.COREWISE`.
 
@@ -1094,7 +1126,7 @@ def _uniform_manifold_curvature_data(
 
 
 @dc.dataclass(frozen=True, eq=False)
-class UniformManifoldGeometryOps(ValueHashedFields):
+class UniformManifoldGeometryOps(GeometryOps):
     """The uniform **manifold** geometry at a fixed rank -- the raw-supercore twin of
     :py:data:`t3toolbox.manifold.MANIFOLD` on uniform data.
 
@@ -1800,7 +1832,7 @@ def _uniform_additive_retraction(
 
 
 @dc.dataclass(frozen=True, eq=False)
-class UniformCorewiseGeometryOps(ValueHashedFields):
+class UniformCorewiseGeometryOps(GeometryOps):
     """The uniform **corewise** geometry at a fixed rank -- the raw-supercore twin of
     :py:data:`t3toolbox.manifold.COREWISE` on uniform data.
 
