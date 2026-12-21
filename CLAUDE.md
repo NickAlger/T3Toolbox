@@ -60,7 +60,7 @@ Three aims hold everywhere:
 Where the code falls short of its folder's aim, the aim is the guide, not the code. Repairing the
 shortfall is work of its own: raise it, and leave it out of a change made for another purpose.
 
-### Objects, tiers and preconditions
+### Objects, tiers, preconditions, and limitations
 
 **An object has few properties; a function has preconditions.** A class holds arrays and checks that
 they fit together. Whatever else may be true of them (an orthonormal frame, gauged coordinates, tied
@@ -118,12 +118,12 @@ the mathematics: a container that keeps the mode axis last, a case not yet writt
 working at boundary size 1 for now. Calling one a limitation where it is stated keeps it from
 being read later as part of the design.
 
-**Don't add preconditions where they are not needed.** Adding new preconditions to functions is not done lightly.
-If you want to add a new precondition to a function, the burden is on you to prove that it is mathematically 
-necessary, or make your case to the maintainer in exceptional circumstances. Helping you fix a downstream bug 
-is not a justification for adding a precondition to a function that is well-defined without it. An exception at
-the present moment are the fitting and optimization layers; in those specific places preconditions may be added 
-more freely.
+**Don't add preconditions or limitations where they are not needed.** Neither is added lightly.
+A new precondition needs an argument that the function is mathematically wrong without it. 
+A new limitation needs the maintainer's agreement. Helping you fix a downstream bug 
+is not a justification for adding a limitation or precondition to a function that is already 
+well-defined without it. The optimization and fitting layers are noted exceptions: there, limitations 
+may be added more freely.
 
 **Non-minimal ranks, wide boundary legs and stacks are ordinary inputs.** Minimal rank is the kind of property that
 could be a precondition, but outside fitting and optimization no function has turned out to need it: we audited this,
