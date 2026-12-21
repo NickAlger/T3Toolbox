@@ -128,13 +128,13 @@ def _prepare_jit_inputs(
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],  # the start; uniform: the bare supercore pair
-        batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],
+        batch: Any,  # the batch, or any pytree that holds it
 ) -> Tuple[
     Tuple[
         Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
         Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
     ],  # x0, on jax when use_jit
-    Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the batch, likewise
+    Any,  # batch, likewise
 ]:
     """When ``use_jit``, move the optimizer inputs onto jax so the jit path actually engages -- the
     **auto-convert** contract: asking for jit is opting into "jax world" (device residency + jax's default

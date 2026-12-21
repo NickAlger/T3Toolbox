@@ -21,7 +21,7 @@ case whose parameters fit it as well (an object fits a parameter that names its 
 refused. It records and never raises: whatever the function returns or raises passes through untouched. Beyond the
 arguments it supplies: each boolean parameter that a guard names, as a flag of its own name; ``left_open`` and
 ``right_open`` from ``left_boundary`` and ``right_boundary`` when their types are not matched; ``F`` from
-``order`` (``tuple(n + 1 for n in order)``). A weak reading (``[W]``, kinds) passes if any of its readings fits; the
+``order`` (``tuple(n + 1 for n in order)``), an argument or the field of a batch. A weak reading (``[W]``, kinds) passes if any of its readings fits; the
 readings of one call take one kind. Outcomes, keyed by function and the first line of the message:
 
 | outcome | meaning |
@@ -55,7 +55,8 @@ import typing as typ
 import numpy as np
 
 import _signature_comments
-from t3toolbox.backend.base.type_patterns import Sum, _class_fields, _leaves, _terms, match_types, type_pattern
+from t3toolbox.backend.base.type_patterns import (Alternatives, Sum, _class_fields, _Fields, _fields_of, _leaves, _object_of,
+                                                  _terms, match_types, type_pattern)
 
 ENV = 'T3TOOLBOX_TYPE_TEST_MODE'
 MAX_COMBINATIONS = 64
@@ -214,8 +215,8 @@ def wrap(func: typ.Callable, comments: typ.List[_signature_comments.Comment]) ->
 def _key(value):
     """What the matcher reads of a value, as a hashable key."""
     kind = type(value)
-    if kind is tuple or kind is list:
-        return (kind is tuple, tuple(_key(v) for v in value))
+    if kind in (tuple, list, _Fields):
+        return (kind.__name__, tuple(_key(v) for v in value))
     if value is None or kind in (bool, int, str):
         return (kind.__name__, value)
     if isinstance(value, np.generic):
@@ -231,9 +232,10 @@ def _key(value):
 def _combinations(arguments: typ.Dict[str, _signature_comments.Comment],
                   kind: typ.Optional[str] = None) -> typ.List[typ.Tuple[typ.Optional[str], typ.Dict[str, str]]]:
     """The ways to read a call's arguments together, one reading each, all of one kind (and of ``kind`` if given):
-    [(the kind or None, {argument: pattern text})]."""
+    [(the kind or None, {argument: its pattern, as the library reads an annotation's, or as text})]."""
     names, out = list(arguments), []
-    for choice in itertools.product(*[arguments[n].readings for n in names]):
+    labelled = lambda c: [(label, p) for (label, _), p in zip(c.readings, c.patterns)] if c.patterns else c.readings  # noqa: E731
+    for choice in itertools.product(*[labelled(arguments[n]) for n in names]):
         labels = {label for label, _ in choice if label is not None} | ({kind} if kind else set())
         if len(labels) <= 1:
             out.append((next(iter(labels), None), {n: text for n, (_, text) in zip(names, choice)}))
@@ -287,12 +289,14 @@ def _before(spec: _Spec, args, kwargs):
         bound = spec.signature.bind(*args, **kwargs)
     except TypeError as e:
         return spec, ('unbound', str(e))
-    passed = {name: _fields(value) for name, value in bound.arguments.items()}
+    passed = {name: _fields(value, spec.inputs.get(name)) for name, value in bound.arguments.items()}
     bound.apply_defaults()
     values = bound.arguments
     given = {name: values[name] for name in spec.guards if type(values.get(name)) is bool}
-    if isinstance(values.get('order'), (tuple, list)) and all(type(n) is int for n in values['order']):
-        given['F'] = tuple(n + 1 for n in values['order'])
+    batch = next((v for v in values.values() if type(v).__name__.endswith('Batch')), None)
+    order = values.get('order', getattr(batch, 'order', None))
+    if isinstance(order, (tuple, list)) and all(type(n) is int for n in order):
+        given['F'] = tuple(n + 1 for n in order)
     used = {name: _of_class(c, values[name]) for name, c in spec.inputs.items() if name in passed and name != 'cls'
             and spec.signature.parameters[name].kind not in (inspect.Parameter.VAR_POSITIONAL,
                                                              inspect.Parameter.VAR_KEYWORD)}
@@ -321,18 +325,23 @@ def _before(spec: _Spec, args, kwargs):
     return spec, ('bound', key, combos, given, {n: passed[n] for n in used}, kind)
 
 
-def _fields(value):
-    """An object of a class whose fields state their types, as the tuple of those fields its pattern matches (as
-    ``match_types(f, locals())`` takes it), an object in a field taken apart in turn; any other value as it is."""
-    fields = () if isinstance(value, type) else _class_fields(type(value))
-    return tuple(_fields(getattr(value, name)) for name, _ in fields) if fields else value
+def _fields(value, comment: typ.Optional[_signature_comments.Comment] = None):
+    """An object of a class whose fields state their types, as ``match_types(f, locals())`` takes it apart: the tuple of
+    those fields, an object in a field taken apart in turn; any other value as it is. Where the comment's ``Union`` also
+    takes a sequence, the fields are marked as an object's, as the library marks them."""
+    if isinstance(value, type) or not _class_fields(type(value)):
+        return value
+    marked = any(isinstance(p.body, Alternatives) and p.body.cls == type(value).__name__
+                 for p in (comment.patterns if comment else ()))
+    return _fields_of(value, _object_of(type(value), True, (), marked), 'value', 'value')
 
 
 def _of_class(comment: _signature_comments.Comment, value) -> _signature_comments.Comment:
     """The comment with only the readings of the value's class, where its readings are of several classes (a ``Union`` of
     them): the value is matched against the pattern of its own class, as ``match_types`` matches it."""
-    own = tuple(r for r, cls in zip(comment.readings, comment.classes) if cls is not None and cls == type(value).__name__)
-    return comment._replace(readings=own) if own else comment
+    own = [k for k, cls in enumerate(comment.classes) if cls is not None and cls == type(value).__name__]
+    return comment._replace(readings=tuple(comment.readings[k] for k in own),
+                            patterns=tuple(comment.patterns[k] for k in own)) if own else comment
 
 
 def _speaks_of(comment: _signature_comments.Comment, kind: typ.Optional[str]) -> bool:
@@ -395,8 +404,9 @@ def _check_returns(spec, key, combos, given, values, fitting, result, kind) -> N
         try:
             value = _element(result, c.target)
             c = _of_class(c, value)
-            returns[c.target] = (_fields(value), c)                           # an object: its fields
-            claims = claims or _fields(value) is not value or _has_sum(c)
+            fields = _fields(value, c)                                        # an object: its fields
+            returns[c.target] = (fields, c)
+            claims = claims or fields is not value or _has_sum(c)
         except LookupError as e:
             _record(spec, 'returns refused', '%s: %s' % (spec.who, e), lambda: {'returned': _describe(result)})
             return

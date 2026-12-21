@@ -1,5 +1,11 @@
 {
- "returns refused": [],
- "refused, returned": [],
+ "returns refused": [
+  "t3toolbox.backend.optimization.uniform_fitting:pack_batch | pack_batch: batch.sample is ragged and returned.sample is uniform: the arguments that say \"ragged or uniform\" take one form in one call #",
+  "t3toolbox.fitting:_minimal | _minimal: returned.tt_cores[#] and x.tt_cores[#] disagree on r[#].",
+  "t3toolbox.fitting:_minimal | _minimal: returned.tucker_cores[#] and x.tucker_cores[#] disagree on n[#]."
+ ],
+ "refused, returned": [
+  "t3toolbox.backend.optimization.optimizer_display:make_newton_display | make_newton_display: val_batch.sample[#] and batch.sample[#] disagree on W."
+ ],
  "returns not checkable": []
 }

@@ -228,6 +228,23 @@ class TestTestMode(unittest.TestCase):
         self.assertEqual(_records('raises', 'false_comment'),
                          {'refused, raised': 1, 'refused, returned': 1, 'returns refused': 1})
 
+    def test_an_object_in_a_field_is_matched_as_its_class(self):
+        '''A batch holds its sample as a sequence of arrays or as a PackedVectors: each form fits, with the batch's own
+        jet shape for F, and a false return is still recorded.'''
+        import t3toolbox.fitting as fitting
+        comments = [c._replace(module='toys.objects') for c in reader.read_library()
+                    if (c.module, c.function) == ('t3toolbox.fitting', 'ProbeBatch.data_metric')]
+        jets = lambda shape: [np.ones((2, 7, N)) for N in shape]
+        ragged = fitting.ProbeBatch((1,), jets((4, 5, 6)), jets((4, 5, 6)))
+        packed = ragged.pack()
+        other = fitting.ProbeBatch((1,), jets((4, 5, 3)), jets((4, 5, 3))).pack(N=6)     # other mode sizes
+        same = mode.wrap(lambda self, r: r, comments)
+        same(ragged, ragged.y)
+        same(packed, packed.y)
+        self.assertEqual(_records('objects', 'ProbeBatch.data_metric'), {'fit': 2})
+        mode.wrap(lambda self, r: other.y, comments)(packed, packed.y)
+        self.assertEqual(_records('objects', 'ProbeBatch.data_metric'), {'fit': 2, 'returns refused': 1})
+
     def test_the_boundary_tag_comes_from_the_argument_even_when_its_comment_is_words(self):
         def boundary(a, left_boundary):
             return a if left_boundary is None else a.sum(-1)     # an open end keeps the leg

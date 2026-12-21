@@ -98,6 +98,7 @@ class Comment(typ.NamedTuple):
     space:      typ.Optional[str] = None         # its space, 'P⊗V_i*', 'Y flipped'; of every class
     space_lost: typ.Optional[str] = None         # prose that writes a space the reader could not recover
     classes:    typ.Tuple[typ.Optional[str], ...] = ()   # of an annotation: the class of each reading, or None
+    patterns:   typ.Tuple = ()                   # of an annotation: the library's TypePattern of each reading
     case:       typ.Optional[int] = None         # of a typing.overload stub: its place among the function's stubs
 
 
@@ -326,6 +327,7 @@ def from_annotation(comment: Comment, annotation: ast.AST) -> Comment:
                   for spec in _specs(field) if spec.space} or spaces
     return comment._replace(cls='read', readings=tuple((None, pattern.text) for _, pattern in choices),
                             classes=tuple(None if cls is None else cls.__name__ for cls, _ in choices),
+                            patterns=tuple(pattern for _, pattern in choices),
                             name=specs[0].name if len(specs) == 1 else None,
                             space=spaces.pop() if len(spaces) == 1 else None,
                             space_lost=comment.written if len(spaces) > 1 else None)

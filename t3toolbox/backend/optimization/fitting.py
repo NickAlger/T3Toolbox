@@ -354,7 +354,7 @@ def _sample_note(
 
 
 def _jets_given(
-        batch: Union[ProbeBatch, ApplyBatch, EntriesBatch],
+        batch: Any,                    # a batch of either layer; anything else, which the parse then refuses
 ) -> Dict[str, Tuple[int, ...]]:  # the given= of a parse that takes the batch: F, its jet axes
     return {'F': getattr(batch, '_box', ())}      # not a batch: the parse says so
 
