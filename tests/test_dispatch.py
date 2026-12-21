@@ -21,6 +21,7 @@ import numpy as np
 import unittest
 import unittest.mock
 
+from _fits import batch_of, check_batch
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.tangent_vectors as bvf
@@ -1039,7 +1040,7 @@ class TestDispatch(unittest.TestCase):
         jets at ``(2,)`` for probe and apply; an index with no jets for entries. Since K1 part 4 the batch's ``check``
         (``check_weight`` is deleted): a full weight per sample and a block weight, each refused at a wrong shape."""
         import t3toolbox.backend.sampling.jets as jets
-        from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+        from t3toolbox.backend.optimization.fitting import ProbeBatch
         rng = np.random.default_rng(0)
         shape, W = (4, 3, 5), (2,)
         ww = [rng.standard_normal(W + (n,)) for n in shape]
@@ -1053,7 +1054,7 @@ class TestDispatch(unittest.TestCase):
         bad_y = {'probe': [jnp.zeros((3, 5, n)) for n in shape], 'apply': jnp.zeros((3, 5)), 'entries': jnp.zeros(5)}
 
         def check(kind, order, sample, y, full, block):
-            LeastSquaresBatch(kind, order, sample, y, block_weight=block, full_weight=full).check(shape)
+            check_batch(kind, order, sample, y, shape, block_weight=block, full_weight=full)
             return jnp.zeros(())
 
         for kind, order, sample, y, weight in (('probe', (2,), line, y_probe, w_probe), ('apply', (2,), line, y_apply, w_apply),
@@ -1061,27 +1062,26 @@ class TestDispatch(unittest.TestCase):
             with self.subTest(kind=kind):
                 b = blocks[kind]
                 jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, full, b))(sample, y, weight, b)
-                with self.assertRaisesRegex(ValueError, 'shape and (vectors|index) disagree on d'):
+                with self.assertRaisesRegex(ValueError, 'disagree on d'):
                     jax.jit(lambda sample, y, full, b: check(kind, order, sample[:2], y, full, b))(sample, y, weight, b)
-                with self.assertRaisesRegex(ValueError, r'y(\[0\])? and (sample|index)\[0\] disagree on W'):
+                with self.assertRaisesRegex(ValueError, r'y(\[0\])? and sample\[0\] disagree on W'):
                     jax.jit(lambda sample, y, full, b: check(kind, order, sample, bad_y[kind], full, b))(
                         sample, y, weight, b)
                 bad_full = [jnp.ones((3,))] * 3 if kind == 'probe' else jnp.ones((3,))    # probe: d arrays
-                with self.assertRaisesRegex(ValueError, 'check_%s_full_weight: ' % kind):
+                with self.assertRaisesRegex(ValueError, 'full_weight'):
                     jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, bad_full, b))(
                         sample, y, weight, b)
                 if kind == 'probe':                         # one array: the container's TypeError (C2)
-                    with self.assertRaisesRegex(TypeError, 'check_probe_full_weight: full_weight must be a tuple'):
+                    with self.assertRaisesRegex(TypeError, 'full_weight must be one of: '):
                         jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, jnp.ones((3,)), b))(
                             sample, y, weight, b)
-                with self.assertRaisesRegex(ValueError, 'the block weight has shape'):
+                with self.assertRaisesRegex(ValueError, 'block_weight'):
                     jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, full, jnp.ones((7,))))(
                         sample, y, weight, b)
 
     def test_packing_runs_under_jit(self):
         """K2: the packers and the unpackers trace (jax in, jax out; ``N`` and ``len_P`` static), ``form_of`` reads a
-        tracer as packed, and the checkers of ``backend/sampling/packing.py`` run on tracers: a good input passes inside a
-        jitted function, a wrong one raises while the function is traced."""
+        tracer as packed."""
         import t3toolbox.backend.sampling.packing as packing
         rng = np.random.default_rng(0)
         shape, W = (4, 3, 5), (2,)
@@ -1099,18 +1099,6 @@ class TestDispatch(unittest.TestCase):
         jax.jit(lambda p: (forms.append(packing.form_of(p)), p)[1])(packed)
         self.assertEqual(['uniform'], forms)
 
-        def checked(*v):
-            packing.check_vectors(list(v), (), shape)
-            packing.check_index(index, shape)
-            packing.check_probe_data(list(v), list(v), ())
-            packing.check_apply_full_weight(jnp.ones(W), list(v), ())
-            return jnp.zeros(())
-        jax.jit(checked)(*ww)
-        with self.assertRaisesRegex(ValueError, r'check_vectors: shape and vectors\[2\] disagree on N\[2\]'):
-            jax.jit(lambda *v: (packing.check_vectors(list(v), (), (4, 3, 6)), jnp.zeros(()))[1])(*ww)
-        with self.assertRaisesRegex(ValueError, r'check_probe_data: y\[0\] and sample\[0\] disagree on W'):
-            jax.jit(lambda *v: (packing.check_probe_data([a[:1] for a in v], list(v), ()), jnp.zeros(()))[1])(*ww)
-
     # ---------------------------------------------------- jit bucket: the sampling engine
     def test_jit_the_least_squares_oracle(self):
         """P14: ``LeastSquaresOracle.query`` jitted on both layouts (the oracle closed over, the frame and the batch
@@ -1119,11 +1107,11 @@ class TestDispatch(unittest.TestCase):
         import t3toolbox.backend.sampling.jets as jets
         import t3toolbox.backend.sampling.sampling_variables as sv
         import t3toolbox.uniform_tangent_vectors as ubv
-        from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+        from t3toolbox.backend.optimization.fitting import ProbeBatch
         from t3toolbox.backend.optimization.uniform_fitting import pack_batch
         jet = [jnp.asarray(w) for w in jets.affine_jet(list(self.ww), list(self.zz))]
         y = [jnp.asarray(a) for a in self.x_other.probe(jet, (1,))]
-        batch = LeastSquaresBatch('probe', (1,), jet, y, block_weight=jnp.ones((3, 2)))
+        batch = ProbeBatch((1,), jet, y, block_weight=jnp.ones((3, 2)))
         uframe = ubv.UT3Frame.from_t3frame(self.frame)
         layouts = {'ragged': (self.frame.data, batch, self.var),
                    'uniform': (uframe.data, pack_batch(batch, uframe.data[0].shape[-1]),
@@ -2327,7 +2315,7 @@ class TestDispatch(unittest.TestCase):
             self.assertEqual(cg._cache_size(), mid, "the uniform exact CG recompiled across runs")
         self.assertLess(first, 300.0)
         y, block, _ = fitting.prepare_probe_derivative_data((1,), data, weight)
-        batch = fitting.LeastSquaresBatch('probe', (1,), fitting.affine_jet(*sample), y, block_weight=block)
+        batch = fitting.ProbeBatch((1,), fitting.affine_jet(*sample), y, block_weight=block)
         xf, fst = topt.newton_cg(t3m.MANIFOLD, batch.pack(N=ux0.N), ux0,
                                  max_newton=2, hessian='exact', use_jit=True)
         self._leaves_all_jax(xf)
@@ -2424,7 +2412,7 @@ class TestDispatch(unittest.TestCase):
         self.assertTrue(bool(np.all(bsharing.ut3_tucker_factors_shared(
             (np.asarray(x[0]), np.asarray(x[1])) + ux0.data[2:], labels))))
         y, block, _ = fitting.prepare_probe_derivative_data((order,), data)
-        fbatch = fitting.LeastSquaresBatch('probe', (order,), fitting.affine_jet(ww, pp), y, block_weight=block)
+        fbatch = fitting.ProbeBatch((order,), fitting.affine_jet(ww, pp), y, block_weight=block)
         xf, fst = topt.newton_cg(t3m.shared(t3m.MANIFOLD, labels), fbatch.pack(N=ux0.N), ux0, max_newton=2, hessian='exact', use_jit=True)
         self._leaves_all_jax(xf)
         self.assertEqual(fst['history'][0]['hessian'], 'exact')
@@ -2442,7 +2430,7 @@ class TestDispatch(unittest.TestCase):
         data = [np.asarray(z) + 0.01 for z in dd.forward(t3.TuckerTensorTrain.randn(*STRUCT), 'probe', ww, pp, ORDER)]
         x0 = t3.TuckerTensorTrain.randn(*STRUCT)
         y, block, _ = fitting.prepare_probe_derivative_data((ORDER,), data)
-        batch = fitting.LeastSquaresBatch('probe', (ORDER,), fitting.affine_jet(ww, pp), y, block_weight=block)
+        batch = fitting.ProbeBatch((ORDER,), fitting.affine_jet(ww, pp), y, block_weight=block)
         x, stats = topt.newton_cg(t3m.MANIFOLD, batch, x0, max_newton=3,
                                   hessian='exact', curvature_damping=1e-5, use_jit=True)
         self._leaves_all_jax(x)
@@ -4095,7 +4083,7 @@ class TestAlignedPaddedFrameFrontend(unittest.TestCase):
                 geometry = t3m.MANIFOLD
                 start = x0 if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x0)
                 old = x_old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x_old, N=start.N)
-                batch = fitting.LeastSquaresBatch('probe', (), ww, data)
+                batch = fitting.ProbeBatch((), ww, data)
                 batch = batch if layer == 'ragged' else batch.pack(N=start.N)
                 runs = []
                 for use_jit in (False, True):
@@ -4541,7 +4529,7 @@ class TestTheProgramIsTheSameInD(unittest.TestCase):
         statics = frame[4:]                                 # shape and masks: closed over, host constants
         if extra == 'oracle':                           # given centers, as the optimizers give them
             def f(D, U, L, R, w, yy, bw, fw, Vc, Hc):
-                batch = bfit.LeastSquaresBatch(kind, order, w, yy, block_weight=bw, full_weight=fw)
+                batch = batch_of(bfit, kind, order, w, yy, block_weight=bw, full_weight=fw)
                 return bfit.fit_variables((D, U, L, R) + statics, batch, want, centers=(Vc, Hc))[0]
             extras = tuple(centers)
         else:

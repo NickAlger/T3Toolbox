@@ -1872,7 +1872,7 @@ class T3Tangent(_CoordinatesAtFrame):
         ``W`` of ``ww`` outermost, then ``K``, then ``C``. The adjoint is :py:meth:`T3Frame.probe_transpose`.
 
         Raises ``TypeError`` if ``ww`` is not a tuple or list of ``d`` arrays, and ``ValueError`` if they are
-        inconsistent with each other or with the shape (:py:func:`~t3toolbox.backend.sampling.packing.check_vectors`).
+        inconsistent with each other or with the shape.
 
         Examples
         --------

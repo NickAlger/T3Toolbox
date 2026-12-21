@@ -12,7 +12,7 @@ forms are pinned by the module doctests, by ``tests/backend/test_optimizers.py``
 
 The builders:
 - :func:`fit` -- a plain fit (or a fit of Taylor data at a jet shape ``order``):
-  ``LeastSquaresBatch(kind, order, sample, y, block_weight=block_weight, full_weight=full_weight)``;
+  ``batch_of(bfit, kind, order, sample, y, block_weight=block_weight, full_weight=full_weight)``;
 - :func:`derivative_fit` -- a fit of derivative data along the line ``w + s p`` (what the old derivative kinds fitted):
   the sample ``affine_jet(ww, pp)`` (entries: the apply kind at ``affine_jet(index_to_one_hot(index, shape), pp)``),
   the data and the block weight through ``prepare_probe_derivative_data`` or ``prepare_apply_derivative_data``, so
@@ -44,7 +44,6 @@ import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.optimization.uniform_fitting as uf
-from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
 
 import _junk
 
@@ -81,6 +80,43 @@ class Fit(typ.NamedTuple):
         return self._replace(**fields)
 
 
+def batch_of(
+        layer,                                       # the module of the batch classes: bfit, or t3toolbox.fitting
+        kind:    str,                                # 'probe' | 'apply' | 'entries'
+        order:   typ.Tuple[int, ...],                # entries: ()
+        sample,
+        y=None,
+        **weights,                                   # block_weight, full_weight
+):                                                   # the batch of that kind, for a test that loops over the kinds
+    if kind == 'entries':
+        assert tuple(order) == ()
+        return layer.EntriesBatch(sample, y, **weights)
+    return {'probe': layer.ProbeBatch, 'apply': layer.ApplyBatch}[kind](order, sample, y, **weights)
+
+
+def check_batch(
+        kind:         str,                           # 'probe' | 'apply' | 'entries'
+        order:        typ.Tuple[int, ...],
+        sample,
+        y,                                           # or None
+        shape:        typ.Tuple[int, ...],           # the point's mode sizes
+        stack_shape:  typ.Tuple[int, ...] = (),      # and its stack C
+        **weights,
+) -> None:
+    """Make a frontend batch and bring it to a point of ``shape`` and ``stack_shape``: everything that is checked of a
+    batch, on its own and against the point. Its refusal is raised with the paths ``self.`` and ``batch.`` taken off
+    the names of the fields, so that one table serves both."""
+    import t3toolbox.fitting as fitting
+    import t3toolbox.tucker_tensor_train as t3
+    d = len(shape)
+    try:
+        batch = batch_of(fitting, kind, order, sample, y, **weights)
+        fitting.prepare_batch(batch, t3.TuckerTensorTrain.zeros(shape, (1,) * d, (1,) * (d + 1), stack_shape=stack_shape),
+                              'check_batch')
+    except (TypeError, ValueError) as e:
+        raise type(e)(str(e).replace('self.', '').replace('batch.', '')) from None
+
+
 def fit(
         geom,
         kind:         str,                           # 'probe' | 'apply' | 'entries'
@@ -94,7 +130,7 @@ def fit(
 ) -> Fit:
     order = tuple(order)
     block = None if block_weight is None else np.asarray(block_weight)
-    return Fit(geom, LeastSquaresBatch(kind, order, sample, y, block_weight=block,
+    return Fit(geom, batch_of(bfit, kind, order, sample, y, block_weight=block,
                                                              full_weight=full_weight), regularizer)
 
 
@@ -115,7 +151,7 @@ def derivative_fit(
         kind, sample = 'apply', jets.index_to_one_hot(sample, shape)
     prepare = jets.prepare_probe_derivative_data if kind == 'probe' else jets.prepare_apply_derivative_data
     y, block, _ = prepare(o, derivatives, None if block_weight is None else np.asarray(block_weight))
-    return Fit(geom, LeastSquaresBatch(kind, o, jets.affine_jet(sample, pp), y,
+    return Fit(geom, batch_of(bfit, kind, o, jets.affine_jet(sample, pp), y,
                                                              block_weight=block), regularizer)
 
 
@@ -219,10 +255,10 @@ def old_vocabulary(
 
 
 def frontend_batch(
-        batch:  LeastSquaresBatch,            # a backend batch (ragged), as the harness makes them
+        batch,                                # a backend batch (ragged), as the harness makes them
         x=None,                               # the point it goes to: a UniformTuckerTensorTrain -> packed to its N
         junk=True,                            # junk in the padding of the packed members
-):                                            # the frontend t3toolbox.fitting.LeastSquaresBatch of the same members
+):                                            # the frontend batch of the same members
     """The frontend batch of a backend batch, for a frontend entry (``fitting.local_model``, the frontend optimizers):
     the same members (K4: the frontend takes its own batch and hands the backend its ``.data``), packed with
     ``pack(N=x.N)`` for a uniform point when its sample is ragged (what the frontend did with a ragged backend batch:
@@ -232,7 +268,7 @@ def frontend_batch(
     ``False`` for a test whose subject is the zeros."""
     import t3toolbox.fitting as fitting
     import t3toolbox.uniform_tucker_tensor_train as ut3
-    front = fitting.LeastSquaresBatch(batch.kind, batch.order, batch.sample, batch.y, block_weight=batch.block_weight,
+    front = batch_of(fitting, batch.kind, batch.order, batch.sample, batch.y, block_weight=batch.block_weight,
                                       full_weight=batch.full_weight)
     if isinstance(x, ut3.UniformTuckerTensorTrain) and isinstance(batch.sample, (tuple, list)):
         packed = front.pack(N=x.N)

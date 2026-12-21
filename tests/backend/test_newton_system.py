@@ -39,7 +39,7 @@ import t3toolbox.backend.algebra.sharing as bsharing
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.tv_operations as tv
 from t3toolbox.backend.base.common import _supercore_real_slots
-from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import ApplyBatch
 
 SHAPE, TUCKER, TT, SHARING = (4, 4, 5), (2, 2, 3), (1, 2, 3, 1), (0, 0, 1)
 CASES = [(layer, sharing) for layer in ('ragged', 'uniform') for sharing in (None, SHARING)]
@@ -101,7 +101,7 @@ def _problem(layer, sharing, lam=0.0, hessian='gauss_newton', seed=0):
     ww = [rng.standard_normal((60, N)) for N in SHAPE]
     y = rng.standard_normal(60)
     fw = rng.uniform(0.5, 2.0, 60)
-    batch = LeastSquaresBatch('apply', (), ww, y, full_weight=fw)
+    batch = ApplyBatch((), ww, y, full_weight=fw)
     if layer == 'ragged':
         geom = bgeo.ManifoldGeometryOps()
         geom = geom if sharing is None else geom.with_sharing(sharing, SHAPE)

@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""The two forms of a per-mode object, the conversions between them, and the checkers of the ragged form.
+"""The two forms of a per-mode object, and the conversions between them.
 
 A **per-mode object** has one array per mode of the tensor: the sample of probe and apply (the input jets ``ww``),
 the entries index, and the probe kind's objects of the type of ``z`` (``z``, the data ``y``, a full weight, a residual
@@ -15,9 +15,8 @@ read from it):
   the form of the uniform layer (``UniformTuckerTensorTrain``, the ``ut3_*`` and ``utv_*`` functions), where ``N`` is
   the width of the supercores.
 
-The tuple of the mode sizes ``(N_0, ..., N_(d-1))`` has two names here, for the two sides it is seen from: ``shape``
-in the checkers (the shape of the tensor the object is for, as ``x.shape``) and ``mode_sizes`` in
-:py:func:`unpack_vectors` (the widths a packed object was packed from). They are the same tuple.
+The tuple of the mode sizes ``(N_0, ..., N_(d-1))`` is ``mode_sizes`` in :py:func:`unpack_vectors`; it is the ``shape`` of
+the tensor the object is for, ``x.shape``.
 
 The forms, ragged and uniform:
 
@@ -34,26 +33,32 @@ the widths ``N_i`` travel beside a packed array (a uniform tensor carries them a
 :py:func:`unpack_vectors` is given them. And for input jets whose jet sizes differ by mode, the sizes of each mode:
 unpacked, every mode has the largest, the extra coefficients zero, the same polynomial.
 
-**The workflow: check, pack, sample.** The checkers take the ragged form, the only one whose arrays still have their
-widths, against plain structural arguments: the mode sizes, the jet shape, the stack of base points ``C`` (no tensor
-is needed; data may be checked before a tensor exists). A backend user holding a frame reads the mode sizes with
-:py:func:`~t3toolbox.backend.sampling.sampling_variables.frame_shape` and ``C`` with
-:py:func:`~t3toolbox.backend.sampling.sampling_variables.frame_stack_shape`. Then pack once (:py:func:`pack_vectors`,
-:py:func:`pack_index`), sample on the uniform layer, and unpack a probe output with :py:func:`unpack_vectors` and the
-mode sizes. What survives packing (``d``, ``N``, the stacks, the shapes of ``y`` and the weights) the sampling engine
-checks on every call; the widths, which do not survive it, are what these checkers are for.
+**The workflow: pack, sample, unpack.** Pack once (:py:func:`pack_vectors`, :py:func:`pack_index`), sample on the
+uniform layer, and unpack a probe output with :py:func:`unpack_vectors` and the mode sizes. What survives packing
+(``d``, ``N``, the stacks, the shapes of ``y`` and the weights) the sampling engine checks on every call; the widths do
+not survive it, so check them on the ragged form: the ragged sampling functions do, and so does a least-squares batch
+(:py:class:`~t3toolbox.backend.optimization.fitting.ProbeBatch` and its siblings) when it is made. To check a sample or
+data on their own, state their types to :py:func:`~t3toolbox.backend.base.type_patterns.match_types`; the patterns have
+names in :py:mod:`~t3toolbox.backend.sampling.sampling_types`:
+
+>>> import numpy as np
+>>> from t3toolbox.backend.base.type_patterns import match_types
+>>> from t3toolbox.backend.sampling.sampling_types import INPUT_JETS, PROBE_DATA
+>>> ww, y = ([np.ones((7, N)) for N in (4, 5, 6)] for _ in range(2))
+>>> s = match_types('my data', ww=(ww, INPUT_JETS), y=(y, PROBE_DATA), given={'F': ()})
+>>> print(s['W'], s['N'])
+(7,) (4, 5, 6)
 
 **What the packers guarantee.** A new array, never a view of an input; numpy, or jax if any input is a jax array;
 every slot of the padding exactly zero. The unpackers return
 one array per mode: on numpy, views of the packed array (copy one before writing into it).
 
-**The rule of the data and the full weight** (:py:func:`check_probe_data`, :py:func:`check_probe_full_weight` and
-their apply and entries twins): each array has exactly the shape of ``z`` there, but that an axis of a stack may be 1,
-meaning the same for every instance of the stack: for ``y`` an axis of ``C`` (data shared by the models of a stack),
-for the full weight an axis of ``W`` or ``C`` (a weight the same for every sample). The mode, the jet axes and the
-edge are the parts of one measurement and are exact; the rank is exact, so neither carries the stack of directions
-``K``. The ``d`` arrays of a probe object have one pattern of size-1 axes, so that they pack into one array: a
-limitation of packing, not of the rule.
+**The rule of the data and the full weight**: each array has exactly the shape of ``z`` there, but that an axis of a
+stack may be 1, meaning the same for every instance of the stack: for ``y`` an axis of ``C`` (data shared by the models
+of a stack), for the full weight an axis of ``W`` or ``C`` (a weight the same for every sample). The mode, the jet axes
+and the edge are the parts of one measurement and are exact; the rank is exact, so neither carries the stack of
+directions ``K``. The ``d`` arrays of a probe object have one pattern of size-1 axes, so that they pack into one array:
+a limitation of packing, not of the rule.
 
 **Errors**, the rule of the sampling layer: a wrong container is a ``TypeError`` (a packed array where the ragged
 form is due, or the reverse; a tuple or a list, or any other object, where one array is due, a number excepted, which
@@ -61,13 +66,10 @@ is a 0-d array; integers, such as the mode sizes, that are not a sequence of int
 dtype is a ``ValueError``. The structural arguments are read by
 :py:func:`~t3toolbox.backend.base.type_patterns.match_types` from the types the signatures state, and its refusals
 name the function and the argument.
-The checkers are checkers, not guarantees: no backend function calls them but
-:py:meth:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch.check`, itself a checker. Shapes are static, so they also run
-under ``jax.jit``.
 
 Examples
 --------
-Check, pack, sample. A tensor of mode sizes ``(4, 5, 6)``, its uniform twin padded to ``N = 6``, and probe data:
+Pack, sample, unpack. A tensor of mode sizes ``(4, 5, 6)``, its uniform twin padded to ``N = 6``:
 
 >>> import numpy as np
 >>> import t3toolbox as t3
@@ -77,22 +79,12 @@ Check, pack, sample. A tensor of mode sizes ``(4, 5, 6)``, its uniform twin padd
 >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
 >>> ux = t3.UniformTuckerTensorTrain.from_t3(x)
 >>> ww = [np.random.randn(7, N) for N in x.shape]                # W = (7,)
->>> y = [np.random.randn(7, N) for N in x.shape]
->>> packing.check_vectors(ww, (), x.shape)                        # good: returns nothing
->>> packing.check_probe_data(y, ww, ())
->>> ww_packed, y_packed = packing.pack_vectors(ww), packing.pack_vectors(y)
+>>> ww_packed = packing.pack_vectors(ww)
 >>> print(packing.form_of(ww), packing.form_of(ww_packed), ww_packed.shape)
 ragged uniform (3, 7, 6)
 >>> z = packing.unpack_vectors(ut3_probe(ux.data, ww_packed), x.shape)    # sample packed, unpack the output
 >>> print([zi.shape for zi in z], all(bool(np.allclose(a, b)) for a, b in zip(z, x.probe(ww))))
 [(7, 4), (7, 5), (7, 6)] True
-
-The checkers take the ragged form: once packed, mode 0's width of 4 is padding, and nothing can say so.
-
->>> packing.check_probe_data(y_packed, ww, ())                     # doctest: +IGNORE_EXCEPTION_DETAIL
-Traceback (most recent call last):
-    ...
-TypeError: check_probe_data: y must be a tuple or a list (one member per mode); got one array of shape (3, 7, 6) ...
 """
 import numbers
 from typing import Annotated, Any, Literal, Optional, Sequence, Tuple, Union
@@ -111,14 +103,6 @@ __all__ = [
     'pack_index',
     'unpack_index',
     #
-    'check_vectors',
-    'check_index',
-    'check_probe_data',
-    'check_apply_data',
-    'check_entries_data',
-    'check_probe_full_weight',
-    'check_apply_full_weight',
-    'check_entries_full_weight',
 ]
 
 
@@ -440,38 +424,17 @@ def _require_jet_slots(
                              % (who, name, i, F_in_i))
 
 
-def _one_pattern_of_ones(
-        value:  Sequence[NDArray],  # a probe object read mode by mode, parsed
-        start:  int,                # the first axis that may be 1
-        stop:   int,                # one past the last
-        what:   str,                # 'y' or 'full_weight', for the message
-        names:  str,                # 'C', or 'W and C', for the message
-        who:    str,                # the function, for the message
-) -> None:
-    '''A limitation of packing: the ``d`` arrays of a probe object have one pattern of size-1 stack axes, so that they
-    pack into one array. A ``ValueError`` naming ``np.broadcast_to`` otherwise.'''
-    patterns = [tuple(int(n) for n in np.shape(array)[start:stop]) for array in value]
-    for i, pattern in enumerate(patterns):
-        if pattern != patterns[0]:
-            raise ValueError('%s: the d arrays of %s have one pattern of size-1 %s axes, so that they pack into one '
-                             'array; mode 0 has the %s axes %s, mode %d %s; write the shared ones out with '
-                             'np.broadcast_to' % (who, what, names, names, patterns[0], i, pattern))
-
-
 _JETS = ('The first len(order) axes of each array are its jet axes, then W, then the mode: all modes share one W (is '
          'the jet shape right?).')
-_CHECK_SAMPLE = 'The data are checked against a good sample: check it first, with check_vectors. ' + _JETS
 _INDEX_RULE = "An index is numpy's multi-index: d integer arrays of one shape W, exactly (they are not broadcast)."
-_CHECK_INDEX = 'The data are checked against a good index: check it first, with check_index. ' + _INDEX_RULE
 
 
 def _index_notes(
-        index:  Any,                 # an index as given
-        rule:   str = _INDEX_RULE,   # the note for anything but one array
-) -> dict:                           # the note of the index's refusals
+        index:  Any,  # an index as given
+) -> dict:            # the note of the index's refusals
     if _form(index) == 'uniform' or type(index).__name__ == 'PackedVectors':
         return {'index': 'For one array of shape (d,)+W, pass tuple(index).'}
-    return {'index': rule}
+    return {'index': _INDEX_RULE}
 
 
 _CONVERTERS = {('point', 'ragged'): 'ut3_conversions.ut3_to_t3', ('point', 'uniform'): 'ut3_conversions.t3_to_ut3',
@@ -495,7 +458,7 @@ def _notes(
     layer is told the twin and the converter, a store in the other form how to mend it; a per-mode argument, a
     direction or the centers in the other form, or the frontend's ``PackedVectors``, how to convert it, with the
     point's padded widths on the uniform layer; an index numpy's rule; ragged input jets otherwise the rule of their
-    axes (as :py:func:`~t3toolbox.backend.sampling.packing.check_vectors` tells it).'''
+    axes.'''
     notes = {}
     point = next((values[k] for k in ('x', 'frame', 'data') if k in values), None)
     held = lambda value: isinstance(value, (tuple, list)) and len(value) > 0
@@ -566,334 +529,6 @@ _WEIGHT_RULE = ('The full weight has the shape of z there, but that each axis of
                 'every sample, or for every model of a stack); it never has the stack of directions K.')
 
 
-def check_vectors(
-        vectors: Annotated[
-            Sequence[NDArray], Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')
-        ],
-        order:  Tuple[int, ...],                                           # the jet shape (n_1, ..., n_m): m jet axes
-        shape:  Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
-) -> None:
-    """Check the sample of probe or apply, the input jets, in its ragged form, against the jet shape and the
-    mode sizes: a tuple or a list of ``d = len(shape)`` arrays, the ``i``-th of shape ``F_in_i + W + (N_i,)``. Its
-    first ``m = len(order)`` axes are the jet axes, of sizes of its own, each at least 1 (an input with fewer slots
-    than the box ``F`` is zero beyond them; one with more is not read beyond it); then the sample stack ``W``, the same
-    for every mode; then the mode axis, of size ``N_i`` exactly. Raise if wrong; return nothing.
-
-    **What a shape cannot say.** How many leading axes of ``vectors[i]`` are jet axes is not in its shape: ``W`` has any
-    number of axes. The first ``len(order)`` are read as jet axes, and the rest but the last as ``W``. Input jets of
-    one jet size in every mode, checked with ``order = ()`` (a forgotten jet shape), read their jet axes as more axes
-    of ``W``, and pass; so does a jet shape with one variable too many where an axis of ``W`` can be read as a jet
-    axis. The jet shape is never inferred: say it.
-
-    Raises a ``TypeError`` for anything but a tuple or a list (a packed array: check before packing, its widths are
-    lost; the message names :py:func:`unpack_vectors`, and for the frontend's ``PackedVectors`` its ``.unpack()``), a
-    member that is neither an array nor a number, or a ``shape`` that is not a sequence of integers; a ``ValueError``
-    for a ``shape`` with no mode, the wrong number of arrays, too few axes (a number, a 0-d array, has none), a jet axis
-    of no slot, modes whose ``W`` disagree, or a mode size that is not ``N_i``; and, for the jet shape, what the
-    library's one reader of it raises everywhere (a ``TypeError`` for anything but a tuple of integers, a ``ValueError``
-    for a negative entry; its message names this function). The values are not read. A checker, not a guarantee: no
-    backend function calls it but :py:meth:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch.check`, itself a
-    checker.
-
-    >>> import numpy as np
-    >>> from t3toolbox.backend.sampling.packing import check_vectors
-    >>> from t3toolbox.backend.sampling.jets import affine_jet
-    >>> np.random.seed(0)
-    >>> shape = (4, 5, 6)
-    >>> ww, pp = ([np.random.randn(7, N) for N in shape] for _ in range(2))     # W = (7,)
-    >>> check_vectors(ww, (), shape)                                  # good: returns nothing
-    >>> check_vectors(affine_jet(ww, pp), (2,), shape)                # the line ww + s pp, at the jet shape (2,)
-    >>> check_vectors(ww[:2] + [np.zeros((7, 9))], (), shape)
-    Traceback (most recent call last):
-        ...
-    ValueError: check_vectors: shape and vectors[2] disagree on N[2].
-        shape       has the value (4, 5, 6)  so N[2] = 6   [value=(N[0],...,N[d-1])]
-        vectors[2]  has shape (7, 9)         so N[2] = 9   [len=d, elm_shape=F_in[i]+W+(N[i],)]
-        The first len(order) axes of each array are its jet axes, then W, then the mode: all modes share one W (is the jet shape right?).
-
-    The trap: the line, checked with its jet shape forgotten, passes, its jet axis read as a sample axis:
-
-    >>> check_vectors(affine_jet(ww, pp), (), shape)                  # passes: W read as (2, 7)
-    """
-    s = match_types(check_vectors, locals(), given={'F': _box(order, 'check_vectors')},
-                    notes={'vectors': _ragged_note(vectors) or _JETS})
-    if s['d'] == 0:
-        raise ValueError('check_vectors: shape has no mode (an empty %s): a tensor has d >= 1 modes, '
-                         '(N_0, ..., N_(d-1))' % type(shape).__name__)
-    _require_jet_slots(s['F_in'], 'vectors', 'check_vectors')
-
-
-def check_index(
-        index: Annotated[
-            Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
-        ],
-        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
-) -> None:
-    """Check the sample of entries, the index, in its ragged form: a tuple or a list of ``d = len(shape)`` integer
-    arrays (numpy's multi-index), all of one shape ``W`` exactly (they are not broadcast). A member may be a Python
-    integer for one entry. Raise if wrong; return nothing.
-
-    Raises a ``TypeError`` for anything but a tuple or a list (a single array, ``(d,) + W``: pass ``tuple(index)``) or a
-    ``shape`` that is not a sequence of integers; a ``ValueError`` for a ``shape`` with no mode, the wrong number of
-    arrays, a member not of an integer dtype, or members of different shapes. The values are not read: an index outside
-    its mode's range is not caught (the sampling functions raise on a numpy one). A checker, not a guarantee: no backend
-    function calls it but :py:meth:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch.check`, itself a checker.
-
-    >>> import numpy as np
-    >>> from t3toolbox.backend.sampling.packing import check_index
-    >>> check_index([9, 4, 7], (10, 10, 10))                         # one grid point
-    >>> check_index(np.nonzero(np.ones((2, 3, 4))), (2, 3, 4))       # every point, W = (24,)
-    >>> check_index(np.array([[9], [4], [7]]), (10, 10, 10))         # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    TypeError: check_index: index must be a tuple or a list (one member per mode); got one array of shape (3, 1) ...
-    """
-    s = match_types(check_index, locals(), notes=_index_notes(index))
-    if s['d'] == 0:
-        raise ValueError('check_index: shape has no mode (an empty %s): a tensor has d >= 1 modes'
-                         % type(shape).__name__)
-
-
-def check_probe_data(
-        y: Annotated[Sequence[NDArray], Spec(name='y', space='Y*', len='d', elm_shape='F+W+~C+(N[i],)')],
-        sample: Annotated[
-            Sequence[NDArray], Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')
-        ],
-        order:        Tuple[int, ...],                                 # the jet shape; F = tuple(n+1 for n in order)
-        stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),  # the model's stack of base points
-) -> None:
-    """Check probe data ``y``, in its ragged form, against a sample and the model's stack: ``d`` arrays, the ``i``-th of
-    the shape of ``z`` there, ``F + W + C + (N_i,)``, on the full box ``F`` whatever the input jet sizes, with ``W``
-    and the widths ``N_i`` read off the sample (check it first, :py:func:`check_vectors`). **Exactly that shape, but
-    that each ``C`` axis may be 1** (data shared by every model of a stack), with one pattern of size-1 ``C`` axes in
-    all ``d`` arrays (a limitation of packing, which packs them into one array). Data the same for every sample are not
-    a dataset: a size-1 ``W``, jet or edge axis is refused, as the sampling engine refuses it. The rank is exact: data
-    of a stacked model checked without its ``stack_shape`` fail. Raise if wrong; return nothing.
-
-    It is ``y``'s checker. A full weight has its own (:py:func:`check_probe_full_weight`); ``z``, a residual ``r`` and
-    a ``c`` have no public checker: they are exact on ``C``, which this one lets be 1, and the sampling engine checks
-    them exactly where it takes them (a held ``c`` on every call).
-
-    **What a shape cannot say** (the trap of :py:func:`check_vectors`): ``W`` is read off the sample with the jet
-    shape given; with it forgotten, data whose jet axes have the input's jet sizes pass. Say the jet shape.
-
-    Raises a ``TypeError`` for a ``y`` or a sample that is not a tuple or a list (a packed array: check before
-    packing; the widths are read off the sample), a mode that is neither an array nor a number, or a ``stack_shape``
-    that is not a sequence of integers; a ``ValueError`` for an empty sample, another number of arrays than the
-    sample's, or a shape against the rule (a number is a 0-d array, and fails by its shape). A refusal that names the
-    sample ends by saying to check it first, with :py:func:`check_vectors`. A checker, not a guarantee: no backend
-    function calls it but :py:meth:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch.check`, itself a checker.
-
-    >>> import numpy as np
-    >>> from t3toolbox.backend.sampling.packing import check_probe_data
-    >>> from t3toolbox.backend.sampling.jets import affine_jet
-    >>> np.random.seed(0)
-    >>> ww, pp = ([np.random.randn(7, N) for N in (4, 5, 6)] for _ in range(2))     # W = (7,)
-    >>> line = affine_jet(ww, pp)                                     # F_in = (2,)
-    >>> check_probe_data([np.zeros((3, 7, N)) for N in (4, 5, 6)], line, (2,))     # F + W + (N_i,), F = (3,)
-    >>> check_probe_data([np.zeros((3, 7, 1, N)) for N in (4, 5, 6)], line, (2,), stack_shape=(2,))   # shared by C
-    >>> check_probe_data([np.zeros((2, 7, N)) for N in (4, 5, 6)], line, (2,))     # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    ValueError: check_probe_data: y[0] and given disagree on F. ...
-    """
-    s = match_types(check_probe_data, locals(), given={'F': _box(order, 'check_probe_data')},
-                    first=('sample', 'stack_shape'),     # the references first: a conflict blames the data
-                    notes={'y': _ragged_note(y) or _Y_RULE, 'sample': _ragged_note(sample) or _CHECK_SAMPLE,
-                           'stack_shape': _STACK})
-    _require_data_sample(s, 'check_probe_data')
-    for i, y_i in enumerate(y):
-        _require_member(y_i, 'y[%d]' % i, 'check_probe_data')
-    m, W, C = len(s['F']), s['W'], s['C']
-    _one_pattern_of_ones(y, m + len(W), m + len(W) + len(C), 'y', 'C', 'check_probe_data')
-
-
-def _require_member(
-        value:  Any,  # one array of the data or a full weight, parsed
-        name:   str,  # the argument, for the message
-        who:    str,  # the function, for the message
-) -> None:
-    '''What stands where one array of data is due is a numpy or jax array or a number (:py:func:`_is_member`): a
-    ``TypeError`` for anything else that a parse reads as an array by its shape, a numpy string scalar among them.'''
-    if not _is_member(value):
-        raise TypeError('%s: %s is one array (numpy or jax), or a number; got a %s' % (who, name, type(value).__name__))
-
-
-def _require_data_sample(
-        s:    Any,  # the parse of a data checker's call (a TypeMatch)
-        who:  str,  # the checker
-) -> None:
-    '''What the data checkers ask of the sample beyond its type: at least one mode, a slot on every jet axis.'''
-    if s['d'] == 0:
-        raise ValueError('%s: the sample has no mode; %s' % (who, _CHECK_SAMPLE))
-    _require_jet_slots(s['F_in'], 'sample', who)
-
-
-def check_apply_data(
-        y: Annotated[Union[NDArray, float], Spec(name='y', space='Y*', shape='F+W+~C')],  # a number is a 0-d array
-        sample: Annotated[
-            Sequence[NDArray], Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')
-        ],
-        order:        Tuple[int, ...],                                 # the jet shape; F = tuple(n+1 for n in order)
-        stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),  # the model's stack of base points
-) -> None:
-    """Check apply data ``y`` against a sample, in its ragged form, and the model's stack: one array of the shape of
-    ``z``, ``F + W + C``, with ``W`` read off the sample (check it first, :py:func:`check_vectors`). Exactly that
-    shape, but that each ``C`` axis may be 1, as for :py:func:`check_probe_data` (whose texts hold here). Apply data
-    have no mode axis and no forms: the same array on both layers; a number is a 0-d array (the ``z`` of one sample with
-    no jets and no stack is one). Raise if wrong; return nothing.
-
-    The sample is taken in its ragged form, as by every checker of this module: only ``W`` is read off it, which would
-    survive packing, but the checkers take one form. Raises a ``TypeError`` for a ``y`` that is neither one array nor a
-    number, a sample that is not a tuple or a list (a packed one included), or a ``stack_shape`` that is not a sequence
-    of integers; a ``ValueError`` for an empty sample or a shape against the rule; a bad sample as
-    :py:func:`check_probe_data` says. A checker, not a guarantee: no backend function calls it but
-    :py:meth:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch.check`, itself a checker.
-
-    >>> import numpy as np
-    >>> from t3toolbox.backend.sampling.packing import check_apply_data
-    >>> ww = [np.ones((7, N)) for N in (4, 5, 6)]                     # W = (7,)
-    >>> check_apply_data(np.zeros(7), ww, ())
-    >>> check_apply_data(np.zeros((1,)), ww, ())                     # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    ValueError: check_apply_data: y and sample[0] disagree on W. ...
-    """
-    s = match_types(check_apply_data, locals(), given={'F': _box(order, 'check_apply_data')},
-                    first=('sample', 'stack_shape'),     # the references first: a conflict blames the data
-                    notes={'y': _Y_RULE, 'sample': _ragged_note(sample) or _CHECK_SAMPLE, 'stack_shape': _STACK})
-    _require_data_sample(s, 'check_apply_data')
-    _require_member(y, 'y', 'check_apply_data')
-
-
-def check_entries_data(
-        y: Annotated[Union[NDArray, float], Spec(name='y', space='Y*', shape='W+~C')],  # a number is a 0-d array
-
-        index: Annotated[
-            Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
-        ],
-        stack_shape: Annotated[Sequence[int], Spec(value='C')] = (),  # the model's stack of base points
-) -> None:
-    """Check entries data ``y`` against an index, in its ragged form, and the model's stack: one array of the shape of
-    ``z``, ``W + C``, with ``W`` read off the index (check it first, :py:func:`check_index`). Exactly that shape, but
-    that each ``C`` axis may be 1. The entries kind has no jets; a number is a 0-d array (the ``z`` of one grid point
-    of an unstacked model is one). Raise if wrong; return nothing.
-
-    The index is taken in its ragged form, as by every checker of this module (only ``W`` is read off it). Raises a
-    ``TypeError`` for a ``y`` that is neither one array nor a number, an index that is not a tuple or a list (one
-    array: pass ``tuple(index)``), or a ``stack_shape`` that is not a sequence of integers; a ``ValueError`` for
-    an empty index or a shape against the rule. The index is read as :py:func:`check_index` reads it (integer members of
-    one ``W``): a bad one raises that checker's ``ValueError``, the message ending with ``check_index``. A checker, not
-    a guarantee: no backend function calls it but :py:meth:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch.check`, itself
-    a checker.
-
-    >>> import numpy as np
-    >>> from t3toolbox.backend.sampling.packing import check_entries_data
-    >>> index = np.nonzero(np.ones((2, 3, 4)))                        # W = (24,)
-    >>> check_entries_data(np.zeros(24), index)
-    >>> check_entries_data(np.zeros((24, 1)), index, stack_shape=(5,))     # shared by the 5 models of a stack
-    >>> check_entries_data(np.float64(0.5), [1, 2, 3])               # one grid point, W = (): z is a number
-    """
-    s = match_types(check_entries_data, locals(), first=('index', 'stack_shape'),
-                    notes={'y': _Y_RULE, 'stack_shape': _STACK, **_index_notes(index, _CHECK_INDEX)})
-    if s['d'] == 0:
-        raise ValueError('check_entries_data: the index has no mode; ' + _CHECK_INDEX)
-    _require_member(y, 'y', 'check_entries_data')
-
-
-def check_probe_full_weight(
-        full_weight: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+~C+(N[i],)')],
-        sample: Annotated[
-            Sequence[NDArray], Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')
-        ],
-        order:        Tuple[int, ...],                                 # the jet shape; F = tuple(n+1 for n in order)
-        stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),  # the model's stack of base points
-) -> None:
-    """Check a probe full weight, in its ragged form, against a sample and the model's stack: ``d`` arrays, the
-    ``i``-th of the shape of ``z`` there, ``F + W + C + (N_i,)``, but that **each ``W`` and each ``C`` axis may be 1**
-    (a weight the same for every sample, or for every model of a stack), with one pattern of size-1 axes in all ``d``
-    arrays (a limitation of packing, which packs them into one array). The mode, the jet axes and the edge are exact,
-    and so is the rank: never the stack of directions ``K``. The typical full weight, one number per coordinate of a
-    mode, is ``F + (1,)*len(W) + (1,)*len(C) + (N_i,)``. ``W`` and the widths are read off the sample (check it first,
-    :py:func:`check_vectors`). Raise if wrong; return nothing.
-
-    Raises as :py:func:`check_probe_data` does. A checker, not a guarantee: no backend function calls it but
-    :py:meth:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch.check`, itself a checker. (A block weight has no checker of
-    its own: it has no forms, and the sampling engine checks its exact shape on every call.)
-
-    >>> import numpy as np
-    >>> from t3toolbox.backend.sampling.packing import check_probe_full_weight
-    >>> ww = [np.ones((7, N)) for N in (4, 5, 6)]                     # W = (7,)
-    >>> check_probe_full_weight([np.ones((1, N)) for N in (4, 5, 6)], ww, ())     # the same for every sample
-    >>> check_probe_full_weight([np.ones((7, 1)) for N in (4, 5, 6)], ww, ())     # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    ValueError: check_probe_full_weight: full_weight[0] and sample[0] disagree on N[0]. ...
-    """
-    s = match_types(check_probe_full_weight, locals(), given={'F': _box(order, 'check_probe_full_weight')},
-                    first=('sample', 'stack_shape'),     # the references first: a conflict blames the data
-                    notes={'full_weight': _ragged_note(full_weight) or _WEIGHT_RULE,
-                           'sample': _ragged_note(sample) or _CHECK_SAMPLE, 'stack_shape': _STACK})
-    _require_data_sample(s, 'check_probe_full_weight')
-    for i, weight_i in enumerate(full_weight):
-        _require_member(weight_i, 'full_weight[%d]' % i, 'check_probe_full_weight')
-    m, W, C = len(s['F']), s['W'], s['C']
-    _one_pattern_of_ones(full_weight, m, m + len(W) + len(C), 'full_weight', 'W and C', 'check_probe_full_weight')
-
-
-def check_apply_full_weight(
-        full_weight: Annotated[Union[NDArray, float], Spec(shape='F+~W+~C')],  # a number is a 0-d array
-        sample: Annotated[
-            Sequence[NDArray], Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')
-        ],
-        order:        Tuple[int, ...],                                 # the jet shape; F = tuple(n+1 for n in order)
-        stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),  # the model's stack of base points
-) -> None:
-    """Check an apply full weight against a sample, in its ragged form, and the model's stack: one array of the shape
-    of ``z``, ``F + W + C``, but that each ``W`` and each ``C`` axis may be 1; the jet axes exact, the rank exact.
-    ``W`` is read off the sample. Raise if wrong; return nothing. Raises as :py:func:`check_apply_data` does.
-
-    >>> import numpy as np
-    >>> from t3toolbox.backend.sampling.packing import check_apply_full_weight
-    >>> ww = [np.ones((7, N)) for N in (4, 5, 6)]                     # W = (7,)
-    >>> check_apply_full_weight(np.ones((1,)), ww, ())               # the same for every sample
-    >>> check_apply_full_weight(np.ones((7, 2)), ww, (), stack_shape=(2,))    # one per sample and model
-    """
-    s = match_types(check_apply_full_weight, locals(), given={'F': _box(order, 'check_apply_full_weight')},
-                    first=('sample', 'stack_shape'),     # the references first: a conflict blames the data
-                    notes={'full_weight': _WEIGHT_RULE, 'sample': _ragged_note(sample) or _CHECK_SAMPLE,
-                           'stack_shape': _STACK})
-    _require_data_sample(s, 'check_apply_full_weight')
-    _require_member(full_weight, 'full_weight', 'check_apply_full_weight')
-
-
-def check_entries_full_weight(
-        full_weight: Annotated[Union[NDArray, float], Spec(shape='~W+~C')],  # a number is a 0-d array
-        index: Annotated[
-            Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
-        ],
-        stack_shape: Annotated[Sequence[int], Spec(value='C')] = (),  # the model's stack of base points
-) -> None:
-    """Check an entries full weight against an index, in its ragged form, and the model's stack: one array of the
-    shape of ``z``, ``W + C``, but that each ``W`` and each ``C`` axis may be 1; the rank exact. ``W`` is read off the
-    index. Raise if wrong; return nothing. Raises as :py:func:`check_entries_data` does.
-
-    >>> import numpy as np
-    >>> from t3toolbox.backend.sampling.packing import check_entries_full_weight
-    >>> index = np.nonzero(np.ones((2, 3, 4)))                        # W = (24,)
-    >>> check_entries_full_weight(np.arange(24.0), index)            # one weight per entry
-    >>> check_entries_full_weight(np.ones(()), index)                # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    ValueError: check_entries_full_weight: full_weight has shape (): 0 axes, where its pattern needs 1 ...
-    """
-    s = match_types(check_entries_full_weight, locals(), first=('index', 'stack_shape'),
-                    notes={'full_weight': _WEIGHT_RULE, 'stack_shape': _STACK, **_index_notes(index, _CHECK_INDEX)})
-    if s['d'] == 0:
-        raise ValueError('check_entries_full_weight: the index has no mode; ' + _CHECK_INDEX)
-    _require_member(full_weight, 'full_weight', 'check_entries_full_weight')
-
-
 def _check_against_z(
         kind:      str,                                                 # 'probe' | 'apply' | 'entries', for messages
         value:     Union[Sequence[NDArray], NDArray, numbers.Number],   # y or the full weight: probe len=d (read mode
@@ -908,8 +543,7 @@ def _check_against_z(
         what:      str,                                                 # 'the data y' or 'the full weight'
         describe:  str,                                                 # what z's shape is made of, '(F = ..., ...)'
 ) -> None:
-    '''The rule of a data-space object, ``y`` or the full weight, against ``z``'s shape: its one statement for the
-    checkers of this module (``check_*_data``, ``check_*_full_weight``) and for the batch's ``check``, which calls them.
+    '''The rule of a data-space object, ``y`` or the full weight, against ``z``'s shape: its statement for the engine.
 
     **Each array has exactly the shape of** ``z`` **there, its rank included, but that an axis of a stack named in**
     ``size_one`` **may be 1.** The stacks, ``W`` (the samples) and ``C`` (the base points), are collections of
@@ -921,8 +555,7 @@ def _check_against_z(
 
     ``expected`` says how ``value`` is read: one shape, ``value`` one array read whole (apply; entries; a probe object
     packed for a uniform frame, against ``(d,) + F + W + C + (N,)``); ``d`` shapes, a probe object read mode by mode, a
-    tuple or a list of exactly ``d`` arrays, each mode against its own edge. The caller reads the shapes: off a ragged
-    sample (this module's checkers) or off the frame (the engine). A wrong container is a ``TypeError`` (one array where
+    tuple or a list of exactly ``d`` arrays, each mode against its own edge. The engine reads the shapes off the frame. A wrong container is a ``TypeError`` (one array where
     the ``d`` arrays are read mode by mode, naming :py:func:`unpack_vectors`; a tuple or a list where one array is read
     whole), anything else a ``ValueError`` naming the mode and the shapes. The engine calls it too, on both layouts
     (:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`).'''

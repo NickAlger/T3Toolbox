@@ -52,7 +52,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m                     # MANIFOLD (both layers), manifold_dim (the tangent-space DOF)
 import t3toolbox.optimizers as optimizers
 from t3toolbox.backend.sampling.probing import dense_probe  # dense ground-truth jets (data generation only)
-from t3toolbox.fitting import (affine_jet, probe_taylor_to_derivatives, prepare_probe_derivative_data, LeastSquaresBatch)
+from t3toolbox.fitting import (affine_jet, probe_taylor_to_derivatives, prepare_probe_derivative_data, ProbeBatch)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -150,7 +150,7 @@ def main():
 
     # the derivative data and the per-order weight, as a batch of Taylor coordinates, packed once for the uniform layer
     y_tr, block, _ = prepare_probe_derivative_data((ORDER,), data_tr, np.tile(omega, (d, 1)))
-    batch = LeastSquaresBatch('probe', (ORDER,), affine_jet(ww_tr, pp_tr), y_tr, block_weight=block).pack()
+    batch = ProbeBatch((ORDER,), affine_jet(ww_tr, pp_tr), y_tr, block_weight=block).pack()
 
     # ---- rank-continuation sweep on the UNIFORM layer ---------------------------------------------
     header = (f"{'level':>5} {'tucker / tt ranks':>22} {'DOF':>5} {'newton':>6} "

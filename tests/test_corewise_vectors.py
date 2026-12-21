@@ -349,7 +349,7 @@ class TestTheSharedStart(unittest.TestCase):
         geom = t3m.shared(C, (0, 1, 0))
         x0 = t3.TuckerTensorTrain.randn((4, 6, 4), (2, 3, 2), (1, 2, 2, 1))             # untied, minimal ranks
         ww = [np.random.randn(30, N) for N in x0.shape]
-        batch = fitting.LeastSquaresBatch('apply', (), ww, np.random.randn(30))
+        batch = fitting.ApplyBatch((), ww, np.random.randn(30))
         y, st = topt.gradient_descent(geom, batch, x0, n_iter=3)
         uy, ust = topt.gradient_descent(geom, batch.pack(),
                                         ut3.UniformTuckerTensorTrain.from_t3(x0), n_iter=3)

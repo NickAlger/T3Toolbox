@@ -103,7 +103,7 @@ def fit_over_lambdas(Ad, A_norm, seed):
     b_va_norm = float(np.linalg.norm(b_va))
 
     x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)   # a zero start is robust on the manifold
-    batch = fitting.LeastSquaresBatch('apply', (), ww_tr, b_tr)
+    batch = fitting.ApplyBatch((), ww_tr, b_tr)
     out = {}
     for lam in LAMBDAS:
         reg = topt.IdentityRegularizer(lam) if lam > 0 else None

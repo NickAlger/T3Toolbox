@@ -39,7 +39,7 @@ import t3toolbox.backend.algebra.utv_operations as utvo
 import t3toolbox.backend.optimization.uniform_fitting as uniform_fitting
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.fitting as fitting
-from t3toolbox.fitting import LeastSquaresBatch
+from t3toolbox.fitting import ProbeBatch
 import t3toolbox.backend.algebra.ranks as ranks
 
 SHAPE, OLD, TARGET = (5, 6, 5), ((2, 2, 2), (1, 2, 2, 1)), ((3, 4, 3), (1, 3, 3, 1))
@@ -172,7 +172,7 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         ww = [np.random.randn(60, n) for n in SHAPE]
         data = t3.TuckerTensorTrain.randn(SHAPE, *TARGET).probe(ww)
         x_old = t3.TuckerTensorTrain.randn(SHAPE, *OLD)
-        batch = LeastSquaresBatch('probe', (), ww, data)
+        batch = ProbeBatch((), ww, data)
         for layer in ('ragged', 'uniform'):
             with self.subTest(layer=layer):
                 old = x_old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x_old)
@@ -214,7 +214,7 @@ class TestZeroOldPoint(unittest.TestCase):
         data = t3.TuckerTensorTrain.randn(SHAPE, *TARGET).probe(ww)
         for layer in ('ragged', 'uniform'):
             with self.subTest(layer=layer):
-                batch = LeastSquaresBatch('probe', (), ww, data)
+                batch = ProbeBatch((), ww, data)
                 batch = batch if layer == 'ragged' else batch.pack(N=6)
                 starts = []
                 for old_ranks in (ZERO, PARTIAL):
@@ -236,7 +236,7 @@ class TestValidation(unittest.TestCase):
         self.x0 = self.x_old.resize(SHAPE, *TARGET)
 
     def batch(self, x):
-        batch = LeastSquaresBatch('probe', (), self.ww, self.data)
+        batch = ProbeBatch((), self.ww, self.data)
         return batch.pack(N=x.N) if isinstance(x, ut3.UniformTuckerTensorTrain) else batch
 
     def run_newton(self, x0=None, geometry=t3m.MANIFOLD, **kw):

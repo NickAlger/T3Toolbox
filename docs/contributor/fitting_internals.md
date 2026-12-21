@@ -53,15 +53,14 @@ What each kind keeps between queries:
 >>> import numpy as np
 >>> import t3toolbox.tucker_tensor_train as t3
 >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
->>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch, fit_variables
+>>> from t3toolbox.backend.optimization.fitting import ApplyBatch, ProbeBatch, fit_variables
 >>> np.random.seed(0)
 >>> x, target = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
 >>> frame, centers = t3_orthogonal_representations(x.data)
 >>> ww = [np.random.randn(7, N) for N in x.shape]
->>> for kind in ('apply', 'probe'):
-...     y = target.apply(ww) if kind == 'apply' else target.probe(ww)
-...     _, held = fit_variables(frame, LeastSquaresBatch(kind, (), ww, y), ('f', 'g'), centers=centers)
-...     print(kind, held.keys())
+>>> for batch in (ApplyBatch((), ww, target.apply(ww)), ProbeBatch((), ww, target.probe(ww))):
+...     _, held = fit_variables(frame, batch, ('f', 'g'), centers=centers)
+...     print(batch.kind, held.keys())
 apply ('xi', 'mu', 'r')
 probe ('xi', 'mu', 'nu', 'eta', 'r')
 

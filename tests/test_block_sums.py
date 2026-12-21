@@ -39,7 +39,7 @@ import t3toolbox.manifold as t3m
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.reference.sampling_definitions as sdef
 import t3toolbox.backend.sampling.data_preparation as data_preparation
-from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+from _fits import batch_of
 from t3toolbox.backend.optimization.uniform_fitting import pack_batch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'oracle_sweeps'))
@@ -213,7 +213,7 @@ class TestAgainstDenseSums(unittest.TestCase):
                     for w_label, weight in weight_forms(rng, kind, order, C).items():
                         r_ref, y_ref = dense_sums(kind, order, lambda c: tree_at(frame, c[0]) if C else frame,
                                                   lambda c: tree_at(centers, c[0]) if C else centers, sample, y, weight, C)
-                        batch = LeastSquaresBatch(kind, order, sample, written_out(kind, order, y, C, 'C'),
+                        batch = batch_of(bfit, kind, order, sample, written_out(kind, order, y, C, 'C'),
                                                   **engine_weight(kind, order, w_label, weight, C))
                         pb = pack_batch(batch, NPACK)
                         if kind == 'probe':
@@ -268,15 +268,15 @@ class TestSharedData(unittest.TestCase):
                 one_copy = [np.sum(a ** 2, axis=tuple(range(m, a.ndim))) for a in copies]
                 one_copy = np.stack(one_copy) if kind == 'probe' else one_copy[0]
                 z_like = [np.ones(F + Wb + C + ((N,) if kind == 'probe' else ())) for N in SHAPE[:arrays]]
-                batch = (LeastSquaresBatch(kind, order, sample, y) if label == 'stack' else
-                         LeastSquaresBatch(kind, order, sample, of_type(kind, z_like), full_weight=y))
+                batch = (batch_of(bfit, kind, order, sample, y) if label == 'stack' else
+                         batch_of(bfit, kind, order, sample, of_type(kind, z_like), full_weight=y))
                 with self.subTest(kind=kind, shared_by=label):
                     (ybs,), _ = bfit.fit_variables(frame, batch, ('y_block_norm_sq',))
                     self.assertLess(relerr(ybs, counted * one_copy), 1e-13)
                 if label == 'samples':
                     with self.subTest(kind=kind, refused='a y shared by the samples'):
-                        with self.assertRaisesRegex(ValueError, 'the data y'):
-                            bfit.fit_variables(frame, LeastSquaresBatch(kind, order, sample, y), ('y_block_norm_sq',))
+                        with self.assertRaisesRegex(ValueError, r'\by\b.* disagree on W'):
+                            batch_of(bfit, kind, order, sample, y)
 
 
 class TestNoWeight(unittest.TestCase):
@@ -308,7 +308,7 @@ class TestNoWeight(unittest.TestCase):
                         self.assertEqual(np.asarray(got).tobytes(), np.asarray(plain).tobytes())
                 if not C:
                     with self.subTest(kind=kind, order=order, name='y_block_norm_sq'):
-                        (ybs,), _ = bfit.fit_variables(frame, LeastSquaresBatch(kind, order, sample, y),
+                        (ybs,), _ = bfit.fit_variables(frame, batch_of(bfit, kind, order, sample, y),
                                                                           ('y_block_norm_sq',))
                         ref = (data_preparation.entries_data_block_norms(y) if kind == 'entries' else
                                {'probe': data_preparation.probe_data_block_norms,
@@ -335,7 +335,7 @@ class TestTheScale(unittest.TestCase):
             weight = of_type(kind, patterned(rng, full, [[False] * m + [True] + [False] * (len(s) - m - 1)
                                                          for s in full], positive=True))
             weight = written_out(kind, order, weight, (), 'W')      # K1 part 4: the jet axes and edge written out
-            drawn = LeastSquaresBatch(kind, order, sample, y, full_weight=weight).take(indices)
+            drawn = batch_of(bfit, kind, order, sample, y, full_weight=weight).take(indices)
             pick = lambda a: np.take(np.asarray(a), indices, axis=m)           # W is the axis after the jets
             if kind == 'entries':
                 sub_sample = np.asarray(sample)[:, indices]

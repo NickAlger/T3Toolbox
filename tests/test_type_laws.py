@@ -32,7 +32,8 @@ import t3toolbox.backend.sampling.apply as bapply
 import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.sampling.data_preparation as prep
 from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
-from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+from _fits import batch_of
+import t3toolbox.backend.optimization.fitting as bfit
 
 from _typing_laws import JetLaw, InputLaw, assert_law, law_error
 
@@ -83,8 +84,8 @@ class TestDataMetric(unittest.TestCase):
             y_apply = rng.standard_normal(F + W + C)
             for kind, y, blocks, lead in (('probe', y_probe, 0.5 + rng.random((len(SHAPE),) + F), 1),
                                           ('apply', y_apply, 0.5 + rng.random(F), 0)):
-                method = lambda r, b: LeastSquaresBatch(kind, order, None, y, block_weight=b).data_metric(r)
-                with self.subTest(kind=kind, order=order, function='LeastSquaresBatch.data_metric'):
+                method = lambda r, b: batch_of(bfit, kind, order, [np.ones(F + W + (n,)) for n in SHAPE], y, block_weight=b).data_metric(r)
+                with self.subTest(kind=kind, order=order, function='the batch\'s data_metric'):
                     assert_law(self, method, (y, blocks), (law.P(y), law.P_star(blocks, lead=lead)), law.P_star)
 
 

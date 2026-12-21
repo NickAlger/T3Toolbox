@@ -58,7 +58,8 @@ import t3toolbox.backend.sampling.apply as bapply
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.probing as probing
-from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+from _fits import batch_of
+import t3toolbox.backend.optimization.fitting as bfit
 
 TOL = 1e-13
 SHAPE = (4, 5, 6)           # the mode sizes N_i
@@ -664,7 +665,7 @@ class TestDerivativeData(unittest.TestCase):
                     self.assertEqual(block.tolist(), expected.tolist())
                     self.assertEqual(block.dtype, np.float64)
                     sample = [rng.standard_normal(F_of(order) + (4, N)) for N in SHAPE]
-                    LeastSquaresBatch(kind, order, sample, y_taylor, block_weight=block).check(SHAPE)
+                    batch_of(bfit, kind, order, sample, y_taylor, block_weight=block)
                     self.assertIsNone(validation)
                     for a, b in zip(per_mode(kind, y_taylor), per_mode(kind, y)):
                         for k in np.ndindex(*F_of(order)):

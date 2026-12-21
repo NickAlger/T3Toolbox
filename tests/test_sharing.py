@@ -982,7 +982,7 @@ class TestSharedGeometry(unittest.TestCase):
         ww = [np.random.randn(150, N) for N in shape]
         ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
         b = A.apply(ww)
-        batch = fitting.LeastSquaresBatch('apply', (), ww, b)
+        batch = fitting.ApplyBatch((), ww, b)
         spec = (0, 0, 0)
         tied_per_iter = []
 
@@ -1100,7 +1100,7 @@ class TestSharedContinuation(unittest.TestCase):
         ww = [np.random.randn(150, N) for N in shape]
         ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
         b = A.apply(ww)
-        batch = fitting.LeastSquaresBatch('apply', (), ww, b)
+        batch = fitting.ApplyBatch((), ww, b)
         x_lo, _, _ = A.t3svd(max_tucker_ranks=2, max_tt_ranks=2, sharing=spec)
         xp = x_lo.resize(shape, (3, 3, 3), (1, 3, 3, 1), sharing=spec)
         _, s_pad, _ = xp.t3svd(sharing=spec)
@@ -1121,7 +1121,7 @@ class TestSharedContinuation(unittest.TestCase):
         ww = [np.random.randn(150, N) for N in shape]
         ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
         b = A.apply(ww)
-        batch = fitting.LeastSquaresBatch('apply', (), ww, b)
+        batch = fitting.ApplyBatch((), ww, b)
         X = t3.TuckerTensorTrain.zeros(shape, (1, 1, 1), (1, 1, 1, 1))
         rel = np.inf
         for level in range(6):
@@ -1320,7 +1320,7 @@ class TestUniformSharedGeometry(unittest.TestCase):
     def test_trajectories_match_ragged_and_recovery_stays_tied(self):
         shape, spec = (6, 6, 5), (0, 0, 1)
         A, ww, b = self._problem(shape, spec)
-        batch = fitting.LeastSquaresBatch('apply', (), ww, b)
+        batch = fitting.ApplyBatch((), ww, b)
         ubatch = batch.pack()
         Ad = np.asarray(A.to_dense())
         # deterministic gradient descent from a tied NONZERO, SHARED-MINIMAL start (an exact-zero
@@ -1498,7 +1498,7 @@ class TestSharedManifoldDimGroundTruth(unittest.TestCase):
 def _apply_model(geometry, x, ww, y, **kw):
     '''The local model of the plain apply fit of the data ``y`` at ``x`` (``fitting.local_model``; the batch packed to
     ``x.N`` for a uniform ``x``).'''
-    batch = fitting.LeastSquaresBatch('apply', (), ww, y)
+    batch = fitting.ApplyBatch((), ww, y)
     if isinstance(x, ut3.UniformTuckerTensorTrain):
         batch = batch.pack(N=x.N)
     return fitting.local_model(geometry, batch, x, **kw)

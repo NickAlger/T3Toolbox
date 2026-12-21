@@ -94,7 +94,7 @@ to `1e-8` of itself, has the right norm in safe mode. (The backend `tv_gauge_res
 >>> derivatives = lambda t: fitting.probe_taylor_to_derivatives((1,), t.probe(fitting.affine_jet(ww, pp), (1,)))
 >>> y = derivatives(t3.TuckerTensorTrain.randn(shape, *ranks))
 >>> taylor_y, taylor_block, _ = fitting.prepare_probe_derivative_data((1,), y)       # Taylor coefficients
->>> batch = fitting.LeastSquaresBatch('probe', (1,), fitting.affine_jet(ww, pp), taylor_y, block_weight=taylor_block)
+>>> batch = fitting.ProbeBatch((1,), fitting.affine_jet(ww, pp), taylor_y, block_weight=taylor_block)
 >>> def model_at(x, hessian='gauss_newton'):
 ...     return fitting.local_model(M, batch, x, hessian=hessian)
 >>> x0 = M.base_point(t3.TuckerTensorTrain.randn(shape, *ranks))

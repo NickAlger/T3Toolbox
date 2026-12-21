@@ -3807,7 +3807,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             If ``index`` is one array (of shape ``(d,) + W``: pass ``tuple(index)``) or not a tuple or a list.
         ValueError
             If ``index`` has not ``d`` members, a member is not of an integer dtype (a bool included), or the members'
-            shapes differ (:py:func:`~t3toolbox.backend.sampling.packing.check_index`).
+            shapes differ.
 
         See Also
         --------
@@ -3954,8 +3954,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
             :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with ``self.shape``).
         ValueError
-            If the vectors in ``ww`` are inconsistent with each other or with the Tucker tensor train
-            (:py:func:`~t3toolbox.backend.sampling.packing.check_vectors`).
+            If the vectors in ``ww`` are inconsistent with each other or with the Tucker tensor train.
 
         See Also
         --------
@@ -4067,8 +4066,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
             :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with ``self.shape``).
         ValueError
-            If the vectors in ``ww`` are inconsistent with each other or with the Tucker tensor train
-            (:py:func:`~t3toolbox.backend.sampling.packing.check_vectors`).
+            If the vectors in ``ww`` are inconsistent with each other or with the Tucker tensor train.
 
         See Also
         --------

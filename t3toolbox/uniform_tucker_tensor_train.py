@@ -66,7 +66,7 @@ class PackedVectors(common.ExplicitEquality):
     :py:class:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain` carries its ``shape`` beside its
     supercores. This is the form every per-mode object takes on the uniform frontend: the input jets ``ww`` of ``probe``
     and ``apply``, what ``probe`` returns, the ``c`` of the probe transposes and Hessians, the probe kind's data and
-    full weight in a packed :py:class:`~t3toolbox.fitting.LeastSquaresBatch`, and the scales of
+    full weight in a packed :py:class:`~t3toolbox.fitting.ProbeBatch`, and the scales of
     :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.unscale_modes`. (Apply's and
     entries' data, the entries index and a block weight have no edge, and stay one bare array.)
 

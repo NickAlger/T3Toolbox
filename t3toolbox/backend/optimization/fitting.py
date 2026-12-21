@@ -3,7 +3,8 @@
 start to minimal ranks (:py:func:`ragged_minimal`, :py:func:`uniform_minimal`).
 
 A fit is ``f = 1/2 <M r, r>`` with ``r = z(x) - y`` the residual of a sampling kind (probe, apply or entries) at
-a jet shape ``order``, and ``M`` the batch's data metric. :py:class:`LeastSquaresBatch` holds the measurements: their
+a jet shape ``order``, and ``M`` the batch's data metric. :py:class:`ProbeBatch`, :py:class:`ApplyBatch` and
+:py:class:`EntriesBatch` hold the measurements: their
 kind and jet shape (static), the sample, ``y`` and the weights; it checks itself
 against a model, draws from itself, counts its samples and applies its data metric. :py:func:`fit_variables`
 answers what an optimizer asks at a frame or a corewise point (``f``, ``g``, ``Jp``, ``JtJp``, ``Kp``, the block sums,
@@ -33,8 +34,8 @@ import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.sampling.sampling_variables as sampling_variables
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.packing as packing
-from t3toolbox.backend.sampling.sampling_types import INDEX, INPUT_JETS
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.common import _rebuilt
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.optimization.geometry as bgeo
@@ -56,7 +57,9 @@ if jax_available:
 
 __all__ = [
     'fit_variables',
-    'LeastSquaresBatch',
+    'ProbeBatch',
+    'ApplyBatch',
+    'EntriesBatch',
     'LocalModel',
     'CurvatureState',
     'local_model',
@@ -91,252 +94,63 @@ def _flat_gather(
 #####################################################################
 # The batch holds the data; fit_variables answers a query at a frame through the engine.
 
-_KINDS = ('probe', 'apply', 'entries')
 _HOLD_LIST = ('xi', 'mu', 'nu', 'eta', 'r')            # Part 1's fixed hold list (7.2, "as today")
 
 
-def _read_kind_and_order(
-        kind:   str,               # 'probe' | 'apply' | 'entries'
-        order:  Tuple[int, ...],   # a tuple of nonnegative ints; entries: ()
-        who:    str,               # the class the words name: 'LeastSquaresBatch', or the frontend's
-) -> Tuple[
-    str,                           # the kind
-    Tuple[int, ...],               # the order, Python ints
-]:
-    '''The kind and the order of a least-squares batch, checked (structural, always): the kind one of ``_KINDS``, the
-    order a tuple of nonnegative integers, ``()`` for entries. The one reader of the two batch classes, the backend's
-    and the frontend's (:py:class:`t3toolbox.fitting.LeastSquaresBatch`), each message naming the caller's class.'''
-    if not isinstance(kind, str):
-        raise TypeError('%s: the kind is a string, one of %s, the first argument: '
-                        '%s(kind, order, sample, y, *, block_weight=..., full_weight=...); got a %s' % (who, _KINDS, who, type(kind).__name__))
-    if kind not in _KINDS:
-        raise ValueError('%s: unknown kind %r; expected one of %s' % (who, kind, _KINDS))
-    order = contractions._read_order(order, who)
-    if kind == 'entries' and order != ():
-        raise ValueError("%s: the entries kind has no jets: its order is (), got %r "
-                         "(a derivative of entries is the apply kind at the one-hot jet)" % (who, order))
-    return kind, order
+class _Batch(ExplicitEquality):
+    """What the three kinds of batch share: how one is made, counted, drawn from and printed. Each kind is a class with
+    its own fields, ``kind`` (the word the engine knows it by) and ``validate``."""
+    kind = ''       # 'probe' | 'apply' | 'entries'
+    order = ()      # the jet shape; a field of the probe and apply kinds
 
+    def __init__(self, order, sample, y=None, *, block_weight=None, full_weight=None) -> None:   # the types: the fields
+        order = contractions._read_order(order, type(self).__name__)
+        self._set(order=order, sample=sample, y=y, block_weight=block_weight, full_weight=full_weight)
 
-@dataclass(frozen=True, eq=False, init=False)
-class LeastSquaresBatch:
-    """The measurements of a least-squares fit: their kind and jet shape, the sample, the data and the two weights.
-
-    A registered pytree: ``kind`` and ``order`` are static (jax ``aux_data``: a compiled program is for one kind and
-    one jet shape, the same for every draw of a fit), every other field a leaf (``None`` allowed). Every field after
-    ``y`` is keyword-only, so that no positional call puts one weight in the place of the other:
-    ``LeastSquaresBatch('probe', (2,), ww, y, block_weight=b)``.
-
-    - ``kind``: ``'probe'``, ``'apply'`` or ``'entries'``; ``order``: the jet shape of the sample and the data, a
-      tuple of nonnegative integers (``()`` for no jets; the entries kind takes ``()`` only). Both are checked when the
-      batch is made, and ``order`` is kept as Python ints.
-    - ``sample``: the input jets ``ww`` (probe, apply: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``, or packed
-      ``(d,)+F_in+W+(N,)`` on the uniform layout, :py:func:`~t3toolbox.backend.optimization.uniform_fitting.pack_batch`), or the
-      integer ``index`` (entries: ``len=d``, ``elm_shape=W``, numpy's multi-index; packed ``(d,)+W``).
-    - ``y``: the data, exactly ``z``'s shape with the model's stack of base points ``C``: probe ``F+W+C+(Ni,)`` per
-      mode (a tuple or a list of ``d`` arrays; packed ``(d,)+F+W+C+(N,)`` on the uniform layout), apply ``F+W+C``,
-      entries ``W+C``. Only its ``C`` axes may be 1 (data shared by a stack); data the same for every sample are not a
-      dataset. - ``block_weight``: one number per block, a mode at a slot (probe, ``(d,)+F``), a slot (apply, ``F``) or
-      all of the data (entries, ``()``, a number), the same array on both layouts. ``full_weight``: one number per
-      measured number, in ``y``'s form and of ``z``'s shape, each ``W`` and ``C`` axis 1 or full (a weight the same for
-      every sample has ``W`` axes of 1), the mode, jet and edge axes exact. ``None`` is ones. They multiply: the data
-      metric is ``M = block_weight**2 * full_weight**2`` (:py:meth:`data_metric`), the user's inner product on the
-      data space. A batch drawn by :py:meth:`take` is the same kind of batch, of fewer samples: the scale of a
-      minibatch estimate is the optimizer's (:py:func:`local_model`'s ``misfit_scale``).
-
-    The frontend has its own class of this name, :py:class:`t3toolbox.fitting.LeastSquaresBatch`, whose packed per-mode
-    members are ``PackedVectors``; it hands this class its ``.data``. This class's ``repr`` names its module.
-
-    The arrays are checked against a model by :py:meth:`check`, which the frontend calls where a batch enters, never by
-    ``fit_variables`` (the engine checks the rule of ``y`` and the
-    weights).
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
-    >>> ww = [np.ones((10, N)) for N in (4, 5, 6)]                            # W = (10,)
-    >>> batch = LeastSquaresBatch('apply', (), ww, np.zeros(10))
-    >>> print(batch.kind, batch.order, batch.n_measurements)
-    apply () 10
-
-    A batch made without its kind and jet shape fails at once (here on the missing third argument; with more
-    positional arguments, on the kind):
-
-    >>> LeastSquaresBatch(ww, np.zeros(10))                                   # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    TypeError: LeastSquaresBatch.__init__() missing 1 required positional argument: 'sample'
-    """
-    # The patterns of the members are their kind's (the class doc; sampling_types names them): no one pattern per field.
-    kind:             str                                                        # 'probe' | 'apply' | 'entries'; static
-    order:            Tuple[int, ...]                                            # the jet shape, Python ints; static
-    sample:           Union[Sequence[Union[NDArray, int]], NDArray]              # the input jets, or the index
-    y:                Optional[Union[Sequence[NDArray], NDArray, float]] = None  # Y*, of the type of z
-
-    block_weight:     Optional[Union[NDArray, float]] = None                     # one number per block; None = ones
-    full_weight:      Optional[Union[Sequence[NDArray], NDArray, float]] = None  # of z's type, in y's form; None = ones
-
-    def __init__(
-            self,
-            kind:             str,              # 'probe' | 'apply' | 'entries'
-            order:            Tuple[int, ...],  # nonnegative ints; entries: ()
-            sample:           Union[Sequence[Union[NDArray, int]], NDArray],
-            y:                Optional[Union[Sequence[NDArray], NDArray, float]] = None,
-            *,
-            block_weight:     Optional[Union[NDArray, float]] = None,
-            full_weight:      Optional[Union[Sequence[NDArray], NDArray, float]] = None,
-    ) -> None:
-        kind, order = _read_kind_and_order(kind, order, 'LeastSquaresBatch')
-        for name, value in (('kind', kind), ('order', order), ('sample', sample), ('y', y),
-                            ('block_weight', block_weight), ('full_weight', full_weight)):
+    def _set(self, **fields) -> None:
+        for name, value in fields.items():
             object.__setattr__(self, name, value)
+        if self.validate()['d'] == 0:
+            raise ValueError('%s: the sample has no member: one array per mode, d >= 1' % type(self).__name__)
 
-    def __eq__(self, other):
-        raise TypeError('LeastSquaresBatch: == is not defined on array-carrying records; compare the fields you mean')
-
-    __hash__ = None
-
-    def __repr__(self) -> str:
-        '''The kind, the jet shape and the form, never the arrays:
-        ``t3toolbox.backend.optimization.fitting.LeastSquaresBatch(kind='apply', order=(), ragged)``.'''
-        members = (self.sample, self.y, self.full_weight) if self.kind == 'probe' else (self.sample,)
-        forms = [packing._form(m) for m in members if m is not None]
-        form = next((f for f in forms if f is not None), None) or 'no per-mode member'
-        return 't3toolbox.backend.optimization.fitting.LeastSquaresBatch(kind=%r, order=%r, %s)' % (self.kind, self.order, form)
-
-    def data_metric(
-            self,
-            r: Union[Sequence[NDArray], NDArray, float],   # Y*, of the type of z (no K), on this batch's samples: the
-                                                           #   kind's metric parses it
-    ) -> Union[Tuple[NDArray, ...], NDArray]:              # M r: Y, block_weight**2 * full_weight**2 * r
-        """The data metric of this batch, ``M r = block_weight**2 * full_weight**2 * r``: the metric of its kind
-        (:py:func:`~t3toolbox.backend.sampling.jets.probe_data_metric`, ``apply_data_metric`` or ``entries_data_metric``) with
-        the batch's order and its two weights. ``r`` is checked as the metric checks it (the batch's full weight has no ``K`` axis, so an ``r`` with a
-        stack of directions raises when the batch has a full weight; the block weight needs none). It holds no masks:
-        it computes on the padded slots like any others.
-
-        >>> import numpy as np
-        >>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
-        >>> y = np.ones((3, 4))                                             # apply: F + W, F = (3,), W = (4,)
-        >>> batch = LeastSquaresBatch('apply', (2,), None, y, block_weight=np.array([1.0, 2.0, 3.0]))
-        >>> print(batch.data_metric(y)[:, 0].tolist())                     # block_weight**2 * r, slot by slot
-        [1.0, 4.0, 9.0]
-
-        The two weights multiply. A full weight of one value per sample has the apply kind's jet axis exact:
-
-        >>> per_sample = np.broadcast_to(np.array([2.0, 1.0, 1.0, 1.0]), (3, 4))   # F + W: sample 0 weighs 2
-        >>> both = LeastSquaresBatch('apply', (2,), None, y, block_weight=np.array([1.0, 2.0, 3.0]),
-        ...                          full_weight=per_sample)
-        >>> print(both.data_metric(y)[:, 0].tolist(), both.data_metric(y)[:, 1].tolist())
-        [4.0, 16.0, 36.0] [1.0, 4.0, 9.0]
-        """
-        if self.kind == 'entries':
-            return jets.entries_data_metric(r, self.block_weight, self.full_weight)
-        metric = jets.probe_data_metric if self.kind == 'probe' else jets.apply_data_metric
-        return metric(self.order, r, self.block_weight, self.full_weight)
-
-    # ------------------------------------------------------------------ checks, counts, draws
-    def check(
-            self,
-            shape:        Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],   # the model's mode sizes
-            stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),              # its stack of base points
-    ) -> None:
-        '''Check this batch structurally against a model's mode sizes ``shape`` and stack ``stack_shape``, on its
-        ragged form (check before packing), with the checkers of :py:mod:`~t3toolbox.backend.sampling.packing` for its kind:
-        the sample (:py:func:`~t3toolbox.backend.sampling.packing.check_vectors`, or for entries
-        :py:func:`~t3toolbox.backend.sampling.packing.check_index`), ``y`` (``check_<kind>_data``: ``z``'s shape exactly but
-        that each ``C`` axis may be 1) and the full weight (``check_<kind>_full_weight``: ``z``'s shape but that each
-        ``W`` and each ``C`` axis may be 1, the ``d`` arrays of a probe full weight with one pattern of them); the block
-        weight exactly the block shape, ``(d,) + F``, ``F`` or ``()``. A wrong container (a packed member: check before
-        packing) is a ``TypeError``, anything else a ``ValueError`` naming what is wrong. The ranks are exact, so
-        neither ``y`` nor a weight carries the stack of directions ``K``, and data of a stacked model checked without
-        its ``stack_shape`` fail by rank. A checker: ``fit_variables`` does not call it; the frontend does,
-        where a batch enters.
-
-        >>> import numpy as np
-        >>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
-        >>> ww = [np.ones((10, N)) for N in (4, 5, 6)]                            # W = (10,)
-        >>> LeastSquaresBatch('apply', (), ww, np.zeros((10, 1))).check((4, 5, 6), stack_shape=(2,))   # y for C = (2,)
-        >>> LeastSquaresBatch('apply', (), ww, np.zeros((10, 3))).check((4, 5, 6), stack_shape=(2,))
-        ... # doctest: +IGNORE_EXCEPTION_DETAIL
-        Traceback (most recent call last):
-            ...
-        ValueError: the data y of the apply kind has shape (10, 3); it is of the type of z, ...
-
-        A full weight the same for every sample, one per base point; and a block weight of another shape:
-
-        >>> batch = LeastSquaresBatch('apply', (), ww, np.zeros((10, 1)), block_weight=2.0, full_weight=np.ones((1, 2)))
-        >>> batch.check((4, 5, 6), stack_shape=(2,))
-        >>> LeastSquaresBatch('apply', (), ww, np.zeros((10, 1)), block_weight=np.ones(10)).check((4, 5, 6), (2,))
-        ... # doctest: +IGNORE_EXCEPTION_DETAIL
-        Traceback (most recent call last):
-            ...
-        ValueError: LeastSquaresBatch.check: the block weight has shape (10,); the block weight of the apply kind ...
-        '''
-        s = match_types(LeastSquaresBatch.check, locals())
-        if self.kind == 'entries':
-            packing.check_index(self.sample, shape)
-            if self.y is not None:
-                packing.check_entries_data(self.y, self.sample, stack_shape)
-            if self.full_weight is not None:
-                packing.check_entries_full_weight(self.full_weight, self.sample, stack_shape)
-        else:
-            packing.check_vectors(self.sample, self.order, shape)
-            if self.kind == 'probe':
-                check_data, check_full_weight = packing.check_probe_data, packing.check_probe_full_weight
-            else:
-                check_data, check_full_weight = packing.check_apply_data, packing.check_apply_full_weight
-            if self.y is not None:
-                check_data(self.y, self.sample, self.order, stack_shape)
-            if self.full_weight is not None:
-                check_full_weight(self.full_weight, self.sample, self.order, stack_shape)
-        F = tuple(n + 1 for n in self.order)
-        block_shape = ((s['d'],) if self.kind == 'probe' else ()) + (F if self.kind != 'entries' else ())
-        jets._read_block_weight(self.block_weight, block_shape, self.kind, self.order, 'LeastSquaresBatch.check')
-
-    def _sample_stack(
-            self,
-    ) -> Tuple[
-        Tuple[int, ...],   # W, the sample stack
-        int,               # where W starts: in each array of a ragged sample, or in the one array of a packed one
-    ]:
-        '''The sample stack ``W`` and where it starts, read by a parse of the sample with its kind's pattern, in either
-        form: ``INPUT_JETS`` with ``len(order)`` jet axes first (``W`` after the jets in each array of ragged input
-        jets, after the mode axis and the jets in packed ones), ``INDEX`` (``W`` the whole of each member of a ragged
-        index, every axis after the mode axis of a packed one). A sample of neither form is a ``TypeError``.'''
-        s = match_types('LeastSquaresBatch', given={'F': (0,) * len(self.order)},
-                        notes={'sample': _sample_note(self.sample)},
-                        sample=(self.sample, INDEX if self.kind == 'entries' else INPUT_JETS))
-        if s['d'] == 0:
-            raise ValueError('LeastSquaresBatch: the sample has no member: one array per mode, d >= 1')
-        return s['W'], len(self.order) + (1 if s['form'] == 'uniform' else 0)
+    def validate(self):
+        raise NotImplementedError
 
     @property
-    def n_measurements(self) -> int:                          # |W|, the number of samples
+    def _box(self) -> Tuple[int, ...]:               # F, the jet axes of a value
+        return tuple(n + 1 for n in self.order)
+
+    def __repr__(self) -> str:
+        '''The jet shape and the form, never the arrays:
+        ``t3toolbox.backend.optimization.fitting.ApplyBatch(order=(), ragged)``.'''
+        order = '' if self.kind == 'entries' else 'order=%r, ' % (self.order,)
+        return '%s.%s(%s%s)' % (__name__, type(self).__name__, order, packing._form(self.sample))
+
+    @property
+    def n_measurements(self) -> int:                 # |W|, the number of samples
         '''The number of samples, ``prod(W)``: the population a draw takes from
         (:py:func:`~t3toolbox.backend.optimization.fitting.flat_draw`).'''
-        return math.prod(self._sample_stack()[0])
+        return math.prod(self.validate()['W'])
 
     def take(
             self,
             indices: Annotated[NDArray, Spec(tags='int', shape='(b,)')],   # flat positions over W; b static
-    ) -> 'LeastSquaresBatch':                                              # the drawn batch, W flattened to (b,)
+    ) -> Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch']:                # a batch of this class, W flattened to (b,)
         '''A draw: the samples at ``indices`` (flat over ``W``, which becomes one axis of ``b = len(indices)``), a batch
         of the same kind with the same weights. The scale of an estimate of the full batch's misfit from it is the
         draw's to give (:py:func:`flat_draw`), not the batch's. Traceable, ``b`` static. A ragged entries index is drawn
         member by member and returned as a tuple (numpy's multi-index; a ragged sample of input jets keeps its
         container).
 
-        ``y`` is exactly ``z``'s shape on ``W``, and is gathered at ``indices``. The full weight is drawn like ``y``, or
+        ``y`` is gathered at ``indices``. The full weight is drawn like ``y``, or
         kept as it is when every one of its ``W`` axes is 1 (the same for every sample: one axis of 1 in their place,
         no gather); a full weight with some ``W`` axes of 1 is broadcast to the batch's ``W`` first. The block weight
         is constant over the samples and passes through unchanged. So a weight per sample is drawn with its samples,
-        and a weight per slot stays one per slot. An object with fewer axes than the sample stack needs raises.
+        and a weight per slot stays one per slot.
 
         >>> import numpy as np
-        >>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
-        >>> batch = LeastSquaresBatch('apply', (), [np.ones((10, N)) for N in (4, 5, 6)], np.arange(10.0))
+        >>> from t3toolbox.backend.optimization.fitting import ApplyBatch, EntriesBatch
+        >>> batch = ApplyBatch((), [np.ones((10, N)) for N in (4, 5, 6)], np.arange(10.0))
         >>> sub = batch.take(np.array([0, 3]))
         >>> print(sub.y.shape, sub.y.tolist())
         (2,) [0.0, 3.0]
@@ -355,22 +169,179 @@ class LeastSquaresBatch:
         An entries batch at numpy's multi-index draws each member:
 
         >>> index = np.nonzero(np.arange(24).reshape(2, 3, 4) % 5 == 0)      # d = 3 arrays, W = (5,)
-        >>> sub = LeastSquaresBatch('entries', (), index, np.arange(5.0)).take(np.array([1, 4]))
+        >>> sub = EntriesBatch(index, np.arange(5.0)).take(np.array([1, 4]))
         >>> print(type(sub.sample).__name__, [i.tolist() for i in sub.sample], sub.y.tolist())
         tuple [[0, 1], [1, 2], [1, 0]] [1.0, 4.0]
         '''
-        s = match_types(LeastSquaresBatch.take, locals())
-        W, start = self._sample_stack()
-        n, n_w, m = math.prod(W), len(W), len(self.order)
+        match_types('take', indices=(indices, 'int, shape=(b,)'))
+        W, m = self.validate()['W'], len(self.order)
+        n_w = len(W)
         if self.kind == 'entries' and isinstance(self.sample, (tuple, list)):     # a tuple: numpy's index
-            sample = tuple(_flat_gather(member, start, n_w, indices) for member in self.sample)
+            sample = tuple(_flat_gather(member, m, n_w, indices) for member in self.sample)
         elif isinstance(self.sample, (tuple, list)):
-            sample = [_flat_gather(w, start, n_w, indices) for w in self.sample]
-        else:
-            sample = _flat_gather(self.sample, start, n_w, indices)
-        y = _take_data_space(self.kind, m, W, self.y, indices, 'the data y')
-        full = _take_data_space(self.kind, m, W, self.full_weight, indices, 'the full weight')
-        return LeastSquaresBatch(self.kind, self.order, sample, y, block_weight=self.block_weight, full_weight=full)
+            sample = [_flat_gather(w, m, n_w, indices) for w in self.sample]
+        else:                                                                     # packed: after the mode axis
+            sample = _flat_gather(self.sample, 1 + m, n_w, indices)
+        return dc.replace(self, sample=sample, y=_take_data_space(self.kind, m, W, self.y, indices),
+                          full_weight=_take_data_space(self.kind, m, W, self.full_weight, indices))
+
+
+@dataclass(frozen=True, eq=False, init=False, repr=False)
+class ProbeBatch(_Batch):
+    """The measurements of a least-squares fit to probes.
+
+    ``ProbeBatch(order, sample, y, *, block_weight=None, full_weight=None)``. Each sample contracts all
+    modes of the tensor but one, for each mode in turn, so ``y`` is ``d`` arrays, one per free mode.
+
+    - ``order``: the jet shape of the sample and the data, a tuple of nonnegative integers; ``()`` for no jets.
+    - ``sample``: the input jets, ``d`` arrays (ragged) or one packed array
+      (:py:func:`~t3toolbox.backend.optimization.uniform_fitting.pack_batch`).
+    - ``y``: the data, of the type of the probe ``z``. A ``C`` axis (the stack of base points) may be 1, data shared by
+      the stack. Data the same for every sample are not a dataset.
+    - ``block_weight``: one number per mode and jet slot. ``full_weight``: one number per measured number, in ``y``'s
+      form, each ``W`` and ``C`` axis its size or 1. They multiply, and ``None`` is ones: the data metric, the user's
+      inner product on the data space, is ``M = block_weight**2 * full_weight**2`` (:py:meth:`data_metric`).
+
+    The two weights are keyword-only, so that no positional call puts one in the place of the other. The batch checks
+    itself when it is made: the shapes of its fields fit together. Whether it fits a tensor is checked where the two
+    meet. A registered pytree: ``order`` is static (jax ``aux_data``: a compiled program is for one jet shape, the same
+    for every draw of a fit), the other fields are leaves; it is checked again when jax rebuilds it.
+
+    The frontend's class of this name, :py:class:`t3toolbox.fitting.ProbeBatch`, holds packed members as
+    ``PackedVectors``, with their mode sizes, and hands this class its ``.data``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from t3toolbox.backend.optimization.fitting import ProbeBatch
+    >>> ww, y = ([np.ones((10, N)) for N in (4, 5, 6)] for _ in range(2))     # W = (10,)
+    >>> batch = ProbeBatch((), ww, y)
+    >>> print(batch, batch.n_measurements)
+    t3toolbox.backend.optimization.fitting.ProbeBatch(order=(), ragged) 10
+    >>> ProbeBatch((), ww, [np.ones((9, N)) for N in (4, 5, 6)])              # doctest: +ELLIPSIS
+    Traceback (most recent call last):
+        ...
+    ValueError: ProbeBatch: self.y[0] and self.sample[0] disagree on W.
+    ...
+    """
+    order:   Tuple[int, ...]                                                       # the jet shape; F = order + 1; static
+    sample:  Annotated[RaggedOrUniform, Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')]   # input jets
+    y:       Optional[Annotated[RaggedOrUniform, Spec(space='Y*', len='d', elm_shape='F+W+~C+(N[i],)')]] = None
+
+    block_weight:  Optional[Annotated[NDArray, Spec(shape='(d,)+F')]] = None                                   # None = ones
+    full_weight:   Optional[Annotated[RaggedOrUniform, Spec(len='d', elm_shape='F+~W+~C+(N[i],)')]] = None   # None = ones
+
+    kind = 'probe'
+
+    def validate(self):
+        """Check the fields against their types and each other, as on construction; return the sizes read."""
+        s = match_types(ProbeBatch.validate, locals(), who='ProbeBatch', given={'F': self._box},
+                        notes={'self': _sample_note(self.sample)})
+        packing._require_jet_slots(s['F_in'], 'sample', 'ProbeBatch')
+        return s
+
+    def data_metric(
+            self,
+            r: Annotated[RaggedOrUniform, Spec(space='Y*', len='d', elm_shape='F+X+(N[i],)')],
+    ) -> Annotated[RaggedOrUniform, Spec(space='Y', len='d', elm_shape='F+X+(N[i],)')]:  # M r
+        """The data metric of this batch, ``M r = block_weight**2 * full_weight**2 * r``:
+        :py:func:`~t3toolbox.backend.sampling.jets.probe_data_metric` with the batch's order and weights, which checks
+        ``r``. The full weight has no axis for a stack of directions ``K``, so an ``r`` with one raises when there is a
+        full weight. It holds no masks: it computes on the padded slots like any others."""
+        return jets.probe_data_metric(self.order, r, self.block_weight, self.full_weight)
+
+
+@dataclass(frozen=True, eq=False, init=False, repr=False)
+class ApplyBatch(_Batch):
+    """The measurements of a least-squares fit to applies.
+
+    ``ApplyBatch(order, sample, y, *, block_weight=None, full_weight=None)``. Each sample contracts every
+    mode of the tensor, so ``y`` is one array.
+
+    The fields are those of :py:class:`ProbeBatch`, whose docstring describes them, but that ``y`` and the full weight
+    have no mode axis and no edge, and the block weight is one number per jet slot. The same array serves both forms.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from t3toolbox.backend.optimization.fitting import ApplyBatch
+    >>> ww = [np.ones((4, N)) for N in (4, 5, 6)]                             # W = (4,)
+    >>> jet = [np.stack([w, w]) for w in ww]                                  # F_in = (2,)
+    >>> per_sample = np.broadcast_to(np.array([2.0, 1.0, 1.0, 1.0]), (3, 4))  # F + W: sample 0 weighs 2
+    >>> batch = ApplyBatch((2,), jet, np.ones((3, 4)), block_weight=np.array([1.0, 2.0, 3.0]), full_weight=per_sample)
+    >>> Mr = batch.data_metric(batch.y)                                       # the two weights multiply
+    >>> print(Mr[:, 0].tolist(), Mr[:, 1].tolist())
+    [4.0, 16.0, 36.0] [1.0, 4.0, 9.0]
+    """
+    order:   Tuple[int, ...]                                                       # the jet shape; F = order + 1; static
+    sample:  Annotated[RaggedOrUniform, Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')]   # input jets
+    y:       Optional[Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+W+~C')]] = None
+
+    block_weight:  Optional[Annotated[Union[NDArray, float], Spec(shape='F')]] = None         # None = ones
+    full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='F+~W+~C')]] = None   # None = ones
+
+    kind = 'apply'
+
+    def validate(self):
+        """Check the fields against their types and each other, as on construction; return the sizes read."""
+        s = match_types(ApplyBatch.validate, locals(), who='ApplyBatch', given={'F': self._box},
+                        notes={'self': _sample_note(self.sample)})
+        packing._require_jet_slots(s['F_in'], 'sample', 'ApplyBatch')
+        return s
+
+    def data_metric(
+            self,
+            r: Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+X')],
+    ) -> Annotated[NDArray, Spec(space='Y', shape='F+X')]:  # M r
+        """The data metric of this batch, ``M r = block_weight**2 * full_weight**2 * r``:
+        :py:func:`~t3toolbox.backend.sampling.jets.apply_data_metric` with the batch's order and weights, which checks
+        ``r``. The full weight has no axis for a stack of directions ``K``, so an ``r`` with one raises when there is a
+        full weight."""
+        return jets.apply_data_metric(self.order, r, self.block_weight, self.full_weight)
+
+
+@dataclass(frozen=True, eq=False, init=False, repr=False)
+class EntriesBatch(_Batch):
+    """The measurements of a least-squares fit to entries.
+
+    ``EntriesBatch(sample, y, *, block_weight=None, full_weight=None)``. Each sample is one position of the tensor.
+
+    ``sample`` is the index, numpy's multi-index: ``d`` integer arrays of one shape ``W``, or packed, one array
+    ``(d,) + W``. ``y`` and the full weight have one number per sample, and the block weight is one number. There are no
+    jets: a derivative of entries is an :py:class:`ApplyBatch` at the one-hot jet. For the rest see
+    :py:class:`ProbeBatch`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from t3toolbox.backend.optimization.fitting import EntriesBatch
+    >>> index = (np.array([3, 0]), np.array([1, 4]), np.array([2, 5]))        # W = (2,)
+    >>> print(EntriesBatch(index, np.zeros(2)).n_measurements)
+    2
+    """
+    sample:  Annotated[RaggedOrUniform, Spec(tags='int', len='d', elm_shape='W')]   # the index
+    y:       Optional[Annotated[Union[NDArray, float], Spec(space='Y*', shape='W+~C')]] = None
+
+    block_weight:  Optional[Annotated[Union[NDArray, float], Spec(shape='()')]] = None      # None = 1
+    full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='~W+~C')]] = None   # None = ones
+
+    kind = 'entries'
+
+    def __init__(self, sample, y=None, *, block_weight=None, full_weight=None) -> None:   # the types: the fields
+        self._set(sample=sample, y=y, block_weight=block_weight, full_weight=full_weight)
+
+    def validate(self):
+        """Check the fields against their types and each other, as on construction; return the sizes read."""
+        return match_types(EntriesBatch.validate, locals(), who='EntriesBatch',
+                           notes={'self': packing._index_notes(self.sample)['index']})
+
+    def data_metric(
+            self,
+            r: Annotated[Union[NDArray, float], Spec(space='Y*', shape='X')],
+    ) -> Annotated[NDArray, Spec(space='Y', shape='X')]:  # M r
+        """The data metric of this batch, ``M r = block_weight**2 * full_weight**2 * r``:
+        :py:func:`~t3toolbox.backend.sampling.jets.entries_data_metric` with the batch's weights, which checks ``r``."""
+        return jets.entries_data_metric(r, self.block_weight, self.full_weight)
 
 
 def _sample_note(
@@ -378,17 +349,24 @@ def _sample_note(
 ) -> str:         # the sentence a parse adds to its refusals
     if type(sample).__name__ == 'PackedVectors':
         return 'A PackedVectors is the frontend\'s: its .unpack() is the ragged form, its .array the packed one.'
-    return ('The sample is a tuple or a list of d arrays (ragged) or one array whose first axis is the mode '
-            '(uniform).')
+    return packing._JETS
 
 
-_BATCH_LEAVES = ('sample', 'y', 'block_weight', 'full_weight')
+def _register_batch(cls: type) -> None:
+    """A batch class as a jax pytree: ``order`` static, the other fields its children; checked when jax rebuilds it."""
+    names = tuple(f.name for f in dc.fields(cls))
+    leaves = tuple(name for name in names if name != 'order')
+
+    def rebuild(order, children):
+        fields = dict(zip(leaves, children), **({'order': order} if 'order' in names else {}))
+        return _rebuilt(cls, jax.tree_util.tree_leaves(children), fields)
+
+    jax.tree_util.register_pytree_node(cls, lambda b: (tuple(getattr(b, name) for name in leaves), b.order), rebuild)
+
 
 if jax_available:
-    jax.tree_util.register_pytree_node(
-        LeastSquaresBatch,
-        lambda b: (tuple(getattr(b, name) for name in _BATCH_LEAVES), (b.kind, b.order)),
-        lambda aux, children: LeastSquaresBatch(*aux, **dict(zip(_BATCH_LEAVES, children))))
+    for _cls in (ProbeBatch, ApplyBatch, EntriesBatch):
+        _register_batch(_cls)
 
 
 def _same_leaves(
@@ -405,20 +383,14 @@ def _same_leaves(
 
 
 def _take_W(
-        array:    NDArray,           # one array of a data-space object, its W axes at w_start
+        array:    NDArray,           # one array of a data-space object, its W axes at w_start, each 1 or its size
         w_start:  int,               # m (an apply or entries array, a ragged probe mode); 1 + m (mode-leading)
         W:        Tuple[int, ...],   # the batch's sample stack
         indices:  NDArray,           # integers, flat positions over W
-        what:     str,               # 'the data y' or 'the full weight', for the message
 ) -> NDArray:                        # W replaced by one axis: of 1 if every W axis was 1, else of len(indices)
-    '''One array of ``y`` or the full weight, drawn: its ``W`` axes (each 1 or ``W``'s size) kept as one axis of 1 when
-    every one is 1, else broadcast to ``W``, flattened and gathered at ``indices``.'''
-    n_w = len(W)
-    shape = tuple(np.shape(array))
-    if len(shape) < w_start + n_w or any(a not in (1, b) for a, b in zip(shape[w_start:w_start + n_w], W)):
-        raise ValueError('LeastSquaresBatch.take: %s has shape %s, whose axes %d to %d are not the sample stack W = '
-                         '%s (each axis 1 or its size): it is not of the type of z'
-                         % (what, shape, w_start, w_start + n_w - 1, W))
+    '''One array of ``y`` or the full weight, drawn: its ``W`` axes kept as one axis of 1 when every one is 1, else
+    broadcast to ``W``, flattened and gathered at ``indices``.'''
+    n_w, shape = len(W), tuple(np.shape(array))
     xnp, _, _ = get_backend(False, is_jax_ndarray(array))
     if all(a == 1 for a in shape[w_start:w_start + n_w]):
         return xnp.reshape(array, shape[:w_start] + (1,) + shape[w_start + n_w:])
@@ -433,20 +405,19 @@ def _take_data_space(
         value:    Any,               # y or the full weight, of the type of z: probe a tuple or a list of d arrays
                                      #   (ragged), or one packed array; else one array; None
         indices:  NDArray,           # integers, flat positions over W
-        what:     str,               # 'the data y' or 'the full weight', for the message
 ) -> Any:                            # value drawn, its form kept; None for None
-    '''``y`` or the full weight of a drawn batch (:py:meth:`LeastSquaresBatch.take`): its ``W`` axes start at ``m`` in
+    '''``y`` or the full weight of a drawn batch (its ``take``): its ``W`` axes start at ``m`` in
     an apply or entries array and in each array of a ragged probe object, and at ``1 + m`` in a packed probe array.'''
     if value is None:
         return None
     if kind == 'probe' and isinstance(value, (tuple, list)):
-        return [_take_W(array, m, W, indices, what) for array in value]
-    return _take_W(value, (1 + m) if kind == 'probe' else m, W, indices, what)
+        return [_take_W(array, m, W, indices) for array in value]
+    return _take_W(value, (1 + m) if kind == 'probe' else m, W, indices)
 
 
 def fit_variables(
         frame:            Tuple,                    # any of the engine's four forms, told by frame_form
-        batch:            LeastSquaresBatch,        # its data
+        batch:            Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         want:             Sequence[str],            # f, g, JtJp, Jp_norm_sq, Kp, Jp, r, f_resolution, the block sums
         centers:          Optional[Tuple] = None,   # (Vc, Hc): the point at a manifold frame; None on a point
         coordinates:      Optional[Tuple] = None,   # X, (V, H): JtJp, Jp_norm_sq, Jp; raw on a point
@@ -461,7 +432,7 @@ def fit_variables(
     """The engine's variables of a least-squares fit on its batch, at a frame.
 
     The fit is ``f = 1/2 <M r, r>`` with ``r = z(x) - y`` and ``M`` the batch's data metric
-    (:py:meth:`LeastSquaresBatch.data_metric`); this returns the quantities an optimizer asks for, ``want``, through
+    (its method ``data_metric``); this returns the quantities an optimizer asks for, ``want``, through
     one call of the engine
     (:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`) with the batch's kind, jet shape,
     sample, data and weights.
@@ -498,13 +469,13 @@ def fit_variables(
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
-    >>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch, fit_variables
+    >>> from t3toolbox.backend.optimization.fitting import ProbeBatch, fit_variables
     >>> from t3toolbox.backend.sampling.jets import affine_jet
     >>> np.random.seed(0)
     >>> x, target = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
     >>> frame, centers = t3_orthogonal_representations(x.data)
     >>> ww, pp = ([np.random.randn(7, N) for N in x.shape] for _ in range(2))          # W = (7,)
-    >>> batch = LeastSquaresBatch('probe', (1,), affine_jet(ww, pp), target.probe(affine_jet(ww, pp), (1,)))
+    >>> batch = ProbeBatch((1,), affine_jet(ww, pp), target.probe(affine_jet(ww, pp), (1,)))
     >>> (f, g), held = fit_variables(frame, batch, ('f', 'g'), centers=centers)
     >>> print(f.shape, [b.shape for b in g[0]], held.keys())
     () [(2, 4), (3, 5), (2, 6)] ('xi', 'mu', 'nu', 'eta', 'r')
@@ -513,13 +484,13 @@ def fit_variables(
     more sample axis), and fits a different problem -- the probes at ``ww`` and at ``pp`` separately, not along the
     line:
 
-    >>> plain = LeastSquaresBatch('probe', (), affine_jet(ww, pp), x.probe(affine_jet(ww, pp)))
+    >>> plain = ProbeBatch((), affine_jet(ww, pp), x.probe(affine_jet(ww, pp)))
     >>> (f_wrong,), _ = fit_variables(frame, plain, ('f',), centers=centers)
-    >>> (f_right,), _ = fit_variables(frame, LeastSquaresBatch('probe', (1,), affine_jet(ww, pp),
+    >>> (f_right,), _ = fit_variables(frame, ProbeBatch((1,), affine_jet(ww, pp),
     ...                                                        x.probe(affine_jet(ww, pp), (1,))), ('f',), centers=centers)
     >>> print(float(f_wrong) < 1e-20, float(f_right) < 1e-20)                 # each fits its own data exactly
     True True
-    >>> mixed = LeastSquaresBatch('probe', (1,), affine_jet(ww, pp), x.probe(affine_jet(ww, pp)))
+    >>> mixed = ProbeBatch((1,), affine_jet(ww, pp), x.probe(affine_jet(ww, pp)))
     >>> (f_mixed,), _ = fit_variables(frame, mixed, ('f',), centers=centers)
     >>> print(float(f_mixed) > 1.0)                    # the slots of the line are not the probes at ww and pp
     True
@@ -652,7 +623,7 @@ class LocalModel:
     regularizer's terms unscaled."""
     geom:     Any                                                # a geometry (backend.optimization.geometry.*
                                                                  #   GeometryOps); aux_data, so it must hash by VALUE
-    batch:    Any                                                # the fit's data (a LeastSquaresBatch); leaves; held
+    batch:    Any                                                # the fit's data (a ProbeBatch, ...); leaves; held
                                                                  #   belongs to it
     frame:    Tuple                                              # the frame: (D, U, L, R), a corewise point (B, G), or
                                                                  #   their uniform .data
@@ -817,7 +788,7 @@ class LocalModel:
 
 def local_model(
         geom:    Any,  # a geometry (backend.optimization.geometry.*GeometryOps)
-        batch:   Any,  # the fit's data, a LeastSquaresBatch
+        batch:   Any,  # the fit's data: a ProbeBatch, an ApplyBatch or an EntriesBatch
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
@@ -862,14 +833,14 @@ def local_model(
     >>> import numpy as np
     >>> import t3toolbox.backend.optimization.fitting as bfit
     >>> import t3toolbox.backend.base.corewise as cw
-    >>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+    >>> from t3toolbox.backend.optimization.fitting import ProbeBatch
     >>> from t3toolbox.backend.optimization.geometry import ManifoldGeometryOps
     >>> from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
     >>> from t3toolbox.backend.sampling.probing import t3_probe
     >>> np.random.seed(0)
     >>> shape, ranks = (4, 5, 6), ((2, 2, 2), (1, 2, 2, 1))
     >>> ww = [np.random.randn(20, N) for N in shape]
-    >>> batch = LeastSquaresBatch('probe', (), ww, t3_probe(t3_corewise_randn(shape, *ranks), ww))
+    >>> batch = ProbeBatch((), ww, t3_probe(t3_corewise_randn(shape, *ranks), ww))
     >>> geom = ManifoldGeometryOps()
     >>> x = t3_corewise_randn(shape, *ranks)
     >>> model = bfit.local_model(geom, batch, x)
@@ -974,7 +945,7 @@ def point_objective(
 
     >>> import numpy as np
     >>> import t3toolbox.backend.optimization.fitting as bfit
-    >>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+    >>> from t3toolbox.backend.optimization.fitting import ApplyBatch
     >>> from t3toolbox.backend.optimization.geometry import CorewiseGeometryOps
     >>> from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
     >>> from t3toolbox.backend.sampling.apply import t3_apply
@@ -983,7 +954,7 @@ def point_objective(
     >>> ww = [np.random.randn(10, N) for N in (4, 5, 6)]
     >>> y = np.random.randn(10)
     >>> f = bfit.point_objective(CorewiseGeometryOps(), 
-    ...                          LeastSquaresBatch('apply', (), ww, y), x)
+    ...                          ApplyBatch((), ww, y), x)
     >>> print(bool(np.isclose(f, 0.5 * np.sum((t3_apply(x, ww) - y) ** 2))))
     True
     """
@@ -1033,7 +1004,7 @@ def _scored(
 
 
 def flat_draw(
-        batch:       LeastSquaresBatch,  # the full batch
+        batch:       Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],  # the full batch
         batch_size:  int,                # samples per minibatch
 ) -> Callable:  # draw(rng) -> (the drawn batch, its misfit scale gamma)
     """The **default** minibatch draw: a uniform random subset of ``b = min(batch_size, n)`` of the ``n`` samples
@@ -1274,13 +1245,13 @@ def padded_start(
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.backend.optimization.optimizers as bopt
     >>> import t3toolbox.backend.optimization.fitting as bfit
-    >>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+    >>> from t3toolbox.backend.optimization.fitting import ProbeBatch
     >>> from t3toolbox.backend.optimization.geometry import ManifoldGeometryOps
     >>> from t3toolbox.backend.optimization.fitting import padded_start
     >>> np.random.seed(0)
     >>> shape = (5, 6, 5)
     >>> ww = [np.random.randn(60, n) for n in shape]
-    >>> batch = LeastSquaresBatch('probe', (), ww, t3.TuckerTensorTrain.randn(shape, (3, 4, 3), (1, 3, 3, 1)).probe(ww))
+    >>> batch = ProbeBatch((), ww, t3.TuckerTensorTrain.randn(shape, (3, 4, 3), (1, 3, 3, 1)).probe(ww))
     >>> x_old = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
     >>> start, movements, seconds = padded_start(batch, x_old.data, (3, 4, 3), (1, 3, 3, 1))
     >>> [D.shape[0] for D in start[0][0]], len(movements) <= 10

@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 '''The uniform frontend's per-mode object and batch: ``PackedVectors``, the uniform methods given one, the frontend
-``LeastSquaresBatch``, and the custom-loss walk. Every oracle is independent of what it tests: hand-padded arrays
+the batches, and the custom-loss walk. Every oracle is independent of what it tests: hand-padded arrays
 (``np.zeros`` and slice assignment), the ragged layer on the unpacked operands, ``np.einsum`` on dense tensors, and the
 norm tests and metrics written out. Packed operands carry finite junk (``1e3``) in their padding.'''
 import dataclasses as dc
@@ -13,6 +13,7 @@ import warnings
 
 import numpy as np
 
+from _fits import batch_of
 import t3toolbox as t3t
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -218,7 +219,7 @@ class TestPackedVectors(unittest.TestCase):
         shape is still refused, as is a ``tree_map`` to anything that is not one of jax's placeholders.'''
         import jax
         p = PackedVectors.pack(self.y)
-        batch = fitting.LeastSquaresBatch('probe', (), self.y, [2.0 * v for v in self.y]).pack()
+        batch = fitting.ProbeBatch((), self.y, [2.0 * v for v in self.y]).pack()
         s = np.arange(4.0)
         for label, objects in (('PackedVectors', p), ('batch', batch)):
             with self.subTest(case=label, axes='(None, 0)'):                     # the object held, s mapped
@@ -257,7 +258,7 @@ class TestPackedVectors(unittest.TestCase):
         if 'PytreeLeaf' not in placeholder:             # older jax (0.4.30) rebuilds from object() and formats it
             self.skipTest('this jax words a bad in_axes from object(), not from its PytreeLeaf')
         p = PackedVectors.pack(self.y)
-        batch = fitting.LeastSquaresBatch('probe', (), self.y, [2.0 * v for v in self.y]).pack()
+        batch = fitting.ProbeBatch((), self.y, [2.0 * v for v in self.y]).pack()
         for label, objects in (('PackedVectors', p), ('batch', batch)):
             with self.subTest(case=label):
                 with self.assertRaisesRegex(ValueError, 'specification must be a tree prefix of the corresponding'):
@@ -441,7 +442,7 @@ class TestTheFrontendBatch(unittest.TestCase):
         self.y = self.x.probe(self.ww)
         self.full = [self.rng.uniform(1, 2, (10, n)) for n in self.x.shape]
         self.bw = self.rng.uniform(1, 2, 3)
-        self.batch = fitting.LeastSquaresBatch('probe', (), self.ww, self.y, block_weight=self.bw,
+        self.batch = fitting.ProbeBatch((), self.ww, self.y, block_weight=self.bw,
                                                full_weight=self.full)
 
     def test_pack_against_hand_packing_and_unpack_round_trips(self):
@@ -463,28 +464,19 @@ class TestTheFrontendBatch(unittest.TestCase):
                 self.assertTrue(np.array_equal(again.y.array, p.y.array))     # zero padding where p's held junk
                 #                 (the arrays: corewise_equal no longer reads the padding)
 
-    def test_jets_of_sizes_differing_by_mode_and_y_only(self):
+    def test_jets_of_sizes_differing_by_mode(self):
         ww = jets(self.x.shape, (4,), (1,), self.rng)
         y = self.x.probe(ww, (1,))
-        p = fitting.LeastSquaresBatch('probe', (1,), ww, y).pack()
+        p = fitting.ProbeBatch((1,), ww, y).pack()
         back = p.unpack()
         self.assertTrue(np.array_equal(back.sample[1][0], ww[1][0]) and not np.any(back.sample[1][1]))
-        for only in (dict(y=y), dict(full_weight=[np.ones((2, 1, n)) for n in self.x.shape])):
-            with self.subTest(member=sorted(only)[0]):
-                b = fitting.LeastSquaresBatch('probe', (1,), None, only.get('y'), full_weight=only.get('full_weight'))
-                packed = b.pack()
-                member = packed.y if 'y' in only else packed.full_weight
-                self.assertEqual((member.mode_sizes, member.N), ((4, 5, 6), 6))
-                ragged = packed.unpack()
-                for a, c in zip(ragged.y if 'y' in only else ragged.full_weight, next(iter(only.values()))):
-                    self.assertTrue(np.array_equal(a, c))
 
     def test_entries_index(self):
         index = tuple(self.rng.integers(0, n, 7) for n in self.x.shape)
-        b = fitting.LeastSquaresBatch('entries', (), index, self.x.entries(index))
+        b = fitting.EntriesBatch(index, self.x.entries(index))
         p = b.pack()
         self.assertTrue(np.array_equal(p.sample, np.stack(index)))
-        self.assertEqual(repr(p), "t3toolbox.fitting.LeastSquaresBatch(kind='entries', order=(), uniform)")
+        self.assertEqual(repr(p), 't3toolbox.fitting.EntriesBatch(uniform)')
         back = p.unpack()
         self.assertIsInstance(back.sample, tuple)
         self.assertTrue(all(np.array_equal(a, c) for a, c in zip(back.sample, index)))
@@ -507,60 +499,32 @@ class TestTheFrontendBatch(unittest.TestCase):
         for a, c in zip(m.unpack(), ragged_m):
             self.assertTrue(close(a, c))
 
-    def test_check_gives_one_verdict_for_a_batch_and_its_packed_form(self):
-        bad_y = [a[:9] for a in self.y]                                 # W of 9 against a sample of 10
-        cases = [('good', self.batch), ('bad y', dc.replace(self.batch, y=bad_y)),
-                 ('bad block', dc.replace(self.batch, block_weight=np.ones(4)))]
-        for label, b in cases:
-            with self.subTest(case=label):
-                verdicts = []
-                for batch in (b, b.pack()):
-                    try:
-                        batch.check(self.x.shape)
-                        verdicts.append(None)
-                    except (TypeError, ValueError) as e:
-                        verdicts.append((type(e), str(e)))
-                self.assertEqual(verdicts[0], verdicts[1])
-        with self.assertRaisesRegex(ValueError, r't3toolbox.fitting.LeastSquaresBatch.check: the batch has the mode '
-                                                r'sizes \(4, 5, 6\), where shape is \(4, 5, 7\)'):
-            self.batch.pack().check((4, 5, 7))
-
     def test_the_refusals(self):
-        W = 't3toolbox.fitting.LeastSquaresBatch'
         p = self.batch.pack()
-        y_other = PackedVectors.pack([np.zeros((10, n)) for n in (4, 5, 5)])
+        y_other = PackedVectors.pack([np.zeros((10, n)) for n in (4, 5, 5)], N=6)
         y_wide = PackedVectors.pack(self.y, N=8)
+        P = fitting.ProbeBatch
         rows = [
-            ('B0', ValueError, W + ": unknown kind 'probes'", lambda: fitting.LeastSquaresBatch('probes', (), self.ww)),
-            ('B1', TypeError,
-             W + ': the sample of the probe kind is a tuple or a list of d arrays .*got one bare array',
-             lambda: fitting.LeastSquaresBatch('probe', (), p.sample.array)),
-            ('B2', TypeError, W + ': the index of the entries kind .*got a PackedVectors',
-             lambda: fitting.LeastSquaresBatch('entries', (), p.sample)),
-            ('B3', TypeError, W + r': the data y of the apply kind is one array .*got a tuple \(ragged\)',
-             lambda: fitting.LeastSquaresBatch('apply', (), self.ww, (np.zeros(10),))),
-            ('B4', TypeError,
-             W + ': the per-mode members of a batch are in one form; got the sample ragged, the data y '
-             'uniform', lambda: fitting.LeastSquaresBatch('probe', (), self.ww, p.y)),
-            ('B5', ValueError, W + r': the data y has the mode sizes \(4, 5, 5\), where the sample has \(4, 5, 6\)',
-             lambda: fitting.LeastSquaresBatch('probe', (), p.sample, y_other)),
-            ('B6', ValueError, W + ': the data y is packed to N = 8, where the sample is packed to N = 6',
-             lambda: fitting.LeastSquaresBatch('probe', (), p.sample, y_wide)),
-            ('B7', TypeError, W + '.pack: this batch is packed already', lambda: p.pack()),
-            ('B7u', TypeError, W + '.unpack: this batch is ragged already', lambda: self.batch.unpack()),
-            ('B7n', ValueError, W + r'.pack: this batch has no per-mode member \(no sample\): there is nothing to pack',
-             lambda: fitting.LeastSquaresBatch('apply', (), None, np.zeros(3)).pack()),
-            ('B7nu', ValueError, W + '.unpack: this batch has no per-mode member',
-             lambda: fitting.LeastSquaresBatch('apply', (), None, np.zeros(3)).unpack()),
-            ('B8', ValueError, W + r'.pack: y\[1\] and sample\[1\] disagree on N\[1\]',
-             lambda: fitting.LeastSquaresBatch('probe', (), self.ww, [self.y[0], np.zeros((10, 6)), self.y[2]]).pack()),
-            ('B9', TypeError, W + '.data_metric: r is a PackedVectors', lambda: p.data_metric(list(self.y))),
-            ('B10', ValueError, W + r'.data_metric: r has the mode sizes \(4, 5, 5\), where the batch has',
+            ('bare sample', TypeError, 'ProbeBatch: self.sample must be one of: .*; got one array', lambda: P((), p.sample.array)),
+            ('packed index', TypeError, 'EntriesBatch: self.sample .*got a PackedVectors',
+             lambda: fitting.EntriesBatch(p.sample)),
+            ('apply y a tuple', TypeError, r'ApplyBatch: self\.y must be one of: .*; got a tuple of 1',
+             lambda: fitting.ApplyBatch((), self.ww, (np.zeros(10),))),
+            ('mixed forms', TypeError, 'ProbeBatch: the per-mode members of a batch are in one form, .*; got sample ragged, '
+                                       'y packed', lambda: P((), self.ww, p.y)),
+            ('mode sizes', ValueError, r'ProbeBatch: self\.y\.mode_sizes and self\.sample\.mode_sizes disagree on N\[2\]',
+             lambda: P((), p.sample, y_other)),
+            ('width', ValueError, 'ProbeBatch: self.y.array and self.sample.array disagree on the padded width',
+             lambda: P((), p.sample, y_wide)),
+            ('packed twice', TypeError, 'ProbeBatch.pack: this batch is packed already', lambda: p.pack()),
+            ('unpacked twice', TypeError, 'ProbeBatch.unpack: this batch is ragged already', lambda: self.batch.unpack()),
+            ('narrow N', ValueError, 'N = 5 is below the largest mode size, 6', lambda: self.batch.pack(N=5)),
+            ('metric, r ragged', TypeError, 'ProbeBatch.data_metric: r is a PackedVectors', lambda: p.data_metric(list(self.y))),
+            ('metric, other sizes', ValueError, r'ProbeBatch.data_metric: r has the mode sizes \(4, 5, 5\), where the batch has',
              lambda: p.data_metric(y_other)),
-            ('B11', TypeError,
-             W + r'.data_metric: r is in the form of the batch \(ragged: a tuple or a list of d arrays\); '
-             'got a PackedVectors', lambda: self.batch.data_metric(p.y)),
-            ('B13', TypeError, W + ': == is not defined', lambda: p == p.take(np.arange(2))),
+            ('metric, r packed', TypeError, 'ProbeBatch.data_metric: r is in the form of the batch, ragged: .*got a PackedVectors',
+             lambda: self.batch.data_metric(p.y)),
+            ('==', TypeError, '==', lambda: p == p.take(np.arange(2))),
         ]
         for row, error, words, call in rows:
             with self.subTest(row=row):
@@ -574,29 +538,25 @@ class TestTheFrontendBatch(unittest.TestCase):
         ragged = fitting.local_model(t3m.MANIFOLD, self.batch, self.x)
         self.assertTrue(close(model.objective_value, ragged.objective_value))
         rows = [('E3', ValueError,
-                 r'local_model: the batch has the mode sizes \(4, 5, 6\), where the point has the shape',
+                 r'local_model: batch\.sample\.mode_sizes and x\.shape disagree on N\[2\]',
                  lambda: fitting.local_model(t3m.MANIFOLD, p,
                                              ut3.UniformTuckerTensorTrain.from_t3(
                                                  t3.TuckerTensorTrain.randn((4, 5, 7), (2, 3, 2), (1, 2, 2, 1))))),
                 ('E4', ValueError, 'local_model: the batch is packed to N = 9, where the point is padded to N = 6',
                  lambda: fitting.local_model(t3m.MANIFOLD, self.batch.pack(N=9), ux)),
-                ('E5', TypeError, 'local_model: a TuckerTensorTrain takes a ragged batch; the batch is packed',
-                 lambda: fitting.local_model(t3m.MANIFOLD, p, self.x)),
-                ('checked at entry', ValueError,                                 # the batch's check, not the engine's
-                 r'check_probe_data: y\[0\] and sample\[0\] disagree on W',
-                 lambda: fitting.local_model(t3m.MANIFOLD, dc.replace(self.batch, y=[a[:9] for a in self.y]).pack(), ux))]
+                ('E5', TypeError, 'local_model: a TuckerTensorTrain takes a ragged batch, and this one is packed',
+                 lambda: fitting.local_model(t3m.MANIFOLD, p, self.x))]
         for row, error, words, call in rows:
             with self.subTest(row=row):
                 with self.assertRaisesRegex(error, words):
                     call()
 
     def test_repr_and_data(self):
-        self.assertEqual(repr(self.batch), "t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), ragged)")
+        self.assertEqual(repr(self.batch), 't3toolbox.fitting.ProbeBatch(order=(), ragged)')
         p = self.batch.pack()
-        self.assertEqual(repr(p), "t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), uniform, "
-                                  "mode_sizes=(4, 5, 6), N=6)")
-        self.assertIs(type(p.data), fb.LeastSquaresBatch)
-        self.assertEqual(repr(p.data), "t3toolbox.backend.optimization.fitting.LeastSquaresBatch(kind='probe', order=(), uniform)")
+        self.assertEqual(repr(p), 't3toolbox.fitting.ProbeBatch(order=(), uniform, mode_sizes=(4, 5, 6), N=6)')
+        self.assertIs(type(p.data), fb.ProbeBatch)
+        self.assertEqual(repr(p.data), 't3toolbox.backend.optimization.fitting.ProbeBatch(order=(), uniform)')
         self.assertIs(p.data.sample, p.sample.array)
 
     @unittest.skipUnless(jax_available, 'jax')
@@ -606,7 +566,7 @@ class TestTheFrontendBatch(unittest.TestCase):
         f = jax.jit(lambda b: b.data_metric(b.y))
         out = f(p)
         self.assertEqual(out.mode_sizes, (4, 5, 6))
-        f(fitting.LeastSquaresBatch('probe', (), [w + 1.0 for w in self.ww], self.y, block_weight=self.bw,
+        f(fitting.ProbeBatch((), [w + 1.0 for w in self.ww], self.y, block_weight=self.bw,
                                     full_weight=self.full).pack())
         self.assertEqual(f._cache_size(), 1)
         back = jax.jit(lambda b: b.unpack())(p)
@@ -647,9 +607,9 @@ class TestTheCustomLossWalk(unittest.TestCase):
 
 
 SHAPE = (4, 5, 6)
-E1_WORDS = ("%s: %s is a t3toolbox.backend.optimization.fitting.LeastSquaresBatch, the backend's; the frontend takes a "
-            't3toolbox.fitting.LeastSquaresBatch, made with the same arguments (a packed per-mode member wrapped with '
-            'its mode sizes, PackedVectors(array, mode_sizes)), and hands the backend its .data')
+E1_WORDS = ('%s: batch must be a ProbeBatch or a ApplyBatch or a EntriesBatch; got a '
+            't3toolbox.backend.optimization.fitting.ApplyBatch')
+VAL, DRAW = 'newton_cg, the validation batch', 'mc_sgd, the batch a draw returned'
 
 
 def exactly(words):
@@ -811,7 +771,7 @@ class TestWhereABatchEnters(unittest.TestCase):
         self.x, self.ux, _ = uniform_point()
         rng = np.random.default_rng(13)
         self.ww = [rng.standard_normal((20, n)) for n in SHAPE]
-        self.ragged = fitting.LeastSquaresBatch('apply', (), self.ww, self.x.apply(self.ww))
+        self.ragged = fitting.ApplyBatch((), self.ww, self.x.apply(self.ww))
         self.packed = self.ragged.pack()
 
     def draw_of(self, batch):
@@ -823,65 +783,63 @@ class TestWhereABatchEnters(unittest.TestCase):
         for who, call in (('local_model', lambda b: fitting.local_model(t3m.MANIFOLD, b, x)),
                           ('newton_cg', lambda b: topt.newton_cg(t3m.MANIFOLD, b, x, max_newton=1))):
             with self.subTest(entry=who):
-                with self.assertRaisesRegex(TypeError, '%s: the batch is a t3toolbox.fitting.LeastSquaresBatch; got a '
-                                                       'dict' % who):
+                with self.assertRaisesRegex(TypeError, '%s: batch must be a ProbeBatch or a ApplyBatch or a EntriesBatch; got a dict'
+                                            % who):
                     call({'kind': 'apply'})
 
     def test_the_rows(self):
         x, ux, rg, pk = self.x, self.ux, self.ragged, self.packed
         rng = np.random.default_rng
-        mine = dc.dataclass(frozen=True, eq=False, init=False)(type('Mine', (fb.LeastSquaresBatch,), {}))
-        other_order = fb.LeastSquaresBatch('apply', (1,), self.ww, np.zeros((2, 20)))
-        narrow = fitting.LeastSquaresBatch('apply', (), [w[:, :n] for w, n in zip(self.ww, (4, 5, 5))],
+        other_order = fb.ApplyBatch((1,), self.ww, np.zeros((2, 20)))
+        narrow = fitting.ApplyBatch((), [w[:, :n] for w, n in zip(self.ww, (4, 5, 5))],
                                            np.zeros(20))
-        e2 = '%s: a UniformTuckerTensorTrain takes a packed batch; %s is ragged: pack it once with batch.pack(N=6)'
+        e2 = ('%s: a UniformTuckerTensorTrain takes a packed batch, and this one is ragged: pack it once with '
+              'batch.pack(N=6)')
         rows = [
-            ('E1 local_model, ragged', TypeError, E1_WORDS % ('local_model', 'the batch'),
+            ('E1 local_model, ragged', TypeError, E1_WORDS % 'local_model',
              lambda: fitting.local_model(t3m.MANIFOLD, rg.data, x)),
-            ('E1 local_model, uniform', TypeError, E1_WORDS % ('local_model', 'the batch'),
+            ('E1 local_model, uniform', TypeError, E1_WORDS % 'local_model',
              lambda: fitting.local_model(t3m.MANIFOLD, pk.data, ux)),
-            ('E1 a subclass of the backend batch', TypeError, E1_WORDS % ('local_model', 'the batch'),
-             lambda: fitting.local_model(t3m.MANIFOLD, mine('apply', (), self.ww, rg.y), x)),
-            ('E1 gradient_descent', TypeError, E1_WORDS % ('gradient_descent', 'the batch'),
+            ('E1 gradient_descent', TypeError, E1_WORDS % 'gradient_descent',
              lambda: topt.gradient_descent(t3m.MANIFOLD, rg.data, x, n_iter=1)),
-            ('E1 newton_cg, the validation batch', TypeError, E1_WORDS % ('newton_cg', 'the validation batch'),
+            ('E1 newton_cg, the validation batch', TypeError, E1_WORDS % VAL,
              lambda: topt.newton_cg(t3m.MANIFOLD, rg, x, val_batch=rg.data, max_newton=1)),
-            ('E1 mc_sgd, a draw', TypeError, E1_WORDS % ('mc_sgd', 'the batch a draw returned'),
+            ('E1 mc_sgd, a draw', TypeError, E1_WORDS % DRAW,
              lambda: topt.mc_sgd(t3m.MANIFOLD, rg, x, rng(0), 8, draw=self.draw_of(rg.take(np.arange(8)).data),
                                  max_iter=1)),
-            ('E1 before the kind and order of a draw', TypeError, E1_WORDS % ('adam', 'the batch a draw returned'),
+            ('E1 before the kind and order of a draw', TypeError, E1_WORDS % 'adam, the batch a draw returned',
              lambda: topt.adam(t3m.COREWISE, rg, x, rng(0), 8, draw=self.draw_of(other_order), max_iter=1)),
             ('E1 before the kind and order of the validation batch', TypeError,
-             E1_WORDS % ('newton_cg', 'the validation batch'),
+             E1_WORDS % VAL,
              lambda: topt.newton_cg(t3m.MANIFOLD, rg, x, val_batch=other_order, max_newton=1)),
-            ('E2 local_model', TypeError, e2 % ('local_model', 'the batch'),
+            ('E2 local_model', TypeError, e2 % 'local_model',
              lambda: fitting.local_model(t3m.MANIFOLD, rg, ux)),
-            ('E2 newton_cg', TypeError, e2 % ('newton_cg', 'the batch'),
+            ('E2 newton_cg', TypeError, e2 % 'newton_cg',
              lambda: topt.newton_cg(t3m.MANIFOLD, rg, ux, max_newton=1)),
-            ('E2 adam', TypeError, e2 % ('adam', 'the batch'),
+            ('E2 adam', TypeError, e2 % 'adam',
              lambda: topt.adam(t3m.COREWISE, rg, ux, rng(0), 8, max_iter=1)),
-            ('E2 mc_sgd, a draw', TypeError, e2 % ('mc_sgd', 'the batch a draw returned'),
+            ('E2 mc_sgd, a draw', TypeError, e2 % DRAW,
              lambda: topt.mc_sgd(t3m.MANIFOLD, pk, ux, rng(0), 8,
                                  draw=self.draw_of(rg.take(np.arange(8))), max_iter=1)),
-            ('E3 mc_sgd, a draw of other mode sizes', ValueError,
-             'mc_sgd: the batch a draw returned has the mode sizes (4, 5, 5), where the point has the shape (4, 5, 6)',
-             lambda: topt.mc_sgd(t3m.MANIFOLD, pk, ux, rng(0), 8, draw=self.draw_of(narrow.pack(N=6)),
-                                 max_iter=1)),
-            ('E3 before E4', ValueError,
-             'local_model: the batch has the mode sizes (4, 5, 5), where the point has the shape (4, 5, 6)',
-             lambda: fitting.local_model(t3m.MANIFOLD, narrow.pack(N=8), ux)),
             ('E4 newton_cg, the validation batch', ValueError,
-             'newton_cg: the validation batch is packed to N = 8, where the point is padded to N = 6; pack its ragged '
+             VAL + ': the batch is packed to N = 8, where the point is padded to N = 6; pack its ragged '
              'form with batch.pack(N=6)',
              lambda: topt.newton_cg(t3m.MANIFOLD, pk, ux, val_batch=rg.pack(N=8), max_newton=1)),
             ('E5 gradient_descent', TypeError,
-             'gradient_descent: a TuckerTensorTrain takes a ragged batch; the batch is packed (for a '
+             'gradient_descent: a TuckerTensorTrain takes a ragged batch, and this one is packed (for a '
              'UniformTuckerTensorTrain): batch.unpack() is the ragged batch',
              lambda: topt.gradient_descent(t3m.MANIFOLD, pk, x, n_iter=1))]
         for row, error, words, call in rows:
             with self.subTest(row=row):
                 with self.assertRaisesRegex(error, exactly(words)):
                     call()
+        for who, call in ((DRAW, lambda: topt.mc_sgd(t3m.MANIFOLD, pk, ux, rng(0), 8, max_iter=1,
+                                                     draw=self.draw_of(narrow.pack(N=6)))),
+                          ('local_model', lambda: fitting.local_model(t3m.MANIFOLD, narrow.pack(N=8), ux))):
+            with self.subTest(row='other mode sizes', who=who):
+                with self.assertRaisesRegex(ValueError, who + r': batch\.sample\.mode_sizes and x\.shape disagree on N\[2\]'):
+                    call()
+
 
 class TestTheLocalModel(unittest.TestCase):
     '''The frontend model on a uniform point: for the probe kind its residual and Jacobian product are
@@ -893,7 +851,7 @@ class TestTheLocalModel(unittest.TestCase):
         rng = np.random.default_rng(14)
         ww = [rng.standard_normal((10, n)) for n in SHAPE]
         y = [rng.standard_normal((10, n)) for n in SHAPE]
-        batch = junked_batch(fitting.LeastSquaresBatch('probe', (), ww, y).pack())
+        batch = junked_batch(fitting.ProbeBatch((), ww, y).pack())
         model = fitting.local_model(t3m.MANIFOLD, batch, ux)
         r = model.residual
         self.assertIsInstance(r, PackedVectors)
@@ -906,9 +864,7 @@ class TestTheLocalModel(unittest.TestCase):
         self.assertTrue(Jp.mode_sizes == SHAPE and padding_is_zero(Jp))
         for a, b in zip(Jp.unpack(), dense_probe(p.to_dense(), ww)):
             self.assertTrue(close(a, b))
-        self.assertIsInstance(model.batch, fitting.LeastSquaresBatch)
-        self.assertEqual(repr(model.batch), "t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), uniform, "
-                                            "mode_sizes=(4, 5, 6), N=6)")
+        self.assertEqual(repr(model.batch), 't3toolbox.fitting.ProbeBatch(order=(), uniform, mode_sizes=(4, 5, 6), N=6)')
         m = model.batch.data_metric(r)                                     # composes: no weights, M r = r
         self.assertIsInstance(m, PackedVectors)
         for a, b in zip(m.unpack(), r.unpack()):
@@ -921,13 +877,13 @@ class TestTheLocalModel(unittest.TestCase):
         index = tuple(rng.integers(0, n, size=10) for n in SHAPE)          # numpy's multi-index: the batch packs it
         for kind, sample, y in (('apply', ww, rng.standard_normal(10)), ('entries', index, rng.standard_normal(10))):
             with self.subTest(kind=kind):
-                batch = fitting.LeastSquaresBatch(kind, (), sample, y).pack()
+                batch = batch_of(fitting, kind, (), sample, y).pack()
                 model = fitting.local_model(t3m.COREWISE, batch, ux)
                 z = x.apply(ww) if kind == 'apply' else x.to_dense()[index]
                 self.assertIs(type(model.residual), np.ndarray)
                 self.assertTrue(close(model.residual, z - y))
                 self.assertIs(type(model.jacobian(t3m.COREWISE.randn(model.base_point))), np.ndarray)
-                self.assertIsInstance(model.batch, fitting.LeastSquaresBatch)
+                self.assertIs(type(model.batch), type(batch))
 
 
 class TestAUniformFitNamesNoBackendModule(unittest.TestCase):
@@ -944,7 +900,7 @@ class TestAUniformFitNamesNoBackendModule(unittest.TestCase):
         index = tuple(rng.integers(0, n, size=80) for n in SHAPE)
         for kind, sample, y in (('probe', ww, target.probe(ww)), ('entries', index, target.entries(index))):
             with self.subTest(kind=kind):
-                batch = t3t.LeastSquaresBatch(kind, (), sample, y).pack()
+                batch = batch_of(fitting, kind, (), sample, y).pack()
                 x, stats = t3t.newton_cg(t3t.MANIFOLD, batch, ux0, max_newton=5)
                 self.assertIsInstance(x, t3t.UniformTuckerTensorTrain)
                 self.assertLess(stats['losses'][-1], stats['losses'][0])
@@ -965,7 +921,7 @@ class TestAdamOnAUniformManifold(unittest.TestCase):
         x0 = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 2, 2, 1)))
         ww = [np.random.randn(60, N) / np.sqrt(N) for N in SHAPE]
         ya = A.apply(ww)
-        batch = fitting.LeastSquaresBatch('apply', (), ww, ya).pack()
+        batch = fitting.ApplyBatch((), ww, ya).pack()
 
         def loss(x):
             return 0.5 * float(np.sum((x.to_t3().apply(ww) - ya) ** 2))
@@ -998,7 +954,7 @@ class TestAFitAtAPaddedWidth(unittest.TestCase):
 
     def test_the_fit_at_a_padded_width_is_the_fit_on_the_real_modes(self):
         for kind, y in (('probe', list(self.A.probe(self.ww))), ('apply', self.A.apply(self.ww))):
-            batch = fitting.LeastSquaresBatch(kind, (), self.ww, y)
+            batch = batch_of(fitting, kind, (), self.ww, y)
             wide = self.fits(batch.pack(N=9), ut3.UniformTuckerTensorTrain.from_t3(self.x0, N=9))
             tight = self.fits(batch.pack(), ut3.UniformTuckerTensorTrain.from_t3(self.x0))
             ragged = self.fits(batch, self.x0)
@@ -1044,8 +1000,7 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
             ('O5c', 'TuckerTensorTrain.probe_corewise_hessian, c', c,
              lambda a: x.probe_corewise_hessian(ww, a, _cwd.direction(x, x.data)).coordinates, 'c'),
             ('O5c', 'T3Frame.probe_transpose, c', c, lambda a: T.probe_transpose(vr.frame, ww, a), 'c'),
-            ('O5d', 'a ragged fit, the batch of the backend: check, y', c,
-             lambda a: fb.LeastSquaresBatch('probe', (), ww, a).check(SHAPE), 'y'),   # check_probe_data's parse
+            ('O5d', 'a ragged fit, the batch of the backend: y', c, lambda a: fb.ProbeBatch((), ww, a), 'y'),
             ('O5d', 'a ragged fit, the engine: y', c,
              lambda a: sv.sampling_variables('probe', vr.frame.data, ww, ('r',), y=a, centers=self.centers), 'y')]
 

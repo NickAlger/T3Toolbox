@@ -15,7 +15,7 @@ accepts **either** representation and infers it from ``x0``:
     x_opt, stats = optimizers.newton_cg(t3m.MANIFOLD, batch,        x0_ragged)   # ragged
     x_opt, stats = optimizers.newton_cg(t3m.MANIFOLD, batch.pack(), x0_uniform)  # uniform  <-- here
 
-(``batch = LeastSquaresBatch('apply', (), ww, b)``; a uniform ``x0`` takes the batch
+(``batch = ApplyBatch((), ww, b)``; a uniform ``x0`` takes the batch
 packed once with ``batch.pack()``.)
 
 The uniform run returns a ``UniformTuckerTensorTrain``, fully packed, and (under ``use_jit=True`` with jax
@@ -132,7 +132,7 @@ def main():
     ww_train = [w[:N_TRAIN] for w in ww_all]
     ww_val = [w[N_TRAIN:] for w in ww_all]
     b_train, b_val = b_all[:N_TRAIN], b_all[N_TRAIN:]
-    batch = fitting.LeastSquaresBatch('apply', (), ww_train, b_train)
+    batch = fitting.ApplyBatch((), ww_train, b_train)
     ubatch = batch.pack()                                    # the uniform layer takes the batch packed, once
     print(f"Measurements (applies): {N_TRAIN} train + {N_VAL} validation,  "
           f"{NOISE_LEVEL * 100:.0f}% noise.  (probe rows normalized to unit norm)\n")

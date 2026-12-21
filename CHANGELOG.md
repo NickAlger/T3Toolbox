@@ -7,6 +7,15 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **A batch is one of three classes, and checks itself.** `LeastSquaresBatch(kind, order, sample, y, ...)` is replaced,
+  in `t3toolbox.fitting` and in `t3toolbox.backend.optimization.fitting`, by `ProbeBatch(order, sample, y, ...)`,
+  `ApplyBatch(order, sample, y, ...)` and `EntriesBatch(sample, y, ...)`, whose fields state their types. A batch whose
+  sample, data and weights do not fit together is refused when it is made; `local_model`, `padded_start` and the
+  optimizers check it against the point. A batch needs its sample (it could be made without one, for its
+  `data_metric` or to pack data alone: use the `*_data_metric` functions and `PackedVectors.pack`). Removed: the method
+  `check` of both batches, and `check_vectors`, `check_index`, `check_probe_data`, `check_apply_data`,
+  `check_entries_data`, `check_probe_full_weight`, `check_apply_full_weight` and `check_entries_full_weight` of
+  `backend.sampling.packing`. To check arrays on their own, state their types to `match_types`.
 - **The weight checkers and `check_mode_scales` are removed; the functions they guarded refuse a misfit.**
   `t3_weights_consistent`, `fv_weights_consistent`, `ut3_weights_consistent`, `ufv_weights_consistent` and the
   `is_consistent_with` methods of `T3Weights`, `T3FrameWeights`, `UT3Weights` and `UT3FrameWeights` are gone: the

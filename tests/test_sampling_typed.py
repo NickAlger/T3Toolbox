@@ -55,7 +55,7 @@ import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.algebra.t3_constructors as t3_constructors
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.tv_operations as tv_operations
-from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+from _fits import batch_of
 
 from _typing_laws import JetLaw, InputLaw, assert_law, law_error
 import _corewise as _cwd
@@ -361,7 +361,7 @@ class TestTheOracle(Fixture):
         return (y, weight) if kind == 'probe' else (y[0], weight[0])
 
     def query(self, kind, order, base, centers, sample, y, weight, directions):
-        drawn = LeastSquaresBatch(kind, order, sample, y, full_weight=weight).take(self.INDICES)
+        drawn = batch_of(bfit, kind, order, sample, y, full_weight=weight).take(self.INDICES)
         values, _ = bfit.fit_variables(base, drawn, self.WANT, **directions, centers=centers)
         return values
 

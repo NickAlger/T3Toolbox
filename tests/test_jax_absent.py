@@ -35,7 +35,7 @@ with warnings.catch_warnings(record=True) as w:
     xj = x.to_jax()
     xnp, _, _ = common.get_backend(False, True)
     ww = tuple(np.random.randn(6, n) for n in x.shape)
-    fbatch = fitting.LeastSquaresBatch('apply', (), ww, x.apply(ww))
+    fbatch = fitting.ApplyBatch((), ww, x.apply(ww))
     x_opt, stats = topt.newton_cg(t3m.MANIFOLD, fbatch, x, max_newton=2, use_jit=True)
 assert all(isinstance(c, np.ndarray) for c in x.tucker_cores), 'randn(use_jax=True) must fall back to numpy'
 assert isinstance(xj.tucker_cores[0], np.ndarray) and isinstance(ux.tucker_supercore, np.ndarray)
@@ -73,7 +73,7 @@ lift = fvo.fv_lift_factors(frame.data, centers, 1e-6)
 assert type(lift) is fvo.LiftFactors
 geom = bgeo.ManifoldGeometryOps()
 line = jets_.affine_jet(wwe, ppe)
-batch = bfit.LeastSquaresBatch('probe', (order,), line, target.probe(line, (order,)))     # the Taylor coefficients
+batch = bfit.ProbeBatch((order,), line, target.probe(line, (order,)))     # the Taylor coefficients
 lm = bfit.local_model(geom, batch, xe.data, hessian='exact')
 assert type(lm.curvature) is bfit.CurvatureState and lm.is_exact
 assert type(lm.curvature.geometry_data) is bgeo.ManifoldCurvatureData
@@ -81,7 +81,7 @@ cdata = geom.curvature_precompute(lm.frame, lm.centers, lm.riesz(lm.curvature.mi
 assert type(cdata) is bgeo.ManifoldCurvatureData
 state = bfit.CurvatureState(lm.curvature.misfit_gradient, cdata)
 assert type(state) is bfit.CurvatureState
-front = fitting.LeastSquaresBatch(batch.kind, batch.order, batch.sample, batch.y)   # the frontend's (K4)
+front = fitting.ProbeBatch(batch.order, batch.sample, batch.y)   # the frontend's (K4)
 model = fitting.local_model(t3m.MANIFOLD, front, xe, hessian='exact')
 assert type(model) is fitting.LocalModel and model.is_exact
 p = t3m.MANIFOLD.randn(model.frame)
@@ -92,7 +92,7 @@ common._JAX_WARNED.clear()          # the warning is once per call site; re-arm 
 with warnings.catch_warnings(record=True) as w2:
     warnings.simplefilter('always')
     y_taylor, block, _ = fitting.prepare_probe_derivative_data((order,), data)
-    dbatch = fitting.LeastSquaresBatch('probe', (order,), fitting.affine_jet(wwe, ppe), y_taylor, block_weight=block)
+    dbatch = fitting.ProbeBatch((order,), fitting.affine_jet(wwe, ppe), y_taylor, block_weight=block)
     xe_opt, st = topt.newton_cg(t3m.MANIFOLD, dbatch, xe,
                                 hessian='exact', use_jit=True, max_newton=4)
 assert isinstance(xe_opt, t3.TuckerTensorTrain) and isinstance(xe_opt.tucker_cores[0], np.ndarray)
@@ -183,14 +183,10 @@ with warnings.catch_warnings():
         sample = index if kind == 'entries' else (jets.affine_jet(ww, pp) if len(order) == 1 else jets.affine_jet(ww, pp, qq))
         y = [rng.standard_normal(F + W + (n,)) for n in shape] if kind == 'probe' else rng.standard_normal(F + W)
         blocks = 0.5 + rng.random(((3,) if kind == 'probe' else ()) + F)
-        if kind == 'entries':                                                   # packing's checkers (K3)
-            packing.check_index(sample, shape)
-            packing.check_entries_data(y, sample)
-        else:
-            packing.check_vectors(sample, order, shape)
-            getattr(packing, 'check_%s_data' % kind)(y, sample, order)
-        full = [0.5 + np.abs(a) for a in y] if kind == 'probe' else 0.5 + np.abs(y)   # K1 part 4: the batch's check
-        fitting.LeastSquaresBatch(kind, order, sample, y, block_weight=blocks, full_weight=full).check(shape)
+        full = [0.5 + np.abs(a) for a in y] if kind == 'probe' else 0.5 + np.abs(y)   # a batch checks itself
+        make = {'probe': fitting.ProbeBatch, 'apply': fitting.ApplyBatch}.get(kind)
+        (make(order, sample, y, block_weight=blocks, full_weight=full) if make else
+         fitting.EntriesBatch(sample, y, block_weight=blocks, full_weight=full))
         if kind == 'probe':                                                     # K1 part 3: the two weights
             dual = on_numpy(jets.probe_jet_to_dual_jet(order, y, blocks, None))
             on_numpy(jets.probe_dual_jet_to_jet(order, dual, blocks, None))
@@ -240,16 +236,11 @@ with warnings.catch_warnings():
     assert t3toolbox.affine_jet is jets.affine_jet and t3toolbox.index_to_one_hot is jets.index_to_one_hot
     assert np.allclose(ux.unscale_modes(ut3.PackedVectors.pack(scales, N=ux.N)).to_dense(),
                        x.unscale_modes(scales).to_dense())
-    # K2: the packers, the unpackers and the checkers of the ragged form, on numpy
+    # K2: the packers and the unpackers, on numpy
     packed = on_numpy(packing.pack_vectors(ww, N=8))
     assert all(np.array_equal(a, b) for a, b in zip(on_numpy(packing.unpack_vectors(packed, shape)), ww))
     assert np.array_equal(on_numpy(packing.unpack_index(on_numpy(packing.pack_index(tuple(index))))), index)
     assert packing.form_of(ww) == 'ragged' and packing.form_of(packed) == 'uniform'
-    packing.check_vectors(ww, (), shape)
-    packing.check_index(tuple(index), shape)
-    packing.check_probe_data(ww, ww, ())
-    packing.check_apply_full_weight(np.ones(W), ww, ())
-    packing.check_entries_data(np.zeros(W), tuple(index))
 print('JAX_ABSENT_OK')
 '''
 

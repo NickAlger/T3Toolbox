@@ -5,10 +5,10 @@
 
 A thin wrapper over :py:mod:`t3toolbox.backend.optimization.optimizers` (where the algorithms live -- check-free, so a
 raw-``.data`` user can call them directly). Each optimizer takes ``(geometry, batch, x0, ...)``: the
-frontend geometry, the **batch** of data of the least-squares fit (a :py:class:`~t3toolbox.fitting.LeastSquaresBatch`)
+frontend geometry, the **batch** of data of the least-squares fit (a :py:class:`~t3toolbox.fitting.ProbeBatch`, ``ApplyBatch`` or ``EntriesBatch``)
 and the start. This layer (1) takes the batch in
-``x0``'s form (ragged for a ``TuckerTensorTrain``, packed once with :py:meth:`~t3toolbox.fitting.LeastSquaresBatch.pack`
-for a ``UniformTuckerTensorTrain``, of its mode sizes and ``N``) and checks it (``batch.check``, structural, before any
+``x0``'s form (ragged for a ``TuckerTensorTrain``, packed once with ``batch.pack()``
+for a ``UniformTuckerTensorTrain``, of its mode sizes and ``N``) and checks it against ``x0`` (structural, before any
 work), (2) maps the geometry to the backend one, ties ``x0``'s factors on a shared geometry (the geometry's base
 point) and, on a manifold geometry, reduces ``x0`` to minimal ranks (the same tensor; a corewise geometry keeps
 the cores it was given), (3) hands the backend the batch's ``.data``, (4) calls the backend optimizer on the raw cores, and (5)
@@ -94,7 +94,7 @@ def _rewrap(
 
 
 def _same_kind_and_order(
-        batch:  Any,  # the full batch, a frontend LeastSquaresBatch
+        batch:  Any,  # the full batch, a frontend batch
         other:  Any,  # a drawn or validation batch, likewise
         who:    str,  # for the message
 ) -> None:
@@ -114,9 +114,8 @@ def _frontend_draw(
         who:    str,
 ) -> Optional[Callable]:                                                    # draw, each batch handed over as its .data
     """A user's draw returns the pair ``(batch, gamma)``, the drawn batch and the scale of its estimate of the full
-    misfit (a ``TypeError`` otherwise). Each batch is handed over as its ``.data``, after its form, mode sizes and ``N`` against
-    x0 (:py:func:`~t3toolbox.fitting.prepare_batch` with ``check=False``: two tuples per draw, no check of its arrays
-    each step) and its kind and jet shape against the full batch's (a draw of another kind or order would fit another
+    misfit (a ``TypeError`` otherwise). Each batch is handed over as its ``.data``, after its types and form against
+    x0 (:py:func:`~t3toolbox.fitting.prepare_batch`) and its kind and jet shape against the full batch's (a draw of another kind or order would fit another
     objective). Nothing is packed: a draw returns batches in x0's form (``batch.take(...)`` of a packed batch is
     one)."""
     if draw is None:
@@ -129,7 +128,7 @@ def _frontend_draw(
                             'of the full misfit (n / b for a uniform draw of b of n samples); got a %s'
                             % (who, type(pair).__name__))
         drawn, gamma = pair
-        handed = _fitting.prepare_batch(drawn, x0, who, 'the batch a draw returned', check=False)   # the type first
+        handed = _fitting.prepare_batch(drawn, x0, who + ', the batch a draw returned')  # the type first
         _same_kind_and_order(batch, drawn, 'the batch a draw returned')                             # then the kind
         return handed, gamma
     return checked
@@ -141,10 +140,8 @@ def _frontend_draw(
 def gradient_descent(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
 
-        batch:   Any,                                                        # its data, e.g. LeastSquaresBatch('probe',
-                                                                             #   (), ww, y)
-        x0:      Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point (any cores; the geometry
-                                                                             #   orthogonalizes internally)
+        batch:  Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],
+        x0:     Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point
 
         regularizer:   Any = None,              # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
         g0_reference:  Optional[str] = None,    # the stop's ‖g0‖: None = the geometry's own ('zero' on manifolds); 'zero'
@@ -187,13 +184,13 @@ def gradient_descent(
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.manifold as t3m
     >>> import t3toolbox.optimizers as optimizers
-    >>> from t3toolbox.fitting import LeastSquaresBatch
+    >>> from t3toolbox.fitting import ApplyBatch
     >>> np.random.seed(0)
     >>> A = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
     >>> ww = [np.random.randn(60, N) for N in (4, 5, 6)]
     >>> x0 = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
     >>> x, stats = optimizers.gradient_descent(t3m.MANIFOLD, 
-    ...                                        LeastSquaresBatch('apply', (), ww, A.apply(ww)), x0, n_iter=20)
+    ...                                        ApplyBatch((), ww, A.apply(ww)), x0, n_iter=20)
     >>> stats['losses'][-1] < 0.1 * stats['losses'][0]
     True
     """
@@ -206,11 +203,10 @@ def gradient_descent(
 def mc_sgd(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # MANIFOLD intended
 
-        batch:       Any,                                                        # its full data (with n_measurements /
-                                                                                 #   take for the default draw)
-        x0:          Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point
-        rng:         np.random.Generator,                                        # passed to the draw each step
-        batch_size:  int,                                                        # measurements per minibatch (the default
+        batch:       Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],  # its full data
+        x0:          Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],               # initial point
+        rng:         np.random.Generator,                                                     # passed to the draw
+        batch_size:  int,                                                                     # samples per minibatch (the default
                                                                                  #   flat draw's; unread with a draw)
 
         regularizer:  Any = None,                 # optional regularizer, e.g. optimizers.IdentityRegularizer(λ); not scaled
@@ -253,11 +249,10 @@ def mc_sgd(
 def adam(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # COREWISE intended
 
-        batch:       Any,                                                        # its full data (with n_measurements /
-                                                                                 #   take for the default draw)
-        x0:          Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point
-        rng:         np.random.Generator,                                        # passed to the draw each step
-        batch_size:  int,                                                        # measurements per minibatch (the default
+        batch:       Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],  # its full data
+        x0:          Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],               # initial point
+        rng:         np.random.Generator,                                                     # passed to the draw
+        batch_size:  int,                                                                     # samples per minibatch (the default
                                                                                  #   flat draw's; unread with a draw)
 
         regularizer:  Any = None,                 # optional regularizer, e.g. optimizers.IdentityRegularizer(λ); not scaled
@@ -306,16 +301,16 @@ def adam(
 def newton_cg(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # MANIFOLD intended
 
-        batch:   Any,                                                        # its data, e.g. LeastSquaresBatch('probe',
-                                                                             #   order, affine_jet(ww, pp), y)
-        x0:      Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point (zero is fine on the
-                                                                             #   manifold)
+        batch:  Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],
+        x0:     Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point (zero is fine on a manifold)
 
         regularizer: Any = None,  # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
 
         verbose:      bool = False,  # print per-iteration diagnostics (a relative-error table + more)
         error_table:  bool = True,   # with verbose: False prints each row's header lines, no table
-        val_batch:    Any = None,    # optional validation batch, batch's kind and order -> a train|val table
+        val_batch: Optional[
+            Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch]
+        ] = None,  # a validation batch, of batch's kind and order -> a train|val table
 
         callback: Optional[Callable] = None,  # custom callback(NewtonInfo) each iter (overrides `verbose`)
 
@@ -417,7 +412,7 @@ def newton_cg(
     :py:func:`t3toolbox.backend.optimization.optimizers.newton_cg`; this one hands the display the very batch the run uses (under
     ``use_jit`` the converted one), so each row reads the residual the model's build computed. A custom ``callback``
     overrides ``verbose``. Works on both the ragged and uniform layers (``batch`` and ``val_batch`` in ``x0``'s form:
-    packed with ``LeastSquaresBatch.pack`` for a uniform ``x0``).
+    packed with ``batch.pack`` for a uniform ``x0``).
 
     **After a rank increase** (``start_base_point``). Rank continuation restarts Newton from ``x0`` = the previous
     level's ``x_old`` zero-padded to the new ranks. The orthonormal frame of such a point is arbitrary on the new slots,
@@ -435,7 +430,7 @@ def newton_cg(
     >>> shape = (5, 6, 5)
     >>> ww = [np.random.randn(80, n) for n in shape]
     >>> data = t3.TuckerTensorTrain.randn(shape, (3, 4, 3), (1, 3, 3, 1)).probe(ww)
-    >>> batch = fitting.LeastSquaresBatch('probe', (), ww, data)
+    >>> batch = fitting.ProbeBatch((), ww, data)
     >>> x_old, _ = optimizers.newton_cg(t3m.MANIFOLD, batch,
     ...                                 t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
     >>> start, movements, seconds = fitting.padded_start(t3m.MANIFOLD, batch, x_old, (3, 4, 3), (1, 3, 3, 1))
@@ -578,7 +573,7 @@ def newton_cg(
     >>> import t3toolbox.uniform_tucker_tensor_train as ut3
     >>> import t3toolbox.manifold as t3m
     >>> import t3toolbox.optimizers as optimizers
-    >>> from t3toolbox.fitting import LeastSquaresBatch
+    >>> from t3toolbox.fitting import ProbeBatch, ApplyBatch
     >>> np.random.seed(0)
     >>> A = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))
     >>> ww = [np.random.randn(120, N) for N in (6, 7, 8)]
@@ -586,7 +581,7 @@ def newton_cg(
     >>> b = A.apply(ww)
     >>> x0 = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.zeros((6, 7, 8), (2, 2, 2), (1, 2, 2, 1)))
     >>> x_opt, stats = optimizers.newton_cg(t3m.MANIFOLD, 
-    ...                                     LeastSquaresBatch('apply', (), ww, b).pack(), x0, max_newton=30)
+    ...                                     ApplyBatch((), ww, b).pack(), x0, max_newton=30)
     >>> type(x_opt).__name__                              # returned in the same (uniform) representation
     'UniformTuckerTensorTrain'
     >>> bool(np.linalg.norm(x_opt.to_dense() - A.to_dense()) / np.linalg.norm(A.to_dense()) < 1e-6)
@@ -607,7 +602,7 @@ def newton_cg(
     >>> from t3toolbox.fitting import affine_jet
     >>> jet = affine_jet(ww, pp)                                   # the lines ww + s pp
     >>> data = [z + 0.01 * rng.standard_normal(z.shape) for z in target.probe(jet, (1,))]   # noisy, along lines
-    >>> batch = LeastSquaresBatch('probe', (1,), jet, data)
+    >>> batch = ProbeBatch((1,), jet, data)
     >>> x0, _ = optimizers.newton_cg(t3m.MANIFOLD, batch,
     ...                              t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
     >>> opts = dict(max_newton=40, g0_reference='warm_start')
@@ -668,7 +663,7 @@ def newton_cg(
     >>> ww = [np.random.randn(60, N) for N in (4, 5, 6)]
     >>> ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
     >>> b = A.probe(ww)
-    >>> batch = LeastSquaresBatch('probe', (), ww, b)
+    >>> batch = ProbeBatch((), ww, b)
     >>> x0 = t3.TuckerTensorTrain.zeros((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
     >>> def rel_err(x): return float(np.linalg.norm(np.asarray(x.to_dense()) - A.to_dense()) / np.linalg.norm(A.to_dense()))
 
@@ -701,7 +696,7 @@ def newton_cg(
     if not isinstance(timing, (bool, np.bool_)):
         raise TypeError('newton_cg: timing must be a bool, got %r' % (timing,))
     if val_batch is not None:                        # in x0's form and checked (structural, before any work)
-        handed = _fitting.prepare_batch(val_batch, x0, 'newton_cg', 'the validation batch')     # the type first
+        handed = _fitting.prepare_batch(val_batch, x0, 'newton_cg, the validation batch')   # the type first
         _same_kind_and_order(batch, val_batch, 'newton_cg: the validation batch')               # then the kind
         val_batch = handed
     geom, x0_reduced, run_batch, given = _fitting.prepare_fit(geometry, batch, x0, 'newton_cg', start_base_point)

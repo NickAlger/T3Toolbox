@@ -137,19 +137,8 @@ True
 The same index goes to `T3Tangent.entries` and to the transposes (`entries_corewise_transpose`,
 `entries_ambient_transpose`, `T3Frame.entries_transpose`), and it is the `sample` of an entries fit
 (`examples/fit_hilbert_from_entries_lbfgs.py` draws its training and validation samples as tuples).
-To check an index before there is a tensor (the sample of a fit, say), `check_index(index, shape)` of
-`t3toolbox.backend.sampling.packing` checks this form against the mode sizes: it returns nothing, or raises as the
-methods do. It reads the form, not the values: a coordinate outside its mode is not caught there.
-
-```python
->>> from t3toolbox.backend.sampling.packing import check_index
->>> check_index(idx, x.shape)                                          # good: returns nothing
->>> check_index(open_grid, x.shape)                                    # doctest: +IGNORE_EXCEPTION_DETAIL
-Traceback (most recent call last):
-    ...
-ValueError: check_index: index[1] and index[0] disagree on W. ...
-
-```
+The entries batch checks its index when it is made, before there is a tensor. It reads the form, not the values: a
+coordinate outside its mode is not caught there.
 
 ##### On the uniform layer
 
@@ -164,7 +153,7 @@ as on the ragged layer. An index has no edge, so
 nothing is padded and it is a bare array, not a `PackedVectors`; a negative coordinate counts from its mode's own size,
 not from the padded `N`. A list of `d` integers is refused like a tuple (the ragged layer takes it; here it is the
 commonest slip); `np.array((True, 0, 1))` is numpy's own conversion to `int64`, made before the library sees it, so its
-bool is read as 1. In a fit, the batch packs its index once: `LeastSquaresBatch('entries', (), index, y).pack()`.
+bool is read as 1. In a fit, the batch packs its index once: `EntriesBatch(index, y).pack()`.
 `unpack_index` is the way back, the tuple of the rows.
 
 ```python
@@ -223,7 +212,7 @@ ValueError: UniformTuckerTensorTrain.entries: index must have an int dtype; got 
 >>> v = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(ux).frame)    # a uniform tangent takes the same index
 >>> print(bool(np.allclose(v.entries(packed), v.to_dense()[idx])))
 True
->>> batch = t3t.LeastSquaresBatch('entries', (), idx, X[idx]).pack()   # a fit: the batch packs its index once
+>>> batch = t3t.EntriesBatch(idx, X[idx]).pack()   # a fit: the batch packs its index once
 >>> print(type(batch.sample).__name__, batch.sample.shape)
 ndarray (3, 4)
 
@@ -250,21 +239,9 @@ central sweeps plus a per-mode assembly back to the ambient index (`zᵢ = Bᵢ 
 `TuckerTensorTrain.probe`. (Algorithm 5; backend `probing.t3_probe`.)
 
 The vectors `ww` of `apply` and `probe` are one array per mode, `W + (Nᵢ,)`, with the jet axes first when the
-call has a jet shape (`F_in_i + W + (Nᵢ,)`). `check_vectors(ww, order, shape)` of `t3toolbox.backend.sampling.packing`
-checks them against the mode sizes without a tensor; on the uniform layer they are packed into one array
+call has a jet shape (`F_in_i + W + (Nᵢ,)`). On the
+uniform layer they are packed into one array
 ([How do I convert between ragged and uniform representations?](howdoi/ragged_uniform.md#sample-vectors-and-indices)).
-
-```python
->>> from t3toolbox.backend.sampling.packing import check_vectors
->>> ww = [np.random.randn(7, N) for N in (4, 5, 6)]                    # W = (7,), no jets
->>> check_vectors(ww, (), (4, 5, 6))                                    # good: returns nothing
->>> check_vectors(ww, (), (4, 5, 7))                                    # doctest: +ELLIPSIS
-Traceback (most recent call last):
-    ...
-ValueError: check_vectors: shape and vectors[2] disagree on N[2].
-...
-
-```
 
 ---
 

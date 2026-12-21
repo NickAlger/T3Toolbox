@@ -31,7 +31,7 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as topt
 from t3toolbox.backend.sampling.apply import dense_apply
-from t3toolbox.fitting import (affine_jet, apply_taylor_to_derivatives, prepare_apply_derivative_data, LeastSquaresBatch)
+from t3toolbox.fitting import (affine_jet, apply_taylor_to_derivatives, prepare_apply_derivative_data, ApplyBatch)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -110,7 +110,7 @@ def x_minibatch_draw(ww, pp, data, omega, n_x_batch):
     def draw(rng):
         idx = rng.choice(n_x, size=min(n_x_batch, n_x), replace=False)
         y, block, _ = prepare_apply_derivative_data((ORDER,), data[:, :, idx], omega)
-        return LeastSquaresBatch('apply', (ORDER,), affine_jet([w[:, idx] for w in ww], [p[:, idx] for p in pp]), y,
+        return ApplyBatch((ORDER,), affine_jet([w[:, idx] for w in ww], [p[:, idx] for p in pp]), y,
                                  block_weight=block), scale
     return draw
 
@@ -161,7 +161,7 @@ def main():
     print("-" * len(header))
 
     y_tr, block, _ = prepare_apply_derivative_data((ORDER,), b_tr, omega)
-    batch = LeastSquaresBatch('apply', (ORDER,), affine_jet(ww_tr, pp_tr), y_tr, block_weight=block)
+    batch = ApplyBatch((ORDER,), affine_jet(ww_tr, pp_tr), y_tr, block_weight=block)
     X = t3.TuckerTensorTrain.zeros(SHAPE, *level_ranks(RANK_LEVELS[0], SHAPE))
     records = []
     t_start = time.perf_counter()

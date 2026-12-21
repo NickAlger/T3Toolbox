@@ -36,7 +36,8 @@ import t3toolbox.backend.sampling.probing as bprobing
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.ut3_sampling as ut3s
 import t3toolbox.backend.sampling.utv_sampling as utvs
-from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+from _fits import batch_of
+import t3toolbox.backend.optimization.fitting as bfit
 
 from _typing_laws import JetLaw, InputLaw, assert_law
 
@@ -271,7 +272,7 @@ class TestTheGradientOfAWeightedFit(unittest.TestCase):
             for w in weight:
                 w.reshape(-1)[::5] = 0.0
             y, weight = (y, weight) if kind == 'probe' else (y[0], weight[0])
-            drawn = LeastSquaresBatch(kind, order, sample, y, full_weight=weight).take(indices)
+            drawn = batch_of(bfit, kind, order, sample, y, full_weight=weight).take(indices)
             forward = (lambda T: T.entries(drawn.sample)) if kind == 'entries' else \
                 (lambda T: getattr(T, kind)(drawn.sample, order))
             z = forward(x)

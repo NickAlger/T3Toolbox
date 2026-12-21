@@ -3,7 +3,7 @@
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """The data metrics ``M: Y* -> Y`` (``backend.sampling.jets``: ``probe_data_metric``, ``apply_data_metric``,
-``entries_data_metric``) and the batch's method (``LeastSquaresBatch.data_metric``): graded messages, the data-metric
+``entries_data_metric``) and the batch's method (``data_metric``): graded messages, the data-metric
 sub-arc, M1, and K1 (the two weights).
 
 1. **Values with a full weight** (`TestValues`): against an explicit loop over every index, ``omega[k]**2 * r[k]`` with the weight read at index 0 on its axes of size 1 (no broadcasting in the oracle). Probe ragged, probe
@@ -29,8 +29,10 @@ import unittest
 
 import numpy as np
 
+from _fits import batch_of
+import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.sampling.jets as jets
-from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import ProbeBatch, ApplyBatch, EntriesBatch
 
 TOL = 1e-15
 
@@ -228,11 +230,13 @@ class TestBatchMethod(unittest.TestCase):
                  ('apply', (2,), y_apply, r_apply, 0.5 + rng.random(3), 0.5 + rng.random((3, 4)), 1, 0),
                  ('entries', (), y_apply[0], r_apply[0], np.asarray(0.5 + rng.random()), 0.5 + rng.random(4), 0, 0))
         metrics = {'probe': jets.probe_data_metric, 'apply': jets.apply_data_metric}
+        jet = [np.ones((3, 4, n)) for n in (5, 6)]
+        samples = {'probe': jet, 'apply': jet, 'entries': (np.zeros(4, dtype=int),) * 2}
         for kind, order, y, r, block, full, m, lead in cases:
             for weights, (b, f) in (('neither', (None, None)), ('block', (block, None)), ('full', (None, full)),
                                     ('both', (block, full))):
                 for scale in (None,):
-                    batch = LeastSquaresBatch(kind, order, None, y, block_weight=b, full_weight=f)
+                    batch = batch_of(bfit, kind, order, samples[kind], y, block_weight=b, full_weight=f)
                     with self.subTest(kind=kind, weights=weights, scale=repr(scale)):
                         got = batch.data_metric(r)
                         wanted = (jets.entries_data_metric(r, b, f) if kind == 'entries' else
@@ -248,18 +252,16 @@ class TestBatchMethod(unittest.TestCase):
 
     def test_a_batch_with_a_block_weight_of_another_shape_raises(self):
         """K1 part 4: the old subject (a weight per block given as the one weight) is the block weight now; a block
-        weight of another shape than the block shape raises through the method, never read per mode or broadcast."""
+        weight of another shape than the block shape is refused when the batch is made, never read per mode or broadcast."""
         rng = np.random.default_rng(12)
         y_apply, y_probe = rng.standard_normal((3, 4)), tuple(rng.standard_normal((3, 4, n)) for n in (5, 6))
-        for label, batch, r in (('apply', LeastSquaresBatch('apply', (2,), None, y_apply,
-                                                            block_weight=0.5 + rng.random(4)), y_apply),
-                                ('probe', LeastSquaresBatch('probe', (2,), None, y_probe,
-                                                            block_weight=0.5 + rng.random((3, 2))), y_probe),
-                                ('entries', LeastSquaresBatch('entries', (), None, y_apply[0],
-                                                              block_weight=np.full((1,), 0.5)), y_apply[0])):
+        jet, index = [np.ones((3, 4, n)) for n in (5, 6)], (np.zeros(4, dtype=int),) * 2
+        for label, make in (('apply', lambda: ApplyBatch((2,), jet, y_apply, block_weight=0.5 + rng.random(4))),
+                            ('probe', lambda: ProbeBatch((2,), jet, y_probe, block_weight=0.5 + rng.random((3, 2)))),
+                            ('entries', lambda: EntriesBatch(index, y_apply[0], block_weight=np.full((1,), 0.5)))):
             with self.subTest(kind=label):
-                with self.assertRaisesRegex(ValueError, 'block weight'):
-                    batch.data_metric(r)
+                with self.assertRaisesRegex(ValueError, 'block_weight'):
+                    make()
 
 
 # ------------------------------------------------------------------------------------------------- K1 part 3

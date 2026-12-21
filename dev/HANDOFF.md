@@ -13,7 +13,8 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
 - **Under way: U1, the fitting mini-arc** (`units/fitting_layers/`). Planned with the maintainer on 2026-12-20; pieces
   A (the model at a point moves to the fitting side), B (no user geometry, oracle or batch; `inner(frame, a, b)`) and
   C (⟨y, M y⟩ in the engine; γ to the optimizer; the oracle argument gone, `fit_variables`) are built, pushed to
-  `matcher-arc`. D (the frontend `padded_start` is in `fitting`) is built too. Next: piece E, the batch checks itself.
+  `matcher-arc`. D (the frontend `padded_start` is in `fitting`) and
+  E (three batch classes that check themselves) are built too. Next: piece F, typing.
   **Resume at the unit page's section "Where U1 stands"**, which lists every decision of the planning session and what
   is left.
 - **Before that:** the matcher arc and the reorganisation of `dev/` (2026-12-20).
@@ -31,7 +32,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| Now | U1 Fitting below, optimizers above | under way: A, B, C, D built; E next | nothing | plan, then build | `units/fitting_layers/` |
+| Now | U1 Fitting below, optimizers above | under way: A to E built; F next | nothing | plan, then build | `units/fitting_layers/` |
 | Now, beside | U3 Docs that are false today, and the how-do-I guard | ready | nothing | a list | `units/docs_corrections/` |
 | Now, beside | U4 The bug list: re-run, then fix | ready | nothing | a list | `units/bugs/` |
 | Now, beside | U20 CI, tests and tooling | ready | nothing | a list | `units/ci_tooling/` |

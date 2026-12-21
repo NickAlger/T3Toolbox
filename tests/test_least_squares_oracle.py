@@ -41,12 +41,13 @@ import unittest
 
 import numpy as np
 
+from _fits import batch_of
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.sampling.packing as packing
-from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import ProbeBatch, ApplyBatch, EntriesBatch
 import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.base.corewise as cw
@@ -126,7 +127,7 @@ class Fixture(unittest.TestCase):
     def batch(self, kind, order):
         s = jet_sample(kind, self.rng, order)
         y = data_of(kind, self.target, s, order)
-        return LeastSquaresBatch(kind, order, s, y, block_weight=weight_of(kind, self.rng, order))
+        return batch_of(bfit, kind, order, s, y, block_weight=weight_of(kind, self.rng, order))
 
 
 class TestTheEngineAdditions(Fixture):
@@ -344,7 +345,7 @@ class TestTheResolutionDtype(Fixture):
         b = self.batch('apply', (2,))
         f32 = lambda t: tuple(f32(a) for a in t) if isinstance(t, (tuple, list)) else np.asarray(t, np.float32)
         frame = f32(self.frame.data)
-        b32 = LeastSquaresBatch('apply', (2,), f32(b.sample), f32(b.y), block_weight=f32(b.block_weight))
+        b32 = ApplyBatch((2,), f32(b.sample), f32(b.y), block_weight=f32(b.block_weight))
         (f, fres, ybs), _ = bfit.fit_variables(frame, b32, ('f', 'f_resolution', 'y_block_norm_sq'),
                                                        centers=f32(self.centers))
         self.assertEqual(np.asarray(f).dtype, np.float32)
@@ -414,7 +415,7 @@ class TestTheDraw(Fixture):
                 sub, gamma = bfit.flat_draw(full, 2)(np.random.default_rng(0))
                 with self.subTest(kind=kind, order=order):
                     self.assertEqual(gamma, full.n_measurements / 2)
-                    self.assertIsInstance(sub, LeastSquaresBatch)
+                    self.assertIs(type(sub), type(full))
                     self.assertIs(sub.block_weight, full.block_weight)
                     args = (geom, sub, self.x.data, reg)
                     plain = bfit.local_model(*args, hessian='exact')
@@ -473,33 +474,32 @@ class TestTheBatch(Fixture):
                             self.assertTrue(np.array_equal(psub.y, pack_batch(sub, 6).y))
                     # a multi-axis W is flattened
                     if kind == 'apply' and order == ():
-                        b2 = LeastSquaresBatch(kind, order, [a.reshape(2, 3, -1) for a in full.sample],
+                        b2 = batch_of(bfit, kind, order, [a.reshape(2, 3, -1) for a in full.sample],
                                                full.y.reshape(2, 3))
                         t = b2.take(np.array([4, 1]))
                         self.assertTrue(np.array_equal(t.y, full.y[[4, 1]]))
 
-    def test_check(self):
+    def test_a_batch_checks_itself(self):
         for kind in ('probe', 'apply', 'entries'):
             order = ORDERS[kind][-1]
             good = self.batch(kind, order)
-            good.check(SHAPE)
             z_shaped = [np.ones(np.shape(a)) for a in good.y] if kind == 'probe' else np.ones(np.shape(good.y))
-            dc.replace(good, full_weight=z_shaped).check(SHAPE)                 # both weights, each of its shape
-            bad = {'block weight': dc.replace(good, block_weight=np.ones(7)),
-                   'full weight': dc.replace(good, full_weight=np.ones(7))}
+            dc.replace(good, full_weight=z_shaped)                              # both weights, each of its shape
+            bad = {'block weight': dict(block_weight=np.ones(7)),
+                   'full weight': dict(full_weight=np.ones(7))}
             if kind == 'entries':
-                bad['index rows'] = dc.replace(good, sample=good.sample[:2])
-                bad['y W'] = dc.replace(good, y=good.y[:3])
+                bad['y W'] = dict(y=good.y[:3])
             else:
-                bad['modes'] = dc.replace(good, sample=good.sample[:2])
-                bad['W'] = dc.replace(good, sample=[good.sample[0], good.sample[1][..., :3, :], good.sample[2]])
-                bad['mode size'] = dc.replace(good, sample=[good.sample[0], good.sample[1][..., :2], good.sample[2]])
-                bad['y'] = dc.replace(good, y=(good.y[:2] if kind == 'probe' else good.y[..., :3]))
-            for label, b in bad.items():
+                bad['W'] = dict(sample=[good.sample[0], good.sample[1][..., :3, :], good.sample[2]])
+                if kind == 'probe':                                    # apply: the point's to refuse (test_packing)
+                    bad['modes'] = dict(sample=good.sample[:2])
+                    bad['mode size'] = dict(sample=[good.sample[0], good.sample[1][..., :2], good.sample[2]])
+                bad['y'] = dict(y=(good.y[:2] if kind == 'probe' else good.y[..., :3]))
+            for label, change in bad.items():
                 with self.subTest(kind=kind, case=label):
                     wrong_container = kind == 'probe' and label == 'full weight'        # one array (C2)
                     with self.assertRaises(TypeError if wrong_container else ValueError):
-                        b.check(SHAPE)
+                        dc.replace(good, **change)
 
     def test_the_pytree_round_trip(self):
         try:
@@ -510,10 +510,10 @@ class TestTheBatch(Fixture):
         b = dc.replace(b, full_weight=[0.5 + np.abs(a) for a in b.y])   # both weights
         leaves_, treedef = jax.tree_util.tree_flatten(b)
         back = jax.tree_util.tree_unflatten(treedef, leaves_)
-        self.assertIsInstance(back, LeastSquaresBatch)
+        self.assertIs(type(back), ProbeBatch)
         for name in ('sample', 'y', 'block_weight', 'full_weight'):
             self.assertEqual(relerr(getattr(back, name), getattr(b, name)), 0.0)
-        bare = LeastSquaresBatch('probe', (2,), b.sample)
+        bare = ProbeBatch((2,), b.sample)
         none = jax.tree_util.tree_unflatten(*reversed(jax.tree_util.tree_flatten(bare)))
         self.assertIsNone(none.y)
 
@@ -522,10 +522,13 @@ class TestTheBatchClasses(unittest.TestCase):
 
     def test_reachable_from_the_frontend(self):
         import t3toolbox.fitting as fitting
-        self.assertIsNot(fitting.LeastSquaresBatch, LeastSquaresBatch)              # each tier has its batch class
-        front = fitting.LeastSquaresBatch('apply', (), [np.ones((2, 3)), np.ones((2, 4))], np.zeros(2))
-        self.assertIs(type(front.data), LeastSquaresBatch)                            # the frontend hands over .data
-        self.assertIn('LeastSquaresBatch', fitting.__all__)
+        ww = [np.ones((2, 3)), np.ones((2, 4))]
+        for name, make in (('ProbeBatch', lambda cls: cls((), ww, ww)), ('ApplyBatch', lambda cls: cls((), ww, np.zeros(2))),
+                           ('EntriesBatch', lambda cls: cls((np.array([0, 1]),) * 2, np.zeros(2)))):
+            with self.subTest(name=name):
+                self.assertIsNot(getattr(fitting, name), getattr(bfit, name))         # each tier has its batch classes
+                self.assertIs(type(make(getattr(fitting, name)).data), getattr(bfit, name))   # the frontend hands over .data
+                self.assertIn(name, fitting.__all__)
         self.assertNotIn('LeastSquaresOracle', fitting.__all__)                       # U1 piece C: no oracle
 
 
@@ -535,42 +538,32 @@ class TestTheBatchConstructor(unittest.TestCase):
 
     def test_the_kind_and_the_order(self):
         ww = [np.ones((4, n)) for n in SHAPE]
-        for kind in ('probe', 'apply', 'entries'):
+        for kind in ('ProbeBatch', 'ApplyBatch'):
             with self.subTest(kind=kind):
                 with self.assertRaises(TypeError):
-                    LeastSquaresBatch(kind, 2, ww)                      # an int is not a jet shape
+                    getattr(bfit, kind)(2, ww)                      # an int is not a jet shape
                 with self.assertRaises(TypeError):
-                    LeastSquaresBatch(kind, [1], ww)                    # nor a list
+                    getattr(bfit, kind)([1], ww)                    # nor a list
                 with self.assertRaises(TypeError):
-                    LeastSquaresBatch(kind, (True,), ww)                # nor a bool
+                    getattr(bfit, kind)((True,), ww)                # nor a bool
         with self.assertRaises(ValueError):
-            LeastSquaresBatch('probe', (-1,), ww)
-        LeastSquaresBatch('entries', (), np.zeros((3, 4), dtype=int))
-        with self.assertRaisesRegex(ValueError, 'no jets'):
-            LeastSquaresBatch('entries', (1,), np.zeros((3, 4), dtype=int))
-        with self.assertRaisesRegex(ValueError, 'unknown kind'):
-            LeastSquaresBatch('nonsense', (), ww)
-        with self.assertRaisesRegex(TypeError, 'the kind is a string'):
-            LeastSquaresBatch(ww, np.zeros(4), None)                   # the form before K1, three positionals
+            ProbeBatch((-1,), ww)
+        EntriesBatch(np.zeros((3, 4), dtype=int))
         with self.assertRaises(TypeError):
-            LeastSquaresBatch(ww, np.zeros(4))                         # two: Python's missing 'sample'
-        b = LeastSquaresBatch('apply', (np.int64(2),), ww)
+            ProbeBatch(ww, np.zeros(4))                                # the order left out
+        b = ApplyBatch((np.int64(2),), ww)
         self.assertEqual(b.order, (2,))
         self.assertIs(type(b.order[0]), int)
 
     def test_the_fields_after_y_are_keywords(self):
         ww = [np.ones((4, n)) for n in SHAPE]
         with self.assertRaises(TypeError):
-            LeastSquaresBatch('apply', (), ww, np.zeros(4), np.ones(4))
+            ApplyBatch((), ww, np.zeros(4), np.ones(4))
         with self.assertRaises(TypeError):
-            LeastSquaresBatch('apply', (), ww, np.zeros(4), np.ones(()), np.ones(4))     # both weights, positional
-        with self.assertRaisesRegex(TypeError, r'block_weight=\.\.\., full_weight=\.\.\.'):
-            LeastSquaresBatch(ww, np.zeros(4), None)                   # the constructor's text names both
-        b = LeastSquaresBatch('apply', (), ww, np.zeros(4), block_weight=np.ones(()), full_weight=np.ones(4))
+            ApplyBatch((), ww, np.zeros(4), np.ones(()), np.ones(4))     # both weights, positional
+        b = ApplyBatch((), ww, np.zeros(4), block_weight=np.ones(()), full_weight=np.ones(4))
         r = dc.replace(b, block_weight=None)                           # replace passes every field by keyword
         self.assertEqual((r.kind, r.order, r.block_weight), ('apply', (), None))
-        with self.assertRaisesRegex(ValueError, 'unknown kind'):
-            dc.replace(b, kind='nonsense')
 
     def test_the_static_fields_are_aux_data(self):
         try:
@@ -579,9 +572,9 @@ class TestTheBatchConstructor(unittest.TestCase):
         except ImportError:
             self.skipTest('jax is not installed')
         ww = [np.ones((4, n)) for n in SHAPE]
-        b = LeastSquaresBatch('apply', (np.int64(1),), [np.ones((2, 4, n)) for n in SHAPE], np.zeros((2, 4)))
+        b = ApplyBatch((np.int64(1),), [np.ones((2, 4, n)) for n in SHAPE], np.zeros((2, 4)))
         leaves_, treedef = jax.tree_util.tree_flatten(b)
-        same = LeastSquaresBatch('apply', (1,), [np.ones((2, 4, n)) for n in SHAPE], np.zeros((2, 4)))
+        same = ApplyBatch((1,), [np.ones((2, 4, n)) for n in SHAPE], np.zeros((2, 4)))
         self.assertEqual(jax.tree_util.tree_structure(same), treedef)
         placeholders = jax.tree_util.tree_unflatten(treedef, [object()] * len(leaves_))   # no array is read
         self.assertEqual((placeholders.kind, placeholders.order), ('apply', (1,)))
@@ -594,7 +587,7 @@ class TestTheBatchConstructor(unittest.TestCase):
         for kind, order, y in (('apply', (), np.zeros(4)), ('apply', (), np.ones(4)), ('apply', (1,), np.zeros((2, 4))),
                                ('probe', (), [np.zeros((4, n)) for n in SHAPE])):
             sample = ww if not order else [np.ones((2, 4, n)) for n in SHAPE]
-            count(LeastSquaresBatch(kind, order, sample, y))
+            count(batch_of(bfit, kind, order, sample, y))
         self.assertEqual(traces, [('apply', ()), ('apply', (1,)), ('probe', ())])     # once per kind and order
 
 

@@ -36,7 +36,7 @@ The **weighted** layer has no prefix of its own: it names its operations inside 
 families (`t3_absorb_weights` / `ut3_absorb_weights` / `fv_absorb_weights` / `ufv_absorb_weights`,
 see below).
 
-> **The fitting batch's weights are a different thing.** `LeastSquaresBatch`'s `block_weight` and
+> **The fitting batch's weights are a different thing.** A batch's `block_weight` and
 > `full_weight` scale the *measurements* ([`fitting_and_optimization.md`](fitting_and_optimization.md)
 > §4.6). They have nothing to do with the weighted layer's edge weights, diagonal factors on a tensor's
 > internal edges ([`weighting.md`](weighting.md)); the plural `weights` and the `*Weights` classes mean
@@ -225,8 +225,8 @@ the idiomatic term in manifold optimization for exactly this kind of possibly-re
     exists in *both* `tangent_vectors` (objects) and `backend/algebra/fv_conversions` (raw `.data`).
     Same operation, two levels; the module namespace tells them apart, and the backend is never
     re-exported flat, so they never meet. Likewise the fitting pairs `fitting.LocalModel` /
-    `backend.optimization.fitting.LocalModel` and `fitting.LeastSquaresBatch` /
-    `backend.optimization.fitting.LeastSquaresBatch`; where a page mentions both levels, qualify each.
+    `backend.optimization.fitting.LocalModel` and `fitting.ProbeBatch` /
+    `backend.optimization.fitting.ProbeBatch`; where a page mentions both levels, qualify each.
   - **The prefix is what makes the root export possible.** Ragged/uniform × tensor/tangent gives
     **four** distinct "absorb the weights" operations; unprefixed they would all be `absorb_weights`
     and could not coexist in `t3toolbox/__init__.py` (the second import would silently shadow the

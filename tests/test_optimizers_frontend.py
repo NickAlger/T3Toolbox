@@ -9,6 +9,7 @@ import warnings
 
 import numpy as np
 
+from _fits import batch_of
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.backend.optimization.fitting as bfit
 from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
@@ -17,7 +18,7 @@ import t3toolbox.manifold as t3m
 import t3toolbox.backend.algebra.sharing as bsharing
 import t3toolbox.optimizers as topt
 from t3toolbox.backend.base.common import jax_available
-from t3toolbox.fitting import LeastSquaresBatch
+from t3toolbox.fitting import ProbeBatch, ApplyBatch
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import _derivative_data as dd
@@ -53,7 +54,7 @@ class TestFrontendOptimizers(unittest.TestCase):
         ww = [rng.standard_normal((M, N)) for N in SHAPE]
         self.ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
         self.data = dense_probe(self.A, self.ww)
-        self.batch = LeastSquaresBatch('probe', (), self.ww, self.data)
+        self.batch = ProbeBatch((), self.ww, self.data)
         # a scaled random start (well-conditioned)
         X = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         def rms(a): return float(np.sqrt(np.mean(np.concatenate([np.asarray(x).ravel() for x in a]) ** 2)))
@@ -152,7 +153,7 @@ class TestFrontendOptimizers(unittest.TestCase):
 
         # ω-independence: a per-mode residual weight composes with the regularizer (still shrinks, still runs)
         omega = np.linspace(0.5, 2.0, len(SHAPE))
-        wbatch = LeastSquaresBatch('probe', (), self.ww, self.data, block_weight=omega)
+        wbatch = ProbeBatch((), self.ww, self.data, block_weight=omega)
         x_wr, _ = topt.newton_cg(t3m.MANIFOLD, wbatch, x0,
                                  regularizer=topt.IdentityRegularizer(1e-1), max_newton=30)
         self.assertIsInstance(x_wr, t3.TuckerTensorTrain)
@@ -167,9 +168,9 @@ class TestFrontendOptimizers(unittest.TestCase):
                for w in (rng.standard_normal((40, N)) for N in SHAPE)]
         datav = dense_probe(self.A, wwv)
         x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT).data
-        from t3toolbox.fitting import LeastSquaresBatch
-        batch = LeastSquaresBatch('probe', (), self.ww, self.data)
-        val_batch = LeastSquaresBatch('probe', (), wwv, datav)
+        from t3toolbox.fitting import ProbeBatch, ApplyBatch
+        batch = ProbeBatch((), self.ww, self.data)
+        val_batch = ProbeBatch((), wwv, datav)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             x, stats = topt.newton_cg(t3m.MANIFOLD, batch, t3.TuckerTensorTrain(*x0),
@@ -195,11 +196,11 @@ class TestFrontendOptimizers(unittest.TestCase):
         and under ``use_jit`` (the batch converted once, before the display)."""
         import io, contextlib, re
         from unittest import mock
-        from t3toolbox.fitting import LeastSquaresBatch, affine_jet
+        from t3toolbox.fitting import ProbeBatch, ApplyBatch, affine_jet
         rng = np.random.default_rng(3)
         jets = [np.stack([np.stack([w, p]), np.stack([q, np.zeros_like(w)])])
                 for w, p, q in zip(*([rng.standard_normal((30, N)) for N in SHAPE] for _ in range(3)))]
-        batch = LeastSquaresBatch('apply', (1, 1), jets, self.A_t3.apply(jets, (1, 1)))
+        batch = ApplyBatch((1, 1), jets, self.A_t3.apply(jets, (1, 1)))
         x0 = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         clock = re.compile(r'\| \d+\.\d\ds\b')
         texts, stats = [], []
@@ -237,7 +238,7 @@ class TestFrontendOptimizers(unittest.TestCase):
         d = len(SHAPE)
         omega = np.linspace(0.5, 2.0, d)                      # per-mode (d,)
         x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)
-        batch = LeastSquaresBatch('probe', (), self.ww, self.data, block_weight=omega)
+        batch = ProbeBatch((), self.ww, self.data, block_weight=omega)
         x, _ = topt.newton_cg(t3m.MANIFOLD, batch, x0, max_newton=30)
         self.assertIsInstance(x, t3.TuckerTensorTrain)
         self.assertLess(self._true_err(x), 1e-3)
@@ -245,13 +246,10 @@ class TestFrontendOptimizers(unittest.TestCase):
     def test_weight_contracts_rejected(self):
         """Plain apply/entries take no residual weight (no mode/order axis); a per-mode weight to plain
         probe must be 1-D (a 2-D (d,1) is rejected)."""
-        x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)
-        apply_batch = LeastSquaresBatch('apply', (), self.ww, np.ones(len(self.data[0])), block_weight=np.array([1.0]))
-        with self.assertRaises(ValueError):    # plain apply: no axis to weight
-            topt.newton_cg(t3m.MANIFOLD, apply_batch, x0, max_newton=1)
-        probe_batch = LeastSquaresBatch('probe', (), self.ww, self.data, block_weight=np.ones((len(SHAPE), 1)))
-        with self.assertRaises(ValueError):    # plain probe: a 2-D (d,1) is rejected (no order axis)
-            topt.newton_cg(t3m.MANIFOLD, probe_batch, x0, max_newton=1)
+        with self.assertRaisesRegex(ValueError, 'block_weight'):    # plain apply: no axis to weight
+            ApplyBatch((), self.ww, np.ones(len(self.data[0])), block_weight=np.array([1.0]))
+        with self.assertRaisesRegex(ValueError, 'block_weight'):    # plain probe: a 2-D (d,1) (no order axis)
+            ProbeBatch((), self.ww, self.data, block_weight=np.ones((len(SHAPE), 1)))
 
 
 class TestFrontendUniformOptimizers(unittest.TestCase):
@@ -295,7 +293,7 @@ class TestFrontendUniformOptimizers(unittest.TestCase):
         the ragged weight plumbing)."""
         omega = np.linspace(0.5, 2.0, len(SHAPE))
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT))
-        batch = LeastSquaresBatch('probe', (), self.ww, self.data, block_weight=omega).pack(N=ux0.N)
+        batch = ProbeBatch((), self.ww, self.data, block_weight=omega).pack(N=ux0.N)
         xu, _ = topt.newton_cg(t3m.MANIFOLD, batch, ux0, max_newton=30)
         self.assertIsInstance(xu, ut3.UniformTuckerTensorTrain)
         self.assertLess(self._true_err(xu), 1e-3)
@@ -308,9 +306,9 @@ class TestFrontendUniformOptimizers(unittest.TestCase):
         wwv = [w / np.linalg.norm(w, axis=1, keepdims=True)
                for w in (rng.standard_normal((40, N)) for N in SHAPE)]
         datav = dense_probe(self.A, wwv)
-        from t3toolbox.fitting import LeastSquaresBatch
-        batch = LeastSquaresBatch('probe', (), self.ww, self.data)
-        val_batch = LeastSquaresBatch('probe', (), wwv, datav)
+        from t3toolbox.fitting import ProbeBatch, ApplyBatch
+        batch = ProbeBatch((), self.ww, self.data)
+        val_batch = ProbeBatch((), wwv, datav)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             xu, su = topt.newton_cg(t3m.MANIFOLD, batch.pack(N=self.uX0.N), self.uX0,
@@ -392,7 +390,7 @@ class TestReview20260822Frontend(unittest.TestCase):
         np.random.seed(7)
         self.x_true = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 2, 2), (1, 2, 2, 1))
         self.ww = tuple(np.random.randn(12, n) for n in self.x_true.shape)
-        self.batch = LeastSquaresBatch('apply', (), self.ww, self.x_true.apply(self.ww))
+        self.batch = ApplyBatch((), self.ww, self.x_true.apply(self.ww))
 
     def test_adam_on_manifold_with_non_minimal_x0_runs_and_warns(self):
         # adam allocated its moments at x0's core shapes; the first retraction dropped the redundant rank
@@ -421,7 +419,7 @@ class TestTheStart(unittest.TestCase):
         self.shape = (5, 4, 5)
         ww = [rng.standard_normal((40, N)) for N in self.shape]
         y = t3.TuckerTensorTrain.randn(self.shape, (2, 3, 2), (1, 2, 2, 1)).share((0, 1, 0)).probe(ww)
-        self.batch = LeastSquaresBatch('probe', (), ww, y)
+        self.batch = ProbeBatch((), ww, y)
         self.runs = {
             'gradient_descent': lambda g, b, x, reg=None: topt.gradient_descent(g, b, x, reg, n_iter=2),
             'newton_cg': lambda g, b, x, reg=None: topt.newton_cg(g, b, x, reg, max_newton=2),
@@ -474,13 +472,13 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
                          'callback', 'hessian', 'error_table', 'regularizer')
 
     def setUp(self):
-        from t3toolbox.fitting import LeastSquaresBatch
+        from t3toolbox.fitting import ProbeBatch, ApplyBatch
         np.random.seed(7)
         self.x_true = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 2, 2), (1, 2, 2, 1))
         self.ww = tuple(np.random.randn(12, n) for n in self.x_true.shape)
         self.b = self.x_true.apply(self.ww)
         self.x0 = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 2, 2), (1, 2, 2, 1))
-        self.batch = LeastSquaresBatch('apply', (), self.ww, self.b)
+        self.batch = ApplyBatch((), self.ww, self.b)
 
 
     def test_the_heads(self):
@@ -549,10 +547,10 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
             self.assertFalse(hasattr(t3toolbox, name), name)
         self.assertFalse(hasattr(fitting, 'GaussNewtonModel'))          # renamed, not aliased
         self.assertIs(t3toolbox.LocalModel, fitting.LocalModel)         # the frontend class at the root
-        for name in ('LocalModel', 'local_model', 'LeastSquaresBatch'):   # D7
+        for name in ('LocalModel', 'local_model', 'ProbeBatch', 'ApplyBatch', 'EntriesBatch'):   # D7
             self.assertIn(name, t3toolbox.__all__)
         self.assertIs(t3toolbox.local_model, fitting.local_model)
-        self.assertIs(t3toolbox.LeastSquaresBatch, fitting.LeastSquaresBatch)
+        self.assertIs(t3toolbox.ProbeBatch, fitting.ProbeBatch)
         self.assertNotIn('ragged_backend_geometry', fitting.__all__)
 
     def test_newton_cg_misspelt_option_raises_before_setup(self):
@@ -564,12 +562,11 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         spy.assert_not_called()
 
     def test_a_bad_batch_raises_before_any_work(self):
-        """The batch is checked by the oracle (structural) before x0 is reduced or anything is built; the backend
-        optimizer takes the same bad batch without a check (it fails later, inside the engine, or not at all)."""
+        """The batch is checked against the point before x0 is reduced or anything is built."""
         from unittest import mock
-        from t3toolbox.fitting import LeastSquaresBatch
+        from t3toolbox.fitting import ProbeBatch, ApplyBatch
         import t3toolbox.backend.optimization.optimizers as bopt
-        bad = LeastSquaresBatch('apply', (), self.ww[:2], self.b)                    # two vectors for a 3-mode tensor
+        bad = ApplyBatch((), self.ww[:2], self.b)                    # two vectors for a 3-mode tensor
         calls = (('newton_cg', lambda: topt.newton_cg(t3m.MANIFOLD, bad, self.x0, max_newton=1)),
                  ('gradient_descent', lambda: topt.gradient_descent(t3m.MANIFOLD, bad, self.x0, n_iter=1)))
         for name, call in calls:
@@ -583,12 +580,6 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
                 topt.newton_cg(t3m.MANIFOLD, self.batch, self.x0, val_batch=bad, verbose=True,
                                max_newton=1)
         setup.assert_not_called()
-        with mock.patch.object(type(bad), 'check') as check:
-            try:
-                bopt.newton_cg(bgeo_manifold(), bad, self.x0.data, max_newton=1)
-            except Exception:
-                pass
-        check.assert_not_called()                                       # the backend checks nothing
 
     def test_newton_cg_keywords_mirror_backend(self):
         """Every backend newton_cg option is an explicit frontend keyword with the backend's default, and every
@@ -1211,11 +1202,11 @@ class TestReview4aChecks(unittest.TestCase):
     shared ``retract`` reusing the build's companion, and the test shim's one-``y`` rule."""
 
     def setUp(self):
-        from t3toolbox.fitting import LeastSquaresBatch
+        from t3toolbox.fitting import ProbeBatch, ApplyBatch
         np.random.seed(11)
         self.x = t3.TuckerTensorTrain.randn((4, 5, 4), (2, 2, 2), (1, 2, 2, 1))
         self.ww = [np.random.randn(20, n) for n in self.x.shape]
-        self.batch = LeastSquaresBatch('apply', (), self.ww, np.random.randn(20))
+        self.batch = ApplyBatch((), self.ww, np.random.randn(20))
 
     def test_a_float32_frame_the_library_built_passes_and_a_perturbed_one_raises(self):
         """Orthonormality is checked at ``safety.effective_rtol`` (as consistency is), so the float32 frame the
@@ -1283,32 +1274,22 @@ class TestReview4aChecks(unittest.TestCase):
                     call(good, start(good))
 
     def test_the_batch_is_checked_where_it_enters(self):
-        """``prepare_batch`` takes the frontend batch in the point's form, compares a packed one with the point and
-        checks it whole before any work (a packed one on its members unpacked with its mode sizes), unless
-        ``check=False`` (a draw's batch); it hands the backend the batch's ``.data``. The backend batch is refused (E1),
-        and so is a ragged batch on a uniform point (E2)."""
-        from unittest import mock
+        """``prepare_batch`` checks the frontend batch against the point, of its form, and hands the backend the batch's
+        ``.data``. The backend's batch is refused, and so is a ragged batch on a uniform point."""
         import t3toolbox.fitting as fitting
-        import t3toolbox.backend.optimization.fitting as bfit
         ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
         packed = self.batch.pack(N=ux.N)
         for x, batch in ((self.x, self.batch), (ux, packed)):
-            for check in (True, False):
-                with self.subTest(layer=type(x).__name__, check=check):
-                    with mock.patch.object(fitting.LeastSquaresBatch, 'check') as checker:
-                        out = fitting.prepare_batch(batch, x, 'newton_cg', check=check)
-                    self.assertEqual(checker.called, check)
-                    self.assertIs(type(out), bfit.LeastSquaresBatch)
-                    self.assertEqual(isinstance(out.sample, (tuple, list)), x is self.x)
-        for x, backend_batch in ((self.x, self.batch.data), (ux, packed.data)):
-            with self.subTest(refused='E1', layer=type(x).__name__):
-                with self.assertRaisesRegex(TypeError, r"^newton_cg: the batch is a t3toolbox\.backend\.optimization\.fitting\."
-                                                       r"LeastSquaresBatch, the backend's; the frontend takes"):
-                    fitting.prepare_batch(backend_batch, x, 'newton_cg')
-        with self.subTest(refused='E2'):
-            with self.assertRaisesRegex(TypeError, r'^newton_cg: a UniformTuckerTensorTrain takes a packed batch; the '
-                                                   r'batch is ragged: pack it once with batch\.pack\(N=%d\)$' % ux.N):
-                fitting.prepare_batch(self.batch, ux, 'newton_cg')
+            with self.subTest(layer=type(x).__name__):
+                out = fitting.prepare_batch(batch, x, 'newton_cg')
+                self.assertIs(type(out), type(batch.data))
+                self.assertEqual(isinstance(out.sample, (tuple, list)), x is self.x)
+                with self.assertRaisesRegex(TypeError, '^newton_cg: batch must be a ProbeBatch or a ApplyBatch or a '
+                                                       'EntriesBatch; got a t3toolbox.backend'):
+                    fitting.prepare_batch(batch.data, x, 'newton_cg')
+        with self.assertRaisesRegex(TypeError, r'^newton_cg: a UniformTuckerTensorTrain takes a packed batch, and this one '
+                                               r'is ragged: pack it once with batch\.pack\(N=%d\)$' % ux.N):
+            fitting.prepare_batch(self.batch, ux, 'newton_cg')
 
     def test_shared_retract_reuses_the_builds_companion(self):
         """The frontend model's ``retract`` on a shared manifold geometry is the geometry's retraction with the
@@ -1358,17 +1339,17 @@ class TestOneKindAndOrderPerFit(unittest.TestCase):
     fit another objective with no error. Ragged and uniform."""
 
     def setUp(self):
-        from t3toolbox.fitting import LeastSquaresBatch
+        from t3toolbox.fitting import ProbeBatch, ApplyBatch
         rng = np.random.default_rng(21)
         np.random.seed(21)
         self.x_true = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 2, 2), (1, 2, 2, 1))
         self.x0 = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 2, 2), (1, 2, 2, 1))
         self.ww = [rng.standard_normal((30, n)) for n in self.x_true.shape]
         self.pp = [rng.standard_normal((30, n)) for n in self.x_true.shape]
-        self.batch = LeastSquaresBatch('apply', (), self.ww, self.x_true.apply(self.ww))
+        self.batch = ApplyBatch((), self.ww, self.x_true.apply(self.ww))
         line = jets_of(self.ww, self.pp)
-        self.other_order = LeastSquaresBatch('apply', (1,), line, self.x_true.apply(line, (1,)))
-        self.other_kind = LeastSquaresBatch('probe', (), self.ww, list(self.x_true.probe(self.ww)))
+        self.other_order = ApplyBatch((1,), line, self.x_true.apply(line, (1,)))
+        self.other_kind = ProbeBatch((), self.ww, list(self.x_true.probe(self.ww)))
 
     def test_a_validation_batch_of_another_kind_or_order(self):
         from unittest import mock
@@ -1438,17 +1419,17 @@ class TestFrontendOnlyFit(unittest.TestCase):
         blocks = np.tile([1.0, 0.5, 0.25], (len(shape), 1))                  # on the derivatives, per (mode, order)
         y, block, _ = fitting.prepare_probe_derivative_data((order,), derivatives, blocks)   # k! times the blocks
         x0 = t3.TuckerTensorTrain.zeros(shape, (2, 2, 2), (1, 2, 2, 1))
-        batch = fitting.LeastSquaresBatch('probe', (order,), line, y, block_weight=block)
+        batch = fitting.ProbeBatch((order,), line, y, block_weight=block)
         x, _ = optimizers.newton_cg(t3m.MANIFOLD, batch, x0, max_newton=30)
         return x, target
 
     def _apply_fit(self):
-        from t3toolbox.fitting import LeastSquaresBatch
+        from t3toolbox.fitting import ProbeBatch, ApplyBatch
         np.random.seed(3)
         x_true = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 2, 2), (1, 2, 2, 1))
         ww = tuple(np.random.randn(30, n) for n in x_true.shape)
         x0 = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 2, 2), (1, 2, 2, 1))
-        return x_true, ww, LeastSquaresBatch('apply', (), ww, x_true.apply(ww)), x0
+        return x_true, ww, ApplyBatch((), ww, x_true.apply(ww)), x0
 
 
 class _NoDrawBatch:
@@ -1457,8 +1438,8 @@ class _NoDrawBatch:
     the default draw cannot use it.'''
 
     def __init__(self, kind, order, sample, y):
-        from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
-        self._batch = LeastSquaresBatch(kind, order, sample, y)
+        from t3toolbox.backend.optimization.fitting import ProbeBatch, ApplyBatch
+        self._batch = batch_of(bfit, kind, order, sample, y)
 
     def __getattr__(self, name):
         if name in ('take', 'n_measurements', '_batch'):
@@ -1482,7 +1463,7 @@ def _tail_problem(seed=0, n=60):
     y = [z + 0.05 * rng.standard_normal(z.shape) for z in target.probe(ww)]
     np.random.seed(5)
     x0 = t3.TuckerTensorTrain.randn(shape, (2, 2, 3), (1, 2, 3, 1))
-    return LeastSquaresBatch('probe', (), ww, y), x0
+    return ProbeBatch((), ww, y), x0
 
 
 class TestNewtonTailsRegularizedAndShared(unittest.TestCase):

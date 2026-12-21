@@ -49,9 +49,8 @@ Five groups of functions:
   directions, ``w + s_1 p_1 + ... + s_m p_m`` (the line ``w + s p`` with one), and :py:func:`index_to_one_hot` the
   one-hot vectors of a grid point, the apply kind's sample of an entry.
 
-The checkers of a sample and its data are :py:mod:`~t3toolbox.backend.sampling.packing`'s (``check_vectors``,
-``check_index``, ``check_<kind>_data``, ``check_<kind>_full_weight``), which take the ragged form; a batch is checked
-by its :py:meth:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch.check`.
+A least-squares batch (:py:class:`~t3toolbox.backend.optimization.fitting.ProbeBatch` and its siblings) checks its sample,
+its data and its weights when it is made.
 
 **The two weights.** The measurement space is a direct sum of **blocks**: one per mode and jet slot (probe), one per
 slot (apply), one in all (entries). The data metric weighs it with two weights, which multiply,

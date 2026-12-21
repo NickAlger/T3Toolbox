@@ -597,12 +597,12 @@ def make_newton_display(
     >>> import t3toolbox.backend.optimization.optimizers as bopt
     >>> import t3toolbox.backend.optimization.optimizer_display as bdisp
     >>> from t3toolbox.backend.optimization.geometry import ManifoldGeometryOps
-    >>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+    >>> from t3toolbox.backend.optimization.fitting import ProbeBatch
     >>> np.random.seed(0)
     >>> target = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1))
     >>> ww, wv = ([np.random.randn(W, N) for N in target.shape] for W in (60, 20))
-    >>> batch = LeastSquaresBatch('probe', (), ww, target.probe(ww))
-    >>> val_batch = LeastSquaresBatch('probe', (), wv, target.probe(wv))
+    >>> batch = ProbeBatch((), ww, target.probe(ww))
+    >>> val_batch = ProbeBatch((), wv, target.probe(wv))
     >>> cb, records = bdisp.make_newton_display( batch, val_batch, print_fn=None)
     >>> x0 = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1)).data
     >>> x, stats = bopt.newton_cg(ManifoldGeometryOps(), batch, x0, max_newton=4, callback=cb)

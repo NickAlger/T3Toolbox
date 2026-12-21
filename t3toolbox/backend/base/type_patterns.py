@@ -1274,7 +1274,9 @@ def _fields_of(value, obj: _Object, path: str, argument: str):
         return _Fields(fields) if obj.marked else fields
     if obj.alone or (isinstance(value, (tuple, list)) and not obj.marked):
         classes = ' or a '.join(c.__name__ for c in (obj.cls,) + obj.beside)
-        raise _Refusal(TypeError, (argument,), '%s must be a %s; got %s' % (path, classes, _describe(value)))
+        kind = type(value)
+        got = 'a %s.%s' % (kind.__module__, kind.__name__) if kind.__name__ in classes.split() else _describe(value)
+        raise _Refusal(TypeError, (argument,), '%s must be a %s; got %s' % (path, classes, got))
     return value
 
 

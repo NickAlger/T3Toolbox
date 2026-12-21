@@ -18,7 +18,7 @@ import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.uniform_fitting as uf
 import t3toolbox.backend.optimization.optimizer_display as bdisp
-from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+from _fits import batch_of
 from t3toolbox.backend.optimization.regularization import IdentityRegularizer
 from t3toolbox.backend.sampling.jets import affine_jet
 import _derivative_data as dd
@@ -315,10 +315,10 @@ def _batch(kind, order, W, rng, target, block_weight=None):
     if kind == 'entries':
         index = tuple(rng.integers(0, N, W) for N in SH)
         y = target.entries(index)
-        return LeastSquaresBatch(kind, order, index, y, block_weight=block_weight)
+        return batch_of(bfit, kind, order, index, y, block_weight=block_weight)
     sample = _jets(order, W, rng)
     y = target.probe(sample, order) if kind == 'probe' else target.apply(sample, order)
-    return LeastSquaresBatch(kind, order, sample, y, block_weight=block_weight)
+    return batch_of(bfit, kind, order, sample, y, block_weight=block_weight)
 
 
 def _weight_shape(kind, order):
@@ -427,7 +427,7 @@ class TestMakeNewtonDisplay(unittest.TestCase):
                 omega = [np.ones(F + (40, N)) for N in SH] if kind == 'probe' else np.ones((40,))   # written out
                 for a in (omega if kind == 'probe' else [omega]):
                     a[(slice(None),) * m + (bad,)] = 0.0
-                batch = LeastSquaresBatch(kind, order, batch.sample, ys if kind == 'probe' else ys[0],
+                batch = batch_of(bfit, kind, order, batch.sample, ys if kind == 'probe' else ys[0],
                                           full_weight=omega)
                 _, records, _, infos = self.run_display(batch, max_newton=12)
                 for rec, info in zip(records, infos):
@@ -486,15 +486,12 @@ class TestMakeNewtonDisplay(unittest.TestCase):
                     self.assertNotIn('unwt', text)
 
     def test_a_validation_block_weight_of_another_shape_is_refused(self):
-        """K1 part 4 (review r1, finding 1): the display asks the validation batch for ``y_block_norm_sq`` alone, a
-        query that never reaches the engine; a per-slot block weight ``(n + 1,)`` on a probe batch with ``d = n + 1``
-        (``(3,)`` at ``order = (2,)``, ``d = 3``) would be read per mode over every slot, silently, without the
-        engine's check. The run raises, by the engine's rule for the block weight."""
+        """A per-slot block weight ``(n + 1,)`` on a probe batch with ``d = n + 1`` (``(3,)`` at ``order = (2,)``,
+        ``d = 3``) would be read per mode over every slot, silently: such a validation batch cannot be made."""
         self.assertEqual(len(SH), 3)
-        batch = _batch('probe', (2,), 40, self.rng, self.target)
-        val_batch = dc.replace(_batch('probe', (2,), 15, self.rng, self.target), block_weight=np.array([1., .5, .25]))
-        with self.assertRaisesRegex(ValueError, r'sampling_variables: the block weight has shape \(3,\)'):
-            self.run_display(batch, val_batch, max_newton=1)
+        val_batch = _batch('probe', (2,), 15, self.rng, self.target)
+        with self.assertRaisesRegex(ValueError, 'block_weight'):
+            dc.replace(val_batch, block_weight=np.array([1., .5, .25]))
 
     def test_the_queries(self):
         """What the display asks of the oracle: y_block_norm_sq once per batch for the callback's life (two runs); each

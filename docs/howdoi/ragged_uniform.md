@@ -463,9 +463,8 @@ print(all(np.array_equal(a, b) for a, b in zip(unpack_index(packed_index), index
 True
 ```
 
-Check the ragged form before packing, while the arrays still have their widths: `check_vectors` and
-`check_index` ([Entries, applies, and probes](../entries_apply_probe.md)). A fitting batch
-packs all its members at once, `LeastSquaresBatch(...).pack()`
+A fitting batch checks its arrays against each other when it is made, and packs them all at once:
+`ProbeBatch(...).pack()`
 ([Fitting](../fitting_and_optimization.md#46-the-weights-a-block-weight-and-a-full-weight)).
 
 ## Backend: Tucker tensor trains

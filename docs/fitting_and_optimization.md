@@ -60,7 +60,7 @@ the least-squares well conditioned):
 ...     (n,), getattr(X, kind)(affine_jet(ww, pp), (n,)))                    #   the old optimizers' data form
 >>> jets  = derivative_data('apply', A, ww, pp, order)   # the apply-derivative jets, shape (order+1,)+W
 >>> x0 = t3.TuckerTensorTrain.zeros(shape, tucker_ranks, tt_ranks)
->>> from t3toolbox.fitting import LeastSquaresBatch
+>>> from t3toolbox.fitting import ProbeBatch, ApplyBatch
 >>> from t3toolbox.fitting import prepare_apply_derivative_data, prepare_probe_derivative_data
 
 ```
@@ -69,14 +69,14 @@ Every fit is then one call:
 
 ```python
 >>> # fit from applies, on the fixed-rank manifold, by Newton-CG (zero start is fine on the manifold):
->>> apply_batch = LeastSquaresBatch('apply', (), ww, data)
+>>> apply_batch = ApplyBatch((), ww, data)
 >>> x_opt, stats = topt.newton_cg(t3m.MANIFOLD, apply_batch, x0, max_newton=30)
 >>> bool(np.linalg.norm(x_opt.to_dense() - A.to_dense()) < 1e-8 * np.linalg.norm(A.to_dense()))
 True
 
 >>> # fit from probes, on the raw cores (corewise), by Adam (corewise needs a NONZERO start):
 >>> x0c = t3.TuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks)
->>> x_ad, stats = topt.adam(t3m.COREWISE, LeastSquaresBatch('probe', (), ww, pdata), x0c, rng, 20, max_iter=50)
+>>> x_ad, stats = topt.adam(t3m.COREWISE, ProbeBatch((), ww, pdata), x0c, rng, 20, max_iter=50)
 >>> misfit = lambda z: float(sum(np.sum((zi - yi) ** 2) for zi, yi in zip(z.probe(ww), pdata)))
 >>> bool(misfit(x_ad) < misfit(x0c))                    # 50 Adam steps descend
 True
@@ -84,7 +84,7 @@ True
 >>> # fit from apply-DERIVATIVE jets, by Manifold Cauchy SGD, with a per-order weight ω (§2.3 adds a draw):
 >>> w_order = [1.0, 0.5, 0.25]                          # ω, shape (order+1,) -- per order
 >>> y_jets, block_jets, _ = prepare_apply_derivative_data((order,), jets, np.array(w_order))   # in Taylor coordinates
->>> jet_batch = LeastSquaresBatch('apply', (order,), affine_jet(ww, pp), y_jets, block_weight=block_jets)
+>>> jet_batch = ApplyBatch((order,), affine_jet(ww, pp), y_jets, block_weight=block_jets)
 >>> x_mc, stats = topt.mc_sgd(t3m.MANIFOLD, jet_batch, x0,
 ...                           rng, 20, max_iter=60, check_every=20)
 >>> bool(stats['losses'][-1] < stats['losses'][0])      # the (EMA-smoothed) full-batch loss checks descend
@@ -92,7 +92,7 @@ True
 
 >>> # fit from probes with a PER-MODE weight (discount a noisier mode; probe-only, see §4.6):
 >>> w_mode = [1.0, 1.0, 0.5]                            # a block weight, shape (d,)
->>> mode_batch = LeastSquaresBatch('probe', (), ww, pdata, block_weight=np.array(w_mode))
+>>> mode_batch = ProbeBatch((), ww, pdata, block_weight=np.array(w_mode))
 >>> x_pm, stats = topt.newton_cg(t3m.MANIFOLD, mode_batch, x0, max_newton=20)
 >>> bool(np.linalg.norm(x_pm.to_dense() - A.to_dense()) < 1e-6 * np.linalg.norm(A.to_dense()))
 True
@@ -154,7 +154,7 @@ If you want to write your own iteration (a custom trust region, a different line
 ```python
 >>> import t3toolbox.fitting as fitting
 >>> x = t3.TuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks)   # the current point
->>> batch = fitting.LeastSquaresBatch('apply', (), ww, data)         # its data: apply at no jets
+>>> batch = fitting.ApplyBatch((), ww, data)         # its data: apply at no jets
 >>> model = fitting.local_model(t3m.MANIFOLD, batch, x)
 >>> g  = model.gradient                   # 𝒥ᵀr, a covector (T3Cotangent)
 >>> v  = t3m.MANIFOLD.randn(model.frame)  # any tangent at the model's frame
@@ -399,7 +399,7 @@ crosses).
 ### 4.6 The weights: a block weight and a full weight
 
 The misfit weighs the residual `r = S(x) − y` with two optional weights, fields of the batch
-(`LeastSquaresBatch(kind, order, sample, y, block_weight=b, full_weight=f)`), which multiply:
+(`ProbeBatch(order, sample, y, block_weight=b, full_weight=f)`), which multiply:
 `½ Σ b² f² r²`, and the gradient is `𝒥ᵀ b² f² r`. The forward and the data stay raw, in a minibatch too:
 the weights enter only the misfit and its derivatives. With no weight (`None`) every factor is one. Elsewhere on
 this page `ω` stands for the two together, `ω = b f`.
@@ -436,14 +436,14 @@ weights multiply, so a relative full weight can ride beside the `k!` block weigh
 >>> mode_w, order_w = [1.0, 0.6, 0.3], [1.0, 0.5, 0.3, 0.2]                    # (d=3,) and (order+1=4,)
 >>> blocks = np.outer(mode_w, order_w)                                          # one per (mode, order), (3, 4)
 >>> y, block, _ = fitting.prepare_probe_derivative_data((3,), y3, blocks)      # the Taylor block weight, k! blocks
->>> batch = fitting.LeastSquaresBatch('probe', (3,), affine_jet(ww3, pp3), y, block_weight=block)
+>>> batch = fitting.ProbeBatch((3,), affine_jet(ww3, pp3), y, block_weight=block)
 >>> model = fitting.local_model(t3m.MANIFOLD, batch, x)
 >>> np.shape(block)                                                             # the block shape (d,) + F
 (3, 4)
 >>> # plain probe: a block weight of one number per mode, and a full weight of one per coordinate:
 >>> b = np.array([0.5, 1.0, 2.0])                                               # (d,)
 >>> f = [np.linspace(1.0, 2.0, N)[None, :] for N in shape]                      # (1,) + (Ni,): the same for every sample
->>> batch = fitting.LeastSquaresBatch('probe', (), ww, pdata, block_weight=b, full_weight=f)
+>>> batch = fitting.ProbeBatch((), ww, pdata, block_weight=b, full_weight=f)
 >>> model = fitting.local_model(t3m.MANIFOLD, batch, x)
 >>> r = [zi - yi for zi, yi in zip(x.probe(ww), pdata)]
 >>> bool(np.isclose(float(model.objective_value), 0.5 * sum(np.sum((b[i] * f[i] * r[i]) ** 2) for i in range(3))))
@@ -451,22 +451,15 @@ True
 
 ```
 
-The batch refuses a weight of the wrong shape where it enters a fit. To check data and weights before
-there is a batch, or a tensor, the checkers of
-[`packing`](#t3toolbox.backend.sampling.packing) take the ragged form against the sample:
-`check_probe_data`, `check_apply_data`, `check_entries_data` for `y`, and `check_probe_full_weight`,
-`check_apply_full_weight`, `check_entries_full_weight` for the full weight. Each returns nothing, or raises
-naming the argument and the axis:
+A batch checks itself when it is made, before there is a tensor: the data and the weights against the sample. The
+refusal names the two fields and the axis:
 
 ```python
->>> import t3toolbox.backend.sampling.packing as packing
->>> packing.check_probe_data(pdata, ww, ())                                     # good: returns nothing
->>> packing.check_probe_full_weight(f, ww, ())
 >>> per_sample = [np.ones((120, 1)) for N in shape]                             # an edge of 1: refused
->>> packing.check_probe_full_weight(per_sample, ww, ())                         # doctest: +ELLIPSIS
+>>> fitting.ProbeBatch((), ww, pdata, full_weight=per_sample)                   # doctest: +ELLIPSIS
 Traceback (most recent call last):
     ...
-ValueError: check_probe_full_weight: full_weight[0] and sample[0] disagree on N[0].
+ValueError: ProbeBatch: self.full_weight[0] and self.sample[0] disagree on N[0].
 ...
 
 ```
@@ -599,7 +592,7 @@ A Gauss-Newton warm start followed by exact steps is the natural pattern — the
 >>> target = t3.TuckerTensorTrain.randn(shape, (3, 3, 3), (1, 3, 3, 1))     # rank 3: our rank-2 fit cannot match it
 >>> y = [z + 0.01 * np.random.randn(*z.shape) for z in derivative_data('probe', target, ww3, pp3, 1)]
 >>> y_taylor, block_taylor, _ = prepare_probe_derivative_data((1,), y)
->>> pd_batch = LeastSquaresBatch('probe', (1,), affine_jet(ww3, pp3), y_taylor, block_weight=block_taylor)
+>>> pd_batch = ProbeBatch((1,), affine_jet(ww3, pp3), y_taylor, block_weight=block_taylor)
 >>> xw, _ = topt.newton_cg(t3m.MANIFOLD, pd_batch, x0, max_newton=8)
 >>> kw = dict(max_newton=60, gtol_rel=1e-10, g0_reference='warm_start')   # a tight stop, from xw
 >>> _, gn = topt.newton_cg(t3m.MANIFOLD, pd_batch, xw, **kw)
@@ -705,7 +698,7 @@ with the exact Hessian:
 >>> truth = t3.TuckerTensorTrain.randn((5, 5, 5), (3, 3, 3), (1, 3, 3, 1))
 >>> noisy = [z + 0.01 * rng.standard_normal(z.shape) for z in derivative_data('probe', truth, *probes, 1)]
 >>> y_taylor, block_taylor, _ = prepare_probe_derivative_data((1,), noisy)
->>> pd_batch = LeastSquaresBatch('probe', (1,), affine_jet(*probes), y_taylor, block_weight=block_taylor)
+>>> pd_batch = ProbeBatch((1,), affine_jet(*probes), y_taylor, block_weight=block_taylor)
 >>> x_old, _ = topt.newton_cg(t3m.MANIFOLD, pd_batch,
 ...                           t3.TuckerTensorTrain.randn((5, 5, 5), (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
 >>> start, _, _ = fitting.padded_start(t3m.MANIFOLD, pd_batch, x_old, (3, 3, 3), (1, 3, 3, 1))

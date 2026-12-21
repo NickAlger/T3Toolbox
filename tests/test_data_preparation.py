@@ -45,7 +45,8 @@ import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
-from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+from _fits import batch_of
+import t3toolbox.backend.optimization.fitting as bfit
 
 TOL = 1e-12
 SHAPE = (4, 5, 6)           # the mode sizes N_i
@@ -136,7 +137,7 @@ class TestEqualizing(unittest.TestCase):
                     with self.subTest(kind=kind, order=order, W=W):
                         self.assertEqual(norms.shape, ((D,) if kind == 'probe' else ()) + F_of(order))
                         for blocks in (norms, prep.equalizing_weight(norms)):
-                            LeastSquaresBatch(kind, order, sample, y, block_weight=blocks).check(SHAPE)
+                            batch_of(bfit, kind, order, sample, y, block_weight=blocks)
 
     def test_the_block_norms_are_the_norms_of_the_blocks(self):
         """Each entry the root of the sum of squares of its block, over every axis after the jet axes: an array, of

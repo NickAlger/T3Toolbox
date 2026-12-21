@@ -18,6 +18,7 @@ import unittest
 
 import numpy as np
 
+from _fits import batch_of
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -37,7 +38,7 @@ import t3toolbox.backend.sampling.ut3_sampling as ut3_sampling
 import t3toolbox.backend.sampling.utv_sampling as utv_sampling
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
-from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import ProbeBatch, EntriesBatch
 from t3toolbox.backend.optimization.uniform_fitting import pack_batch
 from t3toolbox.backend.base.common import jax_available
 import _corewise as _cwd
@@ -209,6 +210,7 @@ class TestEveryIndexPath(unittest.TestCase):
 
 def _names(message, named):
     '''Whether a refusal's message names the argument ``named`` (``index``, ``index[1]``, ``frame.U``), as a whole name.'''
+    message = message.replace('self.', '')          # a field of an object that checks itself
     return re.search(r'(?<![\w.\[])%s(?![\w\[])' % re.escape(named), message) is not None
 
 
@@ -222,7 +224,7 @@ def _refusal_rows():
     good = idx
     i0, i1, i2 = idx
     rows = []
-    paths = {      # the index paths: each parses, under its own name, or the batch's check, under check_index's
+    paths = {      # the index paths: each parses, under its own name
         't3_entries': lambda i: entries.t3_entries(x.data, i),
         'tv_entries': lambda i: entries.tv_entries(fr.data, var, i),
         'tv_entries_transpose': lambda i: entries.tv_entries_transpose(fr.data, i, c),
@@ -232,7 +234,6 @@ def _refusal_rows():
         'dense_entries': lambda i: entries.dense_entries(X, i),
         't3_entries_ambient_transpose': lambda i: entries.t3_entries_ambient_transpose(i, SHAPE, c),
         'index_to_one_hot': lambda i: jets.index_to_one_hot(i, SHAPE),
-        'check_index': lambda i: packing.check_index(i, SHAPE),
         'TuckerTensorTrain.entries': lambda i: x.entries(i),
         'TuckerTensorTrain.entries_corewise_transpose': lambda i: x.entries_corewise_transpose(i, c).coordinates,
         'TuckerTensorTrain.entries_corewise_tangent':
@@ -243,7 +244,6 @@ def _refusal_rows():
             lambda i: t3.TuckerTensorTrain.entries_ambient_transpose(i, SHAPE, c),
         'T3Tangent.entries': lambda i: v.entries(i),
         'T3Frame.entries_transpose': lambda i: bvf.T3Frame.entries_transpose(fr, i, c),
-        'the batch, check': lambda i: LeastSquaresBatch('entries', (), i, None).check(SHAPE),
     }
     packed = np.stack(idx)
     for name, call in paths.items():
@@ -290,7 +290,7 @@ def _refusal_rows():
         rows.append(('the dense reference', label, lambda index=index: ref(index), exc, named))
     stacked = tuple(tuple(np.stack([a, a]) for a in s) for s in fr.data)
     rows.append(('the dense reference', 'a stacked frame', lambda: sdef.z('entries', stacked, good), ValueError, 'D[0]'))
-    # the batch's readers, which do not know d: a parse of the sample with its kind's pattern
+    # the batch, which does not know d, when it is made
     for label, sample, exc, named in [
             ('()', (), ValueError, 'sample'),
             ('None', None, TypeError, 'sample'),
@@ -299,10 +299,7 @@ def _refusal_rows():
             ('a list member', ([1, 2], i1, i2), TypeError, 'sample[0]'),
             ('a float member', (i0, i1.astype(float), i2), ValueError, 'sample[1]'),
             ('members (7,), (1,), (7,)', (i0, i1[:1], i2), ValueError, 'sample[1]')]:
-        rows.append(('the batch, n_measurements', label,
-                     lambda s=sample: LeastSquaresBatch('entries', (), s, None).n_measurements, exc, named))
-        rows.append(('the batch, take', label,
-                     lambda s=sample: LeastSquaresBatch('entries', (), s, None).take(np.array([0])), exc, named))
+        rows.append(('the batch', label, lambda s=sample: EntriesBatch(s, None), exc, named))
     # the sample and the objects of the type of z of the probe and apply kinds
     ww = [np.ones((2, N)) for N in SHAPE]
     packed_ww = np.ones((3, 2, 6))
@@ -322,12 +319,7 @@ def _refusal_rows():
                                                                          y=[np.zeros(2)], centers=var), TypeError, 'y'),
         ('the engine, entries y', 'a list', lambda: sv.sampling_variables('entries', fr.data, idx, ('r',),
                                                                           y=[np.zeros(7)], centers=var), TypeError, 'y'),
-        ('check_probe_data', 'one packed array',
-         lambda: packing.check_probe_data(np.ones((3, 2, 6)), ww, (), ()), TypeError, 'y'),
-        ('check_probe_full_weight', 'one packed array',
-         lambda: packing.check_probe_full_weight(np.ones((3, 2, 6)), ww, (), ()), TypeError, 'full_weight'),
-        ('the batch, check', 'a packed probe y',
-         lambda: LeastSquaresBatch('probe', (), ww, np.ones((3, 2, 6))).check(SHAPE), TypeError, 'y'),
+        ('the batch', 'a packed probe y', lambda: ProbeBatch((), ww, np.ones((3, 2, 6))), TypeError, 'y'),
         ('_check_against_z', 'a probe object as one array',
          lambda: packing._check_against_z('probe', np.ones((3, 2, 4)), ((2, 4), (2, 5), (2, 6)), (0,), ('W',),
                                           'the full weight', ''), TypeError, 'full weight'),
@@ -485,7 +477,7 @@ class TestTheBatchReadsAnIndexInItsForm(unittest.TestCase):
                 if form == 'jax arrays':
                     continue
                 with self.subTest(W=W, form=form):
-                    batch = LeastSquaresBatch('entries', (), index, y)
+                    batch = EntriesBatch(index, y)
                     self.assertEqual(batch.n_measurements, n)
                     sub = batch.take(draw)
                     self.assertIsInstance(sub.sample, tuple)
@@ -497,41 +489,33 @@ class TestTheBatchReadsAnIndexInItsForm(unittest.TestCase):
                     np.testing.assert_array_equal(packed.sample, np.stack(idx))
                     self.assertEqual(packed.n_measurements, n)
                     np.testing.assert_array_equal(packed.take(draw).sample, np.stack([np.ravel(m)[draw] for m in idx]))
-                    with self.assertRaisesRegex(TypeError, 'pack_batch packs a ragged batch, once'):
+                    with self.assertRaisesRegex(TypeError, 'pack_batch: this batch is packed already'):
                         pack_batch(packed)                                      # a packed index: packed once
 
     def test_a_packed_index_is_read_along_its_samples(self):
         '''d = 3 modes, W = (7,), a draw of b = 2 <= d: a packed index read the ragged way would gather modes (rows),
         not samples, with no error.'''
         idx = _index((7,))
-        batch = pack_batch(LeastSquaresBatch('entries', (), idx, np.zeros(7)))
+        batch = pack_batch(EntriesBatch(idx, np.zeros(7)))
         draw = np.array([2, 0])
         np.testing.assert_array_equal(batch.take(draw).sample, np.stack(idx)[:, [2, 0]])
         self.assertEqual(batch.n_measurements, 7)
 
-    def test_the_oracle_s_own_sums_read_the_sample_by_the_engine_s_rule(self):
-        '''On a ragged frame ``y_block_norm_sq`` alone (computed without the engine) refuses what ``f`` (the engine)
-        refuses, with the same exception and the same message, naming the sample: an entries index as one array, input
-        jets as one packed array, an index of ``d - 1`` members; and both take the ragged index.'''
+    def test_the_engine_refuses_an_index_that_does_not_fit_the_frame(self):
+        '''What a batch cannot know alone: on a ragged frame a packed index, and an index of ``d - 1`` members, are refused
+        by the engine, whichever quantity is asked for, with one message naming the sample; the ragged index runs.'''
         x, fr, var = _point()
         idx = _index((7,))
-        ww = [np.ones((7, N)) for N in SHAPE]
-        cases = (('entries', 'one array (uniform)', np.stack(idx), np.ones(7), TypeError),
-                 ('probe', 'one packed array', np.ones((3, 7, 6)), ww, TypeError),
-                 ('entries', 'd - 1 members', idx[:2], np.ones(7), ValueError))
-        for kind, label, sample, y, exc in cases:
-            batch = LeastSquaresBatch(kind, (), sample, y)
-            messages = []
+        for label, sample, exc in (('one array (uniform)', np.stack(idx), TypeError), ('d - 1 members', idx[:2], ValueError)):
+            batch, messages = EntriesBatch(sample, np.ones(7)), []
             for want in (('y_block_norm_sq',), ('f',)):
-                with self.subTest(kind=kind, case=label, want=want[0]):
+                with self.subTest(case=label, want=want[0]):
                     with self.assertRaises(exc) as caught:
                         bfit.fit_variables(fr.data, batch, want, centers=var)
                     self.assertTrue(_names(str(caught.exception), 'sample'), str(caught.exception))
                     messages.append(str(caught.exception))
-            with self.subTest(kind=kind, case=label, want='both'):
-                self.assertEqual(len(messages), 2)
-                self.assertEqual(messages[0], messages[1])
-        batch = LeastSquaresBatch('entries', (), idx, np.arange(7.0))
+            self.assertEqual(messages[0], messages[1])
+        batch = EntriesBatch(idx, np.arange(7.0))
         (sums,), _ = bfit.fit_variables(fr.data, batch, ('y_block_norm_sq',))
         self.assertTrue(np.isclose(float(sums), float(np.sum(np.arange(7.0) ** 2))))
 
@@ -539,7 +523,7 @@ class TestTheBatchReadsAnIndexInItsForm(unittest.TestCase):
     def test_take_under_jit(self):
         idx = _index((7,))
         draw = np.array([2, 0, 5])
-        batch = LeastSquaresBatch('entries', (), idx, np.zeros(7))
+        batch = EntriesBatch(idx, np.zeros(7))
         drawn = jax.jit(lambda b, i: b.take(i).sample)(batch, jnp.asarray(draw))
         self.assertIsInstance(drawn, tuple)
         for got, m in zip(drawn, idx):
@@ -577,13 +561,10 @@ class TestTheUniformLayer(unittest.TestCase):
             with self.subTest(dtype=label, path='utv_entries_transpose'):
                 with self.assertRaisesRegex(ValueError, r'\bindex\b'):
                     utv_sampling.utv_entries_transpose(frame, index, np.ones(7))
-            batch = LeastSquaresBatch('entries', (), index, np.zeros(7))
-            with self.subTest(dtype=label, path='the oracle, a packed batch'):
-                with self.assertRaisesRegex(ValueError, r'\bsample\b'):
-                    bfit.fit_variables(frame, batch, ('f',), centers=(Vc_sc, Hc_sc))
-            with self.subTest(dtype=label, path='newton_cg, a packed batch (checked where it enters)'):
-                with self.assertRaisesRegex(ValueError, r'\bindex\b'):
-                    topt.newton_cg(t3m.MANIFOLD, fitting.LeastSquaresBatch('entries', (), index, np.zeros(7)), self.ux, max_newton=1)
+            for make in (EntriesBatch, fitting.EntriesBatch):
+                with self.subTest(dtype=label, path='a packed batch, when it is made', cls=make.__module__):
+                    with self.assertRaisesRegex(ValueError, r'\bsample\b'):
+                        make(index, np.zeros(7))
             if jax_available:
                 with self.subTest(dtype=label, path='ut3_entries under jit'):
                     with self.assertRaisesRegex(ValueError, r'\bindex\b'):
@@ -622,7 +603,7 @@ class TestAnEntriesFitInEveryFormOfIndex(unittest.TestCase):
         for uniform in (False, True):
             geometry = t3m.MANIFOLD
             def fit(s, y):
-                batch = fitting.LeastSquaresBatch('entries', (), s, y)
+                batch = fitting.EntriesBatch(s, y)
                 return topt.newton_cg(geometry, batch.pack() if uniform else batch,
                                       self._x0(uniform), max_newton=4)
             with warnings_ignored():
@@ -1029,7 +1010,7 @@ class TestTheUniformBackend(unittest.TestCase):
         """The readers of a frame or a point that reach ``frame_form``: the engine, the twin of its module, the oracle
         and the public reader ``frame_stack_shape``."""
         ww = packing.pack_vectors(self.ww, N=7) if uniform else self.ww
-        batch = LeastSquaresBatch('probe', (), list(self.ww), list(self.y))
+        batch = ProbeBatch((), list(self.ww), list(self.y))
         batch = pack_batch(batch, 7) if uniform else batch
         twin = {(True, 6): lambda: utv_sampling.utv_probe(frame, self.uv.coordinates, ww),
                 (True, 4): lambda: ut3_sampling.ut3_probe(frame, ww),
@@ -1195,35 +1176,27 @@ class TestTheUniformBackend(unittest.TestCase):
         good = dict(sample=list(self.ww), y=y, full_weight=full)
         for member in ('sample', 'y', 'full_weight'):
             arguments = dict(good, **{member: packing.pack_vectors(good[member], N=7)})
-            batch = LeastSquaresBatch('probe', (), arguments['sample'], arguments['y'],
-                                      full_weight=arguments['full_weight'])
             with self.subTest(member=member):
-                self.refused(TypeError, member, lambda: pack_batch(batch, 7))
-        self.refused(TypeError, 'sample',
-                     lambda: pack_batch(LeastSquaresBatch('entries', (), packing.pack_index(self.index), np.zeros(6))))
-        for kind in ('probe', 'apply'):
-            with self.subTest(kind=kind):
-                self.refused(ValueError, 'batch', lambda: pack_batch(LeastSquaresBatch(kind, (), None, None)))
-        packed = pack_batch(LeastSquaresBatch('probe', (), good['sample'], y, full_weight=full), 7)     # ragged: runs
+                self.refused(TypeError, member, lambda: ProbeBatch((), **arguments))
+        self.refused(TypeError, 'pack_batch', lambda: pack_batch(EntriesBatch(packing.pack_index(self.index), np.zeros(6))))
+        packed = pack_batch(ProbeBatch((), good['sample'], y, full_weight=full), 7)     # ragged: runs
         self.assertEqual(packed.y.shape, (3,) + self.W + (7,))
 
     def test_O1_O2_W1_the_oracle_and_the_batch(self):
-        packed = pack_batch(LeastSquaresBatch('probe', (), list(self.ww), list(self.y)), 7)
-        ragged = LeastSquaresBatch('probe', (), list(self.ww), list(self.y))
+        packed = pack_batch(ProbeBatch((), list(self.ww), list(self.y)), 7)
+        ragged = ProbeBatch((), list(self.ww), list(self.y))
         want = bfit.fit_variables(self.x.data, ragged, ('y_block_norm_sq',))[0][0]
-        for member, named in (('y', 'y'), ('full_weight', 'full weight')):
+        for member in ('y', 'full_weight'):
             value = list(self.y) if member == 'y' else [np.ones(self.W + (n,)) for n in self.SHAPE]
-            batch = dc.replace(packed, **{member: value})
             with self.subTest(member=member):
-                self.refused(TypeError, named, lambda: bfit.fit_variables(self.u.data, batch, ('y_block_norm_sq',)))
+                self.refused(TypeError, member, lambda: dc.replace(packed, **{member: value}))
         got = bfit.fit_variables(self.u.data, pack_batch(ragged, 7), ('y_block_norm_sq',))[0][0]           # the fix, run
         self.assertLess(_rel(got, want), 1e-12)
         self.refused(TypeError, 'sample',
-                     lambda: bfit.fit_variables(self.u.data, dc.replace(packed, sample=list(self.ww)), ('y_block_norm_sq',)))
-        entries_batch = LeastSquaresBatch('entries', (), self.index, np.zeros(6))
+                     lambda: bfit.fit_variables(self.u.data, ragged, ('y_block_norm_sq',)))
+        entries_batch = EntriesBatch(self.index, np.zeros(6))
         self.refused(TypeError, 'sample', lambda: bfit.fit_variables(self.u.data, entries_batch, ('y_block_norm_sq',)))
-        pv = LeastSquaresBatch('probe', (), ut3.PackedVectors.pack(self.ww, N=7), None)
-        self.refused(TypeError, 'sample', lambda: pv.n_measurements)
+        self.refused(TypeError, 'sample', lambda: ProbeBatch((), ut3.PackedVectors.pack(self.ww, N=7), None))
 
     # ------------------------------------------------------------------------------- frame_padded_width; the names
     def test_F1_frame_padded_width(self):
@@ -1283,7 +1256,7 @@ class TestASampleMemberThatIsNotAnArray(unittest.TestCase):
     def calls(self):
         '''(label, the call on a sample): the engine for both kinds, the ragged sampling functions, the oracle on f and
         on its own sums alone.'''
-        batch = lambda s: LeastSquaresBatch('probe', (), tuple(s), tuple(self.y))
+        batch = lambda s: ProbeBatch((), tuple(s), tuple(self.y))
         return (
             ('the engine, probe', lambda s: sv.sampling_variables('probe', self.x.data, s, ('z',))[0]),
             ('the engine, apply', lambda s: sv.sampling_variables('apply', self.x.data, s, ('z',))[0]),
@@ -1320,18 +1293,14 @@ class TestASampleMemberThatIsNotAnArray(unittest.TestCase):
                     self.assertTrue(_names(str(caught.exception), named), str(caught.exception))
         jets_ = [self.rng.standard_normal((2, 6, n)) for n in self.SHAPE]           # a jet shape (1,): F_in = (2,)
         y = [self.rng.standard_normal((2, 6, n)) for n in self.SHAPE]
-        batch = LeastSquaresBatch('probe', (1,), (jets_[0], 3.0, jets_[2]), tuple(y))
-        for want in (('f',), ('y_block_norm_sq',)):
-            with self.subTest(order=(1,), want=want):
-                with self.assertRaises(ValueError) as caught:
-                    bfit.fit_variables(self.x.data, batch, want)
-                self.assertTrue(_names(str(caught.exception), 'sample[1]'), str(caught.exception))
+        with self.assertRaisesRegex(ValueError, r'sample\[1\]'):
+            ProbeBatch((1,), (jets_[0], 3.0, jets_[2]), tuple(y))
 
     def test_members_of_one_axis_at_W_empty_still_run(self):
         '''W = (): each member one axis, its mode edge (not a number): every query runs, as before.'''
         ww = [self.rng.standard_normal((n,)) for n in self.SHAPE]
         y = tuple(self.rng.standard_normal((n,)) for n in self.SHAPE)
-        (sums, f), _ = bfit.fit_variables(self.x.data, LeastSquaresBatch('probe', (), tuple(ww), y),
+        (sums, f), _ = bfit.fit_variables(self.x.data, ProbeBatch((), tuple(ww), y),
                                                   ('y_block_norm_sq', 'f'))
         self.assertEqual((np.shape(sums), np.shape(f)), ((3,), ()))
         self.assertEqual([np.shape(z) for z in probing.t3_probe(self.x.data, ww)], [(n,) for n in self.SHAPE])

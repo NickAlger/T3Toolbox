@@ -10,6 +10,7 @@ import unittest
 
 import numpy as np
 
+from _fits import batch_of
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
@@ -101,7 +102,7 @@ class TestValueAndGradient(unittest.TestCase):
         np.random.seed(0)
 
     def _check_against_dense(self, x, kind, sample, y, h=1e-5, order=(), **weights):
-        batch = fitting.LeastSquaresBatch('apply' if kind == 'apply_jet' else kind, order, sample, y, **weights)
+        batch = batch_of(fitting, 'apply' if kind == 'apply_jet' else kind, order, sample, y, **weights)
         f, g = _value_and_gradient(t3m.COREWISE, batch, x)
         fd = lambda cores: _dense_f(cores, kind, sample, y, **weights)
         self.assertEqual(np.shape(f), x.stack_shape)
@@ -143,7 +144,7 @@ class TestValueAndGradient(unittest.TestCase):
         x = _tied_point()
         sample = [np.random.randn(W, N) for N in x.shape]
         y = np.random.randn(W)
-        f, g = _value_and_gradient(geometry, fitting.LeastSquaresBatch('apply', (), sample, y), x)
+        f, g = _value_and_gradient(geometry, fitting.ApplyBatch((), sample, y), x)
         np.testing.assert_array_equal(g[0][0], g[0][2])                         # one direction per group
         fd = lambda cores: 0.5 * np.sum((np.einsum('ijk,wi,wj,wk->w', t3.TuckerTensorTrain(*cores).to_dense(),
                                                    *sample) - y) ** 2)
@@ -166,7 +167,7 @@ class TestValueAndGradient(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((5, 4, 5), (2, 3, 2), TT_RANKS)
         sample = [np.random.randn(W, N) for N in x.shape]
         y = np.random.randn(W)
-        f, g = _value_and_gradient(t3m.shared(t3m.COREWISE, sharing), fitting.LeastSquaresBatch('apply', (), sample, y), x)
+        f, g = _value_and_gradient(t3m.shared(t3m.COREWISE, sharing), fitting.ApplyBatch((), sample, y), x)
 
         def fd(cores):                            # f(tied x), the tie written out: modes 0 and 2 averaged
             (B0, B1, B2), G = cores
@@ -181,7 +182,7 @@ class TestValueAndGradient(unittest.TestCase):
     def test_regularized(self):
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER_RANKS, TT_RANKS)
         sample, y = _sample('entries')
-        batch = fitting.LeastSquaresBatch('entries', (), sample, y)
+        batch = fitting.EntriesBatch(sample, y)
         reg = IdentityRegularizer(0.3)
         f, g = _value_and_gradient(t3m.COREWISE, batch, x, regularizer=reg)
         np.testing.assert_allclose(f, bfit.point_objective(bgeo.CorewiseGeometryOps(), batch.data, x.data,
@@ -199,7 +200,7 @@ class TestValueAndGradient(unittest.TestCase):
         sample, y = _sample('apply')
         reg = IdentityRegularizer(0.2)
         indices = np.array([1, 4, 5])
-        drawn = fitting.LeastSquaresBatch('apply', (), sample, y).take(indices)
+        drawn = fitting.ApplyBatch((), sample, y).take(indices)
         f, g = _value_and_gradient(t3m.COREWISE, drawn, x, regularizer=reg, misfit_scale=W / len(indices))
         fd = lambda cores: (_dense_f(cores, 'apply', [w[indices] for w in sample], y[indices], scale=W / len(indices))
                             + 0.1 * sum(np.sum(a ** 2) for grp in cores for a in grp))
@@ -217,7 +218,7 @@ class TestValueAndGradient(unittest.TestCase):
             else:
                 sample = [np.random.randn(W, N) for N in x.shape]
                 y = np.random.randn(W) if kind == 'apply' else [np.random.randn(W, N) for N in x.shape]
-            batch = fitting.LeastSquaresBatch(kind, (), sample, y)
+            batch = batch_of(fitting, kind, (), sample, y)
             for ragged, uniform in ((t3m.COREWISE, t3m.COREWISE),
                                     (t3m.shared(t3m.COREWISE, (0, 1, 0)), t3m.shared(t3m.COREWISE, (0, 1, 0)))):
                 with self.subTest(kind=kind, geometry=repr(ragged)):
@@ -234,7 +235,7 @@ class TestExternalOptimizers(unittest.TestCase):
         np.random.seed(0)
         target = t3.TuckerTensorTrain.randn(SHAPE, TUCKER_RANKS, TT_RANKS)
         index = tuple(np.random.randint(0, N, 80) for N in SHAPE)
-        self.batch = fitting.LeastSquaresBatch('entries', (), index, target.entries(index))
+        self.batch = fitting.EntriesBatch(index, target.entries(index))
         self.x0 = t3.TuckerTensorTrain.randn(SHAPE, TUCKER_RANKS, TT_RANKS)
 
     def test_scipy_lbfgs_decreases_f(self):

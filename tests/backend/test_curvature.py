@@ -100,7 +100,7 @@ import _curvature_oracles as oracles
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
 import _fits as F                   # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
-from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import ApplyBatch
 from t3toolbox.backend.sampling.sampling_variables import frame_form
 
 _MINIMAL = ((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
@@ -1087,7 +1087,7 @@ class TestExactLocalModel(unittest.TestCase):
                 x, other = _unit_point(_MINIMAL), _unit_point(_MINIMAL)
                 ww = [rng.standard_normal((40, N)) for N in _MINIMAL[0]]
                 data = bapply.t3_apply(other, ww) + 0.1 * rng.standard_normal(40)
-                prob = F.Fit(_MANIFOLD, LeastSquaresBatch('apply', (), ww, data))
+                prob = F.Fit(_MANIFOLD, ApplyBatch((), ww, data))
                 with unittest.mock.patch.object(bfit, 'fit_variables', _block_sum_fit_variables):
                     self._check_retraction_fd(prob, x, cd)
 

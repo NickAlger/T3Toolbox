@@ -162,7 +162,7 @@ def corewise_adam(X0, ww, data, rng,
         ww_B = [w[sel] for w in ww]
         data_B = [dd[sel] for dd in data]
         X = t3.TuckerTensorTrain(*cores)
-        drawn = fitting.LeastSquaresBatch('probe', (), ww_B, data_B)
+        drawn = fitting.ProbeBatch((), ww_B, data_B)
         model = fitting.local_model(t3m.COREWISE, drawn, X)   # the minibatch's objective
         grad = model.gradient.coordinates                                       # tree of core grads
 

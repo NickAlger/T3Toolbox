@@ -130,7 +130,7 @@ def rms(x):
 # --------------------------------------------------------------------------------------------------
 def apply_operator(ww):
     forward       = lambda Z: Z.apply(ww)   # works for a TuckerTensorTrain (point) or a T3Tangent (Jacobian)
-    model_builder = lambda X, b: fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresBatch('apply', (), ww, b), X)
+    model_builder = lambda X, b: fitting.local_model(t3m.MANIFOLD, fitting.ApplyBatch((), ww, b), X)
     meas_dot      = lambda a, b: float(np.dot(np.asarray(a), np.asarray(b)))
     return forward, model_builder, meas_dot
 

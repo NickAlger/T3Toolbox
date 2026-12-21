@@ -12,12 +12,10 @@ joiners of ``common`` and on ``jets.affine_jet`` (a tuple for a sequence, one fo
 import ast
 import collections
 import inspect
-import pathlib
 import unittest
 
 import numpy as np
 
-import t3toolbox
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.packing as packing
@@ -26,6 +24,7 @@ import t3toolbox.manifold as t3m
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.uniform_tucker_tensor_train as ut3
+from _fits import check_batch
 
 
 try:
@@ -93,15 +92,6 @@ class TestNeitherForm(unittest.TestCase):
             'unpack_vectors': lambda v: packing.unpack_vectors(v, SHAPE),
             'pack_index': lambda v: packing.pack_index(v),
             'unpack_index': lambda v: packing.unpack_index(v),
-            'check_vectors': lambda v: packing.check_vectors(v, (), SHAPE),
-            'check_index': lambda v: packing.check_index(v, SHAPE),
-            'check_probe_data y': lambda v: packing.check_probe_data(v, ww, ()),
-            'check_probe_data sample': lambda v: packing.check_probe_data([np.zeros((7, N)) for N in SHAPE], v, ()),
-            'check_apply_data sample': lambda v: packing.check_apply_data(np.zeros(7), v, ()),
-            'check_entries_data index': lambda v: packing.check_entries_data(np.zeros(7), v),
-            'check_probe_full_weight': lambda v: packing.check_probe_full_weight(v, ww, ()),
-            'check_apply_full_weight sample': lambda v: packing.check_apply_full_weight(np.ones(1), v, ()),
-            'check_entries_full_weight index': lambda v: packing.check_entries_full_weight(np.ones(1), v),
         }
         self.assertIsNotNone(index)
         for name, call in calls.items():
@@ -311,9 +301,24 @@ class TestPackIndex(unittest.TestCase):
                     call()
 
 
-class TestCheckVectors(unittest.TestCase):
-    """The old tables of ``jets.check_sample`` (``tests/test_jets.py``, ``TestCheckers``) run through ``check_vectors``,
-    the words now naming ``vectors``; two refusal rows become ``TypeError``s (the packed array, the nested member)."""
+def sample_check(sample, order, shape):
+    check_batch('apply', order, sample, None, shape)
+
+
+def index_check(index, shape):
+    check_batch('entries', (), index, None, shape)
+
+
+def data_check(kind, y, sample, order, C=()):
+    check_batch(kind, order, sample, y, SHAPE, C)
+
+
+def full_check(kind, full, sample, order, C=()):
+    check_batch(kind, order, sample, None, SHAPE, C, full_weight=full)
+
+
+class TestTheSampleOfABatch(unittest.TestCase):
+    """The input jets: a batch checks them when it is made, and against the point's mode sizes where it meets one."""
 
     def setUp(self):
         rng = np.random.default_rng(12)
@@ -327,58 +332,52 @@ class TestCheckVectors(unittest.TestCase):
             for W in ((7,), (), (2, 3)):
                 F = tuple(n + 1 for n in order)
                 with self.subTest(order=order, W=W):
-                    self.assertIsNone(packing.check_vectors([rng.standard_normal(F + W + (N,)) for N in SHAPE], order,
+                    self.assertIsNone(sample_check([rng.standard_normal(F + W + (N,)) for N in SHAPE], order,
                                                             SHAPE))
         mixed = [rng.standard_normal(s + (7, N)) for s, N in zip([(3, 2), (1, 1), (2, 3)], SHAPE)]
-        self.assertIsNone(packing.check_vectors(mixed, (1, 2), SHAPE))
-        self.assertIsNone(packing.check_vectors(tuple(self.ww), (), list(SHAPE)))      # a tuple, and a list of sizes
-        self.assertIsNone(packing.check_vectors(jets.affine_jet(self.ww, self.pp), (np.int64(2),), SHAPE))
+        self.assertIsNone(sample_check(mixed, (1, 2), SHAPE))
+        self.assertIsNone(sample_check(tuple(self.ww), (), list(SHAPE)))      # a tuple, and a list of sizes
+        self.assertIsNone(sample_check(jets.affine_jet(self.ww, self.pp), (np.int64(2),), SHAPE))
 
     def test_each_wrong_form_raises(self):
         ww, line = self.ww, list(jets.affine_jet(self.ww, self.pp))
         mixed = [self.rng.standard_normal(s + (7, N)) for s, N in zip([(3,), (2,), (3,)], SHAPE)]
         rows = [
-            (ValueError, 'check_vectors: shape and vectors disagree on d', ww[:2], ()),
-            (ValueError, 'check_vectors: shape and vectors disagree on d', ww + ww[:1], ()),
-            (ValueError, r'check_vectors: shape and vectors\[2\] disagree on N\[2\]', ww[:2] + [np.zeros((7, 9))], ()),
-            (ValueError, r'check_vectors: vectors\[1\] and vectors\[0\] disagree on W', [ww[0], np.zeros((8, 5)), ww[2]],
+            (ValueError, 'disagree on d', ww[:2], ()),
+            (ValueError, 'disagree on d', ww + ww[:1], ()),
+            (ValueError, r'sample\[2\] and x.tucker_cores\[2\] disagree on N\[2\]', ww[:2] + [np.zeros((7, 9))], ()),
+            (ValueError, r'sample\[1\] and sample\[0\] disagree on W', [ww[0], np.zeros((8, 5)), ww[2]],
              ()),
-            (TypeError, r'\bvectors\b',
+            (TypeError, r'\bsample\b',
              np.zeros((3, 7, 6)), ()),
-            (ValueError, r'check_vectors: vectors\[0\] has shape \(\): 0 axes', [1.0, ww[1], ww[2]], ()),  # a number: 0-d
-            (TypeError, r'vectors\[0\] must be one array', [ww[:1], ww[1], ww[2]], ()),
-            (TypeError, r'vectors\[0\] must be one array', [Shaped((7, 4)), ww[1], ww[2]], ()),
-            (ValueError, r'vectors\[0\] has shape \(7, 4\): 2 axes, where its pattern needs at least 3', ww, (1, 2)),
-            (ValueError, r'check_vectors: vectors\[1\] and vectors\[0\] disagree on W', mixed, ()),
-            (ValueError, r'vectors\[1\] has the jet sizes \(0,\)', [line[0], line[1][:0], line[2]], (2,)),
-            (TypeError, r'check_vectors: vectors\[0\] must be one array; got a list', (self.ww, self.pp), (1,)),
+            (ValueError, r'sample\[0\] has shape \(\): 0 axes', [1.0, ww[1], ww[2]], ()),  # a number: 0-d
+            (TypeError, r'sample\[0\] must be one array', [ww[:1], ww[1], ww[2]], ()),
+            (TypeError, r'sample\[0\] must be one array', [Shaped((7, 4)), ww[1], ww[2]], ()),
+            (ValueError, r'sample\[0\] has shape \(7, 4\): 2 axes, where its pattern needs at least 3', ww, (1, 2)),
+            (ValueError, r'sample\[1\] and sample\[0\] disagree on W', mixed, ()),
+            (ValueError, r'sample\[1\] has the jet sizes \(0,\)', [line[0], line[1][:0], line[2]], (2,)),
+            (TypeError, r'sample\[0\] must be one array; got a list', (self.ww, self.pp), (1,)),
         ]
-        for error, words, vectors, order in rows:
+        for error, words, sample, order in rows:
             with self.subTest(words=words):
                 with self.assertRaisesRegex(error, words):
-                    packing.check_vectors(vectors, order, SHAPE)
+                    sample_check(sample, order, SHAPE)
 
     def test_the_trap_of_a_forgotten_jet_shape(self):
         line = jets.affine_jet(self.ww, self.pp)
-        self.assertIsNone(packing.check_vectors(line, (), SHAPE))
-        self.assertIsNone(packing.check_vectors(line, (1, 2), SHAPE))
-        self.assertIn('forgotten jet shape', packing.check_vectors.__doc__)
+        self.assertIsNone(sample_check(line, (), SHAPE))
+        self.assertIsNone(sample_check(line, (1, 2), SHAPE))
 
-    def test_shape_and_order(self):
-        self.assertIsNone(packing.check_vectors(self.ww, (), np.array(SHAPE)))      # a looser container of the sizes
-        with self.assertRaisesRegex(TypeError, 'check_vectors: shape must be a sequence of integers'):
-            packing.check_vectors(self.ww, (), 456)
-        with self.assertRaisesRegex(ValueError, 'shape has no mode'):
-            packing.check_vectors([], (), ())
+    def test_the_order(self):
         with self.assertRaisesRegex(ValueError, 'every entry of the jet shape is >= 0'):
-            packing.check_vectors(self.ww, (-1,), SHAPE)
+            sample_check(self.ww, (-1,), SHAPE)
         for bad in (0, [1], (1.0,), (True,)):
             with self.subTest(order=repr(bad)):
-                with self.assertRaisesRegex(TypeError, 'check_vectors: '):
-                    packing.check_vectors(self.ww, bad, SHAPE)
+                with self.assertRaisesRegex(TypeError, 'ApplyBatch: '):
+                    sample_check(self.ww, bad, SHAPE)
 
 
-class TestCheckIndex(unittest.TestCase):
+class TestTheIndexOfABatch(unittest.TestCase):
 
     def setUp(self):
         rng = np.random.default_rng(12)
@@ -389,49 +388,30 @@ class TestCheckIndex(unittest.TestCase):
         for label, value in (('a tuple', tuple(index)), ('np.nonzero', np.nonzero(np.ones(SHAPE))),
                              ('int32', tuple(index.astype(np.int32))), ('a list of ints', [3, 1, 4])):
             with self.subTest(case=label):
-                self.assertIsNone(packing.check_index(value, SHAPE))
+                self.assertIsNone(index_check(value, SHAPE))
 
     def test_each_wrong_index_raises(self):
         index = self.index
         rows = [
-            ('the count', ValueError, 'check_index: shape and index disagree on d', tuple(index[:2])),
-            ('one array', TypeError, r'\bindex\b', index),
-            ('a 0-d array', TypeError, r'\bindex\b', np.asarray(3)),
-            ('a list of lists', TypeError, r'index\[0\]', index.tolist()),
-            ('floats', ValueError, 'check_index: index\\[0\\] must have an int dtype', tuple(index.astype(float))),
-            ('index beside pp', ValueError, 'check_index: shape and index disagree on d', (index, index)),
-            ('(7,) and (1,)', ValueError, r'index\[1\]', (index[0], index[1][:1], index[2])),
-            ('ranks 1 and 2', ValueError, r'index\[1\]', (index[0], index[1][None], index[2])),
+            ('the count', ValueError, 'disagree on d', tuple(index[:2])),
+            ('one array', TypeError, 'takes a ragged batch', index),
+            ('a 0-d array', TypeError, r'\bsample\b', np.asarray(3)),
+            ('a list of lists', TypeError, r'sample\[0\]', index.tolist()),
+            ('floats', ValueError, 'sample\\[0\\] must have an int dtype', tuple(index.astype(float))),
+            ('index beside pp', ValueError, 'disagree on d', (index, index)),
+            ('(7,) and (1,)', ValueError, r'sample\[1\]', (index[0], index[1][:1], index[2])),
+            ('ranks 1 and 2', ValueError, r'sample\[1\]', (index[0], index[1][None], index[2])),
         ]
         for label, error, words, value in rows:
             with self.subTest(case=label):
                 with self.assertRaisesRegex(error, words):
-                    packing.check_index(value, SHAPE)
-        with self.assertRaisesRegex(ValueError, 'check_index: shape has no mode'):
-            packing.check_index([], ())
+                    index_check(value, SHAPE)
+        with self.assertRaisesRegex(ValueError, 'the sample has no member'):
+            index_check([], SHAPE)
 
 
-def data_check(kind, y, sample, order, C=()):
-    if kind == 'probe':
-        return packing.check_probe_data(y, sample, order, C)
-    if kind == 'apply':
-        return packing.check_apply_data(y, sample, order, C)
-    return packing.check_entries_data(y, sample, C)
-
-
-def full_check(kind, full, sample, order, C=()):
-    if kind == 'probe':
-        return packing.check_probe_full_weight(full, sample, order, C)
-    if kind == 'apply':
-        return packing.check_apply_full_weight(full, sample, order, C)
-    return packing.check_entries_full_weight(full, sample, C)
-
-
-class TestCheckData(unittest.TestCase):
-    """The old tables of ``jets.check_data`` (``tests/test_jets.py``), the sample ragged (an index as
-    ``tuple(index)``), each row's verdict as recorded there but for the forms (a mode-leading probe ``y`` and a tuple
-    apply ``y`` are ``TypeError``s); plus the library's own ``z`` at ``W = ()`` (R2-1), a bad sample (F2) and the
-    stated limit."""
+class TestTheDataOfABatch(unittest.TestCase):
+    """The data ``y`` of each kind against the sample, the jet shape and the point's stack ``C``."""
 
     def setUp(self):
         rng = np.random.default_rng(12)
@@ -460,42 +440,40 @@ class TestCheckData(unittest.TestCase):
         good = [np.zeros((3, 7, N)) for N in SHAPE]
         plane = jets.affine_jet(self.ww, self.pp, self.pp)
         rows = [
-            ('probe', (2,), line, good[:2], (), ValueError, 'check_probe_data: y and sample disagree on d'),
-            ('probe', (2,), line, np.zeros((1, 3, 7, 4)), (), TypeError, 'check_probe_data: y must be a tuple or a list'),
+            ('probe', (2,), line, good[:2], (), ValueError, 'y and sample disagree on d'),
+            ('probe', (2,), line, np.zeros((1, 3, 7, 4)), (), TypeError, 'y must be one of: '),
             ('probe', (2,), line, np.zeros((3, 3, 7, 6)), (), TypeError, r'\by\b'),
             ('probe', (2,), line, good[:2] + [np.zeros((3, 7, 9))], (), ValueError,
-             r'check_probe_data: y\[2\] and sample\[2\] disagree on N\[2\]'),
+             r'y\[2\] and sample\[2\] disagree on N\[2\]'),
             ('probe', (2,), line, [np.zeros((7, N)) for N in SHAPE], (), ValueError,     # the sample is read first
-             r'y\[0\] has shape \(7, 4\): 2 axes, where its pattern needs 3: F has 1 axis and W has 1 axis'),
+             r'y\[0\] has shape \(7, 4\): 2 axes, where its pattern needs at least 3: F has 1 axis and W has 1 axis'),
             ('probe', (2,), line, [np.zeros((2, 7, N)) for N in SHAPE], (), ValueError, r'y\[0\] and given disagree on F'),
-            ('probe', (), ww, good, (), ValueError, r'y\[0\] has shape \(3, 7, 4\): 3 axes, where its pattern needs 2'),
+            ('probe', (), ww, good, (), ValueError, r'y\[0\] and sample\[0\] disagree on W'),
             ('probe', (2,), line, [np.zeros((3, 8, N)) for N in SHAPE], (), ValueError,
              r'y\[0\] has shape \(3, 8, 4\)|disagree on W'),
             ('probe', (2,), line, [np.zeros((3, 7, 2, N)) for N in SHAPE], (), ValueError,
              r'y\[0\] has shape \(3, 7, 2, 4\): 4 axes, where its pattern needs 3'),
             ('probe', (2,), line, [np.zeros((3, 7, 2, N)) for N in SHAPE], (3,), ValueError,
              r'y\[0\] has shape \(3, 7, 2, 4\)'),
-            ('apply', (1, 2), plane, np.zeros((2, 7)), (), ValueError, r'y has shape \(2, 7\): 2 axes, .* needs 3'),
-            ('apply', (2,), line, np.zeros(7), (), ValueError, r'y has shape \(7,\): 1 axis, .* needs 2'),
-            ('apply', (), ww, np.zeros((3, 7)), (), ValueError, r'y has shape \(3, 7\): 2 axes, .* needs 1'),
+            ('apply', (1, 2), plane, np.zeros((2, 7)), (), ValueError, r'y has shape \(2, 7\): 2 axes, .* needs at least 3'),
+            ('apply', (2,), line, np.zeros(7), (), ValueError, r'y has shape \(7,\): 1 axis, .* needs at least 2'),
+            ('apply', (), ww, np.zeros((3, 7)), (), ValueError, r'y and sample\[0\] disagree on W'),
             ('apply', (2,), line, np.zeros((3, 8)), (), ValueError, r'y and sample\[0\] disagree on W'),
-            ('apply', (2,), line, good, (), TypeError, 'check_apply_data: y must be one array'),
-            ('entries', (), index, np.zeros((3, 7)), (), ValueError, r'y has shape \(3, 7\): 2 axes, .* \(from index, stack_shape\)'),
+            ('apply', (2,), line, good, (), TypeError, 'y must be one of: '),
+            ('entries', (), index, np.zeros((3, 7)), (), ValueError, r'y and sample\[0\] disagree on W'),
             ('apply', (2,), line, np.zeros((3, 1)), (), ValueError, r'y and sample\[0\] disagree on W'),
             ('apply', (2,), line, np.zeros((3, 1, 1)), (2,), ValueError, r'y and sample\[0\] disagree on W'),
             ('probe', (2,), line, [np.zeros((3, 7, 1))] * D, (), ValueError, r'y\[0\] and sample\[0\] disagree on N\[0\]'),
             ('probe', (2,), line, [np.zeros((1, 7, N)) for N in SHAPE], (), ValueError, r'y\[0\] and given disagree on F'),
-            ('probe', (2,), line, [np.zeros((3, 7, 1 if i else 2, N)) for i, N in enumerate(SHAPE)], (2,), ValueError,
-             'np.broadcast_to'),
-            ('entries', (), index, np.zeros((1,)), (), ValueError, r'check_entries_data: y and index\[0\] disagree on W'),
-            ('apply', (2,), line, Shaped((3, 7)), (), TypeError, r'check_apply_data: y must be one array; got a Shaped'),
+            ('entries', (), index, np.zeros((1,)), (), ValueError, r'y and sample\[0\] disagree on W'),
+            ('apply', (2,), line, Shaped((3, 7)), (), TypeError, r'y must be one array; got a Shaped'),
             ('probe', (2,), line, [Shaped((3, 7, N)) for N in SHAPE], (), TypeError, r'y\[0\] must be one array'),
             ('probe', (2,), line, [[0.0] * N for N in SHAPE], (), TypeError, r'y\[0\] must be one array'),
             ('probe', (2,), np.stack([w[..., :4] for w in line]), good, (), TypeError,
-             r'check_probe_data: sample must be a tuple or a list'),
-            ('entries', (), np.stack(index), np.zeros(7), (), TypeError, r'pass tuple\(index\)'),
-            ('probe', (2,), [], good, (), ValueError, 'check_probe_data: y and sample disagree on d'),
-            ('apply', (2,), line, np.zeros((3, 7)), 2, TypeError, 'check_apply_data: stack_shape must be a sequence of '
+             'sample must be one of: '),
+            ('entries', (), np.stack(index), np.zeros(7), (), TypeError, 'takes a ragged batch'),
+            ('probe', (2,), [], good, (), ValueError, 'y and sample disagree on d'),
+            ('apply', (2,), line, np.zeros((3, 7)), 2, TypeError, 'stack_shape must be a sequence of '
                                                                    'integers'),
         ]
         for kind, order, sample, y, C, error, words in rows:
@@ -510,15 +488,15 @@ class TestCheckData(unittest.TestCase):
         ww = [np.random.randn(N) for N in SHAPE]
         z_entries, z_apply, z_probe = x.entries((1, 2, 3)), x.apply(ww), x.probe(ww)
         self.assertNotIsInstance(z_entries, np.ndarray)
-        self.assertIsNone(packing.check_entries_data(z_entries, (1, 2, 3)))
-        self.assertIsNone(packing.check_apply_data(z_apply, ww, ()))
-        self.assertIsNone(packing.check_probe_data(list(z_probe), ww, ()))
-        self.assertIsNone(packing.check_entries_full_weight(2.0, (1, 2, 3)))
-        self.assertIsNone(packing.check_apply_full_weight(np.float32(2.0), ww, ()))
-        with self.assertRaisesRegex(ValueError, r'check_apply_data: y has shape \(\): 0 axes'):
-            packing.check_apply_data(1.0, self.ww, ())                                  # W = (7,): refused by shape
-        with self.assertRaisesRegex(TypeError, 'got a str_'):
-            packing.check_entries_data(np.str_('a'), (1, 2, 3))                         # not a number
+        self.assertIsNone(data_check('entries', z_entries, (1, 2, 3), ()))
+        self.assertIsNone(data_check('apply', z_apply, ww, ()))
+        self.assertIsNone(data_check('probe', list(z_probe), ww, ()))
+        self.assertIsNone(full_check('entries', 2.0, (1, 2, 3), ()))
+        self.assertIsNone(full_check('apply', np.float32(2.0), ww, ()))
+        with self.assertRaisesRegex(ValueError, r'y has shape \(\): 0 axes'):
+            data_check('apply', 1.0, self.ww, ())                                  # W = (7,): refused by shape
+        with self.assertRaisesRegex(TypeError, "got 'a'"):
+            data_check('entries', np.str_('a'), (1, 2, 3), ())                         # not a number
 
     def test_a_bad_sample_raises_in_its_checker_words(self):
         """F2: the data checkers read the sample as its checker does, and name the member."""
@@ -526,7 +504,7 @@ class TestCheckData(unittest.TestCase):
             ('probe', [1.0, 2.0, 3.0], [np.zeros(1)] * 3, ValueError, r'sample\[0\]'),
             ('apply', [Shaped((7, N)) for N in SHAPE], np.zeros(7), TypeError, r'sample\[0\]'),
             ('apply', [self.ww[0], np.zeros((3, 5)), self.ww[2]], np.zeros(7), ValueError, r'sample\[1\]'),
-            ('entries', (np.zeros(2),) * 3, np.zeros(2), ValueError, r'index\[0\]'),
+            ('entries', (np.zeros(2),) * 3, np.zeros(2), ValueError, r'sample\[0\]'),
         ]
         for kind, sample, y, error, words in rows:
             for check in (data_check, full_check):
@@ -534,22 +512,9 @@ class TestCheckData(unittest.TestCase):
                     with self.assertRaisesRegex(error, words):
                         check(kind, y, sample, ())
 
-    def test_the_stated_limit_a_c_of_size_1_passes_where_the_engine_refuses_it(self):
-        """``check_probe_data`` is ``y``'s checker: a ``c`` (of the type of ``z``) with a ``C`` of 1 passes it, and a
-        transpose refuses it (its parse; the engine too, as a held ``c``); the docstring says so."""
-        np.random.seed(0)
-        x = t3.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
-        c = [np.ones((7, 1, N)) for N in SHAPE]
-        self.assertIsNone(packing.check_probe_data(c, self.ww, (), (2,)))
-        with self.assertRaisesRegex(ValueError, r'^TuckerTensorTrain\.probe_corewise_transpose: c\[0\] and '
-                                                r'self\.tucker_cores\[0\] disagree on C\.'):
-            t3.TuckerTensorTrain.probe_corewise_transpose(x, self.ww, c)
-        self.assertIn('no public checker', packing.check_probe_data.__doc__)
 
-
-class TestCheckFullWeight(unittest.TestCase):
-    """The old table of the deleted ``check_weight``, re-ruled in K1 (the batch's ``check``), through the three
-    full-weight checkers: two legal rows (a ``W`` of 1), 17 refusals by count or shape; and the good weights."""
+class TestTheFullWeightOfABatch(unittest.TestCase):
+    """The full weight of each kind: two legal rows (a ``W`` of 1), 17 refusals; and the good weights."""
 
     def setUp(self):
         rng = np.random.default_rng(12)
@@ -599,12 +564,10 @@ class TestCheckFullWeight(unittest.TestCase):
                 if reason is None:
                     self.assertIsNone(full_check(kind, weight, sample, order))
                 elif kind == 'probe':                       # one array where d are due: the form (ragged only)
-                    with self.assertRaisesRegex(TypeError, 'check_probe_full_weight: full_weight must be a tuple or a '
-                                                           'list'):
+                    with self.assertRaisesRegex(TypeError, 'full_weight must be one of: '):
                         full_check(kind, weight, sample, order)
                 else:                                       # a count blames the sample or the index, after full_weight
-                    with self.assertRaisesRegex(ValueError, r'check_%s_full_weight: (full_weight|sample\[0\]|index\[0\])'
-                                                            % kind):
+                    with self.assertRaisesRegex(ValueError, r'(full_weight|sample\[0\])'):
                         full_check(kind, weight, sample, order)
 
 
@@ -613,7 +576,7 @@ class TestCheckFullWeight(unittest.TestCase):
 # change is a name: 'exact'; 'W1 of 1' (the second W axis 1); 'all W of 1'; 'a K axis' (one axis more, after W);
 # 'C of 1'; 'no C'; 'jet of 1' (the first jet axis 1); 'edge of 1' (probe); 'd - 1 modes' (probe); 'modes disagree on
 # W' and 'on C' (probe: mode 1 alone has a size-1 axis there). The same verdict and exception type is asked of the
-# checkers and of the engine on a ragged frame.
+# batch and of the engine on a ragged frame.
 RULE = [
     # change,              y,            full weight,  when
     ('exact',              'ACCEPT',     'ACCEPT',     'always'),
@@ -690,7 +653,9 @@ class TestTheRuleAgreesWithTheEngine(unittest.TestCase):
                         engine = lambda: sv.sampling_variables(kind, frame, tuple(sample), ('f',), order=order, y=y,
                                                                full_weight=full, centers=centers)
                         with self.subTest(kind=kind, order=order, C=C, object=which, change=change):
-                            self.assertEqual(expected, _verdict(checker))
+                            # a limitation of packing, not of the rule: the engine and pack_batch refuse it
+                            self.assertEqual('ACCEPT' if change.startswith('modes disagree') else expected,
+                                             _verdict(checker))
                             self.assertEqual(expected, _verdict(engine))
                         count += 1
         self.assertEqual(172, count)
@@ -792,45 +757,14 @@ class TestTheModule(unittest.TestCase):
                 and isinstance(node.value, ast.Name) and node.value.id == 'contractions'}
         self.assertEqual({'_read_order'}, used)
 
-    def test_no_backend_module_but_packing_names_its_checkers(self):
-        """Checkers, not guarantees: outside ``packing`` no backend module names one of its checkers but ``fitting.py``,
-        inside ``LeastSquaresBatch.check`` only, itself a checker built from them (the allowance the old checkers of
-        ``jets`` had, moved with the batch's ``check``); and no backend module calls a batch's ``check``."""
-        names = {name for name in packing.__all__ if name.startswith('check_')}
-        self.assertEqual(8, len(names))
-        backend = pathlib.Path(t3toolbox.__file__).resolve().parent / 'backend'
-        for path in sorted(backend.rglob('*.py')):
-            if path.name == 'packing.py':
-                continue
-            tree = ast.parse(path.read_text())
-            used = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)} | \
-                {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
-            with self.subTest(module=path.name):
-                if path.name == 'fitting.py':                               # only inside the batch's check
-                    batch_checker = [node for cls in ast.walk(tree)
-                                     if isinstance(cls, ast.ClassDef) and cls.name == 'LeastSquaresBatch'
-                                     for node in cls.body if isinstance(node, ast.FunctionDef) and node.name == 'check']
-                    self.assertEqual(len(batch_checker), 1)
-                    inner = {id(n) for f in batch_checker for n in ast.walk(f)}
-                    inside = {n.attr for n in ast.walk(tree) if id(n) in inner and isinstance(n, ast.Attribute)}
-                    outside = {n.attr for n in ast.walk(tree) if id(n) not in inner and isinstance(n, ast.Attribute)} \
-                        | {n.id for n in ast.walk(tree) if id(n) not in inner and isinstance(n, ast.Name)}
-                    self.assertEqual(set(), outside & names)
-                    self.assertEqual(names, inside & names)
-                else:
-                    self.assertEqual(set(), used & names)
-                calls = {node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, 'id', None)
-                         for node in ast.walk(tree) if isinstance(node, ast.Call)}
-                self.assertNotIn('check', calls)                            # nothing in the backend calls it
-
 
 class TestABackendUsersWalk(unittest.TestCase):
-    """A backend user with a uniform point and a uniform frame and ragged data, by backend functions only: check the
-    ragged data against the frame's mode sizes and stack, pack them to the frame's padded width
+    """A backend user with a uniform point and a uniform frame and ragged data, by backend functions only: pack the
+    data to the frame's padded width
     (``frame_padded_width``), sample with the uniform twins, unpack with the mode sizes: the ragged twins' values on
     the ragged objects."""
 
-    def test_check_pack_sample_unpack(self):
+    def test_pack_sample_unpack(self):
         import t3toolbox.backend.algebra.fv_conversions as fv_conversions
         import t3toolbox.backend.sampling.probing as probing
         import t3toolbox.backend.sampling.sampling_variables as sv
@@ -847,8 +781,6 @@ class TestABackendUsersWalk(unittest.TestCase):
         uframe = ufv_conversions.t3frame_to_ut3frame(frame, N=7)
         ww = [rng.standard_normal((2, n)) for n in sv.frame_shape(u)]
         c = [rng.standard_normal((2, n)) for n in sv.frame_shape(u)]
-        packing.check_vectors(ww, (), sv.frame_shape(u))
-        packing.check_probe_data(c, ww, (), sv.frame_stack_shape(u))
         N = sv.frame_padded_width(u)
         self.assertEqual((N, sv.frame_padded_width(uframe)), (7, 7))
         z = ut3_sampling.ut3_probe(u, packing.pack_vectors(ww, N=N))

@@ -44,7 +44,7 @@ import t3toolbox.backend.base.corewise as cw
 import t3toolbox.optimizers as topt
 import t3toolbox.uniform_tucker_tensor_train as ut3
 from t3toolbox.backend.base.common import is_jax_ndarray
-from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import ApplyBatch
 from t3toolbox.backend.sampling.jets import affine_jet
 from t3toolbox.backend.sampling.sampling_variables import frame_form
 import os as _os, sys as _sys
@@ -1244,7 +1244,7 @@ class TestProblemContracts(unittest.TestCase):
         objective at a point and the model on another batch score that batch's data, not the training data."""
         problem, ww, b = self._problem()
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
-        other = LeastSquaresBatch('apply', (), ww, b + 5.0)
+        other = ApplyBatch((), ww, b + 5.0)
         truth = 0.5 * float(np.sum((x.apply(ww) - (b + 5.0)) ** 2))
         self.assertAlmostEqual(float(problem.objective(x.data, batch=other)), truth, places=8)
         self.assertAlmostEqual(float(bfit.local_model(problem.geom, other, x.data).objective), truth,
@@ -1632,7 +1632,7 @@ class TestOracleSeam(unittest.TestCase):
 
 
 @dc.dataclass(frozen=True, eq=False, init=False)
-class _FloatCountBatch(LeastSquaresBatch):
+class _FloatCountBatch(bfit.ApplyBatch):
     """A user's batch type with take and a count that is not an integer."""
     n_measurements = 60.0
 

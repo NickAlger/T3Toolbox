@@ -108,7 +108,7 @@ def hilbert_tensor(shape):
 
 def sample_indices(n, shape, rng):
     """``n`` distinct random multi-indices of ``shape``, in the ``index`` format ``TuckerTensorTrain.entries`` /
-    ``fitting.LeastSquaresBatch`` expect: numpy's multi-index, ``d`` arrays of shape ``(n,)``."""
+    ``fitting.EntriesBatch`` expect: numpy's multi-index, ``d`` arrays of shape ``(n,)``."""
     flat = rng.choice(int(np.prod(shape)), size=n, replace=False)
     return np.unravel_index(flat, shape)                  # d arrays of (n,)
 
@@ -140,7 +140,7 @@ def corewise_lbfgs(X0, index, y, tucker_ranks, tt_ranks,
     entries fit there, and return ``(f, grad_flat)``. The gradient is the *corewise* ``J^T r`` (no gauge
     projection -- ``COREWISE.riesz`` is the identity); its ``to_vector()`` shares the point's flat layout,
     which is what makes the round-trip exact."""
-    batch = fitting.LeastSquaresBatch('entries', (), index, y)   # its data
+    batch = fitting.EntriesBatch(index, y)   # its data
 
     def objective_and_grad(x_flat):
         X = t3.TuckerTensorTrain.from_vector(x_flat, SHAPE, tucker_ranks, tt_ranks)

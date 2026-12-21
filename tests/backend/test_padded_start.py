@@ -61,7 +61,7 @@ import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.optimization.uniform_fitting as uf
-from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import ProbeBatch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _padded_frame_oracles as oracles
@@ -477,7 +477,7 @@ class TestSeamNumerics(unittest.TestCase):
         start."""
         shape, target = (4, 5, 6), ((2, 2, 2), (1, 2, 2, 1))
         ww = [np.random.RandomState(2).randn(7, n) for n in shape]
-        batch = LeastSquaresBatch('probe', (), ww, [np.zeros((7, n)) for n in shape])
+        batch = ProbeBatch((), ww, [np.zeros((7, n)) for n in shape])
         want = padded_frames.fv_padded_frame(padded_frames.fv_empty_frame(shape), *target)
         uwant = uniform_padded_frames.ufv_compact_frame(uniform_padded_frames.ufv_padded_frame(
             uniform_padded_frames.ufv_empty_frame(shape, 6), *target)[0], umasking.ufv_frame_widths(6, 2, 2))

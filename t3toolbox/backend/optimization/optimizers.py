@@ -106,7 +106,7 @@ def _array_leaves(
         tree: Any,  # a pytree: nested tuples / lists, None, registered records (a batch), arrays
 ) -> List[Any]:  # its numpy and jax array leaves
     """The array leaves of any pytree: through jax's own flattening when jax is importable (so a registered record,
-    such as a :py:class:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch`, is walked), else through tuples and lists."""
+    such as a :py:class:`~t3toolbox.backend.optimization.fitting.ProbeBatch`, is walked), else through tuples and lists."""
     if jax_available:
         import jax
         leaves = jax.tree_util.tree_leaves(tree)
@@ -1240,7 +1240,7 @@ def _gauss_newton_view(
 
 def newton_cg(
         geom:    Any,  # the geometry
-        batch:   Any,  # its batch (a LeastSquaresBatch; uniform: packed, pack_batch)
+        batch:   Any,  # its batch (a ProbeBatch, an ApplyBatch or an EntriesBatch; uniform: packed, pack_batch)
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
@@ -1454,7 +1454,7 @@ def newton_cg(
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.backend.optimization.optimizers as bopt
-    >>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
+    >>> from t3toolbox.backend.optimization.fitting import ProbeBatch
     >>> from t3toolbox.backend.optimization.geometry import ManifoldGeometryOps
     >>> from t3toolbox.backend.sampling.jets import affine_jet
     >>> from t3toolbox.backend.sampling.probing import t3_probe
@@ -1463,7 +1463,7 @@ def newton_cg(
     >>> ww, pp = ([rng.standard_normal((40, n)) for n in shape] for _ in range(2))
     >>> target = t3.TuckerTensorTrain.randn(shape, (3, 3, 3), (1, 3, 3, 1)).data
     >>> y = [z + 0.01 * rng.standard_normal(z.shape) for z in t3_probe(target, affine_jet(ww, pp), (1,))]
-    >>> geom, batch = ManifoldGeometryOps(), LeastSquaresBatch('probe', (1,), affine_jet(ww, pp), y)
+    >>> geom, batch = ManifoldGeometryOps(), ProbeBatch((1,), affine_jet(ww, pp), y)
     >>> x0, _ = bopt.newton_cg(geom, batch, t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)).data,
     ...                        max_newton=5)
     >>> _, gn = bopt.newton_cg(geom, batch, x0, max_newton=40, g0_reference='warm_start')

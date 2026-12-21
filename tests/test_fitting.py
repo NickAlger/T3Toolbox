@@ -21,6 +21,7 @@ import unittest
 
 import numpy as np
 
+from _fits import batch_of
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_tangent_vectors as ubv
@@ -36,7 +37,7 @@ import t3toolbox.fitting as fitting
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.safety as safety
 from t3toolbox.backend.base.common import jax_available
-from t3toolbox.fitting import LeastSquaresBatch
+from t3toolbox.fitting import ProbeBatch, ApplyBatch
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'oracle_sweeps'))
@@ -276,7 +277,7 @@ def _setup(kind, geom_name, C):
         samp_dot = lambda a, b: np.sum(a * b, axis=tuple(range(n_w)))
         samp_add = lambda a, b: a + b
         rand_like = lambda v: np.random.randn(*v.shape)
-    batch = LeastSquaresBatch(kind, (), sample, y)
+    batch = batch_of(fitting, kind, (), sample, y)
     model = fitting.local_model(geometry, batch, x)
     return dict(x=x, geometry=geometry, geom_name=geom_name, model=model, frame=_at(model), batch=batch, kind=kind,
                 sample=sample, y=y, r=r, c=0.5 * samp_dot(r, r), n_c=n_c, n_w=n_w,
@@ -353,7 +354,7 @@ class TestLocalModel(unittest.TestCase):
         Xu = ut3.UniformTuckerTensorTrain.from_t3(Xr)
         ww = [np.random.randn(20, N) for N in (6, 7, 8)]
         y = [np.random.randn(20, N) for N in (6, 7, 8)]
-        batch = LeastSquaresBatch('probe', (), ww, y)
+        batch = ProbeBatch((), ww, y)
         for ug, rg in [(t3m.MANIFOLD, t3m.MANIFOLD), (t3m.COREWISE, t3m.COREWISE)]:
             with self.subTest(geom=type(ug).__name__):
                 um = fitting.local_model(ug, batch.pack(N=Xu.N), Xu, regularizer=R)
@@ -627,10 +628,10 @@ class TestResidualWeighting(unittest.TestCase):
         y2 = [z[i] - omega[i] ** 2 * r[i] for i in range(d)]      # residual ω²⊙r, unweighted
         for geom in (t3m.MANIFOLD, t3m.COREWISE):
             with self.subTest(geom=type(geom).__name__):   # name, not the object -- xdist reports must serialize (execnet)
-                w = fitting.local_model(geom, LeastSquaresBatch('probe', (), ww, y, block_weight=omega), x)
+                w = fitting.local_model(geom, ProbeBatch((), ww, y, block_weight=omega), x)
                 obj_oracle = 0.5 * sum((omega[i] ** 2) * np.sum(r[i] ** 2) for i in range(d))
                 self.assertTrue(np.allclose(float(w.objective_value), obj_oracle))
-                u = fitting.local_model(geom, LeastSquaresBatch('probe', (), ww, y2), x)
+                u = fitting.local_model(geom, ProbeBatch((), ww, y2), x)
                 self.assertTrue(_coordinates_close(w.gradient, u.gradient, 1e-9, 1e-11).all())
                 p = t3m.MANIFOLD.randn(_at(w), entrywise=True) if geom is t3m.MANIFOLD else geom.randn(_at(w))
                 self.assertTrue(np.allclose(float(w.gn_quadratic(p)), float(_act(w.gn_hessian(p), p))))
@@ -650,13 +651,13 @@ class TestPerModeWeightRowCount(unittest.TestCase):
 
     def test_over_long_is_rejected(self):
         with self.assertRaisesRegex(ValueError, 'weight'):
-            fitting.local_model(t3m.MANIFOLD, LeastSquaresBatch('probe', (), self.ww, self.y, block_weight=self.w5),
+            fitting.local_model(t3m.MANIFOLD, ProbeBatch((), self.ww, self.y, block_weight=self.w5),
                                 self.x)
-        fitting.local_model(t3m.MANIFOLD, LeastSquaresBatch('probe', (), self.ww, self.y, block_weight=self.w5[:3]), self.x)
+        fitting.local_model(t3m.MANIFOLD, ProbeBatch((), self.ww, self.y, block_weight=self.w5[:3]), self.x)
 
     def test_short_is_rejected(self):
         with self.assertRaisesRegex(ValueError, 'weight'):
-            fitting.local_model(t3m.MANIFOLD, LeastSquaresBatch('probe', (), self.ww, self.y, block_weight=self.w5[:2]), self.x)
+            fitting.local_model(t3m.MANIFOLD, ProbeBatch((), self.ww, self.y, block_weight=self.w5[:2]), self.x)
 
 
 class TestUniformLayerLocalModel(unittest.TestCase):
@@ -740,7 +741,7 @@ class TestUniformLayerLocalModel(unittest.TestCase):
         shape = (5, 6, 7)
         ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)))
         rx = t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1))
-        batch = LeastSquaresBatch('apply', (), [rng.standard_normal((10, N)) for N in shape], rng.standard_normal(10))
+        batch = ApplyBatch((), [rng.standard_normal((10, N)) for N in shape], rng.standard_normal(10))
         self.assertIs(fitting.local_model(t3m.COREWISE, batch.pack(N=ux.N), ux).base_point, ux)
         self.assertIs(fitting.local_model(t3m.COREWISE, batch, rx).base_point, rx)
         self.assertIsInstance(fitting.local_model(t3m.MANIFOLD, batch.pack(N=ux.N), ux).frame, ubv.UT3Frame)
@@ -752,7 +753,7 @@ class TestUniformLayerLocalModel(unittest.TestCase):
         shape = (5, 6, 7)
         x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)))
         other = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)))
-        batch = LeastSquaresBatch('apply', (), [rng.standard_normal((10, N)) for N in shape], rng.standard_normal(10))
+        batch = ApplyBatch((), [rng.standard_normal((10, N)) for N in shape], rng.standard_normal(10))
         m = fitting.local_model(t3m.MANIFOLD, batch.pack(N=x.N), x)
         p_other = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(other).frame)
         with self.assertRaises(ValueError):
@@ -780,7 +781,7 @@ class TestTheUniformSameFrameGuard(unittest.TestCase):
         ux = ut3.UniformTuckerTensorTrain.from_t3(x, N=7, n=4, r=4)                # every width padded
         ww = [rng.standard_normal((6, n)) for n in self.SHAPE]
         y = [rng.standard_normal((6, n)) for n in self.SHAPE]
-        batch = LeastSquaresBatch('probe', (), ut3.PackedVectors.pack(ww, N=7), ut3.PackedVectors.pack(y, N=7))
+        batch = ProbeBatch((), ut3.PackedVectors.pack(ww, N=7), ut3.PackedVectors.pack(y, N=7))
         self.model = fitting.local_model(t3m.MANIFOLD, batch, ux)
         self.frame = self.model.frame
         self.coordinates = t3m.MANIFOLD.randn(self.frame).coordinates
@@ -934,7 +935,7 @@ class TestTheCallersFrameIsCarried(unittest.TestCase):
         np.random.seed(0)
         x = t3.TuckerTensorTrain.randn(self.SHAPE, (2, 3, 2), (1, 2, 2, 1))
         ww = [np.random.randn(9, n) for n in self.SHAPE]
-        batch = LeastSquaresBatch('apply', (), ww, x.apply(ww) - np.random.randn(9))
+        batch = ApplyBatch((), ww, x.apply(ww) - np.random.randn(9))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         return [('ragged', t3m.MANIFOLD, x, batch), ('uniform', t3m.MANIFOLD, ux, batch.pack(N=ux.N))]
 
@@ -999,14 +1000,14 @@ class TestTheCallersFrameIsCarried(unittest.TestCase):
 
 class TestFactoryValidation(unittest.TestCase):
     """Review 2026-08-22 (C13), in the new form: ``local_model`` checks the batch against the point up front
-    (``batch.check``), each mismatch a ``ValueError``."""
+    and the batch checks itself, each mismatch a ``ValueError``."""
 
     def test_mismatches_are_named_value_errors(self):
         np.random.seed(6)
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
         ww = tuple(np.random.randn(7, n) for n in x.shape)
         model = lambda kind, sample, y, order=(): fitting.local_model(
-            t3m.MANIFOLD, LeastSquaresBatch(kind, order, sample, y), x)
+            t3m.MANIFOLD, batch_of(fitting, kind, order, sample, y), x)
         y = x.apply(ww)
         model('apply', ww, y)                                                          # the good case
         with self.assertRaises(ValueError):
@@ -1109,7 +1110,7 @@ class TestUniformBackendGeometryFromFrame(unittest.TestCase):
                 geom = t3m.MANIFOLD if sharing is None else t3m.shared(t3m.MANIFOLD, sharing)
                 ww = [rng.standard_normal((6, N)) for N in struct[0]]
                 y = [rng.standard_normal((6,) + (1,) * len(C) + (N,)) for N in struct[0]]   # shared by C: size 1
-                batch = LeastSquaresBatch('probe', (), ww, y)
+                batch = ProbeBatch((), ww, y)
                 real = ufc.ut3_orthogonal_representations
                 spy = mock.MagicMock(wraps=real)
 

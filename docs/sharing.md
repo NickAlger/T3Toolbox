@@ -120,7 +120,7 @@ The headline: wrap a geometry, and every optimizer works unchanged.
 >>> b  = A.apply(ww)
 >>> x0 = t3t.TuckerTensorTrain.zeros(A.shape, A.tucker_ranks, A.tt_ranks)
 
->>> batch = t3t.LeastSquaresBatch('apply', (), ww, b)
+>>> batch = t3t.ApplyBatch((), ww, b)
 >>> x_fit, stats = t3t.newton_cg(geom, batch, x0, max_newton=30)
 >>> print(bool(np.all(x_fit.has_shared_tucker_factors(sharing))))         # every iterate stays tied
 True

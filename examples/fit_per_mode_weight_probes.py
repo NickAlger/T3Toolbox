@@ -13,7 +13,7 @@ magnitude, so their measurement-noise levels ``σ_i`` do too. An *unweighted* su
 the noisiest mode: the fit chases that mode's noise and under-constrains the others, corrupting the
 recovered tensor.
 
-The fix is a **per-mode weight** ``ω``, the ``block_weight`` of the batch (``LeastSquaresBatch('probe', (), ww, y,
+The fix is a **per-mode weight** ``ω``, the ``block_weight`` of the batch (``ProbeBatch((), ww, y,
 block_weight=ω)``): the objective becomes ``½ Σ_i ‖ω_i (probe_i(X) − y_i)‖²``. Choosing ``ω_i = 1/σ_i``
 (inverse-noise weighting) makes every mode's residual unit-variance -- this is the classic
 Gauss--Markov / generalized-least-squares estimate, which is minimum-variance, so it recovers ``A``
@@ -88,8 +88,8 @@ def fit_once(seed, verbose=False):
     x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)                # manifold zero-start is valid
     omega = 1.0 / np.asarray(SIGMA)                                   # inverse-noise per-mode weight (d,)
 
-    unweighted = fitting.LeastSquaresBatch('probe', (), ww, noisy)
-    weighted = fitting.LeastSquaresBatch('probe', (), ww, noisy, block_weight=omega)
+    unweighted = fitting.ProbeBatch((), ww, noisy)
+    weighted = fitting.ProbeBatch((), ww, noisy, block_weight=omega)
     x_unw, _ = topt.newton_cg(t3m.MANIFOLD, unweighted, x0, max_newton=MAX_NEWTON)
     x_wtd, _ = topt.newton_cg(t3m.MANIFOLD, weighted, x0, max_newton=MAX_NEWTON)
 

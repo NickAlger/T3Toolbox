@@ -23,7 +23,7 @@ every outer step, so "built again, identical" is the normal case.
 ## When this applies
 
 To an object that enters a trace, as `aux_data` or as a registered pytree: the geometries, the
-oracle, `LeastSquaresBatch`, `LocalModel`. A host-side helper that stays outside every trace (the
+batches (`ProbeBatch`, `ApplyBatch`, `EntriesBatch`), `LocalModel`. A host-side helper that stays outside every trace (the
 compile timer `_CompileSeconds`, the timing records) is an ordinary class.
 
 ## Where a value goes
@@ -63,7 +63,7 @@ class ManifoldGeometryOps(ValueHashedFields):
 - **Fields hold host data**: hashable values, or numpy arrays, which are compared by content. A
   device array in a field raises, because it belongs among the traced leaves.
 - **An object that holds arrays is a registered pytree**, with the arrays as leaves and the
-  structure as aux: `LeastSquaresBatch` keeps `kind` and `order` as aux and everything else as
+  structure as aux: a batch keeps its `order` as aux and everything else as
   leaves.
 - **Raw backend tuples mix the two.** A uniform frame is `(supercores…, shape, masks)`, and a bare
   tuple is a pytree whose every element is a leaf, so flattening one would trace the masks.

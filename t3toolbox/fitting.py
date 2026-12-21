@@ -4,7 +4,8 @@
 '''Frontend for the least-squares fitting layer: one geometry-generic local model.
 
 :py:func:`local_model` builds the local model of the least-squares objective ``½‖ω⊙(S(X) − y)‖²`` on a **batch**
-of data (a :py:class:`LeastSquaresBatch`, ragged for a ``TuckerTensorTrain``, packed once with :py:meth:`LeastSquaresBatch.pack` for a
+of data (a :py:class:`ProbeBatch`, :py:class:`ApplyBatch` or :py:class:`EntriesBatch`, by what was measured; ragged for a
+``TuckerTensorTrain``, packed once with ``batch.pack()`` for a
 ``UniformTuckerTensorTrain``) at a point ``X``, linearized through a **geometry**: a :py:class:`LocalModel`
 exposing the objective value ``c``, the gradient ``g``, the Gauss-Newton Hessian action ``H p = JᵀJ p`` and the
 quadratic-model value ``m(p) = c + <g, p> + ½ <H p, p>``. Built with ``hessian='exact'`` its
@@ -116,7 +117,7 @@ from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = ['LocalModel', 'local_model',
-           'LeastSquaresBatch', 'padded_start',
+           'ProbeBatch', 'ApplyBatch', 'EntriesBatch', 'padded_start',
            # derivative data and the data metric (the backend functions)
            'probe_derivatives_to_taylor', 'apply_derivatives_to_taylor', 'probe_taylor_to_derivatives',
            'apply_taylor_to_derivatives', 'derivative_block_weight_to_taylor',
@@ -131,43 +132,6 @@ __all__ = ['LocalModel', 'local_model',
            't3_unscale_modes']
 
 
-_WHO = 't3toolbox.fitting.LeastSquaresBatch'
-_PER_MODE_OF = {'probe': ('sample', 'y', 'full_weight'), 'apply': ('sample',), 'entries': ()}   # PackedVectors packed
-_BATCH_FIELDS = ('sample', 'y', 'block_weight', 'full_weight')
-_FIELD_WORDS = {'sample': 'sample', 'y': 'data y', 'full_weight': 'full weight', 'block_weight': 'block weight'}
-
-
-def _member_form(
-        kind:   str,   # 'probe' | 'apply' | 'entries'
-        name:   str,   # the field
-        value:  Any,   # the member as given
-) -> Optional[str]:    # 'ragged' | 'uniform' | None (absent, or a member with no mode axis)
-    '''The form of one member of a frontend batch, read from its container; a ``TypeError`` (B1 to B3) for a member
-    in neither of its field's forms.'''
-    if value is None:
-        return None
-    if name in _PER_MODE_OF[kind]:
-        if isinstance(value, ut3.PackedVectors):
-            return 'uniform'
-        if isinstance(value, (tuple, list)):
-            return 'ragged'
-        raise TypeError('%s: the %s of the %s kind is a tuple or a list of d arrays (ragged) or a PackedVectors '
-                        '(packed: PackedVectors.pack(%s), or batch.pack() for the whole batch); got %s'
-                        % (_WHO, _FIELD_WORDS[name], kind, name, ut3._given_where_packed(value)))
-    if kind == 'entries' and name == 'sample':
-        if isinstance(value, (tuple, list)):
-            return 'ragged'
-        if is_ndarray(value) and not isinstance(value, ut3.PackedVectors):
-            return 'uniform'
-        raise TypeError('%s: the index of the entries kind is a tuple or a list of d integer arrays (ragged, numpy\'s '
-                        'multi-index) or one integer array of shape (d,)+W (uniform); got a %s'
-                        % (_WHO, type(value).__name__))
-    if isinstance(value, (tuple, list, ut3.PackedVectors)):
-        raise TypeError('%s: the %s of the %s kind is one array (it has no mode axis, so no forms); got %s'
-                        % (_WHO, _FIELD_WORDS[name], kind, ut3._given_where_packed(value)))
-    return None
-
-
 def _unwrapped(
         value: Any,   # a member, as given: a PackedVectors, a tuple or a list, an array, a number, or None
 ) -> Any:             # a PackedVectors' array; any other as given
@@ -175,292 +139,370 @@ def _unwrapped(
     return value.array if isinstance(value, ut3.PackedVectors) else value
 
 
-@dataclass(frozen=True, eq=False, init=False)
-class LeastSquaresBatch:
-    """The measurements of a least-squares fit, for the frontend: their kind and jet shape, the sample, the data and the
-    two weights, ragged for a :py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain` and packed for a
-    :py:class:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain`.
+class _Batch(common.ExplicitEquality):
+    """What the three kinds of batch share, whatever their fields: how one is made, packed, unpacked, drawn from and
+    printed. Each kind is a class with its own fields, ``validate``, and the backend class of the same name."""
+    _backend = None      # the backend class
+    _per_mode = ()       # the fields that hold one array per mode: a PackedVectors, packed
+    order = ()           # the jet shape; a field of the probe and apply kinds
 
-    The frontend twin of :py:class:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch` (the same name, one level down), with
-    the same fields and arguments: ``LeastSquaresBatch(kind, order, sample, y, *, block_weight=None,
-    full_weight=None)``. What it adds is the widths: packed, its per-mode members (the sample of
-    probe and apply, the probe kind's ``y`` and full weight) are
-    :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`, which carry the mode sizes they were packed from,
-    so a packed batch is checked against a point where it enters. Apply's and entries' data, the entries index (one
-    integer array ``(d,) + W`` when packed) and the block weight have no edge and are bare arrays. :py:attr:`data` is
-    the backend batch of the same fields, what the frontend hands the backend (a ``PackedVectors`` as its ``.array``).
+    def __init__(self, order, sample, y=None, *, block_weight=None, full_weight=None) -> None:   # the types: the fields
+        order = fb.contractions._read_order(order, type(self).__name__)
+        self._set(order=order, sample=sample, y=y, block_weight=block_weight, full_weight=full_weight)
 
-    Make it ragged, from tuples or lists of ``d`` arrays, and pack it once with
-    :py:meth:`~t3toolbox.fitting.LeastSquaresBatch.pack` for a uniform point; :py:meth:`unpack` is the way back.
-    Made with packed members (``PackedVectors(y_array, (4, 5, 6))``), it checks that they agree in their mode sizes and
-    their width. Checked when it is made, always (structural): the kind and the order; each member in a form its field
-    has; the per-mode members in one form. A registered jax pytree: the members are its children (a ``PackedVectors``
-    with its mode sizes static), the kind and the order static; it is checked again when jax rebuilds it.
-
-    Every frontend entry (:py:func:`~t3toolbox.fitting.local_model`, the optimizers, a validation batch, the batch a
-    draw returns) takes this class, and refuses the backend's: a ragged point a ragged batch, a uniform point a packed
-    batch of its mode sizes and its ``N``. ``==`` is not defined (compare the fields you mean).
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> import t3toolbox as t3t
-    >>> from t3toolbox.fitting import LeastSquaresBatch
-    >>> np.random.seed(0)
-    >>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> ww = [np.random.randn(30, N) for N in x.shape]                 # W = (30,)
-    >>> batch = LeastSquaresBatch('probe', (), ww, x.probe(ww))         # ragged: lists of d arrays
-    >>> print(batch)
-    t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), ragged)
-    >>> packed = batch.pack()                                          # once; N = the largest mode size
-    >>> print(packed)
-    t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), uniform, mode_sizes=(4, 5, 6), N=6)
-    >>> print(type(packed.sample).__name__, packed.sample.array.shape, packed.n_measurements)
-    PackedVectors (3, 30, 6) 30
-
-    The backend gets ``.data``, the same fields as bare arrays:
-
-    >>> print(type(packed.data).__module__, type(packed.data.sample).__name__)
-    t3toolbox.backend.optimization.fitting ndarray
-
-    Packed members state their mode sizes, and must agree:
-
-    >>> from t3toolbox import PackedVectors
-    >>> y_bad = PackedVectors.pack([np.zeros((30, N)) for N in (4, 5, 5)])
-    >>> LeastSquaresBatch('probe', (), packed.sample, y_bad)          # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    ValueError: t3toolbox.fitting.LeastSquaresBatch: the data y has the mode sizes (4, 5, 5), where the sample ...
-    """
-    # The patterns of the members are their kind's and their form's: the language has no one pattern for a field that is a
-    # tuple or a list in one form and a PackedVectors in the other. The Python types stand alone (the class doc).
-    kind:             str                                                       # 'probe' | 'apply' | 'entries'; static
-    order:            Tuple[int, ...]                                           # the jet shape, Python ints; static
-    sample:           Union[Sequence[Union[NDArray, int]], ut3.PackedVectors, NDArray]   # jets, or the index
-    y:                Optional[Union[Sequence[NDArray], ut3.PackedVectors, NDArray, float]] = None   # Y*, of z's type
-
-    block_weight:     Optional[Union[NDArray, float]] = None                    # one number per block; None = ones
-    full_weight:      Optional[Union[Sequence[NDArray], ut3.PackedVectors, NDArray, float]] = None   # in y's form
-
-    def __init__(
-            self,
-            kind:             str,                                             # 'probe' | 'apply' | 'entries'
-            order:            Tuple[int, ...],                                 # nonnegative ints; entries: ()
-            sample:           Union[Sequence[Union[NDArray, int]], ut3.PackedVectors, NDArray],
-            y:                Optional[Union[Sequence[NDArray], ut3.PackedVectors, NDArray, float]] = None,
-            *,
-            block_weight:     Optional[Union[NDArray, float]] = None,
-            full_weight:      Optional[Union[Sequence[NDArray], ut3.PackedVectors, NDArray, float]] = None,
-    ) -> None:
-        kind, order = fb._read_kind_and_order(kind, order, _WHO)                  # B0: the backend's checks
-        values = dict(sample=sample, y=y, block_weight=block_weight, full_weight=full_weight)
-        forms = {name: _member_form(kind, name, value) for name, value in values.items()}
-        given = [(name, form) for name, form in forms.items() if form is not None]
-        if len(set(form for _, form in given)) > 1:                               # B4
-            raise TypeError('%s: the per-mode members of a batch are in one form; got %s'
-                            % (_WHO, ', '.join('the %s %s' % (_FIELD_WORDS[n], f) for n, f in given)))
-        packed = [(name, value) for name, value in values.items() if isinstance(value, ut3.PackedVectors)]
-        for name, value in packed[1:]:                                            # B5, B6
-            first, ref = packed[0]
-            if value.mode_sizes != ref.mode_sizes:
-                raise ValueError('%s: the %s has the mode sizes %s, where the %s has %s'
-                                 % (_WHO, _FIELD_WORDS[name], value.mode_sizes, _FIELD_WORDS[first], ref.mode_sizes))
-            if value.N != ref.N:
-                raise ValueError('%s: the %s is packed to N = %d, where the %s is packed to N = %d'
-                                 % (_WHO, _FIELD_WORDS[name], value.N, _FIELD_WORDS[first], ref.N))
-        for name, value in (('kind', kind), ('order', order), *values.items()):
+    def _set(self, **fields) -> None:
+        for name, value in fields.items():
             object.__setattr__(self, name, value)
+        if self.validate()['d'] == 0:
+            raise ValueError('%s: the sample has no member: one array per mode, d >= 1' % type(self).__name__)
+        forms = {name: 'packed' if isinstance(value, ut3.PackedVectors) else 'ragged'
+                 for name, value in fields.items() if name in self._per_mode and value is not None}
+        if len(set(forms.values())) > 1:
+            raise TypeError('%s: the per-mode members of a batch are in one form, all ragged or all packed; got %s'
+                            % (type(self).__name__, ', '.join('%s %s' % item for item in forms.items())))
 
-    def __eq__(self, other):
-        raise TypeError('%s: == is not defined on array-carrying records; compare the fields you mean' % _WHO)
-
-    __hash__ = None
-
-    def _form(self) -> Optional[str]:              # 'ragged' | 'uniform' | None (no per-mode member)
-        forms = [_member_form(self.kind, name, getattr(self, name)) for name in _BATCH_FIELDS]
-        return next((f for f in forms if f is not None), None)
-
-    def _mode_sizes(self) -> Optional[Tuple[Tuple[int, ...], int]]:   # (mode sizes, N) of a packed member
-        for name in _BATCH_FIELDS:
-            value = getattr(self, name)
-            if isinstance(value, ut3.PackedVectors):
-                return value.mode_sizes, value.N
-        return None
-
-    def __repr__(self) -> str:
-        '''The kind, the jet shape, the form and, packed, the mode sizes and N, never the arrays.'''
-        sizes = self._mode_sizes()
-        return ('%s(kind=%r, order=%r, %s%s)' % (_WHO, self.kind, self.order, self._form() or 'no per-mode member',
-                                                  '' if sizes is None else ', mode_sizes=%s, N=%d' % sizes))
+    def validate(self):
+        raise NotImplementedError
 
     @property
-    def data(self) -> 't3toolbox.backend.optimization.fitting.LeastSquaresBatch':   # the same fields, a PackedVectors as .array
-        """The backend batch (:py:class:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch`) of the same fields, each
-        PackedVectors as its array: what the frontend hands the backend."""
-        return fb.LeastSquaresBatch(self.kind, self.order, _unwrapped(self.sample), _unwrapped(self.y),
-                                    block_weight=self.block_weight, full_weight=_unwrapped(self.full_weight))
+    def kind(self) -> str:                             # 'probe' | 'apply' | 'entries'
+        """The word the sampling engine knows this kind of batch by."""
+        return self._backend.kind
+
+    @property
+    def _box(self) -> Tuple[int, ...]:                 # F, the jet axes of a value
+        return tuple(n + 1 for n in self.order)
+
+    @property
+    def _is_packed(self) -> bool:
+        return not isinstance(self.sample, (tuple, list))
+
+    def __repr__(self) -> str:
+        '''The jet shape, the form and, packed, the mode sizes and N, never the arrays.'''
+        order = '' if self.kind == 'entries' else 'order=%r, ' % (self.order,)
+        packed = isinstance(self.sample, ut3.PackedVectors)
+        sizes = ', mode_sizes=%s, N=%d' % (self.sample.mode_sizes, self.sample.N) if packed else ''
+        return '%s.%s(%s%s%s)' % (__name__, type(self).__name__, order, 'uniform' if self._is_packed else 'ragged', sizes)
+
+    @property
+    def data(self) -> Union[fb.ProbeBatch, fb.ApplyBatch, fb.EntriesBatch]:   # the backend batch of the same name
+        """The backend batch of the same name and fields, each PackedVectors as its array: what the frontend hands the
+        backend."""
+        return self._backend(**{f.name: _unwrapped(getattr(self, f.name)) for f in dc.fields(self)})
 
     @classmethod
     def _from_data(
             cls,
-            b:           fb.LeastSquaresBatch,         # a backend batch
+            b:           Any,                          # a backend batch of this kind
             mode_sizes:  Optional[Tuple[int, ...]],    # its packed per-mode members' sizes; None: ragged
-    ) -> 'LeastSquaresBatch':                          # the frontend batch of the same fields
-        '''The frontend batch of a backend one: with ``mode_sizes``, each per-mode member that is one array wrapped
-        as a PackedVectors of those sizes.'''
+    ) -> Any:                                          # the frontend batch of the same fields
         def wrap(name, value):
-            if mode_sizes is not None and name in _PER_MODE_OF[b.kind] and is_ndarray(value):
+            if mode_sizes is not None and name in cls._per_mode and value is not None:
                 return ut3.PackedVectors(value, mode_sizes)
             return value
-        return cls(b.kind, b.order, wrap('sample', b.sample), wrap('y', b.y), block_weight=b.block_weight,
-                   full_weight=wrap('full_weight', b.full_weight))
+        return cls(**{f.name: wrap(f.name, getattr(b, f.name)) for f in dc.fields(cls)})
 
     def pack(
             self,
             N: Optional[int] = None,   # the packed width; None = the largest mode size
-    ) -> 'LeastSquaresBatch':          # the same batch packed: PackedVectors, an index packed
+    ) -> Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch']:   # this batch packed: PackedVectors, an index packed
         """This batch packed for the uniform layer: the sample of probe and apply and a probe ``y`` and full weight as
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the mode sizes they were given with, the
         entries index as one array ``(d,) + W``; the rest unchanged. ``N`` is the width, by default the largest mode
-        size of the ragged per-mode members (the sample's, or a probe ``y``'s or full weight's when there is no sample);
-        a uniform point padded wider takes a batch packed to its ``N`` (``batch.pack(N=x.N)``). No tensor is needed. A
-        batch with no per-mode member (made for ``data_metric`` alone) has nothing to pack: a ``ValueError``. The
-        packing is :py:func:`t3toolbox.backend.optimization.uniform_fitting.pack_batch`, whose refusals it shares, in its own words:
-        ragged members of different mode sizes (the sample's, ``y``'s and the full weight's arrays, mode by mode, whose
-        widths the padding would lose), a probe object whose modes differ before the edge, an ``N`` below a mode size:
-        each a ``ValueError``. A batch packed already raises a ``TypeError``."""
-        form = self._form()
-        if form is None:
-            raise ValueError('%s.pack: this batch has no per-mode member (no sample): there is nothing to pack' % _WHO)
-        if form == 'uniform':
-            raise TypeError('%s.pack: this batch is packed already' % _WHO)
-        ragged = [getattr(self, name) for name in _PER_MODE_OF[self.kind]
-                  if isinstance(getattr(self, name), (tuple, list))]
-        sizes = tuple(int(np.shape(a)[-1]) for a in ragged[0]) if ragged else None    # None: an entries batch
-        if N is None and ragged:                         # pack_batch always gets an N: a batch may have no sample
-            N = max(int(np.shape(a)[-1]) for member in ragged for a in member)
-        try:
-            b = ufit.pack_batch(self.data, N)
-        except (TypeError, ValueError) as e:             # the backend's refusal, in this method's words
-            words = str(e)
-            if not words.startswith('pack_batch: '):
-                raise
-            raise type(e)('%s.pack: %s' % (_WHO, words[len('pack_batch: '):])) from e
-        return LeastSquaresBatch._from_data(b, sizes)
+        size; a uniform point padded wider takes a batch packed to its ``N`` (``batch.pack(N=x.N)``). No tensor is
+        needed. The packing is :py:func:`t3toolbox.backend.optimization.uniform_fitting.pack_batch`. An ``N`` below a
+        mode size raises a ``ValueError``, and so does a probe ``y`` or full weight whose ``d`` arrays differ in
+        anything but the edge; a batch packed already raises a ``TypeError``."""
+        if self._is_packed:
+            raise TypeError('%s.pack: this batch is packed already' % type(self).__name__)
+        sizes = None if self.kind == 'entries' else self.validate()['N']
+        return self._from_data(ufit.pack_batch(self.data, N), sizes)
 
     def unpack(
             self,
-    ) -> 'LeastSquaresBatch':                            # the same batch ragged: tuples of d arrays of the real widths,
-                                                         #   an index numpy's multi-index (a tuple of d arrays)
-        """This batch ragged, the inverse of :py:meth:`~t3toolbox.fitting.LeastSquaresBatch.pack`: each
+    ) -> Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch']:   # this batch ragged: tuples of d arrays of the real
+                                                              #   widths, an index numpy's multi-index
+        """This batch ragged, the inverse of ``pack``: each
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` member (the sample of probe and apply, a probe
         ``y`` and full weight) as its :py:meth:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors.unpack`, a tuple of
         ``d`` arrays of the real widths (it carries its mode sizes, so no argument is needed); the entries index, one
         array ``(d,) + W``, as :py:func:`t3toolbox.backend.sampling.packing.unpack_index` gives it, a tuple of ``d`` integer
         arrays, numpy's multi-index (``dense[tuple(index)]``). Every other member is the same object (apply's and
-        entries' ``y`` and full weight, which have no edge, and the block weight). A new batch; on numpy its unpacked members are views of the
-        packed arrays (copy one before writing into it). Input jets packed with jet sizes that differed by mode come
-        back with the largest, the extra coefficients zero: the same polynomial. Traceable (static slices).
-
-        For a ragged point, which takes a ragged batch. A batch that is ragged already raises a ``TypeError``, as
-        :py:meth:`pack` does on a packed one: one operation, one form in and the other out; a batch with no per-mode
-        member has nothing to unpack: a ``ValueError``.
+        entries' ``y`` and full weight, which have no edge, and the block weight). On numpy the unpacked members are
+        views of the packed arrays (copy one before writing into it). Input jets packed with jet sizes that differed by
+        mode come back with the largest, the extra coefficients zero: the same polynomial. Traceable (static slices).
+        A batch that is ragged already raises a ``TypeError``.
 
         >>> import numpy as np
-        >>> from t3toolbox.fitting import LeastSquaresBatch
+        >>> from t3toolbox.fitting import EntriesBatch, ProbeBatch
         >>> np.random.seed(0)
-        >>> ww = [np.random.randn(5, N) for N in (4, 5, 6)]                  # W = (5,)
-        >>> y = [np.random.randn(5, N) for N in (4, 5, 6)]
-        >>> packed = LeastSquaresBatch('probe', (), ww, y).pack(N=8)
+        >>> ww, y = ([np.random.randn(5, N) for N in (4, 5, 6)] for _ in range(2))     # W = (5,)
+        >>> packed = ProbeBatch((), ww, y).pack(N=8)
         >>> ragged = packed.unpack()                               # the ragged batch: the widths from the mode sizes
         >>> print(ragged)
-        t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), ragged)
+        t3toolbox.fitting.ProbeBatch(order=(), ragged)
         >>> print([a.shape for a in ragged.sample], all(bool(np.array_equal(a, b)) for a, b in zip(ragged.y, y)))
         [(5, 4), (5, 5), (5, 6)] True
         >>> index = (np.array([3, 0]), np.array([1, 4]), np.array([2, 5]))   # an entries batch: the index comes back as
-        >>> back = LeastSquaresBatch('entries', (), index, np.zeros(2)).pack().unpack()   # numpy's multi-index, a tuple
+        >>> back = EntriesBatch(index, np.zeros(2)).pack().unpack()          # numpy's multi-index, a tuple
         >>> print(type(back.sample).__name__, [i.tolist() for i in back.sample])
         tuple [[3, 0], [1, 4], [2, 5]]
-        >>> ragged.unpack()                                                # doctest: +IGNORE_EXCEPTION_DETAIL
-        Traceback (most recent call last):
-            ...
-        TypeError: t3toolbox.fitting.LeastSquaresBatch.unpack: this batch is ragged already
         """
-        form = self._form()
-        if form is None:
-            raise ValueError('%s.unpack: this batch has no per-mode member (no sample): there is nothing to unpack'
-                             % _WHO)
-        if form != 'uniform':
-            raise TypeError('%s.unpack: this batch is ragged already' % _WHO)
-
-        def ragged(name, value):
-            if isinstance(value, ut3.PackedVectors):
-                return value.unpack()
-            if self.kind == 'entries' and name == 'sample' and value is not None:
-                return packing.unpack_index(value)
-            return value
-        return LeastSquaresBatch(self.kind, self.order, ragged('sample', self.sample), ragged('y', self.y),
-                                 block_weight=self.block_weight, full_weight=ragged('full_weight', self.full_weight))
+        if not self._is_packed:
+            raise TypeError('%s.unpack: this batch is ragged already' % type(self).__name__)
+        if self.kind == 'entries':
+            return dc.replace(self, sample=packing.unpack_index(self.sample))
+        return dc.replace(self, **{name: getattr(self, name).unpack() for name in self._per_mode
+                                   if getattr(self, name) is not None})
 
     def take(
             self,
             indices: Annotated[NDArray, Spec(tags='int', shape='(b,)')],   # flat positions over W; b static
-    ) -> 'LeastSquaresBatch':                                              # the drawn batch, in this batch's form
+    ) -> Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch']:                # the drawn batch, in this batch's form
         """A draw: the samples at ``indices`` (flat over ``W``), in this batch's form, with the same weights:
-        :py:meth:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch.take` on :py:attr:`data`, its packed members
-        wrapped again with this batch's mode sizes. Traceable, ``b`` static. A draw for the stochastic optimizers
+        ``take`` of the backend batch (:py:meth:`t3toolbox.backend.optimization.fitting.ProbeBatch.take`), its packed
+        members wrapped again with this batch's mode sizes. Traceable, ``b`` static. A draw for the stochastic optimizers
         returns it with the scale of its estimate: ``draw=lambda rng: (batch.take(rng.choice(n, b, replace=False)),
         n / b)``."""
-        sizes = self._mode_sizes()
-        return LeastSquaresBatch._from_data(self.data.take(indices), None if sizes is None else sizes[0])
-
-    def data_metric(
-            self,
-            r: Union[Sequence[NDArray], ut3.PackedVectors, NDArray],   # Y*, of the type of z, in this batch's form
-    ) -> Union[Tuple[NDArray, ...], ut3.PackedVectors, NDArray]:       # M r: Y, in r's form
-        """The data metric of this batch, ``M r = block_weight**2 * full_weight**2 * r``
-        (:py:meth:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch.data_metric` on :py:attr:`data`), ``r`` in this batch's
-        form: for the probe kind a tuple or a list of ``d`` arrays on a ragged batch, a
-        :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the batch's mode sizes on a packed one
-        (the result a ``PackedVectors`` of the same sizes; the padding is masked
-        with the mode sizes, which the backend metric does not have); for apply and entries one array.
-        ``r`` of the other form raises a ``TypeError``; a ``PackedVectors`` of other mode sizes or width a
-        ``ValueError``."""
-        who = '%s.data_metric' % _WHO
-        if self.kind == 'probe' and self._form() == 'uniform':
-            sizes, N = self._mode_sizes()
-            m = self.data.data_metric(ut3._require_packed(r, 'r', who, 'the batch', sizes, N))    # B9, B10
-            xnp, _, _ = get_backend(False, is_jax_ndarray(m))
-            m = xnp.where(ut3._real_slots(sizes, N, m.ndim), m, xnp.zeros((), dtype=m.dtype))   # masked
-            return ut3.PackedVectors(m, sizes)
-        if isinstance(r, ut3.PackedVectors):                                                    # B11
-            clause = 'ragged: a tuple or a list of d arrays' if self.kind == 'probe' else 'apply and entries: one array'
-            raise TypeError('%s: r is in the form of the batch (%s); got a PackedVectors (its .unpack() is the ragged '
-                            'form)' % (who, clause))
-        return self.data.data_metric(r)
-
-    def check(
-            self,
-            shape:        Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],   # the model's mode sizes
-            stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),              # its stack of base points
-    ) -> None:
-        """Check this batch structurally against a model's mode sizes ``shape`` and stack ``stack_shape``: the backend
-        :py:meth:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch.check` on the ragged members, the same verdict on a batch
-        and on its packed form. A packed batch first compares its mode sizes with ``shape`` (a ``ValueError``), then is
-        checked on its members unpacked with them. The frontend's entries make the checks they need themselves; this is
-        for a user who wants a batch checked before it is used."""
-        if self._form() != 'uniform':
-            return self.data.check(shape, stack_shape)
-        sizes = self._mode_sizes()
-        if sizes is not None and sizes[0] != tuple(shape):                                     # B12
-            raise ValueError('%s.check: the batch has the mode sizes %s, where shape is %s'
-                             % (_WHO, sizes[0], tuple(shape)))
-        return self.unpack().data.check(shape, stack_shape)       # one verdict for a batch and its packed form (D5)
+        packed = isinstance(self.sample, ut3.PackedVectors)
+        return self._from_data(self.data.take(indices), self.sample.mode_sizes if packed else None)
 
     @property
     def n_measurements(self) -> int:                     # |W|, the number of samples
         """The number of samples, prod(W): the population a draw takes from."""
         return self.data.n_measurements
+
+
+@dataclass(frozen=True, eq=False, init=False, repr=False)
+class ProbeBatch(_Batch):
+    """The measurements of a least-squares fit to probes.
+
+    ``ProbeBatch(order, sample, y, *, block_weight=None, full_weight=None)``. Each sample contracts all
+    modes of the tensor but one, for each mode in turn, so ``y`` is ``d`` arrays, one per free mode.
+
+    - ``order``: the jet shape of the sample and the data, a tuple of nonnegative integers; ``()`` for no jets.
+    - ``sample``: the input jets ``ww`` the tensor was probed with.
+    - ``y``: the data, of the type of ``x.probe(ww, order)``. A ``C`` axis (the stack of ``x``) may be 1, data shared by
+      the stack.
+    - ``block_weight``: one number per mode and jet slot. ``full_weight``: one number per measured number, in ``y``'s
+      form, each ``W`` and ``C`` axis its size or 1. They multiply, and ``None`` is ones: the data metric, your inner
+      product on the data space, is ``M = block_weight**2 * full_weight**2`` (:py:meth:`data_metric`).
+
+    **Two forms.** Make a batch ragged, from tuples or lists of ``d`` arrays, for a
+    :py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain`, and pack it once with :py:meth:`pack` for a
+    :py:class:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain`; :py:meth:`unpack` is the way back.
+    Packed, the per-mode members are :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`, which carry the
+    mode sizes they were packed from, all of one width ``N``.
+
+    The two weights are keyword-only, so that no positional call puts one in the place of the other. The batch checks
+    itself when it is made: the shapes of its fields fit together. :py:func:`~t3toolbox.fitting.local_model`,
+    :py:func:`~t3toolbox.fitting.padded_start` and the optimizers check it against the point. A registered jax pytree
+    (``order`` and the mode sizes static). ``==`` is not defined (compare the fields you mean).
+
+    The backend's class of this name, :py:class:`t3toolbox.backend.optimization.fitting.ProbeBatch`, holds bare arrays;
+    :py:attr:`data` is it.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> from t3toolbox.fitting import ProbeBatch
+    >>> np.random.seed(0)
+    >>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> ww = [np.random.randn(30, N) for N in x.shape]                 # W = (30,)
+    >>> batch = ProbeBatch((), ww, x.probe(ww))                        # ragged: lists of d arrays
+    >>> print(batch)
+    t3toolbox.fitting.ProbeBatch(order=(), ragged)
+    >>> packed = batch.pack()                                          # once; N = the largest mode size
+    >>> print(packed)
+    t3toolbox.fitting.ProbeBatch(order=(), uniform, mode_sizes=(4, 5, 6), N=6)
+    >>> print(type(packed.sample).__name__, packed.sample.array.shape, packed.n_measurements)
+    PackedVectors (3, 30, 6) 30
+
+    Fields that do not fit together are refused:
+
+    >>> ProbeBatch((), ww, [np.zeros((30, N)) for N in (4, 5, 5)])     # doctest: +ELLIPSIS
+    Traceback (most recent call last):
+        ...
+    ValueError: ProbeBatch: self.y[2] and self.sample[2] disagree on N[2].
+    ...
+    """
+    order:   Tuple[int, ...]                                        # the jet shape, Python ints; F = order + 1; static
+    sample: Union[
+        Annotated[Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+        Annotated[
+            ut3.PackedVectors,
+            Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+            Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+        ],
+    ]  # input jets
+    y: Optional[Union[
+        Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+~C+(N[i],)')],
+        Annotated[
+            ut3.PackedVectors,
+            Spec(name='array',      space='Y*', len='d', elm_shape='F+W+~C+(N[i],)'),
+            Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+        ],
+    ]] = None
+
+    block_weight:  Optional[Annotated[NDArray, Spec(shape='(d,)+F')]] = None   # None = ones
+    full_weight: Optional[Union[
+        Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+~C+(N[i],)')],
+        Annotated[
+            ut3.PackedVectors,
+            Spec(name='array',      len='d', elm_shape='F+~W+~C+(N[i],)'),
+            Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+        ],
+    ]] = None  # None = ones
+
+    _backend = fb.ProbeBatch
+    _per_mode = ('sample', 'y', 'full_weight')
+
+    def validate(self):
+        """Check the fields against their types and each other, as on construction; return the sizes read."""
+        s = match_types(ProbeBatch.validate, locals(), who='ProbeBatch', given={'F': self._box},
+                        notes={'self': _BATCH_NOTE})
+        packing._require_jet_slots(s['F_in'], 'sample', 'ProbeBatch')
+        return s
+
+    def data_metric(
+            self,
+            r: Union[
+                Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+X+(N[i],)')],
+                Annotated[
+                    ut3.PackedVectors,
+                    Spec(name='array',      space='Y*', len='d', elm_shape='F+X+(N[i],)'),
+                    Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+                ],
+            ],  # in this batch's form
+    ) -> Union[
+        Annotated[Tuple[NDArray, ...], Spec(space='Y', len='d', elm_shape='F+X+(N[i],)')],
+        Annotated[
+            ut3.PackedVectors,
+            Spec(name='array',      space='Y', len='d', elm_shape='F+X+(N[i],)'),
+            Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+        ],
+    ]:  # M r, in r's form
+        """The data metric of this batch, ``M r = block_weight**2 * full_weight**2 * r``
+        (:py:func:`~t3toolbox.backend.sampling.jets.probe_data_metric`), ``r`` in this batch's form: a ``TypeError`` for
+        the other form, a ``ValueError`` for a ``PackedVectors`` of other mode sizes or width. Packed, the padding of
+        the result is zero."""
+        who = 'ProbeBatch.data_metric'
+        if not self._is_packed:
+            if isinstance(r, ut3.PackedVectors):
+                raise TypeError('%s: r is in the form of the batch, ragged: a tuple or a list of d arrays; got a '
+                                'PackedVectors (its .unpack() is the ragged form)' % who)
+            return self.data.data_metric(r)
+        sizes, N = self.sample.mode_sizes, self.sample.N
+        m = self.data.data_metric(ut3._require_packed(r, 'r', who, 'the batch', sizes, N))
+        xnp, _, _ = get_backend(False, is_jax_ndarray(m))
+        m = xnp.where(ut3._real_slots(sizes, N, m.ndim), m, xnp.zeros((), dtype=m.dtype))   # masked
+        return ut3.PackedVectors(m, sizes)
+
+
+@dataclass(frozen=True, eq=False, init=False, repr=False)
+class ApplyBatch(_Batch):
+    """The measurements of a least-squares fit to applies.
+
+    ``ApplyBatch(order, sample, y, *, block_weight=None, full_weight=None)``. Each sample contracts every
+    mode of the tensor, so ``y`` is one array, of the type of
+    ``x.apply(ww, order)``.
+
+    :py:class:`ProbeBatch` describes the fields and the two forms. Here ``y`` and the full weight have no mode axis and
+    no edge, so they are one array in both forms, and the block weight is one number per jet slot.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> from t3toolbox.fitting import ApplyBatch
+    >>> np.random.seed(0)
+    >>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> ww = [np.random.randn(30, N) for N in x.shape]                 # W = (30,)
+    >>> print(ApplyBatch((), ww, x.apply(ww)).pack())
+    t3toolbox.fitting.ApplyBatch(order=(), uniform, mode_sizes=(4, 5, 6), N=6)
+    """
+    order:   Tuple[int, ...]                                        # the jet shape, Python ints; F = order + 1; static
+    sample: Union[
+        Annotated[Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+        Annotated[
+            ut3.PackedVectors,
+            Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+            Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+        ],
+    ]  # input jets
+    y:  Optional[Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+W+~C')]] = None
+
+    block_weight:  Optional[Annotated[Union[NDArray, float], Spec(shape='F')]] = None         # None = ones
+    full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='F+~W+~C')]] = None   # None = ones
+
+    _backend = fb.ApplyBatch
+    _per_mode = ('sample',)
+
+    def validate(self):
+        """Check the fields against their types and each other, as on construction; return the sizes read."""
+        s = match_types(ApplyBatch.validate, locals(), who='ApplyBatch', given={'F': self._box},
+                        notes={'self': _BATCH_NOTE})
+        packing._require_jet_slots(s['F_in'], 'sample', 'ApplyBatch')
+        return s
+
+    def data_metric(
+            self,
+            r: Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+X')],
+    ) -> Annotated[NDArray, Spec(space='Y', shape='F+X')]:  # M r
+        """The data metric of this batch, ``M r = block_weight**2 * full_weight**2 * r``
+        (:py:func:`~t3toolbox.backend.sampling.jets.apply_data_metric`)."""
+        return self.data.data_metric(r)
+
+
+@dataclass(frozen=True, eq=False, init=False, repr=False)
+class EntriesBatch(_Batch):
+    """The measurements of a least-squares fit to entries.
+
+    ``EntriesBatch(sample, y, *, block_weight=None, full_weight=None)``. Each sample is one position of the tensor.
+
+    ``sample`` is the index, numpy's multi-index: ``d`` integer arrays of one shape ``W`` (packed: one array
+    ``(d,) + W``). ``y`` is of the type of ``x.entries(index)``; it and the full weight have one number per sample, and
+    the block weight is one number. There are no jets: a derivative of entries is an :py:class:`ApplyBatch` at the
+    one-hot jet (:py:func:`index_to_one_hot`). For the rest see :py:class:`ProbeBatch`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> from t3toolbox.fitting import EntriesBatch
+    >>> np.random.seed(0)
+    >>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> index = (np.array([3, 0]), np.array([1, 4]), np.array([2, 5]))        # W = (2,)
+    >>> batch = EntriesBatch(index, x.entries(index))
+    >>> print(batch, batch.n_measurements)
+    t3toolbox.fitting.EntriesBatch(ragged) 2
+    """
+    sample:  Annotated[RaggedOrUniform, Spec(tags='int', len='d', elm_shape='W')]   # the index
+    y:       Optional[Annotated[Union[NDArray, float], Spec(space='Y*', shape='W+~C')]] = None
+
+    block_weight:  Optional[Annotated[Union[NDArray, float], Spec(shape='()')]] = None      # None = 1
+    full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='~W+~C')]] = None   # None = ones
+
+    _backend = fb.EntriesBatch
+
+    def __init__(self, sample, y=None, *, block_weight=None, full_weight=None) -> None:   # the types: the fields
+        self._set(sample=sample, y=y, block_weight=block_weight, full_weight=full_weight)
+
+    def validate(self):
+        """Check the fields against their types and each other, as on construction; return the sizes read."""
+        return match_types(EntriesBatch.validate, locals(), who='EntriesBatch', notes={'self': packing._INDEX_RULE})
+
+    def data_metric(
+            self,
+            r: Annotated[Union[NDArray, float], Spec(space='Y*', shape='X')],
+    ) -> Annotated[NDArray, Spec(space='Y', shape='X')]:  # M r
+        """The data metric of this batch, ``M r = block_weight**2 * full_weight**2 * r``
+        (:py:func:`~t3toolbox.backend.sampling.jets.entries_data_metric`)."""
+        return self.data.data_metric(r)
+
+
+_BATCH_NOTE = packing._JETS + ' Packed, a per-mode member is a PackedVectors, PackedVectors(array, mode_sizes).'
 
 
 # --------------------------------------------------------------------------------------------------
@@ -610,7 +652,7 @@ class LocalModel:
     >>> x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1))
     >>> ww = [np.random.randn(15, N) for N in (6, 7, 8)]    # 15 samples, each a (w_1, w_2, w_3)
     >>> y = x.apply(ww) - np.random.randn(15)                # data whose residual at x is known
-    >>> batch = fitting.LeastSquaresBatch('apply', (), ww, y)
+    >>> batch = fitting.ApplyBatch((), ww, y)
 
     On the **manifold** geometry the gradient ``g = Jᵀ(M r)`` is a covector, and its Riesz image the Riemannian
     gradient:
@@ -660,7 +702,7 @@ class LocalModel:
     >>> type(umodel).__name__, type(umodel.gradient).__name__
     ('LocalModel', 'UT3Cotangent')
     >>> print(umodel.batch)                                  # the frontend batch, packed
-    t3toolbox.fitting.LeastSquaresBatch(kind='apply', order=(), uniform, mode_sizes=(6, 7, 8), N=8)
+    t3toolbox.fitting.ApplyBatch(order=(), uniform, mode_sizes=(6, 7, 8), N=8)
     >>> up = t3m.MANIFOLD.randn(umodel.frame)
     >>> bool(np.allclose(float(umodel.gn_quadratic(up)), float(umodel.gn_hessian(up).pair(up))))
     True
@@ -679,10 +721,11 @@ class LocalModel:
     # ------------------------------------------------------------------ what the model holds
     @property
     def batch(self):
-        '''The batch (read-only): the frontend :py:class:`~t3toolbox.fitting.LeastSquaresBatch`, rebuilt from the
+        '''The batch (read-only): the frontend batch, rebuilt from the
         backend model's, packed on the uniform layer with the frame's mode sizes.'''
         b = self.backend.batch
-        return LeastSquaresBatch._from_data(b, tuple(self._frame.shape) if _is_uniform_frame(self._frame) else None)
+        front = {'probe': ProbeBatch, 'apply': ApplyBatch, 'entries': EntriesBatch}[b.kind]
+        return front._from_data(b, tuple(self._frame.shape) if _is_uniform_frame(self._frame) else None)
 
     @property
     def held(self):
@@ -758,7 +801,7 @@ class LocalModel:
 
     def _per_mode(self, value):                  # a probe-type value on a uniform frame -> a PackedVectors
         b = self.backend.batch
-        if not (_is_uniform_frame(self._frame) and isinstance(b, fb.LeastSquaresBatch) and b.kind == 'probe'
+        if not (_is_uniform_frame(self._frame) and isinstance(b, fb.ProbeBatch)
                 and is_ndarray(value)):
             return value
         return ut3.PackedVectors(value, tuple(self._frame.shape))   # the engine's output
@@ -917,48 +960,24 @@ def _tied(
 
 
 def prepare_batch(
-        batch:  Any,                                                        # a frontend LeastSquaresBatch, or None
-        x:      Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # its shape; uniform: its width N
-
-        who:    str,                  # the entry, for the messages: 'local_model', 'newton_cg', ...
-        what:   str = 'the batch',    # 'the validation batch' | 'the batch a draw returned'
-        check:  bool = True,          # False: the batch is not checked (a draw's, every step)
-) -> Any:                             # what the backend takes: the backend LeastSquaresBatch, a user's batch, or None
-    '''The frontend's handling of a batch where it enters (private to the frontend; :py:func:`local_model`, the
-    optimizers, a validation batch and each batch a user's draw returns share it): a frontend
-    :py:class:`LeastSquaresBatch` is refused in the other layer's form and, on the uniform layer, of other mode sizes or
-    width (two static tuples); then, on both layers, it is checked whole
-    (``batch.check(x.shape, stack_shape=x.stack_shape)``, a packed one on its members unpacked with its mode sizes:
-    structural, before any work), unless ``check=False`` (a draw's batch, every step). It returns the batch's
-    :py:attr:`~LeastSquaresBatch.data`, the backend batch. A backend ``LeastSquaresBatch`` is refused (its packed
-    members carry no widths, so nothing could compare them), and so is a batch of any other type. The engine checks the packed form again on every call (the
-    backend user's checks).'''
-    if batch is None:
-        return None
-    if isinstance(batch, fb.LeastSquaresBatch):                                                 # E1
-        raise TypeError("%s: %s is a t3toolbox.backend.optimization.fitting.LeastSquaresBatch, the backend's; the frontend takes a "
-                        't3toolbox.fitting.LeastSquaresBatch, made with the same arguments (a packed per-mode member '
-                        'wrapped with its mode sizes, PackedVectors(array, mode_sizes)), and hands the backend its '
-                        '.data' % (who, what))
-    if not isinstance(batch, LeastSquaresBatch):     # the parse does not check a class that states no field types
-        raise TypeError('%s: %s is a t3toolbox.fitting.LeastSquaresBatch; got a %s' % (who, what, type(batch).__name__))
-    uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
-    form = batch._form()
-    if form == 'uniform' and not uniform:                                                        # E5
-        raise TypeError('%s: a TuckerTensorTrain takes a ragged batch; %s is packed (for a '
-                        'UniformTuckerTensorTrain): batch.unpack() is the ragged batch' % (who, what))
-    if form == 'ragged' and uniform:                                                            # E2
-        raise TypeError('%s: a UniformTuckerTensorTrain takes a packed batch; %s is ragged: pack it once with '
-                        'batch.pack(N=%d)' % (who, what, x.N))
-    sizes = batch._mode_sizes() if form == 'uniform' else None    # None: an entries index has no edge
-    if sizes is not None and sizes[0] != tuple(x.shape):                                        # E3
-        raise ValueError('%s: %s has the mode sizes %s, where the point has the shape %s'
-                         % (who, what, sizes[0], tuple(x.shape)))
-    if sizes is not None and sizes[1] != x.N:                                                   # E4
-        raise ValueError('%s: %s is packed to N = %d, where the point is padded to N = %d; pack its ragged '
-                         'form with batch.pack(N=%d)' % (who, what, sizes[1], x.N, x.N))
-    if check:                                        # structural, before any work; a packed batch on its members
-        batch.check(tuple(x.shape), stack_shape=tuple(x.stack_shape))   # unpacked with its mode sizes
+        batch:  Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
+        x:      Union['t3.TuckerTensorTrain', 'ut3.UniformTuckerTensorTrain'],
+        who:    str,   # the entry, for the messages: 'local_model', 'newton_cg, the validation batch', ...
+) -> Any:              # the backend batch
+    '''A batch where it meets a point (private to the frontend; :py:func:`local_model`, the optimizers, a validation
+    batch and each batch a user's draw returns share it): its mode sizes and its ``C`` axes fit the point (the types),
+    and it is in the point's form, packed to the same width. Returns the backend batch, ``batch.data``.'''
+    match_types(prepare_batch, locals(), who=who, given={'F': getattr(batch, '_box', ())}, first=('x',))
+    if isinstance(x, t3.TuckerTensorTrain):
+        if batch._is_packed:
+            raise TypeError('%s: a TuckerTensorTrain takes a ragged batch, and this one is packed (for a '
+                            'UniformTuckerTensorTrain): batch.unpack() is the ragged batch' % who)
+    elif not batch._is_packed:
+        raise TypeError('%s: a UniformTuckerTensorTrain takes a packed batch, and this one is ragged: pack it once '
+                        'with batch.pack(N=%d)' % (who, x.N))
+    elif isinstance(batch.sample, ut3.PackedVectors) and batch.sample.N != x.N:
+        raise ValueError('%s: the batch is packed to N = %d, where the point is padded to N = %d; pack its ragged form '
+                         'with batch.pack(N=%d)' % (who, batch.sample.N, x.N, x.N))
     return batch.data
 
 
@@ -1041,7 +1060,7 @@ def _minimal(
 
 def prepare_fit(
         geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
-        batch:     Any,                                                         # a LeastSquaresBatch
+        batch:     Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x0:        Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
         who:       str,                                                         # the optimizer, for the messages
 
@@ -1074,8 +1093,7 @@ def prepare_fit(
     and a given start checked against the reduced ``x0`` (:py:func:`check_given_base_point`). A corewise geometry
     keeps the cores it was given. The backend takes the reduced ``x0``'s cores, ``x0.data[:2]``: the ragged cores, or
     the bare supercore pair. The optimizers call it; :py:func:`local_model`, which keeps the user's point, does not.'''
-    match_types(prepare_fit, locals())
-    bbatch = prepare_batch(batch, x0, who)
+    bbatch = prepare_batch(batch, x0, who)           # the types of the batch and the point
     sharing = _sharing_of(geometry)
     x0 = _tied(geometry, x0)                         # a shared geometry's base point (tied x0: a fixed point)
     manifold = _is_manifold(geometry)
@@ -1093,7 +1111,7 @@ def prepare_fit(
 
 def local_model(
         geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
-        batch:     Any,                                                     # a LeastSquaresBatch
+        batch:     Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x:         Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
 
         regularizer:        Any = None,                                                 # known by what it can do
@@ -1104,8 +1122,8 @@ def local_model(
 ) -> LocalModel:                                                                        # tangents in and out
     '''The local model of the least-squares fit on ``batch`` at ``x`` through ``geometry`` (:py:class:`LocalModel`).
 
-    It takes the batch in the point's form (a frontend :py:class:`LeastSquaresBatch`, ragged for a ragged ``x``, packed
-    with :py:meth:`LeastSquaresBatch.pack` for a uniform one, of its mode sizes and ``N``), checks it structurally before any work (``batch.check``), and in safe
+    It takes the batch in the point's form (ragged for a ragged ``x``, packed with ``batch.pack(N=x.N)`` for a uniform
+    one), of its mode sizes and stack: a structural check, before any work. In safe
     mode checks a start the caller gives as ``base_point=`` (``x`` as a base point of its layer,
     :py:class:`~t3toolbox.tangent_vectors.T3BasePoint` or
     :py:class:`~t3toolbox.uniform_tangent_vectors.UT3BasePoint`) (:py:func:`check_given_base_point`: orthonormal,
@@ -1130,7 +1148,7 @@ def local_model(
     >>> target, x = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1)) for _ in range(2))
     >>> ww, pp = ([np.random.randn(30, N) for N in (4, 5, 6)] for _ in range(2))
     >>> jet = fitting.affine_jet(ww, pp)                       # the lines ww + s pp
-    >>> batch = fitting.LeastSquaresBatch('probe', (1,), jet, target.probe(jet, (1,)))
+    >>> batch = fitting.ProbeBatch((1,), jet, target.probe(jet, (1,)))
     >>> model = fitting.local_model(t3m.MANIFOLD, batch, x, hessian='exact')
     >>> p = t3m.MANIFOLD.randn(model.frame)
     >>> bool(np.isclose(float(model.quadratic(p)), float(model.gn_quadratic(p) + model.curvature_quadratic(p))))
@@ -1138,12 +1156,12 @@ def local_model(
 
     A bad batch raises before any work:
 
-    >>> bad = fitting.LeastSquaresBatch('probe', (1,), ww, batch.y)       # the points, not their lines
+    >>> bad = fitting.ProbeBatch((1,), ww, batch.y)       # the points, not their lines
     >>> fitting.local_model(t3m.MANIFOLD, bad, x)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
     ValueError: ...
     '''
-    match_types(local_model, locals())
+    match_types(local_model, locals(), given={'F': getattr(batch, '_box', ())}, first=('x',))
     _require_layer(geometry, x)
     uniform, manifold = isinstance(x, ut3.UniformTuckerTensorTrain), _is_manifold(geometry)
     if base_point is not None and not manifold:
@@ -1174,7 +1192,7 @@ def local_model(
 def padded_start(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry],
 
-        batch:   Any,  # its data, in x_old's form
+        batch:  Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],  # in x_old's form
         x_old: Union[
             Annotated[
                 t3.TuckerTensorTrain,
@@ -1227,7 +1245,7 @@ def padded_start(
     >>> shape = (5, 6, 5)
     >>> ww = [np.random.randn(80, n) for n in shape]
     >>> data = t3.TuckerTensorTrain.randn(shape, (3, 4, 3), (1, 3, 3, 1)).probe(ww)
-    >>> batch = fitting.LeastSquaresBatch('probe', (), ww, data)
+    >>> batch = fitting.ProbeBatch((), ww, data)
     >>> x_old, _ = optimizers.newton_cg(t3m.MANIFOLD, batch,
     ...                                 t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
     >>> start, movements, seconds = fitting.padded_start(t3m.MANIFOLD, batch, x_old, (3, 4, 3), (1, 3, 3, 1))
@@ -1235,12 +1253,11 @@ def padded_start(
     ((3, 4, 3), True, True)
     >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch, start.to_t3(), start_base_point=start)
     """
-    match_types(padded_start, locals())
+    match_types(padded_start, locals(), given={'F': getattr(batch, '_box', ()), 'C': ()}, first=('x_old',),
+                notes={'x_old': 'It takes no stack: the alignment stops on a tolerance, so each element needs its own '
+                                'number of passes. Start the elements one at a time.'})
     if not _is_manifold(geometry):
         raise ValueError('padded_start: a padded start needs a manifold geometry (MANIFOLD, or shared(MANIFOLD, ...))')
-    if x_old.stack_shape:
-        raise ValueError('padded_start: x_old has a stack; the alignment stops on a tolerance, so each element needs its '
-                         'own number of passes. Start the elements one at a time.')
     bbatch = prepare_batch(batch, x_old, 'padded_start')
     sharing = _sharing_of(geometry)
     uniform = isinstance(x_old, ut3.UniformTuckerTensorTrain)
@@ -1272,11 +1289,5 @@ if jax_available:
         LocalModel,
         lambda m: ((m.backend,), m.geometry),
         lambda geometry, children: LocalModel(geometry, children[0]))
-    # The frontend LeastSquaresBatch as a jax pytree: its six members are the children (a PackedVectors is itself a
-    # node, its mode sizes in the treedef), the kind and the order the static aux_data, as for the backend batch.
-    # Rebuilt through common._rebuilt: checked, unless jax's leaves are its placeholders.
-    jax.tree_util.register_pytree_node(
-        LeastSquaresBatch,
-        lambda b: (tuple(getattr(b, name) for name in _BATCH_FIELDS), (b.kind, b.order)),
-        lambda aux, children: common._rebuilt(LeastSquaresBatch, jax.tree_util.tree_leaves(children),
-                                              dict(zip(('kind', 'order') + _BATCH_FIELDS, aux + tuple(children)))))
+    for _cls in (ProbeBatch, ApplyBatch, EntriesBatch):        # a PackedVectors member is a node of its own
+        fb._register_batch(_cls)

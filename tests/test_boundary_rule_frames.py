@@ -474,7 +474,7 @@ class TestTheOptimizersCloseAT3Start(unittest.TestCase):
         np.random.seed(0)
         self.x = _point((4, 5, 6), (2, 3, 2), (2, 3, 2, 3))
         ww = [np.random.randn(20, n) for n in self.x.shape]
-        self.batch = fitting.LeastSquaresBatch('apply', (), ww, np.random.randn(20))
+        self.batch = fitting.ApplyBatch((), ww, np.random.randn(20))
         self.layers = (('ragged', self.x, self.batch),
                        ('uniform', ut3.UniformTuckerTensorTrain.from_t3(self.x), self.batch.pack()))
 
