@@ -185,3 +185,30 @@ framing of 2026-12-19 answers it.
   `fitting.py` in C3 (an import cycle otherwise; piece D's direction anyway); the timing phase of the model's build is
   renamed `'fit_variables'` (his choice, 2026-12-21);
   the prose of `docs/fitting_and_optimization.md` still speaks of oracles in places (piece G rewrites it).
+
+## Where U1 stands (2026-12-21, written for a planned compaction)
+
+Built and pushed to `matcher-arc`: A (`6771d82a`), B1 (`1d67a0a6`), B2 (`e82e693c`), C1 (`d814c775`), C2 (`90da1598`),
+C3 (`67b2c442`), and the timing phase renamed `fit_variables` (`d470db86`, his choice). At C3 the full suite, the
+module and page doctests, the examples and docs-check passed. The decisions of the planning session are the
+"Decided in the planning session" list above; nothing there is still open except as noted per piece below.
+
+Left, in the agreed order, each piece's open question settled with him when it starts (propose the piece's plan in a
+few lines first, as for A, B and C):
+
+| Piece | What | Open question for him first |
+|---|---|---|
+| D | The padded start: the frontend twins of the algebra functions (frame in, frame out), `padded_start` on the fitting side (the backend one already moved to `backend/optimization/fitting.py` in C3; the frontend one is still in `t3toolbox/optimizers.py` and still reaches `_fitting._is_manifold`, `_sharing_of`, `_minimal`); the other versions deleted; no stack in the alignment loop | item 9: should `T3BasePoint.padded` / `UT3BasePoint.padded` take a frame? |
+| E | The batch checks itself when built (its fields state their types); the batch against the model checked in the signatures of `local_model` and the optimizers; the eight `check_*` of `packing`, `LeastSquaresBatch.check` (both layers) and the checking in `prepare_batch` go | a batch type per kind; item 13 (the two classes named `LeastSquaresBatch`), which he is thinking about |
+| F | Typing: item 5 (the parser reads a `Union` by the value's class; also lets `_require_layer` and the explicit `TypeError` for a batch of another type go: the parser does not check the class of an argument whose class states no field types), item 7 (`typ.Any` in the optimization signatures) | per case |
+| G | Docs: the stale sections of `docs/fitting_and_optimization.md` (§1, §3, §4.3, §4.4; it still speaks of oracles in places) and `docs/glossary.md` (~608), the `CLAUDE.md` line on optimization (his approved draft in `carried_over.md`), item 10 (`align_padded`'s docstring), item 11's docs (the regularizer under minibatching; the rule is right) | none |
+| H | Re-run the T3Polynomial dry port against `newton_cg(MANIFOLD, batch, x0)` and a draw returning `(batch, gamma)` | none |
+
+Items still to bring to him when their piece comes: 12 (two objective values per point), 15 (a rank guard for a
+packed batch on a uniform geometry). Item 14 is ruled (fitting may require minimal ranks). Moved out: 16 C with 13 to
+E; 17's rest to U17 (its item 14) and U2 (its item 18); 18 done in B2.
+
+Working notes: `tools/run_gate.sh -n 4 affected docs-check` after each commit, plus the source-scanning tests
+(`test_comment_checks`, `test_signature_comment_ratchet`, `test_import_graph`, `tools/check_signature_columns.py`);
+the full gate for a wide piece. Scripted edits across tests have bitten twice in C3 (a variable named `oracle` that
+meant a reference value): read the diff of every file a script touches.

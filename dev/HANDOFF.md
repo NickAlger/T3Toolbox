@@ -10,10 +10,12 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
 - **Branches:** the sampling refactor and the arcs around it are on `graded-messages`; the matcher arc is on
   `matcher-arc` (off `graded-messages` at `74f6bc35`). The draft pull request #26 (`graded-messages` into `main`) exists
   so CI runs on every push; it is not merged.
-- **Just finished:** the matcher arc (types stated in annotations with `Spec`, `match_types` first in about 680
-  functions, test mode empty; the padded start rebuilt; six follow-up items; the frontend rescale functions made
-  re-exports), and this reorganisation. Nothing is under way.
-- **Next:** U1, the fitting mini-arc, starting with a planning session with the maintainer.
+- **Under way: U1, the fitting mini-arc** (`units/fitting_layers/`). Planned with the maintainer on 2026-12-20; pieces
+  A (the model at a point moves to the fitting side), B (no user geometry, oracle or batch; `inner(frame, a, b)`) and
+  C (⟨y, M y⟩ in the engine; γ to the optimizer; the oracle argument gone, `fit_variables`) are built, pushed to
+  `matcher-arc` (last commit `d470db86`). Next: piece D, the padded start. **Resume at the unit page's section
+  "Where U1 stands"**, which lists every decision of the planning session and what is left.
+- **Before that:** the matcher arc and the reorganisation of `dev/` (2026-12-20).
 
 ## The units of work
 
@@ -28,7 +30,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| Now | U1 Fitting below, optimizers above | decided 2026-12-19; next | nothing | plan, then build | `units/fitting_layers/` |
+| Now | U1 Fitting below, optimizers above | under way: A, B, C built; D next | nothing | plan, then build | `units/fitting_layers/` |
 | Now, beside | U3 Docs that are false today, and the how-do-I guard | ready | nothing | a list | `units/docs_corrections/` |
 | Now, beside | U4 The bug list: re-run, then fix | ready | nothing | a list | `units/bugs/` |
 | Now, beside | U20 CI, tests and tooling | ready | nothing | a list | `units/ci_tooling/` |
