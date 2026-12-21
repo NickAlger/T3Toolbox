@@ -180,6 +180,12 @@ framing of 2026-12-19 answers it.
   `minibatch_scale` and `drawn_indices`; a draw returns `(batch, γ)`; `local_model(..., misfit_scale=γ)`); C3 the
   oracle argument goes, its `query` becomes `fit_variables(frame, batch, want, ...)` (name confirmed),
   `_refuse_the_old_form` goes. Item 13 moves to piece E (he will think about it meanwhile).
+- **Piece E, settled 2026-12-21:** three classes, `ProbeBatch`, `ApplyBatch`, `EntriesBatch`, in place of the one with
+  a `kind` ("Three classes"); the same names in the frontend and the backend (item 13: "let's keep the same names").
+  Their fields need the matcher to tell a `PackedVectors` from a sequence of arrays by its class (item 5, in a field as
+  in a parameter). He allowed it with reluctance: he is wary of adding to the language to address little issues, and
+  prefers matching on the structure of the data to class names, within reason; "Let's go with your plan for now. But
+  this is not precedent to start adding to the language lightly."
 - **Piece C, built 2026-12-21** (`d814c775` C1, `90da1598` C2, `67b2c442` C3). Full suite, module and page doctests,
   examples and docs-check pass at C3. Notes for later pieces: the backend `padded_start` moved from `geometry.py` to
   `fitting.py` in C3 (an import cycle otherwise; piece D's direction anyway); the timing phase of the model's build is

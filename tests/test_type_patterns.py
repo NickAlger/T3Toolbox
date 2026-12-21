@@ -1341,6 +1341,28 @@ class TestACallOnTheAnnotations(unittest.TestCase):
 
 
 @dataclasses.dataclass(frozen=True)
+class Labelled:
+    """One padded array and the real width of each row."""
+    array:  Annotated[Array, Spec(len='d', elm_shape='C+(N[i],)')]
+    sizes:  Annotated[typ.Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]
+
+
+@dataclasses.dataclass(frozen=True)
+class Holder:
+    """A field that is a sequence of arrays or a Labelled."""
+    rows:   typ.Union[None, Annotated[typ.Sequence[Array], Spec(len='d', elm_shape='C+(N[i],)')], Labelled]
+    scale:  Annotated[Array, Spec(shape='C')]
+
+
+def rows_or_labelled(x: typ.Union[Annotated[typ.Sequence[Array], Spec(len='d', elm_shape='C+(N[i],)')], Labelled]):
+    return match_types(rows_or_labelled, locals())
+
+
+def holds_either(h: Holder):
+    return match_types(holds_either, locals())
+
+
+@dataclasses.dataclass(frozen=True)
 class Box:
     """An object whose fields state their types: its parts are cores and weights, not label."""
     cores:    Annotated[typ.Tuple[Array, ...], Spec(len='d', elm_shape='C+(n[i], N[i])')]
@@ -1418,6 +1440,31 @@ class TestObjects(unittest.TestCase):
                           (lambda: box_or_array([x.cores, x.weights]), 'a list of 2')):
             with self.subTest(got=got), self.assertRaisesRegex(TypeError, r'^\S+: \w+ must be a Box; got ' + got):
                 call()
+
+    def test_beside_a_sequence(self):
+        """The value's class tells an object from a sequence of arrays, in a parameter and in a field."""
+        rows, labelled = [zeros(7, 4), zeros(7, 5)], Labelled(zeros(2, 7, 6), (4, 5))
+        for value in (rows, tuple(rows), labelled):
+            with self.subTest(value=type(value).__name__):
+                s = rows_or_labelled(value)
+                self.assertEqual((s['d'], s['C'], s['N']), (2, (7,), (4, 5)))
+                s = holds_either(Holder(value, zeros(7)))
+                self.assertEqual((s['d'], s['C'], s['N']), (2, (7,), (4, 5)))
+        self.assertEqual(holds_either(Holder(None, zeros(7)))['C'], (7,))
+        with self.assertRaisesRegex(ValueError, r'^holds_either: h\.scale and h\.rows\.array disagree on C'):
+            holds_either(Holder(labelled, zeros(8)))
+        with self.assertRaisesRegex(ValueError, r'^holds_either: h\.scale and h\.rows\[0\] disagree on C'):
+            holds_either(Holder(rows, zeros(8)))
+
+    def test_beside_a_sequence_a_tuple_of_the_fields_is_a_sequence(self):
+        """Also right after the object was matched: the two are not one entry of the cache."""
+        array, sizes = zeros(2, 7, 6), (4, 5)
+        for call in (rows_or_labelled, lambda x: holds_either(Holder(x, zeros(7)))):
+            call(Labelled(array, sizes))
+            with self.assertRaisesRegex(TypeError, r'\[1\] must be one array; got a tuple of 2'):
+                call((array, sizes))
+            with self.assertRaisesRegex(TypeError, r'must be one of: .*Labelled \(array, sizes\).*; got one array'):
+                call(array)
 
     def test_mistakes_in_the_annotation(self):
         for annotation, says in (

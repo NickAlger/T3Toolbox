@@ -180,6 +180,8 @@ class Constant(typ.NamedTuple):
 class Alternatives(typ.NamedTuple):
     """Members joined by ``|``: each a pattern of its own (its tags and a ``Leaf``, ``Constant`` or ``Parts``)."""
     members:  typ.Tuple['TypePattern', ...]
+    cls:      typ.Optional[str] = None  # the class whose object alone takes the ``Parts`` member, where another member
+                                        #   takes a sequence; None: a tuple takes it
 
 
 class Parts(typ.NamedTuple):
@@ -636,7 +638,8 @@ def _body_text(body, tags: typ.Tuple[str, ...] = ()) -> str:
     if isinstance(body, Given):
         return '%s = %s' % (body.name, body.prose)
     if isinstance(body, Alternatives):
-        return ' | '.join(member.text for member in body.members)
+        return ' | '.join('%s %s' % (body.cls, member.text) if body.cls and isinstance(member.body, Parts) else member.text
+                          for member in body.members)
     if isinstance(body, Leaf):
         fields = [] if body.length is None else ['len=' + _length_text(body.length)]
         if body.expr is not None:
@@ -658,7 +661,7 @@ def _leaves(body) -> typ.Iterator[Leaf]:
     if isinstance(body, Leaf):
         yield body
     elif isinstance(body, (Alternatives, Parts)):
-        for pattern in body[-1]:                     # the members; the parts' patterns
+        for pattern in body.members if isinstance(body, Alternatives) else body.patterns:
             yield from _leaves(pattern.body)
 
 
@@ -719,7 +722,8 @@ def _make_pattern(name, space, tags, note, body, source: str) -> TypePattern:
             extra = long[:len(long) - len(short)]
             nested = nested and long[len(extra):] == short and len(extra) > 0 \
                 and all(isinstance(term, Group) and not term.loose for term in extra)
-        if (len(arrays) > 1 and not nested) or sum('sequence' in _sorts(m) for m in members) > 1:
+        sequences = [m for m in members if 'sequence' in _sorts(m) and not (body.cls and isinstance(m.body, Parts))]
+        if (len(arrays) > 1 and not nested) or len(sequences) > 1:
             raise _declaration_error(
                 source, 'the alternatives cannot be told apart. At most one may be a sequence or a tuple of parts; of '
                         'two that are arrays, one must be the other with more leading groups: (r[0],) | C+(r[0],)')
@@ -794,7 +798,7 @@ def _renamed(pattern: TypePattern, table: typ.Dict[str, str]) -> TypePattern:
             length = body.length and (table.get(body.length[0], body.length[0]), body.length[1])
             return Leaf(body.keyword, length, body.expr and tuple(term_(term) for term in body.expr))
         if isinstance(body, Alternatives):
-            return Alternatives(tuple(pattern_(member) for member in body.members))
+            return Alternatives(tuple(pattern_(member) for member in body.members), body.cls)
         if isinstance(body, Parts):
             return Parts(body.names, tuple(pattern_(p) for p in body.patterns))
         return body
@@ -971,6 +975,21 @@ def _union_members(annotation) -> typ.Tuple:
     return typ.get_args(annotation) if typ.get_origin(annotation) is typ.Union else (annotation,)
 
 
+def _object_beside_sequence(annotation, namespace) -> typ.Optional[type]:
+    """The class of a ``Union`` that joins one object with a sequence of arrays, ``Union[Annotated[Sequence[NDArray],
+    ...], PackedVectors]``: an object is a tuple of parts, so the value's class says which of the two is meant. None
+    for any other annotation."""
+    members = _union_members(annotation)
+    classes = [_object_class(member, namespace) for member in members]
+    if sum(cls is not None for cls in classes) != 1:
+        return None
+    others = [pattern for member, cls in zip(members, classes) if cls is None
+              for pattern in _annotation_members(member, namespace)]
+    if any(isinstance(p.body, Parts) for p in others) or not any('sequence' in _sorts(p) for p in others):
+        return None
+    return next(cls for cls in classes if cls is not None)
+
+
 def _annotation_pattern(annotation, namespace: typ.Optional[typ.Dict[str, typ.Any]] = None) -> TypePattern:
     """The pattern an annotation states. Its alternatives are in the order strings, ``None``, the rest, however the
     ``Union`` orders them. A class written as text is looked up in ``namespace``."""
@@ -978,7 +997,9 @@ def _annotation_pattern(annotation, namespace: typ.Optional[typ.Dict[str, typ.An
                      key=lambda m: int(m.body.value is None) if isinstance(m.body, Constant) else 2)
     if len(members) == 1:
         return members[0]
-    return _make_pattern(None, None, (), None, Alternatives(tuple(members)), ' | '.join(m.text for m in members))
+    cls = _object_beside_sequence(annotation, namespace or {})
+    return _make_pattern(None, None, (), None, Alternatives(tuple(members), cls and cls.__name__),
+                         ' | '.join(m.text for m in members))
 
 
 def _annotation_choices(annotation, namespace) -> typ.List[typ.Tuple[typ.Optional[type], TypePattern]]:
@@ -1085,15 +1106,25 @@ class _Object(typ.NamedTuple):
     fields:  typ.Tuple[typ.Tuple[str, typ.Optional['_Object']], ...]   # its parts in order: each field, and the
                                                                        #   object it holds if it holds one
     beside:  typ.Tuple[type, ...] = ()  # the other classes of its Union, each with its own _Object: named in a refusal
+    marked:  bool = False             # its Union also takes a sequence: the fields go on as a _Fields, not a tuple
+
+
+class _Fields(tuple):
+    """The fields of an object whose ``Union`` also takes a sequence, which a plain tuple of them would be taken for."""
 
 
 @functools.lru_cache(maxsize=None)                   # a class is read once
-def _object_of(cls: type, alone: bool, beside: typ.Tuple[type, ...] = ()) -> _Object:
+def _object_of(cls: type, alone: bool, beside: typ.Tuple[type, ...] = (), marked: bool = False) -> _Object:
     """An object of ``cls`` as match_types takes it apart: a field that holds an object of a class whose fields
-    state their types (a tangent's frame) is taken apart in turn."""
+    state their types (a tangent's frame) is taken apart in turn, also where its ``Union`` allows something else."""
     module = vars(sys.modules[cls.__module__])
-    inner = [(field, _object_class(annotation, module)) for field, annotation in _class_fields(cls)]
-    return _Object(cls, alone, tuple((field, None if c is None else _object_of(c, True)) for field, c in inner), beside)
+    fields = []
+    for field, annotation in _class_fields(cls):
+        members = _union_members(annotation)
+        inner = next((c for c in (_object_class(member, module) for member in members) if c is not None), None)
+        fields.append((field, None if inner is None else _object_of(
+            inner, len(members) == 1, (), _object_beside_sequence(annotation, module) is not None)))
+    return _Object(cls, alone, tuple(fields), beside, marked)
 
 
 def _method_class(function) -> typ.Optional[type]:
@@ -1136,8 +1167,10 @@ def _read_signature(
                 if choices[0][0] is not None:
                     members = _union_members(annotation)
                     classes = tuple(cls for cls, _ in choices)
+                    marked = _object_beside_sequence(annotation, namespace) is not None
                     objects[name] = tuple(
-                        (_object_of(cls, len(classes) == len(members), tuple(c for c in classes if c is not cls)), pattern)
+                        (_object_of(cls, len(classes) == len(members), tuple(c for c in classes if c is not cls), marked),
+                         pattern)
                         for cls, pattern in choices)
             except SyntaxError as e:
                 raise SyntaxError('%s, the annotation of %s: %s' % (inner.__qualname__, name, e)) from None
@@ -1172,6 +1205,10 @@ def signature_patterns(
     - in a ``Union`` of several such classes, ``Union['TuckerTensorTrain', 'UniformTuckerTensorTrain']``, the value's
       class says which is meant, and the value is matched against that one's pattern. The pattern returned here is that
       of the first.
+
+    - in a ``Union`` with a sequence of arrays, ``Union[Annotated[Sequence[NDArray], ...], 'PackedVectors']``, likewise:
+      an object of the class is matched against the class's pattern, and a tuple or a list against the sequence's. The
+      same in a field of a class.
 
     :py:func:`match_types` then takes the fields of the value, which must be an object of the class (also where the
     class stands in a ``Union`` with an array or ``None``: a tuple there is refused), and an object in a field apart in
@@ -1231,10 +1268,11 @@ def _fields_of(value, obj: _Object, path: str, argument: str):
     """The fields of an object as the tuple its pattern matches, an object in a field taken apart in turn; another
     value where the annotation allows one. ``path`` is how a user writes the value, ``v.frame``."""
     if isinstance(value, obj.cls):
-        return tuple(getattr(value, field) if inner is None else
-                     _fields_of(getattr(value, field), inner, '%s.%s' % (path, field), argument)
-                     for field, inner in obj.fields)
-    if obj.alone or isinstance(value, (tuple, list)):
+        fields = tuple(getattr(value, field) if inner is None else
+                       _fields_of(getattr(value, field), inner, '%s.%s' % (path, field), argument)
+                       for field, inner in obj.fields)
+        return _Fields(fields) if obj.marked else fields
+    if obj.alone or (isinstance(value, (tuple, list)) and not obj.marked):
         classes = ' or a '.join(c.__name__ for c in (obj.cls,) + obj.beside)
         raise _Refusal(TypeError, (argument,), '%s must be a %s; got %s' % (path, classes, _describe(value)))
     return value
@@ -1459,8 +1497,8 @@ def _carried(arguments: typ.Sequence, patterns: typ.Dict, tags: typ.Dict) -> str
 
 def _flatten(argument: str, path: str, value, pattern: TypePattern, leaves: typ.List, took: typ.Dict) -> None:
     """Step 1: the leaves of an argument along its tuple pattern, each (argument, path, value, pattern). Where a
-    tuple of parts is one of several alternatives, a tuple or a list takes it."""
-    if isinstance(pattern.body, Alternatives) and isinstance(value, (tuple, list)):
+    tuple of parts is one of several alternatives, a tuple or a list takes it; beside a sequence, an object does."""
+    if isinstance(pattern.body, Alternatives) and isinstance(value, _Fields if pattern.body.cls else (tuple, list)):
         for member in (m for m in pattern.body.members if isinstance(m.body, Parts)):
             took[path], pattern = member.text, member
     body = pattern.body
@@ -1974,6 +2012,8 @@ def _signature(value, with_values: bool):
     kind = type(value)
     if kind is np.ndarray and not with_values:
         return (value.shape, value.dtype.kind, True)
+    if kind is _Fields:
+        return ('object', _signature(tuple(value), with_values))
     if kind is tuple or kind is list:
         if not with_values:                          # numpy members, the common case, keyed here without a call
             return tuple([(m.shape, m.dtype.kind, True) if type(m) is np.ndarray else _signature(m, False)

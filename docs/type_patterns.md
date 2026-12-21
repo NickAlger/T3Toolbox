@@ -349,6 +349,8 @@ value:
   path, `Spec(name='frame.left_tt_cores', ...)`;
 - in a `Union` of several such classes, `Union[TuckerTensorTrain, UniformTuckerTensorTrain]`, the class of the value
   says which is meant, and the value is matched against that one's pattern;
+- a class beside a sequence of arrays, `Union[Annotated[Sequence[NDArray], Spec(...)], PackedVectors]`, is told apart
+  the same way, in a parameter and in a field of a class: an object of the class, or else a tuple or a list;
 - in the annotation of a return the same holds: the class's name alone has the class's letters, so the same sizes
   as `self`; a result whose sizes are its own (a sum's ranks, an SVD's) has them written out.
 
