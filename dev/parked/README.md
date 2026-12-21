@@ -24,4 +24,4 @@ the detail and their sources.
 | Drawing a variable's picture and its dense contraction from one specification ("not examined") | 08 §5c item 20 |
 | A display for the other optimizers (through `callback=`) and per-stack tables for batched fits | 08 §5c item 21 |
 | The standalone grouped-contractions library | 08 §5c item 22 |
-| Fitting an open tensor: the data space, the oracle, the model and the optimizers carry no legs and work at boundary size 1 (a stated limitation). After U9 and U1 | `dev/units/engine_boundaries/graded_boundary_messages.md`, "What else belongs to this arc" |
+| Fitting an open tensor: the data space, the batches, the model and the optimizers carry no legs and work at boundary size 1 (a stated limitation). After U9 | `dev/units/engine_boundaries/graded_boundary_messages.md`, "What else belongs to this arc" |

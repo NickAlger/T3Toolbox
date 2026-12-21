@@ -10,15 +10,12 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
 - **Branches:** the sampling refactor and the arcs around it are on `graded-messages`; the matcher arc is on
   `matcher-arc` (off `graded-messages` at `74f6bc35`). The draft pull request #26 (`graded-messages` into `main`) exists
   so CI runs on every push; it is not merged.
-- **Under way: U1, the fitting mini-arc** (`units/fitting_layers/`). Planned with the maintainer on 2026-12-20; pieces
-  A (the model at a point moves to the fitting side), B (no user geometry, oracle or batch; `inner(frame, a, b)`) and
-  C (⟨y, M y⟩ in the engine; γ to the optimizer; the oracle argument gone, `fit_variables`) are built, pushed to
-  `matcher-arc`. D (the frontend `padded_start` is in `fitting`) and
-  E (three batch classes that check themselves) are built too, F (typing) and
-  G (the docs). H, the dry port, passes. Left: items 12 and 15, to bring to him.
-  **Resume at the unit page's section "Where U1 stands"**, which lists every decision of the planning session and what
-  is left.
+- **Last finished: U1, the fitting mini-arc** (2026-12-20 to 21, on `matcher-arc`; `dev/archive/fitting_layers_2026-12-21/`,
+  its `ARCHIVED.md` first). Fitting is below, the optimizers above; `newton_cg(MANIFOLD, batch, x0)`; three batch classes
+  that check themselves; the T3Polynomial dry port runs.
 - **Before that:** the matcher arc and the reorganisation of `dev/` (2026-12-20).
+- **Next, by the order below:** U2, the annotations and the type language, with the maintainer; the lists marked "Now,
+  beside" can run beside it.
 
 ## The units of work
 
@@ -33,26 +30,25 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| Now | U1 Fitting below, optimizers above | under way: A to H built; items 12, 15 left | nothing | plan, then build | `units/fitting_layers/` |
+| Next | U2 The annotations and the type language | decided 2026-12-20 | nothing | with him | `units/annotations/` |
 | Now, beside | U3 Docs that are false today, and the how-do-I guard | ready | nothing | a list | `units/docs_corrections/` |
 | Now, beside | U4 The bug list: re-run, then fix | ready | nothing | a list | `units/bugs/` |
 | Now, beside | U20 CI, tests and tooling | ready | nothing | a list | `units/ci_tooling/` |
 | Now, beside | U5 The contraction interpreters: speed and layout | needs its plan agreed | nothing | plan, then build | `units/contractions/` |
-| After U1 | U2 The annotations and the type language | decided 2026-12-20 | U1 | with him | `units/annotations/` |
-| After U1, beside | U6 A benchmark against 2026.5.0 at scale | ready after U1 | U1 (the dry port re-run) | a list (investigation) | `units/benchmark/` |
-| After U1, beside | U12 The optimizers after the mini-arc | not planned | U1 | plan, then build | `units/optimizers/` |
+| Now, beside | U6 A benchmark against 2026.5.0 at scale | ready | nothing | a list (investigation) | `units/benchmark/` |
+| When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
 | After U2 | U8 Boundary conventions across the library | not planned | U2 | with him, then a list | `units/boundary_conventions/` |
 | After U8 | U9 The engine at its boundaries (graded boundary messages, open legs) | designed in part (`SEGMENTS_AND_ENVIRONMENTS.md`) | U8, U6, U2 | with him, then build in slices | `units/engine_boundaries/` |
 | After U9 | U11 Per-site data: the packed layout | not planned | U9 | with him, then build | `units/packed_layout/` |
 | When he chooses | U7 What padding may hold | not planned | nothing | a decision, then a list | `units/padding/` |
-| After U7 | U10 Performance options (plan, chunking, sharding, traced masks, tuning) | not planned; his scope is larger than listed | U1, U6, U7; U9 for sites | with him, then build | `units/performance_options/` |
+| After U7 | U10 Performance options (plan, chunking, sharding, traced masks, tuning) | not planned; his scope is larger than listed | U6, U7; U9 for sites | with him, then build | `units/performance_options/` |
 | After U2, interleaved | U13 Gauges, closeness and tolerances | not planned | better after U2 | plan, then build | `units/numerical_checks/` |
 | After U2, interleaved | U14 Rank 0, `d = 1` and non-minimal points | not planned | nothing | a ruling, then a list | `units/degenerate_chains/` |
 | After U2, interleaved | U15 Shared factors: what "tied" promises | not planned | nothing | plan, then build | `units/shared_factors/` |
-| After U2, interleaved | U16 Weights and regularizers: the experimental folder | not planned | U1 | a decision, then a list | `units/weights/` |
-| After U2, beside | U17 Rewrites toward the mathematics | not planned | U1 (padded frames) | sketches shown, then a list | `units/readability/` |
+| After U2, interleaved | U16 Weights and regularizers: the experimental folder | not planned | nothing | a decision, then a list | `units/weights/` |
+| After U2, beside | U17 Rewrites toward the mathematics | not planned | nothing | sketches shown, then a list | `units/readability/` |
 | After U2, beside | U18 Gaps between the layers, and conveniences | not planned | nothing | a triage, then a list | `units/layer_gaps/` |
-| Late | U19 The API surface and names | not started | U1, U2, most building | with him | `units/api_surface/` |
+| Late | U19 The API surface and names | not started | U2, most building | with him | `units/api_surface/` |
 | Late, by page | U21 How-do-I pages | the sampling pages can be written now | the unit each page names | writer and critic, then him | `units/howdoi/` |
 | Late | U22 Release documentation (P19) | not started | every interface-changing unit | with him | `units/release_docs/` |
 | Last | U23 Release mechanics | — | everything | his decisions | `units/release/` |
@@ -88,6 +84,7 @@ and where its live parts went. The latest:
 
 | Folder | What |
 |---|---|
+| `fitting_layers_2026-12-21/` | U1, the fitting mini-arc, with the T3Polynomial dry port |
 | `matcher_arc_2026-12-20/` | the matcher arc (was `dev/validator/`), with its last briefs and the answered `OPEN_QUESTION_extension_surface.md` |
 | `refactor_notes_2026-12-20/` | the sampling refactor's ten documents, story and tools (was `dev/refactor/`); `names_after_the_redesign.md` |
 | `simplification_surveys_2026-12-08/` | the simplification arc's surveys and candidates (was `dev/simplification/`) |

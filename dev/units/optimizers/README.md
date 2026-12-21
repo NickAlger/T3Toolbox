@@ -4,7 +4,7 @@
 change of behaviour is intended by the readability part.
 
 **Kind of session.** A planning session with the maintainer, then independent work. **Size:** medium. **Depends on:**
-U1. **Waiting on it:** the "tune a fit" how-do-I page (U21).
+U1 (done 2026-12-21). **Waiting on it:** the "tune a fit" how-do-I page (U21).
 
 ## Items
 
@@ -24,6 +24,8 @@ Sources: `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `LF` 
 | 8 | Unsafe mode on a non-orthonormal start: the Riesz map is not a projection and the residual grows (LF S9) | LF | no | I |
 | 9 | `Kp` with curvature damping above 0 "not examined" | 08 §5d | no | I |
 | 10 | Split each optimizer into a blind algorithm and a T3 driver: not decided; to look at again when `fit(...)` (the ladder of ranks) is built | `M/OPEN_QUESTION_extension_surface.md`, last paragraph of its live part; the layers page, "Not proposed" | idea | D (waits) |
+| 11 | One objective value per point. Today `newton_cg` and `gradient_descent` score a point from its cores (`point_objective`; what the acceptance compares and the history reports) and the model computes it again at its frame (`model.misfit`; the floor's dtype, the display); the two differ by rounding (up to 5 times `f_resolution`, measured 2026-12-21), so an invariant in the loop keeps them apart. **Agreed 2026-12-21:** evaluate each trial through its own frame and hand an accepted trial's frame and sweep to the next model: one value, one pass over the samples fewer per accepted step, one orthogonalization per rejected trial. To check when built: exact mode's build also wants `g`, so a trial wants `f` alone and passes `held` on; what is held at once | U1 item 12; his agreement | measured (small sizes) | B |
+| 12 | The cone reference (the gradient norm at the padded start from the zero tensor) is about six lines for the user since it left `newton_cg`'s options; whether it deserves a function | U1, the dry port (`dev/archive/fitting_layers_2026-12-21/dry_port/NOTES.md`) | ran | D |
 
 ## Records not to plan from
 
@@ -36,4 +38,4 @@ Sources: `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `LF` 
 
 ## Questions for the maintainer that belong here
 
-1. Item 2; then items 4 and 5 once investigated.
+1. Item 2; then items 4 and 5 once investigated; item 12.

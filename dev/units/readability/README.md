@@ -10,7 +10,7 @@ themselves; "nothing calls it" is not a reason to cut; private helpers count as 
 rulings of that arc, which bear on every unit, are in `carried_over.md`.
 
 **Kind of session.** A short planning session (sketches shown), then independent work through the list. **Size:**
-large, as a list. **Depends on:** U1 for the padded frames (item 1).
+large, as a list. **Depends on:** nothing (U1, for the padded frames of item 1, is done).
 
 ## Items
 
@@ -34,8 +34,9 @@ before building it.
 | 10 | The stacking helpers keep an `n_supercores` argument that is always 4 (`ufv_operations.py` 120, 140) | SR | read | B |
 | 11 | S22: about forty one-line members on frames and tangents that mirror another member; not re-audited since the redesign | SR S22 | no | I |
 | 12 | The packing arc's rulings upstream of sampling (the maintainer, 2026-11-24): `tt_left/right_orthogonalize` return both results; the pad-safe sweep as its own uniform function; `t3_orthogonal_representations` and `fv_to_t3` ragged only; masks required on two uniform orthogonalizations; no `use_jax` on rank functions; recursive tree types on `ut3_to_t3`. Re-verify each | 08 §5a item 2 | not re-checked one by one | re-verify |
-| 13 | T14, the rest: the per-block decomposition once; the dual jet in one place (if U1 has not done it) | SR T14 | — | B |
+| 13 | T14, the rest: the per-block decomposition once; the dual jet in one place (U1 moved ⟨y, M y⟩ into the engine; the rest is open) | SR T14 | — | B |
 | 14 | Hand checks the type language already states, left from before the matcher (U1 inventory, 2026-12-20): `_require_ragged`'s refusal of one packed array where the signature says `Sequence` (the parser refuses it: tested); `derivative_block_weight_to_taylor`'s `D` of at most one axis (a shape with `\|`); `_read_lengths` (a `Union` of a number and `len='m'`). Small deletions; or by whoever next touches the module | U1 planning, 2026-12-20 | ran (one case), read | R |
+| 15 | The backend recognises the frontend's `PackedVectors` by its class name, for messages only (`jets._is_packed_vectors` and about ten sites in `packing`, `data_preparation`, `sampling_variables`, `fitting`); one home, or none now that the parser names what it got | U1 planning, 2026-12-20 | grep 2026-12-21 | D then B |
 
 **Withdrawn, and not to be revived** (the simplification arc): replacing `contract`'s solver; forcing boundary ranks to
 1; a plain SVD in the uniform T3-SVD; one direction and one adjoint per engine call; fewer options on `newton_cg` and the

@@ -11,7 +11,7 @@ very very careful to not let simple metric like 'used in an example' or 'compute
 objects' become the test for whether something should be part of the API surface." Read one function at a time; in
 doubt, public. His words and the plumbing list agreed then are in `carried_over.md`.
 
-**Kind of session.** With the maintainer throughout. **Size:** large. **Depends on:** U1, U2 and most building.
+**Kind of session.** With the maintainer throughout. **Size:** large. **Depends on:** U2 and most building.
 
 ## Items
 

@@ -11,7 +11,7 @@ automatically tunes the options based on measurements." The items below are what
 set when the unit starts.
 
 **Kind of session.** Interactive design with the maintainer ("hooks and defaults"), then independent work. **Size:**
-large. **Depends on:** U1 (where the model lives), U6 (measurements), U7 (padding); U9's design for the sites option.
+large. **Depends on:** U6 (measurements), U7 (padding); U9's design for the sites option.
 **Waiting on it:** the performance how-do-I pages (U21).
 
 ## In this folder
@@ -41,7 +41,7 @@ Sources: `08`, `09` = files of `dev/archive/refactor_notes_2026-12-20/`; `LF` =
 ## Records not to plan from
 
 - The consumer acceptance list in 08 §4 (old `newton_cg(padded_from=)`).
-- "The plan object lives on `LocalModel`" (08 §4; 09 A15.4): U1 moves `LocalModel`; re-derive.
+- "The plan object lives on `LocalModel`" (08 §4; 09 A15.4): U1 moved `LocalModel` to `backend/optimization/fitting.py`; re-derive.
 - `sharded_fitting_plan`'s design (written for `SamplingKind`).
 - 09 Part B's "designs recorded as agreed" (RD 1, RD 8): proposals, not decisions.
 

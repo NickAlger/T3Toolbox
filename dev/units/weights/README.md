@@ -6,9 +6,9 @@ regularizers move there (backend only); then the weights' own open questions. A 
 The maintainer's lean (simplification arc, 2026-12-08; "my thinking is"), not a decision: edge weights (`T3Weights`,
 `T3FrameWeights`, the uniform twins) and regularizers are still research and should not be in the library proper. Firm
 on the principle: data-space weights are structural, since fitting without weighting is non-functional; only diagonal
-metrics are in view. U1 keeps `Regularizer` and decides its minibatch scaling.
+metrics are in view. U1 kept `Regularizer`, checks for it, and leaves it unscaled on a drawn batch.
 
-**Kind of session.** A decision with the maintainer, then independent work. **Size:** medium. **Depends on:** U1.
+**Kind of session.** A decision with the maintainer, then independent work. **Size:** medium. **Depends on:** nothing (U1 is done).
 
 ## Items
 

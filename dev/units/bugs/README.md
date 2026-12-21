@@ -40,7 +40,7 @@ Sources: `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md` (numbe
 | 17 | 09 A13's two arguable cases (items 103 and 115 in an older numbering; in `carried_over.md`) | 09 A13 | no | I |
 
 **In design units instead:** S1 (U15, shared factors); S2, #38, #64, #80, #58, and `MANIFOLD.base_point` on a rank-0
-uniform T3 (U14, degenerate chains); #24 (U5, contractions); S19 (U1); S8, S9 (U12, optimizers); #22, #54, C, S7 (U13,
+uniform T3 (U14, degenerate chains); #24 (U5, contractions); S19 (done in U1: `inner` takes the frame); S8, S9 (U12, optimizers); #22, #54, C, S7 (U13,
 numerical checks); S3, #62, #63 (U17, readability); `stack_frame` on stacked frames (U2); #73, S5, S14 (U8, boundary
 conventions); #50 (U10, performance options); the gaps and conveniences (U18).
 

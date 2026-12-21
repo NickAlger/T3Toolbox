@@ -12,7 +12,7 @@ T3Polynomial (read-only here) calls the 2026.5.0 interface. This script replaces
 It then runs T3Polynomial's two continuation ladders on its toy problem and checks the result against the criterion of its
 own recovery test, and runs a stochastic optimizer with a draw. One backend per run, so that three can run side by side:
 
-    PYTHONPATH=$PWD <env-python> dev/units/fitting_layers/dry_port/dry_port.py <T3Polynomial clone> ragged
+    PYTHONPATH=$PWD <env-python> dev/archive/fitting_layers_2026-12-21/dry_port/dry_port.py <T3Polynomial clone> ragged
 """
 import sys
 sys.dont_write_bytecode = True          # T3Polynomial is read-only: leave no __pycache__ in it

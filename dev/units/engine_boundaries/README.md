@@ -52,7 +52,7 @@ of `dev/archive/refactor_notes_2026-12-20/` (08 §4 is whole in `dev/units/perfo
 | 10 | The soft spots of the engine's design (old 03 §8, in `carried_over.md`). A first sorting, unverified: 1 (`order=()` default), 2 (frame consistency), 7 (positional order of probe transposes), 8 (unread arguments accepted), 14 (unconfirmed details) are this unit's or U2's; 3 and 4 were answered on 2026-12-07 (09 A1, A2); 5 is built (the seed route); 6 fixed; 9 the code is per kind; 10, 11 are U10 and U6; 12, 13 are U1 | 03 §8 | no | sort |
 | 11 | Sampling a piece of a base point: the engine's store `G` and the apply value assume the piece contains the last site | GBM "What else belongs" | — | D |
 
-**Parked, after this unit and U1:** fitting an open tensor. The data space, the oracle, the model and the optimizers
+**Parked, after this unit:** fitting an open tensor. The data space, the batches, the model and the optimizers
 carry no legs and work at boundary size 1: a stated limitation, not a precondition (`dev/parked/README.md`).
 
 ## Records not to plan from

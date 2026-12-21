@@ -90,6 +90,8 @@ Mismatches between need and check, none decided:
      nothing about the gauge, and their value changes with the representative.
 120. `tv_align_padded_frame`'s docstring says "gauged or not", but its result depends on the
      representative (its loop is unaffected). Needs Nick's call on which is meant.
+     **Wrong, 2026-12-21:** the step depends on the tangent only, tested; the comparison had read cores, whose new slots
+     have an arbitrary basis.
 121. `MANIFOLD.project` (the orthogonal gauge projection) is the identity only on the library's
      gauge: it changed a mirrored-gauge vector by 22 to 57 percent. Correct by definition, but a
      trap after `reverse()`.

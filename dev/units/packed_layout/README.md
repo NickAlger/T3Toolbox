@@ -23,7 +23,7 @@ Sources: `GBM` = `dev/units/engine_boundaries/graded_boundary_messages.md` (the 
 | 4 | "packed" against "uniform" as words: `form_of` says `'uniform'`; `PackedVectors`, `pack_vectors`, the module `packing` say "pack". The maintainer, 2026-12-18: "Make a note after this arc to think about the terminology packed vs uniform more; maybe we can unify it at that time" | old HANDOFF "What is next" 7 | read | D (naming) |
 | 5 | The soft spots of the data-space design (old 04 §6, in `carried_over.md`). A first sorting, unverified: 4-8 (rulings recorded firmer than given; refusal rules) were largely overtaken by the matcher arc and belong with U2 if anything is left; 10 is U10/U7; 11 (the same-frame guard now partly structural) is U13; 12 answered (`T3Cotangent` exists); 13 is U1; 14 overtaken (the padded start was rebuilt 2026-12-20) | 04 §6 | no | sort |
 
-U1 may settle a `Union` with `PackedVectors` for its own needs (its item 5); this unit may revisit it.
+U1 settled a `Union` of a sequence of arrays with `PackedVectors`, told apart by the class; this unit may revisit it.
 
 ## Read first
 

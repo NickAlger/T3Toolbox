@@ -28,6 +28,8 @@ Sources: `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`; `08` 
 | 12 | Pytree and jax utilities: over raw uniform data, frames as leaves, `ravel_pytree`, no `tree_to_numpy` (LF #46, #47, #48, #52) | LF | no | Doc/F |
 | 13 | `UT3Tangent.__truediv__` absent | 08 §5d | no | F |
 | 14 | From the 2026.2 recon backlog (re-verify): frontend access to `edge_condition_numbers` and `t3_tie_tucker_factors` (renamed `tucker_tie_factors` in the matcher arc); `core_shapes` against `get_core_shapes` | 08 §5g item 51 | no | I |
+| 15 | Scoring a fit in derivative form takes three calls (`affine_jet`, `probe(order=)`, `probe_taylor_to_derivatives`), where 2026.5.0 had one method; every consumer with derivative data writes the line | U1, the dry port | ran | D |
+| 16 | The validation batch of a derivative fit is built by hand beside the training one, with the block weight repeated and a second `.pack(N=)` | U1, the dry port | ran | D |
 
 ## Read first
 

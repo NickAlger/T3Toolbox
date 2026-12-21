@@ -13,7 +13,7 @@ interface-changing unit. **Waiting on it:** U23 (release), how-do-I page 32 (U21
 
 `P19_owed_by_the_redesign.md`: what the redesign of frames and tangents owes this unit (changelog items of its ten
 slices, wrong answers fixed, stale pages). Its §3, the upgrade note for custom geometries and oracles, is overturned by
-U1's decision and is to be rewritten after U1. `carried_over.md`: the P19 checklist (old 07 §6, whole), what the seed
+U1's decision (done 2026-12-21) and is to be rewritten (item 7). `carried_over.md`: the P19 checklist (old 07 §6, whole), what the seed
 route and P17 left (07 §3-§4), and questions A4, A6, A7.
 
 ## Items
@@ -28,6 +28,7 @@ Sources: `07`, `08`, `09` = files of `dev/archive/refactor_notes_2026-12-20/`.
 | 4 | Confirm changes made without the maintainer (`flat_draw(batch, batch_size)`, the same-frame guard structural, an untied frame refused by a shared geometry, entries index refusals, ...): re-list first, several are moot (09 A6) | 09 A6 | no | D |
 | 5 | Docs-side items of 08 §5g not taken by U3 (08 §5 is whole in `dev/units/bugs/carried_over.md`) | 08 §5g | no | Doc |
 | 6 | 09 A4: the packing arc's decisions never put to the maintainer. By default (a): 09 is the record; what is not quoted as his is revisable without ceremony | 09 A4 | — | (record) |
+| 7 | What U1 owes: the upgrade notes for `newton_cg(geometry, batch, x0)`, the three batch classes, a draw returning `(batch, gamma)`, `padded_start` before `newton_cg`, and no user-written geometry, oracle or batch (rewriting `P19_owed_by_the_redesign.md` §3); the dry port's table of old call against new is a draft (`dev/archive/fitting_layers_2026-12-21/dry_port/NOTES.md`). The CHANGELOG has the entries. `carried_over.md` still names `LeastSquaresBatch` and `LeastSquaresOracle`, which are gone | U1 | — | Doc |
 
 ## Records not to plan from
 

@@ -538,8 +538,7 @@ def fit_variables(
 
 
 # --------------------------------------------------------------------------------------------------
-# The model at a point: what the optimizers see of a fit (moved from backend/optimization/optimizers.py,
-# U1 piece A)
+# The model at a point: what the optimizers see of a fit
 # --------------------------------------------------------------------------------------------------
 _HESSIAN_MODES = ('gauss_newton', 'exact')                # a local model's modes
 

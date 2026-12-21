@@ -3,7 +3,7 @@
 **Purpose.** Remove statements in `docs/` and in docstrings that are false of today's code, since readers and agents
 plan from them; and get the how-do-I pages' guard (`check_howdoi.py`, which runs each page's code and compares the
 printed output) running in CI. Only corrections: no new prose, no page rewrites (those are U22, the release docs), and
-not the fitting page (U1). The maintainer agreed on 2026-12-20 that these corrections are done now, as their own unit;
+not the fitting page (rewritten in U1). The maintainer agreed on 2026-12-20 that these corrections are done now, as their own unit;
 the cost is that a few pages U22 rewrites later are touched twice.
 
 **Kind of session.** Independent work through a list. **Size:** medium. **Depends on:** nothing. Item 3 may wait on
