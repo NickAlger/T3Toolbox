@@ -103,9 +103,9 @@ def _problem(shape, tucker, tt, labels, kind, layer):
 
 class TestJunkInTheEndCoresChangesNothing(unittest.TestCase):
 
-    def assertSameTangent(self, geom, a, b, what):
+    def assertSameTangent(self, geom, frame, a, b, what):
         d = cw.corewise_sub(a, b)
-        err, ref = float(geom.inner(d, d)) ** 0.5, float(geom.inner(a, a)) ** 0.5
+        err, ref = float(geom.inner(frame, d, d)) ** 0.5, float(geom.inner(frame, a, a)) ** 0.5
         self.assertLessEqual(err, 1e-12 * ref, what)
 
     def assertSamePoint(self, dense, a, b, what):
@@ -127,13 +127,13 @@ class TestJunkInTheEndCoresChangesNothing(unittest.TestCase):
                             self.assertEqual(float(lm_c.f), float(lm_j.f))
                             self.assertEqual(float(lm_c.objective), float(lm_j.objective))
                             g = lm_c.gradient
-                            self.assertSameTangent(geom, g, lm_j.gradient, 'gradient')
-                            self.assertSameTangent(geom, lm_c.hvp(g), lm_j.hvp(g), hessian + ' hvp')
+                            self.assertSameTangent(geom, lm_c.frame, g, lm_j.gradient, 'gradient')
+                            self.assertSameTangent(geom, lm_c.frame, lm_c.hvp(g), lm_j.hvp(g), hessian + ' hvp')
                             self.assertSamePoint(dense, lm_c.retract(g), lm_j.retract(g), 'retract')
                         reg = clean.regularizer
                         self.assertEqual(float(reg.value(geom, geom.point_cores(lm_c.frame, lm_c.centers))),
                                          float(reg.value(geom, junk.geom.point_cores(lm_j.frame, lm_j.centers))))
-                        self.assertSameTangent(geom, reg.gradient(geom, lm_c.frame, lm_c.centers),
+                        self.assertSameTangent(geom, lm_c.frame, reg.gradient(geom, lm_c.frame, lm_c.centers),
                                                reg.gradient(junk.geom, lm_j.frame, lm_j.centers), 'regularizer')
                         for name, run in (('newton_cg', dict(max_newton=3)),
                                           ('newton_cg exact', dict(max_newton=3, hessian='exact')),

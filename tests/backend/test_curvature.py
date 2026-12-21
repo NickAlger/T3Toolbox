@@ -1012,7 +1012,7 @@ def _unit_tangent(geom, frame, K=(), C=(), aux=None):
     v = geom.riesz(frame, fvo.fv_coordinates_randn(shapes, K + C), aux)
     if K + C:
         return v
-    return cw.corewise_scale(v, 1.0 / float(geom.inner(v, v)) ** 0.5)
+    return cw.corewise_scale(v, 1.0 / float(geom.inner(frame, v, v)) ** 0.5)
 
 
 def _second_derivative(f, h):
@@ -1092,7 +1092,7 @@ class TestExactLocalModel(unittest.TestCase):
     def _check_retraction_fd(self, prob, x, cd):
         lm = prob.local_model(x, hessian='exact', curvature_damping=cd)
         v = _unit_tangent(prob.geom, lm.frame)
-        q = float(prob.geom.inner(v, lm.hvp(v)))
+        q = float(prob.geom.inner(lm.frame, v, lm.hvp(v)))
         q_gn = float(lm.gn_quadratic(v))
         self.assertLess(abs(float(lm.quadratic(v)) - q), 1e-12 * abs(q))
         fd = _second_derivative(lambda t: float(prob.objective(tv.tv_retract(lm.frame, lm.centers, cw.corewise_scale(v, t)))),
@@ -1141,12 +1141,12 @@ class TestExactLocalModel(unittest.TestCase):
                 for member in (lm.hvp, lm.curvature_hvp):
                     Hg = member(pg)
                     self.assertLess(_relerr_tree(R(member(p)), R(Hg)), 1e-12)            # one vector, one covector
-                    self.assertLess(abs(float(geom.inner(Hg, p_vert))),                  # annihilates the gauge
+                    self.assertLess(abs(float(geom.inner(frame, Hg, p_vert))),                  # annihilates the gauge
                                     1e-12 * _norm_flat(Hg) * _norm_flat(p_vert))
                 cq = float(lm.curvature_quadratic(pg))
-                self.assertLess(abs(cq - float(geom.inner(lm.curvature_hvp(pg), pg))), 1e-12 * abs(cq))
+                self.assertLess(abs(cq - float(geom.inner(frame, lm.curvature_hvp(pg), pg))), 1e-12 * abs(cq))
                 q = float(lm.quadratic(pg))
-                self.assertLess(abs(q - float(geom.inner(lm.hvp(pg), pg))), 1e-12 * abs(q))
+                self.assertLess(abs(q - float(geom.inner(frame, lm.hvp(pg), pg))), 1e-12 * abs(q))
 
     def test_against_the_dense_lagrangian_hessian(self):
         """T9: on gauged coordinates the exact Hessian is the covector ``L^T H_lag L p`` with ``H_lag`` the (exact, dense)
@@ -2279,7 +2279,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
                     lm = prob.local_model(x, hessian='exact', curvature_damping=cd)
                     v = _unit_tangent(prob.geom, lm.frame, aux=lm.geom_aux)
                     q, q_gn = float(lm.quadratic(v)), float(lm.gn_quadratic(v))
-                    self.assertLess(abs(float(prob.geom.inner(v, lm.hvp(v))) - q), 1e-12 * abs(q))
+                    self.assertLess(abs(float(prob.geom.inner(lm.frame, v, lm.hvp(v))) - q), 1e-12 * abs(q))
                     fd = _second_derivative(lambda t: float(prob.objective(lm.retract(cw.corewise_scale(v, t)))),
                                             _fd_step(lm))
                     self.assertLess(abs(fd - q), 1e-5 * max(abs(q), abs(q_gn)))

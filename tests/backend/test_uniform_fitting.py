@@ -74,7 +74,7 @@ class TestUniformGeometryOps(unittest.TestCase):
             masked = lambda y: ut3_masking.ut3_apply_masks((y[0], y[1], x.shape, x.masks.data))
             self.assertTrue(_sc_close(masked(retr_front.data), masked(ops.retract(frame_back, centers_back,
                                                                                   v1.coordinates))), 'retract')
-            self.assertTrue(np.isclose(float(v1.coordinate_dot(v2)), float(ops.inner(v1.coordinates, v2.coordinates))),
+            self.assertTrue(np.isclose(float(v1.coordinate_dot(v2)), float(ops.inner(frame_back, v1.coordinates, v2.coordinates))),
                             'inner')
             return
         point_front = geom_front.base_point(x)
@@ -95,7 +95,7 @@ class TestUniformGeometryOps(unittest.TestCase):
 
         # GeometryOps.inner is the check-free COORDINATE dot == UT3Tangent.coordinate_dot (not HS)
         inner_front = float(v1.coordinate_dot(v2))
-        self.assertTrue(np.isclose(inner_front, float(ops.inner(v1.coordinates, v2.coordinates))), 'inner')
+        self.assertTrue(np.isclose(inner_front, float(ops.inner(frame_back, v1.coordinates, v2.coordinates))), 'inner')
 
     def test_ops_match_frontend(self):
         for name, (geom_front, factory) in _GEOMS.items():
@@ -191,7 +191,7 @@ class TestUniformProblem(unittest.TestCase):
         lm_u = prob_u.local_model(x_u)
         self.assertTrue(np.isclose(float(lm_r.objective), float(lm_u.objective)), 'objective')
         self.assertTrue(np.isclose(float(self.cw.corewise_dot(lm_r.gradient, p_r)),
-                                   float(prob_u.geom.inner(lm_u.gradient, p_u))), '<g, p>')
+                                   float(prob_u.geom.inner(lm_u.frame, lm_u.gradient, p_u))), '<g, p>')
         self.assertTrue(np.isclose(float(lm_r.gn_quadratic(p_r)), float(lm_u.gn_quadratic(p_u))),
                         'gn_quadratic')
 
@@ -331,8 +331,8 @@ class TestUniformMinimalRank(unittest.TestCase):
         lm = ufit.local_model((ux.data[0], ux.data[1]), base_point=(frame, (centers[0], centers[1])))
         lm_r = rfit.local_model(x.data)
         g = lm.gradient
-        self.assertTrue(np.isclose(float(geom.inner(g, g)), float(rfit.geom.inner(lm_r.gradient, lm_r.gradient))))
-        self.assertTrue(np.isclose(float(lm.gn_quadratic(g)), float(geom.inner(g, lm.hvp(g)))))
+        self.assertTrue(np.isclose(float(geom.inner(lm.frame, g, g)), float(rfit.geom.inner(lm_r.frame, lm_r.gradient, lm_r.gradient))))
+        self.assertTrue(np.isclose(float(lm.gn_quadratic(g)), float(geom.inner(lm.frame, g, lm.hvp(g)))))
         self.assertTrue(np.isclose(float(lm.objective), float(lm_r.objective)))
 
     def test_uniform_minimal_reduces_same_tensor(self):

@@ -375,7 +375,7 @@ class TestPaddedStart(unittest.TestCase):
                         part if isinstance(part, tuple) else (part,))))
                     lm = problem.local_model(cw.corewise_scale(x, 0.0), base_point=start)
                     g = lm.riesz(lm.gradient)
-                    return float(problem.geom.inner(g, g)) ** 0.5
+                    return float(problem.geom.inner(lm.frame, g, g)) ** 0.5
                 cone = gradient_norm()
                 self.assertEqual(cone, gradient_norm())                                      # deterministic
                 self.assertGreater(cone, gradient_norm(max_passes=0))
@@ -458,7 +458,7 @@ class TestSeamNumerics(unittest.TestCase):
         p, p_rot = tvo.tv_project_dense_onto_tangent_space(default.frame, S), tvo.tv_project_dense_onto_tangent_space(F_rot, S)
         q, q_rot = float(default.quadratic(p)), float(rotated.quadratic(p_rot))
         self.assertLessEqual(abs(q - q_rot), 1e-10 * abs(q))
-        scale = 1.0 / float(problem.geom.inner(p_rot, p_rot)) ** 0.5
+        scale = 1.0 / float(problem.geom.inner(F_rot, p_rot, p_rot)) ** 0.5
         f = lambda t: float(problem.objective(rotated.retract(cw.corewise_scale(p_rot, t * scale))))
         fd = (f(1e-3) - 2 * f(0.0) + f(-1e-3)) / 1e-6
         self.assertLessEqual(abs(q_rot * scale ** 2 - fd), 1e-4 * abs(fd))

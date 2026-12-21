@@ -51,7 +51,7 @@ class TestGeometryStackSemantics(unittest.TestCase):
         geom = bgeo.ManifoldGeometryOps()
         fr3 = geom.base_point(x3.data)[0]
         v = t3m.MANIFOLD.randn(bvf.T3Frame(*fr3))
-        got = geom.inner(v.coordinates, v.coordinates)
+        got = geom.inner(fr3, v.coordinates, v.coordinates)
         self.assertEqual(np.shape(got), (3,))
         for i in range(3):
             sl = tuple(tuple(c[i] for c in fam) for fam in v.coordinates)
@@ -73,7 +73,7 @@ class TestGeometryStackSemantics(unittest.TestCase):
         shape, nn, rr = (5, 6, 7), (2, 3, 3), (1, 2, 3, 1)
         x3 = t3.TuckerTensorTrain.randn(shape, nn, rr, stack_shape=(3,))
         geom = bgeo.CorewiseGeometryOps()
-        got = geom.inner(x3.data, x3.data)
+        got = geom.inner(x3.data, x3.data, x3.data)
         pn = geom.point_norm_sq(x3.data)
         self.assertEqual(np.shape(got), (3,))
         self.assertEqual(np.shape(pn), (3,))
@@ -83,7 +83,7 @@ class TestGeometryStackSemantics(unittest.TestCase):
             self.assertLess(abs(float(got[i]) - ref), 1e-9 * (abs(ref) + 1))
             self.assertLess(abs(float(pn[i]) - ref), 1e-9 * (abs(ref) + 1))
         x1 = t3.TuckerTensorTrain.randn(shape, nn, rr)
-        self.assertEqual(np.shape(geom.inner(x1.data, x1.data)), ())
+        self.assertEqual(np.shape(geom.inner(x1.data, x1.data, x1.data)), ())
 
 
 class TestGeometryValueIdentity(unittest.TestCase):
@@ -261,15 +261,16 @@ class TestBasePointTangent(unittest.TestCase):
                 v_x = geom.point_tangent(frame, centers)
                 tangent = bvf.T3Tangent(bvf.T3Frame(*frame), tuple(v_x))
                 self.assertLess(float(np.linalg.norm(np.asarray(tangent.to_dense()) - dense)) / hs_norm, 1e-13)
-                self.assertLess(abs(float(geom.inner(v_x, v_x)) ** 0.5 - hs_norm) / hs_norm, 1e-13)
+                self.assertLess(abs(float(geom.inner(frame, v_x, v_x)) ** 0.5 - hs_norm) / hs_norm, 1e-13)
 
                 x = _fitting_minimal(ut3.UniformTuckerTensorTrain.from_t3(A))
                 ugeom = bgeo.UniformManifoldGeometryOps.from_point(x.data)
-                uv_x = ugeom.point_tangent(*ugeom.base_point((x.tucker_supercore, x.tt_supercore)))
+                uframe, ucenters = ugeom.base_point((x.tucker_supercore, x.tt_supercore))
+                uv_x = ugeom.point_tangent(uframe, ucenters)
                 _fd, coordinate_data = ufv_conversions.ut3_orthogonal_representations(x.data)
                 self.assertEqual(np.shape(uv_x[0]), np.shape(coordinate_data[0]))
                 self.assertEqual(np.shape(uv_x[1]), np.shape(coordinate_data[1]))
-                self.assertLess(abs(float(ugeom.inner(uv_x, uv_x)) ** 0.5 - hs_norm) / hs_norm, 1e-13)
+                self.assertLess(abs(float(ugeom.inner(uframe, uv_x, uv_x)) ** 0.5 - hs_norm) / hs_norm, 1e-13)
 
     def test_base_point_tangent_norm_equals_point_norm(self):
         """``‖v_X‖_coord == ‖X‖_HS``: the direct construction is exact, on both layers."""
@@ -280,13 +281,14 @@ class TestBasePointTangent(unittest.TestCase):
         geom = bgeo.ManifoldGeometryOps()
         frame, centers = geom.base_point(A.data)
         v_x = geom.point_tangent(frame, centers)
-        self.assertAlmostEqual(float(geom.inner(v_x, v_x)) ** 0.5, hs_norm, places=10)
+        self.assertAlmostEqual(float(geom.inner(frame, v_x, v_x)) ** 0.5, hs_norm, places=10)
         self.assertAlmostEqual(float(geom.point_norm_sq(geom.point_cores(frame, centers))) ** 0.5, hs_norm, places=10)
 
         x = _fitting_minimal(ut3.UniformTuckerTensorTrain.from_t3(A))
         ugeom = bgeo.UniformManifoldGeometryOps.from_point(x.data)
-        uv_x = ugeom.point_tangent(*ugeom.base_point((x.tucker_supercore, x.tt_supercore)))
-        self.assertAlmostEqual(float(ugeom.inner(uv_x, uv_x)) ** 0.5, hs_norm, places=10)
+        uframe, ucenters = ugeom.base_point((x.tucker_supercore, x.tt_supercore))
+        uv_x = ugeom.point_tangent(uframe, ucenters)
+        self.assertAlmostEqual(float(ugeom.inner(uframe, uv_x, uv_x)) ** 0.5, hs_norm, places=10)
 
 
 class TestPromotedMath(unittest.TestCase):

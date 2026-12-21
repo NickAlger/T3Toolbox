@@ -100,9 +100,9 @@ def _rewrap(
 
 
 def _same_kind_and_order(
-        batch:  _fitting.LeastSquaresBatch,  # the full batch
-        other:  _fitting.LeastSquaresBatch,  # a drawn or validation batch
-        who:    str,                         # for the message
+        batch:  Any,  # the full batch, a frontend LeastSquaresBatch
+        other:  Any,  # a drawn or validation batch, likewise
+        who:    str,  # for the message
 ) -> None:
     """One kind and one jet shape per fit: each batch is read under its own, so a second batch of another kind or
     order would fit another objective with no error. Structural (two static tuples); a ``ValueError`` naming both."""

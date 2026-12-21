@@ -99,4 +99,4 @@ class IdentityRegularizer(Regularizer):
         return cw.corewise_scale(p, self.strength)
 
     def quadratic(self, geom, frame, p, aux=None): # ⟨λ·p, p⟩ = λ‖p‖² (p gauged)
-        return self.strength * geom.inner(p, p)
+        return self.strength * geom.inner(frame, p, p)

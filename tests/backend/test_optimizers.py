@@ -80,11 +80,13 @@ def unit_vecs(M, shape, rng):
 
 
 class _ToyModel:
-    """The whole interface CG needs of a local model: `hvp`, `riesz` (here the identity) and `geom.inner`. A toy
-    diagonal operator on a `(tucker=[vec], tt=[])` tangent tree exercises every CG branch deterministically."""
+    """The whole interface CG needs of a local model: `hvp`, `riesz` (here the identity), `frame` and
+    `geom.inner(frame, a, b)`. A toy diagonal operator on a `(tucker=[vec], tt=[])` tangent tree exercises every CG
+    branch deterministically."""
     def __init__(self, diagonal):
         self.diagonal = np.asarray(diagonal, dtype=float)
-        self.geom = types.SimpleNamespace(inner=cw.corewise_dot)
+        self.frame = None
+        self.geom = types.SimpleNamespace(inner=lambda frame, a, b: cw.corewise_dot(a, b))
 
     def hvp(self, t):
         return ([self.diagonal * t[0][0]], [])
@@ -101,7 +103,7 @@ def _plain_cg_reference(lm, rhs, tol, maxiter):
     """Plain CG with no trust region on the sandwiched system ``Π H Π p = Π rhs``, ``Π`` the model's Riesz map: the
     pre-trust-region (2026.2.0) eager CG, with the projections the model applied then written out here -- the
     arithmetic `_cg_solve` with `radius = inf` must reproduce bit for bit (I-5). Do not modernize."""
-    inner = lm.geom.inner
+    inner = lambda a, b: lm.geom.inner(lm.frame, a, b)
     b = lm.riesz(rhs)
     rs0 = inner(b, b)
     tol2 = tol * tol
@@ -182,7 +184,7 @@ class TestSteihaugCG(unittest.TestCase):
             pr = F.fit(geom, 'probe', ww, data)
             lm = pr.local_model(t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data)
             g = lm.riesz(lm.gradient)
-            cases.append((gname, lm, cw.corewise_scale(lm.gradient, -1.0), 1e-3 * float(geom.inner(g, g)) ** 0.5))
+            cases.append((gname, lm, cw.corewise_scale(lm.gradient, -1.0), 1e-3 * float(geom.inner(lm.frame, g, g)) ** 0.5))
         for name, lm, rhs, tol in cases:
             with self.subTest(case=name):
                 p0, i0, rs0, ok0 = _plain_cg_reference(lm, rhs, tol, 40)
@@ -264,15 +266,15 @@ class TestBackendOptimizers(unittest.TestCase):
                                                            ).to_dense()                     # in t, so its odd part is
                         dX = (45 * (T(1) - T(-1)) - 9 * (T(2) - T(-2)) + (T(3) - T(-3))) / 60.0   # t, t^3, t^5: exact
                     Jp = flat(zfun(dX))                                # the samplers are linear in T
-                    self.assertLess(abs(float(geom_b.inner(lm.gradient, p)) - float(Jp @ r)) / abs(float(Jp @ r)), 1e-9)
+                    self.assertLess(abs(float(geom_b.inner(lm.frame, lm.gradient, p)) - float(Jp @ r)) / abs(float(Jp @ r)), 1e-9)
                     self.assertLess(abs(float(lm.gn_quadratic(p)) - float(Jp @ Jp)) / float(Jp @ Jp), 1e-9)
                     Hp = lm.hvp(p)
-                    self.assertLess(abs(float(geom_b.inner(p, Hp)) - float(Jp @ Jp)) / float(Jp @ Jp), 1e-9)
+                    self.assertLess(abs(float(geom_b.inner(lm.frame, p, Hp)) - float(Jp @ Jp)) / float(Jp @ Jp), 1e-9)
                     if gname == 'manifold':                            # H p, a transpose's covector, annihilates
                         q = geom_f.randn(frame_f, entrywise=True).coordinates                        # the gauge
                         q = cw.corewise_sub(q, tvo.tv_oblique_gauge_projection(lm.frame, q))       # directions
                         self.assertGreater(float(cw.corewise_norm(q)), 0.1)
-                        self.assertLess(abs(float(geom_b.inner(Hp, q))),
+                        self.assertLess(abs(float(geom_b.inner(lm.frame, Hp, q))),
                                         1e-12 * float(cw.corewise_norm(Hp)) * float(cw.corewise_norm(q)))
                     self.assertLess(np.max(np.abs(flat(lm.jacobian(p)) - Jp)) / np.max(np.abs(Jp)), 1e-9)
                     self.assertLess(np.max(np.abs(flat(lm.residual) - r)) / np.max(np.abs(r)), 1e-12)
@@ -486,7 +488,7 @@ class TestBackendOptimizers(unittest.TestCase):
         A0 = -sum(np.einsum(','.join('w' + 'abc'[j] for j in range(3)) + '->' + 'abc',   # -sum_i sum_w y_i (x) ww_(j!=i)
                             *[data[i] if j == i else ww[j] for j in range(3)]) for i in range(3))
         gz = tvo.tv_project_dense_onto_tangent_space(F0, A0)
-        z0 = float(geom.inner(gz, gz)) ** 0.5                               # ‖Π Aᵀ(0 − data)‖ at F0, dense
+        z0 = float(geom.inner(F0, gz, gz)) ** 0.5                               # ‖Π Aᵀ(0 − data)‖ at F0, dense
         for info in zero:
             self.assertAlmostEqual(info.g0norm, z0, delta=1e-12 * z0)
             self.assertEqual((info.g0_reference, info.cg_reference), ('zero', 'zero'))
@@ -1012,7 +1014,7 @@ class TestTrustRegionNewton(unittest.TestCase):
         x0 = _rank2_start()
         lm = problem.local_model(x0)
         g = lm.riesz(lm.gradient)
-        gnorm = float(problem.geom.inner(g, g)) ** 0.5
+        gnorm = float(problem.geom.inner(lm.frame, g, g)) ** 0.5
         cauchy = gnorm ** 3 / float(lm.gn_quadratic(g))
         cases = {'default': dict(), 'large': dict(tr_radius0=1e3), 'tiny': dict(tr_radius0=1e-6 * cauchy)}
         for name, kw in cases.items():
@@ -1049,7 +1051,7 @@ class TestTrustRegionNewton(unittest.TestCase):
         x0 = _rank2_start()
         lm0 = problem.local_model(x0)
         g = lm0.riesz(lm0.gradient)                                          # the Riemannian gradient
-        gnorm = float(problem.geom.inner(g, g)) ** 0.5
+        gnorm = float(problem.geom.inner(lm0.frame, g, g)) ** 0.5
         x_norm = float(cw.corewise_norm(x0))
 
         def ascent(lm, rhs, tol, maxiter, use_jit, radius=math.inf):         # p = +riesz(g): slope ≥ 0 -> the guard
@@ -1125,7 +1127,7 @@ class TestTrustRegionNewton(unittest.TestCase):
         x0 = _rank2_start()
         lm = problem.local_model(x0)
         g = lm.gradient
-        gnorm = float(problem.geom.inner(g, g)) ** 0.5
+        gnorm = float(problem.geom.inner(lm.frame, g, g)) ** 0.5
         row0 = dict(misfit=float(lm.misfit), objective=float(lm.objective))
         _, stats = problem.newton_cg(x0, max_newton=4, hessian='exact',
                                  tr_radius0=5.0 * _resolution(problem, row0) / gnorm)
@@ -1376,7 +1378,7 @@ class TestOracleSeam(unittest.TestCase):
         for _ in range(6):
             batch = fit.batch.take(rng.choice(n, size=20, replace=False))
             (frame, centers), aux, g, q, _ = self._direct_gradient(fit, xr, batch)
-            alpha = float(fit.geom.inner(g, g)) / max(float(q), 1e-30)
+            alpha = float(fit.geom.inner(frame, g, g)) / max(float(q), 1e-30)
             xr = fit.geom.retract(frame, centers, cw.corewise_scale(g, -alpha), aux=aux)
         self.assertLess(np.linalg.norm(t3.TuckerTensorTrain(*x).to_dense() - t3.TuckerTensorTrain(*xr).to_dense())
                         / np.linalg.norm(t3.TuckerTensorTrain(*xr).to_dense()), 1e-12)
@@ -1672,7 +1674,7 @@ class TestStackedPointIsRejected(unittest.TestCase):
                                        float(element_problem.local_model(element.data).objective),
                                        delta=1e-12 * float(lm.objective[k]))
         g = lm.gradient
-        self.assertEqual(np.shape(problem.geom.inner(g, g)), (3,))
+        self.assertEqual(np.shape(problem.geom.inner(lm.frame, g, g)), (3,))
         self.assertEqual(np.shape(lm.gn_quadratic(g)), (3,))
 
     def test_backend_problem_raises_on_a_stacked_point(self):
@@ -1751,7 +1753,7 @@ class TestWeightCombinations(unittest.TestCase):
                 projected = geom.riesz(lm.frame, p)                      # gauged, as the model's members need
                 self.assertAlmostEqual(
                     float(reg.quadratic(geom, lm.frame, projected)),
-                    lam * float(geom.inner(projected, projected)), places=10)
+                    lam * float(geom.inner(lm.frame, projected, projected)), places=10)
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -2231,7 +2233,7 @@ def _untied_radius(problem, x0):
     trajectory with it. At half the default that iterate is twice the radius: a boundary stop by a factor of 2."""
     lm = problem.local_model(x0)
     g = lm.gradient
-    return 0.5 * opt._initial_radius(lm, g, float(problem.geom.inner(g, g)) ** 0.5)
+    return 0.5 * opt._initial_radius(lm, g, float(problem.geom.inner(lm.frame, g, g)) ** 0.5)
 
 
 class TestSwitchNewton(unittest.TestCase):

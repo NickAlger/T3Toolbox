@@ -224,7 +224,7 @@ def _mc_sgd_step(
     Module-level and closure-free so the jit wrapper memoized on it is stable -- see :py:func:`_jitted`."""
     lm = bfit.local_model(geom, oracle, batch_B, cores, regularizer)
     g = lm.riesz(lm.gradient)                           # the direction: the Riesz image of the gradient
-    gg = geom.inner(g, g)
+    gg = geom.inner(lm.frame, g, g)
     xnp, _, _ = get_backend(False, tree_contains_jax(g))
     alpha = gg / xnp.maximum(lm.gn_quadratic(g), 1e-30)
     return lm.retract(cw.corewise_scale(g, -alpha))
@@ -313,7 +313,7 @@ def _zero_reference_gnorm(
     reference is the data-gradient scale alone."""
     (g,), _ = oracle.query(frame0, batch, ('g',), centers=centers0)
     g = geom.riesz(frame0, g, aux=geom.precompute(frame0, centers0))
-    return float(geom.inner(g, g)) ** 0.5
+    return float(geom.inner(frame0, g, g)) ** 0.5
 
 
 def _resolve_g0_reference(
@@ -419,7 +419,7 @@ def gradient_descent(
             f = float(bfit.point_objective(geom, oracle, batch, x, regularizer))
         losses.append(f)
         g = lm.riesz(_model_gradient(lm))                   # the direction: the gradient's Riesz image
-        gg = float(geom.inner(g, g))                        # ‖g‖²
+        gg = float(geom.inner(lm.frame, g, g))              # ‖g‖²
         if g0norm is None:                                  # iteration 0: resolve the reference (once)
             ref, zero_ref = _resolve_g0_reference(geom, oracle, batch, lm.frame, ref_selector, True,
                                                   'gradient_descent', "g0_reference='warm_start' or g0norm")
@@ -609,7 +609,7 @@ def _cg_body(
     boundary length ``τ`` is computed from a radius that is ``where``-replaced by 0 wherever it is unused."""
     p, r, d, rr, i, ok, lm, tol2, maxiter, radius, boundary = state
     xnp, _, _ = get_backend(False, tree_contains_jax(r))
-    inner = lm.geom.inner                                              # the metric on vectors
+    inner = ft.partial(lm.geom.inner, lm.frame)                        # the metric on vectors at the frame
     Hd = lm.riesz(lm.hvp(lm.riesz(d)))                                 # T: Π H Π d
     dHd = inner(d, Hd)                                                 # <d, Π H Π d>
     pos = dHd > 0.0
@@ -662,7 +662,7 @@ def _cg_core(
     nonpositive curvature (``not ok``, only with ``radius = inf``), or the iteration cap."""
     xnp, _, _ = get_backend(False, tree_contains_jax(rhs))
     r0 = local_model.riesz(rhs)                                        # the residual at p = 0, gauged: T
-    rr0 = local_model.geom.inner(r0, r0)
+    rr0 = local_model.geom.inner(local_model.frame, r0, r0)
     tol2 = tol * tol
     radius = xnp.asarray(radius, dtype=xnp.result_type(rr0))           # the iterate's dtype (float32 stays float32)
     state0 = (cw.corewise_zeros_like(r0), r0, r0, rr0, 0, rr0 > tol2, local_model, tol2, maxiter,
@@ -1552,7 +1552,7 @@ def newton_cg(
                 _mark(clock)
                 g = _model_gradient(lm if lm_track is None else lm_track)   # T*; GN view: the exact build's g, read
                 g_vec = lm.riesz(g)                                     # T: the Riemannian gradient
-                gnorm = float(geom.inner(g_vec, g_vec)) ** 0.5          # ‖g‖ = <g, riesz(g)>^½
+                gnorm = float(geom.inner(lm.frame, g_vec, g_vec)) ** 0.5  # ‖g‖ = <g, riesz(g)>^½
                 lift_sigma_min, lift_eps = _lift_diagnostics(lm)
                 _lap(clock, 'gradient')
             if newton_ref is None:                                       # iteration 0: resolve the references
@@ -1612,7 +1612,7 @@ def newton_cg(
             cg_truncated = (not cg_converged) and (not cg_ok) and (not cg_boundary)
             on_boundary = cg_boundary                                    # the step was limited by Δ
             _mark(clock)
-            slope = float(geom.inner(g_vec, p))                          # <g, p> = <Π g, p>: p is gauged
+            slope = float(geom.inner(lm.frame, g_vec, p))                # <g, p> = <Π g, p>: p is gauged
             fallback = (not math.isfinite(slope)) or slope >= 0.0
             if fallback:                                                 # ensure a descent direction: -riesz(g)
                 if trust_region:                                         #   ... inside the region
@@ -1627,7 +1627,7 @@ def newton_cg(
                 pKp = float(pKp)
             else:
                 pHp, pKp = float(lm.quadratic(p_gauged)), None           # pᵀHp = ‖𝒥p‖² (+ reg) (for ρ)
-            p_norm = float(geom.inner(p, p)) ** 0.5
+            p_norm = float(geom.inner(lm.frame, p, p)) ** 0.5
             _lap(clock, 'forms', p)
             stop_now = False
             if not trust_region:                                         # ---- Armijo line search

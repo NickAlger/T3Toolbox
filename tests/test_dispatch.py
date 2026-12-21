@@ -1940,7 +1940,7 @@ class TestDispatch(unittest.TestCase):
             traces[0] += 1                                  # +1 per TRACE (compile), not per call
             lm = prob.local_model(supercores)
             g = lm.gradient
-            alpha = prob.geom.inner(g, g) / jnp.maximum(lm.gn_quadratic(g), 1e-30)   # Cauchy step
+            alpha = prob.geom.inner(lm.frame, g, g) / jnp.maximum(lm.gn_quadratic(g), 1e-30)   # Cauchy step
             return lm.retract(cw.corewise_scale(g, -alpha))
         for _ in range(3):
             sc = step(sc)                                   # changing supercores, fixed shape
@@ -2046,7 +2046,7 @@ class TestDispatch(unittest.TestCase):
                     self.assertLess(norm(np.asarray(a) - np.asarray(b)), 1e-12 * max(norm(np.asarray(a)), 1.0))
                 if isinstance(geom, bgeo.ManifoldGeometryOps):                 # the CG loop carries the model
                     neg_g = _cw.corewise_scale(lm.gradient, -1.0)
-                    gnorm = float(problem.geom.inner(lm.gradient, lm.gradient)) ** 0.5
+                    gnorm = float(problem.geom.inner(lm.frame, lm.gradient, lm.gradient)) ** 0.5
                     self._leaves_all_jax(bopt._cg_solve(lm, neg_g, 0.1 * gnorm, 20, True)[0])
 
     def test_exact_local_model_rebuilt_each_step_is_one_jit_cache_key(self):
@@ -2294,7 +2294,7 @@ class TestDispatch(unittest.TestCase):
                 for a, b in zip(eager, out[0]):                                  # jit == eager (numpy)
                     self.assertLess(norm(np.asarray(a) - np.asarray(b)), 1e-12 * max(norm(np.asarray(a)), 1.0))
                 neg_g = _cw.corewise_scale(lm.gradient, -1.0)
-                gnorm = float(prob.geom.inner(lm.gradient, lm.gradient)) ** 0.5
+                gnorm = float(prob.geom.inner(lm.frame, lm.gradient, lm.gradient)) ** 0.5
                 self._leaves_all_jax(bopt._cg_solve(lm, neg_g, 0.1 * gnorm, 20, True)[0])
 
     def test_uniform_exact_newton_cg_use_jit(self):
@@ -2456,7 +2456,7 @@ class TestDispatch(unittest.TestCase):
         problem, cores = self._apply_problem_jax()
         lm = problem.local_model(cores)
         neg_g = _cw.corewise_scale(lm.gradient, -1.0)
-        gnorm = float(problem.geom.inner(lm.gradient, lm.gradient)) ** 0.5
+        gnorm = float(problem.geom.inner(lm.frame, lm.gradient, lm.gradient)) ** 0.5
 
         counts = []
         for frac in (0.5, 0.1, 0.02, 0.005):                      # progressively tighter
@@ -2473,7 +2473,7 @@ class TestDispatch(unittest.TestCase):
         lm = problem.local_model(t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data)   # away from the solution
         neg_g = _cw.corewise_scale(lm.gradient, -1.0)                                  # a covector
         g = lm.riesz(lm.gradient)
-        tol = 1e-8 * float(problem.geom.inner(g, g)) ** 0.5
+        tol = 1e-8 * float(problem.geom.inner(lm.frame, g, g)) ** 0.5
         flat = lambda t: np.concatenate([np.ravel(np.asarray(a)) for a in t[0] + t[1]])
         dense = lambda p: np.ravel(np.asarray(tops.tv_to_dense(lm.frame, p)))           # the vector's tensor
         p_jit, i, rr, _ok, _b = bopt._cg_solve(lm, neg_g, tol, 200, True)
@@ -2492,11 +2492,11 @@ class TestDispatch(unittest.TestCase):
         np.random.seed(1)
         lm = problem.local_model(t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data)   # away from the solution
         neg_g = _cw.corewise_scale(lm.gradient, -1.0)
-        gnorm = float(problem.geom.inner(lm.gradient, lm.gradient)) ** 0.5
+        gnorm = float(problem.geom.inner(lm.frame, lm.gradient, lm.gradient)) ** 0.5
         cg = bopt._jitted(bopt._cg_core, (4,))
         p_full, _i, _rs, _ok, boundary = bopt._cg_solve(lm, neg_g, 1e-8 * gnorm, 200, True, float('inf'))
         self.assertFalse(bool(boundary))
-        full = float(problem.geom.inner(p_full, p_full)) ** 0.5
+        full = float(problem.geom.inner(lm.frame, p_full, p_full)) ** 0.5
         p_eager = bopt._cg_solve(lm, neg_g, 1e-8 * gnorm, 200, False)[0]
         self.assertLess(norm(np.concatenate([np.ravel(np.asarray(a) - np.asarray(b))
                                              for a, b in zip(p_full[0] + p_full[1], p_eager[0] + p_eager[1])])),
@@ -2506,7 +2506,7 @@ class TestDispatch(unittest.TestCase):
             radius = frac * full
             p, _i, _rs, _ok, boundary = bopt._cg_solve(lm, neg_g, 1e-8 * gnorm, 200, True, radius)
             self.assertTrue(bool(boundary), f"radius {radius} ignored (stale)")
-            self.assertAlmostEqual(float(problem.geom.inner(p, p)) ** 0.5, radius, delta=1e-9 * radius)
+            self.assertAlmostEqual(float(problem.geom.inner(lm.frame, p, p)) ** 0.5, radius, delta=1e-9 * radius)
         if n_compiled is not None:
             self.assertEqual(cg._cache_size(), n_compiled, "a new radius recompiled the CG")
 

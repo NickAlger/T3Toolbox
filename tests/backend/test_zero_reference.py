@@ -197,8 +197,9 @@ class TestNonCollapse(unittest.TestCase):
         data = rng.standard_normal(W)
         x0 = t3.TuckerTensorTrain.zeros(shape, tk, tt)
         problem = F.fit(bgeo.ManifoldGeometryOps(), 'apply', ww, data)
-        g = problem.local_model(x0.data).gradient                            # at the start's LAPACK frame
-        self.assertEqual(float(problem.geom.inner(g, g)), 0.0)               # the exact-zero trap
+        lm = problem.local_model(x0.data)
+        g = lm.gradient                                                      # at the start's LAPACK frame
+        self.assertEqual(float(problem.geom.inner(lm.frame, g, g)), 0.0)     # the exact-zero trap
         with warnings.catch_warnings():
             warnings.simplefilter('error')                                   # no vanishing-reference warning
             _, stats = problem.newton_cg(x0.data, max_newton=1)
@@ -346,7 +347,7 @@ class TestReferenceResolution(unittest.TestCase):
                 problem = self._problem(geom)
                 lm = problem.local_model(self.x0.data)
                 g = lm.riesz(lm.gradient)                                     # the Riemannian gradient
-                g0 = float(problem.geom.inner(g, g)) ** 0.5                   # the 2026.2.0 computed_g0norm
+                g0 = float(problem.geom.inner(lm.frame, g, g)) ** 0.5                   # the 2026.2.0 computed_g0norm
                 _, stats = problem.newton_cg(self.x0.data, max_newton=3, **kw)
                 for row in stats['history']:
                     self.assertEqual(row['g0norm'], g0)
@@ -360,7 +361,7 @@ class TestReferenceResolution(unittest.TestCase):
         F0, _ = geom.zero_base_point(problem.local_model(self.x0.data).frame)
         A0 = -np.einsum('w,wa,wb,wc->abc', self.data, *self.ww)                 # the dense Aᵀ(0 − data), apply
         g = tvo.tv_project_dense_onto_tangent_space(F0, A0)
-        expected = float(geom.inner(g, g)) ** 0.5
+        expected = float(geom.inner(F0, g, g)) ** 0.5
         for x0 in (self.x0, t3.TuckerTensorTrain.zeros(self.shape, self.tk, self.tt),
                    t3.TuckerTensorTrain.randn(self.shape, self.tk, self.tt)):
             _, stats = problem.newton_cg(x0.data, max_newton=1)

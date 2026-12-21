@@ -250,7 +250,7 @@ def _quadratic_term_scale(m, p, label):
         th = geom.lift(m.frame, pp, data)
         for kt in (_K_r(m, th), geom.tangential_curvature(m.frame, th, data)):
             if kt is not None:
-                scale = scale + np.abs(np.asarray(geom.inner(pp, geom.lift_transpose(m.frame, kt, data))))
+                scale = scale + np.abs(np.asarray(geom.inner(m.frame, pp, geom.lift_transpose(m.frame, kt, data))))
     return scale
 
 
@@ -980,7 +980,7 @@ class TestUniformKStackedGaussNewton(unittest.TestCase):
                 refs = [rgn[c].hvp(p_r[c]) for c in range(n)]
                 for j in range(2):
                     _compare(self, Hp[j], lambda c, j=j: refs[c][j], K, n, 'gn hvp %d' % j)
-                self.assertEqual(np.shape(gn.geom.inner(p, p)), K + ((n,) if n > 1 else ()))
+                self.assertEqual(np.shape(gn.geom.inner(gn.frame, p, p)), K + ((n,) if n > 1 else ()))
 
 
 class TestUniformPlainKindsExactLocalModel(unittest.TestCase):
@@ -1718,9 +1718,9 @@ class TestUniformSharedExactModel(unittest.TestCase):
                                          ux, labels)
                     lm = prob.local_model(xu, hessian='exact', curvature_damping=cd)
                     v = prob.geom.riesz(lm.frame, _random_coordinate_sc(lm.frame, (), rng), lm.geom_aux)
-                    v = cw.corewise_scale(v, 1.0 / float(prob.geom.inner(v, v)) ** 0.5)
+                    v = cw.corewise_scale(v, 1.0 / float(prob.geom.inner(lm.frame, v, v)) ** 0.5)
                     q, q_gn = float(lm.quadratic(v)), float(lm.gn_quadratic(v))
-                    self.assertLess(abs(float(prob.geom.inner(v, lm.hvp(v))) - q), 1e-12 * abs(q))
+                    self.assertLess(abs(float(prob.geom.inner(lm.frame, v, lm.hvp(v))) - q), 1e-12 * abs(q))
                     h = 0.05 * min(float(lm.curvature.geometry_data.sigma_min), 1.0)
                     fd = _shared_second_derivative(
                         lambda t: float(prob.objective(lm.retract(cw.corewise_scale(v, t)))), h)
@@ -1749,7 +1749,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
         sc = (ux.data[0], ux.data[1])
         lm = prob.local_model(sc, hessian='exact', curvature_damping=0.0)
         v = prob.geom.riesz(lm.frame, _random_coordinate_sc(lm.frame, (), rng), lm.geom_aux)
-        v = cw.corewise_scale(v, 1.0 / float(prob.geom.inner(v, v)) ** 0.5)
+        v = cw.corewise_scale(v, 1.0 / float(prob.geom.inner(lm.frame, v, v)) ** 0.5)
         q, q_gn = float(lm.quadratic(v)), float(lm.gn_quadratic(v))
         f0 = float(prob.objective(sc))
         errors = []

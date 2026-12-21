@@ -200,9 +200,9 @@ class TestNewtonSystem(unittest.TestCase):
                         u, v = X.vector(rng), X.vector(rng)            # gauged (tied) vectors
                         Tu, Tv = X.dense(u), X.dense(v)
                         truth = (A @ Tv) @ M @ r + lam * Xd @ Tv
-                        self.assertLess(abs(float(lm.geom.inner(lm.gradient, v)) - truth), 1e-11 * abs(truth))
+                        self.assertLess(abs(float(lm.geom.inner(lm.frame, lm.gradient, v)) - truth), 1e-11 * abs(truth))
                         truth = (A @ Tu) @ M @ (A @ Tv) + lam * Tu @ Tv
-                        self.assertLess(abs(float(lm.geom.inner(lm.hvp(u), v)) - truth), 1e-11 * abs(truth))
+                        self.assertLess(abs(float(lm.geom.inner(lm.frame, lm.hvp(u), v)) - truth), 1e-11 * abs(truth))
                     if lam == 0.0 and sharing is None:                  # Gauss-Newton reads the vector
                         n = rng.standard_normal(X.n)
                         if layer == 'ragged':
@@ -233,7 +233,7 @@ class TestNewtonSystem(unittest.TestCase):
                     pb, _, rr, _, boundary = bopt._cg_solve(lm, neg_g, 1e-13 * g_norm, 4 * X.n, False, radius)
                     self.assertTrue(bool(boundary))
                     self.assertGreaterEqual(float(rr), 0.0)
-                    self.assertAlmostEqual(float(lm.geom.inner(pb, pb)) ** 0.5, radius, delta=1e-12 * radius)
+                    self.assertAlmostEqual(float(lm.geom.inner(lm.frame, pb, pb)) ** 0.5, radius, delta=1e-12 * radius)
                     self.assertAlmostEqual(float(np.linalg.norm(X.dense(pb))), radius, delta=1e-10 * radius)
 
     def test_the_exact_form_is_the_lagrangian_hessian(self):
@@ -252,7 +252,7 @@ class TestNewtonSystem(unittest.TestCase):
                         tu = np.linalg.lstsq(D, X.dense(u), rcond=None)[0]
                         tv_ = np.linalg.lstsq(D, X.dense(v), rcond=None)[0]
                         truth = tu @ H_L @ tv_
-                        got = float(lm.geom.inner(lm.hvp(u), v))
+                        got = float(lm.geom.inner(lm.frame, lm.hvp(u), v))
                         self.assertLess(abs(got - truth), 1e-9 * np.linalg.norm(H_L @ tv_) * np.linalg.norm(tu))
 
     def test_the_iterates_are_those_of_the_sandwiched_cg(self):
@@ -291,7 +291,7 @@ class _Spy:
     """The local model, recording each call CG makes to ``riesz`` and ``hvp``: ``(name, argument, result)``."""
 
     def __init__(self, lm):
-        self.lm, self.geom, self.calls = lm, lm.geom, []
+        self.lm, self.geom, self.frame, self.calls = lm, lm.geom, lm.frame, []
 
     def riesz(self, t):
         out = self.lm.riesz(t)

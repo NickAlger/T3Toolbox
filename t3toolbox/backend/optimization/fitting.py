@@ -968,8 +968,8 @@ class LocalModel:
     ) -> Union[float, NDArray]:  # ⟨Lᵀ K_N L p, p⟩, by element of K and C
         self._require_exact('curvature_quadratic')
         if self.curvature.geometry_data is None:         # the term vanishes: an exact 0 of the stack's shape
-            return self.geom.inner(p, cw.corewise_zeros_like(p))
-        return self.geom.inner(p, self._curvature_block(p))
+            return self.geom.inner(self.frame, p, cw.corewise_zeros_like(p))
+        return self.geom.inner(self.frame, p, self._curvature_block(p))
 
     def retract(
             self,
@@ -1036,9 +1036,9 @@ def local_model(
     ('xi', 'mu', 'nu', 'eta', 'r') True
     >>> g = model.gradient                                        # a covector (T*)
     >>> v = model.riesz(g)                                        # the Riemannian gradient, a vector (T)
-    >>> print(bool(np.isclose(geom.inner(g, v), geom.inner(v, v))))          # <g, v> = ‖v‖²: v represents g
+    >>> print(bool(np.isclose(geom.inner(model.frame, g, v), geom.inner(model.frame, v, v))))          # <g, v> = ‖v‖²: v represents g
     True
-    >>> print(bool(np.isclose(geom.inner(model.hvp(v), v), model.gn_quadratic(v))))   # <H v, v> = ‖J v‖²
+    >>> print(bool(np.isclose(geom.inner(model.frame, model.hvp(v), v), model.gn_quadratic(v))))   # <H v, v> = ‖J v‖²
     True
 
     The exact model's quadratic form is the objective's second derivative along the retraction (the T3-SVD retraction
@@ -1046,7 +1046,7 @@ def local_model(
     curvature term:
 
     >>> exact = bfit.local_model(geom, oracle, batch, x, hessian='exact')
-    >>> p = cw.corewise_scale(v, 1.0 / float(geom.inner(v, v)) ** 0.5)
+    >>> p = cw.corewise_scale(v, 1.0 / float(geom.inner(exact.frame, v, v)) ** 0.5)
     >>> f = lambda t: float(bfit.point_objective(geom, oracle, batch, exact.retract(cw.corewise_scale(p, t))))
     >>> fd = (f(1e-3) - 2 * f(0.0) + f(-1e-3)) / 1e-6
     >>> bool(abs(float(exact.quadratic(p)) - fd) < 1e-4 * abs(fd)), bool(abs(float(model.quadratic(p)) - fd) < 1e-2 * abs(fd))
@@ -1254,10 +1254,16 @@ if jax_available:
 # The start of a fit at minimal ranks
 # --------------------------------------------------------------------------------------------------
 def _is_minimal(
-        shape:         Sequence[int],
-        tucker_ranks:  Union[Sequence[int], NDArray],   # (d,) or, uniform, (d,)+C
-        tt_ranks:      Union[Sequence[int], NDArray],   # (d+1,) or, uniform, (d+1,)+C
-        sharing:       Optional[Sequence],
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
+            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+        ],  # uniform: per element of the stack
+        tt_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
+            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+        ],
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]],  # a hashable group label per mode; None = unshared
 ) -> bool:  # every element of the stack has its minimal ranks (integer arithmetic only)
     minimal_tucker, minimal_tt = ranks.compute_minimal_ranks(shape, tucker_ranks, tt_ranks, sharing=sharing)
     return bool(np.all(np.asarray(tucker_ranks) == np.asarray(minimal_tucker))
