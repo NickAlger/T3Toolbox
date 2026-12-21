@@ -531,8 +531,6 @@ class TestTheOracle(unittest.TestCase):
         a, b = LeastSquaresOracle(), LeastSquaresOracle()
         self.assertEqual(a, b)
         self.assertEqual(hash(a), hash(b))
-        self.assertEqual(set(LeastSquaresOracle.optional_outputs),
-                         {'Kp', 'Jp', 'r', 'r_block_sumsq', 'y_block_sumsq', 'f_resolution'})
         with self.assertRaises(TypeError):
             LeastSquaresOracle('probe', (2,))                        # the form before K1: the kind is the batch's
 

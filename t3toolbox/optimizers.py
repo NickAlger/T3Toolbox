@@ -100,14 +100,14 @@ def _rewrap(
 
 
 def _same_kind_and_order(
-        batch:  Any,  # the full batch: a LeastSquaresBatch, or a user's type (getattr, None if absent)
-        other:  Any,  # a drawn or validation batch, likewise
-        who:    str,  # for the message
+        batch:  _fitting.LeastSquaresBatch,  # the full batch
+        other:  _fitting.LeastSquaresBatch,  # a drawn or validation batch
+        who:    str,                         # for the message
 ) -> None:
     """One kind and one jet shape per fit: each batch is read under its own, so a second batch of another kind or
     order would fit another objective with no error. Structural (two static tuples); a ``ValueError`` naming both."""
-    full = (getattr(batch, 'kind', None), getattr(batch, 'order', None))
-    given = (getattr(other, 'kind', None), getattr(other, 'order', None))
+    full = (batch.kind, tuple(batch.order))
+    given = (other.kind, tuple(other.order))
     if given != full:
         raise ValueError('%s is of kind %r and order %r, the batch of kind %r and order %r: a fit has one kind and one '
                          'jet shape' % ((who,) + given + full))

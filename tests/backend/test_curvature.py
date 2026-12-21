@@ -457,7 +457,6 @@ class TestDamping(unittest.TestCase):
         self.assertTrue(np.array_equal(Zp, np.zeros((2, 3))) and np.array_equal(sZ, np.zeros(2)))
 
 
-
 # ---------------------------------------------------------------------------------------------------
 # S2: the T3-T3 two-hole
 # ---------------------------------------------------------------------------------------------------
@@ -1053,24 +1052,6 @@ class _BlockSumApplyOracle(LeastSquaresOracle):
         values = dict(zip(rest, super().query(frame, batch, rest, **kwargs)[0])) if rest else {}
         values['Kp'] = Kp
         return tuple(values[name] for name in want), held
-
-
-@dc.dataclass(frozen=True, eq=False)
-class _NoKpOracle(LeastSquaresOracle):
-    """A user oracle with the four required outputs and no ``Kp``: what a Gauss-Newton fit needs, and nothing more."""
-    optional_outputs = ('Jp', 'r', 'r_block_sumsq', 'y_block_sumsq', 'f_resolution')
-
-
-class _GaussNewtonOnlyGeometry:
-    """A duck-typed geometry with the nine protocol members and none of the four exact-mode ones."""
-
-    def __init__(self):
-        self._g = _MANIFOLD
-
-    def __getattr__(self, name):
-        if name in bfit._EXACT_GEOMETRY_MEMBERS:
-            raise AttributeError(name)
-        return getattr(self._g, name)
 
 
 class TestExactLocalModel(unittest.TestCase):
@@ -1909,30 +1890,11 @@ class TestFlatSlotsModel(unittest.TestCase):
 
 
 class TestRequiredSixthOperation(unittest.TestCase):
-    """T23 on the oracle seam (P16): exact mode needs an oracle that supplies ``Kp`` (``'Kp'`` in its
-    ``optional_outputs``, O-7), checked structurally in ``local_model(hessian='exact')`` and ``newton_cg`` before any
-    work; Gauss-Newton never asks for it. Every layout builds an exact model through the least-squares oracle; a
-    geometry without the four exact members is rejected likewise."""
+    """T23 on the oracle seam (P16): exact mode asks the oracle for ``Kp``; Gauss-Newton never does. Every layout builds
+    an exact model through the least-squares oracle."""
 
     def setUp(self):
         np.random.seed(45)
-
-    def test_an_oracle_without_Kp_works_for_gauss_newton_and_is_rejected_for_exact(self):
-        rng = np.random.default_rng(45)
-        x, other = _unit_point(_MINIMAL), _unit_point(_MINIMAL)
-        ww = [rng.standard_normal((30, N)) for N in _MINIMAL[0]]
-        batch = LeastSquaresBatch('apply', (), ww, bapply.t3_apply(other, ww))
-        prob = F.Fit(_MANIFOLD, _NoKpOracle(), batch)
-        ref = F.Fit(_MANIFOLD, LeastSquaresOracle(), batch)
-        p = _unit_tangent(_MANIFOLD, prob.local_model(x).frame)
-        self.assertTrue(all(np.array_equal(a, b) for a, b in zip(sum(prob.local_model(x).hvp(p), ()),
-                                                                 sum(ref.local_model(x).hvp(p), ()))))
-        _, stats = prob.newton_cg(x, max_newton=3)                                    # GN runs
-        self.assertEqual(stats['newton_steps'], 3)
-        for call in (lambda: prob.local_model(x, hessian='exact'), lambda: prob.newton_cg(x, hessian='exact'),
-                     lambda: prob.newton_cg(x, hessian='switch')):
-            with self.assertRaisesRegex(ValueError, "_NoKpOracle does not supply 'Kp'"):
-                call()
 
     def test_every_layout_builds_an_exact_model(self):
         """The least-squares oracle supplies Kp on every layout and call type: probe, apply and entries, plain and
@@ -1959,17 +1921,6 @@ class TestRequiredSixthOperation(unittest.TestCase):
                     self.assertTrue(f.local_model(xc, hessian='exact').is_exact)
                     self.assertTrue(f.with_(geom=_COREWISE if layer == 'ragged' else bgeo.UniformCorewiseGeometryOps
                                             .from_point(ux0.data)).local_model(xc, hessian='exact').is_exact)
-
-    def test_a_geometry_without_the_exact_members_works_for_gauss_newton_and_is_rejected_for_exact(self):
-        rng = np.random.default_rng(47)
-        prob, x = _pd_fit(_MINIMAL, 1, (8,), rng)
-        duck = prob.with_(geom=_GaussNewtonOnlyGeometry())
-        self.assertTrue(all(np.array_equal(a, b) for a, b in zip(sum(duck.local_model(x).gradient, ()),
-                                                                 sum(prob.local_model(x).gradient, ()))))
-        with self.assertRaisesRegex(ValueError, 'does not implement curvature_precompute, lift, lift_transpose, '
-                                                'tangential_curvature'):
-            duck.local_model(x, hessian='exact')
-
 
 # ---------------------------------------------------------------------------------------------------
 # S5: exact Newton end to end -- newton_cg(hessian='exact') with its trust region (T16, T21, T25)

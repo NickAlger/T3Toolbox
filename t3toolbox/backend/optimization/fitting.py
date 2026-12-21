@@ -21,7 +21,7 @@ import math
 import numbers
 from dataclasses import dataclass
 from types import ModuleType
-from typing import Annotated, Any, Callable, ClassVar, List, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, Callable, List, Optional, Sequence, Tuple, Union
 
 import dataclasses as dc
 
@@ -35,6 +35,7 @@ from t3toolbox.backend.sampling.sampling_types import INDEX, INPUT_JETS
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 import t3toolbox.backend.base.corewise as cw
+import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.t3_svd as t3_svd
 import t3toolbox.backend.algebra.ut3_svd as ut3_svd
@@ -648,9 +649,6 @@ class LeastSquaresOracle(ValueHashedFields):
     >>> print(float(f_mixed) > 1.0)                    # the slots of the line are not the probes at ww and pp
     True
     """
-    optional_outputs: ClassVar[Tuple[str, ...]] = (
-        'Kp', 'Jp', 'r', 'r_block_sumsq', 'y_block_sumsq', 'f_resolution')
-
     # ------------------------------------------------------------------ the operation
     def query(
             self,
@@ -733,13 +731,11 @@ class LeastSquaresOracle(ValueHashedFields):
         return tuple(values[name] for name in want), held_out
 
 
-
 # --------------------------------------------------------------------------------------------------
 # The model at a point: what the optimizers see of a fit (moved from backend/optimization/optimizers.py,
 # U1 piece A)
 # --------------------------------------------------------------------------------------------------
 _HESSIAN_MODES = ('gauss_newton', 'exact')                # a local model's modes
-_EXACT_GEOMETRY_MEMBERS = ('curvature_precompute', 'lift', 'lift_transpose', 'tangential_curvature')
 
 
 def _check_hessian(
@@ -756,17 +752,6 @@ def _check_hessian(
     return hessian.lower()
 
 
-def _require_output(
-        oracle,        # an Oracle
-        name:    str,  # an optional output: 'Kp', 'Jp', 'r', ...
-        needed:  str,  # what needs it, for the message
-) -> None:
-    """Structural: the oracle lists ``name`` in its ``optional_outputs`` (O-7), else a ``ValueError`` before any work."""
-    if name not in tuple(getattr(oracle, 'optional_outputs', ())):
-        raise ValueError("%s does not supply %r (it is not in its optional_outputs), which %s needs"
-                         % (type(oracle).__name__, name, needed))
-
-
 def _require_base_point(
         base_point,  # what the caller passed as a base point
         who: str,    # the keyword, for the message: 'local_model: base_point', ...
@@ -776,21 +761,6 @@ def _require_base_point(
         raise ValueError('%s= takes the pair (frame, centers), the point and its centers, as geom.base_point(x) '
                          'returns it; got %s' % (who, 'a pair with no centers' if isinstance(base_point, (tuple, list))
                                                  and len(base_point) == 2 else 'something else (a bare frame?)'))
-
-
-def _require_exact_capable(
-        oracle,                  # the fit's Oracle
-        geom,                    # the fit's Geometry
-        hessian: str = 'exact',  # the mode that needs them, for the message: 'exact' | 'switch'
-) -> None:
-    """The structural checks of ``hessian='exact'`` (and ``'switch'``), run before any work: the oracle supplies
-    ``Kp`` (it lists it in ``optional_outputs``, O-7) and the geometry has the four exact-mode members."""
-    _require_output(oracle, 'Kp', "hessian=%r (it still works with hessian='gauss_newton')" % hessian)
-    missing = [name for name in _EXACT_GEOMETRY_MEMBERS if not callable(getattr(geom, name, None))]
-    if missing:
-        raise ValueError("%s does not implement %s, which hessian=%r needs (the exact-mode geometry "
-                         "members: %s); it still works with hessian='gauss_newton'"
-                         % (type(geom).__name__, ', '.join(missing), hessian, ', '.join(_EXACT_GEOMETRY_MEMBERS)))
 
 
 @dc.dataclass(frozen=True, eq=False)   # eq=False -> identity hash/eq: array fields (a leaf container)
@@ -822,7 +792,7 @@ class LocalModel:
         H p = -g,      H = J^T M J : T -> T*  (symmetric),      g = J^T M r  in T*
 
     :py:attr:`gradient` is the covector ``g`` and :py:meth:`hvp` takes a vector ``p`` and returns the covector
-    ``H p``; both are coordinate arrays (``T*`` read on gauged coordinates, :py:class:`Geometry`). Nothing here
+    ``H p``; both are coordinate arrays (``T*`` read on gauged coordinates, :py:mod:`~t3toolbox.backend.optimization.geometry`). Nothing here
     applies the Riesz map: a solver or an optimizer that needs a direction applies :py:meth:`riesz`. A regularizer
     adds its terms (covectors too).
 
@@ -852,9 +822,9 @@ class LocalModel:
     modes (``gn_quadratic`` is always ``<M J p, J p> (+ <H_R p, p>)``); ``quadratic`` is the mode's ``<H p, p>``.
     On a drawn batch every misfit value is the oracle's scaled one (an estimate of the full batch's), the
     regularizer's terms unscaled."""
-    geom:     Any                                                # a Geometry (backend.optimization.geometry.*
+    geom:     Any                                                # a geometry (backend.optimization.geometry.*
                                                                  #   GeometryOps); aux_data, so it must hash by VALUE
-    oracle:   Any                                                # an Oracle (backend.optimization.fitting.
+    oracle:   Any                                                # the oracle (backend.optimization.fitting.
                                                                  #   LeastSquaresOracle); aux_data, value-hashed
     batch:    Any                                                # the oracle's data (a LeastSquaresBatch); leaves; held
                                                                  #   belongs to it
@@ -902,7 +872,6 @@ class LocalModel:
 
     @property
     def residual(self) -> Any:                           # r = z(X) - y: Y*, of the type of z (the oracle's optional r)
-        _require_output(self.oracle, 'r', 'LocalModel.residual')
         (r,), _ = self.oracle.query(self.frame, self.batch, ('r',), centers=self.centers, held=self.held)
         return r
 
@@ -926,7 +895,6 @@ class LocalModel:
             self,
             p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
     ) -> Any:  # J p: Y*, of the type of z with K (the oracle's optional Jp)
-        _require_output(self.oracle, 'Jp', 'LocalModel.jacobian')
         (Jp,), _ = self.oracle.query(self.frame, self.batch, ('Jp',), centers=self.centers, coordinates=p,
                                      held=self.held)
         return Jp
@@ -1011,8 +979,8 @@ class LocalModel:
 
 
 def local_model(
-        geom:    Any,  # a Geometry (backend.optimization.geometry.*GeometryOps)
-        oracle:  Any,  # an Oracle (backend.optimization.fitting.LeastSquaresOracle)
+        geom:    Any,  # a geometry (backend.optimization.geometry.*GeometryOps)
+        oracle:  Any,  # the oracle (backend.optimization.fitting.LeastSquaresOracle)
         batch:   Any,  # its batch (a LeastSquaresBatch; None for an oracle with no data)
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -1032,12 +1000,11 @@ def local_model(
     derivatives with respect to the cores; on a shared one ``model.riesz(model.gradient)``, each group's mean) are what
     an external optimizer needs.
 
-    It checks only what is structural, before any work: the ``hessian`` mode; ``hessian='exact'`` needs an oracle that
-    supplies ``Kp`` (``'Kp'`` in ``oracle.optional_outputs``) and a geometry with the four exact-mode members (see
-    :py:class:`Geometry`); ``curvature_damping`` with Gauss-Newton raises, where nothing would read it; a regularizer
+    It checks only what is structural, before any work: the ``hessian`` mode; ``curvature_damping`` with Gauss-Newton raises, where nothing would read it; a regularizer
     on a stacked point raises (``regularization.require_unstacked_for_regularizer``);
-    a given start is a base point ``(frame, centers)``, whose frame's structure is checked by the geometry's
-    ``require_frame_structure`` (integers and held masks only; a geometry without that member raises). Nothing
+    a given start is a base point ``(frame, centers)``, on a manifold geometry only (on a corewise one the base point
+    is the point itself), whose frame's structure is checked by the geometry's ``require_frame_structure`` (integers
+    and held masks only). Nothing
     numerical: **a given frame and its centers are the caller's to vouch for**. The model is the model at the point
     of ``(frame, centers)``; ``x_cores`` gives only its structure and stack. A frame not orthonormal, or centers of
     another point, give wrong values with no error: check them with
@@ -1119,8 +1086,6 @@ def _local_model_phases(
     exact = _check_hessian(hessian, 'local_model') == 'exact'
     if curvature_damping is not None and not exact:
         raise ValueError("local_model: curvature_damping is only meaningful with hessian='exact'")
-    if exact:
-        _require_exact_capable(oracle, geom)
     if regularizer is not None:
         require_unstacked_for_regularizer(geom.stack_shape(x_cores), 'local_model')
     if base_point is None:
@@ -1128,11 +1093,10 @@ def _local_model_phases(
     else:
         _require_base_point(base_point, 'local_model: base_point')
         frame, centers = base_point
-        require = getattr(geom, 'require_frame_structure', None)
-        if require is None:
-            raise ValueError('local_model: base_point= needs a geometry with a require_frame_structure member; '
-                             '%s has none' % type(geom).__name__)
-        require(x_cores, frame)
+        if not isinstance(geom, (bgeo.ManifoldGeometryOps, bgeo.UniformManifoldGeometryOps)):
+            raise ValueError('local_model: base_point= needs a manifold geometry; on a corewise geometry the base '
+                             'point is the point itself (pass base_point=None)')
+        geom.require_frame_structure(x_cores, frame)
     _lap(lap, 'frame', (frame, centers))
     if exact:
         (f, g), held = oracle.query(frame, batch, ('f', 'g'), centers=centers)
@@ -1151,8 +1115,8 @@ def _local_model_phases(
 
 
 def point_objective(
-        geom:    Any,  # a Geometry
-        oracle:  Any,  # an Oracle
+        geom:    Any,  # a geometry
+        oracle:  Any,  # the oracle
         batch:   Any,  # its batch
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -1284,7 +1248,6 @@ if jax_available:
 
     jax.tree_util.register_pytree_node(LocalModel, _flatten_local_model, _unflatten_local_model)
     jax.tree_util.register_pytree_node(CurvatureState, _flatten_curvature_state, _unflatten_curvature_state)
-
 
 
 # --------------------------------------------------------------------------------------------------

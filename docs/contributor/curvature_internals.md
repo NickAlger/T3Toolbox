@@ -237,8 +237,7 @@ is harmless for a relative stop. `RandomState`'s legacy stream is frozen (NEP 19
 bit-identical across numpy versions; the QR is reproducible to about 1e-15 across BLAS builds.
 
 The corewise geometries have no zero-point frame: the zero cores are a critical point, so the reference
-would be exactly 0, and their default is the warm start. The member is optional and duck-typed for
-custom geometries. Alternatives considered: [`deferred_and_rejected.md`](deferred_and_rejected.md).
+would be exactly 0, so their `zero_base_point` returns `None` and their default is the warm start. Alternatives considered: [`deferred_and_rejected.md`](deferred_and_rejected.md).
 
 ## Shared factors
 

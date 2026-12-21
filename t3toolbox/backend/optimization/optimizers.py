@@ -17,7 +17,7 @@ numpy/jax dispatch (the per-step kernels jit via ``_jitted``; the inner CG runs 
 The optimizers fit T3s to sampling data by least squares. They see a fit through its model at a point, and reach T3s
 only through a geometry and the data only through the engine, so one algorithm serves every geometry, layer and kind:
 
-* ``Geometry``    -- the *where you optimize* axis: base_point / riesz / retract / inner on raw data, implemented in
+* the geometry  -- the *where you optimize* axis: base_point / riesz / retract / inner on raw data, implemented in
   :py:mod:`t3toolbox.backend.optimization.geometry`.
 * the fit         -- the model at a point, :py:class:`~t3toolbox.backend.optimization.fitting.LocalModel`, built by
   :py:func:`~t3toolbox.backend.optimization.fitting.local_model` from the geometry, the oracle, the batch and the
@@ -37,7 +37,7 @@ import math
 import numbers
 import time
 import warnings
-from typing import Annotated, Any, Callable, ClassVar, Dict, Iterator, List, Optional, Protocol, Sequence, Tuple, Union
+from typing import Annotated, Any, Callable, ClassVar, Dict, Iterator, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -58,192 +58,10 @@ __all__ = [
     'mc_sgd',
     'adam',
     'newton_cg',
-    'Oracle',
 ]
 
 
-class Geometry(Protocol):
-    """What an optimizer needs of a geometry -- declared here, by the consumer, so this module stays
-    independent of any particular tensor representation.
-
-    The T3 implementations are in :py:mod:`t3toolbox.backend.optimization.geometry`
-    (``ManifoldGeometryOps`` / ``CorewiseGeometryOps`` + their uniform twins). Anything supplying these
-    methods works: the optimizers only ever build directions through ``riesz`` / ``retract`` /
-    ``point_tangent`` and combine them with the layer-agnostic ``corewise`` tree arithmetic.
-
-    ``riesz(frame, coordinates, aux)`` is the Riesz map ``T* -> T``: the gauged coordinates of the vector that
-    represents a covector, ``inner(riesz(g), v) = g . v`` for every gauged ``v``; on the built-in geometries an
-    orthogonal projection in ``inner``. Newton-CG applies it twice per CG iteration, to the direction and to its
-    Hessian product.
-
-    Implementations should hash and compare **by value** (their parameters, not their identity) --
-    a geometry rides as jax ``aux_data``, so identity semantics recompile on every rebuild. See
-    :py:class:`~t3toolbox.backend.base.common.ValueHashedFields`.
-
-    ``base_point(x_cores)`` returns the point as the pair ``(frame, centers)``: the linearization frame, and the
-    point's centers ``(Vc, Hc)`` there (on the uniform layout the two supercores), from the same sweep: at every site
-    the center in the frame's hole is the point. A frame alone does not determine the point, so every member that
-    needs the point takes the centers beside the frame, and the optimizers carry the two together. The centers are not
-    the point as a tangent (read so, ``(frame, centers)`` is ``2d`` times the point; the point as a tangent is
-    ``point_tangent(frame, centers)``). A corewise geometry's frame is the point itself, as the engine reads a corewise
-    call (ragged ``(B, G)``, uniform ``(B_sc, G_sc, shape, masks)``), and its centers are ``None``. The oracle reads the
-    point through the centers.
-
-    ``point_data(x_cores)`` returns the point as an oracle reads it, a corewise frame: on the ragged layout the cores
-    themselves, on the uniform layout ``(B_sc, G_sc, shape, masks)`` with the geometry's own shape and point masks (the
-    bare supercore pair does not carry them). On a corewise geometry it is ``frame(x_cores)[0]``. It is how the
-    optimizers ask for the objective at a point with no local model (:py:func:`point_objective`: a trial point, a
-    full-batch check), so the point is never sampled through a frame of it.
-
-    **Optional member** (looked up duck-typed, ``getattr(geom, 'zero_base_point', None)``; a geometry
-    without it keeps working):
-
-    * ``zero_base_point(frame)`` -- the zero tensor as a base point ``(frame0, centers0)`` (the canonical frame
-      there, with ``frame``'s structure, and zero centers), or ``None`` if this geometry has none. It is where
-      ``newton_cg`` / ``gradient_descent`` evaluate the
-      default Newton reference ``‖g(0)‖`` (``g0_reference``). The manifold geometries define one; the
-      corewise geometries return ``None`` (the zero cores are a critical point there); a geometry without
-      the member, or one returning ``None``, gets the warm-start reference by default.
-
-    **The start-frame member** -- optional, looked up duck-typed, needed only by the features that use it (an
-    absent member raises a ``ValueError`` naming it); the manifold geometries define it, the corewise ones do not:
-
-    * ``require_frame_structure(x_cores, frame)`` -- raises ``ValueError`` unless ``frame`` has the structure of
-      this geometry's frame at ``x_cores``, from integers and held masks only (never orthogonalizes); needed by
-      ``local_model(frame=)``.
-
-    **The exact-mode members** -- needed **only** for ``hessian='exact'``.
-    ``local_model(hessian='exact')`` checks that all four exist (a structural ``ValueError`` naming
-    the missing ones), so a Gauss-Newton-only custom geometry keeps working:
-
-    * ``curvature_precompute(frame, centers, misfit_riemannian_gradient, aux, curvature_damping)`` -- the per-frame
-      curvature data at the point ``(frame, centers)``, built once per local model from the Riesz image of the model's
-      one misfit derivative, ``misfit_riemannian_gradient = riesz(J^T omega^2 r)`` (a vector), this frame's ``aux``
-      and the solver's
-      ``curvature_damping`` (a relative float, or ``None`` for the geometry's own default; passed through opaquely);
-      returns ``None`` iff the curvature term vanishes at this frame.
-      The returned data may carry two read-only diagnostics, ``sigma_min`` (the smallest lift singular
-      value) and ``eps`` (the absolute damping used), which ``newton_cg`` reports as ``lift_sigma_min`` /
-      ``lift_eps`` (looked up duck-typed; absent means ``None``).
-    * ``lift(frame, coordinates, curvature_data)`` -- tangent coordinates -> raw core variations of
-      ``point_cores(frame, centers)`` (stack ``K + C``).
-    * ``lift_transpose(frame, core_directions, curvature_data)`` -- its adjoint, raw -> UNGAUGED coordinates.
-    * ``tangential_curvature(frame, core_directions, curvature_data)`` -- the raw ``K_{grad f} theta_hat`` term
-      subtracted from the sampling curvature, or ``None`` when there is none (a corewise geometry)."""
-
-    def base_point(self, x_cores):                     # x_cores -> (the linearization frame, its centers or None)
-        ...
-
-    def point_cores(self, frame, centers):             # (frame, centers) -> the point's cores X
-        ...
-
-    def stack_shape(self, x_cores):                    # x_cores -> the frame stack C
-        ...
-
-    def precompute(self, frame, centers):              # per-frame companion (None if none)
-        ...
-
-    def riesz(self, frame, coordinates, aux=None):     # T* -> T: Pi (identity for corewise)
-        ...
-
-    def retract(self, frame, centers, coordinates, aux=None):  # chart step -> new x_cores
-        ...
-
-    def inner(self, a, b):                             # coordinate <.,.> on tangents; PER-ELEMENT over
-        ...                                            #   leading stacks (0-d scalar unstacked)
-
-    def point_norm_sq(self, x_cores):                  # ‖X‖² in the coordinate metric (regularizer);
-        ...                                            #   per-element over the stack C
-
-    def point_tangent(self, frame, centers):           # X as a gauged tangent v_X (regularizer)
-        ...
-
-    def point_data(self, x_cores):                     # x_cores -> the point as an oracle reads it (a corewise frame)
-        ...
-
-
-# --------------------------------------------------------------------------------------------------
-# The oracle
-# --------------------------------------------------------------------------------------------------
-class Oracle(Protocol):
-    """What an optimizer asks of a fit (the fitting layer's extension point): one
-    operation, ``query``, at a frame: a manifold frame with the point's ``centers``, or a corewise point (its own
-    cores, no centers). Declared here, by the consumer, as documentation. The built-in implementation is
-    :py:class:`~t3toolbox.backend.optimization.fitting.LeastSquaresOracle`.
-
-    An oracle is a frozen description with no arrays (it rides as jax ``aux_data``; value-hashed); its data are its
-    ``batch``, which the optimizers pass through unread (``None`` for an oracle with no data), with one exception, the
-    default draw below. ``query`` returns the
-    values of ``want``, aligned with it, and ``held``: anything the oracle wants back at the same frame and batch,
-    passed back unread by the optimizers; in a compiled program it must be something jax can carry (arrays,
-    tuples, ``None`` or a registered record). The required outputs are ``f``, ``g``, ``JtJp`` and
-    ``Jp_norm_sq``; ``optional_outputs`` names which of ``Kp``, ``Jp``, ``r``, ``r_block_sumsq``, ``y_block_sumsq``
-    and ``f_resolution`` it supplies. ``g``, ``JtJp`` and ``Kp`` are the coordinates of covectors (``T*``; on a
-    corewise point, of the core space's dual). The two block
-    sums are what the display divides, per block (:py:func:`~t3toolbox.backend.optimization.optimizer_display.relative_errors`):
-    the least-squares oracle's are ``<r, M r>`` and ``<y, M y>``, weighted and scaled like ``f``, so a user oracle
-    that returns plain sums of squares gets plain ratios.
-
-    **What the optimizers rely on.** ``held`` is valid for one frame and one batch: the optimizers hand a model's
-    ``held`` back only to queries at that model's frame on that model's batch, and never across a draw, a trial point,
-    a new model, a validation batch or an alignment pass (nothing in the record says which frame or batch it is
-    for). ``f`` and the blocks are per element of the frame stack ``C``. A drawn batch's ``f`` and its blocks
-    estimate the full batch's (the least-squares oracle's ``minibatch_scale``); the optimizers add the
-    regularizer unscaled. ``Kp`` is needed by ``hessian='exact'`` and ``'switch'``, ``Jp`` by
-    :py:meth:`LocalModel.jacobian` and ``r`` by :py:attr:`LocalModel.residual` (each checked structurally where it
-    is needed). Without ``f_resolution`` the trust region's floor is ``eps |f|``, ``eps`` read off ``f``'s dtype.
-
-    **What a batch may have** (the least-squares batch has all three): ``check(shape, stack_shape=()) -> None``,
-    the structural checker of the batch against the mode sizes ``shape`` and the model's stack of base points
-    ``stack_shape`` (``C``; ``()`` for an unstacked model), which the frontend calls, always with the model's
-    ``stack_shape``, where a batch enters; and the property ``n_measurements`` with ``take(indices)``, which the
-    default draw of ``mc_sgd`` and ``adam`` calls (:py:func:`flat_draw`): a batch without them needs a ``draw``. A
-    user's ``draw`` returns a batch of the same kind and jet shape as the full batch; the backend does not check it.
-    An oracle that reuses :py:class:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch` reads the kind and the jet shape
-    off it.
-    """
-    optional_outputs: ClassVar[Tuple[str, ...]]
-
-    def query(
-            self,
-            frame:            Tuple,                   # a manifold frame or a corewise point
-            batch:            Any,                     # opaque to the optimizers; None if it has no data
-            want:             Tuple[str, ...],         # required: f, g, JtJp, Jp_norm_sq; optional: Kp, Jp, r,
-                                                       #   r_block_sumsq, y_block_sumsq, f_resolution
-            centers:          Optional[Tuple] = None,  # (Vc, Hc): the point at a manifold frame; None on a point
-            coordinates:      Optional[Tuple] = None,  # X, (V, H): JtJp, Jp_norm_sq, Jp
-            core_directions:  Optional[Tuple] = None,  # X, (D_dot, G_dot): Kp
-            held:             Any = None,              # what an earlier query at this frame and batch returned
-    ) -> Tuple[
-        Tuple[Any, ...],  # values, aligned with want: r, Jp Y*; g, JtJp, Kp T*; f, Jp_norm_sq, f_resolution ℝ;
-                          #   r_block_sumsq, y_block_sumsq ℝ per block
-        Any,              # held: any object jax can carry in a compiled program
-    ]:
-        ...
-
-
 _NEWTON_HESSIAN_MODES = bfit._HESSIAN_MODES + ('switch',)       # newton_cg's: 'switch' is a solver mode, not a model's
-
-
-def _require_draw(
-        batch:  Any,
-        draw:   Optional[Callable],  # the user's draw, or None (the default flat_draw)
-        who:    str,
-) -> None:
-    """Structural, at entry: without a ``draw`` the batch needs ``take(indices)`` and the property
-    ``n_measurements`` (an int), the default draw (:py:func:`flat_draw`); else a ``ValueError``, which says so when
-    ``n_measurements`` is a method (a batch written before it became a property)."""
-    if draw is not None:
-        return
-    n = getattr(batch, 'n_measurements', None)
-    if callable(n):
-        raise ValueError('%s: %s.n_measurements is a method; the default draw reads n_measurements as a property of '
-                         'the batch now, an int (and calls batch.take(indices)); make it a property, or pass draw=, '
-                         'a function draw(rng) returning a batch' % (who, type(batch).__name__))
-    if not callable(getattr(batch, 'take', None)) or not isinstance(n, numbers.Integral):
-        raise ValueError('%s: %s has no take(indices) and the property n_measurements (an int), the default draw; '
-                         'pass draw=, a function draw(rng) returning a batch of the same kind and jet shape'
-                         % (who, type(batch).__name__))
 
 
 # --------------------------------------------------------------------------------------------------
@@ -385,8 +203,8 @@ def _model_gradient(
 
 
 def _mc_sgd_step(
-        geom:         Any,  # the Geometry (static)
-        oracle:       Any,  # the Oracle (static)
+        geom:         Any,  # the geometry (static)
+        oracle:       Any,  # the oracle (static)
         regularizer:  Any,  # the Regularizer or None (static)
         cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -413,8 +231,8 @@ def _mc_sgd_step(
 
 
 def _adam_step(
-        geom:         Any,  # the Geometry (static)
-        oracle:       Any,  # the Oracle (static)
+        geom:         Any,  # the geometry (static)
+        oracle:       Any,  # the oracle (static)
         regularizer:  Any,  # the Regularizer or None (static)
         cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -514,23 +332,15 @@ def _resolve_g0_reference(
     """Resolve which reference ``‖g0‖`` the relative tests use (``docs/fitting_and_optimization.md`` §5).
 
     ``None`` means the geometry's own: ``'zero'`` when it has a zero-point frame (the manifold
-    geometries), else ``'warm_start'`` (the corewise geometries, and a custom geometry without the
-    optional ``zero_base_point`` member). An explicit ``'zero'`` with no zero-point frame is a structural
-    error. A vanishing zero reference is never silently replaced: by default it falls back to the warm
+    geometries), else ``'warm_start'`` (the corewise geometries, whose ``zero_base_point`` is ``None``). An explicit
+    ``'zero'`` with no zero-point frame is a structural error. A vanishing zero reference is never silently replaced: by default it falls back to the warm
     start with a ``RuntimeWarning``; an explicit ``'zero'`` raises."""
-    zpf = getattr(geom, 'zero_base_point', None)
     if g0_reference == 'warm_start':
         return 'warm_start', None
     if g0_reference is None and not compute:
         return None, None                   # the overrides fix both references: nothing to resolve
     explicit = g0_reference == 'zero'
-    if zpf is None:
-        if explicit:
-            raise ValueError("%s: g0_reference='zero' needs a geometry with a zero_base_point member; %s "
-                             "has none (pass g0_reference='warm_start', or give the geometry a "
-                             "zero_base_point)" % (who, type(geom).__name__))
-        return 'warm_start', None
-    base0 = zpf(frame)
+    base0 = geom.zero_base_point(frame)
     if base0 is None:
         if explicit:
             raise ValueError("%s: g0_reference='zero' has no meaning on %s, which defines no zero-point frame "
@@ -552,8 +362,8 @@ def _resolve_g0_reference(
 
 
 def gradient_descent(
-        geom:    Any,  # the Geometry
-        oracle:  Any,  # the Oracle
+        geom:    Any,  # the geometry
+        oracle:  Any,  # the oracle
         batch:   Any,  # its batch
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -636,8 +446,8 @@ def gradient_descent(
 
 
 def mc_sgd(
-        geom:    Any,  # the Geometry
-        oracle:  Any,  # the Oracle
+        geom:    Any,  # the geometry
+        oracle:  Any,  # the oracle
         batch:   Any,  # its full batch
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -676,7 +486,6 @@ def mc_sgd(
     (:py:func:`_prepare_jit_inputs`) -- so the
     **default** draw then slices the on-device batch (a custom ``draw`` should return jax batches to stay on device)."""
     _require_unstacked(geom, x0, 'mc_sgd')
-    _require_draw(batch, draw, 'mc_sgd')
     x0, batch = _prepare_jit_inputs(use_jit, x0, batch)
     draw = draw if draw is not None else bfit.flat_draw(batch, batch_size)
     a_smooth = 1.0 - math.exp(-1.0 / smooth_tau)
@@ -699,8 +508,8 @@ def mc_sgd(
 
 
 def adam(
-        geom:    Any,  # the Geometry
-        oracle:  Any,  # the Oracle
+        geom:    Any,  # the geometry
+        oracle:  Any,  # the oracle
         batch:   Any,  # its full batch
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -736,7 +545,6 @@ def adam(
     recompile), auto-converting numpy inputs to jax first (:py:func:`_prepare_jit_inputs`). ``stats['losses']`` is
     the full-batch objective (:py:func:`point_objective`) every 50 steps."""
     _require_unstacked(geom, x0, 'adam')
-    _require_draw(batch, draw, 'adam')
     x0, batch = _prepare_jit_inputs(use_jit, x0, batch)
     b1, b2 = betas
 
@@ -1299,19 +1107,16 @@ def _objective_resolution(
     cannot be measured. The trust region's ``objective_floor`` reads it (times ``_TR_RESOLUTION_FACTOR``), and so does
     the switch's rounding gate (times ``_SWITCH_ROUNDING`` on top).
 
-    The misfit's part is the oracle's optional ``f_resolution`` (for least squares the cancellation error of
+    The misfit's part is the oracle's ``f_resolution`` (for least squares the cancellation error of
     ``1/2 <r, M r>``, ``eps (|y|_M |r|_M + |f|)`` with ``|v|_M = <v, M v>^(1/2)``, ``M`` with a draw's scale), queried
     here at the model's frame with its ``held``; the regularizer adds ``eps |rho|`` (the oracle's covers the misfit
-    only; together they are the 2026.5.0 floor ``eps (|omega y| |omega r| + |f + rho|)``). An oracle without
-    ``f_resolution``: ``eps |f|`` and ``eps |rho|``. ``eps`` is read off the dtype of the model's ``f``
+    only; together they are the 2026.5.0 floor ``eps (|omega y| |omega r| + |f + rho|)``). ``eps`` is read off the dtype of the model's ``f``
     (TARGET_DECISIONS 8.4). The resolution is a scale estimate, so either route's ``|r|`` serves: the frame route's here
     sizes the point-route values the acceptance compares (D9) as well."""
     eps = _resolution_eps(lm.f)
     rho = 0.0 if regularization is None else abs(float(regularization))
-    if 'f_resolution' in tuple(getattr(lm.oracle, 'optional_outputs', ())):
-        (f_resolution,), _ = lm.oracle.query(lm.frame, lm.batch, ('f_resolution',), centers=lm.centers, held=lm.held)
-        return float(f_resolution) + eps * rho
-    return eps * (abs(float(lm.f)) + rho)
+    (f_resolution,), _ = lm.oracle.query(lm.frame, lm.batch, ('f_resolution',), centers=lm.centers, held=lm.held)
+    return float(f_resolution) + eps * rho
 
 
 _TINY = float(np.finfo(np.float64).tiny)   # the smallest positive normal float (== sys.float_info.min)
@@ -1336,8 +1141,8 @@ def _lift_diagnostics(
     Optional[float],  # lift_sigma_min, or None
     Optional[float],  # lift_eps, or None
 ]:
-    """The exact-mode lift diagnostics, read duck-typed off the geometry's curvature data (its optional
-    ``sigma_min`` / ``eps`` attributes; :py:class:`Geometry`). ``None`` in Gauss-Newton mode, where the data
+    """The exact-mode lift diagnostics, read off the geometry's curvature data (the manifold geometries' carries
+    ``sigma_min`` and ``eps``; the corewise geometries' has neither). ``None`` in Gauss-Newton mode, where the data
     has none (corewise), or where the curvature term vanishes (``geometry_data is None``)."""
     data = lm.curvature.geometry_data if lm.curvature is not None else None
     sigma_min, eps = getattr(data, 'sigma_min', None), getattr(data, 'eps', None)
@@ -1439,8 +1244,8 @@ def _gauss_newton_view(
 
 
 def newton_cg(
-        geom:    Any,  # the Geometry
-        oracle:  Any,  # the Oracle
+        geom:    Any,  # the geometry
+        oracle:  Any,  # the oracle
         batch:   Any,  # its batch (a LeastSquaresBatch; uniform: packed, pack_batch)
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -1683,8 +1488,6 @@ def newton_cg(
         raise ValueError("on_line_search_failure must be 'stop' or 'accept'; got %r" % (on_line_search_failure,))
     hessian = bfit._check_hessian(hessian, 'newton_cg', _NEWTON_HESSIAN_MODES)
     switch = _check_switch_options(hessian, switch_tau, switch_k, switch_cg_forcing_power, switch_track)
-    if hessian != 'gauss_newton':                                       # exact / switch: Kp and the members, at the call
-        bfit._require_exact_capable(oracle, geom, hessian)
     exact = hessian == 'exact'
     model_hessian = 'gauss_newton' if hessian == 'gauss_newton' else 'exact'   # 'switch' builds exact-mode models
     if curvature_damping is not None and model_hessian != 'exact':

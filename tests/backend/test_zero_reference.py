@@ -289,21 +289,6 @@ class TestReferenceResolution(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'g0_reference must be'):
             cases[0][1].newton_cg(self.x0.data, g0_reference='start')
 
-    def test_custom_geometry_without_the_member(self):
-        """(a), m34: a custom geometry with only the nine required members runs unchanged -- the default is
-        the warm start, bit-identical to an explicit 'warm_start' on the geometry it wraps -- and an explicit
-        'zero' names the missing member."""
-        custom = self._problem(_NineMemberGeometry(bgeo.ManifoldGeometryOps()))
-        _, st_custom = custom.newton_cg(self.x0.data, max_newton=4)
-        _, st_base = self._problem(bgeo.ManifoldGeometryOps()).newton_cg(self.x0.data, max_newton=4,
-                                    g0_reference='warm_start')
-        self.assertEqual(st_custom['losses'], st_base['losses'])
-        self.assertEqual(st_custom['history'][0]['g0_reference'], 'warm_start')
-        with self.assertRaisesRegex(ValueError, 'zero_base_point'):
-            custom.newton_cg(self.x0.data, max_newton=1, g0_reference='zero')
-        with self.assertRaisesRegex(ValueError, 'zero_base_point'):
-            custom.gradient_descent(self.x0.data, n_iter=1, g0_reference='zero')
-
     def test_overrides_win_and_skip_the_computation(self):
         """(f), m32: g0norm_newton alone sets both references and never asks for the zero-point frame;
         g0norm_cg alone sets only CG and does not skip; the reference is computed once per run."""

@@ -199,8 +199,7 @@ class LeastSquaresBatch:
 
     Every frontend entry (:py:func:`~t3toolbox.fitting.local_model`, the optimizers, a validation batch, the batch a
     draw returns) takes this class, and refuses the backend's: a ragged point a ragged batch, a uniform point a packed
-    batch of its mode sizes and its ``N``. A batch of a user's own type passes with its arrays unread; its ``check``, if
-    it has one, is called where it enters. ``==`` is not defined (compare the fields you mean).
+    batch of its mode sizes and its ``N``. ``==`` is not defined (compare the fields you mean).
 
     Examples
     --------
@@ -695,11 +694,8 @@ class LocalModel:
     @property
     def batch(self):
         '''The batch (read-only): the frontend :py:class:`~t3toolbox.fitting.LeastSquaresBatch`, rebuilt from the
-        backend model's, packed on the uniform layer with the frame's mode sizes; a batch of a user's own type as the
-        backend model holds it.'''
+        backend model's, packed on the uniform layer with the frame's mode sizes.'''
         b = self.backend.batch
-        if not isinstance(b, fb.LeastSquaresBatch):
-            return b
         return LeastSquaresBatch._from_data(b, tuple(self._frame.shape) if _is_uniform_frame(self._frame) else None)
 
     @property
@@ -935,7 +931,7 @@ def _tied(
 
 
 def prepare_batch(
-        batch:  Any,                                                        # a frontend LeastSquaresBatch, a user's, None
+        batch:  Any,                                                        # a frontend LeastSquaresBatch, or None
         x:      Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # its shape; uniform: its width N
 
         who:    str,                  # the entry, for the messages: 'local_model', 'newton_cg', ...
@@ -949,8 +945,7 @@ def prepare_batch(
     (``batch.check(x.shape, stack_shape=x.stack_shape)``, a packed one on its members unpacked with its mode sizes:
     structural, before any work), unless ``check=False`` (a draw's batch, every step). It returns the batch's
     :py:attr:`~LeastSquaresBatch.data`, the backend batch. A backend ``LeastSquaresBatch`` is refused (its packed
-    members carry no widths, so nothing could compare them); a batch of any other type, a user's own, passes with its
-    arrays unread, its ``check`` called if it has one. The engine checks the packed form again on every call (the
+    members carry no widths, so nothing could compare them), and so is a batch of any other type. The engine checks the packed form again on every call (the
     backend user's checks).'''
     if batch is None:
         return None
@@ -959,10 +954,8 @@ def prepare_batch(
                         't3toolbox.fitting.LeastSquaresBatch, made with the same arguments (a packed per-mode member '
                         'wrapped with its mode sizes, PackedVectors(array, mode_sizes)), and hands the backend its '
                         '.data' % (who, what))
-    if not isinstance(batch, LeastSquaresBatch):     # a user's own type: its arrays unread, its check called
-        if check and callable(getattr(batch, 'check', None)):
-            batch.check(tuple(x.shape), stack_shape=tuple(x.stack_shape))
-        return batch
+    if not isinstance(batch, LeastSquaresBatch):     # the parse does not check a class that states no field types
+        raise TypeError('%s: %s is a t3toolbox.fitting.LeastSquaresBatch; got a %s' % (who, what, type(batch).__name__))
     uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
     form = batch._form()
     if form == 'uniform' and not uniform:                                                        # E5
@@ -1062,7 +1055,7 @@ def _minimal(
 
 def prepare_fit(
         geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
-        batch:     Any,                                                         # a LeastSquaresBatch, or a user's own
+        batch:     Any,                                                         # a LeastSquaresBatch
         x0:        Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
         who:       str,                                                         # the optimizer, for the messages
 
@@ -1115,7 +1108,7 @@ def prepare_fit(
 def local_model(
         geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
         oracle:    Any,                                                     # known by what it can do: a LeastSquaresOracle
-        batch:     Any,                                                     # a LeastSquaresBatch, or a user's own batch
+        batch:     Any,                                                     # a LeastSquaresBatch
         x:         Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
 
         regularizer:        Any = None,                                                 # known by what it can do
@@ -1126,8 +1119,7 @@ def local_model(
     '''The local model of ``oracle`` on ``batch`` at ``x`` through ``geometry`` (:py:class:`LocalModel`).
 
     It takes the batch in the point's form (a frontend :py:class:`LeastSquaresBatch`, ragged for a ragged ``x``, packed
-    with :py:meth:`LeastSquaresBatch.pack` for a uniform one, of its mode sizes and ``N``; a batch of a user's own type
-    passes with its arrays unread), checks it structurally before any work (``batch.check``), and in safe
+    with :py:meth:`LeastSquaresBatch.pack` for a uniform one, of its mode sizes and ``N``), checks it structurally before any work (``batch.check``), and in safe
     mode checks a start the caller gives as ``base_point=`` (``x`` as a base point of its layer,
     :py:class:`~t3toolbox.tangent_vectors.T3BasePoint` or
     :py:class:`~t3toolbox.uniform_tangent_vectors.UT3BasePoint`) (:py:func:`check_given_base_point`: orthonormal,

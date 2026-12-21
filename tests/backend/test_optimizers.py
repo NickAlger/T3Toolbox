@@ -861,7 +861,6 @@ class TestBackendOptimizers(unittest.TestCase):
             common._JAX_WARNED.discard('use_jit=True')
 
 
-
 # ---------------------------------------------------------------------------------------------------
 # T15: the trust-region loop of newton_cg (step_control='trust_region', the exact Hessian's default)
 # ---------------------------------------------------------------------------------------------------
@@ -1612,75 +1611,7 @@ class TestOracleSeam(unittest.TestCase):
                 wy = math.sqrt(sum(float(np.sum(np.asarray(a, dtype=np.float64) ** 2)) for a in y))
                 by_hand = eps * (wy * math.sqrt(float(r @ r)) + abs(float(lm.f) + rho))
                 self.assertAlmostEqual(opt._objective_resolution(lm, rho), by_hand, delta=1e-5 * by_hand)
-                bare = fit.with_(oracle=_NoResolutionOracle())
-                lm_bare = bare.local_model(x)
-                self.assertAlmostEqual(opt._objective_resolution(lm_bare, rho), eps * (abs(float(lm_bare.f)) + rho),
-                                       delta=1e-6 * eps * (abs(float(lm_bare.f)) + rho))
-                self.assertAlmostEqual(opt._objective_resolution(lm_bare, None), eps * abs(float(lm_bare.f)),
-                                       delta=1e-6 * eps * abs(float(lm_bare.f)))
 
-    # ---- what an oracle must supply --------------------------------------------------------------------------------
-    def test_optional_outputs_are_checked_where_needed(self):
-        """Structural, before any work: mc_sgd and adam without a draw need a batch with take and the property
-        n_measurements (a batch whose n_measurements is still a method is told so); the exact mode needs Kp; jacobian
-        needs Jp and residual needs r. With a draw, a batch without take runs."""
-        fit = self._probe_fit()
-        x0 = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data
-        b = fit.batch
-        no_draw = fit.with_(batch=_BareBatch(b.kind, b.order, b.sample, b.y, block_weight=b.block_weight,
-                                             full_weight=b.full_weight))
-        old_protocol = fit.with_(batch=_MethodCountBatch(b.kind, b.order, b.sample, b.y, block_weight=b.block_weight,
-                                                         full_weight=b.full_weight))
-        not_an_int = fit.with_(batch=_FloatCountBatch(b.kind, b.order, b.sample, b.y, block_weight=b.block_weight,
-                                                      full_weight=b.full_weight))
-        for (name, call), (label, problem, message) in itertools.product(
-                (('mc_sgd', lambda p: p.mc_sgd(x0, np.random.default_rng(0), 10, max_iter=1)),
-                 ('adam', lambda p: p.adam(x0, np.random.default_rng(0), 10, max_iter=1))),
-                (('no take', no_draw, '_BareBatch has no take'),
-                 ('a method', old_protocol, 'n_measurements is a method'),
-                 ('not an int', not_an_int, r'_FloatCountBatch has no take\(indices\) and the property'))):
-            with self.subTest(optimizer=name, batch=label):
-                with unittest.mock.patch.object(opt, '_prepare_jit_inputs', wraps=opt._prepare_jit_inputs) as work:
-                    with self.assertRaisesRegex(ValueError, message):
-                        call(problem)
-                work.assert_not_called()
-        draw = lambda rng: fit.batch.take(rng.choice(60, size=10, replace=False))
-        x, _ = no_draw.mc_sgd(x0, np.random.default_rng(0), 10, draw=draw, max_iter=2)
-        self.assertEqual(len(x[0]), 3)
-        bare = fit.with_(oracle=_BareOracle())
-        lm = bare.local_model(x0)
-        for who, call, name in (('jacobian', lambda: lm.jacobian(lm.gradient), 'Jp'), ('residual', lambda: lm.residual, 'r')):
-            with self.subTest(member=who):
-                with self.assertRaisesRegex(ValueError, "_BareOracle does not supply %r" % name):
-                    call()
-        with self.assertRaisesRegex(ValueError, "does not supply 'Kp'"):
-            bare.local_model(x0, hessian='exact')
-
-
-@dc.dataclass(frozen=True, eq=False)
-class _NoResolutionOracle(LeastSquaresOracle):
-    """An oracle without f_resolution: the floor falls back to eps |f|."""
-    optional_outputs = ('Kp', 'Jp', 'r', 'r_block_sumsq', 'y_block_sumsq')
-
-
-@dc.dataclass(frozen=True, eq=False)
-class _BareOracle(LeastSquaresOracle):
-    """An oracle with the four required outputs only."""
-    optional_outputs = ()
-
-
-@dc.dataclass(frozen=True, eq=False, init=False)
-class _BareBatch(LeastSquaresBatch):
-    """A user's batch type with no default draw (take, n_measurements hidden)."""
-    take = None
-    n_measurements = None
-
-
-@dc.dataclass(frozen=True, eq=False, init=False)
-class _MethodCountBatch(LeastSquaresBatch):
-    """A user's batch type written to the protocol before K1: n_measurements a method."""
-    def n_measurements(self):
-        return 60
 
 
 @dc.dataclass(frozen=True, eq=False, init=False)
@@ -1760,7 +1691,6 @@ class TestStackedPointIsRejected(unittest.TestCase):
         problem = F.fit(bgeo.ManifoldGeometryOps(), 'apply', self.ww, data, regularizer=self.reg)
         _x, stats = problem.newton_cg(x0.data, max_newton=4)
         self.assertLess(stats['losses'][-1], stats['losses'][0])
-
 
 
 class TestWeightCombinations(unittest.TestCase):
@@ -2304,12 +2234,6 @@ def _untied_radius(problem, x0):
     return 0.5 * opt._initial_radius(lm, g, float(problem.geom.inner(g, g)) ** 0.5)
 
 
-@dc.dataclass(frozen=True, eq=False)
-class _NoKpOracle(LeastSquaresOracle):
-    """An oracle that does not supply ``Kp`` (it is not in its ``optional_outputs``): it works with Gauss-Newton only."""
-    optional_outputs = ('Jp', 'r', 'r_block_sumsq', 'y_block_sumsq', 'f_resolution')
-
-
 class TestSwitchNewton(unittest.TestCase):
     """The switch plan's T1-T4 and T6-T8 on numpy: the threshold-disabled and forced-at-0 runs ARE the pure runs; the
     junction; what counts and what resets; where it fires; the options; the stats and row contract (and the timing
@@ -2660,19 +2584,13 @@ class TestSwitchNewton(unittest.TestCase):
                (dict(curvature_damping=1e-3), "newton_cg: curvature_damping is only meaningful with hessian='exact' or "
                                               "'switch'"),
                (dict(hessian='switch', step_control='line_search', tr_radius0=1.0), 'tr_radius0 is only meaningful')]
-        no_two_hole = problem.with_(oracle=_NoKpOracle())
-        cases = [(problem, kw, message) for kw, message in bad] + [
-            (no_two_hole, dict(hessian='switch'), "_NoKpOracle does not supply 'Kp' (it is not in its optional_outputs), "
-                                                  "which hessian='switch' (it still works with hessian='gauss_newton') "
-                                                  "needs"),
-            (no_two_hole, dict(hessian='exact'), "which hessian='exact' (it still works with hessian='gauss_newton')")]
+        cases = [(problem, kw, message) for kw, message in bad]
         for prob, kw, message in cases:
             with self.subTest(**{k: repr(v) for k, v in kw.items()}):
                 with unittest.mock.patch.object(opt, '_prepare_jit_inputs', wraps=opt._prepare_jit_inputs) as work:
                     with self.assertRaisesRegex(ValueError, re.escape(message)):
                         prob.newton_cg(x0, max_newton=1, **kw)
                 work.assert_not_called()
-        no_two_hole.newton_cg(x0, max_newton=1)                                        # Gauss-Newton runs
         _, stats = problem.newton_cg(x0, max_newton=2, hessian='SWITCH', switch_track='ALL')
         self.assertEqual((stats['history'][0]['step_control'], stats['switch_track']), ('trust_region', 'all'))
         _, stats = problem.newton_cg(x0, max_newton=2, hessian='switch', step_control='line_search',
@@ -2690,8 +2608,6 @@ class TestSwitchNewton(unittest.TestCase):
         self.assertTrue(all(args[5] == 1e-3 for args in builds))
         with self.assertRaisesRegex(ValueError, "local_model: hessian must be 'gauss_newton' or 'exact'"):
             problem.local_model(x0, hessian='switch')
-        with self.assertRaisesRegex(ValueError, "_NoKpOracle does not supply 'Kp'"):
-            no_two_hole.local_model(x0, hessian='exact')                                      # the model checks too
 
     def test_stats_and_rows(self):
         """T8: switch mode appends the three stats keys; every row has the five switch fields after the others;

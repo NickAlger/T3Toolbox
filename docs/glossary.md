@@ -340,8 +340,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Notes](entries_apply_probe.md#4-the-riemannian--tangent-versions-and-their-transposes)
 - **gauged** (`T3Tangent.gauged`, `UT3Tangent.gauged`). The same tangent vector in coordinates
   that satisfy the **gauge conditions**: the oblique **gauge projection**. Needs an orthonormal frame.
-- **geometry** (`MANIFOLD`, `COREWISE`, `shared(...)` of each; backend `*GeometryOps`; protocol
-  `optimizers.Geometry`). Where optimization happens: the frame, the Riesz map `Π`, the retraction and the metric,
+- **geometry** (`MANIFOLD`, `COREWISE`, `shared(...)` of each; backend `*GeometryOps`). Where optimization happens: the frame, the Riesz map `Π`, the retraction and the metric,
   bundled. [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
 - **geometry aux** (`precompute`, `geom_aux`; the frontend's `shared_data=`; also: companion). Per-frame data a geometry computes
   once per local model and hands to `riesz`/`retract`; `None` for the plain geometries.

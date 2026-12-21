@@ -316,11 +316,12 @@ class TestFrameStructure(unittest.TestCase):
             problem.local_model(x, base_point=((D, np.concatenate([U, U[..., :1, :]], axis=-2), L, R, shape, masks),
                                                C))
 
-    def test_a_geometry_without_the_member(self):
+    def test_a_corewise_geometry_refuses_a_base_point(self):
+        """On a corewise geometry the base point is the point itself: a given one is refused, by class."""
         fit = F.fit(bgeo.CorewiseGeometryOps(), 'probe', [np.ones((3, n)) for n in SHAPE],
                     [np.ones((3, n)) for n in SHAPE])
         x = t3.TuckerTensorTrain.randn(SHAPE, *TARGET).data
-        with self.assertRaisesRegex(ValueError, 'require_frame_structure'):
+        with self.assertRaisesRegex(ValueError, 'base_point= needs a manifold geometry'):
             fit.local_model(x, base_point=bgeo.ManifoldGeometryOps().base_point(x))
 
 

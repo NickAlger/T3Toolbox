@@ -296,12 +296,12 @@ submanifold, `shared(COREWISE, sharing)` to tied cores, and every optimizer work
   `precompute(frame, centers)` returning a per-frame **geometry aux** that `riesz`/`retract` then receive. The
   aux exists so a geometry with per-frame setup pays for it once per local model rather than once per
   matvec (the shared-factor wrapper's SVD companion is the motivating case); it is `None` for
-  `MANIFOLD`/`COREWISE`, and a custom geometry need only accept and ignore `aux=None`. It is
+  `MANIFOLD`/`COREWISE`. It is
   carried as a leaf on `backend.optimization.fitting.LocalModel` (`geom_aux`) and on `fitting.LocalModel`
-  (`geometry_aux`) — [`contributor/precompute_and_caching.md`](contributor/precompute_and_caching.md). One more member is
-  **optional** (looked up duck-typed): `zero_base_point(frame)`, the canonical frame at the zero tensor with zero
-  centers, where the default Newton reference is evaluated (§5). The manifold geometries define it, the corewise
-  ones return `None`, and a custom geometry without it gets the warm-start reference. Three more optional members
+  (`geometry_aux`) — [`contributor/precompute_and_caching.md`](contributor/precompute_and_caching.md). One more member:
+  `zero_base_point(frame)`, the canonical frame at the zero tensor with zero centers, where the default Newton
+  reference is evaluated (§5). The manifold geometries define it; the corewise ones return `None`, and get the
+  warm-start reference. Three more optional members
   serve a start frame after a rank increase ([`aligned_padded_frame.md`](aligned_padded_frame.md)), defined on the
   manifold geometries only: `with_frame(frame)`, the geometry at a frame's structure;
   `require_frame_structure(x_cores, frame)`, a structural check from integers and held masks (needed by

@@ -389,7 +389,6 @@ class TestFrontendUniformOptimizers(unittest.TestCase):
         self.assertLess(stats['losses'][-1], stats['losses'][0])
 
 
-
 class TestReview20260822Frontend(unittest.TestCase):
     """Frontend-adapter findings from the 2026-08-22 review (C6, C9, C12)."""
 
@@ -1372,7 +1371,6 @@ def cw_leaves(tree):
     return [tree]
 
 
-
 class TestOneKindAndOrderPerFit(unittest.TestCase):
     """K1 part 0: with the kind and the order in the batch each batch is read under its own, so the frontend refuses a
     second batch of another kind or order (a validation batch at entry, each drawn batch at its draw) before it could
@@ -1427,11 +1425,8 @@ def jets_of(ww, pp):
     return affine_jet(ww, pp)
 
 
-class TestFrontendOnlyAndUserOracles(unittest.TestCase):
-    """P16 (the answers of 20:15): a fit from derivative data needs nothing from ``t3toolbox.backend``; and the
-    frontend optimizers drive an oracle that is not the least-squares one: one without a draw (``take``) raises in
-    ``mc_sgd`` and ``adam`` before any work and runs with a draw, and one without ``f_resolution`` gets the trust
-    region's fallback floor ``eps |f|`` (the backend's ``test_the_floor_reads_eps_off_f`` pins its value)."""
+class TestFrontendOnlyFit(unittest.TestCase):
+    """P16 (the answers of 20:15): a fit from derivative data needs nothing from ``t3toolbox.backend``."""
 
     def test_a_frontend_only_fit_from_derivative_data(self):
         """Derivatives of a rank-(2, 2, 2) tensor along lines, up to order 2, are fitted from the zero tensor with the
@@ -1442,7 +1437,7 @@ class TestFrontendOnlyAndUserOracles(unittest.TestCase):
         import math
         import t3toolbox.fitting as fitting
         import t3toolbox.optimizers as optimizers
-        self.assertNotIn('backend', inspect.getsource(TestFrontendOnlyAndUserOracles._fit_body))
+        self.assertNotIn('backend', inspect.getsource(TestFrontendOnlyFit._fit_body))
         x, target = self._fit_body(fitting, optimizers, math)
         err = float(np.linalg.norm(x.to_dense() - target.to_dense()) / np.linalg.norm(target.to_dense()))
         self.assertLess(err, 1e-8)
@@ -1472,64 +1467,6 @@ class TestFrontendOnlyAndUserOracles(unittest.TestCase):
         x0 = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 2, 2), (1, 2, 2, 1))
         return x_true, ww, LeastSquaresBatch('apply', (), ww, x_true.apply(ww)), x0
 
-    def test_a_user_batch_without_a_draw(self):
-        from unittest import mock
-        import t3toolbox.backend.optimization.optimizers as bopt
-        from t3toolbox.fitting import LeastSquaresOracle
-        _, _, batch, x0 = self._apply_fit()
-        oracle = LeastSquaresOracle()
-        bare = _NoDrawBatch(batch.kind, batch.order, batch.sample, batch.y)
-        for name, call in (('mc_sgd', lambda: topt.mc_sgd(t3m.MANIFOLD, oracle, bare, x0, np.random.default_rng(0), 8,
-                                                          max_iter=1)),
-                           ('adam', lambda: topt.adam(t3m.COREWISE, oracle, bare, x0, np.random.default_rng(0), 8,
-                                                      max_iter=1))):
-            with self.subTest(optimizer=name):
-                with mock.patch.object(bfit, 'local_model', wraps=bfit.local_model) as work:
-                    with self.assertRaisesRegex(ValueError, '_NoDrawBatch has no take'):
-                        call()
-                work.assert_not_called()
-        draw = lambda rng: batch.take(rng.choice(30, size=8, replace=False))
-        x, _ = topt.mc_sgd(t3m.MANIFOLD, oracle, bare, x0, np.random.default_rng(0), 8, draw=draw, max_iter=2)
-        self.assertIsInstance(x, t3.TuckerTensorTrain)
-
-    def test_the_floor_without_f_resolution(self):
-        """A trust-region run (exact, a large first radius: trials are rejected, so the floor is read) on an oracle without
-        ``f_resolution`` never asks for it, reads the floor ``eps (|f| + |rho|)`` with ``eps`` of ``f``'s dtype, and is
-        the backend run on the same oracle (the frontend forwards the oracle)."""
-        from unittest import mock
-        import t3toolbox.backend.optimization.optimizers as bopt
-        _, _, batch, x0 = self._apply_fit()
-        oracle = _NoResolutionOracle()
-        asked = []
-        real = _NoResolutionOracle.query
-
-        def spy(self_, frame, batch_, want, *args, **kwargs):
-            asked.extend(want)
-            return real(self_, frame, batch_, want, *args, **kwargs)
-
-        calls = []
-        real_floor = bopt._objective_resolution
-
-        def floor(lm, rho):
-            value = real_floor(lm, rho)
-            calls.append((float(lm.f), float(rho or 0.0), np.dtype(lm.f.dtype), float(value)))
-            return value
-
-        with mock.patch.object(_NoResolutionOracle, 'query', spy), mock.patch.object(bopt, '_objective_resolution',
-                                                                                      floor):
-            x, stats = topt.newton_cg(t3m.MANIFOLD, oracle, batch, x0, hessian='exact', tr_radius0=1e3, max_newton=12)
-        self.assertNotIn('f_resolution', asked)
-        self.assertGreater(len(calls), 0)                         # the floor was read (a rejection)
-        for f, rho, dtype, value in calls:                        # eps (|f| + |rho|), eps of f's dtype
-            eps = float(np.finfo(dtype).eps)
-            self.assertAlmostEqual(value, eps * (abs(f) + abs(rho)), delta=1e-9 * eps * (abs(f) + abs(rho)))
-        twin = _twin(t3m.MANIFOLD, oracle, batch, x0)
-        xb, sb = bopt.newton_cg(twin.geom, oracle, twin.batch, twin.x0_cores, hessian='exact', tr_radius0=1e3,
-                                max_newton=12)
-        self.assertEqual(stats['losses'], sb['losses'])
-        self.assertEqual(stats['stop_reason'], sb['stop_reason'])
-
-
 def _ls_subclass(name, **fields):
     import dataclasses as dc_
     from t3toolbox.fitting import LeastSquaresOracle
@@ -1549,8 +1486,6 @@ class _NoDrawBatch:
         if name in ('take', 'n_measurements', '_batch'):
             raise AttributeError(name)
         return getattr(self._batch, name)
-_NoResolutionOracle = _ls_subclass('_NoResolutionOracle',
-                                   optional_outputs=('Kp', 'Jp', 'r', 'r_block_sumsq', 'y_block_sumsq'))
 
 
 if __name__ == "__main__":

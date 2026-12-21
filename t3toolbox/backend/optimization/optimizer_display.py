@@ -571,13 +571,11 @@ def make_newton_display(
     ``batch``'s, or the two halves of a ``train|val`` cell are different quantities (a weighted ratio beside an
     unweighted one, say). A ``val_batch`` of another kind or jet
     shape than ``batch`` raises a ``ValueError`` at once: its table would set two different quantities side by side.
-    An oracle that lacks either block sum (not in its ``optional_outputs``) gets the header lines and no table, and its
-    records no error arrays.
 
     **The records.** Each row appends a self-contained record: the history's scalar fields, ``train_err`` and (with a
     ``val_batch``) ``val_err`` in the block shape (``(d,) + F`` probe, ``F`` apply, ``()`` entries), nothing
     reduced. ``error_table=False`` changes the printed text only. The layout of the printed table follows the batch's
-    ``order`` (:py:func:`format_newton_iter`; a batch without one: axes labelled by position).
+    ``order`` (:py:func:`format_newton_iter`).
 
     After a **rejected** trust-region trial (``tr_accepted is False``) the next row starts from the same point with
     the same local model, so it reuses that row's errors -- no queries for an unchanged ``x``. (Reuse is keyed on that
@@ -615,16 +613,13 @@ def make_newton_display(
     >>> print(bool(records[-1]['val_err'].max() < records[0]['val_err'].min()))
     True
     """
-    outputs = tuple(getattr(oracle, 'optional_outputs', ()))
-    tables = 'r_block_sumsq' in outputs and 'y_block_sumsq' in outputs
-    order = getattr(batch, 'order', None)
-    order = None if order is None else tuple(order)
+    order = tuple(batch.order)
     if val_batch is not None:                    # one kind and one order per fit: each batch is read under its own
-        given = (getattr(val_batch, 'kind', None), getattr(val_batch, 'order', None))
-        if given != (getattr(batch, 'kind', None), getattr(batch, 'order', None)):
+        given = (val_batch.kind, tuple(val_batch.order))
+        if given != (batch.kind, order):
             raise ValueError('make_newton_display: the validation batch is of kind %r and order %r, the batch of kind '
                              '%r and order %r; their tables would set two different quantities side by side'
-                             % (given + (getattr(batch, 'kind', None), getattr(batch, 'order', None))))
+                             % (given + (batch.kind, order)))
     denominators: dict = {}              # 'train' (and 'val'): y_block_sumsq, queried once at the first row's frame
     records: list = []
     previous = {'lm': None}              # the last row's model if it was a rejected TR trial, and its errors
@@ -654,10 +649,8 @@ def make_newton_display(
     def callback(info):
         if previous['lm'] is not None and info.lm is previous['lm']:   # a rejected trial keeps x and its model:
             train_err, val_err = previous['tables']                     #   the errors are unchanged
-        elif tables:
-            train_err, val_err = errors(info.lm)
         else:
-            train_err = val_err = None
+            train_err, val_err = errors(info.lm)
         previous['lm'] = info.lm if getattr(info, 'tr_accepted', None) is False else None   # the SAME model next row
         previous['tables'] = (train_err, val_err)                                 # (not a reused callback's next run)
         if print_fn is not None:

@@ -330,15 +330,6 @@ def _start():
     return t3.TuckerTensorTrain.randn(SH, (2, 2, 2), (1, 2, 2, 1)).data
 
 
-class _NoBlockSums(LeastSquaresOracle):
-    """An oracle without the block sums (both, or only y_block_sumsq): the display prints the header lines only."""
-    optional_outputs = ('Kp', 'Jp', 'r', 'f_resolution')
-
-
-class _NoDataBlockSums(LeastSquaresOracle):
-    optional_outputs = ('Kp', 'Jp', 'r', 'r_block_sumsq', 'f_resolution')
-
-
 class TestMakeNewtonDisplay(unittest.TestCase):
     """P16 part 3: ``make_newton_display(oracle, batch, val_batch, ...)`` -- the errors through the oracle's block sums,
     the records in the block shape, the validation query without the training ``held``, ``error_table``."""
@@ -638,23 +629,6 @@ class TestMakeNewtonDisplay(unittest.TestCase):
         self.assertIsNot(records2[-1]['train_err'], records2[-2]['train_err'])
         self.assertFalse(np.allclose(records2[-1]['val_err'], records2[-2]['val_err']))
 
-    def test_an_oracle_without_block_sums_gets_the_header_lines(self):
-        """An oracle lacking either block sum: each row prints its header line and no table, and its records carry the
-        scalars and no error arrays; with or without a validation batch."""
-        for cls in (_NoBlockSums, _NoDataBlockSums):
-            for validation in (False, True):
-                with self.subTest(oracle=cls.__name__, validation=validation):
-                    oracle = cls()
-                    batch = _batch('probe', (), 40, self.rng, self.target)
-                    val_batch = _batch('probe', (), 15, self.rng, self.target) if validation else None
-                    stats, records, printed, _ = self.run_display(oracle, batch, val_batch)
-                    self.assertEqual(len(printed), len(stats['history']))
-                    for text, rec in zip(printed, records):
-                        self.assertEqual(text.count('\n'), 0)
-                        self.assertTrue(text.startswith('iter '))
-                        self.assertNotIn('train_err', rec)
-                        self.assertNotIn('val_err', rec)
-                        self.assertIn('objective', rec)
 
     def test_error_table_false_changes_no_record(self):
         """error_table=False: each block is the error_table=True block's header line alone; the records are equal

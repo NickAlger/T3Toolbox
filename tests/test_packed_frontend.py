@@ -807,19 +807,9 @@ class _UserBatch:
         return getattr(self._held, name)
 
 
-class _RecordingOracle(fb.LeastSquaresOracle):
-    '''The library's oracle, recording each batch it is given (a user's own batch is read through what it holds).'''
-    received = []
-
-    def query(self, frame, batch, want, *args, **kwargs):
-        _RecordingOracle.received.append(batch)
-        held = batch._held if isinstance(batch, _UserBatch) else batch
-        return super().query(frame, held, want, *args, **kwargs)
-
-
 class TestWhereABatchEnters(unittest.TestCase):
     '''E1 to E5 at every entry: ``local_model``, the optimizers, ``newton_cg``'s validation batch, a batch a draw
-    returns (prose §0); a batch of a user's own type passes to the user's oracle unread.'''
+    returns (prose §0); a batch of another type is refused.'''
 
     def setUp(self):
         self.x, self.ux, _ = uniform_point()
@@ -831,6 +821,16 @@ class TestWhereABatchEnters(unittest.TestCase):
 
     def draw_of(self, batch):
         return lambda rng: batch
+
+    def test_a_batch_of_another_type_is_refused(self):
+        '''Only the library's batch: anything else is a TypeError where it enters, before any work.'''
+        o, x = self.oracle, self.x
+        for who, call in (('local_model', lambda b: fitting.local_model(t3m.MANIFOLD, o, b, x)),
+                          ('newton_cg', lambda b: topt.newton_cg(t3m.MANIFOLD, o, b, x, max_newton=1))):
+            with self.subTest(entry=who):
+                with self.assertRaisesRegex(TypeError, '%s: the batch is a t3toolbox.fitting.LeastSquaresBatch; got a '
+                                                       'dict' % who):
+                    call({'kind': 'apply'})
 
     def test_the_rows(self):
         o, x, ux, rg, pk = self.oracle, self.x, self.ux, self.ragged, self.packed
@@ -887,17 +887,6 @@ class TestWhereABatchEnters(unittest.TestCase):
             with self.subTest(row=row):
                 with self.assertRaisesRegex(error, exactly(words)):
                     call()
-
-    def test_a_user_batch_passes_unread_to_the_user_s_oracle(self):
-        mine = _UserBatch(self.ragged.data)
-        _RecordingOracle.received.clear()
-        model = fitting.local_model(t3m.MANIFOLD, _RecordingOracle(), mine, self.x)
-        self.assertGreater(len(_RecordingOracle.received), 0)
-        self.assertTrue(all(b is mine for b in _RecordingOracle.received))
-        self.assertIs(model.batch, mine)
-        ragged = fitting.local_model(t3m.MANIFOLD, self.oracle, self.ragged, self.x)
-        self.assertTrue(close(model.objective_value, ragged.objective_value))
-
 
 class TestTheLocalModel(unittest.TestCase):
     '''The frontend model on a uniform point: for the probe kind its residual and Jacobian product are

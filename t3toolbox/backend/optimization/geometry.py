@@ -11,6 +11,18 @@ beside the frame: the frame alone does not determine the point. The frontend twi
 :py:class:`t3toolbox.manifold.ManifoldGeometry` and ``CorewiseGeometry``, which serve both layers;
 these are the check-free versions a raw-``.data`` user calls directly.
 
+**What the members are.** ``base_point(x_cores)`` returns the point as the pair ``(frame, centers)``: the
+linearization frame, and the point's centers ``(Vc, Hc)`` there (on the uniform layout the two supercores), from the
+same sweep. The centers are not the point as a tangent (read so, ``(frame, centers)`` is ``2d`` times the point; the
+point as a tangent is ``point_tangent(frame, centers)``). A corewise geometry's frame is the point itself and its
+centers are ``None``. ``riesz(frame, coordinates, aux)`` is the Riesz map ``T* -> T``: the gauged coordinates of the
+vector that represents a covector, ``inner(riesz(g), v) = g . v`` for every gauged ``v``. ``point_data(x_cores)`` is
+the point as the oracle reads it, a corewise frame (on the uniform layout with the geometry's shape and masks), so the
+objective at a point with no model never samples the point through a frame of it. ``zero_base_point(frame)`` is the
+zero tensor as a base point with ``frame``'s structure, the default reference of the relative stopping tests; the
+corewise geometries return ``None`` (the zero cores are a critical point there). ``require_frame_structure``, on the
+manifold geometries only, checks a given frame against a point from integers and held masks.
+
 The module also holds :py:func:`padded_start`, the start of a fit continued at higher ranks: the aligned padded frame
 with the misfit gradient as its hint, through these geometries' Riesz maps. It lives here, beside them, because the
 optimizers' module imports no T3 algebra.
