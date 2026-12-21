@@ -92,10 +92,10 @@ x_loaded = t3t.TuckerTensorTrain.load('x.npz')
 print(x_loaded.corewise_equal(x), x_loaded.allclose(x))
 
 x.save('my_t3')  # writes my_t3.npz
+print(t3t.TuckerTensorTrain.load('my_t3').corewise_equal(x))
 try:
-    t3t.TuckerTensorTrain.load('my_t3')
-except FileNotFoundError:
-    print("load('my_t3') raises FileNotFoundError")
-print(t3t.TuckerTensorTrain.load('my_t3.npz').corewise_equal(x))
+    t3t.UniformTuckerTensorTrain.load('my_t3')
+except ValueError as e:
+    print('ValueError:', e)
 
 print(sorted(np.load('x.npz').files))

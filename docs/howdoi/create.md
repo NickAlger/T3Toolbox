@@ -297,33 +297,32 @@ print(x_loaded.corewise_equal(x), x_loaded.allclose(x))
 True True
 ```
 
-`save` adds the `.npz` extension when it is missing, but `load` does not, so give the full name to
-`load`:
+`save` adds the `.npz` extension when it is missing, and `load` takes the same name. A file remembers
+the class that wrote it, and another class refuses it:
 
 ```python
 x.save('my_t3')  # writes my_t3.npz
+print(t3t.TuckerTensorTrain.load('my_t3').corewise_equal(x))
 try:
-    t3t.TuckerTensorTrain.load('my_t3')
-except FileNotFoundError:
-    print("load('my_t3') raises FileNotFoundError")
-print(t3t.TuckerTensorTrain.load('my_t3.npz').corewise_equal(x))
+    t3t.UniformTuckerTensorTrain.load('my_t3')
+except ValueError as e:
+    print('ValueError:', e)
 ```
 
 ```text
-load('my_t3') raises FileNotFoundError
 True
+ValueError: the file holds a saved TuckerTensorTrain, not a UniformTuckerTensorTrain; load it with TuckerTensorTrain.load
 ```
 
 The file is a plain `.npz` with one array per core, named `f<family>_<core>`: family 0 holds the
-Tucker cores and family 1 the TT cores. It does not record which class wrote it, so load it with
-the class that saved it.
+Tucker cores and family 1 the TT cores. `kind` is the name of the class.
 
 ```python
 print(sorted(np.load('x.npz').files))
 ```
 
 ```text
-['f0_0', 'f0_1', 'f0_2', 'f1_0', 'f1_1', 'f1_2']
+['f0_0', 'f0_1', 'f0_2', 'f1_0', 'f1_1', 'f1_2', 'kind']
 ```
 
 ## Stacked Tucker tensor trains

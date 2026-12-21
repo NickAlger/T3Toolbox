@@ -26,7 +26,7 @@ def sum_and_round(x, y):
 z = sum_and_round(x, y)
 print(type(z).__name__, z.tucker_ranks, z.tt_ranks)
 z_eager, _, _ = (x + y).t3svd(max_tucker_ranks=3, max_tt_ranks=3)  # the same, without jit
-print(np.allclose(z.to_dense(), z_eager.to_dense()))
+print(z.allclose(z_eager))
 
 # --- What recompiles ---
 
