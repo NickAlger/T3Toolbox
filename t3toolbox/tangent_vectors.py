@@ -2035,8 +2035,9 @@ class T3Tangent(_CoordinatesAtFrame):
         >>> import t3toolbox.manifold as t3m
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))
-        >>> v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(x).frame)          # gauged
-        >>> W = bvf.T3FrameWeights.from_t3weights(t3.T3Weights.from_t3svd(x))
+        >>> p, sigma = bvf.t3svd_orthogonal_representations(x)     # the frame the singular values belong to
+        >>> v = t3m.MANIFOLD.randn(p.frame)                                   # gauged
+        >>> W = bvf.T3FrameWeights.from_t3weights(sigma)
         >>> vw = v.absorb_weights(W)
         >>> print(bool(np.isclose(vw.coordinate_norm(), v.weighted_norm(W))), bool(vw.is_gauged()))
         True False

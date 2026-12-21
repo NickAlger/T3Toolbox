@@ -36,6 +36,15 @@ class TestSafetyMode(unittest.TestCase):
             self.assertIsNone(safety.current_safety())             # inner restored
         self.assertIsNotNone(safety.current_safety())              # outer restored
 
+    def test_safe_checks_its_tolerances(self):
+        with safety.safe(None, None):                              # both None: unsafe mode, as in set_default_safety
+            self.assertIsNone(safety.current_safety())
+        for bad in ((None, 1e-5), (1e-9, None), (0.0, 1e-5), (1e-9, -1.0)):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'safe: '):
+                with safety.safe(*bad):
+                    pass
+        self.assertIsNotNone(safety.current_safety())
+
     def test_effective_rtol_numpy(self):
         self.assertEqual(safety.effective_rtol((np.zeros(3),)), safety.DEFAULT_RTOL_NUMPY)
         with safety.unsafe():

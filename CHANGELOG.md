@@ -7,6 +7,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **`TuckerTensorTrain.__mul__` has no `use_jax` argument.** It was not read.
 - **`t3svd(assume_orthogonal=True)` checks its input in safe mode.** Both `TuckerTensorTrain.t3svd` and
   `UniformTuckerTensorTrain.t3svd` raise a `ValueError` on an input that is not right-orthogonal, where the truncation
   was silently worse. Leave the argument out, or run in unsafe mode.
@@ -433,6 +434,14 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **`load` takes the name given to `save`.** `x.save('my_t3')` writes `my_t3.npz`, and `load('my_t3')` now finds it. A
+  saved `TuckerTensorTrain` or `UniformTuckerTensorTrain` records its class, and loading it as another says so.
+- **`T3Tangent.from_vector` and `T3Cotangent.from_vector` copy the vector**, as `TuckerTensorTrain.from_vector` does; the
+  coordinates were views of it.
+- **`TuckerTensorTrain.segment` follows Python's slices at both ends.** A start further back than the first mode gave an
+  empty piece or an error; a slice of no mode now raises a `ValueError` that names it.
+- **`safety.safe` checks its tolerances**, as `set_default_safety` does: `safe(None, None)` is unsafe mode, and one `None`
+  raises at once instead of at the first check.
 - **The uniform `rank_adjustment_sweep` keeps the tensor on any input.** It could change the tensor when a rank was
   redundant from the side opposite to the sweep, for example `'left_to_right'` after a capped `t3svd`. Its ranks are
   now those of the ragged sweep. It also accepts a boundary leg of size greater than 1, which it refused.

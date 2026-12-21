@@ -73,7 +73,7 @@ def t3_to_ut3(
     n = int(np.max(tucker_ranks)) if n is None else n
     r = int(np.max(tt_ranks))     if r is None else r
     require_pads_cover([('N', N, max(shape)), ('n', n, int(np.max(tucker_ranks))), ('r', r, int(np.max(tt_ranks)))],
-                       hint=' To truncate deliberately, use TuckerTensorTrain.resize (by slicing) or t3svd.')
+                       hint=' To truncate deliberately, use TuckerTensorTrain.resize (by slicing), or for the ranks t3svd.')
 
     padded_shape        = (N,) * d
     padded_tucker_ranks = (n,) * d

@@ -105,6 +105,16 @@ def current_safety():
     return _safety.get()
 
 
+def _tolerances(who, rtol_numpy, rtol_jax):  # -> SafetyTolerances, or None (unsafe mode) when both are None
+    if rtol_numpy is None and rtol_jax is None:
+        return None                             # the ContextVar's own None-means-unsafe convention
+    for name, v in (('rtol_numpy', rtol_numpy), ('rtol_jax', rtol_jax)):
+        if v is None or not (float(v) > 0):
+            raise ValueError('%s: %s must be a positive number, or BOTH tolerances None for '
+                             'unsafe mode; got rtol_numpy=%r, rtol_jax=%r' % (who, name, rtol_numpy, rtol_jax))
+    return SafetyTolerances(rtol_numpy, rtol_jax)
+
+
 def set_default_safety(rtol_numpy=DEFAULT_RTOL_NUMPY, rtol_jax=DEFAULT_RTOL_JAX):
     '''Set the safety tolerances for the current context. Prefer the :py:func:`safe` / :py:func:`unsafe`
     context managers for scoped changes; use this for a script-level default.
@@ -116,20 +126,14 @@ def set_default_safety(rtol_numpy=DEFAULT_RTOL_NUMPY, rtol_jax=DEFAULT_RTOL_JAX)
     Scope: a ``contextvars`` variable, so the setting applies to the **current context** -- the calling
     thread, or the current asyncio task and the tasks it spawns afterwards. Threads started before or
     independently see the module default (safe); set it in each thread, or use the context managers.'''
-    if rtol_numpy is None and rtol_jax is None:
-        _safety.set(None)                       # the ContextVar's own None-means-unsafe convention
-        return
-    for name, v in (('rtol_numpy', rtol_numpy), ('rtol_jax', rtol_jax)):
-        if v is None or not (float(v) > 0):
-            raise ValueError('set_default_safety: %s must be a positive number, or BOTH tolerances None for '
-                             'unsafe mode; got rtol_numpy=%r, rtol_jax=%r' % (name, rtol_numpy, rtol_jax))
-    _safety.set(SafetyTolerances(rtol_numpy, rtol_jax))
+    _safety.set(_tolerances('set_default_safety', rtol_numpy, rtol_jax))
 
 
 @contextlib.contextmanager
 def safe(rtol_numpy=DEFAULT_RTOL_NUMPY, rtol_jax=DEFAULT_RTOL_JAX):
-    '''Context manager: run numerical precondition checks within the block, at these tolerances.'''
-    token = _safety.set(SafetyTolerances(rtol_numpy, rtol_jax))
+    '''Context manager: run numerical precondition checks within the block, at these tolerances (two positive numbers;
+    both ``None`` is unsafe mode, as in :py:func:`set_default_safety`).'''
+    token = _safety.set(_tolerances('safe', rtol_numpy, rtol_jax))
     try:
         yield
     finally:

@@ -85,15 +85,15 @@ def fv_coordinates_from_vector(
     '''Rebuild coordinate cores from a 1D vector (inverse of flattening the coordinate cores).
 
     Each core is reshaped to ``stack_shape + core_shape``, consuming the flat vector in order
-    (tucker-coordinate cores first, then tt-coordinate cores). The cores are views of ``flat``, not copies. The
-    vector has exactly as many entries as the cores; another length raises ``ValueError``.
+    (tucker-coordinate cores first, then tt-coordinate cores). The cores are copies: writing into one does not
+    change ``flat``. The vector has exactly as many entries as the cores; another length raises ``ValueError``.
     '''
     s = match_types(fv_coordinates_from_vector, locals())
     if s['m'] != _coordinates_size(s):
         raise ValueError('fv_coordinates_from_vector: flat has length %d; it needs length %d, one entry per coordinate '
                          'entry of these shapes and this stack.' % (s['m'], _coordinates_size(s)))
     xnp, _, _ = get_backend(False, tree_contains_jax(flat))
-    flat = xnp.asarray(flat)
+    flat = xnp.array(flat)          # a copy
     d, stack = s['d'], s['stack']
     full = ([stack + (s['nU'][i], s['N'][i]) for i in range(d)]
             + [stack + (s['rL'][i], s['nD'][i], s['rR'][i + 1]) for i in range(d)])

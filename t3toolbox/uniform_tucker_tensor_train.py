@@ -410,7 +410,7 @@ def _sample_notes(
 class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See ValueHashedMasks.
     """The static rank structure of a uniform Tucker tensor train: its two boolean edge masks.
 
-    Slot ``j`` of an edge is real iff its mask is ``True`` there; canonically a prefix, gappy after ``+``. Held as a
+    Slot ``j`` of an edge is real iff its mask is ``True`` there. The real slots are often a prefix, but need not be: after ``+`` they are gappy. Held as a
     separate object so it can ride as jax ``aux_data``. Hash/eq are **value-based** (the
     :py:class:`~t3toolbox.backend.base.common.ValueHashedMasks` mixin), so a rebuilt-but-identical holder is the
     *same* jit cache key -- no per-iteration recompile in optimization loops; see
@@ -2257,7 +2257,7 @@ class UT3Weights(common.ExplicitEquality):
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.uniform_tucker_tensor_train as ut3
     >>> np.random.seed(0)
-    >>> x  = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))
+    >>> x  = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1)).t3svd()[0]   # the cores the weights belong to
     >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x, n=4, r=3)   # padded ABOVE the real ranks
     >>> W  = ut3.UT3Weights.from_t3weights(t3.T3Weights.from_t3svd(x), n=ux.n, r=ux.r)
     >>> print(W.tucker_weight_supercore.shape, np.asarray(W.tucker_ranks).tolist())  # padded to 4, real 2

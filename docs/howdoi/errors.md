@@ -580,7 +580,7 @@ except ValueError as e:
 
 ```text
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3, stack_shape=(2,))
-ValueError: padded size n=3 is too small: this object needs n >= 5. To truncate deliberately, use TuckerTensorTrain.resize (by slicing) or t3svd.
+ValueError: padded size n=3 is too small: this object needs n >= 5. To truncate deliberately, use TuckerTensorTrain.resize (by slicing), or for the ranks t3svd.
 ```
 
 [Choose the padded sizes](ragged_uniform.md#choose-the-padded-sizes) says more.

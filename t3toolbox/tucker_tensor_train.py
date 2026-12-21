@@ -1072,9 +1072,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Parameters
         ----------
         start: int
-            Starting index for segment. Requires ``stop > start``.
+            Starting index for segment, as in a Python slice: a negative one counts from the end.
         stop: int
-            Stopping index for segment. Requires ``stop > start``.
+            Stopping index for segment, as in a Python slice: a negative one counts from the end, and one past ``d``
+            means ``d``.
 
         Returns
         -------
@@ -1084,7 +1085,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Raises
         ------
         ValueError
-            If ``stop <= start``.
+            If ``start`` and ``stop`` select no mode.
 
         See Also
         --------
@@ -1942,7 +1943,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print([float(np.linalg.norm(G - G2)) for G, G2 in zip(tt_cores, tt_cores2)])
         [0.0, 0.0, 0.0]
         """
-        common.save_core_families(file, self.data)
+        common.save_core_families(file, self.data, kind='TuckerTensorTrain')
 
     @staticmethod
     def load(
@@ -1994,7 +1995,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print([float(np.linalg.norm(G - G2)) for G, G2 in zip(tt_cores, tt_cores2)])
         [0.0, 0.0, 0.0]
         """
-        tucker_cores, tt_cores = common.load_core_families(file)
+        tucker_cores, tt_cores = common.load_core_families(file, kind='TuckerTensorTrain')
         x = TuckerTensorTrain(tucker_cores, tt_cores)
         return x.to_jax() if use_jax else x
 
@@ -2179,8 +2180,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def __mul__(
             self,
-            other:    Union['TuckerTensorTrain', NDArray, float],
-            use_jax:  bool = None,  # None: automatically decide based on input types
+            other: Union['TuckerTensorTrain', NDArray, float],
     ) -> Union[
         Annotated[
             'TuckerTensorTrain',
@@ -4944,7 +4944,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         (3, 4, 2) (1, 3, 2, 1)
 
         The singular values ARE the singular values of the dense matricizations and unfoldings (the
-        numerically-zero tail is dropped -- which is what reduces the ranks):
+        ranks are reduced to those the core shapes allow; a numerically zero tail beyond that is kept, and a tolerance
+        such as ``rtol=1e-10`` drops it):
 
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
@@ -5535,7 +5536,7 @@ class T3Weights(common.ExplicitEquality):
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> np.random.seed(0)
-    >>> x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))   # minimal ranks
+    >>> x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1)).t3svd()[0]   # the cores the weights belong to
     >>> W = t3.T3Weights.from_t3svd(x)          # the singular values are the canonical weight object
     >>> print(W.tucker_ranks, W.tt_ranks)
     (2, 2, 2) (1, 2, 2, 1)

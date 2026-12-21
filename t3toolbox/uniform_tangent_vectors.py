@@ -56,8 +56,8 @@ __all__ = [
 class UT3FrameMasks(common.ValueHashedMasks):
     """The static rank structure of a :py:class:`UT3Frame`: its four boolean edge masks.
 
-    Slot ``j`` of an edge is real iff its mask is ``True`` there; canonically a prefix, gappy in a padded frame's
-    block layout. Held as a separate object so it can ride as jax ``aux_data``; hash/eq are **value-based** (the
+    Slot ``j`` of an edge is real iff its mask is ``True`` there. The real slots are often a prefix, but need not be: in a padded
+    frame's block layout they are gappy. Held as a separate object so it can ride as jax ``aux_data``; hash/eq are **value-based** (the
     :py:class:`~t3toolbox.backend.base.common.ValueHashedMasks` mixin) so a rebuilt-but-identical frame is the *same*
     jit cache key (no per-iteration recompile when the orthogonal frame is rebuilt in an optimization loop). The
     plain-layer :py:class:`~t3toolbox.uniform_tucker_tensor_train.UT3Masks` pattern; see
@@ -2411,7 +2411,8 @@ class UT3FrameWeights(common.ExplicitEquality):
     >>> np.random.seed(0)
     >>> x  = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,))
     >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-    >>> frame = ubvf.ut3_orthogonal_representations(ux).frame
+    >>> p, sigma = ubvf.ut3svd_orthogonal_representations(ux)     # the frame the singular values belong to
+    >>> frame = p.frame
     >>> v = t3m.MANIFOLD.randn(frame, (3,), entrywise=True)   # 3 tangents at each of 2 base points
     >>> print(frame.stack_shape, v.stack_shape)            # C, then K + C
     (2,) (3, 2)
@@ -2419,7 +2420,7 @@ class UT3FrameWeights(common.ExplicitEquality):
     The metric is built from the base point's singular values, so it carries ``C`` -- and pairs directly
     with the ``K``-stack of tangents there:
 
-    >>> W = ubvf.UT3FrameWeights.from_ut3weights(ut3.UT3Weights.from_ut3svd(ux)).reciprocal()
+    >>> W = ubvf.UT3FrameWeights.from_ut3weights(sigma).reciprocal()
     >>> print(W.stack_shape)                               # C, NOT K + C
     (2,)
     >>> print(np.asarray(v.weighted_norm(W)).shape)        # one norm per stacked tangent

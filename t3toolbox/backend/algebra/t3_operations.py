@@ -165,19 +165,11 @@ def t3_segment(
     s = match_types(t3_segment, locals())
     d = s['d']
     tucker_cores, tt_cores = data
-    start0, stop0 = start, stop
-    if start is None:
-        start = 0
-    if stop is None:
-        stop = d
-    if start < 0:
-        start = d + start
-    if stop < 0:
-        stop = d + stop
-    if stop <= start:
+    sites = range(d)[slice(start, stop)]
+    if len(sites) < 1:
         raise ValueError('t3_segment: start = %s and stop = %s select no mode of the %d; a segment has at least one.'
-                         % (start0, stop0, d))
-    return tuple(tucker_cores[start:stop]), tuple(tt_cores[start:stop])
+                         % (start, stop, d))
+    return tuple(tucker_cores[sites.start:sites.stop]), tuple(tt_cores[sites.start:sites.stop])
 
 
 def t3_concatenate(

@@ -13,6 +13,7 @@ rebuilt-but-identical mask holder on the same jit cache key.
 ``xcat``, ``xappend``, ``xprepend``, ``ragged_scan``, ``numpy_scan``, ``ragged_map``, ``numpy_map``,
 ``items_are_uniform``, ``readonly_mask_copies`` and ``require_pads_cover`` are internal to the library.
 """
+import os
 import numpy as np
 import warnings
 from typing import Annotated, Any, Callable, Dict, Optional, Sequence, Tuple, TypeVar, Union
@@ -514,8 +515,8 @@ def save_core_families(
     """Save a sequence of core-families (each a sequence of arrays) to a ``.npz`` file.
 
     Uses ``'f{family_index}_{core_index}'`` keys so :py:func:`load_core_families` can regroup them, and records
-    ``kind`` under the key ``'kind'`` when given. Shared by the frontend ``save`` methods (T3Frame, T3BasePoint,
-    T3Tangent, T3Cotangent and their uniform twins).
+    ``kind`` under the key ``'kind'`` when given. ``np.savez`` adds ``.npz`` to a file name without it. Shared by the
+    frontend ``save`` methods.
     """
     arrays = {'f%d_%d' % (fi, ci): np.asarray(c) for fi, fam in enumerate(families) for ci, c in enumerate(fam)}
     if kind is not None:
@@ -534,8 +535,11 @@ def load_core_families(
 
     The number of families is inferred from the highest ``'f{fi}_...'`` key; each family is returned
     as a tuple of arrays ordered by core index. With ``kind``, a file that records another kind raises
-    ``ValueError`` (a file that records none is read as it is).
+    ``ValueError`` (a file that records none is read as it is). A file name is read with ``.npz`` added when there is
+    no file of the bare name, so the name given to ``save`` loads.
     """
+    if isinstance(file, (str, os.PathLike)) and not os.path.exists(file):
+        file = os.fspath(file) if os.fspath(file).endswith('.npz') else os.fspath(file) + '.npz'
     npz = np.load(file)
     if kind is not None and 'kind' in npz.files and str(npz['kind']) != kind:
         raise ValueError('the file holds a saved %s, not a %s; load it with %s.load' % (npz['kind'], kind, npz['kind']))
@@ -634,7 +638,7 @@ class ValueHashedMasks:
 
     Subclasses must be ``@dataclass(frozen=True, eq=False)`` and expose ``.data`` as a tuple of the
     (HOST numpy, concrete) mask arrays. The content hash is cached (the holder is frozen/immutable); eq
-    short-circuits on identity, then compares by ``np.array_equal``.
+    short-circuits on identity, then compares the same key (shape, dtype and bytes of each mask).
     """
 
     @ft.cached_property
@@ -663,7 +667,7 @@ class ValueHashedFields:
     tuple of masks) to a dataclass whose *parameters are its fields*. Both exist for the same reason:
     the object rides as jax ``aux_data``, so its ``__hash__``/``__eq__`` are part of the jit
     compilation cache key, and identity semantics make a rebuilt-but-identical object a NEW key ->
-    jit RECOMPILES. A geometry rebuilt at each rank-continuation level, or a sampling kind rebuilt at
+    jit RECOMPILES. A geometry rebuilt at each rank-continuation level, or a batch's kind and jet shape rebuilt at
     each outer step, must be the SAME cache key when its parameters are the same.
 
     Use it instead of the dataclass ``eq=True`` default whenever a field may hold a numpy array
@@ -701,7 +705,7 @@ class ValueHashedFields:
         three ways of breaking it (a hand-written ``__init__``, a bare class attribute assigned per
         instance, a class that forgot its ``@dataclass`` decorator) into a construction-time error.
 
-        Call it from ``__post_init__``. Values cached by ``functools.cached_property`` also live in
+        Called at the first hash or ``==`` (:py:attr:`_fields_key`). Values cached by ``functools.cached_property`` also live in
         ``__dict__`` by design and are skipped -- they are derived, never parameters."""
         declared = {f.name for f in dc.fields(self)}
         cached = {name for cls in type(self).__mro__

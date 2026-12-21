@@ -376,6 +376,7 @@ class TestTangentVectors(unittest.TestCase):
             self.assertEqual((var.data_size - frame.data_size,), flat.shape)
             var2 = cls.from_vector(flat, frame, tangent_stack_shape=(3,))
             self.assertEqual(0.0, cw.corewise_relerr(var.coordinates, var2.coordinates))
+            self.assertFalse(any(np.shares_memory(flat, c) for family in var2.coordinates for c in family))
 
     def test_save_load(self):
         import tempfile, os

@@ -261,10 +261,10 @@ def utv_to_ut3(
     The Tucker supercore becomes ``[D ; V]`` (concat along the
     Tucker-rank axis); the TT supercore is the block-bidiagonal embedding, uniform-padded to bonds
     ``rL+rR`` for every core with the **frame-inner ``[R, L]`` bond order** (mirroring the ragged build).
-    The doubled rank masks are concatenations of the existing masks (the **#1 trap**: the appended boundary
-    slots are FULL ``ones`` -- the supercore is zero there, so to_dense's mask-then-contract is unaffected):
+    The doubled rank masks are concatenations of the existing masks (the appended boundary
+    slots are masked ``False``: no content is there):
     ``tucker_mask = concat([down, up])``; ``tt_mask = concat([right_ext, left_ext])`` with
-    ``left_ext = [var_left, ones]`` and ``right_ext = [ones, var_right]``.
+    ``left_ext = [var_left, False]`` and ``right_ext = [False, var_right]``.
 
     Stack-aware: the coordinate supercores carry ``K + C``; the frame supercores (stack ``C``) are broadcast
     up to ``K + C`` (mirror ragged ``bcast``), and so are the frame's masks (host numpy; the coordinates' masks are

@@ -221,7 +221,7 @@ def ut3_save(
         (tucker_supercore, tt_supercore),
         tuple(masks),
         (np.asarray(shape, dtype=int),),
-    ))
+    ), kind='UniformTuckerTensorTrain')
 
 
 def ut3_load(
@@ -245,7 +245,7 @@ def ut3_load(
     tracer under jit and breaks the layer (``docs/contributor/uniform_pytree_composition.md``). ``np.load`` returns
     the masks with their saved bool dtype; we only convert the supercores.
     """
-    (supercores, masks, shape_family) = common.load_core_families(file)
+    (supercores, masks, shape_family) = common.load_core_families(file, kind='UniformTuckerTensorTrain')
     tucker_supercore, tt_supercore = supercores
     if use_jax:
         tucker_supercore = common.to_jax(tucker_supercore)

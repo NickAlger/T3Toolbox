@@ -495,9 +495,9 @@ def dense_tucker_svd(
     ----------
     T: NDArray
         The dense tensor. shape=(N1, ..., Nd)
-    min_ranks: typ.Sequence[int]
+    min_ranks: Sequence[int]
         Minimum Tucker ranks for truncation. len=d
-    max_ranks: typ.Sequence[int]
+    max_ranks: Sequence[int]
         Maximum Tucker ranks for truncation. len=d
     rtol: float
         Relative tolerance for truncation.
@@ -506,17 +506,17 @@ def dense_tucker_svd(
 
     Returns
     -------
-    typ.Tuple[typ.Tuple[NDArray,...],NDArray]
+    Tuple[Tuple[NDArray,...],NDArray]
         Tucker decomposition (tucker_bases, tucker_core). tucker_bases[ii].shape=(ni,Ni). tucker_core.shape=(n1,...,nd)
-    typ.Tuple[NDArray,...]
+    Tuple[NDArray,...]
         Singular values of matricizations
 
     See Also
     --------
     truncated_svd
-    tt_svd_dense
-    t3_svd_dense
-    t3_svd
+    dense_ttsvd
+    dense_t3svd
+    t3svd
 
     Examples
     --------
@@ -612,9 +612,9 @@ def dense_ttsvd(
     ----------
     T: NDArray
         The dense tensor. shape=(N1, ..., Nd)
-    min_ranks: typ.Sequence[int]
+    min_ranks: Sequence[int]
         Minimum TT-ranks for truncation. len=d+1. e.g., (1,3,3,3,1)
-    max_ranks: typ.Sequence[int]
+    max_ranks: Sequence[int]
         Maximum TT-ranks for truncation. len=d+1. e.g., (1,5,5,5,1)
     rtol: float
         Relative tolerance for truncation.
@@ -623,17 +623,17 @@ def dense_ttsvd(
 
     Returns
     -------
-    typ.Tuple[NDArray,...]
+    Tuple[NDArray,...]
         TT cores. len=d, elm_shape=(ri, ni, r(i+1))
-    typ.Tuple[NDArray,...]
+    Tuple[NDArray,...]
         Singular values of unfoldings. len=d+1, elm_shape=(ri,)
 
     See Also
     --------
     truncated_svd
     dense_tucker_svd
-    t3_svd_dense
-    t3_svd
+    dense_t3svd
+    t3svd
 
     Examples
     --------

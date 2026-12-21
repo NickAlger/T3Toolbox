@@ -4,6 +4,7 @@
 import numpy as np
 import unittest
 import os
+import pathlib
 import itertools
 import math
 
@@ -972,6 +973,45 @@ class TestTuckerTensorTrain(unittest.TestCase):
                     cw.corewise_norm(cw.corewise_sub(x.data, x2.data)),
                     tol * cw.corewise_norm(x.data)
                 )
+
+    def test_segment_follows_python_slices(self):
+        '''start and stop are a Python slice's: negatives count from the end, values past an end stop there; a slice
+        of no mode raises.'''
+        d = 3
+        x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 3, 1))
+        for start in (None, -5, -4, -2, 0, 1, 3, 5):
+            for stop in (None, -5, -1, 0, 2, 3, 10):
+                with self.subTest(start=start, stop=stop):
+                    if not list(range(d))[start:stop]:
+                        with self.assertRaisesRegex(ValueError, 'select no mode'):
+                            x.segment(start, stop)
+                        continue
+                    piece = x.segment(start, stop)
+                    self.assertEqual(piece.shape, x.shape[start:stop])
+                    for cores, all_cores in zip(piece.data, x.data):
+                        self.assertTrue(all(a is b for a, b in zip(cores, all_cores[start:stop])))
+
+    def test_load_takes_the_name_given_to_save_and_names_the_class_saved(self):
+        import tempfile
+        import t3toolbox.uniform_tucker_tensor_train as ut3
+        x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 3, 1))
+        ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+        with tempfile.TemporaryDirectory() as folder:
+            for obj, cls, other in ((x, t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain),
+                                    (ux, ut3.UniformTuckerTensorTrain, t3.TuckerTensorTrain)):
+                name = os.path.join(folder, cls.__name__)            # no extension: save writes name.npz
+                obj.save(name)
+                self.assertTrue(os.path.exists(name + '.npz'))
+                for given in (name, name + '.npz', pathlib.Path(name)):
+                    self.assertTrue(np.array_equal(cls.load(given).to_dense(), obj.to_dense()))
+                with self.assertRaisesRegex(ValueError, 'the file holds a saved ' + cls.__name__):
+                    other.load(name)
+            with open(os.path.join(folder, 'no_extension'), 'wb') as f:  # an open file keeps its bare name
+                x.save(f)
+            loaded = t3.TuckerTensorTrain.load(os.path.join(folder, 'no_extension'))
+            self.assertTrue(np.array_equal(loaded.to_dense(), x.to_dense()))
+            with self.assertRaises(FileNotFoundError):
+                t3.TuckerTensorTrain.load(os.path.join(folder, 'absent'))
 
     def test_t3_save_and_t3_load(self):
         structures = [
