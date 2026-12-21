@@ -21,11 +21,11 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **`shared(geometry, sharing)` parses its labels**: an ordered sequence of `d` hashable labels. A set or a generator
   is refused with a `TypeError`, where a set was stored in an arbitrary order.
 - **The padded start is one function, called before `newton_cg`.** A fit continued at higher ranks is two calls:
-  `start, movements, seconds = optimizers.padded_start(geometry, oracle, batch, x_old, tucker_ranks, tt_ranks)`, then
+  `start, movements, seconds = fitting.padded_start(geometry, batch, x_old, tucker_ranks, tt_ranks)`, then
   `newton_cg(..., start.to_t3(), start_base_point=start)` (uniform: `start.to_ut3()`). `padded_start` takes the old
   point and the target ranks, aligns with the misfit gradient and returns the start as a base point, the movement of
-  each pass and the seconds of the whole call; its backend form is `backend.optimization.geometry.padded_start(oracle,
-  batch, x_old, tucker_ranks, tt_ranks, sharing=...)`. Removed: `newton_cg`'s `padded_from` and its six `padded_*`
+  each pass and the seconds of the whole call; its backend form is `backend.optimization.fitting.padded_start(batch,
+  x_old, tucker_ranks, tt_ranks, sharing=...)`. Removed: `newton_cg`'s `padded_from` and its six `padded_*`
   options; `g0_reference='cone'` and its six `cone_*` options on `newton_cg` and `gradient_descent` (the cone
   reference is the gradient norm at `padded_start` from the zero tensor, passed as `g0norm_newton`, or as
   `gradient_descent`'s new `g0norm`; `docs/aligned_padded_frame.md` has the recipe); the geometry members

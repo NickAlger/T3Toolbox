@@ -6,7 +6,7 @@
 - **Each twin is its backend call** (no added arithmetic; bitwise): ``T3BasePoint.padded`` / ``UT3BasePoint.padded``, the
   loop twins ``fv_aligned_padded_frame`` / ``ufv_aligned_padded_frame`` (a frame in, a frame out, ``project`` on
   frontend objects), ``T3Tangent.align_padded`` / ``UT3Tangent.align_padded``, the tensors' ``oversampled_ranks``, and
-  ``optimizers.padded_start`` (the backend's with the old point reduced); stacks and sharing included where the
+  ``fitting.padded_start`` (the backend's with the old point reduced); stacks and sharing included where the
   function takes them.
 - **The zero old point**: a rank-0 tensor and a partially-zero-rank one give the empty frame's start, on both layers,
   through the frame twins and through ``padded_start``.
@@ -38,6 +38,7 @@ import t3toolbox.backend.algebra.tv_operations as tvo
 import t3toolbox.backend.algebra.utv_operations as utvo
 import t3toolbox.backend.optimization.uniform_fitting as uniform_fitting
 import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.fitting as fitting
 from t3toolbox.fitting import LeastSquaresBatch
 import t3toolbox.backend.algebra.ranks as ranks
 
@@ -177,7 +178,7 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
                 old = x_old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x_old)
                 fbatch = batch if layer == 'ragged' else batch.pack(N=old.N)
                 bbatch = batch.data if layer == 'ragged' else uniform_fitting.pack_batch(batch.data, old.N)
-                P, m, seconds = topt.padded_start(t3m.MANIFOLD, fbatch, old, *TARGET, max_passes=4)
+                P, m, seconds = fitting.padded_start(t3m.MANIFOLD, fbatch, old, *TARGET, max_passes=4)
                 (Fb, Cb), mb, _ = bfit.padded_start(bbatch, old.data, *TARGET, max_passes=4)
                 self.assertTrue(equal_trees(P.frame.data, Fb) and equal_trees(P.centers, Cb) and m == mb)
                 self.assertIsInstance(P, bvf.T3BasePoint if layer == 'ragged' else ubv.UT3BasePoint)
@@ -219,7 +220,7 @@ class TestZeroOldPoint(unittest.TestCase):
                 for old_ranks in (ZERO, PARTIAL):
                     old = t3.TuckerTensorTrain.zeros(SHAPE, *old_ranks)
                     old = old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(old, N=6)
-                    starts.append(topt.padded_start(t3m.MANIFOLD, batch, old, *TARGET)[0])
+                    starts.append(fitting.padded_start(t3m.MANIFOLD, batch, old, *TARGET)[0])
                 self.assertTrue(equal_trees(starts[0].frame.data, starts[1].frame.data))
                 self.assertTrue(all(not np.any(c) for cores in starts[0].centers for c in cores))
 
@@ -244,7 +245,7 @@ class TestValidation(unittest.TestCase):
 
     def run_start(self, x_old=None, geometry=t3m.MANIFOLD, **kw):
         x_old = self.x_old if x_old is None else x_old
-        return topt.padded_start(geometry, self.batch(x_old), x_old, *TARGET, **kw)
+        return fitting.padded_start(geometry, self.batch(x_old), x_old, *TARGET, **kw)
 
     def test_structural_messages(self):
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(self.x0)

@@ -1282,7 +1282,7 @@ def padded_start(
     >>> ww = [np.random.randn(60, n) for n in shape]
     >>> batch = LeastSquaresBatch('probe', (), ww, t3.TuckerTensorTrain.randn(shape, (3, 4, 3), (1, 3, 3, 1)).probe(ww))
     >>> x_old = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
-    >>> start, movements, seconds = padded_start( batch, x_old.data, (3, 4, 3), (1, 3, 3, 1))
+    >>> start, movements, seconds = padded_start(batch, x_old.data, (3, 4, 3), (1, 3, 3, 1))
     >>> [D.shape[0] for D in start[0][0]], len(movements) <= 10
     ([3, 4, 3], True)
 

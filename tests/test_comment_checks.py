@@ -541,7 +541,7 @@ class TestCallsOnAnnotations(unittest.TestCase):
             'dev/units/fitting_layers/README.md)' for argument in ('batch', 'regularizer')},
         **{'t3toolbox.%s:padded_start %s: may be an array, and has no pattern' % (module, argument):
             'known only by what it can do, Any by design, as local_model\'s'
-           for module in ('optimizers', 'backend.optimization.fitting') for argument in ('batch',)},
+           for module in ('fitting', 'backend.optimization.fitting') for argument in ('batch',)},
         't3toolbox.backend.algebra.fv_operations:fv_centers_consistency_residual: the call is not the first statement':
             'centers = (Vc, None) is refused first, by a message that says Hc is required',
         **{'t3toolbox.backend.algebra.%s curvature_damping: may be an array, and has no pattern' % function:

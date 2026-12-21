@@ -84,6 +84,9 @@ import t3toolbox.backend.algebra.tv_operations as tv_operations
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.algebra.sharing as backend_sharing
 import t3toolbox.backend.base.common as common
+from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
+from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
+                                                     ALIGN_TOL, ALIGN_ALTERNATE)
 from t3toolbox.backend.sampling.jets import (       # reachable here under their backend names
     probe_derivatives_to_taylor,
     apply_derivatives_to_taylor,
@@ -113,7 +116,7 @@ from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = ['LocalModel', 'local_model',
-           'LeastSquaresBatch',
+           'LeastSquaresBatch', 'padded_start',
            # derivative data and the data metric (the backend functions)
            'probe_derivatives_to_taylor', 'apply_derivatives_to_taylor', 'probe_taylor_to_derivatives',
            'apply_taylor_to_derivatives', 'derivative_block_weight_to_taylor',
@@ -1166,6 +1169,96 @@ def local_model(
     elif not manifold:                       # corewise: the base point is the point, the caller's (tied) object
         model.__dict__['_frame'] = x
     return model
+
+
+def padded_start(
+        geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry],
+
+        batch:   Any,  # its data, in x_old's form
+        x_old: Union[
+            Annotated[
+                t3.TuckerTensorTrain,
+                Spec(name='tucker_cores', len='d', elm_shape='C+(old_n[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='C+(old_r[i], old_n[i], old_r[i+1])')
+            ],
+            Annotated[
+                ut3.UniformTuckerTensorTrain,
+                Spec(name='tucker_supercore',       len='d', elm_shape='C+(old_n[i], N[i])'),
+                Spec(name='tt_supercore',           len='d', elm_shape='C+(old_r[i], old_n[i], old_r[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(old_n[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(old_r[i],)')
+            ],
+        ],  # the old point, C = (); rank 0 = the zero tensor
+        tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
+        tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
+
+        oversampling:        int   = ALIGN_OVERSAMPLING,          # as tangent_vectors.fv_aligned_padded_frame
+        oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,
+        max_passes:          int   = ALIGN_MAX_PASSES,
+        tol:                 float = ALIGN_TOL,
+        alternate:           bool  = ALIGN_ALTERNATE,
+        seed:                int   = ZERO_FRAME_SEED,
+        use_jit:             bool  = False,
+) -> Tuple[
+    Union[bvf.T3BasePoint, ubv.UT3BasePoint],  # x_old at the target ranks, at a frame aligned with the misfit gradient
+    Tuple[float, ...],                         # the movement of each pass
+    float,                                     # the seconds of the alignment, to a synchronized end
+]:
+    """The start of a fit continued at higher ranks: ``x_old`` at the target ranks, as a base point whose new
+    directions are aligned with the misfit gradient on ``batch``. Pass it to
+    :py:func:`~t3toolbox.optimizers.newton_cg` as ``start_base_point``, with its point ``start.to_t3()`` (uniform:
+    ``start.to_ut3()``) as ``x0``.
+
+    At a zero-padded rank increase any completion of ``x_old``'s frame represents the same point, but the first Newton
+    step depends on it. The alignment (:py:func:`~t3toolbox.tangent_vectors.fv_aligned_padded_frame`, its uniform twin
+    on the uniform layer) takes the misfit gradient as its hint, evaluated at each pass's own frame; the options are
+    the alignment's, and ``max_passes=0`` is the hint-free padded start. ``x_old`` is reduced to minimal ranks first;
+    a structurally zero ``x_old`` (any Tucker or interior TT rank 0) is the zero tensor. In safe mode, on a shared
+    geometry ``x_old``'s factors must be tied. The movements and the seconds are there to tune the alignment against
+    the fit (``tol``, ``max_passes``) or to decide to go without it. User guide: :doc:`/aligned_padded_frame`.
+
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.manifold as t3m
+    >>> import t3toolbox.optimizers as optimizers
+    >>> import t3toolbox.fitting as fitting
+    >>> np.random.seed(0)
+    >>> shape = (5, 6, 5)
+    >>> ww = [np.random.randn(80, n) for n in shape]
+    >>> data = t3.TuckerTensorTrain.randn(shape, (3, 4, 3), (1, 3, 3, 1)).probe(ww)
+    >>> batch = fitting.LeastSquaresBatch('probe', (), ww, data)
+    >>> x_old, _ = optimizers.newton_cg(t3m.MANIFOLD, batch,
+    ...                                 t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
+    >>> start, movements, seconds = fitting.padded_start(t3m.MANIFOLD, batch, x_old, (3, 4, 3), (1, 3, 3, 1))
+    >>> start.frame.down_ranks, bool(start.to_t3().allclose(x_old)), len(movements) <= 10
+    ((3, 4, 3), True, True)
+    >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch, start.to_t3(), start_base_point=start)
+    """
+    match_types(padded_start, locals())
+    if not _is_manifold(geometry):
+        raise ValueError('padded_start: a padded start needs a manifold geometry (MANIFOLD, or shared(MANIFOLD, ...))')
+    if x_old.stack_shape:
+        raise ValueError('padded_start: x_old has a stack; the alignment stops on a tolerance, so each element needs its '
+                         'own number of passes. Start the elements one at a time.')
+    bbatch = prepare_batch(batch, x_old, 'padded_start')
+    sharing = _sharing_of(geometry)
+    uniform = isinstance(x_old, ut3.UniformTuckerTensorTrain)
+    tucker, tt = np.asarray(x_old.tucker_ranks), np.asarray(x_old.tt_ranks)
+    if not (np.any(tucker == 0) or np.any(tt[1:-1] == 0)):          # the zero tensor as it is (a reduction breaks at
+        arrays = x_old.supercores if uniform else x_old.data[0]     #   rank 0)
+        if sharing is not None and safety.checks_active(*arrays):
+            safety.require(bool(np.all(x_old.has_shared_tucker_factors(sharing))),
+                           'padded_start: x_old does not have tied Tucker factors under the geometry\'s sharing (share '
+                           'it first: x_old.share(sharing))')
+        x_old = _minimal(x_old, sharing)
+    (frame, centers), movements, seconds = fb.padded_start(
+        bbatch, x_old.data, tucker_ranks, tt_ranks, sharing=sharing, oversampling=oversampling,
+        oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, alternate=alternate, seed=seed,
+        use_jit=use_jit)
+    if uniform:
+        return ubv.UT3BasePoint(ubv._frame_of(frame), centers), movements, seconds
+    return bvf.T3BasePoint(bvf.T3Frame(*frame), centers), movements, seconds
 
 
 if jax_available:

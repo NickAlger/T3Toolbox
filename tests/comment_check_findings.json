@@ -126,7 +126,7 @@
   "t3toolbox.optimizers:gradient_descent": "intended: as adam",
   "t3toolbox.optimizers:mc_sgd": "intended: as adam",
   "t3toolbox.optimizers:newton_cg": "intended: as adam",
-  "t3toolbox.optimizers:padded_start": "intended: the start's frame has the rank stores of an orthonormal frame at the target ranks n, r, as compute_orthogonal_representation_ranks; the docstring says what they are",
+  "t3toolbox.fitting:padded_start": "intended: the start's frame has the rank stores of an orthonormal frame at the target ranks n, r, as compute_orthogonal_representation_ranks; the docstring says what they are",
   "t3toolbox.tangent_vectors:T3BasePoint.padded": "intended: the frame's rank stores are its own, those of an orthonormal frame of the tensor; the docstring says what they are",
   "t3toolbox.tangent_vectors:T3BasePoint.reverse": "intended: the input's sizes in reverse order; the language indexes no family from the end, so the note says it",
   "t3toolbox.tangent_vectors:T3BasePoint.squash_tails": "intended: a closed end has size 1; the language cannot say a size depends on a tag, so the note says it",

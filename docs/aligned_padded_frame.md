@@ -6,7 +6,7 @@ slots, and the Newton step from a frame depends on those new directions. This pa
 
 Two tools come out of it:
 
-- **`optimizers.padded_start(geometry, batch, x_old, tucker_ranks, tt_ranks)`** builds `x0` as a base point
+- **`fitting.padded_start(geometry, batch, x_old, tucker_ranks, tt_ranks)`** builds `x0` as a base point
   whose new directions are *aligned* with the misfit gradient, instead of taking whatever `x0`'s own orthogonalization
   produces; `newton_cg(..., start_base_point=start)` starts there;
 - the same from the zero tensor gives a frame on which the gradient norm at the zero tensor is a reference `‖g₀‖` for
@@ -88,7 +88,7 @@ When the target ranks add nothing to `x_old`'s structure, the frame is `x_old`'s
 A continuation is two calls: the padded start, then Newton from it.
 
 ```python
-start, movements, seconds = optimizers.padded_start(MANIFOLD, batch, x_old, tucker_ranks, tt_ranks)
+start, movements, seconds = fitting.padded_start(MANIFOLD, batch, x_old, tucker_ranks, tt_ranks)
 x, stats = optimizers.newton_cg(MANIFOLD, batch, start.to_t3(), start_base_point=start)
 ```
 
@@ -129,7 +129,7 @@ with it.
 
 ```python
 zero = TuckerTensorTrain.zeros(x0.shape, (0,) * d, (1,) + (0,) * (d - 1) + (1,))
-start0, _, _ = optimizers.padded_start(MANIFOLD, batch, zero, tucker_ranks, tt_ranks)
+start0, _, _ = fitting.padded_start(MANIFOLD, batch, zero, tucker_ranks, tt_ranks)
 model = fitting.local_model(MANIFOLD, batch, start0.to_t3(), base_point=start0)
 g0 = float(MANIFOLD.norm(MANIFOLD.riesz(model.gradient)))
 x, stats = optimizers.newton_cg(MANIFOLD, batch, start.to_t3(), start_base_point=start, g0norm_newton=g0)

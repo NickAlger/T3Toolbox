@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""Tests for the padded start: its working-rank rule and ``geometry.padded_start`` (the aligned-padded-frame plan's
+"""Tests for the padded start: its working-rank rule and ``fitting.padded_start`` (the aligned-padded-frame plan's
 T19 and T14, as the padded start now stands: one function beside the geometry, called before ``newton_cg``).
 
 T19: ``ranks.oversampled_ranks``, the one home of the working-rank rule ("``+p`` on every Tucker rank and interior

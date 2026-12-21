@@ -2563,7 +2563,7 @@ def fv_aligned_padded_frame(
     directions in every rank store (the four families of frame cores; see :doc:`/frame_variations`, "Four rank
     stores"). Any completion represents the same point, but the tangent space -- and so the first Newton step from it --
     depends on the choice. This function biases the completion toward a HINT: a tensor whose tangent projection should
-    be as large as possible. ``optimizers.padded_start`` uses the misfit gradient as the hint; here the hint is yours.
+    be as large as possible. ``fitting.padded_start`` uses the misfit gradient as the hint; here the hint is yours.
     The user guide is :doc:`/aligned_padded_frame`.
 
     **Method.** A fixed-point iteration on projections. It starts from the hint-free padded frame

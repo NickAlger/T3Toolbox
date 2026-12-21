@@ -394,7 +394,7 @@ print(captured(Fz, y) > 1.5 * captured(t3t.T3BasePoint.padded(zero, n, r).frame,
 True
 ```
 
-In a fit the hint is the gradient of the misfit: `optimizers.padded_start` builds the start, the old
+In a fit the hint is the gradient of the misfit: `fitting.padded_start` builds the start, the old
 point at an aligned frame, and `newton_cg(start_base_point=...)` starts from it; see
 [Rank continuation](../rank_continuation.md#the-start-frame-after-a-rank-increase).
 

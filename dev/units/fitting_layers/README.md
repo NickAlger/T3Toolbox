@@ -53,7 +53,7 @@ investigation, **H** housekeeping.
 | 6 | Stale sections of `docs/fitting_and_optimization.md` (§1, §3, §4.3, §4.4: `SamplingKind`, `Problem`, `least_squares_problem`, writing your own) and `docs/glossary.md` near line 608 (`least_squares_problem`, `LeastSquaresSetup`, `.rewrap`): rewrite to the end state of this unit | `M/STATUS.md`; `M/CLOSING_BRIEF.md` piece 3 | grep: page lines 19, 258, 263-280, 314, 327; none of the names exists | Doc |
 | 7 | `typ.Any` in the optimization signatures: `backend/optimization/optimizers.py` (80 lines), `t3toolbox/optimizers.py` (22), `fitting.py` (14), `packing.py` (15). Typeable once the protocols are closed (the rest of the `typ.Any` lines are U2) | `M/PLAN.md` §10 | grep | D per case, then B |
 | 8 | Frontend `probe_rescale_modes`, `apply_rescale_modes` as re-exports of the backend ones | the maintainer, 2026-12-20 | **done** in `b9b711a0` | — |
-| 9 | `T3BasePoint.padded` and `UT3BasePoint.padded` take a point and return a base point; their siblings (`fv_aligned_padded_frame`, `at_padded_frame`) go frame to frame since 2026-12-20. Should they take a frame? A short question to the maintainer first | conversation of 2026-12-20, not written before | read: `tangent_vectors.py:1152`, `uniform_tangent_vectors.py:1252` | D then B |
+| 9 | `T3BasePoint.padded` and `UT3BasePoint.padded` take a point and return a base point; their siblings (`fv_aligned_padded_frame`, `at_padded_frame`) go frame to frame since 2026-12-20. **Ruled 2026-12-21: they stay as they are**, from the point: the logic is complicated enough that a user composing it could go wrong, e.g. by not reducing to minimal ranks or by padding the frame and the centers inconsistently | conversation of 2026-12-20, not written before | read: `tangent_vectors.py:1152`, `uniform_tangent_vectors.py:1252` | D then B |
 | 10 | `align_padded`'s docstring says "gauged or not" but the result depends on the representative (LF #120, 09 A13); the function's role changed on 2026-12-20, so re-read first | LF #120; 09 A13 | no | Doc / D |
 | 11 | The regularizer under minibatching: the misfit is scaled by `n/batch`, the regularizer is not; 2026.5.0 did the opposite. Set by an orchestrator, never asked of the maintainer; `docs/fitting_and_optimization.md` near line 493-520 states the old rule | 09 A6 row 1; 03 §8 item 13 | read (the docs line) | D |
 | 12 | Two objective values per point: the history reports `point_objective`'s; the model's `f`, the trust-region floor and the display read the frame route. The split broke float32 tests twice | 03 §8 item 12; 09 B.2 | grep: `point_objective`, 32 references | D |
@@ -89,7 +89,7 @@ framing of 2026-12-19 answers it.
 
 ## Questions for the maintainer that belong here
 
-1. Should `T3BasePoint.padded` / `UT3BasePoint.padded` take a frame, like the rest of the padded design (item 9)?
+1. Answered 2026-12-21: `T3BasePoint.padded` / `UT3BasePoint.padded` stay, taking the point (item 9).
 2. May the parser read a `Union` that mixes a class stating its types with others (item 5)?
 3. The regularizer's scaling on a drawn batch (item 11), the two objective values (item 12), the two `LeastSquaresBatch`
    names (item 13), the minimal-rank start of the uniform geometry (item 14).
@@ -198,7 +198,7 @@ few lines first, as for A, B and C):
 
 | Piece | What | Open question for him first |
 |---|---|---|
-| D | The padded start: the frontend twins of the algebra functions (frame in, frame out), `padded_start` on the fitting side (the backend one already moved to `backend/optimization/fitting.py` in C3; the frontend one is still in `t3toolbox/optimizers.py` and still reaches `_fitting._is_manifold`, `_sharing_of`, `_minimal`); the other versions deleted; no stack in the alignment loop | item 9: should `T3BasePoint.padded` / `UT3BasePoint.padded` take a frame? |
+| D | **Built 2026-12-21**: the frontend `padded_start` moved to `t3toolbox/fitting.py` (`fitting.padded_start`), the backend `geometry.__all__` no longer lists it (a star import raised since C3), and `test_import_graph` checks every module's `__all__`. The rest of the design was already in `11493cc8`: twins frame in, frame out; no stack in the loops; the geometry member gone | none: item 9 is answered (`padded` stays, taking the point) |
 | E | The batch checks itself when built (its fields state their types); the batch against the model checked in the signatures of `local_model` and the optimizers; the eight `check_*` of `packing`, `LeastSquaresBatch.check` (both layers) and the checking in `prepare_batch` go | a batch type per kind; item 13 (the two classes named `LeastSquaresBatch`), which he is thinking about |
 | F | Typing: item 5 (the parser reads a `Union` by the value's class; also lets `_require_layer` and the explicit `TypeError` for a batch of another type go: the parser does not check the class of an argument whose class states no field types), item 7 (`typ.Any` in the optimization signatures) | per case |
 | G | Docs: the stale sections of `docs/fitting_and_optimization.md` (§1, §3, §4.3, §4.4; it still speaks of oracles in places) and `docs/glossary.md` (~608), the `CLAUDE.md` line on optimization (his approved draft in `carried_over.md`), item 10 (`align_padded`'s docstring), item 11's docs (the regularizer under minibatching; the rule is right) | none |

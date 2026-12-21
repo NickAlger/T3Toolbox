@@ -3716,7 +3716,7 @@ class TestUniformAlignedLoopJit(unittest.TestCase):
 
 @unittest.skipUnless(HAS_JAX, "jax not available")
 class TestPaddedStartSeam(unittest.TestCase):
-    """The padded start's dispatch (T16) and T14 (i): ``geometry.padded_start`` takes numpy and jax in and gives the
+    """The padded start's dispatch (T16) and T14 (i): ``fitting.padded_start`` takes numpy and jax in and gives the
     same out; its ``use_jit`` (the ragged jitted step, the uniform whole-loop jit, the misfit gradient inside it) equals
     the eager run (x64 on in this module)."""
 
@@ -4099,8 +4099,8 @@ class TestAlignedPaddedFrameFrontend(unittest.TestCase):
                 batch = batch if layer == 'ragged' else batch.pack(N=start.N)
                 runs = []
                 for use_jit in (False, True):
-                    P, movements, _ = topt_.padded_start(geometry, batch, old,
-                                                         (3, 3, 3), (1, 3, 3, 1), use_jit=use_jit)
+                    P, movements, _ = fitting.padded_start(geometry, batch, old,
+                                                           (3, 3, 3), (1, 3, 3, 1), use_jit=use_jit)
                     runs.append((movements,) + topt_.newton_cg(geometry, batch, start,
                                                                max_newton=2, start_base_point=P, use_jit=use_jit))
                 (m_e, _, eager), (m_j, x_j, jitted) = runs

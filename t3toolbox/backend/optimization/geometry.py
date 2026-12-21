@@ -63,9 +63,7 @@ own masks -- shared (``groups``) included, through the uniform tied lift
 (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors`).
 """
 import dataclasses as dc
-import functools as ft
-import time
-from typing import Annotated, Any, Callable, Optional, Sequence, Tuple
+from typing import Annotated, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -86,13 +84,8 @@ from t3toolbox.backend.algebra import ut3_masking
 from t3toolbox.backend.algebra import t3_orthogonalization as ragged_orth
 from t3toolbox.backend.algebra import tt_operations
 from t3toolbox.backend.algebra import ranks
-from t3toolbox.backend.base import linalg
 from t3toolbox.backend.algebra import padded_frames
-from t3toolbox.backend.sampling.sampling_variables import frame_form
 from t3toolbox.backend.algebra import uniform_padded_frames
-from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
-from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
-                                             ALIGN_TOL, ALIGN_ALTERNATE)
 from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
 import t3toolbox.backend.base.corewise as cw
 
@@ -106,7 +99,6 @@ __all__ = [
     'canonical_groups',
     't3_left_orthogonal_norm_sq',
     't3_alias_tied_tucker_factors',
-    'padded_start',
 ]
 
 

@@ -9,7 +9,7 @@ for every ``t3toolbox.*`` import) is not an edge -- it would make every module d
 edge to a package ``__init__`` appears only when a module imports the package itself, or a name defined there.
 Every ``import`` statement counts, function-level ones included: a lazy import is still a dependency.
 
-Eight facts are pinned:
+Nine facts are pinned:
 
 - the backend's import graph (everything reachable from ``t3toolbox/backend/``) is acyclic;
 - the backend's five folders import downward only: a module imports from its own folder and from the folders
@@ -28,9 +28,11 @@ Eight facts are pinned:
   ``backend/sampling/sampling_variables.py``, computes every sampling variable);
 - ``backend/base/type_patterns.py`` (the language of the signature comments and its parser) imports nothing of the
   library, and the two modules that declare named patterns, ``backend/algebra/algebra_types.py`` and
-  ``backend/sampling/sampling_types.py``, import only it.
+  ``backend/sampling/sampling_types.py``, import only it;
+- every name a module lists in ``__all__`` is defined there, so ``from module import *`` works.
 """
 import ast
+import importlib
 import importlib.util
 import pathlib
 import unittest
@@ -227,6 +229,12 @@ class TestImportGraph(unittest.TestCase):
     def test_the_old_sampling_kernels_are_gone(self):
         self.assertEqual([m for m in MODULES if m.split('.')[-1] == 'sampling_derivatives'], [])
         self.assertIsNone(importlib.util.find_spec('t3toolbox.backend.sampling.sampling_derivatives'))
+
+    def test_every_name_in_all_exists(self):
+        for name in MODULES:
+            module = importlib.import_module(name)
+            with self.subTest(module=name):
+                self.assertEqual([n for n in getattr(module, '__all__', ()) if not hasattr(module, n)], [])
 
 
 if __name__ == '__main__':

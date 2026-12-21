@@ -708,7 +708,7 @@ with the exact Hessian:
 >>> pd_batch = LeastSquaresBatch('probe', (1,), affine_jet(*probes), y_taylor, block_weight=block_taylor)
 >>> x_old, _ = topt.newton_cg(t3m.MANIFOLD, pd_batch,
 ...                           t3.TuckerTensorTrain.randn((5, 5, 5), (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
->>> start, _, _ = topt.padded_start(t3m.MANIFOLD, pd_batch, x_old, (3, 3, 3), (1, 3, 3, 1))
+>>> start, _, _ = fitting.padded_start(t3m.MANIFOLD, pd_batch, x_old, (3, 3, 3), (1, 3, 3, 1))
 >>> x_new = start.to_t3()                                       # the next level: x_old zero-padded
 >>> level = dict(max_newton=40, hessian='exact', cg_forcing_power=1.0, start_base_point=start)
 >>> _, st = topt.newton_cg(t3m.MANIFOLD, pd_batch, x_new, timing=True, **level)
