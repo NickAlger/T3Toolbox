@@ -170,3 +170,8 @@ framing of 2026-12-19 answers it.
   called from the optimizers). The parser does not refuse a wrong geometry: `local_model('MANIFOLD-string', ...)`
   passes `match_types` and, without `_require_layer`, fails later with an `AttributeError`. A class that states no
   field types is not checked by class (item 5's territory); `_require_layer` goes when piece F settles that.
+- **Piece B, built 2026-12-20** (`1d67a0a6` B1, `e82e693c` B2). A base point given to the backend `local_model` on a
+  corewise geometry is refused by class (his "fine for now" to question 17). The held coordinate masks of the uniform
+  manifold geometry stay: after B2 only `require_frame_structure` reads them, and for a `from_frame` geometry at a
+  non-minimal point they are the only record of its frame structure. Test instruments that subclass
+  `LeastSquaresOracle` (`_BlockSumApplyOracle`, `_OffsetOracle`, ...) stay until piece C.
