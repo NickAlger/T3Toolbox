@@ -1780,7 +1780,7 @@ _HISTORY_FIELDS_2026_4 = (                       # _NEWTON_SCALAR_FIELDS before 
     'pHp', 'delta_f', 'rho', 'step_rel', 'wall_time', 'g0_reference', 'cg_reference', 'step_control', 'stop_reason',
     'hessian', 'tr_radius', 'tr_accepted', 'cg_boundary', 'pKp', 'lift_sigma_min', 'lift_eps')
 _PHASES = tuple(f.name for f in dc.fields(opt.PhaseSeconds))
-_MODEL_PHASES = ('frame', 'oracle', 'companion', 'curvature', 'gradient')
+_MODEL_PHASES = ('frame', 'fit_variables', 'companion', 'curvature', 'gradient')
 _STEP_PHASES = ('cg', 'forms', 'trial_retraction', 'trial_objective')
 _ONE_OFFS = ('setup', 'setup_compile')
 
@@ -1814,7 +1814,7 @@ def check_timing(test, stats, seen, compiled=False, switch=False):
     stats['timing'] is the rows' sums and records. ``compiled``: a compile listener ran (else every compile field is
     None). ``switch``: a hessian='switch' run (its builds are exact-mode; the tracked rows lap the tracking
     product). (The build is always the library's: a Problem whose local_model a subclass overrode, timed whole, went
-    with Problem in P16; the extension point is the oracle, whose query is the build's 'oracle' lap.)"""
+    with Problem in P16; the build's one query is its 'fit_variables' lap.)"""
     T = stats['timing']
     test.assertEqual(list(T), ['total', 'setup', 'last_callback', 'phases', 'compile', 'cg_per_iteration', 'rows'])
     test.assertEqual(len(seen), len(stats['history']))
@@ -1836,7 +1836,7 @@ def check_timing(test, stats, seen, compiled=False, switch=False):
             test.assertTrue(ran['remainder'])
             test.assertEqual(ran['frame'], not reused)
             test.assertEqual(ran['gradient'], not reused)
-            for name in ('oracle', 'companion'):
+            for name in ('fit_variables', 'companion'):
                 test.assertEqual(ran[name], not reused)
             test.assertEqual(ran['curvature'], not reused and (info.hessian == 'exact' or switch))
             for name in _STEP_PHASES:
@@ -1958,7 +1958,7 @@ class TestNewtonTiming(unittest.TestCase):
         marks, laps and closes, are recorded in order, and each call is attributed to the lap that ends after it (or
         to the remainder, when a mark or a close comes first). Exact + trust region (a rejected trial, the zero
         reference), Gauss-Newton + line search. Every value goes through the oracle's one operation, so its query is
-        traced as one part, with where each query happens: the build (``oracle``), the gradient, the reference, CG,
+        traced as one part, with where each query happens: the build (``fit_variables``), the gradient, the reference, CG,
         the forms, the trial and the start's scored value (``point_objective``'s terms; the start's in the reference
         lap, D9) and, on a rejection, the floor's ``f_resolution`` (the remainder).
         (Two library-wide helpers are traced too, so the remainder's own work is pinned: ``‖x‖`` and ``-g`` before
@@ -2012,7 +2012,7 @@ class TestNewtonTiming(unittest.TestCase):
 
         problem = _pd_problem(0)
         common = {'geom.base_point': {'frame'},
-                  'fit_variables': {'oracle', 'gradient', 'reference', 'cg', 'forms', 'trial_objective'},
+                  'fit_variables': {'fit_variables', 'gradient', 'reference', 'cg', 'forms', 'trial_objective'},
                   'geom.precompute': {'companion', 'reference'}, 'point_objective': {'reference', 'trial_objective'},
                   'geom.retract': {'trial_retraction'},
                   '_lift_diagnostics': {'gradient'}, '_resolve_g0_reference': {'reference'}, '_cg_solve': {'cg'},
@@ -2023,7 +2023,7 @@ class TestNewtonTiming(unittest.TestCase):
             phases, seen = traced_run(problem, max_newton=4, hessian='exact')        # the default radius: forms
             self.assertTrue(any(i.tr_accepted is False for i in seen) and any(i.tr_accepted for i in seen))
             self.assertEqual(phases, dict(common, **{'geom.curvature_precompute': {'curvature'},
-                                                     'fit_variables': {'oracle', 'reference', 'cg', 'forms',
+                                                     'fit_variables': {'fit_variables', 'reference', 'cg', 'forms',
                                                                       'trial_objective', 'remainder'},
                                                      '_objective_resolution': {'remainder'},
                                                      '_initial_radius': {'forms'},
@@ -2092,7 +2092,7 @@ class TestNewtonTiming(unittest.TestCase):
             self.assertTrue(setup[0] is x0 and setup[1] is problem.batch)
             row0, row1 = ([tree for _, tree in waits] for waits in stretches[1:3])
             self.assertEqual([name for name, _ in stretches[1]],
-                             ['frame', 'oracle', 'companion', 'gradient', 'curvature', 'gradient',
+                             ['frame', 'fit_variables', 'companion', 'gradient', 'curvature', 'gradient',
                               'reference', 'forms', 'cg', 'forms', 'trial_retraction', 'trial_objective'])
             self.assertTrue(row0[0][0] is lm.frame and row0[0][1] is lm.centers)
             self.assertTrue(row0[1][0] is lm.f and row0[1][1] is lm.held)

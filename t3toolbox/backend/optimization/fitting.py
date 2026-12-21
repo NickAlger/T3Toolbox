@@ -922,7 +922,7 @@ def _local_model_phases(
         misfit_scale:       Optional[Union[float, NDArray]] = None,   # gamma; None = 1
 ) -> LocalModel:
     """:py:func:`local_model`'s body (the build phase), each part reported to ``lap(phase, outputs)`` in run order:
-    ``frame``, ``oracle`` (the one query of :py:func:`fit_variables`), ``companion`` and, in exact mode, ``gradient`` (the Riesz image of the
+    ``frame``, ``fit_variables`` (the one query of :py:func:`fit_variables`), ``companion`` and, in exact mode, ``gradient`` (the Riesz image of the
     build's ``g``) then ``curvature``. ``local_model`` calls it with ``lap=None``: the same operations in the same order,
     nothing else; ``newton_cg(timing=True)`` passes its clock's ``lap``."""
     exact = _check_hessian(hessian, 'local_model') == 'exact'
@@ -944,7 +944,7 @@ def _local_model_phases(
         (f, g), held = fit_variables(frame, batch, ('f', 'g'), centers=centers)
     else:
         (f,), held = fit_variables(frame, batch, ('f',), centers=centers)
-    _lap(lap, 'oracle', (f, held))
+    _lap(lap, 'fit_variables', (f, held))
     geom_aux = geom.precompute(frame, centers)    # None when the geometry has no companion
     _lap(lap, 'companion', geom_aux)
     curvature = None

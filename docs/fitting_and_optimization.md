@@ -778,14 +778,14 @@ bookkeeping) with its compile wait.
 
 ```
 iter  0 | obj 2.547e+05  ‖g‖ 1.26e+04 (3.1e-01·g₀) | CG 1/200 tol 3.9e+03 resid 4.9e+03 ∂ | TR Δ 3.46e+01 ✓ ‖Δx‖/‖x‖ 2.6e-01 | Δf -2.19e+05 ρ 1.00 | 0.20s | κ -1.2e-03 σ 0.0e+00 ε 1.3e-04
-  time  model 1.6e-02 [frame 2.6e-04 oracle 1.1e-02 comp 4.2e-05 curv 5.7e-03] | grad 6.1e-04 | ref 2.3e-02 | cg 8.3e-02 (8.3e-02/it) | forms 6.6e-02 | trials 6.6e-03 ×1 [retr 3.1e-03 obj 3.5e-03] | rest 2.4e-04 | setup 1.8e-04
+  time  model 1.6e-02 [frame 2.6e-04 fit_variables 1.1e-02 comp 4.2e-05 curv 5.7e-03] | grad 6.1e-04 | ref 2.3e-02 | cg 8.3e-02 (8.3e-02/it) | forms 6.6e-02 | trials 6.6e-03 ×1 [retr 3.1e-03 obj 3.5e-03] | rest 2.4e-04 | setup 1.8e-04
   rel err  rows=mode  cols=order
            ord0     ord1
     m0  3.7e-01  1.9e-01
     m1  2.7e-01  2.8e-01
     m2  2.8e-01  2.6e-01
 iter  1 | obj 3.617e+04  ‖g‖ 4.79e+03 (1.2e-01·g₀) | CG 3/200 tol 5.5e+02 resid 2.3e+02 ✓ | TR Δ 6.92e+01 ✓ ‖Δx‖/‖x‖ 1.2e-01 | Δf -3.57e+04 ρ 1.01 | 0.20s | κ +3.6e-03 σ 1.3e+01 ε 1.4e-04
-  time  model 1.3e-02 [frame 1.1e-03 oracle 1.0e-02 comp 3.9e-05 curv 1.8e-03] | grad 4.2e-04 | cg 1.4e-01 (4.6e-02/it) | forms 3.9e-02 | trials 4.7e-03 ×1 [retr 1.3e-03 obj 3.4e-03] | cb 1.6e-03 | rest 2.0e-04
+  time  model 1.3e-02 [frame 1.1e-03 fit_variables 1.0e-02 comp 3.9e-05 curv 1.8e-03] | grad 4.2e-04 | cg 1.4e-01 (4.6e-02/it) | forms 3.9e-02 | trials 4.7e-03 ×1 [retr 1.3e-03 obj 3.4e-03] | cb 1.6e-03 | rest 2.0e-04
   rel err  rows=mode  cols=order
            ord0     ord1
     m0  1.1e-01  8.9e-02
@@ -793,7 +793,7 @@ iter  1 | obj 3.617e+04  ‖g‖ 4.79e+03 (1.2e-01·g₀) | CG 3/200 tol 5.5e+02
     m2  1.1e-01  8.3e-02
 …
 iter  5 | obj 6.024e-02  ‖g‖ 2.64e-08 (6.4e-13·g₀) | converged (‖g‖ ≤ gtol·‖g₀‖, g₀ = zero tensor)
-  time  model 1.2e-02 [frame 8.7e-04 oracle 9.4e-03 comp 3.4e-05 curv 1.7e-03] | grad 4.2e-04 | cb 8.5e-04 | rest 2.2e-05
+  time  model 1.2e-02 [frame 8.7e-04 fit_variables 9.4e-03 comp 3.4e-05 curv 1.7e-03] | grad 4.2e-04 | cb 8.5e-04 | rest 2.2e-05
   rel err  rows=mode  cols=order
            ord0     ord1
     m0  1.6e-04  9.5e-05

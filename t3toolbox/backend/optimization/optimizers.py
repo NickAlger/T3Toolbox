@@ -703,7 +703,7 @@ class PhaseSeconds:
 
     * ``previous_callback`` -- the previous row's records, its ``callback`` and its history append (so a heavy
       display appears on the next row); ``None`` on row 0.
-    * ``frame``, ``oracle``, ``companion``, ``curvature`` -- the local model's build (:py:func:`local_model`):
+    * ``frame``, ``fit_variables``, ``companion``, ``curvature`` -- the local model's build (:py:func:`local_model`):
       ``geom.base_point`` (or the start frame's structure check), the build's one query (wanting ``f``, and ``g`` in
       exact mode), ``geom.precompute``, and in exact mode ``geom.curvature_precompute`` (with ``hessian='switch'``
       every build is exact-mode, the Gauss-Newton phase's included). ``None`` on a row that reuses the model (after a
@@ -722,7 +722,7 @@ class PhaseSeconds:
       bookkeeping); never ``None``, ``>= 0`` up to rounding."""
     previous_callback:  Optional[float]          # the previous row's record, callback and history append; None on row 0
     frame:              Optional[float]          # frame .. gradient: None on a row that reuses the model
-    oracle:             Optional[float]          # the build's one query (O-17: in place of sweep and residual)
+    fit_variables:      Optional[float]          # the build's one query (O-17: in place of sweep and residual)
     companion:          Optional[float]
     curvature:          Optional[float]          # also None in Gauss-Newton mode
     gradient:           Optional[float]          # the misfit gradient (wherever it runs) .. the lift diagnostics

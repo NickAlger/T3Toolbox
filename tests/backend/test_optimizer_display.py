@@ -682,7 +682,7 @@ def _perturb(y, noise, rng):
 
 def _seconds(**kw):
     """A PhaseSeconds of a Gauss-Newton line-search row after row 0 (model built, three trials); override via kwargs."""
-    base = dict(previous_callback=0.01, frame=0.05, oracle=0.07, companion=0.001, curvature=None,
+    base = dict(previous_callback=0.01, frame=0.05, fit_variables=0.07, companion=0.001, curvature=None,
                 gradient=0.03, reference=None, cg=0.40, forms=0.02, trial_retraction=0.15, trial_objective=0.06,
                 tracking=None, remainder=0.01)
     base.update(kw)
@@ -727,7 +727,7 @@ class TestTimingDisplay(unittest.TestCase):
     def test_the_time_line_cells(self):
         """Each cell, by the record that sets it: a phase that did not run is left out; seconds as ``%.1e``."""
         line = bdisp._format_timing(_info(timing=_timing()))
-        self.assertEqual(line, '  time  model 1.2e-01 [frame 5.0e-02 oracle 7.0e-02 comp 1.0e-03] | '
+        self.assertEqual(line, '  time  model 1.2e-01 [frame 5.0e-02 fit_variables 7.0e-02 comp 1.0e-03] | '
                                'grad 3.0e-02 | cg 4.0e-01 (2.9e-02/it) | forms 2.0e-02 | '
                                'trials 2.1e-01 ×3 [retr 1.5e-01 obj 6.0e-02] (accepted 7.0e-02) | cb 1.0e-02 | '
                                'rest 1.0e-02')                           # cg per iteration: 0.40 / 14
@@ -737,10 +737,10 @@ class TestTimingDisplay(unittest.TestCase):
         rejected = cell(timing=_timing(trials=1, accepted_retraction=None))
         self.assertNotIn('accepted', rejected)
         exact = cell(timing=_timing(_seconds(curvature=0.2)))
-        self.assertIn('model 3.2e-01 [frame 5.0e-02 oracle 7.0e-02 comp 1.0e-03 curv 2.0e-01] |', exact)
+        self.assertIn('model 3.2e-01 [frame 5.0e-02 fit_variables 7.0e-02 comp 1.0e-03 curv 2.0e-01] |', exact)
         tracked = cell(timing=_timing(_seconds(tracking=0.05)))
         self.assertIn('(accepted 7.0e-02) | track 5.0e-02 | cb 1.0e-02 |', tracked)
-        reused = cell(timing=_timing(_seconds(frame=None, oracle=None, companion=None, gradient=None)))
+        reused = cell(timing=_timing(_seconds(frame=None, fit_variables=None, companion=None, gradient=None)))
         self.assertTrue(reused.startswith('  time  cg 4.0e-01'), reused)   # a row after a rejection: no build
         converged = cell(converged=True, cg_iters=None,
                          timing=_timing(_seconds(cg=None, forms=None, trial_retraction=None, trial_objective=None),
@@ -783,7 +783,7 @@ class TestTimingDisplay(unittest.TestCase):
         self.assertEqual(lines[0], "  timing  3 rows, Σ window 2.0e+00 s (the last row's callback is not in it)")
         self.assertEqual(lines[1].split(), ['seconds', '%', 'window', 'compile', 'mean/row'])
         rows = {line.split()[0]: line.split()[1:] for line in lines[2:-1]}
-        self.assertEqual(list(rows), ['previous_callback', 'frame', 'oracle', 'companion', 'gradient',
+        self.assertEqual(list(rows), ['previous_callback', 'frame', 'fit_variables', 'companion', 'gradient',
                                       'reference', 'cg', 'forms', 'trial_retraction', 'trial_objective', 'remainder',
                                       'setup'])                          # no curvature, no tracking: they never ran
         self.assertEqual(rows['cg'], ['8.0e-01', '40.0', '—', '4.0e-01'])   # two rows ran CG

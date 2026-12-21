@@ -183,5 +183,5 @@ framing of 2026-12-19 answers it.
 - **Piece C, built 2026-12-21** (`d814c775` C1, `90da1598` C2, `67b2c442` C3). Full suite, module and page doctests,
   examples and docs-check pass at C3. Notes for later pieces: the backend `padded_start` moved from `geometry.py` to
   `fitting.py` in C3 (an import cycle otherwise; piece D's direction anyway); the timing phase of the model's build is
-  still named `'oracle'` (a public field of `stats['timing']`; renaming it is a naming question for the maintainer);
+  renamed `'fit_variables'` (his choice, 2026-12-21);
   the prose of `docs/fitting_and_optimization.md` still speaks of oracles in places (piece G rewrites it).

@@ -531,7 +531,7 @@ def newton_cg(
     order the ``time`` line shows them (``None`` when one did not run on that row;
     :py:class:`t3toolbox.backend.optimization.optimizers.PhaseSeconds`):
 
-    * ``frame``, ``oracle``, ``companion``, ``curvature`` -- the local model's build: the orthonormal frame at the
+    * ``frame``, ``fit_variables``, ``companion``, ``curvature`` -- the local model's build: the orthonormal frame at the
       point, the build's one query of the engine there (its sweep and residual), the geometry's per-frame data, and with
       ``hessian='exact'`` or ``'switch'`` the curvature data. ``None`` on a row that reuses the model (after a rejected
       trust-region trial).
