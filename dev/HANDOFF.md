@@ -14,6 +14,7 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   its `ARCHIVED.md` first). Fitting is below, the optimizers above; `newton_cg(MANIFOLD, batch, x0)`; three batch classes
   that check themselves; the T3Polynomial dry port runs.
 - **Before that:** the matcher arc and the reorganisation of `dev/` (2026-12-20).
+- **In progress (2026-12-21):** U3, U4 and U20 in one session; where it stands: `dev/units/bugs/PROGRESS_2026-12-21.md`.
 - **Next, by the order below:** U2, the annotations and the type language, with the maintainer; the lists marked "Now,
   beside" can run beside it.
 
