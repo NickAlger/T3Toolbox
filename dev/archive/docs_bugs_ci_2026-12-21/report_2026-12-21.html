@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>U3, U4 and U20: the small lists</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>U3, U4 and U20: the small lists</h1>
+<p class="meta">For Nick. 21 December 2026. What the independent work on the docs corrections, the bug list and CI built, what looks different, and the choices you might have made differently.</p>
+
+<p class="ask"><strong>What I need from you:</strong> a look at the first row of "Choices you might have made differently": the uniform sweep, where I built something other than what we agreed. One question, on complex cores, can wait for its unit (U13).</p>
+
+<h2>Summary</h2>
+<p>You asked for the three easy lists before U2: docs that are false today (U3), the bug list (U4), and CI and tests (U20). All three are done and archived. Most of the old findings turned out to be fixed already by the redesign and the matcher arc; I re-ran them and fixed what was left. Everything is on <code>matcher-arc</code>. The full local gate, slow tier included, passed except for one how-do-I page that still showed the old behaviour of <code>load</code>; that page is fixed and passes. CI's result on the final push is given in the conversation.</p>
+
+<h2>What was built</h2>
+<table>
+<thead><tr><th>What</th><th>Before</th><th>Now</th></tr></thead>
+<tbody>
+<tr><td>Uniform <code>rank_adjustment_sweep</code></td><td>Could change the tensor (by 40% in the example below), for instance <code>'left_to_right'</code> after a capped <code>t3svd</code>. Refused a wide closed boundary leg.</td><td>Keeps the tensor on every input tried, wide legs, stacks and shared factors included, and gives the same ranks as the ragged sweep.</td></tr>
+<tr><td><code>rank_adjustment_sweep(sharing=)</code>, ragged</td><td>Never reduced a Tucker rank larger than its mode, though its docstring said so.</td><td>Does.</td></tr>
+<tr><td><code>t3svd(assume_orthogonal=True)</code></td><td>Took any input. On one that was not right-orthogonal the truncation was silently worse: typically 3 times the error, up to 80 times.</td><td>Raises in safe mode, on both layers.</td></tr>
+<tr><td><code>save</code> and <code>load</code></td><td><code>x.save('my_t3')</code> wrote <code>my_t3.npz</code>, and <code>load('my_t3')</code> did not find it. Loading the wrong class gave "too many values to unpack".</td><td>The same name works for both. The error names the class that was saved.</td></tr>
+<tr><td><code>from_vector</code> on tangents and cotangents</td><td>The coordinates were views: writing into the vector changed the tangent.</td><td>Copies, as the T3 method already did.</td></tr>
+<tr><td><code>segment(start, stop)</code></td><td>A start further back than the first mode gave an error or an empty piece.</td><td>Follows Python slices at both ends. No mode selected raises, and says so.</td></tr>
+<tr><td><code>safety.safe(None, None)</code></td><td>Failed later, inside the first check.</td><td>Is unsafe mode, as in <code>set_default_safety</code>. One <code>None</code> alone raises at once.</td></tr>
+<tr><td>How-do-I pages</td><td>Nothing ran them in CI, and nothing linked to them.</td><td>Every page is a test, and they are the third entry on the docs' front page.</td></tr>
+<tr><td>CI's documentation step</td><td>Stopped at the first failing page.</td><td>Runs every page, then fails.</td></tr>
+</tbody>
+</table>
+
+<h3>Why the sweep lost content</h3>
+<p>In the example below, <code>t3svd</code> under a cap returns Tucker ranks <code>(5, 1, 4)</code> and bonds <code>(1, 5, 4, 1)</code>. The bond of size 5 is larger than it needs to be: beyond it there is only <code>1 · 4 = 4</code>. That redundancy is seen from the right, so only a right-to-left sweep can remove it without loss. The old left-to-right sweep fixed all its ranks beforehand from the shapes, cut the 5 to 4 anyway, and lost content. The new one sweeps with the ranks the input has and then trims only what the sweep itself emptied. It leaves the 5, as the ragged sweep does.</p>
+
+<h2>See it working</h2>
+<pre><code>import numpy as np, t3toolbox as t3t
+np.random.seed(0)
+x  = t3t.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 5, 4, 1))
+ux = t3t.UniformTuckerTensorTrain.from_t3(x).t3svd(max_tucker_ranks=(5, 1, 4))[0]
+y  = ux.rank_adjustment_sweep('left_to_right')
+print(np.linalg.norm(y.to_dense() - ux.to_dense()) / np.linalg.norm(ux.to_dense()))
+# now: 6e-16        before: 0.40</code></pre>
+
+<h2>What looks different in the code and docs</h2>
+<table>
+<thead><tr><th>Where</th><th>What</th></tr></thead>
+<tbody>
+<tr><td><code>backend/algebra/ut3_svd.py</code>, <code>ranks.py</code></td><td>The sweep above. <code>compute_raw_sweep_ranks</code> has a new last argument, <code>assume_orthogonal</code>.</td></tr>
+<tr><td><code>TuckerTensorTrain.__mul__</code></td><td>The argument <code>use_jax</code> is gone; nothing read it.</td></tr>
+<tr><td><code>tests/test_howdoi.py</code></td><td>New: one test for each how-do-I page.</td></tr>
+<tr><td><code>docs/entries_apply_probe.md</code> §8</td><td>The paper-to-code map uses the engine's names (<code>mu_R_dot</code>, <code>nu_L_dot</code>, ...). Its row for <code>ν</code> was off by one core and is corrected.</td></tr>
+<tr><td><code>batching_and_stacking.md</code>, <code>transposes.md</code>, <code>user_guide.rst</code></td><td><code>sum_over_probes</code> is now <code>sum_over_samples</code>, with the right defaults: <code>True</code> for the tangent and corewise transposes, <code>False</code> for the ambient ones.</td></tr>
+<tr><td><code>t3svd_minimal_ranks.md</code></td><td>It said a tolerance always gives minimal ranks. It does not: 20 of 180 random cases. With no truncation it does: 400 of 400.</td></tr>
+<tr><td><code>weighting.md</code> and three docstrings</td><td>Singular values are absorbed into the cores <code>t3svd</code> returns. On other cores of the same tensor the result means nothing, and nothing warns.</td></tr>
+<tr><td>Contributor pages</td><td>"Bit for bit" is gone where it read as something to preserve; "garbage" is "junk".</td></tr>
+<tr><td><code>deferred_and_rejected.md</code></td><td>New entries: Riemannian Adam, ambient transposes with jets, fast algorithms for several jet variables.</td></tr>
+</tbody>
+</table>
+
+<h2>CI was red before this work</h2>
+<p>The last U1 commit failed CI's final step, which compares each signature with the values the tests pass. Nearly all of the 36 or so mismatches came from the checking tool: it lost track of a packed array held inside a batch. I fixed the tool and gave it a test that it still catches a wrong return. Two private signatures were really wrong and are corrected. Five functions are listed as known, for U2, because their signatures need one class written twice with different sizes or in another form: <code>pack_batch</code>, <code>_minimal</code>, <code>newton_cg</code>, <code>make_newton_display</code> and <code>_same_kind_and_order</code>. The last three take a second batch (a validation or a drawn one) with its own number of samples.</p>
+
+<h2>Choices you might have made differently</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I did</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>How should the uniform sweep avoid losing content? You agreed to a safe-mode check of its preconditions.</td><td>Made it lossless on any input, so there is nothing to check. It seemed the better reading of your reminder that non-minimal ranks and wide legs are first class. An input with <code>n &gt; N</code> costs one extra orthogonalization of the Tucker cores.</td><td>The old sweep with a check that raises on inputs it would damage.</td><td>Small: one function and its tests, in commit <code>4b59a6746</code>.</td></tr>
+<tr><td>2</td><td>Should tangents' <code>from_vector</code> copy?</td><td>Yes, so it matches the T3 method and a solver cannot change a tangent by accident.</td><td>Keep views and save one copy of the coordinates.</td><td>One line.</td></tr>
+<tr><td>3</td><td>Should <code>segment(1, 10)</code> on three modes raise?</td><td>No: it means "to the end", as in a Python slice, on every class.</td><td>Raise on an index past the end.</td><td>A few lines in four functions.</td></tr>
+</tbody>
+</table>
+
+<h2>Noticed and left alone</h2>
+<table>
+<thead><tr><th>What</th><th>Where it went</th></tr></thead>
+<tbody>
+<tr><td><strong>Complex cores give a wrong <code>norm()</code>, silently.</strong> On one random example: 881 by one route, 350 by the other, 1103 in truth. <code>inner</code> does not conjugate. <code>t3svd</code> and <code>+</code> are right. Refuse complex cores, or support them? My lean is to refuse until someone needs them.</td><td>U13, item 13</td></tr>
+<tr><td><code>(x - y).norm()</code> loses digits when <code>x</code> and <code>y</code> are in different gauges. A better route exists as a private function.</td><td>U18, item 18</td></tr>
+<tr><td><code>X + x</code> with a dense <code>X</code> on the left raises numpy's message.</td><td>U18, item 17</td></tr>
+<tr><td>The README's how-do-I section, which needs the pages on <code>main</code> first.</td><td>U22, item 8</td></tr>
+<tr><td>About 80 dead links inside docstrings, long lines, <code>vmap</code> on old jax, shorter CI runs.</td><td>Left, as we agreed</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

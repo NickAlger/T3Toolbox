@@ -33,7 +33,7 @@ Sources: `GBM` = `dev/units/engine_boundaries/graded_boundary_messages.md`; `SEG
 | 4 | Small boundary behaviours chosen with only vectors in view: `x + s` on an open leg; `concatenate` meaning two things; `allclose` / `to_vector` without boundary arguments; ambient transposes' open legs; uniform stacks with different real leg lengths; size-1 data on open legs; `has_minimal_ranks()` on a wide leg (table in `carried_over.md`) | GBM; SEG | no | D |
 | 5 | `left_orthogonalize_tt_cores()`'s result is not `is_left_orthogonal()`; with boundary ranks above 1 the centre core does not hold the norm (1082.9 against 1531.4): what the two mean with wide legs (LF #73, S5) | LF | ran | D |
 | 6 | No frontend left/right-form call; the uniform layer has no `orthogonalize_relative_to_*` (LF #74), after item 5 | LF | ran | F |
-| 7 | The uniform `from_point` message on wide boundary legs speaks of minimal rank (LF S14) | LF | no | message |
+| 7 | The uniform `from_point` message on wide boundary legs speaks of minimal rank (LF S14) | LF | ran 2026-12-21: fixed, it names the boundary legs | done |
 | 8 | T2, a rule for the boundary ranks of every result: closed as settled by `docs/boundary_legs.md` (the maintainer, 2026-12-20), "but these are subject to re-consideration in graded boundary messages units" | SR T2 | — | closed; may reopen |
 
 ## Records not to plan from

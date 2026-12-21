@@ -10,11 +10,12 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
 - **Branches:** the sampling refactor and the arcs around it are on `graded-messages`; the matcher arc is on
   `matcher-arc` (off `graded-messages` at `74f6bc35`). The draft pull request #26 (`graded-messages` into `main`) exists
   so CI runs on every push; it is not merged.
-- **Last finished: U1, the fitting mini-arc** (2026-12-20 to 21, on `matcher-arc`; `dev/archive/fitting_layers_2026-12-21/`,
+- **Last finished: U3, U4 and U20**, the small lists (2026-12-21, on `matcher-arc`; `dev/archive/docs_bugs_ci_2026-12-21/`, its
+  `ARCHIVED.md` and report first).
+- **Before that: U1, the fitting mini-arc** (2026-12-20 to 21, on `matcher-arc`; `dev/archive/fitting_layers_2026-12-21/`,
   its `ARCHIVED.md` first). Fitting is below, the optimizers above; `newton_cg(MANIFOLD, batch, x0)`; three batch classes
   that check themselves; the T3Polynomial dry port runs.
-- **Before that:** the matcher arc and the reorganisation of `dev/` (2026-12-20).
-- **In progress (2026-12-21):** U3, U4 and U20 in one session; where it stands: `dev/units/bugs/PROGRESS_2026-12-21.md`.
+- **And before:** the matcher arc and the reorganisation of `dev/` (2026-12-20).
 - **Next, by the order below:** U2, the annotations and the type language, with the maintainer; the lists marked "Now,
   beside" can run beside it.
 
@@ -32,9 +33,6 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
 | Next | U2 The annotations and the type language | decided 2026-12-20 | nothing | with him | `units/annotations/` |
-| Now, beside | U3 Docs that are false today, and the how-do-I guard | ready | nothing | a list | `units/docs_corrections/` |
-| Now, beside | U4 The bug list: re-run, then fix | ready | nothing | a list | `units/bugs/` |
-| Now, beside | U20 CI, tests and tooling | ready | nothing | a list | `units/ci_tooling/` |
 | Now, beside | U5 The contraction interpreters: speed and layout | needs its plan agreed | nothing | plan, then build | `units/contractions/` |
 | Now, beside | U6 A benchmark against 2026.5.0 at scale | ready | nothing | a list (investigation) | `units/benchmark/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
@@ -85,6 +83,7 @@ and where its live parts went. The latest:
 
 | Folder | What |
 |---|---|
+| `docs_bugs_ci_2026-12-21/` | U3, U4 and U20: the bug list, the docs corrections, CI and tests |
 | `fitting_layers_2026-12-21/` | U1, the fitting mini-arc, with the T3Polynomial dry port |
 | `matcher_arc_2026-12-20/` | the matcher arc (was `dev/validator/`), with its last briefs and the answered `OPEN_QUESTION_extension_surface.md` |
 | `refactor_notes_2026-12-20/` | the sampling refactor's ten documents, story and tools (was `dev/refactor/`); `names_after_the_redesign.md` |

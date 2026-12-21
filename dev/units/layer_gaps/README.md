@@ -22,7 +22,7 @@ Sources: `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`; `08` 
 | 6 | `UniformTuckerTensorTrain` lacks `size`, `data_size`, `core_shapes`, `to_vector`, `from_vector`, `has_numerically_minimal_ranks` (LF #40) | LF | ran | F |
 | 7 | No uniform partial `sum(axis=)`; tangents have no `sum`; no helper to weight one mode's index (LF #69, #71) | LF | ran/grep | F |
 | 8 | No uniform `share`, `resize`, `continuation_ranks` (LF #104) | LF | ran | F |
-| 9 | `UT3Masks` not exported at the top level (LF #110; two readings of 2026-12-20 disagreed on whether it is fixed: the re-run in U4 settles it) | LF | ran | F |
+| 9 | `UT3Masks` not exported at the top level (LF #110; confirmed 2026-12-21: not exported) | LF | ran | F |
 | 10 | No frontend dense TT-SVD or Tucker SVD; no warning when a tolerance yields a T3 bigger than the array (LF #114) | LF | ran | F |
 | 11 | No random constructor takes a `seed` or `rng`; jax draws come from numpy; the legacy global random stream caused two test flakes. A small design of its own (LF #115) | LF; 08 §5d | ran (signatures) | D then B |
 | 12 | Pytree and jax utilities: over raw uniform data, frames as leaves, `ravel_pytree`, no `tree_to_numpy` (LF #46, #47, #48, #52) | LF | no | Doc/F |
@@ -30,6 +30,8 @@ Sources: `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`; `08` 
 | 14 | From the 2026.2 recon backlog (re-verify): frontend access to `edge_condition_numbers` and `t3_tie_tucker_factors` (renamed `tucker_tie_factors` in the matcher arc); `core_shapes` against `get_core_shapes` | 08 §5g item 51 | no | I |
 | 15 | Scoring a fit in derivative form takes three calls (`affine_jet`, `probe(order=)`, `probe_taylor_to_derivatives`), where 2026.5.0 had one method; every consumer with derivative data writes the line | U1, the dry port | ran | D |
 | 16 | The validation batch of a derivative fit is built by hand beside the training one, with the block weight repeated and a second `.pack(N=)` | U1, the dry port | ran | D |
+| 17 | `X + x`, a dense array on the left, raises numpy's message, which does not say to write `x + X` (`X * x` is fine as it is: the maintainer, 2026-12-21) | U4 | ran | message |
+| 18 | `(x - y).norm()` loses accuracy when `x` and `y` are in different gauges (error about `eps ‖T‖²`). The better route exists privately, `_tt_difference_norm` (`fv_operations.py`). A public function, or `-` then `norm` using it? The maintainer, 2026-11-17: for later, after the refactor | 08 §1b | read | D |
 
 ## Read first
 

@@ -26,9 +26,10 @@ Sources: `07`, `08`, `09` = files of `dev/archive/refactor_notes_2026-12-20/`.
 | 2 | What the redesign owes: changelog items of its ten slices (boundary arguments on ~35 functions, `sum_stack` a direct sum, a base point is frame and centers, coordinates, `T3Cotangent`, the corewise classes, one geometry per kind), wrong answers fixed, stale pages (`docs/frame_variations.md`), reviewers' observations | `P19_owed_by_the_redesign.md` | read | Doc |
 | 3 | The sampling-variable grammar `<letter>[_<basis>][_tilde][_dot]` is not yet in public docs (P19 item 43); it is stated in the dense reference module's docstring. It deliberately differs from the T4S paper, which is not the standard for names | the dense reference docstring | — | Doc |
 | 4 | Confirm changes made without the maintainer (`flat_draw(batch, batch_size)`, the same-frame guard structural, an untied frame refused by a shared geometry, entries index refusals, ...): re-list first, several are moot (09 A6) | 09 A6 | no | D |
-| 5 | Docs-side items of 08 §5g not taken by U3 (08 §5 is whole in `dev/units/bugs/carried_over.md`) | 08 §5g | no | Doc |
+| 5 | Docs-side items of 08 §5g not taken by U3 (08 §5 is whole in `dev/archive/docs_bugs_ci_2026-12-21/bugs/carried_over.md`) | 08 §5g | no | Doc |
 | 6 | 09 A4: the packing arc's decisions never put to the maintainer. By default (a): 09 is the record; what is not quoted as his is revisable without ceremony | 09 A4 | — | (record) |
 | 7 | What U1 owes: the upgrade notes for `newton_cg(geometry, batch, x0)`, the three batch classes, a draw returning `(batch, gamma)`, `padded_start` before `newton_cg`, and no user-written geometry, oracle or batch (rewriting `P19_owed_by_the_redesign.md` §3); the dry port's table of old call against new is a draft (`dev/archive/fitting_layers_2026-12-21/dry_port/NOTES.md`). The CHANGELOG has the entries. `carried_over.md` still names `LeastSquaresBatch` and `LeastSquaresOracle`, which are gone | U1 | — | Doc |
+| 8 | The README's "How do I ...?" section, once the pages are on `main` (text: `dev/archive/docs_bugs_ci_2026-12-21/docs_corrections/howdoi_wiring/README.md`, step 7) | U3 | — | Doc |
 
 ## Records not to plan from
 

@@ -4,7 +4,7 @@ Ideas waiting on a use case, or on a design the maintainer has not asked for. No
 consumer in this repository: the library is general-purpose, and its users cannot be seen from here. When one is taken
 up it becomes part of a unit (`dev/HANDOFF.md`) or a unit of its own.
 
-`08 §5c` below is the backlog section of the old roadmap, now whole in `dev/units/bugs/carried_over.md`; its items carry
+`08 §5c` below is the backlog section of the old roadmap, now whole in `dev/archive/docs_bugs_ci_2026-12-21/bugs/carried_over.md`; its items carry
 the detail and their sources.
 
 | Idea | Where it is written |
