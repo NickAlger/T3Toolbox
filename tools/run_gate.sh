@@ -28,6 +28,7 @@
 #   slow                the slow tier, a release-gate step (CLAUDE.md), always serial:
 #                       T3TOOLBOX_SLOW_TESTS=1 pytest tests/test_oracle_sweep.py tests/backend/test_uniform_curvature.py \
 #                           tests/test_sampling_uniform.py -q   (the last since K5: the junk matrix value by value)
+#                       and the remainder bound of tests/backend/test_optimizers.py
 #
 # Options:
 #   -n N        test workers for `suite` and `quick` (default 1 = plain pytest, no xdist). 4 is the measured choice
@@ -282,35 +283,35 @@ step_affected() {            # jax's caches are cleared after every test, so eac
     rc=0
     run() { "$@"; local c=$?; [ "$c" = 5 ] && c=0; [ "$c" = 0 ] || rc=1; }      # 5: nothing was selected
     echo "== tests selected by coverage"
-    run python3 -m pytest tests/ -q -rfEs -p no:cacheprovider --testmon '"$(xdist_args)"'
+    run python3 -m pytest tests/ -q -rfExs -p no:cacheprovider --testmon '"$(xdist_args)"'
     echo "== docstring examples selected by coverage"
-    TESTMON_DATAFILE=.testmondata-doctests run python3 -m pytest --doctest-modules t3toolbox -q -rfEs -p no:cacheprovider --testmon '"$(xdist_args)"'
+    TESTMON_DATAFILE=.testmondata-doctests run python3 -m pytest --doctest-modules t3toolbox -q -rfExs -p no:cacheprovider --testmon '"$(xdist_args)"'
     echo "== tests that run the library in a separate process"
-    run python3 -m pytest '"$ALWAYS_RUN"' -q -rfEs -p no:cacheprovider
+    run python3 -m pytest '"$ALWAYS_RUN"' -q -rfExs -p no:cacheprovider
     exit $rc'
   record affected $? "$(grep -E '(passed|failed|error|no tests ran|deselected)' "$LOGDIR/affected.log" \
                           | sed -E 's/^=+ *//; s/ *=+$//; s/ in [0-9.]+s.*$//' | paste -sd ';' | sed 's/;/; /g')"
 }
 
 step_suite() {
-  timed suite python3 -m pytest tests/ -q -rfEs -p no:cacheprovider $(xdist_args)
+  timed suite python3 -m pytest tests/ -q -rfExs -p no:cacheprovider $(xdist_args)
   record suite $? "$(pytest_counts "$LOGDIR/suite.log")"
 }
 
 step_slow() {                # serial whatever -n says: the release checklist runs it so
   timed slow env T3TOOLBOX_SLOW_TESTS=1 python3 -m pytest tests/test_oracle_sweep.py tests/backend/test_uniform_curvature.py \
-    tests/test_sampling_uniform.py \
-    -q -rfEs -p no:cacheprovider
+    tests/test_sampling_uniform.py tests/backend/test_optimizers.py::TestNewtonTiming::test_the_remainder_is_small \
+    -q -rfExs -p no:cacheprovider
   record slow $? "$(pytest_counts "$LOGDIR/slow.log")"
 }
 
 step_quick() {
-  timed quick python3 -m pytest "${QUICK_TARGETS[@]}" -q -rfEs -p no:cacheprovider $(xdist_args)
+  timed quick python3 -m pytest "${QUICK_TARGETS[@]}" -q -rfExs -p no:cacheprovider $(xdist_args)
   record quick $? "$(pytest_counts "$LOGDIR/quick.log")"
 }
 
 step_doctest-modules() {
-  timed doctest-modules python3 -m pytest --doctest-modules t3toolbox -q -rfEs -p no:cacheprovider
+  timed doctest-modules python3 -m pytest --doctest-modules t3toolbox -q -rfExs -p no:cacheprovider
   record doctest-modules $? "$(pytest_counts "$LOGDIR/doctest-modules.log")"
 }
 
