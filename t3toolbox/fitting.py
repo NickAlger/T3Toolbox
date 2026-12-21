@@ -74,7 +74,7 @@ import t3toolbox.safety as safety
 import t3toolbox.backend.optimization.fitting as fb
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.optimizers as bopt         # exact mode: its checks, CurvatureState, the backend LocalModel
-import t3toolbox.backend.optimization.regularization as breg     # the backend geometry a Regularizer leans on (no cycle: backend never imports fitting)
+from t3toolbox.backend.optimization.regularization import Regularizer
 import t3toolbox.backend.optimization.uniform_fitting as ufit
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
@@ -133,7 +133,7 @@ __all__ = ['LocalModel', 'local_model',
 
 
 def _unwrapped(
-        value: Any,   # a member, as given: a PackedVectors, a tuple or a list, an array, a number, or None
+        value: Any,   # any field of a batch
 ) -> Any:             # a PackedVectors' array; any other as given
     '''A member as the backend batch holds it: a PackedVectors as its array, anything else as it is.'''
     return value.array if isinstance(value, ut3.PackedVectors) else value
@@ -193,9 +193,9 @@ class _Batch(common.ExplicitEquality):
     @classmethod
     def _from_data(
             cls,
-            b:           Any,                          # a backend batch of this kind
+            b:           Union[fb.ProbeBatch, fb.ApplyBatch, fb.EntriesBatch],   # of this kind
             mode_sizes:  Optional[Tuple[int, ...]],    # its packed per-mode members' sizes; None: ragged
-    ) -> Any:                                          # the frontend batch of the same fields
+    ) -> Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch']:   # the frontend batch of the same fields
         def wrap(name, value):
             if mode_sizes is not None and name in cls._per_mode and value is not None:
                 return ut3.PackedVectors(value, mode_sizes)
@@ -581,8 +581,7 @@ def _coordinates_of(p):
 
 
 def ragged_backend_geometry(
-        geometry:  Any,                                                                         # a frontend geometry,
-                                                                                                #   or anything
+        geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
         shape:     Optional[Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')]] = None,  # a shared one needs it
 ) -> Optional[Union[bgeo.ManifoldGeometryOps, bgeo.CorewiseGeometryOps]]:  # None: not a geometry it maps
     '''Map a ragged frontend geometry to its backend geometry (:py:mod:`t3toolbox.backend.optimization.geometry`),
@@ -815,9 +814,15 @@ class LocalModel:
         return self.backend.objective
 
     @property
-    def residual(self):                          # r = z(X) - y: Y*, of the type of z (the fit's optional output):
-                                                 #   for the probe kind on a uniform point a PackedVectors of the
-                                                 #   frame's mode sizes; else as the backend gives it
+    def residual(self) -> Union[
+        Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+C+(N[i],)')],  # probe, ragged
+        Annotated[
+            ut3.PackedVectors,
+            Spec(name='array',      space='Y*', len='d', elm_shape='F+W+C+(N[i],)'),
+            Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+        ],  # probe, on a uniform point
+        Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+W+C')],                   # apply, entries (F = ())
+    ]:  # r = z(X) - y
         return self._per_mode(self.backend.residual)
 
     @ft.cached_property
@@ -830,7 +835,15 @@ class LocalModel:
     def jacobian(
             self,
             p,       # a trial vector at this model's frame
-    ) -> Any:        # J p: Y*, of the type of z with p's stack K; a PackedVectors for the probe kind on a uniform point
+    ) -> Union[
+        Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+K+C+(N[i],)')],  # probe, ragged
+        Annotated[
+            ut3.PackedVectors,
+            Spec(name='array',      space='Y*', len='d', elm_shape='F+W+K+C+(N[i],)'),
+            Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+        ],  # probe, on a uniform point
+        Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+W+K+C')],                   # apply, entries (F = ())
+    ]:  # J p
         return self._per_mode(self.backend.jacobian(self._vector(p)))
 
     def gn_quadratic(
@@ -888,11 +901,8 @@ def _frontend_frame(frame_data):
     return bvf.T3Frame(*frame_data)
 
 
-def _require_layer(geometry, x) -> None:
-    '''The point is a T3 of either layer and the geometry one of the library's (structural); every geometry serves
-    both layers.'''
-    if not isinstance(x, (t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain)):
-        raise TypeError("x must be a TuckerTensorTrain or a UniformTuckerTensorTrain, got %s" % type(x).__name__)
+def _require_geometry(geometry) -> None:
+    '''The geometry is one of the library's (structural): its class states no field types, so no parse reads it.'''
     if not isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry)):
         raise TypeError("geometry must be MANIFOLD, COREWISE or shared(...) of one, got %r" % (geometry,))
 
@@ -932,7 +942,7 @@ def backend_geometry(
     geometry; for a manifold one ``from_frame`` when ``frame_data`` is given (a local model at a point that need not
     be minimal, D5's path), else ``from_point`` (which requires a minimal point, D5).'''
     match_types(backend_geometry, locals())
-    _require_layer(geometry, x)
+    _require_geometry(geometry)
     sharing = _sharing_of(geometry)
     if isinstance(x, t3.TuckerTensorTrain):
         return ragged_backend_geometry(geometry, x.shape)
@@ -963,11 +973,11 @@ def prepare_batch(
         batch:  Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x:      Union['t3.TuckerTensorTrain', 'ut3.UniformTuckerTensorTrain'],
         who:    str,   # the entry, for the messages: 'local_model', 'newton_cg, the validation batch', ...
-) -> Any:              # the backend batch
+) -> Union[fb.ProbeBatch, fb.ApplyBatch, fb.EntriesBatch]:  # batch.data
     '''A batch where it meets a point (private to the frontend; :py:func:`local_model`, the optimizers, a validation
     batch and each batch a user's draw returns share it): its mode sizes and its ``C`` axes fit the point (the types),
     and it is in the point's form, packed to the same width. Returns the backend batch, ``batch.data``.'''
-    match_types(prepare_batch, locals(), who=who, given={'F': getattr(batch, '_box', ())}, first=('x',))
+    match_types(prepare_batch, locals(), who=who, given=fb._jets_given(batch), first=('x',))
     if isinstance(x, t3.TuckerTensorTrain):
         if batch._is_packed:
             raise TypeError('%s: a TuckerTensorTrain takes a ragged batch, and this one is packed (for a '
@@ -982,7 +992,7 @@ def prepare_batch(
 
 
 def _given_start(
-        start:  Any,                                                        # a T3BasePoint or a UT3BasePoint: checked here
+        start:  Union[bvf.T3BasePoint, ubv.UT3BasePoint],                    # of x's layer: checked here
         x:      Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # the point it must be
         who:    str,
 ) -> Tuple[
@@ -1067,7 +1077,7 @@ def prepare_fit(
         start_base_point: Optional[Union[bvf.T3BasePoint, ubv.UT3BasePoint]] = None,  # manifold only: x0, reduced, as
                                                                                       #   a base point of its layer
 ) -> Tuple[
-    Any,  # the backend geometry
+    Any,  # the backend geometry: one of the four classes of backend.optimization.geometry
     Union[
         Annotated[
             t3.TuckerTensorTrain,
@@ -1083,7 +1093,7 @@ def prepare_fit(
             Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')
         ],
     ],  # x0 tied and reduced, the same tensor, of x0's class: m[i] <= n[i], q[i] <= r[i]
-    Any,  # the batch the backend takes: the frontend batch's .data (packed on the uniform layer)
+    Union[fb.ProbeBatch, fb.ApplyBatch, fb.EntriesBatch],  # batch.data
     Optional[Tuple[Union[bvf.T3Frame, ubv.UT3Frame], Tuple]],  # start_base_point's (frame, centers), checked; or None
 ]:
     '''The frontend's work before a backend optimizer, in one place: the batch's form, mode sizes and ``N`` against
@@ -1114,7 +1124,7 @@ def local_model(
         batch:     Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x:         Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
 
-        regularizer:        Any = None,                                                 # known by what it can do
+        regularizer:        Optional[Regularizer] = None,
         hessian:            str = 'gauss_newton',                                       # or 'exact'
         curvature_damping:  Optional[float] = None,                                     # exact only; None: the default
         base_point:         Optional[Union[bvf.T3BasePoint, ubv.UT3BasePoint]] = None,  # manifold only: x as one
@@ -1161,8 +1171,8 @@ def local_model(
     Traceback (most recent call last):
     ValueError: ...
     '''
-    match_types(local_model, locals(), given={'F': getattr(batch, '_box', ())}, first=('x',))
-    _require_layer(geometry, x)
+    match_types(local_model, locals(), given=fb._jets_given(batch), first=('x',))
+    _require_geometry(geometry)
     uniform, manifold = isinstance(x, ut3.UniformTuckerTensorTrain), _is_manifold(geometry)
     if base_point is not None and not manifold:
         raise ValueError('local_model: base_point= needs a manifold geometry (MANIFOLD, or shared(MANIFOLD, ...)); on '
@@ -1253,7 +1263,7 @@ def padded_start(
     ((3, 4, 3), True, True)
     >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch, start.to_t3(), start_base_point=start)
     """
-    match_types(padded_start, locals(), given={'F': getattr(batch, '_box', ()), 'C': ()}, first=('x_old',),
+    match_types(padded_start, locals(), given={**fb._jets_given(batch), 'C': ()}, first=('x_old',),
                 notes={'x_old': 'It takes no stack: the alignment stops on a tolerance, so each element needs its own '
                                 'number of passes. Start the elements one at a time.'})
     if not _is_manifold(geometry):

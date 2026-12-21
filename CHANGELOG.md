@@ -7,6 +7,9 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **A regularizer is a `Regularizer`.** `local_model`, `point_objective` and the optimizers refuse any other object with a
+  `TypeError`; an object with the same methods was accepted before, and a wrong one failed inside the run. Subclass
+  `Regularizer` to write your own.
 - **A batch is one of three classes, and checks itself.** `LeastSquaresBatch(kind, order, sample, y, ...)` is replaced,
   in `t3toolbox.fitting` and in `t3toolbox.backend.optimization.fitting`, by `ProbeBatch(order, sample, y, ...)`,
   `ApplyBatch(order, sample, y, ...)` and `EntriesBatch(sample, y, ...)`, whose fields state their types. A batch whose

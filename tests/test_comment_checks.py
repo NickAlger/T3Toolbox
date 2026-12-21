@@ -534,10 +534,12 @@ class TestCallsOnAnnotations(unittest.TestCase):
            for argument in ('filtered_reciprocal rcond', 'damped_pseudo_inverse rcond', 'pad_safe_svd row_mask',
                             'pad_safe_svd col_mask', 'pad_safe_pinned_completion pinned_mask',
                             'pad_safe_pinned_completion seed_mask', 'pad_safe_pinned_completion row_mask')},
-        't3toolbox.fitting:local_model regularizer: may be an array, and has no pattern':
-            'known only by what it can do, Any by design (what it must provide: dev/units/fitting_layers/README.md)',
-        't3toolbox.backend.optimization.fitting:padded_start batch: may be an array, and has no pattern':
-            'a batch class, typed Any until U1 piece F',
+        't3toolbox.backend.optimization.fitting:local_model base_point: may be an array, and has no pattern':
+            'a frame in any of the engine\'s forms, which frame_form tells apart, and its centers',
+        **{'t3toolbox.backend.optimization.%s geom: may be an array, and has no pattern' % function:
+            'one of the four geometry classes: a Union that mixes classes that state field types with others is not read'
+           for function in ('fitting:local_model', 'fitting:point_objective', 'optimizers:gradient_descent',
+                            'optimizers:mc_sgd', 'optimizers:adam', 'optimizers:newton_cg')},
         't3toolbox.backend.algebra.fv_operations:fv_centers_consistency_residual: the call is not the first statement':
             'centers = (Vc, None) is refused first, by a message that says Hc is required',
         **{'t3toolbox.backend.algebra.%s curvature_damping: may be an array, and has no pattern' % function:

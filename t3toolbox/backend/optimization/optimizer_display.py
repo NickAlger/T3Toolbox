@@ -41,7 +41,7 @@ chars -> columns align with no extra work). The callback is **host-side** (it re
 so it composes with ``newton_cg(use_jit=True)`` (only the inner CG jits) but not a fully-jitted outer loop.
 """
 import math
-from typing import Any, Callable, Optional, Sequence, Tuple, Union
+from typing import Callable, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -539,8 +539,11 @@ def _host(value: Union[float, NDArray]) -> NDArray:
 
 
 def make_newton_display(
-        batch:        Any,                         # its batch (the training data: the denominators)
-        val_batch:    Any = None,                  # optional validation batch, laid out like batch -> a train|val table
+        batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the training data: the denominators
+        val_batch: Optional[
+            Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch]
+        ] = None,  # validation data, laid out like batch -> a train|val table
+
         print_fn:     Optional[Callable] = print,  # where to send each row's text (None = silent)
         fmt:          str = '%.1e',
         record:       bool = True,                 # accumulate per-row records (scalars + error arrays)

@@ -19,7 +19,7 @@ is a new subclass with the same four methods -- ``LocalModel`` / the optimizers 
 (:py:func:`~t3toolbox.backend.optimization.fitting.local_model`'s ``misfit_scale``) to estimate the full misfit at
 the same magnitude, and the regularizer is a term of the full objective, not a sum over samples.
 
-``require_unstacked_for_regularizer`` is internal to the library.
+``require_regularizer`` is internal to the library.
 """
 import dataclasses as dc
 from typing import Annotated, Sequence
@@ -27,29 +27,6 @@ from typing import Annotated, Sequence
 import t3toolbox.backend.base.corewise as cw
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
-def require_unstacked_for_regularizer(
-        stack_shape:  Annotated[Sequence[int], Spec(value='C')],   # from geom.stack_shape(x) / frame.stack_shape
-        who:          str,                                         # the calling operation, for the message
-) -> None:
-    """Structural guard: a regularized fit of a STACKED point is not implemented -- raise, do not
-    silently mis-weight.
-
-    The data misfit keeps the frame stack ``C`` (``kind.sumsq`` returns one value per stack element)
-    while every regularizer scalar collapses it -- ``point_norm_sq`` and ``inner`` sum every axis. So
-    ``objective = misfit + rho`` would broadcast the WHOLE-STACK regularization total onto each
-    element, inflating the effective ``lambda`` by about ``|C|`` and doing it unevenly (the
-    smallest-norm element takes the largest relative penalty). The regularizer *gradient* is per-element
-    correct, which is what makes the inconsistency easy to miss.
-
-    Structural (a shape question), so it raises in both safety modes and is jit-safe -- shapes are
-    concrete at trace time. Unstacked fits, the overwhelmingly common case, are unaffected."""
-    s = match_types(require_unstacked_for_regularizer, locals(), who=who)
-    if s['C']:
-        raise NotImplementedError(
-            "%s: a regularizer on a STACKED point (stack C = %r) is not implemented. The data misfit "
-            "keeps the stack (one value per element) but the regularization term collapses it, so the "
-            "whole-stack total would be added to every element. Fit the stack elements separately, or "
-            "drop the regularizer." % (who, s['C']))
 
 __all__ = [
     'Regularizer',
@@ -58,7 +35,7 @@ __all__ = [
 
 
 class Regularizer:
-    """Protocol for a quadratic regularizer ``ρ(X)`` added to the fitting objective.
+    """The base class of a quadratic regularizer ``ρ(X)`` added to the fitting objective.
 
     A concrete subclass supplies the four contributions the local model needs, typed as the model's own: the gradient
     and the Hessian product are covectors (``T*``, coordinates read on gauged coordinates), the Hessian takes a
@@ -101,3 +78,32 @@ class IdentityRegularizer(Regularizer):
 
     def quadratic(self, geom, frame, p, aux=None): # ⟨λ·p, p⟩ = λ‖p‖² (p gauged)
         return self.strength * geom.inner(frame, p, p)
+
+
+def require_regularizer(
+        regularizer:  Regularizer,                                 # what the caller gave as one
+        stack_shape:  Annotated[Sequence[int], Spec(value='C')],   # from geom.stack_shape(x) / frame.stack_shape
+        who:          str,                                         # the calling operation, for the message
+) -> None:
+    """Structural guards of a regularized fit: the regularizer is a :py:class:`Regularizer` (a ``TypeError``), and the
+    point has no stack: a regularized fit of a STACKED point is not implemented -- raise, do not silently mis-weight.
+
+    The data misfit keeps the frame stack ``C`` (``kind.sumsq`` returns one value per stack element)
+    while every regularizer scalar collapses it -- ``point_norm_sq`` and ``inner`` sum every axis. So
+    ``objective = misfit + rho`` would broadcast the WHOLE-STACK regularization total onto each
+    element, inflating the effective ``lambda`` by about ``|C|`` and doing it unevenly (the
+    smallest-norm element takes the largest relative penalty). The regularizer *gradient* is per-element
+    correct, which is what makes the inconsistency easy to miss.
+
+    Structural (a shape question), so it raises in both safety modes and is jit-safe -- shapes are
+    concrete at trace time. Unstacked fits, the overwhelmingly common case, are unaffected."""
+    s = match_types(require_regularizer, locals(), who=who)
+    if not isinstance(regularizer, Regularizer):
+        raise TypeError('%s: regularizer must be a Regularizer (IdentityRegularizer, or a subclass of your own); got a %s'
+                        % (who, type(regularizer).__name__))
+    if s['C']:
+        raise NotImplementedError(
+            "%s: a regularizer on a STACKED point (stack C = %r) is not implemented. The data misfit "
+            "keeps the stack (one value per element) but the regularization term collapses it, so the "
+            "whole-stack total would be added to every element. Fit the stack elements separately, or "
+            "drop the regularizer." % (who, s['C']))

@@ -94,8 +94,8 @@ def _rewrap(
 
 
 def _same_kind_and_order(
-        batch:  Any,  # the full batch, a frontend batch
-        other:  Any,  # a drawn or validation batch, likewise
+        batch:  Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],
+        other:  Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],  # a drawn or validation one
         who:    str,  # for the message
 ) -> None:
     """One kind and one jet shape per fit: each batch is read under its own, so a second batch of another kind or
@@ -109,7 +109,7 @@ def _same_kind_and_order(
 
 def _frontend_draw(
         draw:   Optional[Callable],                                         # the user's draw(rng) -> (batch, gamma), or None
-        batch:  Any,                                                        # the full batch
+        batch:  Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],   # the full batch
         x0:     Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # the reduced start
         who:    str,
 ) -> Optional[Callable]:                                                    # draw, each batch handed over as its .data
@@ -143,7 +143,7 @@ def gradient_descent(
         batch:  Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],
         x0:     Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point
 
-        regularizer:   Any = None,              # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
+        regularizer:   Optional[Regularizer] = None,  # e.g. optimizers.IdentityRegularizer(λ)
         g0_reference:  Optional[str] = None,    # the stop's ‖g0‖: None = the geometry's own ('zero' on manifolds); 'zero'
                                                 #   | 'warm_start'
         g0norm:        Optional[float] = None,  # explicit ‖g0‖ for the stop (wins; > 0)
@@ -209,7 +209,7 @@ def mc_sgd(
         batch_size:  int,                                                                     # samples per minibatch (the default
                                                                                  #   flat draw's; unread with a draw)
 
-        regularizer:  Any = None,                 # optional regularizer, e.g. optimizers.IdentityRegularizer(λ); not scaled
+        regularizer:  Optional[Regularizer] = None,  # e.g. optimizers.IdentityRegularizer(λ); not scaled
         draw:         Optional[Callable] = None,  # draw(rng) -> (a batch, its scale); None = the flat draw
         use_jit:      bool = False,               # jit the per-step kernel: auto-converts x0 and the batch to jax -> a
                                                   #   jax-backed float32 result; warns + runs eager if jax absent
@@ -255,7 +255,7 @@ def adam(
         batch_size:  int,                                                                     # samples per minibatch (the default
                                                                                  #   flat draw's; unread with a draw)
 
-        regularizer:  Any = None,                 # optional regularizer, e.g. optimizers.IdentityRegularizer(λ); not scaled
+        regularizer:  Optional[Regularizer] = None,  # e.g. optimizers.IdentityRegularizer(λ); not scaled
         draw:         Optional[Callable] = None,  # draw(rng) -> (a batch, its scale); None = the flat draw
         use_jit:      bool = False,               # jit the per-step kernel: auto-converts x0 and the batch to jax -> a
                                                   #   jax-backed float32 result; warns + runs eager if jax absent
@@ -304,7 +304,7 @@ def newton_cg(
         batch:  Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],
         x0:     Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point (zero is fine on a manifold)
 
-        regularizer: Any = None,  # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
+        regularizer: Optional[Regularizer] = None,  # e.g. optimizers.IdentityRegularizer(λ)
 
         verbose:      bool = False,  # print per-iteration diagnostics (a relative-error table + more)
         error_table:  bool = True,   # with verbose: False prints each row's header lines, no table

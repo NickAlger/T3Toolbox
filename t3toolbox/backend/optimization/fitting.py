@@ -22,7 +22,7 @@ import math
 import numbers
 from dataclasses import dataclass
 from types import ModuleType
-from typing import Annotated, Any, Callable, List, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import dataclasses as dc
 import functools as ft
@@ -48,9 +48,10 @@ from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
 from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
                                                      ALIGN_TOL, ALIGN_ALTERNATE)
 import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.algebra.t3_svd as t3_svd
 import t3toolbox.backend.algebra.ut3_svd as ut3_svd
-from t3toolbox.backend.optimization.regularization import require_unstacked_for_regularizer
+from t3toolbox.backend.optimization.regularization import Regularizer, require_regularizer
 
 if jax_available:
     import jax
@@ -352,6 +353,12 @@ def _sample_note(
     return packing._JETS
 
 
+def _jets_given(
+        batch: Union[ProbeBatch, ApplyBatch, EntriesBatch],
+) -> Dict[str, Tuple[int, ...]]:  # the given= of a parse that takes the batch: F, its jet axes
+    return {'F': getattr(batch, '_box', ())}      # not a batch: the parse says so
+
+
 def _register_batch(cls: type) -> None:
     """A batch class as a jax pytree: ``order`` static, the other fields its children; checked when jax rebuilds it."""
     names = tuple(f.name for f in dc.fields(cls))
@@ -402,10 +409,10 @@ def _take_data_space(
         kind:     str,               # 'probe' | 'apply' | 'entries'
         m:        int,               # the number of jet axes
         W:        Tuple[int, ...],   # the batch's sample stack
-        value:    Any,               # y or the full weight, of the type of z: probe a tuple or a list of d arrays
-                                     #   (ragged), or one packed array; else one array; None
+        value:    Union[Sequence[NDArray], NDArray, float, None],   # y or the full weight, of the type of z: probe d arrays
+                                                                    #   (ragged) or one packed array; else one array
         indices:  NDArray,           # integers, flat positions over W
-) -> Any:                            # value drawn, its form kept; None for None
+) -> Union[List[NDArray], NDArray, None]:   # value drawn, its form kept; None for None
     '''``y`` or the full weight of a drawn batch (its ``take``): its ``W`` axes start at ``m`` in
     an apply or entries array and in each array of a ragged probe object, and at ``1 + m`` in a packed probe array.'''
     if value is None:
@@ -422,12 +429,12 @@ def fit_variables(
         centers:          Optional[Tuple] = None,   # (Vc, Hc): the point at a manifold frame; None on a point
         coordinates:      Optional[Tuple] = None,   # X, (V, H): JtJp, Jp_norm_sq, Jp; raw on a point
         core_directions:  Optional[Tuple] = None,   # X, (D_dot, G_dot): Kp
-        held:             Any = None,               # a HeldVariables from an earlier call here, or None
+        held: Optional[sampling_variables.HeldVariables] = None,  # from an earlier call here
 ) -> Tuple[
     Tuple[Any, ...],                                # values, aligned with want: r, Jp Y*; g, JtJp, Kp T*; f,
                                                     #   Jp_norm_sq, f_resolution ℝ; r_block_norm_sq, y_block_norm_sq ℝ
                                                     #   per block
-    Any,                                            # held: a HeldVariables
+    sampling_variables.HeldVariables,               # held
 ]:
     """The engine's variables of a least-squares fit on its batch, at a frame.
 
@@ -572,8 +579,9 @@ class CurvatureState:
     curvature data's gradient, so exact mode costs no second transpose. ``geometry_data`` is
     ``geom.curvature_precompute(...)``; ``None`` means the curvature term vanishes at this frame (the manifold at
     ``d = 1``), and ``hvp`` is then the Gauss-Newton one."""
-    misfit_gradient:  Any       # T*: J^T omega^2 r (no regularizer), the build's g
-    geometry_data:    Any       # geom.curvature_precompute(frame, centers, riesz(misfit_gradient), aux, damping)
+    misfit_gradient:  Tuple[RaggedOrUniform, RaggedOrUniform]             # T*: J^T omega^2 r (no regularizer), the build's g
+    geometry_data:    Union[bgeo.ManifoldCurvatureData, Tuple[()], None]  # geom.curvature_precompute(...), at the Riesz
+                                                                          #   image of misfit_gradient
 
 
 @dc.dataclass(frozen=True)
@@ -621,25 +629,23 @@ class LocalModel:
     modes (``gn_quadratic`` is always ``<M J p, J p> (+ <H_R p, p>)``); ``quadratic`` is the mode's ``<H p, p>``.
     With ``misfit_scale`` every misfit value is scaled by it (an estimate of the full batch's on a drawn one), the
     regularizer's terms unscaled."""
-    geom:     Any                                                # a geometry (backend.optimization.geometry.*
-                                                                 #   GeometryOps); aux_data, so it must hash by VALUE
-    batch:    Any                                                # the fit's data (a ProbeBatch, ...); leaves; held
-                                                                 #   belongs to it
+    geom:     Any                                                # a geometry: one of the four classes of geometry.py;
+                                                                 #   aux_data, so it must hash by VALUE
+    batch:    Any                                                # a ProbeBatch, an ApplyBatch or an EntriesBatch; leaves;
+                                                                 #   held belongs to it
     frame:    Tuple                                              # the frame: (D, U, L, R), a corewise point (B, G), or
                                                                  #   their uniform .data
     centers:  Optional[Tuple[RaggedOrUniform, RaggedOrUniform]]  # (Vc, Hc): the point at the frame (uniform: two
                                                                  #   supercores); None on a corewise point
-    held:     Any                                                # what the build's query returned to hand back here (a
-                                                                 #   HeldVariables): this frame, this batch
+    held:     sampling_variables.HeldVariables                   # what the build's query returned to hand back here:
+                                                                 #   this frame, this batch
     f:        Union[float, NDArray]                              # the misfit at the build, shape C (the fit's f;
                                                                  #   scaled on a drawn batch)
 
-    regularizer:  Any = None                       # optional backend.optimization.regularization.Regularizer; ρ folded
-                                                   #   into obj/grad/gn_quadratic/hvp
-    geom_aux:     Any = None                       # = geom.precompute(frame, centers) (per-frame companion, e.g. SF-T3);
-                                                   #   a leaf
-    curvature:    Optional[CurvatureState] = None  # CurvatureState in exact mode, else None; a leaf
-    misfit_scale: Any = None                       # gamma: the model of gamma * misfit + rho; None = 1; a leaf
+    regularizer:   Optional[Regularizer] = None                 # rho, folded into objective, gradient, gn_quadratic, hvp
+    geom_aux:      Optional[sharing_module.SharedFrameData] = None   # geom.precompute(frame, centers); a leaf
+    curvature:     Optional[CurvatureState] = None              # in exact mode, else None; a leaf
+    misfit_scale:  Optional[Union[float, NDArray]] = None       # gamma: the model of gamma * misfit + rho; None = 1; a leaf
 
     @property
     def is_exact(self) -> bool:                          # exact mode (hessian='exact'): derived, never stored
@@ -654,7 +660,10 @@ class LocalModel:
             raise ValueError("LocalModel.%s needs an exact-mode model (local_model(..., hessian='exact')); "
                              "this one is Gauss-Newton" % who)
 
-    def _scaled(self, value: Any) -> Any:                # gamma * value: a misfit term of the model; itself at gamma = 1
+    def _scaled(
+            self,
+            value: Union[Tuple[RaggedOrUniform, RaggedOrUniform], NDArray, float],  # a misfit term: a covector, or a number
+    ) -> Union[Tuple[RaggedOrUniform, RaggedOrUniform], NDArray, float]:  # gamma * value; itself at gamma = 1
         if self.misfit_scale is None:
             return value
         if isinstance(value, (tuple, list)):
@@ -676,7 +685,7 @@ class LocalModel:
         return self.misfit + self.regularization
 
     @property
-    def residual(self) -> Any:                           # r = z(X) - y: Y*, of the type of z (the fit's r)
+    def residual(self) -> Union[RaggedOrUniform, NDArray, float]:  # r = z(X) - y (the fit's r): Y*, of the type of z
         (r,), _ = fit_variables(self.frame, self.batch, ('r',), centers=self.centers, held=self.held)
         return r
 
@@ -700,7 +709,7 @@ class LocalModel:
     def jacobian(
             self,
             p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
-    ) -> Any:  # J p: Y*, of the type of z with K (the fit's Jp)
+    ) -> Union[RaggedOrUniform, NDArray, float]:  # J p (the fit's Jp): Y*, of the type of z with K
         (Jp,), _ = fit_variables(self.frame, self.batch, ('Jp',), centers=self.centers, coordinates=p,
                                      held=self.held)
         return Jp
@@ -787,19 +796,20 @@ class LocalModel:
 
 
 def local_model(
-        geom:    Any,  # a geometry (backend.optimization.geometry.*GeometryOps)
-        batch:   Any,  # the fit's data: a ProbeBatch, an ApplyBatch or an EntriesBatch
+        geom: Any,  # a geometry: one of the four classes of geometry.py
+        batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],  # the point to linearize at (uniform: the bare supercore pair)
-        regularizer:        Any = None,              # optional backend.optimization.regularization.Regularizer
+        regularizer:        Optional[Regularizer] = None,
         hessian:            str = 'gauss_newton',    # or 'exact' (case-insensitive): the model's Hessian
         curvature_damping:  Optional[float] = None,  # exact only: the lift damping; None -> the geometry's
         base_point: Optional[
             Tuple[Tuple, Tuple[RaggedOrUniform, RaggedOrUniform]]
         ] = None,  # (frame, centers) of x_cores to linearize at; None -> geom.base_point(x_cores)
-        misfit_scale: Optional[Union[float, NDArray]] = None,  # gamma, a positive number: gamma * misfit + rho; None = 1
+        misfit_scale: Optional[Annotated[Union[NDArray, float], Spec(shape='()')]] = None,  # gamma > 0: the model of
+                                                                                            #   gamma * misfit + rho; None: 1
 ) -> LocalModel:
     """The local model at ``x_cores``: the frame and the point's centers from ``geom.base_point``, then **one** engine
     query wanting ``f`` (and ``g`` in exact mode), at the point the centers give. The model keeps the build's ``f``
@@ -816,7 +826,7 @@ def local_model(
 
     It checks only what is structural, before any work: the ``hessian`` mode; ``curvature_damping`` with Gauss-Newton
     raises, where nothing would read it; a regularizer on a stacked point raises
-    (``regularization.require_unstacked_for_regularizer``); a given start is a base point ``(frame, centers)``, on a
+    (``regularization.require_regularizer``); a given start is a base point ``(frame, centers)``, on a
     manifold geometry only (on a corewise one the base point is the point itself), whose frame's structure is checked
     by the geometry's ``require_frame_structure`` (integers and held masks only). Nothing numerical: **a given frame
     and its centers are the caller's to vouch for**. The model is the model at the point of ``(frame, centers)``; ``x_cores`` gives only its structure and stack. A frame not orthonormal, or centers of
@@ -864,6 +874,7 @@ def local_model(
     >>> bool(abs(float(exact.quadratic(p)) - fd) < 1e-4 * abs(fd)), bool(abs(float(model.quadratic(p)) - fd) < 1e-2 * abs(fd))
     (True, False)
     """
+    match_types(local_model, locals(), given=_jets_given(batch), first=('x_cores',))
     return _local_model_phases(geom, batch, x_cores, regularizer, hessian, curvature_damping, base_point, None,
                                misfit_scale)
 
@@ -879,13 +890,13 @@ def _lap(
 
 
 def _local_model_phases(
-        geom:    Any,  # as local_model
-        batch:   Any,
+        geom: Any,  # a geometry: one of the four classes of geometry.py
+        batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],  # as local_model
-        regularizer:        Any,
+        regularizer:        Optional[Regularizer],
         hessian:            str,                      # 'gauss_newton' | 'exact' (case-insensitive)
         curvature_damping:  Optional[float],
         base_point:         Optional[Tuple],          # (frame, centers) of x_cores, or None -> geom.base_point(x_cores)
@@ -900,7 +911,7 @@ def _local_model_phases(
     if curvature_damping is not None and not exact:
         raise ValueError("local_model: curvature_damping is only meaningful with hessian='exact'")
     if regularizer is not None:
-        require_unstacked_for_regularizer(geom.stack_shape(x_cores), 'local_model')
+        require_regularizer(regularizer, geom.stack_shape(x_cores), 'local_model')
     if base_point is None:
         frame, centers = geom.base_point(x_cores)
     else:
@@ -928,13 +939,13 @@ def _local_model_phases(
 
 
 def point_objective(
-        geom:    Any,  # a geometry
-        batch:   Any,  # its batch
+        geom: Any,  # a geometry: one of the four classes of geometry.py
+        batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],  # the raw cores (B, G), ragged or the uniform supercore pair
-        regularizer: Any = None,  # optional backend.optimization.regularization.Regularizer
+        regularizer: Optional[Regularizer] = None,
 ) -> Annotated[NDArray, Spec(shape='C')]:  # f (+ rho(x))
     """The objective at a point with no local model: the fit's ``f`` at the point read as a corewise frame
     (``geom.point_data(x_cores)``: one query wanting ``f``, nothing held), plus the regularizer's ``rho(x)`` read off
@@ -958,18 +969,19 @@ def point_objective(
     >>> print(bool(np.isclose(f, 0.5 * np.sum((t3_apply(x, ww) - y) ** 2))))
     True
     """
+    match_types(point_objective, locals(), given=_jets_given(batch), first=('x_cores',))
     f, rho = _point_objective_parts(geom, batch, x_cores, regularizer)
     return f if rho is None else f + rho
 
 
 def _point_objective_parts(
-        geom:    Any,  # as point_objective
-        batch:   Any,
+        geom: Any,  # a geometry: one of the four classes of geometry.py
+        batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],  # as point_objective
-        regularizer: Any = None,
+        regularizer: Optional[Regularizer] = None,
 ) -> Tuple[
     Annotated[NDArray, Spec(shape='C')],            # f
     Optional[Annotated[NDArray, Spec(shape='C')]],  # rho(x); None without a regularizer
@@ -977,19 +989,19 @@ def _point_objective_parts(
     """:py:func:`point_objective`'s two terms, ``(f, rho(x))`` (``rho`` ``None`` without a regularizer): the scored
     misfit and regularization that ``newton_cg`` carries and reports (D9)."""
     if regularizer is not None:
-        require_unstacked_for_regularizer(geom.stack_shape(x_cores), 'point_objective')
+        require_regularizer(regularizer, geom.stack_shape(x_cores), 'point_objective')
     (f,), _ = fit_variables(geom.point_data(x_cores), batch, ('f',))
     return f, (None if regularizer is None else regularizer.value(geom, x_cores))
 
 
 def _scored(
-        geom:    Any,  # as point_objective
-        batch:   Any,
+        geom: Any,  # a geometry: one of the four classes of geometry.py
+        batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x_cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],  # as point_objective
-        regularizer: Any,
+        regularizer: Optional[Regularizer],
 ) -> Tuple[
     float,            # misfit
     Optional[float],  # regularization; None without a regularizer
@@ -1204,7 +1216,7 @@ def _padded_misfit_gradient(
 
 
 def padded_start(
-        batch:         Any,                                                        # its batch (uniform: packed)
+        batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x_old:         Tuple,                                                      # the old point at minimal ranks, no
                                                                                    #   stack: ragged (tucker_cores,
                                                                                    #   tt_cores) or a uniform T3's .data;
@@ -1264,7 +1276,7 @@ def padded_start(
     >>> bool(np.isclose(stats['losses'][0], bfit.point_objective(bgeo.ManifoldGeometryOps(), batch, x0.data)))
     True
     """
-    match_types(padded_start, locals())
+    match_types(padded_start, locals(), given=_jets_given(batch))
     t_start = time.perf_counter()
     uniform = len(x_old) == 4
     if np.ndim(x_old[0] if uniform else x_old[0][0]) != (3 if uniform else 2):

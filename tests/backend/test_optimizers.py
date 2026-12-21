@@ -1659,12 +1659,12 @@ class TestStackedPointIsRejected(unittest.TestCase):
         self.rng = np.random.default_rng(0)
         self.A = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT, stack_shape=(3,))
         self.ww = unit_vecs(20, SHAPE, self.rng)
-        self.data = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).apply(self.ww)   # y is W: it broadcasts over C
+        self.data = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).apply(self.ww)   # y is W: one element's data
         self.reg = opt.IdentityRegularizer(0.5)
 
     def test_every_optimizer_rejects_a_stacked_point(self):
         """All four, unregularized -- the limitation is the scalar reduction, not the regularizer."""
-        problem = F.fit(bgeo.ManifoldGeometryOps(), 'apply', self.ww, self.data)
+        problem = F.shared_over(F.fit(bgeo.ManifoldGeometryOps(), 'apply', self.ww, self.data), (3,))
         x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT, stack_shape=(3,)).data
         rng = np.random.default_rng(0)
         for name, call in (('gradient_descent', lambda: problem.gradient_descent(x0, n_iter=2)),
@@ -1693,13 +1693,21 @@ class TestStackedPointIsRejected(unittest.TestCase):
         self.assertEqual(np.shape(lm.gn_quadratic(g)), (3,))
 
     def test_backend_problem_raises_on_a_stacked_point(self):
-        problem = F.fit(bgeo.ManifoldGeometryOps(), 'apply', self.ww, self.data, regularizer=self.reg)
+        problem = F.shared_over(F.fit(bgeo.ManifoldGeometryOps(), 'apply', self.ww, self.data, regularizer=self.reg), (3,))
         for label, call in (('local_model', lambda: problem.local_model(self.A.data)),
                             ('objective', lambda: problem.objective(self.A.data)),
                             ('newton_cg', lambda: problem.newton_cg(self.A.data, max_newton=1))):
             with self.subTest(entry=label):
                 with self.assertRaises(NotImplementedError):
                     call()
+
+    def test_a_regularizer_is_one_of_the_librarys_class(self):
+        """Anything else is a ``TypeError`` where it enters, naming the entry."""
+        x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data
+        problem = F.fit(bgeo.ManifoldGeometryOps(), 'apply', self.ww, self.data, regularizer=0.5)
+        for who, call in (('local_model', lambda: problem.local_model(x)), ('point_objective', lambda: problem.objective(x))):
+            with self.subTest(entry=who), self.assertRaisesRegex(TypeError, who + ': regularizer must be a Regularizer'):
+                call()
 
     def test_unstacked_regularized_is_unaffected(self):
         B = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
