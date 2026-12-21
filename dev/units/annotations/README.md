@@ -44,6 +44,7 @@ Sources: `M/` = `dev/archive/matcher_arc_2026-12-20/`; `OUTCOMES` = `M/workshop_
 | 19 | A `Union` whose classes partly state field types is refused, as a parameter and in a field; a field cannot hold a `Union` of several typed classes. Met in U1: solved for `geom` by a base class (`GeometryOps`); the backend `LocalModel.batch` stays `Any` with a comment. No change to the language is proposed: he is wary of small additions (2026-12-21, `dev/archive/fitting_layers_2026-12-21/README.md`, piece E) | U1 piece F | ran | D |
 | 20 | The known findings of test mode, on `tests/comment_test_mode_findings.json`: signatures that need one class twice with different sizes or in another form: `pack_batch` (ragged in, uniform out), `_minimal` (other ranks out), and `newton_cg`, `make_newton_display`, `_same_kind_and_order` (a second batch with its own `W`) | U20, CI | ran | D |
 | 21 | After a refusal the parser sometimes adds "The call fits with a and b exchanged" where that is beside the point | the matcher arc | no | D |
+| 22 | **Preconditions, limitations and guarantees in the signatures** (the maintainer, 2026-12-21): the design is done here, the build is a unit of its own right after. `PRECONDITIONS_proposal.md`, with what is agreed and what is open | the maintainer | read | D |
 
 ## Records not to plan from
 

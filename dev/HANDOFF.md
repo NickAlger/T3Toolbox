@@ -33,6 +33,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
 | Next | U2 The annotations and the type language | decided 2026-12-20 | nothing | with him | `units/annotations/` |
+| After U2 | U24 Preconditions, limitations and guarantees in the signatures | designed in U2 (`units/annotations/PRECONDITIONS_proposal.md`) | U2 | build, after a trial on `manifold.py` | in U2's folder until it opens |
 | Now, beside | U5 The contraction interpreters: speed and layout | needs its plan agreed | nothing | plan, then build | `units/contractions/` |
 | Now, beside | U6 A benchmark against 2026.5.0 at scale | ready | nothing | a list (investigation) | `units/benchmark/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
