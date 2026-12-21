@@ -372,8 +372,8 @@ class TestBackendOptimizers(unittest.TestCase):
                 self.assertLess(abs(inner - fd) / max(abs(fd), 1e-30), 1e-5)
                 # default flat draw: a multi-axis W=(NP,NX) flattens to NP*NX; a minibatch local model builds
                 self.assertEqual(prob.batch.n_measurements, NP * NX)
-                drawn = bfit.flat_draw(prob.batch, 5)(rng)
-                self.assertEqual(drawn.minibatch_scale, NP * NX / 5)
+                drawn, gamma = bfit.flat_draw(prob.batch, 5)(rng)
+                self.assertEqual(gamma, NP * NX / 5)
                 self.assertTrue(np.isfinite(float(bfit.local_model(prob.geom, prob.oracle, drawn, X0.data).objective)))
         # recovery: mc_sgd (manifold) from a zero start, apply-derivative data + the flat default draw
         prob_m = F.derivative_fit(bgeo.ManifoldGeometryOps(), 'apply', order, ww, pp,
@@ -739,22 +739,22 @@ class TestBackendOptimizers(unittest.TestCase):
         self.assertAlmostEqual(float(gops.point_norm_sq(g)) / Xn2, 1.0, places=5)            # garbage-robust
 
     def test_stochastic_regularizer_is_not_scaled(self):
-        """The minibatch rule (O-21; TARGET_DECISIONS 2026-11-21, item 2): a drawn batch's misfit is scaled by n/b
-        (an unbiased estimate of the full misfit) and the regularizer is NOT scaled, so the step objective is
-        (n/b) misfit_B + rho. Checked on the model a stochastic step builds: its objective, gradient and gn_quadratic
-        against the drawn batch's unscaled model (minibatch_scale dropped) and the regularizer's own terms. The
-        full-batch check keeps the full objective. mc_sgd + reg shrinks ‖x‖."""
+        """The minibatch rule: a drawn batch's misfit is scaled by the draw's n/b (an estimate of the full misfit at
+        the same magnitude) and the regularizer is NOT scaled, so the step objective is (n/b) misfit_B + rho. Checked on
+        the model a stochastic step builds (misfit_scale = the draw's gamma): its objective, gradient and gn_quadratic
+        against the drawn batch's model at scale 1 and the regularizer's own terms. The full-batch check keeps the full
+        objective. mc_sgd + reg shrinks ‖x‖."""
         rng = np.random.default_rng(4)
         n, b = 200, 40
         ww = unit_vecs(n, SHAPE, rng); data = dense_probe(self.A, ww)
         reg = opt.IdentityRegularizer(0.5)
         prob = F.fit(bgeo.ManifoldGeometryOps(), 'probe', ww, data, regularizer=reg)
         geom, x = prob.geom, t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data
-        drawn = bfit.flat_draw(prob.batch, b)(np.random.default_rng(1))
-        self.assertEqual(drawn.minibatch_scale, n / b)
-        plain = dc.replace(drawn, minibatch_scale=None)                          # the same samples, unscaled
-        lm, lm_plain = (bfit.local_model(geom, prob.oracle, B, x, regularizer=reg) for B in (drawn, plain))
-        lm_free = bfit.local_model(geom, prob.oracle, plain, x)                    # no regularizer
+        drawn, gamma = bfit.flat_draw(prob.batch, b)(np.random.default_rng(1))
+        self.assertEqual(gamma, n / b)
+        lm = bfit.local_model(geom, prob.oracle, drawn, x, regularizer=reg, misfit_scale=gamma)
+        lm_plain = bfit.local_model(geom, prob.oracle, drawn, x, regularizer=reg)    # the same samples, scale 1
+        lm_free = bfit.local_model(geom, prob.oracle, drawn, x)                      # no regularizer
         s = n / b
         rho = float(reg.value(geom, geom.point_cores(lm.frame, lm.centers)))
         self.assertGreater(rho, 0.0)
@@ -1290,18 +1290,19 @@ class TestOracleSeam(unittest.TestCase):
 
     # ---- helpers -------------------------------------------------------------------------------------------------
     @staticmethod
-    def _direct_gradient(fit, x, batch):
-        """The model's gradient, gn_quadratic of it and objective at x on batch, by DIRECT oracle queries with no
-        held and no LocalModel (the reference the optimizer loops are compared with)."""
+    def _direct_gradient(fit, x, batch, gamma=1.0):
+        """The model's gradient, gn_quadratic of it and objective at x on batch, its misfit scaled by ``gamma``, by
+        DIRECT oracle queries with no held and no LocalModel (the reference the optimizer loops are compared with)."""
         geom, oracle, reg = fit.geom, fit.oracle, fit.regularizer
         frame, centers = geom.base_point(x)
         aux = geom.precompute(frame, centers)
         (f, g), _ = oracle.query(frame, batch, ('f', 'g'), centers=centers)
-        g = geom.riesz(frame, g, aux=aux)
+        f, g = gamma * f, cw.corewise_scale(geom.riesz(frame, g, aux=aux), gamma)
         if reg is not None:
             g = cw.corewise_add(g, reg.gradient(geom, frame, centers, aux=aux))
             f = f + reg.value(geom, geom.point_cores(frame, centers))
         (q,), _ = oracle.query(frame, batch, ('Jp_norm_sq',), centers=centers, coordinates=geom.riesz(frame, g, aux=aux))
+        q = gamma * q
         if reg is not None:
             q = q + reg.quadratic(geom, frame, g, aux=aux)
         return (frame, centers), aux, g, q, f
@@ -1377,7 +1378,7 @@ class TestOracleSeam(unittest.TestCase):
         xr = x0
         for _ in range(6):
             batch = fit.batch.take(rng.choice(n, size=20, replace=False))
-            (frame, centers), aux, g, q, _ = self._direct_gradient(fit, xr, batch)
+            (frame, centers), aux, g, q, _ = self._direct_gradient(fit, xr, batch, n / 20)
             alpha = float(fit.geom.inner(frame, g, g)) / max(float(q), 1e-30)
             xr = fit.geom.retract(frame, centers, cw.corewise_scale(g, -alpha), aux=aux)
         self.assertLess(np.linalg.norm(t3.TuckerTensorTrain(*x).to_dense() - t3.TuckerTensorTrain(*xr).to_dense())
@@ -1393,7 +1394,7 @@ class TestOracleSeam(unittest.TestCase):
         xr, m, v = x0, cw.corewise_zeros_like(x0), cw.corewise_zeros_like(x0)
         for k in range(5):
             batch = fit.batch.take(rng.choice(n, size=16, replace=False))
-            _, _, g, _, _ = self._direct_gradient(fit, xr, batch)
+            _, _, g, _, _ = self._direct_gradient(fit, xr, batch, n / 16)
             m = cw.corewise_map(lambda mi, gi: 0.9 * mi + 0.1 * gi, m, g)
             v = cw.corewise_map(lambda vi, gi: 0.999 * vi + 0.001 * gi * gi, v, g)
             b1, b2 = 1.0 - 0.9 ** (k + 1), 1.0 - 0.999 ** (k + 1)
@@ -1417,7 +1418,7 @@ class TestOracleSeam(unittest.TestCase):
             for k, info in enumerate(seen):
                 with self.subTest(draw=draw, row=k):
                     T = t3.TuckerTensorTrain(*info.x_cores).to_dense()
-                    dense = 0.5 * (n / 40) * sum(float(np.sum((z - y) ** 2)) for z, y in zip(dense_probe(T, ww), batch.y))
+                    dense = 0.5 * sum(float(np.sum((z - y) ** 2)) for z, y in zip(dense_probe(T, ww), batch.y))
                     self.assertAlmostEqual(info.objective, dense, delta=1e-10 * dense)
                     if k + 1 < len(seen) and not info.converged and not info.ls_failed:
                         self.assertAlmostEqual(info.objective + info.delta_f, seen[k + 1].objective,

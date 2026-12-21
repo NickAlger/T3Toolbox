@@ -11,7 +11,7 @@
   jet law ``s_j -> ell_j s_j`` on the 24 with jets (``c`` by ``ell^-k``, the output fixed), at ``(2,)`` and ``(1, 1)``.
   Homogeneity tests: necessary, not sufficient; the adjoint and dense tests stay the primary ones.
 - **The gradient of a weighted fit on a drawn batch**: ``<J^T(batch.data_metric(r)), x_dot>`` against a central
-  difference of the dense misfit ``1/2 gamma sum omega**2 r**2`` (``tests/oracle_sweeps/oracle.py``), one core at a
+  difference of the dense misfit ``1/2 sum omega**2 r**2`` (``tests/oracle_sweeps/oracle.py``), one core at a
   time (the misfit is then quadratic in ``t`` and the central difference exact to rounding), every kind.
 
 The moved frames are not orthonormal, so the frontend calls run under ``safety.unsafe()`` (the transposes are
@@ -249,8 +249,8 @@ class TestTheJetLaw(Fixture):
 
 
 class TestTheGradientOfAWeightedFit(unittest.TestCase):
-    """On a drawn batch (``take``, scale ``gamma = n / b``) with a weight per entry, zeros included: the corewise
-    transpose of ``batch.data_metric(r)`` is the gradient of the dense misfit ``1/2 gamma sum omega**2 r**2``. Checked
+    """On a drawn batch (``take``) with a weight per entry, zeros included: the corewise
+    transpose of ``batch.data_metric(r)`` is the gradient of the dense misfit ``1/2 sum omega**2 r**2``. Checked
     along a direction in one core at a time, where the misfit is quadratic in ``t`` (the tensor is linear in each
     core), so the central difference is exact to rounding."""
 
@@ -273,7 +273,6 @@ class TestTheGradientOfAWeightedFit(unittest.TestCase):
             y, weight = (y, weight) if kind == 'probe' else (y[0], weight[0])
             oracle = LeastSquaresOracle()
             drawn = LeastSquaresBatch(kind, order, sample, y, full_weight=weight).take(indices)
-            gamma = float(drawn.minibatch_scale)
             forward = (lambda T: T.entries(drawn.sample)) if kind == 'entries' else \
                 (lambda T: getattr(T, kind)(drawn.sample, order))
             z = forward(x)
@@ -285,9 +284,8 @@ class TestTheGradientOfAWeightedFit(unittest.TestCase):
 
             def misfit(cores):
                 X = t3.TuckerTensorTrain(*cores).to_dense()
-                return gamma * dense_oracle.misfit_full(kind, X, dense_sample, drawn.y, drawn.full_weight, order)
+                return dense_oracle.misfit_full(kind, X, dense_sample, drawn.y, drawn.full_weight, order)
 
-            self.assertEqual(gamma, 2.0)
             for family, blocks in ((0, gB), (1, gG)):
                 for i in range(len(SHAPE)):
                     with self.subTest(kind=kind, core=('tucker', 'tt')[family] + ' %d' % i):

@@ -15,8 +15,9 @@ The interface is **geometry-agnostic**: each method receives a geometry (one of 
 regularizer (e.g. the Grasedyck-Kramer inverse-singular-value weighting of the matricizations and unfoldings)
 is a new subclass with the same four methods -- ``LocalModel`` / the optimizers are untouched.
 
-**Under minibatching the regularizer is not scaled** (graded messages, O-21): a drawn batch's misfit is scaled by the
-oracle to estimate the full misfit, and the regularizer is a term of the full objective, not a sum over samples.
+**Under minibatching the regularizer is not scaled**: a drawn batch's misfit is scaled by the draw's ``gamma``
+(:py:func:`~t3toolbox.backend.optimization.fitting.local_model`'s ``misfit_scale``) to estimate the full misfit at
+the same magnitude, and the regularizer is a term of the full objective, not a sum over samples.
 
 ``require_unstacked_for_regularizer`` is internal to the library.
 """

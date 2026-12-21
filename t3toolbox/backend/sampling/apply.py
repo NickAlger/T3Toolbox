@@ -269,7 +269,7 @@ def tv_apply_transpose(
     >>> frame, coordinates = t3_orthogonal_representations(x)                    # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
     >>> Jp = apply.tv_apply(frame, coordinates, ww)
-    >>> c = jets.apply_data_metric((), Jp, None, None, None)                  # Y* -> Y: with no weight, Jp itself
+    >>> c = jets.apply_data_metric((), Jp, None, None)                  # Y* -> Y: with no weight, Jp itself
     >>> V, H = apply.tv_apply_transpose(frame, ww, c)
     >>> pair = lambda a, b: sum(float(np.sum(u * v)) for u, v in zip(a[0] + a[1], tuple(b[0]) + tuple(b[1])))
     >>> print(bool(np.isclose(pair((V, H), coordinates), float(np.sum(Jp * Jp)))))      # <p, J^T J p> = |J p|^2
@@ -403,7 +403,7 @@ def t3_apply_corewise_transpose(
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, coordinates = t3_orthogonal_representations(x)                    # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
-    >>> c = jets.apply_data_metric((), apply.t3_apply(x, ww), None, None, None)     # z, through the metric: Y
+    >>> c = jets.apply_data_metric((), apply.t3_apply(x, ww), None, None)     # z, through the metric: Y
     >>> B, G = apply.t3_apply_corewise_transpose(x, ww, c)
     >>> print([b.shape for b in B], [g.shape for g in G])
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]
@@ -478,7 +478,7 @@ def t3_apply_corewise_hessian(
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, coordinates = t3_orthogonal_representations(x)                    # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
-    >>> c = jets.apply_data_metric((), apply.t3_apply(x, ww), None, None, None)     # z, through the metric: Y
+    >>> c = jets.apply_data_metric((), apply.t3_apply(x, ww), None, None)     # z, through the metric: Y
     >>> KB, KG = apply.t3_apply_corewise_hessian(x, ww, c, x)    # the direction x itself
     >>> print([b.shape for b in KB], [g.shape for g in KG])
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]

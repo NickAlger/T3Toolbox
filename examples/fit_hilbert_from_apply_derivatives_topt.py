@@ -98,9 +98,9 @@ def oracle_relerr(A, tucker_ranks, tt_ranks):
 # --------------------------------------------------------------------------------------------------
 # A custom minibatch draw: slice base points X (keep all their directions P). The library calls it with
 # the optimizer's rng each step and feeds the batch it returns to the (jit-able) step. `data` carries a
-# leading order axis (axis 0), so the base-point slice is over axis 2 of (order+1, N_P, N_X). The batch is of
-# the minibatch's size, so its `minibatch_scale` (n / b, the full batch's size over the minibatch's) says how to
-# scale its misfit to estimate the full one.
+# leading order axis (axis 0), so the base-point slice is over axis 2 of (order+1, N_P, N_X). A draw returns the
+# batch and its scale, n / b (the full batch's size over the minibatch's), which the optimizer multiplies its misfit
+# by to estimate the full one.
 # (The flat default -- a random subset across the whole (N_P, N_X) stack -- is just draw=None.)
 # --------------------------------------------------------------------------------------------------
 def x_minibatch_draw(ww, pp, data, omega, n_x_batch):
@@ -112,7 +112,7 @@ def x_minibatch_draw(ww, pp, data, omega, n_x_batch):
         idx = rng.choice(n_x, size=min(n_x_batch, n_x), replace=False)
         y, block, _ = prepare_apply_derivative_data((ORDER,), data[:, :, idx], omega)
         return LeastSquaresBatch('apply', (ORDER,), affine_jet([w[:, idx] for w in ww], [p[:, idx] for p in pp]), y,
-                                 block_weight=block, minibatch_scale=scale)
+                                 block_weight=block), scale
     return draw
 
 

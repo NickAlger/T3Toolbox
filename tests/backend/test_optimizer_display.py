@@ -670,21 +670,16 @@ class TestMakeNewtonDisplay(unittest.TestCase):
                 np.testing.assert_allclose(b[key], a[key], rtol=1e-8)
 
     def test_a_drawn_batch(self):
-        """On a drawn batch the scale is in both block sums and cancels: the errors equal the plain subset's (the same
-        draw with the scale dropped), and no (unwt …) figure is printed."""
+        """A drawn batch is plain data, of fewer samples: a run on it reports its own misfit, unscaled (the scale of an
+        estimate is the optimizer's, not the batch's), and no (unwt …) figure is printed."""
         oracle = LeastSquaresOracle()
         full = _batch('apply', (), 60, self.rng, self.target)
         drawn = full.take(np.arange(0, 60, 3))
-        plain = dc.replace(drawn, minibatch_scale=None)
         x0 = _start()
         _, on_drawn, printed, infos = self.run_display(oracle, drawn, x0=x0, max_newton=1)
-        display, on_plain = bdisp.make_newton_display(oracle, plain, print_fn=None)
-        lm = bfit.local_model(bgeo.ManifoldGeometryOps(), oracle, plain, x0)
-        display(dc.replace(infos[0], lm=lm))
-        np.testing.assert_allclose(on_drawn[0]['train_err'], on_plain[0]['train_err'], rtol=1e-12)
         T = t3.TuckerTensorTrain(*infos[0].x_cores).to_dense()
-        plain = 0.5 * float(np.sum((_dense_apply(T, drawn.sample) - drawn.y) ** 2))
-        self.assertAlmostEqual(infos[0].objective / plain, 3.0, delta=1e-6)        # the run's misfit: the scale, 60/20
+        own = 0.5 * float(np.sum((_dense_apply(T, drawn.sample) - drawn.y) ** 2))
+        self.assertAlmostEqual(infos[0].objective / own, 1.0, delta=1e-6)
         self.assertNotIn('unwt', printed[0])
 
 

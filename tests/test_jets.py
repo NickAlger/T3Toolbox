@@ -843,7 +843,7 @@ class TestTheCarriedRefusals(unittest.TestCase):
                  lambda f=f: f(full)),
             ]
         # C3, C4: the probe metric takes both forms; a PackedVectors is told its .unpack()
-        metric = lambda r, w=None: jets.probe_data_metric(order, r, None, w, None)
+        metric = lambda r, w=None: jets.probe_data_metric(order, r, None, w)
         rows += [
             ('C3 probe_data_metric r a PackedVectors', lambda: metric(pv), TypeError,
              'probe_data_metric: r is a tuple or a list of d arrays (ragged) or one packed array' + pv_unpack,
@@ -865,10 +865,10 @@ class TestTheCarriedRefusals(unittest.TestCase):
         ]
         # C5: the apply and entries faces of K1, given probe data (a tuple, a PackedVectors): the probe twin named
         for name, kind, what, f, twin in (
-                ('apply_data_metric', 'apply', 'r', lambda v: jets.apply_data_metric(order, v, None, None, None),
-                 lambda v: jets.probe_data_metric(order, v, None, None, None)),
-                ('entries_data_metric', 'entries', 'r', lambda v: jets.entries_data_metric(v, None, None, None),
-                 lambda v: jets.probe_data_metric((), v, None, None, None)),
+                ('apply_data_metric', 'apply', 'r', lambda v: jets.apply_data_metric(order, v, None, None),
+                 lambda v: jets.probe_data_metric(order, v, None, None)),
+                ('entries_data_metric', 'entries', 'r', lambda v: jets.entries_data_metric(v, None, None),
+                 lambda v: jets.probe_data_metric((), v, None, None)),
                 ('apply_jet_to_dual_jet', 'apply', 'the jet',
                  lambda v: jets.apply_jet_to_dual_jet(order, v, None, None),
                  lambda v: jets.probe_jet_to_dual_jet(order, v, None, None)),
@@ -889,15 +889,15 @@ class TestTheCarriedRefusals(unittest.TestCase):
                              lambda t=twin, v=value, p=pv_given: t(v.unpack() if p else v),
                              lambda t=twin, v=data: t(v)))
         rows.append(('C5 apply_data_metric the full weight a PackedVectors',
-                     lambda: jets.apply_data_metric(order, ya, None, pv, None), TypeError,
+                     lambda: jets.apply_data_metric(order, ya, None, pv), TypeError,
                      'apply_data_metric: the full weight of the apply kind is one array, never a tuple or a list; got '
                      'a PackedVectors (for probe data, one array per mode, call probe_data_metric on its .unpack())',
                      None, None))
         # C7: the block weight, one array, refuses a PackedVectors as it refuses a tuple
         blocks = ut3.PackedVectors.pack([np.ones(3)] * 3)
-        for name, f, shape in (('probe_data_metric', lambda b: jets.probe_data_metric(order, y, b, None, None),
+        for name, f, shape in (('probe_data_metric', lambda b: jets.probe_data_metric(order, y, b, None),
                                 (3, 3)),
-                               ('apply_data_metric', lambda b: jets.apply_data_metric(order, ya, b, None, None), (3,)),
+                               ('apply_data_metric', lambda b: jets.apply_data_metric(order, ya, b, None), (3,)),
                                ('prepare_apply_derivative_data',
                                 lambda b: jets.prepare_apply_derivative_data(order, ya, b), (3,))):
             rows.append(('C7 %s the block weight a PackedVectors' % name, lambda f=f: f(blocks), TypeError,

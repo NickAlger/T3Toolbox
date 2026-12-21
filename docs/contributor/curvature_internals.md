@@ -29,7 +29,7 @@ The measurements from the verification runs are in
 
 At a point `X = Φ(θ)` with orthogonal frame `(D, U, L, R)` (`T3Frame.data`) and gauged coordinates
 `p = (V_i, H_i)`, the exact Riemannian Hessian of `f(X) = ½⟨A X − y, M (A X − y)⟩` (`M` the data metric,
-`γ·block_weight²·full_weight²`) maps the vector `p` to the covector
+`block_weight²·full_weight²`) maps the vector `p` to the covector
 
 ```
 H p = 𝒥ᵀM𝒥 p  +  Lᵀ (K_{AᵀMr} − K_{grad f}) L p  +  H_R p            (T → T*)

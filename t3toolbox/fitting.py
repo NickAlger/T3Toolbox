@@ -50,7 +50,7 @@ import from ``t3toolbox.backend``:
   * the kind is in each name; the functions take the ragged form, and refuse a ``PackedVectors``, naming its
     ``.unpack()``: prepare the data ragged, then pack the batch once;
   * the data metric: :py:func:`probe_data_metric`, :py:func:`apply_data_metric`, :py:func:`entries_data_metric`,
-    ``gamma * block_weight**2 * full_weight**2 * r``, what a transpose is applied to for the gradient of a weighted
+    ``block_weight**2 * full_weight**2 * r``, what a transpose is applied to for the gradient of a weighted
     fit (a batch has the metric of its kind as the method ``batch.data_metric(r)``);
   * the input jets a sampling function with a jet shape takes: :py:func:`affine_jet` (the line ``w + s p``, or a
     point moved along several directions) and :py:func:`index_to_one_hot` (the one-hot vectors of a grid point),
@@ -132,9 +132,8 @@ __all__ = ['LocalModel', 'local_model',
 
 _WHO = 't3toolbox.fitting.LeastSquaresBatch'
 _PER_MODE_OF = {'probe': ('sample', 'y', 'full_weight'), 'apply': ('sample',), 'entries': ()}   # PackedVectors packed
-_BATCH_FIELDS = ('sample', 'y', 'block_weight', 'full_weight', 'minibatch_scale', 'drawn_indices')
-_FIELD_WORDS = {'sample': 'sample', 'y': 'data y', 'full_weight': 'full weight', 'block_weight': 'block weight',
-                'minibatch_scale': 'minibatch scale', 'drawn_indices': 'drawn indices'}
+_BATCH_FIELDS = ('sample', 'y', 'block_weight', 'full_weight')
+_FIELD_WORDS = {'sample': 'sample', 'y': 'data y', 'full_weight': 'full weight', 'block_weight': 'block weight'}
 
 
 def _member_form(
@@ -182,8 +181,8 @@ class LeastSquaresBatch:
     :py:class:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain`.
 
     The frontend twin of :py:class:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch` (the same name, one level down), with
-    the same fields and arguments: ``LeastSquaresBatch(kind, order, sample, y, *, block_weight=None, full_weight=None,
-    minibatch_scale=None, drawn_indices=None)``. What it adds is the widths: packed, its per-mode members (the sample of
+    the same fields and arguments: ``LeastSquaresBatch(kind, order, sample, y, *, block_weight=None,
+    full_weight=None)``. What it adds is the widths: packed, its per-mode members (the sample of
     probe and apply, the probe kind's ``y`` and full weight) are
     :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`, which carry the mode sizes they were packed from,
     so a packed batch is checked against a point where it enters. Apply's and entries' data, the entries index (one
@@ -241,8 +240,6 @@ class LeastSquaresBatch:
 
     block_weight:     Optional[Union[NDArray, float]] = None                    # one number per block; None = ones
     full_weight:      Optional[Union[Sequence[NDArray], ut3.PackedVectors, NDArray, float]] = None   # in y's form
-    minibatch_scale:  Optional[Union[float, NDArray]] = None                    # gamma: n / b on a drawn batch; None = 1
-    drawn_indices:    Optional[NDArray] = None                                  # the draw, flat over the samples W
 
     def __init__(
             self,
@@ -253,12 +250,9 @@ class LeastSquaresBatch:
             *,
             block_weight:     Optional[Union[NDArray, float]] = None,
             full_weight:      Optional[Union[Sequence[NDArray], ut3.PackedVectors, NDArray, float]] = None,
-            minibatch_scale:  Optional[Union[float, NDArray]] = None,
-            drawn_indices:    Optional[NDArray] = None,
     ) -> None:
         kind, order = fb._read_kind_and_order(kind, order, _WHO)                  # B0: the backend's checks
-        values = dict(sample=sample, y=y, block_weight=block_weight, full_weight=full_weight,
-                      minibatch_scale=minibatch_scale, drawn_indices=drawn_indices)
+        values = dict(sample=sample, y=y, block_weight=block_weight, full_weight=full_weight)
         forms = {name: _member_form(kind, name, value) for name, value in values.items()}
         given = [(name, form) for name, form in forms.items() if form is not None]
         if len(set(form for _, form in given)) > 1:                               # B4
@@ -303,8 +297,7 @@ class LeastSquaresBatch:
         """The backend batch (:py:class:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch`) of the same fields, each
         PackedVectors as its array: what the frontend hands the backend, and what an oracle receives."""
         return fb.LeastSquaresBatch(self.kind, self.order, _unwrapped(self.sample), _unwrapped(self.y),
-                                    block_weight=self.block_weight, full_weight=_unwrapped(self.full_weight),
-                                    minibatch_scale=self.minibatch_scale, drawn_indices=self.drawn_indices)
+                                    block_weight=self.block_weight, full_weight=_unwrapped(self.full_weight))
 
     @classmethod
     def _from_data(
@@ -319,8 +312,7 @@ class LeastSquaresBatch:
                 return ut3.PackedVectors(value, mode_sizes)
             return value
         return cls(b.kind, b.order, wrap('sample', b.sample), wrap('y', b.y), block_weight=b.block_weight,
-                   full_weight=wrap('full_weight', b.full_weight), minibatch_scale=b.minibatch_scale,
-                   drawn_indices=b.drawn_indices)
+                   full_weight=wrap('full_weight', b.full_weight))
 
     def pack(
             self,
@@ -365,8 +357,7 @@ class LeastSquaresBatch:
         ``d`` arrays of the real widths (it carries its mode sizes, so no argument is needed); the entries index, one
         array ``(d,) + W``, as :py:func:`t3toolbox.backend.sampling.packing.unpack_index` gives it, a tuple of ``d`` integer
         arrays, numpy's multi-index (``dense[tuple(index)]``). Every other member is the same object (apply's and
-        entries' ``y`` and full weight, which have no edge, the block weight, ``minibatch_scale`` and
-        ``drawn_indices``: a drawn batch stays a draw). A new batch; on numpy its unpacked members are views of the
+        entries' ``y`` and full weight, which have no edge, and the block weight). A new batch; on numpy its unpacked members are views of the
         packed arrays (copy one before writing into it). Input jets packed with jet sizes that differed by mode come
         back with the largest, the extra coefficients zero: the same polynomial. Traceable (static slices).
 
@@ -408,17 +399,17 @@ class LeastSquaresBatch:
                 return packing.unpack_index(value)
             return value
         return LeastSquaresBatch(self.kind, self.order, ragged('sample', self.sample), ragged('y', self.y),
-                                 block_weight=self.block_weight, full_weight=ragged('full_weight', self.full_weight),
-                                 minibatch_scale=self.minibatch_scale, drawn_indices=self.drawn_indices)
+                                 block_weight=self.block_weight, full_weight=ragged('full_weight', self.full_weight))
 
     def take(
             self,
             indices: Annotated[NDArray, Spec(tags='int', shape='(b,)')],   # flat positions over W; b static
     ) -> 'LeastSquaresBatch':                                              # the drawn batch, in this batch's form
-        """A draw: the samples at ``indices`` (flat over ``W``), in this batch's form, with ``minibatch_scale = n / b``
-        and ``drawn_indices = indices``: :py:meth:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch.take` on :py:attr:`data`,
-        its packed members wrapped again with this batch's mode sizes. Traceable, ``b`` static; what a draw for the
-        stochastic optimizers returns (``draw=lambda rng: batch.take(rng.choice(n, b, replace=False))``). """
+        """A draw: the samples at ``indices`` (flat over ``W``), in this batch's form, with the same weights:
+        :py:meth:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch.take` on :py:attr:`data`, its packed members
+        wrapped again with this batch's mode sizes. Traceable, ``b`` static. A draw for the stochastic optimizers
+        returns it with the scale of its estimate: ``draw=lambda rng: (batch.take(rng.choice(n, b, replace=False)),
+        n / b)``."""
         sizes = self._mode_sizes()
         return LeastSquaresBatch._from_data(self.data.take(indices), None if sizes is None else sizes[0])
 
@@ -426,7 +417,7 @@ class LeastSquaresBatch:
             self,
             r: Union[Sequence[NDArray], ut3.PackedVectors, NDArray],   # Y*, of the type of z, in this batch's form
     ) -> Union[Tuple[NDArray, ...], ut3.PackedVectors, NDArray]:       # M r: Y, in r's form
-        """The data metric of this batch, ``M r = gamma * block_weight**2 * full_weight**2 * r``
+        """The data metric of this batch, ``M r = block_weight**2 * full_weight**2 * r``
         (:py:meth:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch.data_metric` on :py:attr:`data`), ``r`` in this batch's
         form: for the probe kind a tuple or a list of ``d`` arrays on a ragged batch, a
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the batch's mode sizes on a packed one
@@ -1115,6 +1106,7 @@ def local_model(
         hessian:            str = 'gauss_newton',                                       # or 'exact'
         curvature_damping:  Optional[float] = None,                                     # exact only; None: the default
         base_point:         Optional[Union[bvf.T3BasePoint, ubv.UT3BasePoint]] = None,  # manifold only: x as one
+        misfit_scale:       Optional[float] = None,                                     # gamma: gamma misfit + rho
 ) -> LocalModel:                                                                        # tangents in and out
     '''The local model of ``oracle`` on ``batch`` at ``x`` through ``geometry`` (:py:class:`LocalModel`).
 
@@ -1132,7 +1124,9 @@ def local_model(
     a given one raises (structural). On a corewise geometry, ``model.objective_value`` and
     ``model.gradient.coordinates`` (the partial derivatives with respect to the cores), flattened by
     ``model.gradient.to_vector()`` in the layout of ``x.to_vector()``, are what an external optimizer needs (on a
-    shared geometry, ``geometry.riesz(model.gradient)``, each group's mean).
+    shared geometry, ``geometry.riesz(model.gradient)``, each group's mean). ``misfit_scale``, ``gamma``, makes it the
+    model of ``gamma * misfit + rho``: a stochastic optimizer's estimate of the full batch's misfit from a drawn one
+    (:py:func:`~t3toolbox.backend.optimization.fitting.local_model`); ``None`` is 1.
 
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
@@ -1174,7 +1168,7 @@ def local_model(
         frame_data, centers = ufv_conversions.ut3_orthogonal_representations(x.data)
     geom = backend_geometry(geometry, x, frame_data if uniform and manifold else None)
     bmodel = fb.local_model(geom, oracle, bbatch, (x.data[0], x.data[1]), regularizer, hessian, curvature_damping,
-                              base_point=None if frame_data is None else (frame_data, centers))
+                            base_point=None if frame_data is None else (frame_data, centers), misfit_scale=misfit_scale)
     model = LocalModel(geometry, bmodel)
     if base_point is not None:               # the caller's base point, carried: seed the cached properties with it
         model.__dict__['_frame'] = frame

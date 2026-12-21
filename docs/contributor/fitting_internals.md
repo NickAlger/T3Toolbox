@@ -163,9 +163,10 @@ the padding.
 
 ### Minibatches
 
-`ρ` is deterministic. On a drawn batch of `b` of `n` samples the misfit is scaled by
-`minibatch_scale = n/b`, so it estimates the full batch's misfit, and the optimizers add the regularizer
-unscaled. So `λ` means the same at every batch size.
+`ρ` is deterministic. A draw of `b` of `n` samples returns the drawn batch and `γ = n/b`; the optimizer builds the
+model of `γ·misfit + ρ` (`local_model(..., misfit_scale=γ)`), so the misfit estimates the full batch's at the same
+magnitude and the regularizer is unscaled. So `λ` means the same at every batch size. `γ` belongs to the draw and the
+optimizer, not to the batch or the data metric: `M` is the user's inner product on the data space.
 
 ## Not built yet
 

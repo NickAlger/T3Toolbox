@@ -146,7 +146,7 @@ def apply_derivative_operator(ww, pp, order, s_vec):
     # fit of the normalized derivatives), so c_t = (t! / s_t)^2 r_t s_t / t! = (t! / s_t) r_t.
     block = derivative_block_weight_to_taylor((order,), 1.0 / s_vec)         # the Taylor block weight t! / s_t
     transpose = lambda r, frame: frame.apply_transpose(
-        jet, apply_data_metric((order,), apply_derivatives_to_taylor((order,), np.asarray(r) * sv), block, None, None),
+        jet, apply_data_metric((order,), apply_derivatives_to_taylor((order,), np.asarray(r) * sv), block, None),
         (order,))
     meas_dot = lambda a, b: float(np.sum(np.asarray(a) * np.asarray(b)))
     return forward, transpose, meas_dot

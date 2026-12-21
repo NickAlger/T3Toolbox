@@ -272,7 +272,7 @@ def tv_entries_transpose(
     >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> index = tuple(np.array([[0, 3, 1], [4, 0, 2], [5, 1, 0]]))             # d = 3 members, each of shape W = (3,)
     >>> Jp = entries.tv_entries(frame, coordinates, index)
-    >>> c = jets.entries_data_metric(Jp, None, None, None)                     # Y* -> Y: with no weight, Jp itself
+    >>> c = jets.entries_data_metric(Jp, None, None)                     # Y* -> Y: with no weight, Jp itself
     >>> V, H = entries.tv_entries_transpose(frame, index, c)
     >>> pair = lambda a, b: sum(float(np.sum(u * v)) for u, v in zip(a[0] + a[1], tuple(b[0]) + tuple(b[1])))
     >>> print(bool(np.isclose(pair((V, H), coordinates), float(np.sum(Jp * Jp)))))      # <p, J^T J p> = |J p|^2
@@ -405,7 +405,7 @@ def t3_entries_corewise_transpose(
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> index = tuple(np.array([[0, 3, 1], [4, 0, 2], [5, 1, 0]]))             # d = 3 members, each of shape W = (3,)
-    >>> c = jets.entries_data_metric(entries.t3_entries(x, index), None, None, None)   # z, through the metric: Y
+    >>> c = jets.entries_data_metric(entries.t3_entries(x, index), None, None)   # z, through the metric: Y
     >>> B, G = entries.t3_entries_corewise_transpose(x, index, c)
     >>> print([b.shape for b in B], [g.shape for g in G])
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]
@@ -480,7 +480,7 @@ def t3_entries_corewise_hessian(
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> index = tuple(np.array([[0, 3, 1], [4, 0, 2], [5, 1, 0]]))             # d = 3 members, each of shape W = (3,)
-    >>> c = jets.entries_data_metric(entries.t3_entries(x, index), None, None, None)   # z, through the metric: Y
+    >>> c = jets.entries_data_metric(entries.t3_entries(x, index), None, None)   # z, through the metric: Y
     >>> KB, KG = entries.t3_entries_corewise_hessian(x, index, c, x)    # the direction x itself
     >>> print([b.shape for b in KB], [g.shape for g in KG])
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]

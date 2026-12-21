@@ -495,8 +495,7 @@ class TestTheFrontendBatch(unittest.TestCase):
         idx = np.array([7, 2, 5])
         got = p.take(idx)
         self.assertEqual(p.n_measurements, 10)
-        self.assertEqual(got.minibatch_scale, 10 / 3)
-        self.assertTrue(np.array_equal(got.drawn_indices, idx))
+        self.assertEqual(got.n_measurements, 3)
         for a, c in zip(got.y.unpack(), self.y):
             self.assertTrue(np.array_equal(a, c[idx]))
         r = junked(PackedVectors.pack([self.rng.standard_normal((10, n)) for n in self.x.shape]))
@@ -820,7 +819,7 @@ class TestWhereABatchEnters(unittest.TestCase):
         self.oracle = fitting.LeastSquaresOracle()
 
     def draw_of(self, batch):
-        return lambda rng: batch
+        return lambda rng: (batch, 1.0)
 
     def test_a_batch_of_another_type_is_refused(self):
         '''Only the library's batch: anything else is a TypeError where it enters, before any work.'''

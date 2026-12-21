@@ -114,12 +114,13 @@ def _same_kind_and_order(
 
 
 def _frontend_draw(
-        draw:   Optional[Callable],                                         # the user's draw(rng) -> a batch, or None
+        draw:   Optional[Callable],                                         # the user's draw(rng) -> (batch, gamma), or None
         batch:  Any,                                                        # the full batch
         x0:     Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # the reduced start
         who:    str,
 ) -> Optional[Callable]:                                                    # draw, each batch handed over as its .data
-    """Each batch a user's draw returns is handed over as its ``.data``, after its form, mode sizes and ``N`` against
+    """A user's draw returns the pair ``(batch, gamma)``, the drawn batch and the scale of its estimate of the full
+    misfit (a ``TypeError`` otherwise). Each batch is handed over as its ``.data``, after its form, mode sizes and ``N`` against
     x0 (:py:func:`~t3toolbox.fitting.prepare_batch` with ``check=False``: two tuples per draw, no check of its arrays
     each step) and its kind and jet shape against the full batch's (a draw of another kind or order would fit another
     objective). Nothing is packed: a draw returns batches in x0's form (``batch.take(...)`` of a packed batch is
@@ -128,10 +129,15 @@ def _frontend_draw(
         return draw
 
     def checked(rng):
-        drawn = draw(rng)
+        pair = draw(rng)
+        if not (isinstance(pair, tuple) and len(pair) == 2):
+            raise TypeError('%s: a draw returns the pair (batch, gamma), the drawn batch and the scale of its estimate '
+                            'of the full misfit (n / b for a uniform draw of b of n samples); got a %s'
+                            % (who, type(pair).__name__))
+        drawn, gamma = pair
         handed = _fitting.prepare_batch(drawn, x0, who, 'the batch a draw returned', check=False)   # the type first
         _same_kind_and_order(batch, drawn, 'the batch a draw returned')                             # then the kind
-        return handed
+        return handed, gamma
     return checked
 
 
@@ -231,7 +237,7 @@ def mc_sgd(
                                                                                  #   flat draw's; unread with a draw)
 
         regularizer:  Any = None,                 # optional regularizer, e.g. optimizers.IdentityRegularizer(λ); not scaled
-        draw:         Optional[Callable] = None,  # custom draw(rng) -> a batch; None = the flat draw
+        draw:         Optional[Callable] = None,  # draw(rng) -> (a batch, its scale); None = the flat draw
         use_jit:      bool = False,               # jit the per-step kernel: auto-converts x0 and the batch to jax -> a
                                                   #   jax-backed float32 result; warns + runs eager if jax absent
         **kwargs,                                 # forwarded to backend.optimization.optimizers.mc_sgd (max_iter,
@@ -256,9 +262,9 @@ def mc_sgd(
     dict,  # stats
 ]:
     """Manifold Cauchy SGD -- minibatched, tuning-free Cauchy step. Ragged or uniform ``x0`` (see
-    :py:func:`gradient_descent`). Each step builds a model afresh on a drawn batch: the oracle scales the misfit to
-    estimate the full one, and the ``regularizer`` is not scaled. A custom ``draw(rng)`` returns a batch of the full
-    batch's kind and jet shape and in ``x0``'s form (packed for a uniform ``x0``: ``batch.take(...)`` of the packed
+    :py:func:`gradient_descent`). Each step builds a model afresh on a drawn batch: its misfit times the draw's
+    ``gamma`` estimates the full one, and the ``regularizer`` is not scaled. A custom ``draw(rng)`` returns the pair
+    ``(batch, gamma)``: a batch of the full batch's kind and jet shape and in ``x0``'s form (packed for a uniform ``x0``: ``batch.take(...)`` of the packed
     batch), checked on each draw (another kind or order raises a ``ValueError``, another form a ``TypeError``). See
     :py:func:`t3toolbox.backend.optimization.optimizers.mc_sgd`."""
     _refuse_the_old_form('mc_sgd', oracle)
@@ -280,7 +286,7 @@ def adam(
                                                                                  #   flat draw's; unread with a draw)
 
         regularizer:  Any = None,                 # optional regularizer, e.g. optimizers.IdentityRegularizer(λ); not scaled
-        draw:         Optional[Callable] = None,  # custom draw(rng) -> a batch; None = the flat draw
+        draw:         Optional[Callable] = None,  # draw(rng) -> (a batch, its scale); None = the flat draw
         use_jit:      bool = False,               # jit the per-step kernel: auto-converts x0 and the batch to jax -> a
                                                   #   jax-backed float32 result; warns + runs eager if jax absent
         **kwargs,                                 # forwarded to backend.optimization.optimizers.adam (lr, max_iter, ...)

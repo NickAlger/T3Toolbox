@@ -349,12 +349,10 @@ class TestTheScale(unittest.TestCase):
             z = list(z) if kind == 'probe' else z
             r_ref = dense_oracle.block_sumsq_full(kind, dense_oracle.weighted_residual_full(kind, z, sub_y, sub_w), m)
             y_ref = dense_oracle.block_sumsq_full(kind, dense_oracle.weighted_full(kind, z, sub_y, sub_w), m)
-            scale = 6 / 2
             with self.subTest(kind=kind):
-                self.assertEqual(float(drawn.minibatch_scale), scale)
                 (rbs, ybs), _ = oracle.query(frame, drawn, ('r_block_norm_sq', 'y_block_norm_sq'), centers=centers)
-                self.assertLess(relerr(rbs, scale * r_ref), 1e-12)
-                self.assertLess(relerr(ybs, scale * y_ref), 1e-12)
+                self.assertLess(relerr(rbs, r_ref), 1e-12)
+                self.assertLess(relerr(ybs, y_ref), 1e-12)
                 np.testing.assert_allclose(np.sqrt(np.asarray(rbs) / np.asarray(ybs)), np.sqrt(r_ref / y_ref),
                                            rtol=1e-12)
 

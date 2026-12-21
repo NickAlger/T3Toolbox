@@ -948,13 +948,13 @@ def _weighted_sum(
         ],  # placed against value (with K where value has it); None = ones
         n_sum: int,  # the leading axes summed: the jet axes and W
         xnp,
-) -> Annotated[NDArray, Spec(shape='K+C')]:  # sum of value * M value at gamma = 1 over F, W and the edge
-    '''``<value, M value>`` at ``gamma = 1``, summed over the modes, the slots, the samples and the mode edge, keeping
+) -> Annotated[NDArray, Spec(shape='K+C')]:  # sum of value * M value over F, W and the edge
+    '''``<value, M value>``, summed over the modes, the slots, the samples and the mode edge, keeping
     the stacks after ``W`` (``[K] + C``). ``M = block_weight**2 * full_weight**2``, formed by ``jets._metric``, the
     library's one place for it.'''
     total = None
     for array, block, full, edge, lead in _modes(kind, value, block_weight, full_weight, xnp):
-        weighted = jets._metric(array, block, full, None, xnp)
+        weighted = jets._metric(array, block, full, xnp)
         summed = xnp.sum(array * weighted,
                          axis=tuple(range(lead + n_sum)) + tuple(range(array.ndim - edge, array.ndim)))
         total = summed if total is None else total + summed
@@ -1027,9 +1027,9 @@ def Jp_norm_sq_step(
         order:  Tuple[int, ...],
         form:   str,
         kind:   str,
-) -> Annotated[NDArray, Spec(shape='K+C')]:  # <Jp, M Jp> at gamma = 1
+) -> Annotated[NDArray, Spec(shape='K+C')]:  # <Jp, M Jp>
     '''The weighted sum of squares of the direction's output, ``<Jp, M Jp>`` with ``M = block_weight**2 *
-    full_weight**2`` (the data metric at ``gamma = 1``), summed over the modes, the slots, the samples and the mode
+    full_weight**2``, summed over the modes, the slots, the samples and the mode
     edge, keeping ``K + C`` (no half). The full weight is placed against ``K`` (``_with_K``); the block weight is
     not.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((Jp, block_weight, full_weight)))
@@ -1056,13 +1056,13 @@ def w_tilde_step(
     Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='F+W+K+C+(N[i],)')],
     Annotated[NDArray, Spec(shape='lead+F+W+K+C+edge')],
 ]:  # the seed: Y in the engine's flipped coordinates, in r's form
-    '''The seed of the adjoint: the data metric at ``gamma = 1``, ``block_weight**2 * full_weight**2 * r``, then
+    '''The seed of the adjoint: the data metric, ``block_weight**2 * full_weight**2 * r``, then
     the flip of every jet axis. The probe kind's is one array per mode (packed in, packed out on the uniform
     layout); the apply kind's one number per sample and slot, which sits on the vector that closes bond ``d``.
     Seeded by ``Jp`` (``JtJp_seed``), ``r`` carries ``K`` and the full weight is placed against it (``_with_K``). The
     weights are applied before the flip: slot ``k`` of the seed is ``M r`` at slot ``order - k``.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight)))
-    seed = [jets._metric(array, block, full, None, xnp)[(slice(None),) * lead + (slice(None, None, -1),) * lens.P]
+    seed = [jets._metric(array, block, full, xnp)[(slice(None),) * lead + (slice(None, None, -1),) * lens.P]
             for array, block, full, _, lead in _modes(kind, r, block_weight, _with_K(full_weight, kind, lens), xnp)]
     if kind != 'probe' or not isinstance(r, (tuple, list)):     # one array: apply, entries, a packed probe r
         return seed[0]
@@ -1131,8 +1131,8 @@ def f_step(
         order:  Tuple[int, ...],
         form:   str,
         kind:   str,
-) -> Annotated[NDArray, Spec(shape='C')]:  # f = 1/2 <r, M r> at gamma = 1
-    '''The misfit: ``1/2 <r, M r>`` with ``M = block_weight**2 * full_weight**2`` (``gamma = 1``), summed over the
+) -> Annotated[NDArray, Spec(shape='C')]:  # f = 1/2 <r, M r>
+    '''The misfit: ``1/2 <r, M r>`` with ``M = block_weight**2 * full_weight**2``, summed over the
     modes, the slots, the samples and the mode edge. The stack ``C`` is kept.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight)))
     total = _weighted_sum(kind, r, block_weight, full_weight, lens.P + lens.W, xnp)
@@ -1180,13 +1180,13 @@ def r_block_norm_sq_step(
         order:  Tuple[int, ...],
         form:   str,
         kind:   str,
-) -> Annotated[NDArray, Spec(shape='D+F')]:  # <r, M r> at gamma = 1 per block
-    '''``<r, M r>`` per block, with ``M = block_weight**2 * full_weight**2`` (``gamma = 1``): per mode and slot for
+) -> Annotated[NDArray, Spec(shape='D+F')]:  # <r, M r> per block
+    '''``<r, M r>`` per block, with ``M = block_weight**2 * full_weight**2``: per mode and slot for
     the probe kind (the block shape ``(d,) + F``), per slot for the apply kind (``F``), one number for entries.
     Summed over the samples, the stack ``C`` and the mode edge. With no weight it is the sum of squares of ``r``.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight)))
     m = lens.P
-    sums = [xnp.sum(r_FWCo * jets._metric(r_FWCo, block, full, None, xnp), axis=tuple(range(lead + m, r_FWCo.ndim)))
+    sums = [xnp.sum(r_FWCo * jets._metric(r_FWCo, block, full, xnp), axis=tuple(range(lead + m, r_FWCo.ndim)))
             for r_FWCo, block, full, _, lead in _modes(kind, r, block_weight, full_weight, xnp)]
     return xnp.stack(sums) if (kind == 'probe' and isinstance(r, (tuple, list))) else sums[0]
 

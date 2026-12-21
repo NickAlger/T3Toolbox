@@ -51,18 +51,18 @@ class TestDataMetric(unittest.TestCase):
 
     def test_the_jet_law(self):
         rng = np.random.default_rng(0)
-        for (order, ell), gamma in itertools.product(ORDERS.items(), (None, 2.5)):
+        for order, ell in ORDERS.items():
             law, F = JetLaw(order, ell), box(order)
             r_probe = tuple(rng.standard_normal(F + W + C + (n,)) for n in SHAPE)
             omega_probe = tuple(0.5 + rng.random(F + (1,) * len(W) + C + (n,)) for n in SHAPE)
             r_apply, omega_apply = rng.standard_normal(F + W + C), 0.5 + rng.random(F + W + (1,))
             metrics = {'probe': jets.probe_data_metric, 'apply': jets.apply_data_metric}
             for kind, r, omega in (('probe', r_probe, omega_probe), ('apply', r_apply, omega_apply)):
-                metric = lambda r, omega, kind=kind: metrics[kind](order, r, None, omega, gamma)
-                with self.subTest(kind=kind, order=order, gamma=repr(gamma)):
+                metric = lambda r, omega, kind=kind: metrics[kind](order, r, None, omega)
+                with self.subTest(kind=kind, order=order):
                     assert_law(self, metric, (r, omega), (law.P(r), law.P_star(omega)), law.P_star)
-                    assert_law(self, lambda r, kind=kind: metrics[kind](order, r, None, None, gamma), (law.P_star(r),),
-                               (law.P_star(law.P_star(r)),), law.P_star)     # no weight: M is gamma, P* to P*
+                    assert_law(self, lambda r, kind=kind: metrics[kind](order, r, None, None), (law.P_star(r),),
+                               (law.P_star(law.P_star(r)),), law.P_star)     # no weight: M is 1, P* to P*
 
     def test_the_input_law(self):
         rng = np.random.default_rng(1)
@@ -72,7 +72,7 @@ class TestDataMetric(unittest.TestCase):
             r = tuple(rng.standard_normal(F + W + C + (n,)) for n in SHAPE)
             omega = tuple(0.5 + rng.random(F + W + (1,) + (n,)) for n in SHAPE)   # a full edge
             with self.subTest(order=order):
-                assert_law(self, lambda r, omega: jets.probe_data_metric(order, r, None, omega, 3.0), (r, omega),
+                assert_law(self, lambda r, omega: jets.probe_data_metric(order, r, None, omega), (r, omega),
                            (law.V_star(r), law.V(omega)), law.V)
 
     def test_the_batch_method(self):
@@ -83,8 +83,7 @@ class TestDataMetric(unittest.TestCase):
             y_apply = rng.standard_normal(F + W + C)
             for kind, y, blocks, lead in (('probe', y_probe, 0.5 + rng.random((len(SHAPE),) + F), 1),
                                           ('apply', y_apply, 0.5 + rng.random(F), 0)):
-                method = lambda r, b: LeastSquaresBatch(kind, order, None, y, block_weight=b,
-                                                        minibatch_scale=0.5).data_metric(r)
+                method = lambda r, b: LeastSquaresBatch(kind, order, None, y, block_weight=b).data_metric(r)
                 with self.subTest(kind=kind, order=order, function='LeastSquaresBatch.data_metric'):
                     assert_law(self, method, (y, blocks), (law.P(y), law.P_star(blocks, lead=lead)), law.P_star)
 
@@ -181,7 +180,7 @@ class TestTheLawsCatch(unittest.TestCase):
         blocks = 0.5 + rng.random(F)
         no_square = lambda r, w: w * r
         self.assertGreater(law_error(no_square, (r, omega), (law.P(r), law.P_star(omega)), law.P_star), self.FAULT)
-        no_flip = lambda r, w: jets.apply_data_metric(order, r, w, None, None)
+        no_flip = lambda r, w: jets.apply_data_metric(order, r, w, None)
         self.assertGreater(law_error(no_flip, (r, blocks), (law.P(r), law.P_star(blocks)), law.P_star_flipped),
                            self.FAULT)
         one_axis = lambda r, w: no_flip(r, w)[::-1]                             # one jet axis flipped of the two
@@ -195,7 +194,7 @@ class TestTheLawsCatch(unittest.TestCase):
         law = InputLaw([0.5 + 1.5 * rng.random(n) for n in SHAPE])
         r = tuple(rng.standard_normal(W + (n,)) for n in SHAPE)
         omega = tuple(0.5 + rng.random(W + (n,)) for n in SHAPE)
-        metric = lambda r, omega: jets.probe_data_metric((), r, None, omega, None)
+        metric = lambda r, omega: jets.probe_data_metric((), r, None, omega)
         self.assertGreater(law_error(metric, (r, omega), (law.V_star(r), law.V(omega)), law.V_star), self.FAULT)
         # a probe "transpose" that weighs c as a measurement (by Delta^-1, as V_i*) instead of as V_i
         np.random.seed(10)

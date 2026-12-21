@@ -344,12 +344,11 @@ class TestPacking(Base):
             w = patterned(self.rng, full, keeps, positive=True)
             y = [self.rng.standard_normal(s) for s in full]
             with self.subTest(case=label):
-                packed = pack_batch(LeastSquaresBatch('probe', order, sample, y, block_weight=block, full_weight=w,
-                                                      minibatch_scale=2.0, drawn_indices=np.array([0])), NPACK)
+                packed = pack_batch(LeastSquaresBatch('probe', order, sample, y, block_weight=block, full_weight=w),
+                                    NPACK)
                 self.assertTrue(np.array_equal(packed.full_weight, self.expected_packed(w)))
                 self.assertTrue(np.array_equal(packed.y, self.expected_packed(y)))
                 self.assertIs(packed.block_weight, block)
-                self.assertEqual(packed.minibatch_scale, 2.0)
                 with self.assertRaisesRegex(TypeError, 'pack_batch packs a ragged batch, once'):
                     pack_batch(packed, NPACK)                   # a packed batch: refused, it is packed once
         for kind in ('apply', 'entries'):                                       # no mode edge: not packed
@@ -731,11 +730,11 @@ class TestUnbiasedOverEverySubset(Base):
                             return misfit(Xt, y, b)
                         self.assertLess(abs(float(np.sum(g[0][1] * dB)) - (f_at(1.0) - f_at(-1.0)) / 2),
                                         1e-10 * max(f_dense, 1.0))
-                        fs, gs = [], []
+                        fs, gs, gamma = [], [], math.prod(W) / 2            # the draw's scale, n / b
                         for subset in itertools.combinations(range(math.prod(W)), 2):
                             (fb, gb), _ = oracle.query(self.x.data, batch.take(np.array(subset)), ('f', 'g'))
-                            fs.append(float(fb))
-                            gs.append(leaves(gb))
+                            fs.append(gamma * float(fb))
+                            gs.append([gamma * a for a in leaves(gb)])
                         self.assertEqual(len(fs), 15)
                         self.assertLess(abs(np.mean(fs) - float(f)) / float(f), 1e-13)
                         mean_g = [np.mean([g_[k] for g_ in gs], axis=0) for k in range(len(gs[0]))]

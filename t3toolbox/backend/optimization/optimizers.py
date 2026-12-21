@@ -210,19 +210,20 @@ def _mc_sgd_step(
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],  # the current point; uniform: the bare supercore pair
-        batch_B: Any,  # the drawn batch (its misfit scaled by the oracle; the regularizer is not)
+        batch_B: Any,  # the drawn batch
+        gamma:   Union[float, NDArray],  # the draw's misfit scale (traced under jit)
 ) -> Tuple[
     Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n_next[i], N[i])')],
     Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r_next[i], n_next[i], r_next[i+1])')],
 ]:  # the retracted next point: n_next[i] <= n[i], r_next[i] <= r[i] (a manifold retraction may lower a rank)
     """One Manifold Cauchy SGD step on the drawn batch: a model built afresh there (nothing held across draws), its
     gradient's Riesz image ``g``, the tuning-free Cauchy length ``α = ‖g‖²/‖𝒥g‖²``, retract. The step objective is
-    ``s misfit_B + rho`` (``s`` the batch's minibatch scale), an estimate of the full objective; the Cauchy step is
-    invariant under scaling the objective, so ``s`` does not change it (a regularizer weighs ``rho`` against the
-    misfit's estimate).
+    ``gamma misfit_B + rho`` (``gamma`` the draw's scale), an estimate of the full objective; the Cauchy step is
+    invariant under scaling the objective, so ``gamma`` does not change it without a regularizer (with one it weighs
+    ``rho`` against the misfit's estimate).
 
     Module-level and closure-free so the jit wrapper memoized on it is stable -- see :py:func:`_jitted`."""
-    lm = bfit.local_model(geom, oracle, batch_B, cores, regularizer)
+    lm = bfit.local_model(geom, oracle, batch_B, cores, regularizer, misfit_scale=gamma)
     g = lm.riesz(lm.gradient)                           # the direction: the Riesz image of the gradient
     gg = geom.inner(lm.frame, g, g)
     xnp, _, _ = get_backend(False, tree_contains_jax(g))
@@ -241,6 +242,7 @@ def _adam_step(
         m:        Tuple[RaggedOrUniform, RaggedOrUniform],  # first-moment EMA, a tree matching the cores
         v:        Tuple[RaggedOrUniform, RaggedOrUniform],  # second-moment EMA
         batch_B:  Any,                                      # the drawn batch
+        gamma:    Union[float, NDArray],                    # the draw's misfit scale (traced under jit)
         lr_t:     Union[float, NDArray],                    # the scheduled learning rate for this step (traced under jit)
         t:        Union[int, NDArray],                      # 1-based step index (bias correction)
         b1:       Union[float, NDArray],                    # beta_1
@@ -257,7 +259,7 @@ def _adam_step(
     """One Adam step over the cores, elementwise (so this IS per-core Adam), on a model built afresh at the drawn batch,
     its moments taken of the gradient's Riesz image. Module-level and closure-free; ``lr_t`` / ``t`` flow in as
     arguments so the schedule forces no recompile."""
-    lm = bfit.local_model(geom, oracle, batch_B, cores, regularizer)
+    lm = bfit.local_model(geom, oracle, batch_B, cores, regularizer, misfit_scale=gamma)
     g = lm.riesz(lm.gradient)
     m = cw.corewise_map(lambda mi, gi: b1 * mi + (1.0 - b1) * gi, m, g)
     v = cw.corewise_map(lambda vi, gi: b2 * vi + (1.0 - b2) * gi * gi, v, g)
@@ -457,7 +459,7 @@ def mc_sgd(
         batch_size:   int,                        # samples per minibatch (the default flat draw's; unread with a draw)
         regularizer:  Any = None,                 # optional backend.optimization.regularization.Regularizer (unscaled on
                                                   #   a draw)
-        draw:         Optional[Callable] = None,  # custom draw(rng) -> a batch; None = flat_draw(batch, batch_size)
+        draw:         Optional[Callable] = None,  # draw(rng) -> (a batch, its scale); None = flat_draw(batch, batch_size)
         max_iter:     int = 3000,
         check_every:  int = 25,                   # iterations between full-batch loss checks (the absolute-iteration
                                                   #   window)
@@ -474,10 +476,10 @@ def mc_sgd(
     """Manifold Cauchy SGD: minibatch + the tuning-free Cauchy step
     ``α = ‖g‖² / ‖𝒥g‖²`` -- no learning rate. Intended for the **manifold** geometry (its bounded
     retraction makes the raw Cauchy step stable; on the additive corewise chart use ``adam``). Each step draws a batch
-    (``draw(rng)``, which returns a batch of the full batch's kind and jet shape; by default :py:func:`flat_draw`, which
-    needs a batch with ``take`` and ``n_measurements``, else a ``ValueError`` at entry; a draw's batch is not checked
-    here, the frontend checks it) and builds a model there afresh: the step objective is the drawn batch's misfit,
-    scaled by the oracle to estimate the full one, plus the **unscaled** regularizer. Stops on an exponentially-smoothed
+    (``draw(rng)``, which returns a batch of the full batch's kind and jet shape and the scale ``gamma`` of its
+    estimate; by default :py:func:`~t3toolbox.backend.optimization.fitting.flat_draw`; a draw's batch is not checked
+    here, the frontend checks it) and builds a model there afresh: the step objective is the drawn batch's misfit
+    times ``gamma``, an estimate of the full one at the same magnitude, plus the **unscaled** regularizer. Stops on an exponentially-smoothed
     **full-batch** loss (:py:func:`point_objective`) with an **absolute-iteration window**
     (``plateau_lag * check_every`` iterations) -- decoupled from batch size (the epoch-based window made small batches
     fragile; findings in a separate research repo, maintainer-local). ``stats['losses']`` records the **smoothed** check
@@ -497,7 +499,7 @@ def mc_sgd(
     n_iter = 0
     for k in range(max_iter):
         n_iter = k + 1
-        x = step(geom, oracle, regularizer, x, draw(rng))
+        x = step(geom, oracle, regularizer, x, *draw(rng))
         if n_iter % check_every == 0:                       # full-batch loss check (the stop signal, host)
             L = float(bfit.point_objective(geom, oracle, batch, x, regularizer))
             s = L if not s_hist else a_smooth * L + (1.0 - a_smooth) * s_hist[-1]
@@ -519,7 +521,7 @@ def adam(
         batch_size:   int,                        # samples per minibatch (the default flat draw's; unread with a draw)
         regularizer:  Any = None,                 # optional backend.optimization.regularization.Regularizer (unscaled on
                                                   #   a draw)
-        draw:         Optional[Callable] = None,  # custom draw(rng) -> a batch; None = flat_draw(batch, batch_size)
+        draw:         Optional[Callable] = None,  # draw(rng) -> (a batch, its scale); None = flat_draw(batch, batch_size)
         lr:           float = 1e-2,
         max_iter:     int = 2000,
         betas:        Tuple[float, float] = (0.9, 0.999),
@@ -539,8 +541,9 @@ def adam(
     moments ``m`` / ``v`` are trees matching the cores (a ``corewise_map`` per step); elementwise, so this
     is exactly per-core Adam. (``lr`` is a real hyperparameter -- Adam is not tuning-free, unlike the Cauchy
     step.) On corewise the step is additive (``lm.retract`` = ``cores += step``). Each step builds a model afresh at a
-    drawn batch, as :py:func:`mc_sgd` does (the regularizer unscaled; a batch without ``take`` and ``n_measurements``
-    needs a ``draw``, whose batches, of the full batch's kind and jet shape, are not checked here).
+    drawn batch, as :py:func:`mc_sgd` does (the drawn misfit times the draw's ``gamma``, the regularizer unscaled; a
+    user's ``draw`` returns ``(batch, gamma)``, whose batches, of the full batch's kind and jet shape, are not checked
+    here).
     ``use_jit`` jits the per-step kernel (``lr_t``/``t`` flow in as traced args, so the schedule does not force a
     recompile), auto-converting numpy inputs to jax first (:py:func:`_prepare_jit_inputs`). ``stats['losses']`` is
     the full-batch objective (:py:func:`point_objective`) every 50 steps."""
@@ -556,9 +559,9 @@ def adam(
     v = cw.corewise_zeros_like(cores)
     losses = []
     for k in range(max_iter):
-        batch_B = draw(rng)
+        batch_B, gamma = draw(rng)
         lr_t = lr * (0.5 * (1.0 + math.cos(math.pi * k / max_iter)) if cosine else 1.0)
-        cores, m, v = step(geom, oracle, regularizer, cores, m, v, batch_B, lr_t, k + 1, b1, b2, eps)
+        cores, m, v = step(geom, oracle, regularizer, cores, m, v, batch_B, gamma, lr_t, k + 1, b1, b2, eps)
         if (k + 1) % 50 == 0:
             losses.append(float(bfit.point_objective(geom, oracle, batch, cores, regularizer)))
     return cores, {'losses': losses, 'n_iter': max_iter}

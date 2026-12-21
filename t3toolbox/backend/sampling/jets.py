@@ -26,13 +26,13 @@ no jets: it has a metric and no converter, and its data are given to a fit as th
 
 Five groups of functions:
 
-- **The data metric** ``M: Y* -> Y``, ``gamma * block_weight**2 * full_weight**2 * r``: what a transpose is applied
+- **The data metric** ``M: Y* -> Y``, ``block_weight**2 * full_weight**2 * r``: what a transpose is applied
   to for the gradient of a weighted fit. :py:func:`probe_data_metric`, :py:func:`apply_data_metric`,
   :py:func:`entries_data_metric`; a batch has the metric of its kind as its method ``data_metric``.
 - **The flip** of every jet axis, ``Y -> Y flipped``, with no metric: how an element of ``Y`` is handed to the
   engine as a seed (a transpose's ``c``). :py:func:`probe_flip_jet_axes`, :py:func:`apply_flip_jet_axes`; each is its
   own inverse. The entries kind has no jet axes, so nothing to flip.
-- **The dual jet,** the engine's form of an element of ``Y``: the data metric at ``gamma = 1``, then the flip of
+- **The dual jet,** the engine's form of an element of ``Y``: the data metric, then the flip of
   every jet axis (:py:func:`probe_jet_to_dual_jet`, :py:func:`apply_jet_to_dual_jet`), and its inverse
   (:py:func:`probe_dual_jet_to_jet`, :py:func:`apply_dual_jet_to_jet`). They are for the engine's ``w_tilde`` and
   its held tilde variables, never for a transpose. The entries kind has nothing to flip: its dual jet is
@@ -55,7 +55,7 @@ by its :py:meth:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch.check
 
 **The two weights.** The measurement space is a direct sum of **blocks**: one per mode and jet slot (probe), one per
 slot (apply), one in all (entries). The data metric weighs it with two weights, which multiply,
-``M = gamma * block_weight**2 * full_weight**2``:
+``M = block_weight**2 * full_weight**2``:
 
 - the **block weight**, one number per block, of the block shape exactly: ``(d,) + F`` (probe), ``F`` (apply),
   ``()`` (entries). It is the same array on both layouts, and it sits on the leading axes of what it weighs (the mode
@@ -412,7 +412,7 @@ def _flipped_back(
     jet_X = _flipped(xnp.asarray(dual_X, dtype=dtype), m)
     if block_X is None and full_X is None:
         return xnp.asarray(jet_X)
-    diagonal = _metric(xnp.ones((1,) * jet_X.ndim, dtype=dtype), block_X, full_X, None, xnp)    # the diagonal of M
+    diagonal = _metric(xnp.ones((1,) * jet_X.ndim, dtype=dtype), block_X, full_X, xnp)    # the diagonal of M
     if use_jax:
         return xnp.asarray(jet_X / diagonal)
     with np.errstate(divide='ignore', invalid='ignore'):        # a zero divisor: inf or nan, silently, as on jax
@@ -563,7 +563,7 @@ def probe_jet_to_dual_jet(
 
         full_weight: Optional[Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~X+(N[i],)')]],  # None = ones
 ) -> Annotated[Tuple[NDArray, ...], Spec(space='Y flipped', len='d', elm_shape='F+X+(N[i],)')]:
-    """Make a probe jet into a dual jet: the data metric at ``gamma = 1``, then the flip of every jet axis.
+    """Make a probe jet into a dual jet: the data metric, then the flip of every jet axis.
 
     **Its type is** ``Y* -> Y`` **in the engine's flipped coordinates**: ``flip(probe_data_metric(order, jet, b, f,
     None))``, mode by mode. With no weights it reads as the flip alone, ``Y -> Y`` flipped: an element of ``Y`` in slot
@@ -662,7 +662,7 @@ def probe_jet_to_dual_jet(
                     notes=_rules(_ragged_notes(jet=jet, full_weight=full_weight), 'probe', 'jet'))
     _require_modes(s['d'], 'probe_jet_to_dual_jet', 'jet')
     xnp, _, _ = get_backend(False, tree_contains_jax((jet, block_weight, full_weight)))     # once, over all the inputs
-    return tuple(xnp.asarray(_flipped(_metric(jet_X, block_X, full_X, None, xnp), len(s['F'])))
+    return tuple(xnp.asarray(_flipped(_metric(jet_X, block_X, full_X, xnp), len(s['F'])))
                  for jet_X, block_X, full_X in _by_mode(jet, block_weight, full_weight, True))
 
 
@@ -674,7 +674,7 @@ def apply_jet_to_dual_jet(
         block_weight:  Optional[Annotated[NDArray, Spec(shape='F')]],                    # None = ones
         full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='F+~X')]],   # None = ones
 ) -> Annotated[NDArray, Spec(space='Y flipped', shape='F+X')]:
-    """Make an apply jet into a dual jet: the data metric at ``gamma = 1``, then the flip of every jet axis.
+    """Make an apply jet into a dual jet: the data metric, then the flip of every jet axis.
 
     As :py:func:`probe_jet_to_dual_jet`, for the apply kind's jet: one array ``F + W + [K] + C``, its leading axes the
     jet axes, ``dual_jet[k] = block_weight[order - k]**2 * full_weight[order - k]**2 * jet[order - k]``. The weights
@@ -750,7 +750,7 @@ def apply_jet_to_dual_jet(
                     notes=_rules(_one_array_notes('apply_jet_to_dual_jet', jet=jet, full_weight=full_weight),
                                  'apply', 'jet'))
     xnp, _, _ = get_backend(False, tree_contains_jax((jet, block_weight, full_weight)))     # once, over all the inputs
-    return xnp.asarray(_flipped(_metric(jet, block_weight, full_weight, None, xnp), len(s['F'])))
+    return xnp.asarray(_flipped(_metric(jet, block_weight, full_weight, xnp), len(s['F'])))
 
 
 
@@ -764,8 +764,8 @@ def probe_dual_jet_to_jet(
 ) -> Annotated[Tuple[NDArray, ...], Spec(space='Y*', len='d', elm_shape='F+X+(N[i],)')]:  # divided by the weights
     """Make a probe dual jet into a jet: the inverse of :py:func:`probe_jet_to_dual_jet`.
 
-    **Its type is** ``Y -> Y*`` **from the engine's flipped coordinates**, the inverse of the data metric at
-    ``gamma = 1`` after the flip back; with no weights it is the flip back alone, the engine's form of an element of
+    **Its type is** ``Y -> Y*`` **from the engine's flipped coordinates**, the inverse of the data metric after
+    the flip back; with no weights it is the flip back alone, the engine's form of an element of
     ``Y`` into slot coordinates. Like :py:func:`probe_jet_to_dual_jet` it is for the engine's ``w_tilde`` and its held
     tilde variables, never for a transpose.
 
@@ -903,10 +903,9 @@ def _metric(                                                # the data metric's 
                                                     #   (d,)+F+W+[K]+C+(N,); apply F+W+[K]+C; entries W+[K]+C
         block_X:  Optional[Union[NDArray, float]],  # on r_X's leading axes: F | (d,)+F | (); None = ones
         full_X:   Optional[NDArray],                # r_X's rank, each axis 1 or r_X's size; None = ones
-        gamma:    Optional[Union[float, NDArray]],  # a number or a 0-d array; None = 1
         xnp,
-) -> NDArray:                                               # gamma * (block_X**2 * full_X**2) * r_X: r_X's shape
-    '''``gamma * (block_X**2 * full_X**2) * r_X`` for one array of ``r``: the data metric's one formula, the only
+) -> NDArray:                                               # (block_X**2 * full_X**2) * r_X: r_X's shape
+    '''``(block_X**2 * full_X**2) * r_X`` for one array of ``r``: the data metric's one formula, the only
     place in the library where the weights are squared and multiplied (the dense reference, which must share no
     code with what it checks, reads them by its own). ``block_X`` is the block weight's part for
     ``r_X`` (a mode's row ``F``, the whole table ``(d,) + F`` against a packed ``r_X``, the table ``F`` for apply, the
@@ -915,10 +914,9 @@ def _metric(                                                # the data metric's 
     by position. **The dtype:** the result's dtype is the lowest floating precision of ``r_X`` and every weight
     given (the absorbing rule; the default float when none is floating; on jax, capped at jax's own float); ``r_X``
     and each given weight are cast to it, and each square is formed in it; the product ``block**2 * full**2`` only
-    when both are given; then ``* r_X``; ``gamma`` last, cast to that dtype (it does not raise it). ``None`` is ones
-    for either weight and 1 for ``gamma``. It checks nothing: its callers check (the engine on entry; the metrics
+    when both are given; then ``* r_X``. ``None`` is ones for either weight. It checks nothing: its callers check (the engine on entry; the metrics
     and the dual-jet converters of this module, the converters' divisor being ``_metric`` of ones, the diagonal of
-    ``M``; the oracle's two sums of the data). Values in a packed ``r_X``'s padding come back multiplied by the
+    ``M``). Values in a packed ``r_X``'s padding come back multiplied by the
     weights; masking them is the caller's (the engine's and the oracle's).'''
     dtype = _lowest_precision_dtype(xnp, r_X, block_X, full_X)
     if dtype is None:
@@ -933,8 +931,6 @@ def _metric(                                                # the data metric's 
         squared = full_X * full_X if squared is None else squared * (full_X * full_X)
     if squared is not None:
         r_X = squared * r_X
-    if gamma is not None:
-        r_X = xnp.asarray(gamma, dtype=dtype) * r_X
     return xnp.asarray(r_X)                         # a 0-d product is an array, not a numpy scalar
 
 
@@ -945,23 +941,21 @@ def probe_data_metric(
         block_weight:  Optional[Annotated[NDArray, Spec(shape='(d,)+F')]],                              # None = ones
 
         full_weight: Optional[Annotated[RaggedOrUniform, Spec(len='d', elm_shape='F+~X+(N[i],)')]],  # r's form; None: 1
-
-        minibatch_scale: Optional[Annotated[Union[float, NDArray], Spec(shape='()')]],  # gamma; None = 1
 ) -> Annotated[RaggedOrUniform, Spec(space='Y', len='d', elm_shape='F+X+(N[i],)')]:  # M r, in r's form
-    """The data metric ``M: Y* -> Y`` of the probe kind: ``gamma * block_weight**2 * full_weight**2 * r``.
+    """The data metric ``M: Y* -> Y`` of the probe kind: ``block_weight**2 * full_weight**2 * r``.
 
     The misfit of a least-squares fit is ``f = 1/2 <M r, r>`` with ``r = z - y``, and its gradient is ``J^T (M r)``.
     ``r`` is a measurement, of the type of ``z`` (an element of ``Y*``); ``M r`` is an element of ``Y``, the space the
     transposes take, paired with ``z`` slot by slot. So the gradient of a weighted fit is a transpose applied to this
-    function's result, ``t3_probe_corewise_transpose(x, ww, probe_data_metric(order, r, b, f, gamma), order)``; a
+    function's result, ``t3_probe_corewise_transpose(x, ww, probe_data_metric(order, r, b, f), order)``; a
     transpose applies no weight of its own.
 
     **The two weights** (the module docstring): ``block_weight``, one number per mode and slot, of shape ``(d,) + F``
     exactly, sits on the leading axes of ``r`` (row ``i`` on the jet axes of mode ``i``); ``full_weight``, in ``r``'s
     form and of ``r``'s rank, has the mode, the jet axes and the edge exact (``d`` arrays, or a packed first axis of
-    ``d``; ``F``; the last axis) and each axis between them 1 or ``r``'s size. ``minibatch_scale`` is the scale
-    ``gamma`` of a drawn batch, the number of samples of the full batch over the number drawn. All three are
-    required: ``None`` written out means ones, or a scale of 1.
+    ``d``; ``F``; the last axis) and each axis between them 1 or ``r``'s size. Both are required: ``None`` written out
+    means ones. The metric is the user's inner product on the data space and nothing else: the scale of a minibatch
+    estimate is the optimizer's (:py:func:`~t3toolbox.backend.optimization.fitting.local_model`'s ``misfit_scale``).
 
     **Its forms.** ``r`` is a tuple or a list of ``d`` arrays (one per mode), ``F + W + [K] + C + (N_i,)``, or one array
     packed for the uniform layout, ``(d,) + F + W + [K] + C + (N,)``; the full weight is in the same form, and so is
@@ -974,7 +968,7 @@ def probe_data_metric(
     with ``F`` exactly and then have an edge (packed: the mode axis, ``F``, the edge), since the block weight would
     broadcast a size-1 slot axis of ``r``; a block weight of another shape than ``(d,) + F``; a full weight of another
     rank than ``r``'s, with the mode, a jet axis or the edge other than ``r``'s, or an axis between them neither 1 nor
-    ``r``'s size; a scale that is not one number. A ``TypeError`` for a container of the wrong kind: a block weight
+    ``r``'s size. A ``TypeError`` for a container of the wrong kind: a block weight
     given as a tuple or a list, or a full weight in the other form than ``r``'s.
 
     **Coordinates.** Data are Taylor coefficients, everywhere: data given as derivatives are converted once, with their
@@ -983,9 +977,8 @@ def probe_data_metric(
     weight, passed as it is.
 
     **The dtype**, of each array of the result, is the lowest floating precision of ``r``'s array and the weights
-    given (the default float when none is floating; on jax, no more than jax's own float); the scale is cast to it and
-    does not raise it. The result is on jax if any input is. The other metrics and the dual-jet converters of this
-    module follow the same rule. With nothing to apply (no weight and no scale, a floating ``r``), the result may be
+    given (the default float when none is floating; on jax, no more than jax's own float). The result is on jax if any input is. The other metrics and the dual-jet converters of this
+    module follow the same rule. With nothing to apply (no weight, a floating ``r``), the result may be
     the input itself or a view of it; copy before writing into it.
 
     Examples
@@ -997,7 +990,7 @@ def probe_data_metric(
     >>> rng = np.random.default_rng(0)
     >>> r = [rng.standard_normal((3, 4, N)) for N in (5, 6)]          # d = 2, F + W + (Ni,), F = (3,), W = (4,)
     >>> block = np.array([[1.0, 1.0, 1.0], [1.0, 2.0, 3.0]])          # (d,) + F
-    >>> c = jets.probe_data_metric((2,), r, block, None, None)
+    >>> c = jets.probe_data_metric((2,), r, block, None)
     >>> print(type(c).__name__, bool(np.allclose(c[1][2], 9.0 * r[1][2])))
     tuple True
 
@@ -1005,7 +998,7 @@ def probe_data_metric(
     with ``d = n+1`` modes would be read per mode.
 
     >>> r1 = [rng.standard_normal((2, 4, N)) for N in (5, 6)]         # order (1,): F = (2,), and d = 2
-    >>> jets.probe_data_metric((1,), r1, np.array([1.0, 2.0]), None, None)   # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> jets.probe_data_metric((1,), r1, np.array([1.0, 2.0]), None)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
     ValueError: probe_data_metric: block_weight and given disagree on the number of axes of F. ...
@@ -1016,9 +1009,9 @@ def probe_data_metric(
     >>> from t3toolbox.backend.sampling.packing import pack_vectors
     >>> packed = pack_vectors(r)                                      # (d,) + F + W + (N,), N = 6, zero padding
     >>> full = 0.5 + rng.random((2, 3, 1, 6))                         # the mode, F and the edge exact; W of 1
-    >>> print(jets.probe_data_metric((2,), packed, block, full, None).shape)
+    >>> print(jets.probe_data_metric((2,), packed, block, full).shape)
     (2, 3, 4, 6)
-    >>> jets.probe_data_metric((2,), packed, block, full[:1], None)  # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> jets.probe_data_metric((2,), packed, block, full[:1])  # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
     ValueError: probe_data_metric: full_weight and r disagree on d. ...
@@ -1030,8 +1023,8 @@ def probe_data_metric(
     if not ragged and full_weight is not None and s.pads['full_weight']['N'] != s.pads['r']['N']:
         raise ValueError('probe_data_metric: the full weight has shape %s, against %s: its edge, the packed width N, '
                          "is r's" % (tuple(np.shape(full_weight)), tuple(np.shape(r))))
-    xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight, minibatch_scale)))
-    out = [_metric(r_X, block_X, full_X, minibatch_scale, xnp)
+    xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight)))
+    out = [_metric(r_X, block_X, full_X, xnp)
            for r_X, block_X, full_X in _by_mode(r, block_weight, full_weight, ragged)]
     return tuple(out) if ragged else out[0]
 
@@ -1043,21 +1036,19 @@ def apply_data_metric(
         r:             Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+X')],
         block_weight:  Optional[Annotated[NDArray, Spec(shape='F')]],                    # None = ones
         full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='F+~X')]],   # None = ones
-
-        minibatch_scale: Optional[Annotated[Union[float, NDArray], Spec(shape='()')]],  # gamma; None = 1
 ) -> Annotated[NDArray, Spec(space='Y', shape='F+X')]:  # M r
-    """The data metric ``M: Y* -> Y`` of the apply kind: ``gamma * block_weight**2 * full_weight**2 * r``.
+    """The data metric ``M: Y* -> Y`` of the apply kind: ``block_weight**2 * full_weight**2 * r``.
 
     As :py:func:`probe_data_metric`, for the apply kind's ``r``: one array ``F + W + [K] + C`` (one number per sample
     and slot); the block weight one number per slot, of shape ``F`` exactly, on the leading axes; the full weight of
-    ``r``'s rank, ``F`` exact and each other axis 1 or ``r``'s size. The block weight, the full weight and
-    ``minibatch_scale`` are all required (``None`` written out). The gradient of a weighted fit is a transpose applied
-    to the result, ``t3_apply_corewise_transpose(x, ww, apply_data_metric(order, r, b, f, gamma), order)``.
+    ``r``'s rank, ``F`` exact and each other axis 1 or ``r``'s size. The block weight and the full weight are
+    both required (``None`` written out). The gradient of a weighted fit is a transpose applied
+    to the result, ``t3_apply_corewise_transpose(x, ww, apply_data_metric(order, r, b, f), order)``.
 
     **What raises** (structural, also under ``jax.jit``): a jet shape that is not a tuple of nonnegative integers; an
     ``r`` whose leading axes are not ``F`` exactly; a block weight of another shape than ``F``; a full weight of
-    another rank than ``r``'s, with a jet axis other than ``r``'s, or another axis neither 1 nor ``r``'s size; a
-    scale that is not one number. A ``TypeError`` for an ``r``, a block weight or a full weight given as a tuple or a
+    another rank than ``r``'s, with a jet axis other than ``r``'s, or another axis neither 1 nor ``r``'s size. A
+    ``TypeError`` for an ``r``, a block weight or a full weight given as a tuple or a
     list. The dtype is :py:func:`probe_data_metric`'s. With nothing to apply (no weight and no scale, a floating
     ``r``), the result may be the input itself or a view of it; copy before writing into it.
 
@@ -1075,7 +1066,7 @@ def apply_data_metric(
     >>> y = np.random.randn(7)
     >>> weight = np.random.rand(7)                                      # one full weight per sample
     >>> r = apply.t3_apply(x, ww) - y
-    >>> g = apply.t3_apply_corewise_transpose(x, ww, jets.apply_data_metric((), r, None, weight, None))
+    >>> g = apply.t3_apply_corewise_transpose(x, ww, jets.apply_data_metric((), r, None, weight))
     >>> dx = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> f = lambda t: 0.5 * float(np.sum(weight**2 * (apply.t3_apply((tuple(a + t * b for a, b in zip(x[0], dx[0])),
     ...                                                                  tuple(a + t * b for a, b in zip(x[1], dx[1]))),
@@ -1087,14 +1078,14 @@ def apply_data_metric(
     A block weight per slot multiplies its slot's data by its square; a zero leaves the slot out of the fit:
 
     >>> r3 = np.random.randn(3, 7)                                      # order (2,): F + W = (3,) + (7,)
-    >>> c = jets.apply_data_metric((2,), r3, np.array([1.0, 2.0, 0.0]), None, None)
+    >>> c = jets.apply_data_metric((2,), r3, np.array([1.0, 2.0, 0.0]), None)
     >>> print(bool(np.allclose(c, [r3[0], 4.0 * r3[1], 0.0 * r3[2]])))
     True
     """
     match_types(apply_data_metric, locals(), given={'F': packing._box(order, 'apply_data_metric')},
                 notes=_rules(_one_array_notes('apply_data_metric', r=r, full_weight=full_weight), 'apply', 'r'))
-    xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight, minibatch_scale)))
-    return _metric(r, block_weight, full_weight, minibatch_scale, xnp)
+    xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight)))
+    return _metric(r, block_weight, full_weight, xnp)
 
 
 
@@ -1102,27 +1093,24 @@ def entries_data_metric(
         r:             Annotated[Union[NDArray, float], Spec(space='Y*', shape='X')],
         block_weight:  Optional[Annotated[Union[NDArray, float], Spec(shape='()')]],   # None = 1
         full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='~X')]],   # None = ones
-
-        minibatch_scale: Optional[Annotated[Union[float, NDArray], Spec(shape='()')]],  # gamma; None = 1
 ) -> Annotated[NDArray, Spec(space='Y', shape='X')]:  # M r
     """The data metric ``M: Y* -> Y`` of the entries kind, which has data and no jets: :py:func:`apply_data_metric`
     at ``order = ()``, with its own name in its messages. ``r`` is one number per grid point, ``W + [K] + C``; the
     block weight one number (the entries kind has one block, all of its data), a scalar or a 0-d array; the full
-    weight of ``r``'s rank, each axis 1 or ``r``'s size; ``minibatch_scale`` the scale ``gamma``. All three are
-    required (``None`` written out). What raises and the dtype are :py:func:`apply_data_metric`'s. With nothing to
-    apply (no weight and no scale, a floating ``r``), the result may be the input itself or a view of it; copy before
+    weight of ``r``'s rank, each axis 1 or ``r``'s size. Both are required (``None`` written out). What raises and the dtype are :py:func:`apply_data_metric`'s. With nothing to
+    apply (no weight, a floating ``r``), the result may be the input itself or a view of it; copy before
     writing into it.
 
     >>> import numpy as np
     >>> import t3toolbox.backend.sampling.jets as jets
     >>> r = np.array([1.0, 2.0, 0.5])                                   # W = (3,)
-    >>> print(jets.entries_data_metric(r, 2.0, np.array([1.0, 0.0, 1.0]), None).tolist())   # 4 * full**2 * r
+    >>> print(jets.entries_data_metric(r, 2.0, np.array([1.0, 0.0, 1.0])).tolist())   # 4 * full**2 * r
     [4.0, 0.0, 2.0]
     """
     match_types(entries_data_metric, locals(),
                 notes=_rules(_one_array_notes('entries_data_metric', r=r, full_weight=full_weight), 'entries'))
-    xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight, minibatch_scale)))
-    return _metric(r, block_weight, full_weight, minibatch_scale, xnp)
+    xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight)))
+    return _metric(r, block_weight, full_weight, xnp)
 
 
 

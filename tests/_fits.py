@@ -234,8 +234,7 @@ def frontend_batch(
     import t3toolbox.fitting as fitting
     import t3toolbox.uniform_tucker_tensor_train as ut3
     front = fitting.LeastSquaresBatch(batch.kind, batch.order, batch.sample, batch.y, block_weight=batch.block_weight,
-                                      full_weight=batch.full_weight, minibatch_scale=batch.minibatch_scale,
-                                      drawn_indices=batch.drawn_indices)
+                                      full_weight=batch.full_weight)
     if isinstance(x, ut3.UniformTuckerTensorTrain) and isinstance(batch.sample, (tuple, list)):
         packed = front.pack(N=x.N)
         if not junk:

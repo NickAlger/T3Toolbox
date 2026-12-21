@@ -47,6 +47,9 @@ import t3toolbox.manifold as t3m
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.sampling.packing as packing
 from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+import t3toolbox.backend.optimization.fitting as bfit
+import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.backend.base.corewise as cw
 from t3toolbox.backend.optimization.uniform_fitting import pack_batch
 from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
 from t3toolbox.backend.algebra.ufv_conversions import ut3_orthogonal_representations
@@ -120,11 +123,10 @@ class Fixture(unittest.TestCase):
         self.v = t3m.MANIFOLD.randn(self.frame, entrywise=True).coordinates
         self.dirs = t3.TuckerTensorTrain.randn(SHAPE, *RANKS).data          # raw directions at (D, L) or (B, G)
 
-    def batch(self, kind, order, scale=None):
+    def batch(self, kind, order):
         s = jet_sample(kind, self.rng, order)
         y = data_of(kind, self.target, s, order)
-        return LeastSquaresBatch(kind, order, s, y, block_weight=weight_of(kind, self.rng, order),
-                                 minibatch_scale=scale)
+        return LeastSquaresBatch(kind, order, s, y, block_weight=weight_of(kind, self.rng, order))
 
 
 class TestTheEngineAdditions(Fixture):
@@ -382,65 +384,66 @@ class TestTheCorewiseDirection(Fixture):
         self.assertEqual(relerr((JtJp, Kp), ref), 0.0)
 
 
-class TestTheMinibatchScale(Fixture):
+class TestTheDraw(Fixture):
+    """A draw returns a plain batch and the scale of its estimate; the model, not the batch, carries the scale."""
 
     def test_unbiased_over_every_subset(self):
+        """Over every subset of ``b`` of the ``n`` samples, the mean of the model of ``(n / b) misfit_B`` is the full
+        batch's: its misfit and its gradient."""
+        geom = bgeo.ManifoldGeometryOps()
         for kind in ('probe', 'apply', 'entries'):
             order = ORDERS[kind][-1]
             oracle = LeastSquaresOracle()
             full = self.batch(kind, order)
-            (f, g), _ = oracle.query(self.frame.data, full, ('f', 'g'), centers=self.centers)
+            model = bfit.local_model(geom, oracle, full, self.x.data)
             n, b = full.n_measurements, 2
             fs, gs = [], []
             for subset in itertools.combinations(range(n), b):
-                (fb, gb), _ = oracle.query(self.frame.data, full.take(np.array(subset)), ('f', 'g'), centers=self.centers)
-                fs.append(float(fb))
-                gs.append(leaves(gb))
+                drawn = bfit.local_model(geom, oracle, full.take(np.array(subset)), self.x.data, misfit_scale=n / b)
+                fs.append(float(drawn.misfit))
+                gs.append(leaves(drawn.gradient))
             with self.subTest(kind=kind):
-                self.assertLess(abs(np.mean(fs) - float(f)) / float(f), 1e-13)
-                self.assertLess(relerr([np.mean([g_[j] for g_ in gs], axis=0) for j in range(len(gs[0]))], leaves(g)),
-                                1e-13)
+                self.assertLess(abs(np.mean(fs) - float(model.misfit)) / float(model.misfit), 1e-13)
+                self.assertLess(relerr([np.mean([g_[j] for g_ in gs], axis=0) for j in range(len(gs[0]))],
+                                       leaves(model.gradient)), 1e-13)
 
-    def test_a_drawn_batch(self):
+    def test_the_draw_and_the_scaled_model(self):
+        """``flat_draw`` returns the drawn batch, the same weights at fewer samples, and ``n / b``. The model with
+        ``misfit_scale`` multiplies its misfit, gradient and Hessian products by it, the regularizer's not; the
+        residual and the Jacobian, which are not terms of the objective, are the drawn batch's own."""
+        from t3toolbox.backend.optimization.regularization import IdentityRegularizer
+        geom, reg = bgeo.ManifoldGeometryOps(), IdentityRegularizer(0.25)
         for kind in ('probe', 'apply', 'entries'):
             for order in ORDERS[kind]:
-                oracle = LeastSquaresOracle()
                 full = self.batch(kind, order)
-                sub = full.take(np.array([1, 4]))
-                s = sub.minibatch_scale
-                want = ('f', 'g', 'r', 'Jp', 'Jp_norm_sq', 'JtJp', 'Kp', 'r_block_norm_sq', 'y_block_norm_sq',
-                        'f_resolution')
-                got, _ = oracle.query(self.frame.data, sub, want, coordinates=self.v, core_directions=self.dirs,
-                                      centers=self.centers)
-                plain, _ = oracle.query(self.frame.data, dc.replace(sub, minibatch_scale=None), want, centers=self.centers,
-                                        coordinates=self.v, core_directions=self.dirs)
-                values, unscaled = dict(zip(want, got)), dict(zip(want, plain))
+                sub, gamma = bfit.flat_draw(full, 2)(np.random.default_rng(0))
                 with self.subTest(kind=kind, order=order):
-                    self.assertEqual(s, 3.0)
-                    for name in ('r', 'Jp'):                                             # plain
-                        self.assertEqual(relerr(values[name], unscaled[name]), 0.0, name)
-                    for name in ('f', 'g', 'Jp_norm_sq', 'JtJp', 'Kp', 'f_resolution', 'r_block_norm_sq',
-                                 'y_block_norm_sq'):                                      # times the scale, once (M3)
-                        self.assertLess(relerr(values[name], [s * a for a in leaves(unscaled[name])]), 1e-15, name)
-                    bw, fw = sub.block_weight, sub.full_weight
-                    weighed = lambda a: dense_oracle.weighted_two(kind, a, a, bw, fw)   # b * f * a, written out
-                    def inner(a, c):                                              # scale * <a, (b f)^2 c>
-                        if kind == 'probe':
-                            return s * sum(float(np.sum(p * q)) for p, q in zip(weighed(a), weighed(c)))
-                        return s * float(np.sum(weighed(a) * weighed(c)))
-                    f, r, Jp = float(values['f']), values['r'], values['Jp']
-                    pg = sum(float(np.sum(p * q)) for P, Q in zip(self.v, values['g']) for p, q in zip(P, Q))
-                    self.assertLess(abs(f - 0.5 * inner(r, r)), 1e-13 * f)
-                    self.assertLess(abs(inner(Jp, r) - pg), 1e-12 * max(abs(pg), 1.0))
-                    Jn = float(values['Jp_norm_sq'])
-                    self.assertLess(abs(Jn - inner(Jp, Jp)), 1e-12 * Jn)
-                    blocks = s * dense_oracle.block_sumsq_full(kind, weighed(r), len(order))  # scale * <r, M r>/block
-                    self.assertLess(relerr(values['r_block_norm_sq'], blocks), 1e-13)
-                    # f_resolution from the UNSCALED values, then the scale once (not s**1.5)
-                    fb = f / s
-                    wy = math.sqrt(y_metric_y(kind, sub.y, bw, fw, values['r']))
-                    expected = s * np.finfo(float).eps * (wy * math.sqrt(2 * fb) + fb)
-                    self.assertLess(abs(float(values['f_resolution']) - expected), 1e-12 * expected)
+                    self.assertEqual(gamma, full.n_measurements / 2)
+                    self.assertIsInstance(sub, LeastSquaresBatch)
+                    self.assertIs(sub.block_weight, full.block_weight)
+                    args = (geom, LeastSquaresOracle(), sub, self.x.data, reg)
+                    plain = bfit.local_model(*args, hessian='exact')
+                    scaled = bfit.local_model(*args, hessian='exact', misfit_scale=gamma)
+                    bare = bfit.local_model(*args[:4], hessian='exact')         # no regularizer: the misfit alone
+                    p = plain.riesz(self.v)
+                    rho = float(plain.regularization)
+                    self.assertLess(abs(float(scaled.objective) - (gamma * float(bare.misfit) + rho)),
+                                    1e-12 * abs(float(scaled.objective)))
+                    g_reg = cw.corewise_sub(plain.gradient, bare.gradient)
+                    self.assertLess(relerr(leaves(scaled.gradient),
+                                           leaves(cw.corewise_add(cw.corewise_scale(bare.gradient, gamma), g_reg))),
+                                    1e-12)
+                    h_reg = cw.corewise_sub(plain.hvp(p), bare.hvp(p))
+                    self.assertLess(relerr(leaves(scaled.hvp(p)),
+                                           leaves(cw.corewise_add(cw.corewise_scale(bare.hvp(p), gamma), h_reg))),
+                                    1e-12)
+                    self.assertLess(relerr(leaves(scaled.curvature_hvp(p)),
+                                           leaves(cw.corewise_scale(bare.curvature_hvp(p), gamma))), 1e-12)
+                    q_reg = float(plain.gn_quadratic(p)) - float(bare.gn_quadratic(p))
+                    self.assertLess(abs(float(scaled.gn_quadratic(p)) - (gamma * float(bare.gn_quadratic(p)) + q_reg)),
+                                    1e-12 * abs(float(scaled.gn_quadratic(p))))
+                    self.assertEqual(relerr(scaled.residual, plain.residual), 0.0)
+                    self.assertEqual(relerr(scaled.jacobian(p), plain.jacobian(p)), 0.0)
 
 
 class TestTheBatch(Fixture):
@@ -455,9 +458,7 @@ class TestTheBatch(Fixture):
                 with self.subTest(kind=kind, order=order):
                     self.assertEqual(full.n_measurements, 6)
                     self.assertEqual(sub.n_measurements, 3)
-                    self.assertEqual(sub.minibatch_scale, 2.0)
-                    self.assertIs(sub.drawn_indices, idx)
-                    self.assertEqual(sub.take(np.array([0])).minibatch_scale, 6.0)     # nested: multiplied
+                    self.assertEqual(sub.take(np.array([0])).n_measurements, 1)       # a draw of a draw
                     self.assertIs(sub.block_weight, full.block_weight)                # constant over the samples
                     m = len(order)
                     if kind == 'entries':
@@ -511,12 +512,12 @@ class TestTheBatch(Fixture):
             import jax
         except ImportError:
             self.skipTest('jax is not installed')
-        b = self.batch('probe', (2,), scale=2.0)
-        b = dc.replace(b, drawn_indices=np.array([1, 2]), full_weight=[0.5 + np.abs(a) for a in b.y])   # both weights
+        b = self.batch('probe', (2,))
+        b = dc.replace(b, full_weight=[0.5 + np.abs(a) for a in b.y])   # both weights
         leaves_, treedef = jax.tree_util.tree_flatten(b)
         back = jax.tree_util.tree_unflatten(treedef, leaves_)
         self.assertIsInstance(back, LeastSquaresBatch)
-        for name in ('sample', 'y', 'block_weight', 'full_weight', 'minibatch_scale', 'drawn_indices'):
+        for name in ('sample', 'y', 'block_weight', 'full_weight'):
             self.assertEqual(relerr(getattr(back, name), getattr(b, name)), 0.0)
         bare = LeastSquaresBatch('probe', (2,), b.sample)
         none = jax.tree_util.tree_unflatten(*reversed(jax.tree_util.tree_flatten(bare)))
@@ -581,11 +582,9 @@ class TestTheBatchConstructor(unittest.TestCase):
             LeastSquaresBatch('apply', (), ww, np.zeros(4), np.ones(()), np.ones(4))     # both weights, positional
         with self.assertRaisesRegex(TypeError, r'block_weight=\.\.\., full_weight=\.\.\.'):
             LeastSquaresBatch(ww, np.zeros(4), None)                   # the constructor's text names both
-        b = LeastSquaresBatch('apply', (), ww, np.zeros(4), block_weight=np.ones(()), full_weight=np.ones(4),
-                              minibatch_scale=2.0, drawn_indices=np.arange(4))
-        self.assertEqual(b.minibatch_scale, 2.0)
-        r = dc.replace(b, minibatch_scale=None)                        # replace passes every field by keyword
-        self.assertEqual((r.kind, r.order, r.minibatch_scale), ('apply', (), None))
+        b = LeastSquaresBatch('apply', (), ww, np.zeros(4), block_weight=np.ones(()), full_weight=np.ones(4))
+        r = dc.replace(b, block_weight=None)                           # replace passes every field by keyword
+        self.assertEqual((r.kind, r.order, r.block_weight), ('apply', (), None))
         with self.assertRaisesRegex(ValueError, 'unknown kind'):
             dc.replace(b, kind='nonsense')
 

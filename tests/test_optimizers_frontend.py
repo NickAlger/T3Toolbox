@@ -1409,15 +1409,19 @@ class TestOneKindAndOrderPerFit(unittest.TestCase):
             batch = self.batch.pack(N=x0.N) if layer == 'uniform' else self.batch     # a uniform point: packed
             other = other.pack(N=x0.N) if layer == 'uniform' else other
             with self.subTest(layer=layer, other=label):
-                draw = lambda rng: other.take(rng.choice(30, size=8, replace=False))
+                draw = lambda rng: (other.take(rng.choice(30, size=8, replace=False)), 30 / 8)
                 with self.assertRaisesRegex(ValueError, 'the batch a draw returned is of kind'):
                     topt.mc_sgd(geometry, self.oracle, batch, x0, np.random.default_rng(0), 8, draw=draw,
                                 max_iter=2)
             with self.subTest(layer=layer, other='the same'):
-                draw = lambda rng: batch.take(rng.choice(30, size=8, replace=False))
+                draw = lambda rng: (batch.take(rng.choice(30, size=8, replace=False)), 30 / 8)
                 x, _ = topt.mc_sgd(geometry, self.oracle, batch, x0, np.random.default_rng(0), 8, draw=draw,
                                    max_iter=2)
                 self.assertIsInstance(x, type(x0))
+            with self.subTest(layer=layer, other='a draw that returns a batch alone'):
+                with self.assertRaisesRegex(TypeError, 'a draw returns the pair \\(batch, gamma\\)'):
+                    topt.mc_sgd(geometry, self.oracle, batch, x0, np.random.default_rng(0), 8,
+                                draw=lambda rng: batch.take(np.arange(8)), max_iter=1)
 
 
 def jets_of(ww, pp):

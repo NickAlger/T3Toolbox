@@ -208,12 +208,12 @@ True
 ### 2.3 Custom minibatching — the `draw`
 
 Stochastic optimizers (`mc_sgd`, `adam`) draw a fresh minibatch each step. You can hand them **any**
-function that returns a random sub-batch of the measurements:
+function that returns a random sub-batch of the measurements and the scale of its estimate:
 
 ```python
 >>> def my_draw(rng):
 ...     idx = rng.choice(120, size=16, replace=False)   # any index expression on YOUR arrays
-...     return apply_batch.take(idx)                          # the restricted batch (its misfit scaled by n / 16)
+...     return apply_batch.take(idx), 120 / 16                # the restricted batch, and n / b
 >>> x_mb, stats = topt.mc_sgd(t3m.MANIFOLD, oracle, apply_batch, x0,
 ...                           rng, 16, draw=my_draw, max_iter=60, check_every=20)
 >>> bool(stats['losses'][-1] < stats['losses'][0])
@@ -221,7 +221,10 @@ True
 
 ```
 
-`draw(rng) → batch_B` returns the subset of probe vectors **and** their measured values, as a batch.
+`draw(rng) → (batch_B, γ)` returns the subset of probe vectors **and** their measured values, as a batch, and
+`γ`, the factor the optimizer multiplies the drawn misfit by so that it estimates the full one at the same magnitude
+(`n / b` for a uniform draw of `b` of `n` samples; the regularizer is not scaled). The batch's data metric stays the
+weights you gave it: the scale is the estimator's, not the data's.
 *Every* slicing scheme — flat random pairs, slice-on-X, slice-on-P — is just a different index expression
 *you* write, on *your* arrays. **If you don't pass one, you get the flat default** (`flat_draw`: a uniform
 random subset across the whole flattened probe stack `W`). The optimizer never compiles the draw, so it's
@@ -517,8 +520,9 @@ directions); on `COREWISE` it is weight decay `½λ Σ_c ‖core_c‖²`.
 - **Watching it.** `newton_cg(..., verbose=True)` prints the objective split `obj = misfit + reg` each
   iteration; the same `misfit` / `regularization` fields ride along in `stats['history']`
   (`regularization` is `None` when no regularizer is attached) — read them to see how hard λ is pulling.
-- **Stochastic optimizers.** `mc_sgd` / `adam` automatically scale `ρ` by `batch/n` each minibatch step,
-  so λ keeps the same meaning whatever batch size you use — you do **not** rescale λ by hand.
+- **Stochastic optimizers.** `mc_sgd` / `adam` scale the drawn batch's misfit by the draw's `γ = n / b` and leave
+  `ρ` unscaled, so the step objective estimates the full objective and λ keeps the same meaning whatever batch size you
+  use — you do **not** rescale λ by hand.
 - **Custom regularizers.** `IdentityRegularizer` is one implementation of the small `Regularizer` protocol
   (`backend.optimization.regularization`); a custom term supplies its value / gradient / Gauss–Newton contribution and
   drops into the same slot. (An inverse-singular-value prior on the matricizations and unfoldings, after

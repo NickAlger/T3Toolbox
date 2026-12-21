@@ -195,20 +195,20 @@ with warnings.catch_warnings():
         if kind == 'probe':                                                     # K1 part 3: the two weights
             dual = on_numpy(jets.probe_jet_to_dual_jet(order, y, blocks, None))
             on_numpy(jets.probe_dual_jet_to_jet(order, dual, blocks, None))
-            on_numpy(jets.probe_data_metric(order, y, blocks, None, 2.0))
+            on_numpy(jets.probe_data_metric(order, y, blocks, None))
             on_numpy(jets.prepare_probe_derivative_data(order, y, blocks, validation=y))
         elif kind == 'apply':
             dual = on_numpy(jets.apply_jet_to_dual_jet(order, y, blocks, None))
             on_numpy(jets.apply_dual_jet_to_jet(order, dual, blocks, None))
-            on_numpy(jets.apply_data_metric(order, y, blocks, None, 2.0))
+            on_numpy(jets.apply_data_metric(order, y, blocks, None))
             on_numpy(jets.prepare_apply_derivative_data(order, y, blocks, validation=y))
         else:
-            on_numpy(jets.entries_data_metric(y, blocks, None, 2.0))
+            on_numpy(jets.entries_data_metric(y, blocks, None))
         on_numpy(jets.derivative_block_weight_to_taylor(order, blocks))
         if kind == 'entries':                                                   # the metric of the kind, both weights
-            on_numpy(fitting.entries_data_metric(y, blocks, full, 2.0))
+            on_numpy(fitting.entries_data_metric(y, blocks, full))
         else:
-            on_numpy(getattr(fitting, kind + '_data_metric')(order, y, blocks, full, 2.0))
+            on_numpy(getattr(fitting, kind + '_data_metric')(order, y, blocks, full))
         if kind != 'entries':                                                   # the converters (entries: none)
             on_numpy({'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}[kind](
                 order, {'probe': jets.probe_derivatives_to_taylor, 'apply': jets.apply_derivatives_to_taylor}[kind](

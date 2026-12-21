@@ -4,13 +4,13 @@ start to minimal ranks (:py:func:`ragged_minimal`, :py:func:`uniform_minimal`).
 
 A fit is ``f = 1/2 <M r, r>`` with ``r = z(x) - y`` the residual of a sampling kind (probe, apply or entries) at
 a jet shape ``order``, and ``M`` the batch's data metric. :py:class:`LeastSquaresBatch` holds the measurements: their
-kind and jet shape (static), the sample, ``y``, the weights, the minibatch scale and the drawn indices; it checks itself
+kind and jet shape (static), the sample, ``y`` and the weights; it checks itself
 against a model, draws from itself, counts its samples and applies its data metric. :py:class:`LeastSquaresOracle` is
 the objective's rule, with no fields: it answers what an optimizer asks at a frame or a corewise point (``f``, ``g``,
 ``Jp``, ``JtJp``, ``Kp``, the block sums, ...) on a batch, through one call of the engine
 :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`. What the oracle returns is ``Jp = 𝒥p``
 (in ``Y*``), and the covectors ``g = 𝒥ᵀ(M r)`` and ``JtJp = 𝒥ᵀ M 𝒥p`` (in ``T*``), with ``𝒥`` the Jacobian of
-``z`` at the frame and ``M`` the batch's data metric (its minibatch scale inside). The geometry (manifold or corewise,
+``z`` at the frame and ``M`` the batch's data metric. The geometry (manifold or corewise,
 :py:mod:`t3toolbox.backend.optimization.geometry`) is the other half of a fit: it supplies the Riesz map ``T* -> T``
 (``geometry.riesz``: the orthogonal projection onto the gauged coordinates on the manifold; on the corewise geometry
 the identity, or the per-group mean of tied factors), which turns a covector into a direction;
@@ -83,8 +83,6 @@ def _flat_gather(
 
 _KINDS = ('probe', 'apply', 'entries')
 _HOLD_LIST = ('xi', 'mu', 'nu', 'eta', 'r')            # Part 1's fixed hold list (7.2, "as today")
-_SCALED = ('f', 'g', 'JtJp', 'Jp_norm_sq', 'Kp', 'r_block_norm_sq')   # the minibatch scale's reach (O-21), with the
-                                                                      #   oracle's own y_block_norm_sq and f_resolution
 
 
 def _read_kind_and_order(
@@ -100,8 +98,7 @@ def _read_kind_and_order(
     and the frontend's (:py:class:`t3toolbox.fitting.LeastSquaresBatch`), each message naming the caller's class.'''
     if not isinstance(kind, str):
         raise TypeError('%s: the kind is a string, one of %s, the first argument: '
-                        '%s(kind, order, sample, y, *, block_weight=..., full_weight=..., '
-                        'minibatch_scale=..., drawn_indices=...); got a %s' % (who, _KINDS, who, type(kind).__name__))
+                        '%s(kind, order, sample, y, *, block_weight=..., full_weight=...); got a %s' % (who, _KINDS, who, type(kind).__name__))
     if kind not in _KINDS:
         raise ValueError('%s: unknown kind %r; expected one of %s' % (who, kind, _KINDS))
     order = contractions._read_order(order, who)
@@ -117,7 +114,7 @@ class LeastSquaresBatch:
 
     A registered pytree: ``kind`` and ``order`` are static (jax ``aux_data``: a compiled program is for one kind and
     one jet shape, the same for every draw of a fit), every other field a leaf (``None`` allowed). Every field after
-    ``y`` is keyword-only, so that no positional call puts a scale in a weight:
+    ``y`` is keyword-only, so that no positional call puts one weight in the place of the other:
     ``LeastSquaresBatch('probe', (2,), ww, y, block_weight=b)``.
 
     - ``kind``: ``'probe'``, ``'apply'`` or ``'entries'``; ``order``: the jet shape of the sample and the data, a
@@ -133,9 +130,9 @@ class LeastSquaresBatch:
       all of the data (entries, ``()``, a number), the same array on both layouts. ``full_weight``: one number per
       measured number, in ``y``'s form and of ``z``'s shape, each ``W`` and ``C`` axis 1 or full (a weight the same for
       every sample has ``W`` axes of 1), the mode, jet and edge axes exact. ``None`` is ones. They multiply: the data
-      metric is ``M = gamma * block_weight**2 * full_weight**2`` (:py:meth:`data_metric`). - ``minibatch_scale``:
-      ``gamma``, ``n / b`` on a batch drawn by :py:meth:`take`, ``None`` (one) on a full batch; ``drawn_indices``: the
-      flat sample indices a draw took, relative to the batch it was taken from.
+      metric is ``M = block_weight**2 * full_weight**2`` (:py:meth:`data_metric`), the user's inner product on the
+      data space. A batch drawn by :py:meth:`take` is the same kind of batch, of fewer samples: the scale of a
+      minibatch estimate is the optimizer's (:py:func:`local_model`'s ``misfit_scale``).
 
     The frontend has its own class of this name, :py:class:`t3toolbox.fitting.LeastSquaresBatch`, whose packed per-mode
     members are ``PackedVectors``; it hands this class its ``.data``. This class's ``repr`` names its module.
@@ -169,8 +166,6 @@ class LeastSquaresBatch:
 
     block_weight:     Optional[Union[NDArray, float]] = None                     # one number per block; None = ones
     full_weight:      Optional[Union[Sequence[NDArray], NDArray, float]] = None  # of z's type, in y's form; None = ones
-    minibatch_scale:  Optional[Union[float, NDArray]] = None                     # gamma: n / b on a drawn batch; None = 1
-    drawn_indices:    Optional[NDArray] = None                                   # the draw, flat over the samples W
 
     def __init__(
             self,
@@ -181,13 +176,10 @@ class LeastSquaresBatch:
             *,
             block_weight:     Optional[Union[NDArray, float]] = None,
             full_weight:      Optional[Union[Sequence[NDArray], NDArray, float]] = None,
-            minibatch_scale:  Optional[Union[float, NDArray]] = None,
-            drawn_indices:    Optional[NDArray] = None,
     ) -> None:
         kind, order = _read_kind_and_order(kind, order, 'LeastSquaresBatch')
         for name, value in (('kind', kind), ('order', order), ('sample', sample), ('y', y),
-                            ('block_weight', block_weight), ('full_weight', full_weight),
-                            ('minibatch_scale', minibatch_scale), ('drawn_indices', drawn_indices)):
+                            ('block_weight', block_weight), ('full_weight', full_weight)):
             object.__setattr__(self, name, value)
 
     def __eq__(self, other):
@@ -207,21 +199,19 @@ class LeastSquaresBatch:
             self,
             r: Union[Sequence[NDArray], NDArray, float],   # Y*, of the type of z (no K), on this batch's samples: the
                                                            #   kind's metric parses it
-    ) -> Union[Tuple[NDArray, ...], NDArray]:              # M r: Y, gamma * block_weight**2 * full_weight**2 * r
-        """The data metric of this batch, ``M r = gamma * block_weight**2 * full_weight**2 * r``: the metric of its kind
+    ) -> Union[Tuple[NDArray, ...], NDArray]:              # M r: Y, block_weight**2 * full_weight**2 * r
+        """The data metric of this batch, ``M r = block_weight**2 * full_weight**2 * r``: the metric of its kind
         (:py:func:`~t3toolbox.backend.sampling.jets.probe_data_metric`, ``apply_data_metric`` or ``entries_data_metric``) with
-        the batch's order, its two weights and its minibatch scale. The call that cannot forget the scale of a drawn
-        batch. ``r`` is checked as the metric checks it (the batch's full weight has no ``K`` axis, so an ``r`` with a
+        the batch's order and its two weights. ``r`` is checked as the metric checks it (the batch's full weight has no ``K`` axis, so an ``r`` with a
         stack of directions raises when the batch has a full weight; the block weight needs none). It holds no masks:
         it computes on the padded slots like any others.
 
         >>> import numpy as np
         >>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
         >>> y = np.ones((3, 4))                                             # apply: F + W, F = (3,), W = (4,)
-        >>> batch = LeastSquaresBatch('apply', (2,), None, y, block_weight=np.array([1.0, 2.0, 3.0]),
-        ...                           minibatch_scale=0.5)
-        >>> print(batch.data_metric(y)[:, 0].tolist())                     # 0.5 * block_weight**2 * r, slot by slot
-        [0.5, 2.0, 4.5]
+        >>> batch = LeastSquaresBatch('apply', (2,), None, y, block_weight=np.array([1.0, 2.0, 3.0]))
+        >>> print(batch.data_metric(y)[:, 0].tolist())                     # block_weight**2 * r, slot by slot
+        [1.0, 4.0, 9.0]
 
         The two weights multiply. A full weight of one value per sample has the apply kind's jet axis exact:
 
@@ -232,9 +222,9 @@ class LeastSquaresBatch:
         [4.0, 16.0, 36.0] [1.0, 4.0, 9.0]
         """
         if self.kind == 'entries':
-            return jets.entries_data_metric(r, self.block_weight, self.full_weight, self.minibatch_scale)
+            return jets.entries_data_metric(r, self.block_weight, self.full_weight)
         metric = jets.probe_data_metric if self.kind == 'probe' else jets.apply_data_metric
-        return metric(self.order, r, self.block_weight, self.full_weight, self.minibatch_scale)
+        return metric(self.order, r, self.block_weight, self.full_weight)
 
     # ------------------------------------------------------------------ checks, counts, draws
     def check(
@@ -322,13 +312,11 @@ class LeastSquaresBatch:
             self,
             indices: Annotated[NDArray, Spec(tags='int', shape='(b,)')],   # flat positions over W; b static
     ) -> 'LeastSquaresBatch':                                              # the drawn batch, W flattened to (b,)
-        '''A draw: the samples at ``indices`` (flat over ``W``, which becomes one axis of ``b = len(indices)``), with
-        ``minibatch_scale = n / b`` (times this batch's own scale) and ``drawn_indices = indices``, relative to this
-        batch. The scale makes the drawn ``f`` (and every scaled output) an unbiased estimate of the full one under a
-        uniform draw of ``b`` of the ``n`` samples. Traceable, ``b`` static. A ragged entries index is drawn member by
-        member and returned as a tuple (numpy's multi-index; a ragged sample of input jets keeps its container). For a
-        plain subset with no scale, such as a fixed validation slice, drop it:
-        ``dataclasses.replace(sub, minibatch_scale=None)``.
+        '''A draw: the samples at ``indices`` (flat over ``W``, which becomes one axis of ``b = len(indices)``), a batch
+        of the same kind with the same weights. The scale of an estimate of the full batch's misfit from it is the
+        draw's to give (:py:func:`flat_draw`), not the batch's. Traceable, ``b`` static. A ragged entries index is drawn
+        member by member and returned as a tuple (numpy's multi-index; a ragged sample of input jets keeps its
+        container).
 
         ``y`` is exactly ``z``'s shape on ``W``, and is gathered at ``indices``. The full weight is drawn like ``y``, or
         kept as it is when every one of its ``W`` axes is 1 (the same for every sample: one axis of 1 in their place,
@@ -336,15 +324,12 @@ class LeastSquaresBatch:
         is constant over the samples and passes through unchanged. So a weight per sample is drawn with its samples,
         and a weight per slot stays one per slot. An object with fewer axes than the sample stack needs raises.
 
-        >>> import dataclasses as dc
         >>> import numpy as np
         >>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
-        >>> batch = LeastSquaresBatch('apply', (), [np.ones((10, N)) for N in (4, 5, 6)], np.zeros(10))
+        >>> batch = LeastSquaresBatch('apply', (), [np.ones((10, N)) for N in (4, 5, 6)], np.arange(10.0))
         >>> sub = batch.take(np.array([0, 3]))
-        >>> print(sub.y.shape, sub.minibatch_scale, sub.drawn_indices)
-        (2,) 5.0 [0 3]
-        >>> print(dc.replace(sub, minibatch_scale=None).minibatch_scale)          # a plain subset
-        None
+        >>> print(sub.y.shape, sub.y.tolist())
+        (2,) [0.0, 3.0]
 
         A full weight per sample is drawn with the samples; one constant over the samples keeps its axis of 1; the
         block weight passes through:
@@ -375,11 +360,7 @@ class LeastSquaresBatch:
             sample = _flat_gather(self.sample, start, n_w, indices)
         y = _take_data_space(self.kind, m, W, self.y, indices, 'the data y')
         full = _take_data_space(self.kind, m, W, self.full_weight, indices, 'the full weight')
-        scale = n / s['b']
-        if self.minibatch_scale is not None:
-            scale = self.minibatch_scale * scale
-        return LeastSquaresBatch(self.kind, self.order, sample, y, block_weight=self.block_weight, full_weight=full,
-                                 minibatch_scale=scale, drawn_indices=indices)
+        return LeastSquaresBatch(self.kind, self.order, sample, y, block_weight=self.block_weight, full_weight=full)
 
 
 def _sample_note(
@@ -391,7 +372,7 @@ def _sample_note(
             '(uniform).')
 
 
-_BATCH_LEAVES = ('sample', 'y', 'block_weight', 'full_weight', 'minibatch_scale', 'drawn_indices')
+_BATCH_LEAVES = ('sample', 'y', 'block_weight', 'full_weight')
 
 if jax_available:
     jax.tree_util.register_pytree_node(
@@ -411,15 +392,6 @@ def _same_leaves(
     if isinstance(a, (tuple, list)) and isinstance(b, (tuple, list)):
         return len(a) == len(b) and all(_same_leaves(p, q) for p, q in zip(a, b))
     return False
-
-
-def _scale_tree(
-        value:  Any,   # an array, or nested tuples of arrays (the blocks)
-        scale:  Any,   # a float or a 0-d array (traced under jit)
-) -> Any:
-    if isinstance(value, (tuple, list)):
-        return tuple(_scale_tree(item, scale) for item in value)
-    return value * scale
 
 
 def _take_W(
@@ -465,7 +437,7 @@ def _take_data_space(
 @dataclass(frozen=True, eq=False)
 class LeastSquaresOracle(ValueHashedFields):
     """The least-squares oracle: ``f = 1/2 <M r, r>`` with ``r = z(x) - y`` and ``M`` the batch's data metric
-    (:py:meth:`LeastSquaresBatch.data_metric`, ``gamma * block_weight**2 * full_weight**2``), and what an optimizer
+    (:py:meth:`LeastSquaresBatch.data_metric`, ``block_weight**2 * full_weight**2``), and what an optimizer
     asks of it at a frame, through one call of the engine.
 
     It is the objective's rule and has no fields (value-hashed, it rides as jax ``aux_data``); the measurements, their
@@ -478,9 +450,7 @@ class LeastSquaresOracle(ValueHashedFields):
     them); a corewise point is its own cores and takes none. On a corewise point a direction has one
     form, the raw one: the oracle passes ``core_directions`` when it is given, else the ``coordinates`` it is given, as
     ``core_directions``; given both, they must be the same direction (the same object, or the same arrays), else a
-    ``ValueError``. The **minibatch scale** of the batch is part of ``M``: it multiplies ``f``, ``g``,
-    ``JtJp``, ``Jp_norm_sq``, ``Kp``, ``f_resolution`` and the two block sums, and nothing else: ``r`` and ``Jp`` are
-    the plain vectors at the drawn samples. ``f_resolution`` is ``eps * (sqrt(<y, M y>) * sqrt(2 f) + |f|)``, ``eps``
+    ``ValueError``. ``f_resolution`` is ``eps * (sqrt(<y, M y>) * sqrt(2 f) + |f|)``, ``eps``
     of ``f``'s dtype: a bound on the rounding of ``f``, per element of ``C`` like ``f``, with ``<y, M y>`` summed over
     every entry of ``z`` (``y`` broadcast to ``z``'s shape, so a ``y`` shared by the stack counts in every element's
     sum, as in ``f``). It needs the batch's ``y`` even when ``f`` comes from a held ``r`` (a ``ValueError`` otherwise).
@@ -593,11 +563,6 @@ class LeastSquaresOracle(ValueHashedFields):
             xnp, _, _ = get_backend(False, tree_contains_jax((f, yy)))
             eps = float(np.finfo(np.dtype(f.dtype)).eps)
             values['f_resolution'] = eps * (xnp.sqrt(yy) * xnp.sqrt(2.0 * f) + xnp.abs(f))
-        scale = batch.minibatch_scale
-        if scale is not None:
-            for name in _SCALED + ('y_block_norm_sq', 'f_resolution'):
-                if name in values and name in want:
-                    values[name] = _scale_tree(values[name], scale)
         return tuple(values[name] for name in want), held_out
 
 
@@ -656,7 +621,7 @@ class LocalModel:
     the batch, with ``held`` passed back and a literal ``want``.
 
     **The Newton system.** With ``J: T -> Y*`` the derivative of the sampling map, ``M: Y* -> Y`` the batch's data
-    metric (``gamma * omega**2``; in this module ``omega`` is the product of the batch's two weights,
+    metric (``omega**2``; in this module ``omega`` is the product of the batch's two weights,
     ``block_weight * full_weight``) and ``r`` the residual, the model states::
 
         H p = -g,      H = J^T M J : T -> T*  (symmetric),      g = J^T M r  in T*
@@ -712,6 +677,7 @@ class LocalModel:
     geom_aux:     Any = None                       # = geom.precompute(frame, centers) (per-frame companion, e.g. SF-T3);
                                                    #   a leaf
     curvature:    Optional[CurvatureState] = None  # CurvatureState in exact mode, else None; a leaf
+    misfit_scale: Any = None                       # gamma: the model of gamma * misfit + rho; None = 1; a leaf
 
     @property
     def is_exact(self) -> bool:                          # exact mode (hessian='exact'): derived, never stored
@@ -726,9 +692,16 @@ class LocalModel:
             raise ValueError("LocalModel.%s needs an exact-mode model (local_model(..., hessian='exact')); "
                              "this one is Gauss-Newton" % who)
 
+    def _scaled(self, value: Any) -> Any:                # gamma * value: a misfit term of the model; itself at gamma = 1
+        if self.misfit_scale is None:
+            return value
+        if isinstance(value, (tuple, list)):
+            return cw.corewise_scale(value, self.misfit_scale)
+        return self.misfit_scale * value
+
     @property
-    def misfit(self) -> Union[float, NDArray]:           # ½<r, M r>  (the weighted data misfit alone): the build's f
-        return self.f
+    def misfit(self) -> Union[float, NDArray]:           # gamma ½<r, M r>  (the weighted data misfit alone): gamma f
+        return self._scaled(self.f)
 
     @property
     def regularization(self) -> Union[float, NDArray]:   # ρ(X) at X = geom.point_cores(frame, centers); 0 if none
@@ -746,11 +719,12 @@ class LocalModel:
         return r
 
     @property
-    def gradient(self) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: g = Jᵀ(M r)  (+ g_R), M = gamma * omega**2
+    def gradient(self) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: g = gamma Jᵀ(M r)  (+ g_R), M = omega**2
         if self.curvature is not None:                   # exact: the build's g
             g = self.curvature.misfit_gradient
         else:
             (g,), _ = self.oracle.query(self.frame, self.batch, ('g',), centers=self.centers, held=self.held)
+        g = self._scaled(g)
         if self.regularizer is not None:
             g = cw.corewise_add(g, self.regularizer.gradient(self.geom, self.frame, self.centers, aux=self.geom_aux))
         return g
@@ -772,9 +746,10 @@ class LocalModel:
     def gn_quadratic(
             self,
             p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
-    ) -> Union[float, NDArray]:  # <M Jp, Jp>  (+ ⟨H_R p, p⟩) -- the Cauchy denominator, by element of K and C
+    ) -> Union[float, NDArray]:  # gamma <M Jp, Jp>  (+ ⟨H_R p, p⟩) -- the Cauchy denominator, by element of K and C
         (q,), _ = self.oracle.query(self.frame, self.batch, ('Jp_norm_sq',), centers=self.centers, coordinates=p,
                                     held=self.held)
+        q = self._scaled(q)
         if self.regularizer is not None:
             q = q + self.regularizer.quadratic(self.geom, self.frame, p, aux=self.geom_aux)
         return q
@@ -782,15 +757,16 @@ class LocalModel:
     def hvp(
             self,
             p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
-    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*. GN: H p = Jᵀ M J p  (+ H_R p)
-        if not self._has_curvature_term:                 # exact: Jᵀ M J p + Lᵀ K_N L p  (+ H_R p)
+    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*. GN: H p = gamma Jᵀ M J p  (+ H_R p)
+        if not self._has_curvature_term:                 # exact: gamma (Jᵀ M J p + Lᵀ K_N L p)  (+ H_R p)
             (Hp,), _ = self.oracle.query(self.frame, self.batch, ('JtJp',), centers=self.centers, coordinates=p,
                                          held=self.held)
+            Hp = self._scaled(Hp)
         else:
             theta_hat = self.geom.lift(self.frame, p, self.curvature.geometry_data)    # raw core directions
             (JtJp, Kp), _ = self.oracle.query(self.frame, self.batch, ('JtJp', 'Kp'), centers=self.centers,
                                               coordinates=p, core_directions=theta_hat, held=self.held)
-            Hp = cw.corewise_add(JtJp, self._curvature_from(theta_hat, Kp))
+            Hp = cw.corewise_add(self._scaled(JtJp), self._curvature_from(theta_hat, Kp))
         if self.regularizer is not None:
             Hp = cw.corewise_add(Hp, self.regularizer.hessian(self.geom, self.frame, p, aux=self.geom_aux))
         return Hp
@@ -799,11 +775,11 @@ class LocalModel:
             self,
             theta_hat:  Tuple[RaggedOrUniform, RaggedOrUniform],  # the lifted direction L p (raw core directions)
             Kp:         Tuple[RaggedOrUniform, RaggedOrUniform],  # the oracle's Kp along it: K_{Aᵀ M r} θ̂ (M inside)
-    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: Lᵀ (K_{Aᵀ M r} − K_{grad f}) θ̂
+    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: gamma Lᵀ (K_{Aᵀ M r} − K_{grad f}) θ̂
         geom, data = self.geom, self.curvature.geometry_data
         K_grad = geom.tangential_curvature(self.frame, theta_hat, data)           # K_{grad f} θ̂, or None
         K = Kp if K_grad is None else cw.corewise_sub(Kp, K_grad)
-        return geom.lift_transpose(self.frame, K, data)
+        return self._scaled(geom.lift_transpose(self.frame, K, data))
 
     def _curvature_block(
             self,
@@ -862,21 +838,27 @@ def local_model(
         base_point: Optional[
             Tuple[Tuple, Tuple[RaggedOrUniform, RaggedOrUniform]]
         ] = None,  # (frame, centers) of x_cores to linearize at; None -> geom.base_point(x_cores)
+        misfit_scale: Optional[Union[float, NDArray]] = None,  # gamma, a positive number: gamma * misfit + rho; None = 1
 ) -> LocalModel:
     """The local model at ``x_cores``: the frame and the point's centers from ``geom.base_point``, then **one** oracle
     query wanting ``f`` (and ``g`` in exact mode), at the point the centers give. The model keeps the build's ``f``
     and the ``held`` the query returned, and every later method of the model is one query at this frame on this batch
-    with that ``held`` (:py:class:`LocalModel`). On a corewise geometry the model's ``objective`` and ``gradient`` (the partial
-    derivatives with respect to the cores; on a shared one ``model.riesz(model.gradient)``, each group's mean) are what
-    an external optimizer needs.
+    with that ``held`` (:py:class:`LocalModel`). On a corewise geometry the model's ``objective`` and ``gradient``
+    (the partial derivatives with respect to the cores; on a shared one ``model.riesz(model.gradient)``, each group's
+    mean) are what an external optimizer needs.
 
-    It checks only what is structural, before any work: the ``hessian`` mode; ``curvature_damping`` with Gauss-Newton raises, where nothing would read it; a regularizer
-    on a stacked point raises (``regularization.require_unstacked_for_regularizer``);
-    a given start is a base point ``(frame, centers)``, on a manifold geometry only (on a corewise one the base point
-    is the point itself), whose frame's structure is checked by the geometry's ``require_frame_structure`` (integers
-    and held masks only). Nothing
-    numerical: **a given frame and its centers are the caller's to vouch for**. The model is the model at the point
-    of ``(frame, centers)``; ``x_cores`` gives only its structure and stack. A frame not orthonormal, or centers of
+    ``misfit_scale`` is ``gamma``: the model is that of ``gamma * misfit + rho``. A stochastic optimizer passes the
+    scale its draw returns (``n / b`` for a uniform draw of ``b`` of ``n`` samples), so that the misfit on the drawn
+    batch estimates the full batch's at the same magnitude; the regularizer is not scaled. It multiplies the model's
+    misfit, its gradient and its Hessian products, and nothing that is not a term of the objective (``residual``,
+    ``jacobian``). ``None`` is 1, a fit on its whole batch.
+
+    It checks only what is structural, before any work: the ``hessian`` mode; ``curvature_damping`` with Gauss-Newton
+    raises, where nothing would read it; a regularizer on a stacked point raises
+    (``regularization.require_unstacked_for_regularizer``); a given start is a base point ``(frame, centers)``, on a
+    manifold geometry only (on a corewise one the base point is the point itself), whose frame's structure is checked
+    by the geometry's ``require_frame_structure`` (integers and held masks only). Nothing numerical: **a given frame
+    and its centers are the caller's to vouch for**. The model is the model at the point of ``(frame, centers)``; ``x_cores`` gives only its structure and stack. A frame not orthonormal, or centers of
     another point, give wrong values with no error: check them with
     :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual` and
     :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_centers_consistency_residual` (uniform:
@@ -922,7 +904,8 @@ def local_model(
     >>> bool(abs(float(exact.quadratic(p)) - fd) < 1e-4 * abs(fd)), bool(abs(float(model.quadratic(p)) - fd) < 1e-2 * abs(fd))
     (True, False)
     """
-    return _local_model_phases(geom, oracle, batch, x_cores, regularizer, hessian, curvature_damping, base_point, None)
+    return _local_model_phases(geom, oracle, batch, x_cores, regularizer, hessian, curvature_damping, base_point, None,
+                               misfit_scale)
 
 
 def _lap(
@@ -948,6 +931,7 @@ def _local_model_phases(
         curvature_damping:  Optional[float],
         base_point:         Optional[Tuple],          # (frame, centers) of x_cores, or None -> geom.base_point(x_cores)
         lap:                Optional[Callable],       # lap(phase, outputs) after each phase; None: nothing timed
+        misfit_scale:       Optional[Union[float, NDArray]] = None,   # gamma; None = 1
 ) -> LocalModel:
     """:py:func:`local_model`'s body (the build phase), each part reported to ``lap(phase, outputs)`` in run order:
     ``frame``, ``oracle`` (the one query), ``companion`` and, in exact mode, ``gradient`` (the Riesz image of the
@@ -981,7 +965,7 @@ def _local_model_phases(
         _lap(lap, 'gradient', riesz_g)
         curvature = CurvatureState(g, geom.curvature_precompute(frame, centers, riesz_g, geom_aux, curvature_damping))
         _lap(lap, 'curvature', curvature)
-    return LocalModel(geom, oracle, batch, frame, centers, held, f, regularizer, geom_aux, curvature)
+    return LocalModel(geom, oracle, batch, frame, centers, held, f, regularizer, geom_aux, curvature, misfit_scale)
 
 
 def point_objective(
@@ -1064,21 +1048,22 @@ def _scored(
 
 
 def flat_draw(
-        batch:       Any,  # the full batch: with the property n_measurements and take(indices)
-        batch_size:  int,  # samples per minibatch
-) -> Callable:  # draw(rng) -> a drawn batch
-    """The **default** minibatch draw: a uniform random subset of ``min(batch_size, n)`` of the ``n`` samples
-    (``batch.n_measurements``), flat across the whole sample stack ``W``, as ``batch.take(indices)`` returns it: for
-    the least-squares batch a batch with ``minibatch_scale = n / b`` and the ``drawn_indices``. Returns
-    ``draw(rng) -> batch``, which calls ``rng.choice(n, size=min(batch_size, n), replace=False)`` once per draw. A user
-    may pass **any** ``draw`` instead (slice ``W``, importance-sample, ...), returning a batch of the same kind and jet
-    shape as the full batch: the backend does not check it (the frontend optimizers do). Host numpy indices; on a jax
-    batch the gather runs on device (the optimizer never compiles the draw, only the step)."""
+        batch:       LeastSquaresBatch,  # the full batch
+        batch_size:  int,                # samples per minibatch
+) -> Callable:  # draw(rng) -> (the drawn batch, its misfit scale gamma)
+    """The **default** minibatch draw: a uniform random subset of ``b = min(batch_size, n)`` of the ``n`` samples
+    (``batch.n_measurements``), flat across the whole sample stack ``W``, as ``batch.take(indices)`` returns it, and
+    ``gamma = n / b``, the scale that makes the drawn misfit an unbiased estimate of the full one under this uniform
+    draw. Returns ``draw(rng) -> (batch, gamma)``, which calls ``rng.choice(n, size=b, replace=False)`` once per draw.
+    A user may pass **any** ``draw`` instead (slice ``W``, importance-sample, ...), returning a batch of the same kind
+    and jet shape as the full batch and the scale of its estimate; a weight per sample (importance sampling) goes in
+    the drawn batch's full weight. The backend does not check it (the frontend optimizers do). Host numpy indices; on
+    a jax batch the gather runs on device (the optimizer never compiles the draw, only the step)."""
     n = batch.n_measurements
     size = min(batch_size, n)
 
     def draw(rng):
-        return batch.take(rng.choice(n, size=size, replace=False))
+        return batch.take(rng.choice(n, size=size, replace=False)), n / size
     return draw
 
 
@@ -1103,12 +1088,12 @@ if jax_available:
     # None or not; geometry_data None or not) is tree structure, so the mode is static under the treedef --
     # there is no mode aux to carry.
     def _flatten_local_model(m):
-        dyn, skel = partition_static((m.batch, m.frame, m.centers, m.held, m.f, m.geom_aux, m.curvature))
+        dyn, skel = partition_static((m.batch, m.frame, m.centers, m.held, m.f, m.geom_aux, m.curvature, m.misfit_scale))
         return dyn, (m.geom, m.oracle, m.regularizer, skel)
 
     def _unflatten_local_model(aux, children):
-        batch, frame, centers, held, f, geom_aux, curvature = rebuild_static(children, aux[3])
-        return LocalModel(aux[0], aux[1], batch, frame, centers, held, f, aux[2], geom_aux, curvature)
+        batch, frame, centers, held, f, geom_aux, curvature, misfit_scale = rebuild_static(children, aux[3])
+        return LocalModel(aux[0], aux[1], batch, frame, centers, held, f, aux[2], geom_aux, curvature, misfit_scale)
 
     def _flatten_curvature_state(c):
         return partition_static((c.misfit_gradient, c.geometry_data))

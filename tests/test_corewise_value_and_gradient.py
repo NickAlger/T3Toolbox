@@ -27,11 +27,11 @@ W = 7                                    # samples
 ORACLE = fitting.LeastSquaresOracle()
 
 
-def _value_and_gradient(geometry, batch, x, regularizer=None):
+def _value_and_gradient(geometry, batch, x, regularizer=None, misfit_scale=None):
     '''``(f, g)`` read off the frontend local model: the objective and the gradient vector with respect to the cores
     (the Riesz image of the model's covector: on a shared geometry each group's mean), a pair of core tuples (on a
     uniform ``x`` the supercore pair).'''
-    model = fitting.local_model(geometry, ORACLE, batch, x, regularizer=regularizer)
+    model = fitting.local_model(geometry, ORACLE, batch, x, regularizer=regularizer, misfit_scale=misfit_scale)
     return model.objective_value, tuple(geometry.riesz(model.gradient).coordinates)
 
 
@@ -195,13 +195,13 @@ class TestValueAndGradient(unittest.TestCase):
         np.testing.assert_allclose(_slope(g, u, 0), quotient, rtol=1e-6)
 
     def test_drawn_batch(self):
-        # the misfit on the drawn samples scaled by n / b, the regularizer not
+        # the misfit on the drawn samples scaled by the draw's n / b (the model's misfit_scale), the regularizer not
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER_RANKS, TT_RANKS)
         sample, y = _sample('apply')
         reg = IdentityRegularizer(0.2)
         indices = np.array([1, 4, 5])
         drawn = fitting.LeastSquaresBatch('apply', (), sample, y).take(indices)
-        f, g = _value_and_gradient(t3m.COREWISE, drawn, x, regularizer=reg)
+        f, g = _value_and_gradient(t3m.COREWISE, drawn, x, regularizer=reg, misfit_scale=W / len(indices))
         fd = lambda cores: (_dense_f(cores, 'apply', [w[indices] for w in sample], y[indices], scale=W / len(indices))
                             + 0.1 * sum(np.sum(a ** 2) for grp in cores for a in grp))
         np.testing.assert_allclose(f, fd(x.data), rtol=1e-10)

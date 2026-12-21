@@ -16,7 +16,7 @@ the functions no earlier slice tested, and on the type column of the engine's va
   ``*_data_block_norms`` are ``P`` per block, ``equalizing_weight`` ``P`` to ``P*``, and the recipe's weight leaves
   ``f`` invariant.
   ``index_to_one_hot`` and the checkers move nothing (an index does not move), so they have no law to test.
-- **The oracle's outputs** (`TestTheOracle`) on a drawn batch (``gamma = 2``): ``r``, ``Jp`` in ``Y*``; ``g``,
+- **The oracle's outputs** (`TestTheOracle`) on a drawn batch: ``r``, ``Jp`` in ``Y*``; ``g``,
   ``JtJp``, ``Kp`` in ``X*``; ``f``, ``Jp_norm_sq``, ``f_resolution`` and the block sums in ``R``, invariant.
 - **The engine's type column** (`TestTheEngineTypeColumn`): read from the module docstring and checked name by name,
   under both laws, so that the column cannot drift from what the engine computes.
@@ -241,9 +241,9 @@ class TestTheDenseFunctions(Fixture):
 
 
 def misfit_by_the_metric(kind, order, block, r):
-    """``<r, M r>`` with ``M`` the kind's metric of the block weight (no full weight, no scale)."""
+    """``<r, M r>`` with ``M`` the kind's metric of the block weight (no full weight)."""
     metric = jets.probe_data_metric if kind == 'probe' else jets.apply_data_metric
-    c = metric(order, r, block, None, None)
+    c = metric(order, r, block, None)
     return sum(float(np.sum(np.asarray(u) * np.asarray(v))) for u, v in (zip(r, c) if kind == 'probe' else [(r, c)]))
 
 
@@ -345,7 +345,7 @@ class TestTheHelpers(Fixture):
 
 
 class TestTheOracle(Fixture):
-    """The oracle's outputs on a drawn batch (``gamma = 2``), each by its type: ``r``, ``Jp`` in ``Y*``; ``g``,
+    """The oracle's outputs on a drawn batch, each by its type: ``r``, ``Jp`` in ``Y*``; ``g``,
     ``JtJp``, ``Kp`` in ``X*`` (the ``V`` / ``D`` / ``B`` blocks by ``Delta_i``, the TT blocks fixed); ``f``,
     ``Jp_norm_sq``, ``f_resolution``, ``r_block_norm_sq``, ``y_block_norm_sq`` in ``R`` (invariant)."""
 
@@ -362,7 +362,6 @@ class TestTheOracle(Fixture):
     def query(self, kind, order, base, centers, sample, y, weight, directions):
         oracle = LeastSquaresOracle()
         drawn = LeastSquaresBatch(kind, order, sample, y, full_weight=weight).take(self.INDICES)
-        self.assertEqual(float(drawn.minibatch_scale), 2.0)
         values, _ = oracle.query(base, drawn, self.WANT, **directions, centers=centers)
         return values
 
