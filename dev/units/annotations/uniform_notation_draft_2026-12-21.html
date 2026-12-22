@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Six uniform signatures, both ways</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 80rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { font-size: .82rem; background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Six uniform signatures, both ways</h1>
+<p class="meta">For Nick. 21 December 2026. The uniform layer's own notation, on six real functions. Nothing is built.</p>
+<p class="ask"><strong>What I need from you:</strong> whether the new column reads the way you had in mind, and the four decisions at the end.</p>
+<h2>The notation</h2><table><thead><tr><th>Written</th><th>Means</th></tr></thead><tbody><tr><td><code>shape=&#x27;(d,)+C+(r, n, r)&#x27;</code></td><td>The real shape of the array. <code>n</code> and <code>r</code>, with no index, are the padded widths, the same for every mode.</td></tr><tr><td><code>real=&#x27;(mr[i], mn[i], mr[i+1])&#x27;</code></td><td>For mode <code>i</code>, which mask marks the real slots along each of the last axes. A size, as in <code>(mn[i], N[i])</code>, means the first <code>N[i]</code> slots.</td></tr><tr><td><code>value=&#x27;mr&#x27;</code></td><td>On a mask: this array is the mask called <code>mr</code>. One name is one pattern, slot by slot.</td></tr><tr><td><code>mA⊕mB</code></td><td>The masks joined end to end, padding included. Widths add.</td></tr><tr><td><code>mA⊗mB</code></td><td>The Kronecker product, in that order. Widths multiply.</td></tr></tbody></table><p>Everything else is unchanged: <code>d</code>, the stacks, <code>space=</code>, <code>frame=</code>, <code>properties=</code>.</p><h2>The classes</h2><p>Every signature that names a class alone gets this from the class's own fields.</p><pre><code>class UniformTuckerTensorTrain:
+    tucker_supercore:  Annotated[NDArray, Spec(shape=&#x27;(d,)+C+(n, N)&#x27;,    real=&#x27;(mn[i], N[i])&#x27;)]
+    tt_supercore:      Annotated[NDArray, Spec(shape=&#x27;(d,)+C+(r, n, r)&#x27;, real=&#x27;(mr[i], mn[i], mr[i+1])&#x27;)]
+    shape:             Annotated[Tuple[int, ...], Spec(value=&#x27;(N[0],...,N[d-1])&#x27;)]
+    masks:             UT3Masks
+
+class UT3Masks:
+    tucker_edge_mask:  Annotated[NDArray, Spec(tags=&#x27;HOST bool&#x27;, shape=&#x27;(d,)+C+(n,)&#x27;,   value=&#x27;mn&#x27;)]
+    tt_edge_mask:      Annotated[NDArray, Spec(tags=&#x27;HOST bool&#x27;, shape=&#x27;(d+1,)+C+(r,)&#x27;, value=&#x27;mr&#x27;)]</code></pre><h2>What each signature gains</h2><table><thead><tr><th>#</th><th>Function</th><th>What it says now that it did not</th></tr></thead><tbody><tr><td>1</td><td><a href="#c1"><code>UT3Weights.kronecker</code></a></td><td>The order. <code>mn⊗mn_other</code> and <code>mn_other⊗mn</code> have the same count and are different masks. Today both would be <code>n[i]*n_other[i]</code>.</td></tr><tr><td>2</td><td><a href="#c2"><code>UniformTuckerTensorTrain.__add__</code></a></td><td>That the real slots have a gap: <code>mn⊕mn_other</code> is <code>mn</code>, its padding, then <code>mn_other</code>.</td></tr><tr><td>3</td><td><a href="#c3"><code>ut3_segment</code></a></td><td>Everything about the return, which has no types today: the padded widths are unchanged and the number of modes is new. The slicing itself is still a comment, as it is in the ragged twin.</td></tr><tr><td>4</td><td><a href="#c4"><code>ut3_orthogonal_representations</code></a></td><td>That all four stores keep the point's padded widths <code>n</code> and <code>r</code>, though their masks are new. Today the letters <code>nD</code>, <code>nU</code>, <code>rL</code>, <code>rR</code> suggest four new widths. And the centers, bare arrays with no mask of their own, now say which masks they are read through; that was a comment.</td></tr><tr><td>5</td><td><a href="#c5"><code>utv_to_ut3</code></a></td><td>That the bonds are joined right first, then left. Today it is <code>r[i]</code>, a new letter, with a comment giving the count. The two ends, and tied modes, remain a comment.</td></tr><tr><td>6</td><td><a href="#c6"><code>utv_retract</code></a></td><td>That the result has the padded widths <code>nD</code> and <code>rL</code> of the frame. This is what lets a compiled optimizer step feed its own output back in, and it is not stated anywhere in the signature today.</td></tr></tbody></table><p>I checked these statements on random objects before writing them: the order of the joins and products, the slices, the widths (with a different width on every kind of edge), and where the real slots end up. One turned out to be false in general, which is a bug (F, below).</p><h2 id="c1">1. A product of weights: masks multiply</h2><h3>Now</h3><pre><code>def kronecker(
+        self,
+        other: Annotated[
+            &#x27;UT3Weights&#x27;,
+            Spec(name=&#x27;tucker_weight_supercore&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;C+(n_other[i],)&#x27;),
+            Spec(name=&#x27;tt_weight_supercore&#x27;,     len=&#x27;d+1&#x27;, elm_shape=&#x27;C+(r_other[i],)&#x27;),
+            Spec(name=&#x27;masks.tucker_edge_mask&#x27;,  tags=&#x27;HOST bool&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;C+(n_other[i],)&#x27;),
+            Spec(name=&#x27;masks.tt_edge_mask&#x27;,      tags=&#x27;HOST bool&#x27;, len=&#x27;d+1&#x27;, elm_shape=&#x27;C+(r_other[i],)&#x27;)
+        ],
+) -&gt; Annotated[
+    &#x27;UT3Weights&#x27;,
+    Spec(name=&#x27;tucker_weight_supercore&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;C+(n[i]*n_other[i],)&#x27;),
+    Spec(name=&#x27;tt_weight_supercore&#x27;,     len=&#x27;d+1&#x27;, elm_shape=&#x27;C+(r[i]*r_other[i],)&#x27;),
+    Spec(name=&#x27;masks.tucker_edge_mask&#x27;,  tags=&#x27;HOST bool&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;C+(n[i]*n_other[i],)&#x27;),
+    Spec(name=&#x27;masks.tt_edge_mask&#x27;,      tags=&#x27;HOST bool&#x27;, len=&#x27;d+1&#x27;, elm_shape=&#x27;C+(r[i]*r_other[i],)&#x27;)
+]:</code></pre><h3>Proposed</h3><pre><code>def kronecker(
+        self,
+        other: Annotated[
+            &#x27;UT3Weights&#x27;,
+            Spec(name=&#x27;tucker_weight_supercore&#x27;, shape=&#x27;(d,)+C+(n_other,)&#x27;,   real=&#x27;(mn_other[i],)&#x27;),
+            Spec(name=&#x27;tt_weight_supercore&#x27;,     shape=&#x27;(d+1,)+C+(r_other,)&#x27;, real=&#x27;(mr_other[i],)&#x27;),
+            Spec(name=&#x27;masks.tucker_edge_mask&#x27;,  tags=&#x27;HOST bool&#x27;, shape=&#x27;(d,)+C+(n_other,)&#x27;,   value=&#x27;mn_other&#x27;),
+            Spec(name=&#x27;masks.tt_edge_mask&#x27;,      tags=&#x27;HOST bool&#x27;, shape=&#x27;(d+1,)+C+(r_other,)&#x27;, value=&#x27;mr_other&#x27;)
+        ],
+) -&gt; Annotated[
+    &#x27;UT3Weights&#x27;,
+    Spec(name=&#x27;tucker_weight_supercore&#x27;, shape=&#x27;(d,)+C+(n*n_other,)&#x27;,   real=&#x27;(mn[i]⊗mn_other[i],)&#x27;),
+    Spec(name=&#x27;tt_weight_supercore&#x27;,     shape=&#x27;(d+1,)+C+(r*r_other,)&#x27;, real=&#x27;(mr[i]⊗mr_other[i],)&#x27;),
+    Spec(name=&#x27;masks.tucker_edge_mask&#x27;,  tags=&#x27;HOST bool&#x27;, shape=&#x27;(d,)+C+(n*n_other,)&#x27;,   value=&#x27;mn⊗mn_other&#x27;),
+    Spec(name=&#x27;masks.tt_edge_mask&#x27;,      tags=&#x27;HOST bool&#x27;, shape=&#x27;(d+1,)+C+(r*r_other,)&#x27;, value=&#x27;mr⊗mr_other&#x27;)
+]:</code></pre><h2 id="c2">2. A sum of two T3s: masks are joined</h2><h3>Now</h3><pre><code>def __add__(
+        self,
+        other: Annotated[
+            &#x27;UniformTuckerTensorTrain&#x27;,
+            Spec(name=&#x27;tucker_supercore&#x27;,       len=&#x27;d&#x27;, elm_shape=&#x27;C+(n_other[i], N[i])&#x27;),
+            Spec(name=&#x27;tt_supercore&#x27;,           len=&#x27;d&#x27;, elm_shape=&#x27;C+(r_other[i], n_other[i], r_other[i+1])&#x27;),
+            Spec(name=&#x27;shape&#x27;,                  value=&#x27;(N[0],...,N[d-1])&#x27;),
+            Spec(name=&#x27;masks.tucker_edge_mask&#x27;, tags=&#x27;HOST bool&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;C+(n_other[i],)&#x27;),
+            Spec(name=&#x27;masks.tt_edge_mask&#x27;,     tags=&#x27;HOST bool&#x27;, len=&#x27;d+1&#x27;, elm_shape=&#x27;C+(r_other[i],)&#x27;)
+        ],
+) -&gt; Annotated[
+    &#x27;UniformTuckerTensorTrain&#x27;,
+    Spec(name=&#x27;tucker_supercore&#x27;,       len=&#x27;d&#x27;, elm_shape=&#x27;C+(n[i]+n_other[i], N[i])&#x27;),
+    Spec(name=&#x27;tt_supercore&#x27;,           len=&#x27;d&#x27;, elm_shape=&#x27;C+(r[i]+r_other[i], n[i]+n_other[i], r[i+1]+r_other[i+1])&#x27;),
+    Spec(name=&#x27;shape&#x27;,                  value=&#x27;(N[0],...,N[d-1])&#x27;),
+    Spec(name=&#x27;masks.tucker_edge_mask&#x27;, tags=&#x27;HOST bool&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;C+(n[i]+n_other[i],)&#x27;),
+    Spec(name=&#x27;masks.tt_edge_mask&#x27;,     tags=&#x27;HOST bool&#x27;, len=&#x27;d+1&#x27;, elm_shape=&#x27;C+(r[i]+r_other[i],)&#x27;)
+]:  # not squashed</code></pre><h3>Proposed</h3><pre><code>def __add__(
+        self,
+        other: Annotated[
+            &#x27;UniformTuckerTensorTrain&#x27;,
+            Spec(name=&#x27;tucker_supercore&#x27;,       shape=&#x27;(d,)+C+(n_other, N)&#x27;,                real=&#x27;(mn_other[i], N[i])&#x27;),
+            Spec(name=&#x27;tt_supercore&#x27;,           shape=&#x27;(d,)+C+(r_other, n_other, r_other)&#x27;, real=&#x27;(mr_other[i], mn_other[i], mr_other[i+1])&#x27;),
+            Spec(name=&#x27;shape&#x27;,                  value=&#x27;(N[0],...,N[d-1])&#x27;),
+            Spec(name=&#x27;masks.tucker_edge_mask&#x27;, tags=&#x27;HOST bool&#x27;, shape=&#x27;(d,)+C+(n_other,)&#x27;,   value=&#x27;mn_other&#x27;),
+            Spec(name=&#x27;masks.tt_edge_mask&#x27;,     tags=&#x27;HOST bool&#x27;, shape=&#x27;(d+1,)+C+(r_other,)&#x27;, value=&#x27;mr_other&#x27;)
+        ],
+) -&gt; Annotated[
+    &#x27;UniformTuckerTensorTrain&#x27;,
+    Spec(name=&#x27;tucker_supercore&#x27;,       shape=&#x27;(d,)+C+(n+n_other, N)&#x27;,
+                                        real=&#x27;(mn[i]⊕mn_other[i], N[i])&#x27;),
+    Spec(name=&#x27;tt_supercore&#x27;,           shape=&#x27;(d,)+C+(r+r_other, n+n_other, r+r_other)&#x27;,
+                                        real=&#x27;(mr[i]⊕mr_other[i], mn[i]⊕mn_other[i], mr[i+1]⊕mr_other[i+1])&#x27;),
+    Spec(name=&#x27;shape&#x27;,                  value=&#x27;(N[0],...,N[d-1])&#x27;),
+    Spec(name=&#x27;masks.tucker_edge_mask&#x27;, tags=&#x27;HOST bool&#x27;, shape=&#x27;(d,)+C+(n+n_other,)&#x27;,   value=&#x27;mn⊕mn_other&#x27;),
+    Spec(name=&#x27;masks.tt_edge_mask&#x27;,     tags=&#x27;HOST bool&#x27;, shape=&#x27;(d+1,)+C+(r+r_other,)&#x27;, value=&#x27;mr⊕mr_other&#x27;)
+]:  # not squashed</code></pre><h2 id="c3">3. A segment: masks are sliced</h2><h3>Now</h3><pre><code>def ut3_segment(
+        data: Tuple[
+            Annotated[NDArray, Spec(name=&#x27;tucker_supercore&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;C+(n[i], N[i])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;tt_supercore&#x27;,     len=&#x27;d&#x27;, elm_shape=&#x27;C+(r[i], n[i], r[i+1])&#x27;)],
+            Annotated[Tuple[int, ...], Spec(name=&#x27;shape&#x27;, value=&#x27;(N[0],...,N[d-1])&#x27;)],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name=&#x27;tucker_edge_mask&#x27;, tags=&#x27;HOST bool&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;C+(n[i],)&#x27;)],
+                    Annotated[NDArray, Spec(name=&#x27;tt_edge_mask&#x27;,     tags=&#x27;HOST bool&#x27;, len=&#x27;d+1&#x27;, elm_shape=&#x27;C+(r[i],)&#x27;)],
+                ],
+                Spec(name=&#x27;masks&#x27;)
+            ],
+        ],
+        start:  Optional[int] = None,  # Python slice start (None -&gt; 0; negatives wrap)
+        stop:   Optional[int] = None,  # Python slice stop  (None -&gt; d; negatives wrap)
+) -&gt; Tuple[
+    NDArray,                  # tucker_supercore[start:stop]
+    NDArray,                  # tt_supercore[start:stop]
+    Tuple[int, ...],          # shape[start:stop]
+    Tuple[NDArray, NDArray],  # (tucker_edge_mask[start:stop], tt_edge_mask[start:stop+1])
+]:</code></pre><h3>Proposed</h3><pre><code>def ut3_segment(
+        data: Tuple[
+            Annotated[NDArray, Spec(name=&#x27;tucker_supercore&#x27;, shape=&#x27;(d,)+C+(n, N)&#x27;,    real=&#x27;(mn[i], N[i])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;tt_supercore&#x27;,     shape=&#x27;(d,)+C+(r, n, r)&#x27;, real=&#x27;(mr[i], mn[i], mr[i+1])&#x27;)],
+            Annotated[Tuple[int, ...], Spec(name=&#x27;shape&#x27;, value=&#x27;(N[0],...,N[d-1])&#x27;)],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name=&#x27;tucker_edge_mask&#x27;, tags=&#x27;HOST bool&#x27;, shape=&#x27;(d,)+C+(n,)&#x27;,   value=&#x27;mn&#x27;)],
+                    Annotated[NDArray, Spec(name=&#x27;tt_edge_mask&#x27;,     tags=&#x27;HOST bool&#x27;, shape=&#x27;(d+1,)+C+(r,)&#x27;, value=&#x27;mr&#x27;)],
+                ],
+                Spec(name=&#x27;masks&#x27;)
+            ],
+        ],
+        start:  Optional[int] = None,  # Python slice start (None -&gt; 0; negatives wrap)
+        stop:   Optional[int] = None,  # Python slice stop  (None -&gt; d; negatives wrap)
+) -&gt; Tuple[
+    Annotated[NDArray, Spec(name=&#x27;tucker_supercore&#x27;, shape=&#x27;(e,)+C+(n, N)&#x27;,    real=&#x27;(mq[i], M[i])&#x27;)],
+    Annotated[NDArray, Spec(name=&#x27;tt_supercore&#x27;,     shape=&#x27;(e,)+C+(r, n, r)&#x27;, real=&#x27;(ms[i], mq[i], ms[i+1])&#x27;)],
+    Annotated[Tuple[int, ...], Spec(name=&#x27;shape&#x27;, value=&#x27;(M[0],...,M[e-1])&#x27;)],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name=&#x27;tucker_edge_mask&#x27;, tags=&#x27;HOST bool&#x27;, shape=&#x27;(e,)+C+(n,)&#x27;,   value=&#x27;mq&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;tt_edge_mask&#x27;,     tags=&#x27;HOST bool&#x27;, shape=&#x27;(e+1,)+C+(r,)&#x27;, value=&#x27;ms&#x27;)],
+        ],
+        Spec(name=&#x27;masks&#x27;)
+    ],
+]:  # e = stop - start; M[i] = N[start+i], mq[i] = mn[start+i], ms[i] = mr[start+i]</code></pre><h2 id="c4">4. A point as a frame: new masks</h2><h3>Now</h3><pre><code>def ut3_orthogonal_representations(
+        data: Tuple[
+            Annotated[NDArray, Spec(name=&#x27;tucker_supercore&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;C+(n[i], N[i])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;tt_supercore&#x27;,     len=&#x27;d&#x27;, elm_shape=&#x27;C+(r[i], n[i], r[i+1])&#x27;)],
+            Annotated[Tuple[int, ...], Spec(name=&#x27;shape&#x27;, value=&#x27;(N[0],...,N[d-1])&#x27;)],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name=&#x27;tucker_edge_mask&#x27;, tags=&#x27;HOST bool&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;C+(n[i],)&#x27;)],
+                    Annotated[NDArray, Spec(name=&#x27;tt_edge_mask&#x27;,     tags=&#x27;HOST bool&#x27;, len=&#x27;d+1&#x27;, elm_shape=&#x27;C+(r[i],)&#x27;)],
+                ],
+                Spec(name=&#x27;masks&#x27;)
+            ],
+        ],
+        already_left_orthogonal: bool = False,
+
+        left_boundary:   Union[None, Literal[&#x27;ones&#x27;], Annotated[NDArray, Spec(shape=&#x27;(r[0],) | C+(r[0],)&#x27;)]] = &#x27;ones&#x27;,
+        right_boundary:  Union[None, Literal[&#x27;ones&#x27;], Annotated[NDArray, Spec(shape=&#x27;(r[d],) | C+(r[d],)&#x27;)]] = &#x27;ones&#x27;,
+) -&gt; Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name=&#x27;down_tucker_supercore&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;C+(nD[i], N[i])&#x27;)],
+        Annotated[NDArray, Spec(name=&#x27;up_tt_supercore&#x27;,       len=&#x27;d&#x27;, elm_shape=&#x27;C+(rL[i], nU[i], rR[i+1])&#x27;)],
+        Annotated[NDArray, Spec(name=&#x27;left_tt_supercore&#x27;,     len=&#x27;d&#x27;, elm_shape=&#x27;C+(rL[i], nD[i], rL[i+1])&#x27;)],
+        Annotated[NDArray, Spec(name=&#x27;right_tt_supercore&#x27;,    len=&#x27;d&#x27;, elm_shape=&#x27;C+(rR[i], nD[i], rR[i+1])&#x27;)],
+        Annotated[Tuple[int, ...], Spec(name=&#x27;shape&#x27;, value=&#x27;(N[0],...,N[d-1])&#x27;)],
+        Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name=&#x27;down_mask&#x27;,        tags=&#x27;HOST bool&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;C+(nD[i],)&#x27;)],
+                Annotated[NDArray, Spec(name=&#x27;up_mask&#x27;,          tags=&#x27;HOST bool&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;C+(nU[i],)&#x27;)],
+                Annotated[NDArray, Spec(name=&#x27;frame_left_mask&#x27;,  tags=&#x27;HOST bool&#x27;, len=&#x27;d+1&#x27;, elm_shape=&#x27;C+(rL[i],)&#x27;)],
+                Annotated[NDArray, Spec(name=&#x27;frame_right_mask&#x27;, tags=&#x27;HOST bool&#x27;, len=&#x27;d+1&#x27;, elm_shape=&#x27;C+(rR[i],)&#x27;)],
+            ],
+            Spec(name=&#x27;masks&#x27;)
+        ],
+    ],
+    Tuple[
+        Annotated[NDArray, Spec(name=&#x27;Vc&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;C+(nU[i], N[i])&#x27;)],
+        Annotated[NDArray, Spec(name=&#x27;Hc&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;C+(rL[i], nD[i], rR[i+1])&#x27;)],
+    ],
+]:  # the centers are read through the frame&#x27;s masks</code></pre><h3>Proposed</h3><pre><code>def ut3_orthogonal_representations(
+        data: Tuple[
+            Annotated[NDArray, Spec(name=&#x27;tucker_supercore&#x27;, shape=&#x27;(d,)+C+(n, N)&#x27;,    real=&#x27;(mn[i], N[i])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;tt_supercore&#x27;,     shape=&#x27;(d,)+C+(r, n, r)&#x27;, real=&#x27;(mr[i], mn[i], mr[i+1])&#x27;)],
+            Annotated[Tuple[int, ...], Spec(name=&#x27;shape&#x27;, value=&#x27;(N[0],...,N[d-1])&#x27;)],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name=&#x27;tucker_edge_mask&#x27;, tags=&#x27;HOST bool&#x27;, shape=&#x27;(d,)+C+(n,)&#x27;,   value=&#x27;mn&#x27;)],
+                    Annotated[NDArray, Spec(name=&#x27;tt_edge_mask&#x27;,     tags=&#x27;HOST bool&#x27;, shape=&#x27;(d+1,)+C+(r,)&#x27;, value=&#x27;mr&#x27;)],
+                ],
+                Spec(name=&#x27;masks&#x27;)
+            ],
+        ],
+        already_left_orthogonal: bool = False,
+
+        left_boundary:   Union[None, Literal[&#x27;ones&#x27;], Annotated[NDArray, Spec(shape=&#x27;(r[0],) | C+(r[0],)&#x27;)]] = &#x27;ones&#x27;,
+        right_boundary:  Union[None, Literal[&#x27;ones&#x27;], Annotated[NDArray, Spec(shape=&#x27;(r[d],) | C+(r[d],)&#x27;)]] = &#x27;ones&#x27;,
+) -&gt; Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name=&#x27;down_tucker_supercore&#x27;, shape=&#x27;(d,)+C+(n, N)&#x27;,    real=&#x27;(mD[i], N[i])&#x27;)],
+        Annotated[NDArray, Spec(name=&#x27;up_tt_supercore&#x27;,       shape=&#x27;(d,)+C+(r, n, r)&#x27;, real=&#x27;(mL[i], mU[i], mR[i+1])&#x27;)],
+        Annotated[NDArray, Spec(name=&#x27;left_tt_supercore&#x27;,     shape=&#x27;(d,)+C+(r, n, r)&#x27;, real=&#x27;(mL[i], mD[i], mL[i+1])&#x27;)],
+        Annotated[NDArray, Spec(name=&#x27;right_tt_supercore&#x27;,    shape=&#x27;(d,)+C+(r, n, r)&#x27;, real=&#x27;(mR[i], mD[i], mR[i+1])&#x27;)],
+        Annotated[Tuple[int, ...], Spec(name=&#x27;shape&#x27;, value=&#x27;(N[0],...,N[d-1])&#x27;)],
+        Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name=&#x27;down_mask&#x27;,        tags=&#x27;HOST bool&#x27;, shape=&#x27;(d,)+C+(n,)&#x27;,   value=&#x27;mD&#x27;)],
+                Annotated[NDArray, Spec(name=&#x27;up_mask&#x27;,          tags=&#x27;HOST bool&#x27;, shape=&#x27;(d,)+C+(n,)&#x27;,   value=&#x27;mU&#x27;)],
+                Annotated[NDArray, Spec(name=&#x27;frame_left_mask&#x27;,  tags=&#x27;HOST bool&#x27;, shape=&#x27;(d+1,)+C+(r,)&#x27;, value=&#x27;mL&#x27;)],
+                Annotated[NDArray, Spec(name=&#x27;frame_right_mask&#x27;, tags=&#x27;HOST bool&#x27;, shape=&#x27;(d+1,)+C+(r,)&#x27;, value=&#x27;mR&#x27;)],
+            ],
+            Spec(name=&#x27;masks&#x27;)
+        ],
+    ],
+    Tuple[
+        Annotated[NDArray, Spec(name=&#x27;Vc&#x27;, shape=&#x27;(d,)+C+(n, N)&#x27;,    real=&#x27;(mU[i], N[i])&#x27;)],
+        Annotated[NDArray, Spec(name=&#x27;Hc&#x27;, shape=&#x27;(d,)+C+(r, n, r)&#x27;, real=&#x27;(mL[i], mD[i], mR[i+1])&#x27;)],
+    ],
+]:  # each mask has its real slots first, but at an open leg mL[0] = mr[0], mR[d] = mr[d]</code></pre><h2 id="c5">5. A tangent as a T3: masks joined, and shifted</h2><h3>Now</h3><pre><code>def utv_to_ut3(
+        frame_data: Tuple[
+            Annotated[NDArray, Spec(name=&#x27;down_tucker_supercore&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;C+(nD[i], N[i])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;up_tt_supercore&#x27;,       len=&#x27;d&#x27;, elm_shape=&#x27;C+(rL[i], nU[i], rR[i+1])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;left_tt_supercore&#x27;,     len=&#x27;d&#x27;, elm_shape=&#x27;C+(rL[i], nD[i], rL[i+1])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;right_tt_supercore&#x27;,    len=&#x27;d&#x27;, elm_shape=&#x27;C+(rR[i], nD[i], rR[i+1])&#x27;)],
+            Annotated[Tuple[int, ...], Spec(name=&#x27;shape&#x27;, value=&#x27;(N[0],...,N[d-1])&#x27;)],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name=&#x27;down_mask&#x27;,        tags=&#x27;HOST bool&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;C+(nD[i],)&#x27;)],
+                    Annotated[NDArray, Spec(name=&#x27;up_mask&#x27;,          tags=&#x27;HOST bool&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;C+(nU[i],)&#x27;)],
+                    Annotated[NDArray, Spec(name=&#x27;frame_left_mask&#x27;,  tags=&#x27;HOST bool&#x27;, len=&#x27;d+1&#x27;, elm_shape=&#x27;C+(rL[i],)&#x27;)],
+                    Annotated[NDArray, Spec(name=&#x27;frame_right_mask&#x27;, tags=&#x27;HOST bool&#x27;, len=&#x27;d+1&#x27;, elm_shape=&#x27;C+(rR[i],)&#x27;)],
+                ],
+                Spec(name=&#x27;masks&#x27;)
+            ],
+        ],
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name=&#x27;V&#x27;, space=&#x27;X&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;K+C+(nU[i], N[i])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;H&#x27;, space=&#x27;X&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;K+C+(rL[i], nD[i], rR[i+1])&#x27;)],
+        ],
+        shared_data: Optional[&#x27;sharing_module.SharedFrameData&#x27;] = None,  # the frame&#x27;s companion (ufv_shared_frame_data)
+) -&gt; Tuple[
+    Annotated[NDArray, Spec(name=&#x27;tucker_supercore&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;K+C+(n[i], N[i])&#x27;)],
+    Annotated[NDArray, Spec(name=&#x27;tt_supercore&#x27;,     len=&#x27;d&#x27;, elm_shape=&#x27;K+C+(r[i], n[i], r[i+1])&#x27;)],
+    Annotated[Tuple[int, ...], Spec(name=&#x27;shape&#x27;, value=&#x27;(N[0],...,N[d-1])&#x27;)],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name=&#x27;tucker_edge_mask&#x27;, tags=&#x27;HOST bool&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;K+C+(n[i],)&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;tt_edge_mask&#x27;,     tags=&#x27;HOST bool&#x27;, len=&#x27;d+1&#x27;, elm_shape=&#x27;K+C+(r[i],)&#x27;)],
+        ],
+        Spec(name=&#x27;masks&#x27;)
+    ],
+]:  # n[i] = nD[i] + nU[i] (nD[i] + nD[i] at a tied mode); r[i] = rR[i] + rL[i], r[0] = rL[0], r[d] = rR[d]</code></pre><h3>Proposed</h3><pre><code>def utv_to_ut3(
+        frame_data: Tuple[
+            Annotated[NDArray, Spec(name=&#x27;down_tucker_supercore&#x27;, shape=&#x27;(d,)+C+(nD, N)&#x27;,      real=&#x27;(mD[i], N[i])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;up_tt_supercore&#x27;,       shape=&#x27;(d,)+C+(rL, nU, rR)&#x27;, real=&#x27;(mL[i], mU[i], mR[i+1])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;left_tt_supercore&#x27;,     shape=&#x27;(d,)+C+(rL, nD, rL)&#x27;, real=&#x27;(mL[i], mD[i], mL[i+1])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;right_tt_supercore&#x27;,    shape=&#x27;(d,)+C+(rR, nD, rR)&#x27;, real=&#x27;(mR[i], mD[i], mR[i+1])&#x27;)],
+            Annotated[Tuple[int, ...], Spec(name=&#x27;shape&#x27;, value=&#x27;(N[0],...,N[d-1])&#x27;)],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name=&#x27;down_mask&#x27;,        tags=&#x27;HOST bool&#x27;, shape=&#x27;(d,)+C+(nD,)&#x27;,   value=&#x27;mD&#x27;)],
+                    Annotated[NDArray, Spec(name=&#x27;up_mask&#x27;,          tags=&#x27;HOST bool&#x27;, shape=&#x27;(d,)+C+(nU,)&#x27;,   value=&#x27;mU&#x27;)],
+                    Annotated[NDArray, Spec(name=&#x27;frame_left_mask&#x27;,  tags=&#x27;HOST bool&#x27;, shape=&#x27;(d+1,)+C+(rL,)&#x27;, value=&#x27;mL&#x27;)],
+                    Annotated[NDArray, Spec(name=&#x27;frame_right_mask&#x27;, tags=&#x27;HOST bool&#x27;, shape=&#x27;(d+1,)+C+(rR,)&#x27;, value=&#x27;mR&#x27;)],
+                ],
+                Spec(name=&#x27;masks&#x27;)
+            ],
+        ],
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name=&#x27;V&#x27;, space=&#x27;X&#x27;, shape=&#x27;(d,)+K+C+(nU, N)&#x27;,      real=&#x27;(mU[i], N[i])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;H&#x27;, space=&#x27;X&#x27;, shape=&#x27;(d,)+K+C+(rL, nD, rR)&#x27;, real=&#x27;(mL[i], mD[i], mR[i+1])&#x27;)],
+        ],
+        shared_data: Optional[&#x27;sharing_module.SharedFrameData&#x27;] = None,  # the frame&#x27;s companion (ufv_shared_frame_data)
+) -&gt; Tuple[
+    Annotated[NDArray, Spec(name=&#x27;tucker_supercore&#x27;, shape=&#x27;(d,)+K+C+(nD+nU, N)&#x27;,
+                                                     real=&#x27;(mD[i]⊕mU[i], N[i])&#x27;)],
+    Annotated[NDArray, Spec(name=&#x27;tt_supercore&#x27;,     shape=&#x27;(d,)+K+C+(rR+rL, nD+nU, rR+rL)&#x27;,
+                                                     real=&#x27;(mR[i]⊕mL[i], mD[i]⊕mU[i], mR[i+1]⊕mL[i+1])&#x27;)],
+    Annotated[Tuple[int, ...], Spec(name=&#x27;shape&#x27;, value=&#x27;(N[0],...,N[d-1])&#x27;)],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name=&#x27;tucker_edge_mask&#x27;, tags=&#x27;HOST bool&#x27;, shape=&#x27;(d,)+K+C+(nD+nU,)&#x27;,   value=&#x27;mD⊕mU&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;tt_edge_mask&#x27;,     tags=&#x27;HOST bool&#x27;, shape=&#x27;(d+1,)+K+C+(rR+rL,)&#x27;, value=&#x27;mR⊕mL&#x27;)],
+        ],
+        Spec(name=&#x27;masks&#x27;)
+    ],
+]:  # at bond 0 the mR part is empty, at bond d the mL part; at a tied mode mD⊕mD, of width 2 nD</code></pre><h2 id="c6">6. The retraction: new masks inside old widths</h2><h3>Now</h3><pre><code>def utv_retract(
+        frame_data: Tuple[
+            Annotated[NDArray, Spec(name=&#x27;down_tucker_supercore&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;C+(nD[i], N[i])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;up_tt_supercore&#x27;,       len=&#x27;d&#x27;, elm_shape=&#x27;C+(rL[i], nU[i], rR[i+1])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;left_tt_supercore&#x27;,     len=&#x27;d&#x27;, elm_shape=&#x27;C+(rL[i], nD[i], rL[i+1])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;right_tt_supercore&#x27;,    len=&#x27;d&#x27;, elm_shape=&#x27;C+(rR[i], nD[i], rR[i+1])&#x27;)],
+            Annotated[Tuple[int, ...], Spec(name=&#x27;shape&#x27;, value=&#x27;(N[0],...,N[d-1])&#x27;)],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name=&#x27;down_mask&#x27;,        tags=&#x27;HOST bool&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;C+(nD[i],)&#x27;)],
+                    Annotated[NDArray, Spec(name=&#x27;up_mask&#x27;,          tags=&#x27;HOST bool&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;C+(nU[i],)&#x27;)],
+                    Annotated[NDArray, Spec(name=&#x27;frame_left_mask&#x27;,  tags=&#x27;HOST bool&#x27;, len=&#x27;d+1&#x27;, elm_shape=&#x27;C+(rL[i],)&#x27;)],
+                    Annotated[NDArray, Spec(name=&#x27;frame_right_mask&#x27;, tags=&#x27;HOST bool&#x27;, len=&#x27;d+1&#x27;, elm_shape=&#x27;C+(rR[i],)&#x27;)],
+                ],
+                Spec(name=&#x27;masks&#x27;)
+            ],
+        ],
+        centers: Tuple[
+            Annotated[NDArray, Spec(name=&#x27;Vc&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;C+(nU[i], N[i])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;Hc&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;C+(rL[i], nD[i], rR[i+1])&#x27;)],
+        ],
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name=&#x27;V&#x27;, space=&#x27;X&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;K+C+(nU[i], N[i])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;H&#x27;, space=&#x27;X&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;K+C+(rL[i], nD[i], rR[i+1])&#x27;)],
+        ],
+        shared_data: Optional[&#x27;sharing_module.SharedFrameData&#x27;] = None,  # the frame&#x27;s companion (ufv_shared_frame_data)
+) -&gt; Tuple[
+    Annotated[NDArray, Spec(name=&#x27;tucker_supercore&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;K+C+(m[i], N[i])&#x27;)],
+    Annotated[NDArray, Spec(name=&#x27;tt_supercore&#x27;,     len=&#x27;d&#x27;, elm_shape=&#x27;K+C+(q[i], m[i], q[i+1])&#x27;)],
+    Annotated[Tuple[int, ...], Spec(name=&#x27;shape&#x27;, value=&#x27;(N[0],...,N[d-1])&#x27;)],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name=&#x27;tucker_edge_mask&#x27;, tags=&#x27;HOST bool&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;K+C+(m[i],)&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;tt_edge_mask&#x27;,     tags=&#x27;HOST bool&#x27;, len=&#x27;d+1&#x27;, elm_shape=&#x27;K+C+(q[i],)&#x27;)],
+        ],
+        Spec(name=&#x27;masks&#x27;)
+    ],
+]:  # m[i] &lt;= nD[i]; q[i] &lt;= rL[i] for 0 &lt; i &lt; d, q[0] = rL[0], q[d] = rR[d]</code></pre><h3>Proposed</h3><pre><code>def utv_retract(
+        frame_data: Tuple[
+            Annotated[NDArray, Spec(name=&#x27;down_tucker_supercore&#x27;, shape=&#x27;(d,)+C+(nD, N)&#x27;,      real=&#x27;(mD[i], N[i])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;up_tt_supercore&#x27;,       shape=&#x27;(d,)+C+(rL, nU, rR)&#x27;, real=&#x27;(mL[i], mU[i], mR[i+1])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;left_tt_supercore&#x27;,     shape=&#x27;(d,)+C+(rL, nD, rL)&#x27;, real=&#x27;(mL[i], mD[i], mL[i+1])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;right_tt_supercore&#x27;,    shape=&#x27;(d,)+C+(rR, nD, rR)&#x27;, real=&#x27;(mR[i], mD[i], mR[i+1])&#x27;)],
+            Annotated[Tuple[int, ...], Spec(name=&#x27;shape&#x27;, value=&#x27;(N[0],...,N[d-1])&#x27;)],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name=&#x27;down_mask&#x27;,        tags=&#x27;HOST bool&#x27;, shape=&#x27;(d,)+C+(nD,)&#x27;,   value=&#x27;mD&#x27;)],
+                    Annotated[NDArray, Spec(name=&#x27;up_mask&#x27;,          tags=&#x27;HOST bool&#x27;, shape=&#x27;(d,)+C+(nU,)&#x27;,   value=&#x27;mU&#x27;)],
+                    Annotated[NDArray, Spec(name=&#x27;frame_left_mask&#x27;,  tags=&#x27;HOST bool&#x27;, shape=&#x27;(d+1,)+C+(rL,)&#x27;, value=&#x27;mL&#x27;)],
+                    Annotated[NDArray, Spec(name=&#x27;frame_right_mask&#x27;, tags=&#x27;HOST bool&#x27;, shape=&#x27;(d+1,)+C+(rR,)&#x27;, value=&#x27;mR&#x27;)],
+                ],
+                Spec(name=&#x27;masks&#x27;)
+            ],
+        ],
+        centers: Tuple[
+            Annotated[NDArray, Spec(name=&#x27;Vc&#x27;, shape=&#x27;(d,)+C+(nU, N)&#x27;,      real=&#x27;(mU[i], N[i])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;Hc&#x27;, shape=&#x27;(d,)+C+(rL, nD, rR)&#x27;, real=&#x27;(mL[i], mD[i], mR[i+1])&#x27;)],
+        ],
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name=&#x27;V&#x27;, space=&#x27;X&#x27;, shape=&#x27;(d,)+K+C+(nU, N)&#x27;,      real=&#x27;(mU[i], N[i])&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;H&#x27;, space=&#x27;X&#x27;, shape=&#x27;(d,)+K+C+(rL, nD, rR)&#x27;, real=&#x27;(mL[i], mD[i], mR[i+1])&#x27;)],
+        ],
+        shared_data: Optional[&#x27;sharing_module.SharedFrameData&#x27;] = None,  # the frame&#x27;s companion (ufv_shared_frame_data)
+) -&gt; Tuple[
+    Annotated[NDArray, Spec(name=&#x27;tucker_supercore&#x27;, shape=&#x27;(d,)+K+C+(nD, N)&#x27;,      real=&#x27;(mm[i], N[i])&#x27;)],
+    Annotated[NDArray, Spec(name=&#x27;tt_supercore&#x27;,     shape=&#x27;(d,)+K+C+(rL, nD, rL)&#x27;, real=&#x27;(mq[i], mm[i], mq[i+1])&#x27;)],
+    Annotated[Tuple[int, ...], Spec(name=&#x27;shape&#x27;, value=&#x27;(N[0],...,N[d-1])&#x27;)],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name=&#x27;tucker_edge_mask&#x27;, tags=&#x27;HOST bool&#x27;, shape=&#x27;(d,)+K+C+(nD,)&#x27;,   value=&#x27;mm&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;tt_edge_mask&#x27;,     tags=&#x27;HOST bool&#x27;, shape=&#x27;(d+1,)+K+C+(rL,)&#x27;, value=&#x27;mq&#x27;)],
+        ],
+        Spec(name=&#x27;masks&#x27;)
+    ],
+]:  # no more real slots than the point has</code></pre><h2>What I noticed while writing them</h2><table><thead><tr><th></th><th>What</th><th>What it means</th></tr></thead><tbody><tr><td>A</td><td>The signatures are as long as before.</td><td>Each supercore line gains <code>real=</code>; each mask line trades <code>len=</code> and <code>elm_shape=</code> for <code>shape=</code> and <code>value=</code>. Two returns, the sum and the tangent, need a second line for <code>real=</code>.</td></tr><tr><td>B</td><td>A comment became a type in 4, 5 and 6.</td><td>The widths, and the order of the joined masks. What stays a comment: the slices of 3, the ends in 5, "no more real slots than" in 6.</td></tr><tr><td>C</td><td>The stack of a mask can be shorter than the array's.</td><td>The coordinates have <code>K+C</code> and the frame's masks only <code>C</code>: one mask serves every tangent in <code>K</code>. The rule would be that a mask lines up with the inner stacks.</td></tr><tr><td>D</td><td>The ragged signature can be read off the uniform one.</td><td>Count the real slots of each mask and drop the widths. A test could hold every uniform function to its ragged twin that way.</td></tr><tr><td>E</td><td>A few functions take either layer's bare arrays.</td><td>They see no masks, so they keep today's notation, <code>RaggedOrUniform</code>.</td></tr><tr><td>F</td><td><strong>A bug: the uniform <code>retract</code> crashes when an open right leg is wider than the padded left width.</strong></td><td>Writing down the result's widths, <code>nD</code> and <code>rL</code>, raised the question whether <code>rL</code> is right at bond <code>d</code>, where the leg belongs to <code>R</code>. It is not. A frame with legs of size 4 and 6, converted with <code>UT3BasePoint.from_t3basepoint</code> and its default padding, fails with an error about padding; the ragged layer is fine. Recorded in U8, not fixed.</td></tr></tbody></table><h2>Decisions for you</h2><table><thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead><tbody><tr><td>1</td><td>Is <code>real=</code> the right word for "which slots are real"?</td><td>Yes. The library already says "real slots" and "real entries".</td><td><code>masks=</code>, which names the thing but not what it means, and clashes with the part called <code>masks</code>.</td><td>A scripted rename</td></tr><tr><td>2</td><td>Are masks named with a leading <code>m</code>?</td><td>Yes: <code>mn</code>, <code>mr</code>, <code>mD</code>, <code>mU</code>, <code>mL</code>, <code>mR</code>. Each stands beside its width, <code>n</code> and <code>mn</code>.</td><td>Your <code>mA</code>, <code>mB</code>, by object. Shorter for one edge, but a T3 has two kinds.</td><td>A scripted rename</td></tr><tr><td>3</td><td>Is <code>(d,)</code> written in the shape?</td><td>Yes. It is an axis of the array, and the shape should be the array's shape.</td><td>Keep <code>len='d'</code> beside it. A little shorter, and closer to the ragged form.</td><td>A scripted rename</td></tr><tr><td>4</td><td><code>⊕</code> and <code>⊗</code>, or plain letters?</td><td>The symbols. They are what a mathematician would write, and <code>space=</code> already uses <code>⊗</code>.</td><td><code>concat(mn, mn_other)</code> and <code>kron(mn, mn_other)</code>. Easier to type and to search for.</td><td>A scripted rename</td></tr></tbody></table></main></body></html>
