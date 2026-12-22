@@ -209,11 +209,11 @@ def _project_ambient_uniform(
         frame: ubv.UT3Frame,
         z: Annotated[
             ut3.UniformTuckerTensorTrain,
-            Spec(name='tucker_supercore',       len='d', elm_shape='K+C+(nZ[i], N[i])'),
-            Spec(name='tt_supercore',           len='d', elm_shape='K+C+(rZ[i], nZ[i], rZ[i+1])'),
+            Spec(name='tucker_supercore',       shape='(d,)+K+C+(nZ, NZ)',     real='(mnZ[i], N[i])'),
+            Spec(name='tt_supercore',           shape='(d,)+K+C+(rZ, nZ, rZ)', real='(mrZ[i], mnZ[i], mrZ[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(nZ[i],)'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(rZ[i],)')
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(nZ,)',   value='mnZ'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(rZ,)', value='mrZ')
         ],
 
         method:          Optional[str],
@@ -462,11 +462,11 @@ class ManifoldGeometry:
     @overload
     def retract(self, x: ubv.UT3BasePoint, v: ubv.UT3Tangent) -> Annotated[
         ut3.UniformTuckerTensorTrain,
-        Spec(name='tucker_supercore',       len='d', elm_shape='K+C+(m[i], N[i])'),
-        Spec(name='tt_supercore',           len='d', elm_shape='K+C+(q[i], m[i], q[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(m[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(q[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
     ]: ...
 
     def retract(
@@ -483,11 +483,11 @@ class ManifoldGeometry:
         Annotated[
             ut3.UniformTuckerTensorTrain,
             Spec(properties='orthogonal(tt[d-1]), minimal ranks if x'),
-            Spec(name='tucker_supercore',       len='d', elm_shape='K+C+(m[i], N[i])'),
-            Spec(name='tt_supercore',           len='d', elm_shape='K+C+(q[i], m[i], q[i+1])'),
+            Spec(name='tucker_supercore',       shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
+            Spec(name='tt_supercore',           shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(m[i],)'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(q[i],)')
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
         ],
     ]:  # of x's layer, at x's ranks: m[i] <= nD[i]; q[i] <= rL[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
         """The point ``x + v`` truncated back to ``x``'s ranks by the T3-SVD.
@@ -542,11 +542,11 @@ class ManifoldGeometry:
                 Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
                 Annotated[
                     ut3.UniformTuckerTensorTrain,
-                    Spec(name='tucker_supercore',       len='d', elm_shape='K+C+(nZ[i], N[i])'),
-                    Spec(name='tt_supercore',           len='d', elm_shape='K+C+(rZ[i], nZ[i], rZ[i+1])'),
+                    Spec(name='tucker_supercore',       shape='(d,)+K+C+(nZ, NZ)',     real='(mnZ[i], N[i])'),
+                    Spec(name='tt_supercore',           shape='(d,)+K+C+(rZ, nZ, rZ)', real='(mrZ[i], mnZ[i], mrZ[i+1])'),
                     Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                    Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(nZ[i],)'),
-                    Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(rZ[i],)')
+                    Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(nZ,)',   value='mnZ'),
+                    Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(rZ,)', value='mrZ')
                 ],
             ],  # a T3 or a dense tensor (ragged), a uniform T3 (uniform); the stack K+C, or a ragged T3 with none
 
@@ -618,23 +618,23 @@ class ManifoldGeometry:
                     Spec(name='frame.up_tt_cores',       len='d', elm_shape='Cv+(rLv[i], nUv[i], rRv[i+1])'),
                     Spec(name='frame.left_tt_cores',     len='d', elm_shape='Cv+(rLv[i], nDv[i], rLv[i+1])'),
                     Spec(name='frame.right_tt_cores',    len='d', elm_shape='Cv+(rRv[i], nDv[i], rRv[i+1])'),
-                    Spec(name='coordinates.V', space='X', len='d', elm_shape='Kv+Cv+(nUv[i], N[i])'),
-                    Spec(name='coordinates.H', space='X', len='d', elm_shape='Kv+Cv+(rLv[i], nDv[i], rRv[i+1])'),
+                    Spec(name='coordinates.V',           space='X', len='d', elm_shape='Kv+Cv+(nUv[i], N[i])'),
+                    Spec(name='coordinates.H',           space='X', len='d', elm_shape='Kv+Cv+(rLv[i], nDv[i], rRv[i+1])'),
                 ],
                 Annotated[
                     ubv.UT3Tangent,
                     Spec(frame='G'),
-                    Spec(name='frame.down_tucker_supercore',  len='d', elm_shape='Cv+(nDv[i], N[i])'),
-                    Spec(name='frame.up_tt_supercore',        len='d', elm_shape='Cv+(rLv[i], nUv[i], rRv[i+1])'),
-                    Spec(name='frame.left_tt_supercore',      len='d', elm_shape='Cv+(rLv[i], nDv[i], rLv[i+1])'),
-                    Spec(name='frame.right_tt_supercore',     len='d', elm_shape='Cv+(rRv[i], nDv[i], rRv[i+1])'),
+                    Spec(name='frame.down_tucker_supercore',  shape='(d,)+Cv+(nDv, Nv)',       real='(mnDv[i], N[i])'),
+                    Spec(name='frame.up_tt_supercore',        shape='(d,)+Cv+(rLv, nUv, rRv)', real='(mrLv[i], mnUv[i], mrRv[i+1])'),
+                    Spec(name='frame.left_tt_supercore',      shape='(d,)+Cv+(rLv, nDv, rLv)', real='(mrLv[i], mnDv[i], mrLv[i+1])'),
+                    Spec(name='frame.right_tt_supercore',     shape='(d,)+Cv+(rRv, nDv, rRv)', real='(mrRv[i], mnDv[i], mrRv[i+1])'),
                     Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
-                    Spec(name='frame.masks.down_mask',        tags='HOST bool', len='d',   elm_shape='Cv+(nDv[i],)'),
-                    Spec(name='frame.masks.up_mask',          tags='HOST bool', len='d',   elm_shape='Cv+(nUv[i],)'),
-                    Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='Cv+(rLv[i],)'),
-                    Spec(name='frame.masks.frame_right_mask', tags='HOST bool', len='d+1', elm_shape='Cv+(rRv[i],)'),
-                    Spec(name='coordinates.V',                space='X', len='d', elm_shape='Kv+Cv+(nUv[i], N[i])'),
-                    Spec(name='coordinates.H',                space='X', len='d', elm_shape='Kv+Cv+(rLv[i], nDv[i], rRv[i+1])')
+                    Spec(name='frame.masks.down_mask',        tags='HOST bool', shape='(d,)+Cv+(nDv,)',   value='mnDv'),
+                    Spec(name='frame.masks.up_mask',          tags='HOST bool', shape='(d,)+Cv+(nUv,)',   value='mnUv'),
+                    Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+Cv+(rLv,)', value='mrLv'),
+                    Spec(name='frame.masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+Cv+(rRv,)', value='mrRv'),
+                    Spec(name='coordinates.V',                space='X', shape='(d,)+Kv+Cv+(nUv, Nv)',       real='(mnUv[i], N[i])'),
+                    Spec(name='coordinates.H',                space='X', shape='(d,)+Kv+Cv+(rLv, nDv, rRv)', real='(mrLv[i], mnDv[i], mrRv[i+1])')
                 ],
             ],
 
@@ -951,11 +951,11 @@ class SharedManifoldGeometry:
     def retract(self, x: ubv.UT3BasePoint, v: ubv.UT3Tangent,
                 shared_data: Optional[backend_sharing.SharedFrameData] = None) -> Annotated[
         ut3.UniformTuckerTensorTrain,
-        Spec(name='tucker_supercore',       len='d', elm_shape='K+C+(m[i], N[i])'),
-        Spec(name='tt_supercore',           len='d', elm_shape='K+C+(q[i], m[i], q[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(m[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(q[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
     ]: ...
 
     @staticmethod
@@ -999,11 +999,11 @@ class SharedManifoldGeometry:
         Annotated[
             ut3.UniformTuckerTensorTrain,
             Spec(properties='orthogonal(tt[d-1]), tied, minimal ranks if x'),
-            Spec(name='tucker_supercore',       len='d', elm_shape='K+C+(m[i], N[i])'),
-            Spec(name='tt_supercore',           len='d', elm_shape='K+C+(q[i], m[i], q[i+1])'),
+            Spec(name='tucker_supercore',       shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
+            Spec(name='tt_supercore',           shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(m[i],)'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(q[i],)')
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
         ],
     ]:  # of x's layer, at x's ranks: m[i] <= nD[i]; q[i] <= rL[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
         """The tied point ``x + v`` truncated to ``x``'s ranks by the grouped T3-SVD; it stays exactly tied.
@@ -1051,11 +1051,11 @@ class SharedManifoldGeometry:
                 Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
                 Annotated[
                     ut3.UniformTuckerTensorTrain,
-                    Spec(name='tucker_supercore',       len='d', elm_shape='K+C+(nZ[i], N[i])'),
-                    Spec(name='tt_supercore',           len='d', elm_shape='K+C+(rZ[i], nZ[i], rZ[i+1])'),
+                    Spec(name='tucker_supercore',       shape='(d,)+K+C+(nZ, NZ)',     real='(mnZ[i], N[i])'),
+                    Spec(name='tt_supercore',           shape='(d,)+K+C+(rZ, nZ, rZ)', real='(mrZ[i], mnZ[i], mrZ[i+1])'),
                     Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                    Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(nZ[i],)'),
-                    Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(rZ[i],)')
+                    Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(nZ,)',   value='mnZ'),
+                    Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(rZ,)', value='mrZ')
                 ],
             ],  # a T3 or a dense tensor (ragged), a uniform T3 (uniform); the stack K+C, or a ragged T3 with none
 
@@ -1098,23 +1098,23 @@ class SharedManifoldGeometry:
                     Spec(name='frame.up_tt_cores',       len='d', elm_shape='Cv+(rLv[i], nUv[i], rRv[i+1])'),
                     Spec(name='frame.left_tt_cores',     len='d', elm_shape='Cv+(rLv[i], nDv[i], rLv[i+1])'),
                     Spec(name='frame.right_tt_cores',    len='d', elm_shape='Cv+(rRv[i], nDv[i], rRv[i+1])'),
-                    Spec(name='coordinates.V', space='X', len='d', elm_shape='Kv+Cv+(nUv[i], N[i])'),
-                    Spec(name='coordinates.H', space='X', len='d', elm_shape='Kv+Cv+(rLv[i], nDv[i], rRv[i+1])'),
+                    Spec(name='coordinates.V',           space='X', len='d', elm_shape='Kv+Cv+(nUv[i], N[i])'),
+                    Spec(name='coordinates.H',           space='X', len='d', elm_shape='Kv+Cv+(rLv[i], nDv[i], rRv[i+1])'),
                 ],
                 Annotated[
                     ubv.UT3Tangent,
                     Spec(frame='G'),
-                    Spec(name='frame.down_tucker_supercore',  len='d', elm_shape='Cv+(nDv[i], N[i])'),
-                    Spec(name='frame.up_tt_supercore',        len='d', elm_shape='Cv+(rLv[i], nUv[i], rRv[i+1])'),
-                    Spec(name='frame.left_tt_supercore',      len='d', elm_shape='Cv+(rLv[i], nDv[i], rLv[i+1])'),
-                    Spec(name='frame.right_tt_supercore',     len='d', elm_shape='Cv+(rRv[i], nDv[i], rRv[i+1])'),
+                    Spec(name='frame.down_tucker_supercore',  shape='(d,)+Cv+(nDv, Nv)',       real='(mnDv[i], N[i])'),
+                    Spec(name='frame.up_tt_supercore',        shape='(d,)+Cv+(rLv, nUv, rRv)', real='(mrLv[i], mnUv[i], mrRv[i+1])'),
+                    Spec(name='frame.left_tt_supercore',      shape='(d,)+Cv+(rLv, nDv, rLv)', real='(mrLv[i], mnDv[i], mrLv[i+1])'),
+                    Spec(name='frame.right_tt_supercore',     shape='(d,)+Cv+(rRv, nDv, rRv)', real='(mrRv[i], mnDv[i], mrRv[i+1])'),
                     Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
-                    Spec(name='frame.masks.down_mask',        tags='HOST bool', len='d',   elm_shape='Cv+(nDv[i],)'),
-                    Spec(name='frame.masks.up_mask',          tags='HOST bool', len='d',   elm_shape='Cv+(nUv[i],)'),
-                    Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='Cv+(rLv[i],)'),
-                    Spec(name='frame.masks.frame_right_mask', tags='HOST bool', len='d+1', elm_shape='Cv+(rRv[i],)'),
-                    Spec(name='coordinates.V',                space='X', len='d', elm_shape='Kv+Cv+(nUv[i], N[i])'),
-                    Spec(name='coordinates.H',                space='X', len='d', elm_shape='Kv+Cv+(rLv[i], nDv[i], rRv[i+1])')
+                    Spec(name='frame.masks.down_mask',        tags='HOST bool', shape='(d,)+Cv+(nDv,)',   value='mnDv'),
+                    Spec(name='frame.masks.up_mask',          tags='HOST bool', shape='(d,)+Cv+(nUv,)',   value='mnUv'),
+                    Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+Cv+(rLv,)', value='mrLv'),
+                    Spec(name='frame.masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+Cv+(rRv,)', value='mrRv'),
+                    Spec(name='coordinates.V',                space='X', shape='(d,)+Kv+Cv+(nUv, Nv)',       real='(mnUv[i], N[i])'),
+                    Spec(name='coordinates.H',                space='X', shape='(d,)+Kv+Cv+(rLv, nDv, rRv)', real='(mrLv[i], mnDv[i], mrRv[i+1])')
                 ],
             ],
 
@@ -1400,11 +1400,11 @@ class CorewiseGeometry:
                 cv.T3CorewiseTangent,
                 Annotated[
                     cv.UT3CorewiseTangent,
-                    Spec(name='coordinates.dB',         space='X', len='d', elm_shape='K+C+(n[i], N[i])'),
-                    Spec(name='coordinates.dG',         space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+                    Spec(name='coordinates.dB',         space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+                    Spec(name='coordinates.dG',         space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                     Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                    Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
-                    Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+                    Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+M+(n,)',   value='mn'),
+                    Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+M+(r,)', value='mr')
                 ],
             ],  # uniform: with u's masks over the stack, whether its own masks have the stack M = C or more of K+C
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
@@ -1442,11 +1442,11 @@ class CorewiseGeometry:
     @overload
     def retract(self, x: ut3.UniformTuckerTensorTrain, v: cv.UT3CorewiseTangent) -> Annotated[
         ut3.UniformTuckerTensorTrain,
-        Spec(name='tucker_supercore',       len='d', elm_shape='K+C+(n[i], N[i])'),
-        Spec(name='tt_supercore',           len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(n[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(r[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n,)',   value='mn'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(r,)', value='mr')
     ]: ...
 
     def retract(
@@ -1457,11 +1457,11 @@ class CorewiseGeometry:
                 Annotated[
                     cv.UT3CorewiseTangent,
                     Spec(properties='tied if sharing'),
-                    Spec(name='coordinates.dB',         space='X', len='d', elm_shape='K+C+(n[i], N[i])'),
-                    Spec(name='coordinates.dG',         space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+                    Spec(name='coordinates.dB',         space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+                    Spec(name='coordinates.dG',         space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                     Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                    Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
-                    Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+                    Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+M+(n,)',   value='mn'),
+                    Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+M+(r,)', value='mr')
                 ],
             ],  # of x's core shapes; uniform: x's masks over the stack, its own with the stack M = C or more of K+C
     ) -> Union[
@@ -1474,11 +1474,11 @@ class CorewiseGeometry:
         Annotated[
             ut3.UniformTuckerTensorTrain,
             Spec(properties='tied if sharing'),
-            Spec(name='tucker_supercore',       len='d', elm_shape='K+C+(n[i], N[i])'),
-            Spec(name='tt_supercore',           len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+            Spec(name='tucker_supercore',       shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+            Spec(name='tt_supercore',           shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(n[i],)'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(r[i],)')
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n,)',   value='mn'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(r,)', value='mr')
         ],
     ]:  # of x's layer, with v's stack K
         """The point with the cores ``x + v``.

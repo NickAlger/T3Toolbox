@@ -1078,11 +1078,11 @@ def _is_minimal(
         shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
         tucker_ranks: Union[
             Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
-            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
         ],  # uniform: per element of the stack
         tt_ranks: Union[
             Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
-            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
         ],
         sharing: Optional[Annotated[Sequence, Spec(len='d')]],  # a hashable group label per mode; None = unshared
 ) -> bool:  # every element of the stack has its minimal ranks (integer arithmetic only)
@@ -1138,26 +1138,26 @@ def ragged_minimal(
 
 def uniform_minimal(
         x: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
                 ],
                 Spec(name='masks')
             ],
         ],
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(m[i], N[i])')],
-    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
-    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
     Annotated[
         Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
         ],
         Spec(name='masks')
     ],

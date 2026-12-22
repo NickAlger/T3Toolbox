@@ -292,7 +292,7 @@ class TestTheChecks(Fixture):
                                                 r'\.dB\[1\] and self\.tucker_cores\[1\] disagree on n\[1\]\.'):
             self.x.probe_corewise_tangent(ww, _cwd.direction(other, other.data))
         wider = ut3.UniformTuckerTensorTrain.from_t3(self.y, N=6, n=4, r=5)        # other padded widths
-        with self.assertRaisesRegex(ValueError, 'padded cores'):
+        with self.assertRaisesRegex(ValueError, 'disagree on the padded width r'):
             self.xu.probe_corewise_tangent(uw, _cwd.direction(wider, wider.data[:2]))
         self.x.probe_corewise_tangent(ww, _cwd.direction(self.x, self.y.data))
         self.xu.probe_corewise_tangent(uw, dyu)

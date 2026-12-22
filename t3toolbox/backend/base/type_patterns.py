@@ -2022,7 +2022,7 @@ def _by_axes(argument: str, path: str, value, members, pattern: TypePattern, tag
 
 # ---------------------------------------------------------------------------------------------- sizes
 
-def _bind_sizes(occurrence: _Occurrence, solved, block_of, values, pads, widths, loose, later, sums) -> None:
+def _bind_sizes(occurrence: _Occurrence, solved, block_of, values, pads, widths, wide, loose, later, sums) -> None:
     """Step 5, for one occurrence: walk its shape along its terms; the first sighting of a name binds it."""
     source, shape, index, position, k = occurrence.source, occurrence.shape, occurrence.index, 0, 0
     items = occurrence.items
@@ -2036,7 +2036,7 @@ def _bind_sizes(occurrence: _Occurrence, solved, block_of, values, pads, widths,
                                    '%s %s: axis %d is %d, where its pattern says %d  [%s]'
                                    % (source.path, source.has, position, size, item.name, source.text))
             elif item.index is None and occurrence.leaf is not None:
-                _bind(widths, (item.name, None), size, source, 'the padded width %s' % item.name)
+                wide.append((item.name, size, source))      # compared after every true size: those say what is wrong
             elif item.index is None:
                 _bind(values, (item.name, None), size, source)
             elif occurrence.uniform is not None and item.index[0] == 'i':      # a padded axis of a uniform array
@@ -2260,7 +2260,7 @@ def _steps(arguments, patterns, kinds, beyond_d, static, tags) -> 'TypeMatch':
         _read_leaf(argument, path, value, member, tags, forms, per_leaf[slot], counts)
 
     # step 5: the sizes. What is known beforehand is bound first: the values given, then the lengths just solved
-    values, pads, widths, loose, later, sums = {}, {}, {}, [], [], []
+    values, pads, widths, wide, loose, later, sums = {}, {}, {}, [], [], [], []
     for name, value in static.items():
         if isinstance(value, bool):
             continue
@@ -2274,12 +2274,14 @@ def _steps(arguments, patterns, kinds, beyond_d, static, tags) -> 'TypeMatch':
             _bind(values, (name, None), n, _COUNTS)
     for group in per_leaf:
         for occurrence in group:
-            _bind_sizes(occurrence, solved, block_of, values, pads, widths, loose, later, sums)
+            _bind_sizes(occurrence, solved, block_of, values, pads, widths, wide, loose, later, sums)
     d = values.get(('d', None), (None,))[0]
     for item, size, source in later:                 # an axis at r[d]: a member of r if some axis gave d; else the
         key = (_axis_text(item), None) if d is None else (item.name, d + item.index[1])    # size under 'r[d]'
         _bind(values, key, size, source)
     _bind_loose(loose, values)
+    for name, size, source in wide:
+        _bind(widths, (name, None), size, source, 'the padded width %s' % name)
     _check_sums(sums, d)
     padded = [o for group in per_leaf for o in group if o.leaf is not None]
     _check_real(padded, _bind_masks(padded), values)

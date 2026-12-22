@@ -1347,7 +1347,7 @@ class TestTheClassesParseTheirParts(unittest.TestCase):
         for name, parts, refusal in (
                 ('integer masks', (D, U, L, R, shape, integer), (ValueError, 'masks.down_mask must have a bool dtype')),
                 ('masks as a tuple', (D, U, L, R, shape, masks.data), (TypeError, 'masks must be a UT3FrameMasks')),
-                ('a store of another width', (D, U[..., :-1, :], L, R, shape, masks), (ValueError, 'padded width of nU')),
+                ('a store of another width', (D, U[..., :-1, :], L, R, shape, masks), (ValueError, 'the padded width nU')),
                 ('a store of another stack', (D, U, np.stack([L, L], axis=1), R, shape, masks), (ValueError, 'axes of C')),
                 ('a mode size beyond N', (D, U, L, R, shape[:-1] + (self.frame.N + 1,), masks), (ValueError, 'padded')),
                 ('one mode size short', (D, U, L, R, shape[:-1], masks), (ValueError, 'disagree on d'))):
@@ -1358,8 +1358,8 @@ class TestTheClassesParseTheirParts(unittest.TestCase):
         V, H = self.v.coordinates
         for name, make, refusal in (
                 ('a ragged frame', lambda: ubv.UT3Tangent(self.frame.to_t3frame()[0], (V, H)), (TypeError, 'frame must be a UT3Frame')),
-                ('V of another width', lambda: ubv.UT3Tangent(self.frame, (V[..., :-1], H)), (ValueError, 'padded width of N')),
-                ('H of another width', lambda: ubv.UT3Tangent(self.frame, (V, H[..., :-1, :])), (ValueError, 'padded width of nD')),
+                ('V of another width', lambda: ubv.UT3Tangent(self.frame, (V[..., :-1], H)), (ValueError, 'the padded width N')),
+                ('H of another width', lambda: ubv.UT3Tangent(self.frame, (V, H[..., :-1, :])), (ValueError, 'the padded width nD')),
                 ('another frame stack', lambda: ubv.UT3Tangent(self.frame, (V[:, :, :1], H[:, :, :1])), (ValueError, 'disagree on C')),
                 ('lists of slices', lambda: ubv.UT3Cotangent(self.frame, (list(V), list(H))), (TypeError, 'must be one array')),
                 ('centers with a stack K', lambda: ubv.UT3BasePoint(self.frame, (V, H)), (ValueError, 'axes of C'))):

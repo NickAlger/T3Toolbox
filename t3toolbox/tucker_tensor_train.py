@@ -643,11 +643,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
             tucker_ranks: Union[
                 Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
-                Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+                Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
             ],
             tt_ranks: Union[
                 Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
-                Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+                Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
             ],
             sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 
@@ -660,11 +660,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ) -> Tuple[
         Union[
             Annotated[Tuple[int, ...], Spec(name='tucker ranks', value='(m[0],...,m[d-1])')],
-            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
         ],  # the minimal Tucker ranks, in the form of tucker_ranks
         Union[
             Annotated[Tuple[int, ...], Spec(name='tt ranks', value='(q[0],...,q[d])')],
-            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
         ],  # the minimal TT ranks, in the form of tt_ranks
     ]:
         '''Find minimal ranks for a hypothetical TuckerTensorTrain with given shape and ranks.

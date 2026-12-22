@@ -1147,13 +1147,7 @@ def ufv_absorb_weights(
     the common widths, so only the masks show it: a weight whose mask calls slot ``i`` padding carries a canonical
     zero there, and absorbing it would zero a real coordinate slot.
     """
-    s = match_types(ufv_absorb_weights, locals())
-    every_tangent = (1,) * len(s['K'])     # the weight's masks, against every tangent in K
-    for name, w_mask, mask in zip(('down', 'up', 'left', 'right'), weights[4], masks):
-        w_mask = np.reshape(w_mask, w_mask.shape[:1] + every_tangent + w_mask.shape[1:])
-        if w_mask.shape[-1] != mask.shape[-1] or not np.all(w_mask == mask):      # a padded width, or a slot
-            raise ValueError('ufv_absorb_weights: weights.masks.%s_mask differs from masks.%s, the masks the '
-                             'coordinates are read through' % (name, name))
+    match_types(ufv_absorb_weights, locals())
     xnp, _, _ = get_backend(True, tree_contains_jax((tuple(coordinates), weights[:4])))
     tucker_coordinates, tt_coordinates = coordinates
     down, up, left, right, _ = weights

@@ -98,7 +98,8 @@ def ut3_orthogonal_representations(
         Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',    real='(mnU[i], N[i])')],
         Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(r, nD, r)', real='(mrL[i], mnD[i], mrR[i+1])')],
     ],
-]:  # nD = min(n, N), nU = min(nD, r r); each mask has its real slots first, but at an open leg mrL[0] = mr[0], mrR[d] = mr[d]
+]:  # returned at the padding nD = min(n, N), nU = min(nD, r r) (a frame may be padded wider); each mask has its real slots
+    #   first, but at an open leg mrL[0] = mr[0], mrR[d] = mr[d]
     '''Orthogonal (frame, centers) representation of a uniform Tucker tensor train, on raw ``.data``.
 
     Backend twin of the frontend ``ut3_orthogonal_representations`` (which wraps this into the OO

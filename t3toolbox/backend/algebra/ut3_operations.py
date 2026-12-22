@@ -567,12 +567,6 @@ def ut3_absorb_weights(
     if s['S'] not in ((), s['C']):
         raise ValueError('ut3_absorb_weights: weights have the stack %s and x has the stack %s; the weights have the stack '
                          'of x, or none (one set of weights for the whole stack)' % (s['S'], s['C']))
-    one_set = (1,) * (len(s['C']) - len(s['S']))     # S = (): the one set of masks, against every stack element
-    for name, w_mask, x_mask in zip(('tucker_edge_mask', 'tt_edge_mask'), weights[2], x[3]):
-        w_mask = np.reshape(w_mask, w_mask.shape[:1] + one_set + w_mask.shape[1:])
-        if w_mask.shape[-1] != x_mask.shape[-1] or not np.all(w_mask == x_mask):      # a padded width, or a slot
-            raise ValueError('ut3_absorb_weights: weights.masks.%s differs from x.masks.%s; the weights\' edges are the '
-                             'edges of x, so their masks are the same' % (name, name))
     xnp, _, _ = get_backend(True, tree_contains_jax((x[:2], weights[:2])))
     tucker_supercore, tt_supercore, shape, masks = x
     tucker_weight_supercore, tt_weight_supercore, _ = weights

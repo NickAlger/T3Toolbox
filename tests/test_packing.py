@@ -234,7 +234,7 @@ class TestUnpackVectors(unittest.TestCase):
             ('no mode', ValueError, 'no mode', lambda: packing.unpack_vectors(np.zeros((0, 4)), ())),
             ('too few sizes', ValueError, 'unpack_vectors: mode_sizes and packed disagree on d',
              lambda: packing.unpack_vectors(packed, (4, 5))),
-            ('a size above N', ValueError, r'N is padded to 8 in packed; but N\[2\] = 9 \(from mode_sizes\)',
+            ('a size above N', ValueError, r'an axis of width 8, where N\[2\] = 9 slots are real \(from mode_sizes\)',
              lambda: packing.unpack_vectors(packed, (4, 5, 9))),
             ('a negative size', ValueError, r'unpack_vectors: mode_sizes has a negative size: \(4, -1, 6\)',
              lambda: packing.unpack_vectors(packed, (4, -1, 6))),

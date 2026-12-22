@@ -246,7 +246,7 @@ def pack_vectors(
         vectors:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F_in[i]+stack+(N[i],)')],
         N:        Optional[int] = None,        # the packed width, static; None = max(N[i])
         len_P:    int = 0,                     # the number of leading jet axes F_in[i] (their sizes may differ by mode)
-) -> Annotated[NDArray, Spec(len='d', elm_shape='P+stack+(N[i],)')]:  # P[j] = max over i of F_in[i][j], zero-filled
+) -> Annotated[NDArray, Spec(shape='(d,)+P+stack+(N,)', real='(N[i],)')]:  # P[j] = max over i of F_in[i][j], zero-filled
     """Pack a ragged per-mode object into one array: each mode's edge padded with zeros to ``N``, the modes stacked
     on a new first axis. The one packer of the library: of the input jets (with ``len_P = len(order)``) and of every
     probe object of the type of ``z`` (``y``, a full weight, ``z``, ``r``, ``c``, with ``len_P = 0``).
@@ -316,8 +316,8 @@ def pack_vectors(
 
 
 def unpack_vectors(
-        packed:      Annotated[NDArray, Spec(len='d', elm_shape='stack+(N[i],)')],
-        mode_sizes:  Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],    # each at most the packed width
+        packed:      Annotated[NDArray, Spec(shape='(d,)+stack+(N,)', real='(N[i],)')],
+        mode_sizes:  Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],  # each at most the packed width
 ) -> Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='stack+(N[i],)')]:     # on numpy views of packed
     """The modes of a packed per-mode object: ``packed[i, ..., :N_i]`` for each mode ``i``, the padding cut off. The
     inverse of :py:func:`pack_vectors` up to what packing does not keep: the widths are given (``mode_sizes``, a
@@ -353,7 +353,7 @@ def pack_index(
         index: Annotated[
             Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
         ],
-) -> Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')]:
+) -> Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')]:
     """Pack an entries index: its ``d`` integer arrays stacked on a new first axis, ``(d,) + W``. The ragged index is
     numpy's own multi-index, the form :py:func:`numpy.nonzero` returns and ``dense[tuple(index)]`` reads; a member may
     be a Python integer for one entry. An index has no edge: nothing is padded.
@@ -381,7 +381,7 @@ def pack_index(
 
 
 def unpack_index(
-        index: Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],
+        index: Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],
 ) -> Annotated[Tuple[NDArray, ...], Spec(space='index^d', tags='int', len='d', elm_shape='W')]:  # on numpy views of index
     """The ``d`` integer arrays of a packed entries index, ``tuple(index)``: the inverse of :py:func:`pack_index`,
     exactly (an index has no padding). On numpy each array is a view of ``index``.

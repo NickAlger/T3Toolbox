@@ -331,7 +331,7 @@ class ProbeBatch(_Batch):
         Annotated[Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
         Annotated[
             ut3.PackedVectors,
-            Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+            Spec(name='array',      space='P⊗V_i', shape='(d,)+F_in[i]+W+(N,)', real='(N[i],)'),
             Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
         ],
     ]  # input jets
@@ -339,7 +339,7 @@ class ProbeBatch(_Batch):
         Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+~C+(N[i],)')],
         Annotated[
             ut3.PackedVectors,
-            Spec(name='array',      space='Y*', len='d', elm_shape='F+W+~C+(N[i],)'),
+            Spec(name='array',      space='Y*', shape='(d,)+F+W+~C+(N,)', real='(N[i],)'),
             Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
         ],
     ]] = None
@@ -349,7 +349,7 @@ class ProbeBatch(_Batch):
         Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+~C+(N[i],)')],
         Annotated[
             ut3.PackedVectors,
-            Spec(name='array',      len='d', elm_shape='F+~W+~C+(N[i],)'),
+            Spec(name='array',      shape='(d,)+F+~W+~C+(N,)', real='(N[i],)'),
             Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
         ],
     ]] = None  # None = ones
@@ -370,7 +370,7 @@ class ProbeBatch(_Batch):
                 Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+X+(N[i],)')],
                 Annotated[
                     ut3.PackedVectors,
-                    Spec(name='array',      space='Y*', len='d', elm_shape='F+X+(N[i],)'),
+                    Spec(name='array',      space='Y*', shape='(d,)+F+X+(N,)', real='(N[i],)'),
                     Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
                 ],
             ],  # in this batch's form
@@ -378,7 +378,7 @@ class ProbeBatch(_Batch):
         Annotated[Tuple[NDArray, ...], Spec(space='Y', len='d', elm_shape='F+X+(N[i],)')],
         Annotated[
             ut3.PackedVectors,
-            Spec(name='array',      space='Y', len='d', elm_shape='F+X+(N[i],)'),
+            Spec(name='array',      space='Y', shape='(d,)+F+X+(N,)', real='(N[i],)'),
             Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
         ],
     ]:  # M r, in r's form
@@ -426,7 +426,7 @@ class ApplyBatch(_Batch):
         Annotated[Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
         Annotated[
             ut3.PackedVectors,
-            Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+            Spec(name='array',      space='P⊗V_i', shape='(d,)+F_in[i]+W+(N,)', real='(N[i],)'),
             Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
         ],
     ]  # input jets
@@ -814,7 +814,7 @@ class LocalModel:
         Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+C+(N[i],)')],  # probe, ragged
         Annotated[
             ut3.PackedVectors,
-            Spec(name='array',      space='Y*', len='d', elm_shape='F+W+C+(N[i],)'),
+            Spec(name='array',      space='Y*', shape='(d,)+F+W+C+(N,)', real='(N[i],)'),
             Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
         ],  # probe, on a uniform point
         Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+W+C')],                   # apply, entries (F = ())
@@ -835,7 +835,7 @@ class LocalModel:
         Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+K+C+(N[i],)')],  # probe, ragged
         Annotated[
             ut3.PackedVectors,
-            Spec(name='array',      space='Y*', len='d', elm_shape='F+W+K+C+(N[i],)'),
+            Spec(name='array',      space='Y*', shape='(d,)+F+W+K+C+(N,)', real='(N[i],)'),
             Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
         ],  # probe, on a uniform point
         Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+W+K+C')],                   # apply, entries (F = ())
@@ -916,17 +916,17 @@ def backend_geometry(
         geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
         x:         Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # its shape; uniform: its masks
         frame_data: Optional[Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
                 ],
                 Spec(name='masks')
             ],
@@ -964,6 +964,15 @@ def _tied(
     return t3.TuckerTensorTrain(backend_sharing.tucker_tie_factors(x.tucker_cores, sharing), x.tt_cores)
 
 
+def _width_note(batch, x) -> dict:                   # the way out, where a batch is packed to another width than the point's
+    sample = getattr(batch, 'sample', None)
+    if isinstance(x, ut3.UniformTuckerTensorTrain) and isinstance(sample, ut3.PackedVectors) and sample.N != x.N \
+            and sample.mode_sizes == tuple(x.shape):
+        return {'batch': 'The batch is packed to N = %d, where the point is padded to N = %d; pack its ragged form with '
+                         'batch.pack(N=%d).' % (sample.N, x.N, x.N)}
+    return {}
+
+
 def prepare_batch(
         batch:  Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x:      Union['t3.TuckerTensorTrain', 'ut3.UniformTuckerTensorTrain'],
@@ -972,7 +981,7 @@ def prepare_batch(
     '''A batch where it meets a point (private to the frontend; :py:func:`local_model`, the optimizers, a validation
     batch and each batch a user's draw returns share it): its mode sizes and its ``C`` axes fit the point (the types),
     and it is in the point's form, packed to the same width. Returns the backend batch, ``batch.data``.'''
-    match_types(prepare_batch, locals(), who=who, given=fb._jets_given(batch), first=('x',))
+    match_types(prepare_batch, locals(), who=who, given=fb._jets_given(batch), first=('x',), notes=_width_note(batch, x))
     if isinstance(x, t3.TuckerTensorTrain):
         if batch._is_packed:
             raise TypeError('%s: a TuckerTensorTrain takes a ragged batch, and this one is packed (for a '
@@ -980,9 +989,6 @@ def prepare_batch(
     elif not batch._is_packed:
         raise TypeError('%s: a UniformTuckerTensorTrain takes a packed batch, and this one is ragged: pack it once '
                         'with batch.pack(N=%d)' % (who, x.N))
-    elif isinstance(batch.sample, ut3.PackedVectors) and batch.sample.N != x.N:
-        raise ValueError('%s: the batch is packed to N = %d, where the point is padded to N = %d; pack its ragged form '
-                         'with batch.pack(N=%d)' % (who, batch.sample.N, x.N, x.N))
     return batch.data
 
 
@@ -1052,7 +1058,21 @@ def check_given_base_point(
 def _minimal(
         x:        Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
         sharing:  Optional[Sequence] = None,   # the geometry's sharing labels; None = unshared
-) -> Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain]:  # the same tensor at minimal ranks, of x's class
+) -> Union[
+    Annotated[
+        t3.TuckerTensorTrain,
+        Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
+    ],
+    Annotated[
+        ut3.UniformTuckerTensorTrain,
+        Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+    ],
+]:  # the same tensor at minimal ranks, of x's class
     '''``x`` reduced to minimal ranks by the fitting layer's reduction
     (:py:func:`~t3toolbox.backend.optimization.fitting.ragged_minimal`,
     :py:func:`~t3toolbox.backend.optimization.fitting.uniform_minimal`); ``x`` itself when already minimal.'''
@@ -1081,11 +1101,11 @@ def prepare_fit(
         ],
         Annotated[
             ut3.UniformTuckerTensorTrain,
-            Spec(name='tucker_supercore',       len='d', elm_shape='C+(m[i], N[i])'),
-            Spec(name='tt_supercore',           len='d', elm_shape='C+(q[i], m[i], q[i+1])'),
+            Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
+            Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
         ],
     ],  # x0 tied and reduced, the same tensor, of x0's class: m[i] <= n[i], q[i] <= r[i]
     Union[fb.ProbeBatch, fb.ApplyBatch, fb.EntriesBatch],  # batch.data
@@ -1166,7 +1186,7 @@ def local_model(
     Traceback (most recent call last):
     ValueError: ...
     '''
-    match_types(local_model, locals(), given=fb._jets_given(batch), first=('x',))
+    match_types(local_model, locals(), given=fb._jets_given(batch), first=('x',), notes=_width_note(batch, x))
     _require_geometry(geometry)
     uniform, manifold = isinstance(x, ut3.UniformTuckerTensorTrain), _is_manifold(geometry)
     if base_point is not None and not manifold:
@@ -1206,11 +1226,11 @@ def padded_start(
             ],
             Annotated[
                 ut3.UniformTuckerTensorTrain,
-                Spec(name='tucker_supercore',       len='d', elm_shape='C+(old_n[i], N[i])'),
-                Spec(name='tt_supercore',           len='d', elm_shape='C+(old_r[i], old_n[i], old_r[i+1])'),
+                Spec(name='tucker_supercore',       shape='(d,)+C+(old_n, N)',            real='(mold_n[i], N[i])'),
+                Spec(name='tt_supercore',           shape='(d,)+C+(old_r, old_n, old_r)', real='(mold_r[i], mold_n[i], mold_r[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(old_n[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(old_r[i],)')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(old_n,)',   value='mold_n'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(old_r,)', value='mold_r')
             ],
         ],  # the old point, C = (); rank 0 = the zero tensor
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's

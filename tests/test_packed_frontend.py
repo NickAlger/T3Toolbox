@@ -128,7 +128,7 @@ class TestPackedVectors(unittest.TestCase):
              lambda: PackedVectors(a, (True, 5, 6))),
             ('P6', ValueError, 'PackedVectors: self.mode_sizes and self.array disagree on d',
              lambda: PackedVectors(a, (4, 5))),
-            ('P7', ValueError, r'PackedVectors: .*N is padded to 6 .* but N\[2\] = 7 \(from self.mode_sizes\)',
+            ('P7', ValueError, r'PackedVectors: .*an axis of width 6, where N\[2\] = 7 slots are real \(from self.mode_sizes\)',
              lambda: PackedVectors(a, (4, 5, 7))),
             ('K1', TypeError, r'PackedVectors.pack: vectors must be a tuple or a list.*got a PackedVectors(.|\n)*packed '
                               r'already', lambda: PackedVectors.pack(PackedVectors(a, (4, 5, 6)))),
@@ -235,7 +235,7 @@ class TestPackedVectors(unittest.TestCase):
                 for a, b in zip(leaves, jax.tree_util.tree_leaves(objects)):
                     self.assertTrue(np.allclose(np.asarray(a), b, rtol=1e-6))
             with self.subTest(case=label, rebuild='a wrong shape'):              # a real rebuild is checked
-                with self.assertRaisesRegex(ValueError, r'PackedVectors: .*N is padded to 2 .* but N\[0\] = 4'):
+                with self.assertRaisesRegex(ValueError, r'PackedVectors: .*an axis of width 2, where N\[0\] = 4'):
                     jax.tree_util.tree_map(lambda a: a[..., :2], objects)
             for rebuild, to in (('shapes', lambda a: a.shape), ('a list', lambda a: [1, 2]), ('None', lambda a: None)):
                 with self.subTest(case=label, rebuild=rebuild):                  # not a placeholder: checked
@@ -418,11 +418,11 @@ class TestEveryUniformMethod(unittest.TestCase):
                  r'^UniformTuckerTensorTrain\.probe: ww\.mode_sizes and self\.shape disagree on N\[2\]\.\n'
                  r'.*has the value \(4, 5, 5\).*\n.*has the value \(4, 5, 6\)', lambda: ux.probe(other)),
                 ('U5', ValueError,
-                 'UniformTuckerTensorTrain.apply: ww is packed to N = 8, where this tensor is padded to '
-                 'N = 6', lambda: ux.apply(wide)),
+                 r'(?s)UniformTuckerTensorTrain.apply: ww.array and self.tucker_supercore disagree on the padded width N\..*'
+                 r'repack it with PackedVectors.pack\(ww.unpack\(\), N=6\)', lambda: ux.apply(wide)),
                 ('U4t', ValueError, r'^UT3Tangent\.probe: ww\.mode_sizes and self\.frame\.shape disagree on N\[2\]\.',
                  lambda: v.probe(other)),
-                ('U5f', ValueError, 'UT3Frame.apply_transpose: ww is packed to N = 8, where the frame is padded',
+                ('U5f', ValueError, r'(?s)UT3Frame.apply_transpose: ww.array and .* disagree on the padded width N\..*pack\(ww.unpack\(\), N=6\)',
                  lambda: v.frame.apply_transpose(wide, np.ones(3))),
                 ('U6 (the backend S3)', ValueError, r'ut3_unscale_modes: scales has shape \(3, 2, 6\): 3 axes, where '
                  r'its pattern needs 2',
@@ -542,7 +542,7 @@ class TestTheFrontendBatch(unittest.TestCase):
                  lambda: fitting.local_model(t3m.MANIFOLD, p,
                                              ut3.UniformTuckerTensorTrain.from_t3(
                                                  t3.TuckerTensorTrain.randn((4, 5, 7), (2, 3, 2), (1, 2, 2, 1))))),
-                ('E4', ValueError, 'local_model: the batch is packed to N = 9, where the point is padded to N = 6',
+                ('E4', ValueError, r'(?s)local_model: batch.sample.array and .* disagree on the padded width N\..*batch.pack\(N=6\)',
                  lambda: fitting.local_model(t3m.MANIFOLD, self.batch.pack(N=9), ux)),
                 ('E5', TypeError, 'local_model: a TuckerTensorTrain takes a ragged batch, and this one is packed',
                  lambda: fitting.local_model(t3m.MANIFOLD, p, self.x))]
@@ -821,10 +821,6 @@ class TestWhereABatchEnters(unittest.TestCase):
             ('E2 mc_sgd, a draw', TypeError, e2 % DRAW,
              lambda: topt.mc_sgd(t3m.MANIFOLD, pk, ux, rng(0), 8,
                                  draw=self.draw_of(rg.take(np.arange(8))), max_iter=1)),
-            ('E4 newton_cg, the validation batch', ValueError,
-             VAL + ': the batch is packed to N = 8, where the point is padded to N = 6; pack its ragged '
-             'form with batch.pack(N=6)',
-             lambda: topt.newton_cg(t3m.MANIFOLD, pk, ux, val_batch=rg.pack(N=8), max_newton=1)),
             ('E5 gradient_descent', TypeError,
              'gradient_descent: a TuckerTensorTrain takes a ragged batch, and this one is packed (for a '
              'UniformTuckerTensorTrain): batch.unpack() is the ragged batch',
@@ -833,6 +829,10 @@ class TestWhereABatchEnters(unittest.TestCase):
             with self.subTest(row=row):
                 with self.assertRaisesRegex(error, exactly(words)):
                     call()
+        with self.subTest(row='E4 newton_cg, the validation batch'):
+            with self.assertRaisesRegex(ValueError, '(?s)^' + re.escape(VAL) + r': .* disagree on the padded width N\..*'
+                                        r'pack its ragged form with batch.pack\(N=6\)'):
+                topt.newton_cg(t3m.MANIFOLD, pk, ux, val_batch=rg.pack(N=8), max_newton=1)
         for who, call in ((DRAW, lambda: topt.mc_sgd(t3m.MANIFOLD, pk, ux, rng(0), 8, max_iter=1,
                                                      draw=self.draw_of(narrow.pack(N=6)))),
                           ('local_model', lambda: fitting.local_model(t3m.MANIFOLD, narrow.pack(N=8), ux))):

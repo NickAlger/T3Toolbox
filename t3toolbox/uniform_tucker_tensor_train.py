@@ -118,8 +118,8 @@ class PackedVectors(common.ExplicitEquality):
         ...
     ValueError: UniformTuckerTensorTrain.probe: ww.mode_sizes and self.shape disagree on N[2]. ...
     """
-    array:       Annotated[NDArray, Spec(len='d', elm_shape='stack+(N[i],)')]        # the packed object; a jax pytree leaf
-    mode_sizes:  Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]      # the real widths; static (aux)
+    array:       Annotated[NDArray, Spec(shape='(d,)+stack+(N,)', real='(N[i],)')]  # the packed object; a jax pytree leaf
+    mode_sizes:  Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]        # the real widths; static (aux)
 
     def __post_init__(self) -> None:
         self.validate()
@@ -161,7 +161,7 @@ class PackedVectors(common.ExplicitEquality):
                                                    #   whose sizes may differ by mode; () for anything else
     ) -> Annotated[
         'PackedVectors',
-        Spec(name='array',      len='d', elm_shape='P+stack+(N[i],)'),
+        Spec(name='array',      shape='(d,)+P+stack+(N,)', real='(N[i],)'),
         Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
     ]:  # P[j] = max over i of F_in[i][j]; the edge zero-padded to N
         """Pack a ragged per-mode object: its ``d`` arrays, each mode's edge padded with zeros to ``N``, stacked on a
@@ -220,7 +220,11 @@ class PackedVectors(common.ExplicitEquality):
 
     def allclose(
             self,
-            other:  'PackedVectors',               # its own padded width N
+            other: Annotated[
+                'PackedVectors',
+                Spec(name='array',      shape='(d,)+stack+(N_other,)', real='(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],
             rtol:   Optional[float] = None,        # None: the ambient jax-aware default (safety.comparison_rtol)
             atol:   Optional[float] = None,        # None: 0.0
     ) -> Annotated[NDArray, Spec(tags='bool', shape='()')]:  # one verdict for the whole object, its stacks included (a
@@ -364,23 +368,14 @@ def _require_packed(
     if value.mode_sizes != tuple(shape):
         raise ValueError('%s: %s has the mode sizes %s, where %s has the shape %s; data of other widths are not data '
                          'of %s' % (who, name, value.mode_sizes, noun, tuple(shape), noun))
-    _require_width(value, name, who, noun, N)
+    if value.N != N:
+        raise ValueError('%s: %s' % (who, _repack(value, name, N)))
     return value.array
 
 
-def _require_width(
-        value:  PackedVectors,              # a per-mode argument, parsed
-        name:   str,                        # its parameter: 'ww', 'c'
-        who:    str,                        # the method
-        noun:   str,                        # 'this tensor' | 'this tangent' | 'the frame' | 'the batch'
-        N:      int,                        # the object's padded width
-) -> None:
-    '''A :py:class:`~.PackedVectors` is packed to the object's padded width ``N``: a ``ValueError`` naming the
-    repacking otherwise. (The parse of a uniform argument compares its true sizes, the mode sizes, and not its padded
-    width.)'''
-    if value.N != N:
-        raise ValueError('%s: %s is packed to N = %d, where %s is padded to N = %d; repack it with '
-                         'PackedVectors.pack(%s.unpack(), N=%d)' % (who, name, value.N, noun, N, name, N))
+def _repack(value: PackedVectors, name: str, N: int) -> str:   # the way out, where a PackedVectors has another width
+    return '%s is packed to N = %d, and N = %d is needed: repack it with PackedVectors.pack(%s.unpack(), N=%d)' \
+        % (name, value.N, N, name, N)
 
 
 def _sample_notes(
@@ -392,7 +387,8 @@ def _sample_notes(
 ) -> dict:  # argument -> the way out its refusal ends with
     '''The ways out a uniform frontend sampling method adds to the refusals of its arguments: what is not a
     :py:class:`~.PackedVectors` where one is due is told how to make one (as :py:func:`_require_packed` tells it), a
-    ``PackedVectors`` where one array is due its ``.array``, and an index how to pack numpy's multi-index.'''
+    ``PackedVectors`` where one array is due its ``.array``, one of another width how to repack it, and an index how to
+    pack numpy's multi-index.'''
     notes = {}
     for name, value in values.items():
         if name == 'index':
@@ -403,6 +399,8 @@ def _sample_notes(
         elif not isinstance(value, PackedVectors):
             fix = _packed_fix(name, value, shape, N, order if name == 'ww' else ())
             notes[name] = 'A PackedVectors is the packed array with the mode sizes it was packed from: %s.' % fix
+        elif value.N != N and value.mode_sizes == tuple(shape):
+            notes[name] = _repack(value, name, N) + '.'
     return notes
 
 
@@ -417,8 +415,8 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
     ``docs/contributor/uniform_pytree_composition.md``. (The physical ``shape`` is a separate static int tuple on
     :py:class:`UniformTuckerTensorTrain` -- not a mask, and already value-hashable.)
     """
-    tucker_edge_mask:  Annotated[NDArray, Spec(tags='HOST bool', len='d',   elm_shape='C+(n[i],)')]
-    tt_edge_mask:      Annotated[NDArray, Spec(tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')]
+    tucker_edge_mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')]
+    tt_edge_mask:      Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')]
 
     def __post_init__(self):
         # Defensive READ-ONLY copies: the value key is cached on this frozen holder, so an aliased
@@ -430,8 +428,8 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
 
     @property
     def data(self) -> Tuple[
-        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
     ]:
         """The two raw rank-mask arrays, ``(tucker_edge_mask, tt_edge_mask)``."""
         return self.tucker_edge_mask, self.tt_edge_mask
@@ -450,29 +448,29 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     (``docs/uniform_supercore_layout.md``). Ranks may differ across the stack; the physical shape may
     not (``docs/uniform_ranks_and_varieties.md``).
     """
-    tucker_supercore:  Annotated[NDArray, Spec(len='d', elm_shape='C+(n[i], N[i])')]
-    tt_supercore:      Annotated[NDArray, Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')]
+    tucker_supercore:  Annotated[NDArray, Spec(shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')]
+    tt_supercore:      Annotated[NDArray, Spec(shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')]
     shape:             Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]  # the real mode sizes, one for the stack
     masks:             UT3Masks                                                     # static rank structure: two edge masks
 
     # ----------------------------------------------------------------- views
     @cached_property
     def supercores(self) -> Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
     ]:
         """``(tucker_supercore, tt_supercore)``."""
         return self.tucker_supercore, self.tt_supercore
 
     @cached_property
     def data(self) -> Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         Annotated[
             Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
             ],
             Spec(name='masks')
         ],
@@ -520,21 +518,21 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     # (`shape` is a stored field above -- the real mode dims, shared across the stack.)
 
     @cached_property
-    def tucker_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', len='d', elm_shape='C')]:
+    def tucker_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]:
         """Real Tucker ranks (from ``tucker_edge_mask``; may vary across the stack)."""
         return self.masks.tucker_edge_mask.sum(axis=-1)
 
     @cached_property
-    def tt_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', len='d+1', elm_shape='C')]:
+    def tt_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]:
         """Real TT ranks (from ``tt_edge_mask``; may vary across the stack)."""
         return self.masks.tt_edge_mask.sum(axis=-1)
 
     @cached_property
     def structure(self) -> Tuple[
-        Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
-        Annotated[NDArray, Spec(name='tucker_ranks', tags='HOST int', len='d',   elm_shape='C')],
-        Annotated[NDArray, Spec(name='tt_ranks',     tags='HOST int', len='d+1', elm_shape='C')],
-        Annotated[Tuple[int, ...], Spec(name='stack_shape', value='C')],
+        Annotated[Tuple[int, ...], Spec(name='shape',        value='(N[0],...,N[d-1])')],
+        Annotated[NDArray, Spec(name='tucker_ranks', tags='HOST int', shape='(d,)+C')],
+        Annotated[NDArray, Spec(name='tt_ranks',     tags='HOST int', shape='(d+1,)+C')],
+        Annotated[Tuple[int, ...], Spec(name='stack_shape',  value='C')],
     ]:
         """``(shape, tucker_ranks, tt_ranks, stack_shape)`` -- the real structure."""
         return self.shape, self.tucker_ranks, self.tt_ranks, self.stack_shape
@@ -632,11 +630,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(name='tucker_supercore',       len='d', elm_shape='C+(m[i], M[i])'),
-        Spec(name='tt_supercore',           len='d', elm_shape='C+(q[i], m[i], q[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+C+(m, M)',    real='(mm[i], M[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(M[0],...,M[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
     ]:  # m[i] = n[d-1-i], M[i] = N[d-1-i], q[i] = r[d-i]
         """Reverse the mode order."""
         return _from_data(ut3_operations.ut3_reverse(self.data))
@@ -647,11 +645,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             stop:   int,  # one past the last site
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(name='tucker_supercore',       len='e', elm_shape='C+(m[i], M[i])'),
-        Spec(name='tt_supercore',           len='e', elm_shape='C+(q[i], m[i], q[i+1])'),
+        Spec(name='tucker_supercore',       shape='(e,)+C+(m, M)',    real='(mm[i], M[i])'),
+        Spec(name='tt_supercore',           shape='(e,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  len='e'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='e',   elm_shape='C+(m[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='e+1', elm_shape='C+(q[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(e,)+C+(m,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(e+1,)+C+(q,)', value='mq')
     ]:  # the sites start..stop-1 and the bonds start..stop, at the same padded widths: M[i] = N[start+i], and so on
         """The piece of this train at the sites ``start, ..., stop - 1``, as on the ragged
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment`. Its boundary legs are the cut
@@ -704,11 +702,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(name='tucker_supercore',       len='d', elm_shape='C+(n[i], N[i])'),
-        Spec(name='tt_supercore',           len='d', elm_shape='C+(q[i], n[i], q[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+C+(n, N)',    real='(mn[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+C+(q, n, q)', real='(mq[i], mn[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
     ]:  # q[0] = 1 at a closed end, its one real slot slot 0, else r[0]; q[d] likewise
         """Contract the boundary vectors into the end TT cores, so that each closed end has one real slot: the
         closed tensor is unchanged, ``x.squash_tails(a, b).to_dense() == x.to_dense(a, b)``.
@@ -739,7 +737,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             scales: Annotated[
                 'PackedVectors',
-                Spec(name='array',      len='d', elm_shape='(N[i],)'),
+                Spec(name='array',      shape='(d,)+(N,)', real='(N[i],)'),
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],  # as given to the rescaling, packed
     ) -> 'UniformTuckerTensorTrain':  # the Tucker supercore's last axis scaled
@@ -835,11 +833,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             other: Annotated[
                 'UniformTuckerTensorTrain',
-                Spec(name='tucker_supercore',       len='d', elm_shape='C+(n_other[i], N[i])'),
-                Spec(name='tt_supercore',           len='d', elm_shape='C+(r_other[i], n_other[i], r_other[i+1])'),
+                Spec(name='tucker_supercore',       shape='(d,)+C+(n_other, N)',                real='(mn_other[i], N[i])'),
+                Spec(name='tt_supercore',           shape='(d,)+C+(r_other, n_other, r_other)', real='(mr_other[i], mn_other[i], mr_other[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n_other[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r_other[i],)')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n_other,)',   value='mn_other'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r_other,)', value='mr_other')
             ],
 
             rtol:  Optional[float] = None,  # None: the ambient jax-aware default (safety.comparison_rtol)
@@ -883,19 +881,19 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             other: Annotated[
                 'UniformTuckerTensorTrain',
-                Spec(name='tucker_supercore',       len='d', elm_shape='C+(n_other[i], N[i])'),
-                Spec(name='tt_supercore',           len='d', elm_shape='C+(r_other[i], n_other[i], r_other[i+1])'),
+                Spec(name='tucker_supercore',       shape='(d,)+C+(n_other, N)',                real='(mn_other[i], N[i])'),
+                Spec(name='tt_supercore',           shape='(d,)+C+(r_other, n_other, r_other)', real='(mr_other[i], mn_other[i], mr_other[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n_other[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r_other[i],)')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n_other,)',   value='mn_other'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r_other,)', value='mr_other')
             ],
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(name='tucker_supercore',       len='d', elm_shape='C+(n[i]+n_other[i], N[i])'),
-        Spec(name='tt_supercore',           len='d', elm_shape='C+(r[i]+r_other[i], n[i]+n_other[i], r[i+1]+r_other[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+C+(n+n_other, N)',                    real='(mn[i]⊕mn_other[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+C+(r+r_other, n+n_other, r+r_other)', real='(mr[i]⊕mr_other[i], mn[i]⊕mn_other[i], mr[i+1]⊕mr_other[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i]+n_other[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i]+r_other[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n+n_other,)',   value='mn⊕mn_other'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r+r_other,)', value='mr⊕mr_other')
     ]:  # not squashed
         """The sum of two uniform Tucker tensor trains: the direct sum of the chains, boundary legs included, so
         the ranks and the masks are concatenated (the end masks then have gaps when a leg is padded). Closed with
@@ -915,19 +913,19 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             other: Annotated[
                 'UniformTuckerTensorTrain',
-                Spec(name='tucker_supercore',       len='d', elm_shape='C+(n_other[i], N[i])'),
-                Spec(name='tt_supercore',           len='d', elm_shape='C+(r_other[i], n_other[i], r_other[i+1])'),
+                Spec(name='tucker_supercore',       shape='(d,)+C+(n_other, N)',                real='(mn_other[i], N[i])'),
+                Spec(name='tt_supercore',           shape='(d,)+C+(r_other, n_other, r_other)', real='(mr_other[i], mn_other[i], mr_other[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n_other[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r_other[i],)')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n_other,)',   value='mn_other'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r_other,)', value='mr_other')
             ],
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(name='tucker_supercore',       len='d', elm_shape='C+(n[i]+n_other[i], N[i])'),
-        Spec(name='tt_supercore',           len='d', elm_shape='C+(r[i]+r_other[i], n[i]+n_other[i], r[i+1]+r_other[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+C+(n+n_other, N)',                    real='(mn[i]⊕mn_other[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+C+(r+r_other, n+n_other, r+r_other)', real='(mr[i]⊕mr_other[i], mn[i]⊕mn_other[i], mr[i+1]⊕mr_other[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i]+n_other[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i]+r_other[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n+n_other,)',   value='mn⊕mn_other'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r+r_other,)', value='mr⊕mr_other')
     ]:  # not squashed
         cv._refuse_tensor_arithmetic(other, 'x + v, x - v')
         t3._refuse_other_layer('UniformTuckerTensorTrain.__sub__', self, other)
@@ -938,11 +936,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(name='tucker_supercore',       len='d', elm_shape='(m[i], N[i])'),
-        Spec(name='tt_supercore',           len='d', elm_shape='(q[i], m[i], q[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='(m[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='(q[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(m,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(q,)', value='mq')
     ]:  # m[i], q[i]: the sums of n[i], r[i] over C, the boundary legs included
         """Sum the represented tensors over the entire stack -> one unstacked uniform T3 (genuine tensor
         sum, not corewise): the direct sum of the ``S`` chains, so the boundary legs are ``S`` times as long;
@@ -958,11 +956,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             other: Annotated[
                 'UniformTuckerTensorTrain',
-                Spec(name='tucker_supercore',       len='d', elm_shape='C+(n_other[i], N[i])'),
-                Spec(name='tt_supercore',           len='d', elm_shape='C+(r_other[i], n_other[i], r_other[i+1])'),
+                Spec(name='tucker_supercore',       shape='(d,)+C+(n_other, N)',                real='(mn_other[i], N[i])'),
+                Spec(name='tt_supercore',           shape='(d,)+C+(r_other, n_other, r_other)', real='(mr_other[i], mn_other[i], mr_other[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n_other[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r_other[i],)')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n_other,)',   value='mn_other'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r_other,)', value='mr_other')
             ],
             use_orthogonalization: bool = True,  # for numerical stability
 
@@ -1035,7 +1033,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     # ----------------------------------------------------------------- sampling / evaluation
     def entries(
             self,
-            index: Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],  # one array, not bool
+            index: Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # one array, not bool
 
             left_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
@@ -1096,7 +1094,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             ww: Annotated[
                 'PackedVectors',
-                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='array',      space='P⊗V_i', shape='(d,)+F_in[i]+W+(N,)', real='(N[i],)'),
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],  # input jets
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
@@ -1146,7 +1144,6 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         match_types(UniformTuckerTensorTrain.apply, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.apply')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww))
-        _require_width(ww, 'ww', 'UniformTuckerTensorTrain.apply', 'this tensor', self.N)
         return ut3_sampling.ut3_apply(self.data, ww.array, order=order,
                                       left_boundary=left_boundary, right_boundary=right_boundary)
 
@@ -1154,7 +1151,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             ww: Annotated[
                 'PackedVectors',
-                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='array',      space='P⊗V_i', shape='(d,)+F_in[i]+W+(N,)', real='(N[i],)'),
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],  # input jets
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
@@ -1167,7 +1164,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ] = 'ones',
     ) -> Annotated[
         'PackedVectors',
-        Spec(name='array',      space='P⊗V_i*', len='d', elm_shape='F+W+C+[(r[0],)]+(N[i],)'),
+        Spec(name='array',      space='P⊗V_i*', shape='(d,)+F+W+C+[(r[0],)]+(N,)', real='(N[i],)'),
         Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
     ]:  # z
         """Probe: contract all-but-one mode, for each mode (leaving mode ``i`` free), without forming the dense tensor:
@@ -1216,7 +1213,6 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww))
         _require_right_leg_closed(right_boundary, 'UniformTuckerTensorTrain.probe')
-        _require_width(ww, 'ww', 'UniformTuckerTensorTrain.probe', 'this tensor', self.N)
         return PackedVectors(ut3_sampling.ut3_probe(self.data, ww.array, order=order,
                                                     left_boundary=left_boundary,
                                                     right_boundary=right_boundary), self.shape)
@@ -1226,7 +1222,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             ww: Annotated[
                 'PackedVectors',
-                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='array',      space='P⊗V_i', shape='(d,)+F_in[i]+W+(N,)', real='(N[i],)'),
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],  # input jets
 
@@ -1243,11 +1239,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
-        Spec(name='coordinates.dB',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
-        Spec(name='coordinates.dG',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])'),
+        Spec(name='coordinates.dB',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)',    real='(mn[i], N[i])'),
+        Spec(name='coordinates.dG',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
     ]:  # this tensor's masks
         """Corewise (non-manifold) transpose of :py:meth:`apply`: the derivative of ``⟨c, apply(ww)⟩`` in the
         supercores, a covector of the uniform core space -- for a core-wise optimizer (Adam, L-BFGS).
@@ -1290,7 +1286,6 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         match_types(UniformTuckerTensorTrain.apply_corewise_transpose, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.apply_corewise_transpose')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww, c_array=c))
-        _require_width(ww, 'ww', 'UniformTuckerTensorTrain.apply_corewise_transpose', 'this tensor', self.N)
         return self._cotangent(ut3_sampling.ut3_apply_corewise_transpose(self.data, ww.array, c, order=order,
                                                                          sum_over_samples=sum_over_samples,
                                                                          left_boundary=left_boundary,
@@ -1298,8 +1293,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def entries_corewise_transpose(
             self,
-            index:  Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],  # one array, not bool
-            c:      Annotated[NDArray, Spec(space='Y', shape='W+K+C+[(r[0],)]+[(r[d],)]')],
+            index:  Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # one array, not bool
+            c:      Annotated[NDArray, Spec(space='Y',       shape='W+K+C+[(r[0],)]+[(r[d],)]')],
 
             sum_over_samples: bool = True,  # False: W joins the stack
 
@@ -1311,11 +1306,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
-        Spec(name='coordinates.dB',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
-        Spec(name='coordinates.dG',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])'),
+        Spec(name='coordinates.dB',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)',    real='(mn[i], N[i])'),
+        Spec(name='coordinates.dG',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
     ]:  # this tensor's masks
         """Corewise transpose of :py:meth:`entries`: the derivative of ``⟨c, entries(index)⟩`` in the supercores (the
         one-hot :py:meth:`apply_corewise_transpose`, scattering ``c`` at ``index``). ``index`` is one integer array
@@ -1332,12 +1327,12 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             ww: Annotated[
                 'PackedVectors',
-                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='array',      space='P⊗V_i', shape='(d,)+F_in[i]+W+(N,)', real='(N[i],)'),
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],  # input jets
             c: Annotated[
                 'PackedVectors',
-                Spec(name='array',      space='P*⊗V_i', len='d', elm_shape='F+W+K+C+[(r[0],)]+(N[i],)'),
+                Spec(name='array',      space='P*⊗V_i', shape='(d,)+F+W+K+C+[(r[0],)]+(N,)', real='(N[i],)'),
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],
 
@@ -1352,11 +1347,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
-        Spec(name='coordinates.dB',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
-        Spec(name='coordinates.dG',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])'),
+        Spec(name='coordinates.dB',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)',    real='(mn[i], N[i])'),
+        Spec(name='coordinates.dG',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
     ]:  # this tensor's masks
         """Corewise transpose of :py:meth:`probe`: the derivative of ``⟨c, probe(ww)⟩`` in the supercores. Like
         :py:meth:`apply_corewise_transpose` but ``c`` carries one free mode per probe: ``ww`` and ``c`` are
@@ -1368,8 +1363,6 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe_corewise_transpose')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww, c=c))
         _require_right_leg_closed(right_boundary, 'UniformTuckerTensorTrain.probe_corewise_transpose')
-        _require_width(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_transpose', 'this tensor', self.N)
-        _require_width(c, 'c', 'UniformTuckerTensorTrain.probe_corewise_transpose', 'this tensor', self.N)
         return self._cotangent(ut3_sampling.ut3_probe_corewise_transpose(self.data, ww.array, c.array, order=order,
                                                                          sum_over_samples=sum_over_samples,
                                                                          left_boundary=left_boundary,
@@ -1378,16 +1371,16 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     def _cotangent(
             self,
             arrays: Tuple[
-                Annotated[NDArray, Spec(name='dB', space='X*', len='d', elm_shape='S+C+(n[i], N[i])')],
-                Annotated[NDArray, Spec(name='dG', space='X*', len='d', elm_shape='S+C+(r[i], n[i], r[i+1])')],
+                Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+S+C+(n, N)',    real='(mn[i], N[i])')],
+                Annotated[NDArray, Spec(name='dG', space='X*', shape='(d,)+S+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
             ],  # S: the stack in front of C, [W]+[K] as the transpose left it
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
-        Spec(name='coordinates.dB',         space='X*', len='d', elm_shape='S+C+(n[i], N[i])'),
-        Spec(name='coordinates.dG',         space='X*', len='d', elm_shape='S+C+(r[i], n[i], r[i+1])'),
+        Spec(name='coordinates.dB',         space='X*', shape='(d,)+S+C+(n, N)',    real='(mn[i], N[i])'),
+        Spec(name='coordinates.dG',         space='X*', shape='(d,)+S+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
     ]:  # this tensor's masks
         """The covector of the uniform core space at this tensor with the supercores ``arrays``."""
         match_types(UniformTuckerTensorTrain._cotangent, locals())
@@ -1398,11 +1391,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             v: 'cv.UT3CorewiseTangent',  # stack K+C, this tensor's masks
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(name='tucker_supercore',       len='d', elm_shape='K+C+(n[i]+n[i], N[i])'),
-        Spec(name='tt_supercore',           len='d', elm_shape='K+C+(q[i], n[i]+n[i], q[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+K+C+(n+n, N)',    real='(mn[i]⊕mn[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+K+C+(q, n+n, q)', real='(mq[i], mn[i]⊕mn[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(n[i]+n[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(q[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
     ]:  # q[i] = 2 r[i] for 0 < i < d, q[0] = r[0], q[d] = r[d]
         """The tensor of the core-space vector ``v`` at this point, a uniform T3 of doubled ranks.
 
@@ -1439,17 +1432,17 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             ww: Annotated[
                 'PackedVectors',
-                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='array',      space='P⊗V_i', shape='(d,)+F_in[i]+W+(N,)', real='(N[i],)'),
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],  # input jets
 
             core_directions: Annotated[
                 'cv.UT3CorewiseTangent',
-                Spec(name='coordinates.dB',         space='X', len='d', elm_shape='K+C+(n[i], N[i])'),
-                Spec(name='coordinates.dG',         space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+                Spec(name='coordinates.dB',         space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG',         space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+M+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+M+(r,)', value='mr')
             ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
@@ -1461,7 +1454,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ] = 'ones',
     ) -> Annotated[
         'PackedVectors',
-        Spec(name='array',      space='P⊗V_i*', len='d', elm_shape='F+W+K+C+[(r[0],)]+(N[i],)'),
+        Spec(name='array',      space='P⊗V_i*', shape='(d,)+F+W+K+C+[(r[0],)]+(N,)', real='(N[i],)'),
         Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
     ]:  # J v
         """The corewise forward derivative of :py:meth:`probe` on supercores: ``J v`` along the core-space vector
@@ -1482,7 +1475,6 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe_corewise_tangent')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww))
         _require_right_leg_closed(right_boundary, 'UniformTuckerTensorTrain.probe_corewise_tangent')
-        _require_width(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_tangent', 'this tensor', self.N)
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.probe_corewise_tangent')
         z = ut3_sampling.ut3_probe_corewise_tangent(self.data, ww.array, directions, order=order,
                                                     left_boundary=left_boundary, right_boundary=right_boundary)
@@ -1492,22 +1484,22 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             ww: Annotated[
                 'PackedVectors',
-                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='array',      space='P⊗V_i', shape='(d,)+F_in[i]+W+(N,)', real='(N[i],)'),
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],  # input jets
             c: Annotated[
                 'PackedVectors',
-                Spec(name='array',      space='P*⊗V_i', len='d', elm_shape='F+W+C+[(r[0],)]+(N[i],)'),
+                Spec(name='array',      space='P*⊗V_i', shape='(d,)+F+W+C+[(r[0],)]+(N,)', real='(N[i],)'),
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],
 
             core_directions: Annotated[
                 'cv.UT3CorewiseTangent',
-                Spec(name='coordinates.dB',         space='X', len='d', elm_shape='K+C+(n[i], N[i])'),
-                Spec(name='coordinates.dG',         space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+                Spec(name='coordinates.dB',         space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG',         space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+M+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+M+(r,)', value='mr')
             ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
             order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,           # False: W joins the stack
@@ -1520,11 +1512,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
-        Spec(name='coordinates.dB',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
-        Spec(name='coordinates.dG',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])'),
+        Spec(name='coordinates.dB',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)',    real='(mn[i], N[i])'),
+        Spec(name='coordinates.dG',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
     ]:  # this tensor's masks
         """The corewise Hessian of :py:meth:`probe` on supercores: the second derivative of ``<c, z>`` in the
         supercores, applied to ``core_directions`` (as :py:meth:`probe_corewise_tangent` takes it), a covector. The
@@ -1540,8 +1532,6 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe_corewise_hessian')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww, c=c))
         _require_right_leg_closed(right_boundary, 'UniformTuckerTensorTrain.probe_corewise_hessian')
-        _require_width(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_hessian', 'this tensor', self.N)
-        _require_width(c, 'c', 'UniformTuckerTensorTrain.probe_corewise_hessian', 'this tensor', self.N)
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.probe_corewise_hessian')
         return self._cotangent(ut3_sampling.ut3_probe_corewise_hessian(self.data, ww.array, c.array, directions, order=order,
                                                                        sum_over_samples=sum_over_samples,
@@ -1552,17 +1542,17 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             ww: Annotated[
                 'PackedVectors',
-                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='array',      space='P⊗V_i', shape='(d,)+F_in[i]+W+(N,)', real='(N[i],)'),
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],  # input jets
 
             core_directions: Annotated[
                 'cv.UT3CorewiseTangent',
-                Spec(name='coordinates.dB',         space='X', len='d', elm_shape='K+C+(n[i], N[i])'),
-                Spec(name='coordinates.dG',         space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+                Spec(name='coordinates.dB',         space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG',         space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+M+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+M+(r,)', value='mr')
             ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
@@ -1579,7 +1569,6 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         match_types(UniformTuckerTensorTrain.apply_corewise_tangent, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.apply_corewise_tangent')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww))
-        _require_width(ww, 'ww', 'UniformTuckerTensorTrain.apply_corewise_tangent', 'this tensor', self.N)
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.apply_corewise_tangent')
         return ut3_sampling.ut3_apply_corewise_tangent(self.data, ww.array, directions, order=order,
                                                        left_boundary=left_boundary, right_boundary=right_boundary)
@@ -1588,7 +1577,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             ww: Annotated[
                 'PackedVectors',
-                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='array',      space='P⊗V_i', shape='(d,)+F_in[i]+W+(N,)', real='(N[i],)'),
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],  # input jets
 
@@ -1596,11 +1585,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
             core_directions: Annotated[
                 'cv.UT3CorewiseTangent',
-                Spec(name='coordinates.dB',         space='X', len='d', elm_shape='K+C+(n[i], N[i])'),
-                Spec(name='coordinates.dG',         space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+                Spec(name='coordinates.dB',         space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG',         space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+M+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+M+(r,)', value='mr')
             ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
             order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,           # False: W joins the stack
@@ -1613,11 +1602,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
-        Spec(name='coordinates.dB',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
-        Spec(name='coordinates.dG',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])'),
+        Spec(name='coordinates.dB',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)',    real='(mn[i], N[i])'),
+        Spec(name='coordinates.dG',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
     ]:  # this tensor's masks
         """The corewise Hessian of :py:meth:`apply` on supercores, as :py:meth:`probe_corewise_hessian`. ``ww`` is a
         :py:class:`~.PackedVectors`, as for :py:meth:`apply`; ``c`` one array (a ``PackedVectors`` there raises a
@@ -1626,7 +1615,6 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         match_types(UniformTuckerTensorTrain.apply_corewise_hessian, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.apply_corewise_hessian')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww, c_array=c))
-        _require_width(ww, 'ww', 'UniformTuckerTensorTrain.apply_corewise_hessian', 'this tensor', self.N)
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.apply_corewise_hessian')
         return self._cotangent(ut3_sampling.ut3_apply_corewise_hessian(self.data, ww.array, c, directions, order=order,
                                                                        sum_over_samples=sum_over_samples,
@@ -1635,15 +1623,15 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def entries_corewise_tangent(
             self,
-            index: Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],  # one array, not bool
+            index: Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # one array, not bool
 
             core_directions: Annotated[
                 'cv.UT3CorewiseTangent',
-                Spec(name='coordinates.dB',         space='X', len='d', elm_shape='K+C+(n[i], N[i])'),
-                Spec(name='coordinates.dG',         space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+                Spec(name='coordinates.dB',         space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG',         space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+M+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+M+(r,)', value='mr')
             ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
 
             left_boundary: Union[
@@ -1664,16 +1652,16 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def entries_corewise_hessian(
             self,
-            index:  Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],  # one array, not bool
-            c:      Annotated[NDArray, Spec(space='Y', shape='W+C+[(r[0],)]+[(r[d],)]')],
+            index:  Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # one array, not bool
+            c:      Annotated[NDArray, Spec(space='Y',       shape='W+C+[(r[0],)]+[(r[d],)]')],
 
             core_directions: Annotated[
                 'cv.UT3CorewiseTangent',
-                Spec(name='coordinates.dB',         space='X', len='d', elm_shape='K+C+(n[i], N[i])'),
-                Spec(name='coordinates.dG',         space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+                Spec(name='coordinates.dB',         space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG',         space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+M+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+M+(r,)', value='mr')
             ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
             sum_over_samples: bool = True,  # False: W joins the stack
 
@@ -1685,11 +1673,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
-        Spec(name='coordinates.dB',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
-        Spec(name='coordinates.dG',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])'),
+        Spec(name='coordinates.dB',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)',    real='(mn[i], N[i])'),
+        Spec(name='coordinates.dG',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
     ]:  # this tensor's masks
         """The corewise Hessian of :py:meth:`entries` on supercores, as :py:meth:`probe_corewise_hessian`. The uniform
         mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries_corewise_hessian`. ``index`` is
@@ -1724,11 +1712,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(name='tucker_supercore',       len='d', elm_shape='C+(m[i], N[i])'),
-        Spec(name='tt_supercore',           len='d', elm_shape='C+(r[i], m[i], r[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+C+(r, m, r)', real='(mr[i], mm[i], mr[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
     ]:  # m[i] = min(N[i], n[i])
         """Orthogonalize the Tucker cores, pushing the remainder up into the TT cores."""
         return _from_data(ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores(self.data))
@@ -1737,11 +1725,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(name='tucker_supercore',       len='d', elm_shape='C+(m[i], N[i])'),
-        Spec(name='tt_supercore',           len='d', elm_shape='C+(r[i], m[i], r[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+C+(r, m, r)', real='(mr[i], mm[i], mr[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
     ]:  # m[i] = min(n[i], r[i] r[i+1])
         """Up-orthogonalize the TT cores, pushing the remainder down into the Tucker cores."""
         return _from_data(ut3_orthogonalization.ut3_up_orthogonalize_tt_cores(self.data))
@@ -1750,11 +1738,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(name='tucker_supercore',       len='d', elm_shape='C+(n[i], N[i])'),
-        Spec(name='tt_supercore',           len='d', elm_shape='C+(q[i], n[i], q[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+C+(n, N)',    real='(mn[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+C+(q, n, q)', real='(mq[i], mn[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
     ]:  # q[0] = r[0], q[i+1] = min(q[i] n[i], r[i+1]) for i < d-1, q[d] = r[d]
         """Left-orthogonalize the TT cores."""
         return _from_data(ut3_orthogonalization.ut3_left_orthogonalize_tt_cores(self.data))
@@ -1763,11 +1751,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(name='tucker_supercore',       len='d', elm_shape='C+(n[i], N[i])'),
-        Spec(name='tt_supercore',           len='d', elm_shape='C+(q[i], n[i], q[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+C+(n, N)',    real='(mn[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+C+(q, n, q)', real='(mq[i], mn[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
     ]:  # q[d] = r[d], q[i] = min(n[i] q[i+1], r[i]) for i > 0, q[0] = r[0]
         """Right-orthogonalize the TT cores."""
         return _from_data(ut3_orthogonalization.ut3_right_orthogonalize_tt_cores(self.data))
@@ -1794,8 +1782,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
             ] = 'ones',  # only whether it is None is read
     ) -> Tuple[
-        Annotated[NDArray, Spec(name='tucker ranks', tags='HOST int', len='d',   elm_shape='C')],
-        Annotated[NDArray, Spec(name='tt ranks',     tags='HOST int', len='d+1', elm_shape='C')],
+        Annotated[NDArray, Spec(name='tucker ranks', tags='HOST int', shape='(d,)+C')],
+        Annotated[NDArray, Spec(name='tt ranks',     tags='HOST int', shape='(d+1,)+C')],
     ]:
         """Structural minimal ranks ``(min_tucker_ranks, min_tt_ranks)`` for this UT3's shape/ranks.
         HOST numpy always, like all uniform rank metadata (masks/ranks are static structure; a jax rank
@@ -1817,8 +1805,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
             ] = 'ones',  # only whether it is None is read
     ) -> Tuple[
-        Annotated[NDArray, Spec(name='tucker ranks', tags='HOST int', len='d',   elm_shape='C')],
-        Annotated[NDArray, Spec(name='tt ranks',     tags='HOST int', len='d+1', elm_shape='C')],
+        Annotated[NDArray, Spec(name='tucker ranks', tags='HOST int', shape='(d,)+C')],
+        Annotated[NDArray, Spec(name='tt ranks',     tags='HOST int', shape='(d+1,)+C')],
     ]:
         """This point's ranks plus ``p`` per stack element: the uniform twin of
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.oversampled_ranks`. An open boundary leg
@@ -1873,14 +1861,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     ) -> Tuple[
         Annotated[
             'UniformTuckerTensorTrain',
-            Spec(name='tucker_supercore',       len='d', elm_shape='C+(m[i], N[i])'),
-            Spec(name='tt_supercore',           len='d', elm_shape='C+(q[i], m[i], q[i+1])'),
+            Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
+            Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
         ],  # left-orthogonal; q[0] = 1 at a closed end, its one real slot slot 0, else r[0]; q[d] likewise
-        Annotated[NDArray, Spec(name='Tucker singular values', len='d',   elm_shape='C+(m[i],)')],
-        Annotated[NDArray, Spec(name='TT singular values',     len='d+1', elm_shape='C+(q[i],)')],
+        Annotated[NDArray, Spec(name='Tucker singular values', shape='(d,)+C+(m,)',   real='(mm[i],)')],
+        Annotated[NDArray, Spec(name='TT singular values',     shape='(d+1,)+C+(q,)', real='(mq[i],)')],
     ]:
         """Mask-truncated T3-SVD -- the basic algorithm, matching ragged :py:meth:`TuckerTensorTrain.t3svd`
         on real parts. Always **left-orthogonal**; under truncation **not** necessarily minimal (use
@@ -1957,11 +1945,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(name='tucker_supercore',       len='d', elm_shape='C+(m[i], N[i])'),
-        Spec(name='tt_supercore',           len='d', elm_shape='C+(q[i], m[i], q[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
     ]:  # q[0] = 1 at a closed end, its one real slot slot 0, else r[0]; q[d] likewise
         """A single directional sweep that drops structurally-redundant ranks (the separate
         rank-minimization step; :py:meth:`t3svd` does not minimize). ``'right_to_left'`` returns a
@@ -2209,13 +2197,13 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
 def _from_data(
         data: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
                 ],
                 Spec(name='masks')
             ],
@@ -2280,27 +2268,27 @@ class UT3Weights(common.ExplicitEquality):
     >>> print(bool(np.isfinite(ut3.ut3_weighted_norm(ux, Wr))))            # so the GK norm stays finite
     True
     """
-    tucker_weight_supercore:  Annotated[NDArray, Spec(len='d',   elm_shape='C+(n[i],)')]
-    tt_weight_supercore:      Annotated[NDArray, Spec(len='d+1', elm_shape='C+(r[i],)')]
+    tucker_weight_supercore:  Annotated[NDArray, Spec(shape='(d,)+C+(n,)',   real='(mn[i],)')]
+    tt_weight_supercore:      Annotated[NDArray, Spec(shape='(d+1,)+C+(r,)', real='(mr[i],)')]
     masks:                    UT3Masks  # static rank structure: the SAME edge masks as the weighted train
 
     # ----------------------------------------------------------------- views
     @cached_property
     def supercores(self) -> Tuple[
-        Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n[i],)')],
-        Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r[i],)')],
+        Annotated[NDArray, Spec(name='tucker_weight_supercore', shape='(d,)+C+(n,)',   real='(mn[i],)')],
+        Annotated[NDArray, Spec(name='tt_weight_supercore',     shape='(d+1,)+C+(r,)', real='(mr[i],)')],
     ]:
         """``(tucker_weight_supercore, tt_weight_supercore)``."""
         return self.tucker_weight_supercore, self.tt_weight_supercore
 
     @cached_property
     def data(self) -> Tuple[
-        Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n[i],)')],
-        Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r[i],)')],
+        Annotated[NDArray, Spec(name='tucker_weight_supercore', shape='(d,)+C+(n,)',   real='(mn[i],)')],
+        Annotated[NDArray, Spec(name='tt_weight_supercore',     shape='(d+1,)+C+(r,)', real='(mr[i],)')],
         Annotated[
             Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
             ],
             Spec(name='masks')
         ],
@@ -2335,12 +2323,12 @@ class UT3Weights(common.ExplicitEquality):
 
     # ------------------------------------------------- original (real) structure
     @cached_property
-    def tucker_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', len='d', elm_shape='C')]:
+    def tucker_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]:
         """Real Tucker ranks (from ``tucker_edge_mask``; may vary across the stack)."""
         return self.masks.tucker_edge_mask.sum(axis=-1)
 
     @cached_property
-    def tt_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', len='d+1', elm_shape='C')]:
+    def tt_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]:
         """Real TT ranks (from ``tt_edge_mask``; may vary across the stack)."""
         return self.masks.tt_edge_mask.sum(axis=-1)
 
@@ -2403,17 +2391,17 @@ class UT3Weights(common.ExplicitEquality):
             self,
             other: Annotated[
                 'UT3Weights',
-                Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n_other[i],)'),
-                Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r_other[i],)'),
-                Spec(name='masks.tucker_edge_mask',  tags='HOST bool', len='d',   elm_shape='C+(n_other[i],)'),
-                Spec(name='masks.tt_edge_mask',      tags='HOST bool', len='d+1', elm_shape='C+(r_other[i],)')
+                Spec(name='tucker_weight_supercore', shape='(d,)+C+(n_other,)',   real='(mn_other[i],)'),
+                Spec(name='tt_weight_supercore',     shape='(d+1,)+C+(r_other,)', real='(mr_other[i],)'),
+                Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+C+(n_other,)',   value='mn_other'),
+                Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+C+(r_other,)', value='mr_other')
             ],
     ) -> Annotated[
         'UT3Weights',
-        Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n[i]+n_other[i],)'),
-        Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r[i]+r_other[i],)'),
-        Spec(name='masks.tucker_edge_mask',  tags='HOST bool', len='d',   elm_shape='C+(n[i]+n_other[i],)'),
-        Spec(name='masks.tt_edge_mask',      tags='HOST bool', len='d+1', elm_shape='C+(r[i]+r_other[i],)')
+        Spec(name='tucker_weight_supercore', shape='(d,)+C+(n+n_other,)',   real='(mn[i]⊕mn_other[i],)'),
+        Spec(name='tt_weight_supercore',     shape='(d+1,)+C+(r+r_other,)', real='(mr[i]⊕mr_other[i],)'),
+        Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+C+(n+n_other,)',   value='mn⊕mn_other'),
+        Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+C+(r+r_other,)', value='mr⊕mr_other')
     ]:
         """Per-edge concatenation with ``other`` -- the ``+`` / direct-sum combine (ranks add, padded
         widths add). The output mask **may go gappy** if either input has rank slack, which is expected
@@ -2425,17 +2413,17 @@ class UT3Weights(common.ExplicitEquality):
             self,
             other: Annotated[
                 'UT3Weights',
-                Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n_other[i],)'),
-                Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r_other[i],)'),
-                Spec(name='masks.tucker_edge_mask',  tags='HOST bool', len='d',   elm_shape='C+(n_other[i],)'),
-                Spec(name='masks.tt_edge_mask',      tags='HOST bool', len='d+1', elm_shape='C+(r_other[i],)')
+                Spec(name='tucker_weight_supercore', shape='(d,)+C+(n_other,)',   real='(mn_other[i],)'),
+                Spec(name='tt_weight_supercore',     shape='(d+1,)+C+(r_other,)', real='(mr_other[i],)'),
+                Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+C+(n_other,)',   value='mn_other'),
+                Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+C+(r_other,)', value='mr_other')
             ],
     ) -> Annotated[
         'UT3Weights',
-        Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n[i]*n_other[i],)'),
-        Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r[i]*r_other[i],)'),
-        Spec(name='masks.tucker_edge_mask',  tags='HOST bool', len='d',   elm_shape='C+(n[i]*n_other[i],)'),
-        Spec(name='masks.tt_edge_mask',      tags='HOST bool', len='d+1', elm_shape='C+(r[i]*r_other[i],)')
+        Spec(name='tucker_weight_supercore', shape='(d,)+C+(n*n_other,)',   real='(mn[i]⊗mn_other[i],)'),
+        Spec(name='tt_weight_supercore',     shape='(d+1,)+C+(r*r_other,)', real='(mr[i]⊗mr_other[i],)'),
+        Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+C+(n*n_other,)',   value='mn⊗mn_other'),
+        Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+C+(r*r_other,)', value='mr⊗mr_other')
     ]:
         """Per-edge Kronecker product with ``other`` -- the Hadamard (elementwise-product) combine (ranks
         multiply, padded widths multiply). The output mask is **strided/gappy** (the real set is
@@ -2456,8 +2444,6 @@ class UT3Weights(common.ExplicitEquality):
         raise. Bitwise on the real slots: :py:meth:`corewise_equal`; ``==`` is intentionally not
         defined."""
         match_types(UT3Weights.allclose, locals())
-        if not cw.corewise_equal(self.masks.data, other.masks.data):
-            raise ValueError('UT3Weights.allclose: different rank masks')
         if rtol is None:
             rtol = safety.comparison_rtol(self.supercores + other.supercores)
         atol = 0.0 if atol is None else atol
@@ -2493,10 +2479,10 @@ class UT3Weights(common.ExplicitEquality):
             **kwargs,                  # passed to UniformTuckerTensorTrain.t3svd (max_*_ranks, sharing, the boundary arguments)
     ) -> Annotated[
         'UT3Weights',
-        Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(m[i],)'),
-        Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(k[i],)'),
-        Spec(name='masks.tucker_edge_mask',  tags='HOST bool', len='d',   elm_shape='C+(m[i],)'),
-        Spec(name='masks.tt_edge_mask',      tags='HOST bool', len='d+1', elm_shape='C+(k[i],)')
+        Spec(name='tucker_weight_supercore', shape='(d,)+C+(m,)',   real='(mm[i],)'),
+        Spec(name='tt_weight_supercore',     shape='(d+1,)+C+(k,)', real='(mk[i],)'),
+        Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+C+(k,)', value='mk')
     ]:  # the singular values of x.t3svd(**kwargs), whose ranks are m and k
         """The singular values of ``x`` as a weight object -- the canonical (unmodified) sigmas, so
         ``from_ut3svd(x).reciprocal()`` is the inverse-sigma (Grasedyck-Kramer) weighting. Uniform twin of
@@ -2575,12 +2561,12 @@ class UT3Weights(common.ExplicitEquality):
 
 def _weights_from_data(
         data: Tuple[
-            Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n[i],)')],
-            Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r[i],)')],
+            Annotated[NDArray, Spec(name='tucker_weight_supercore', shape='(d,)+C+(n,)',   real='(mn[i],)')],
+            Annotated[NDArray, Spec(name='tt_weight_supercore',     shape='(d+1,)+C+(r,)', real='(mr[i],)')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
                 ],
                 Spec(name='masks')
             ],
@@ -2619,33 +2605,33 @@ def ut3_weighted_norm(
 def ut3_weighted_inner(
         x_A: Annotated[
             'UniformTuckerTensorTrain',
-            Spec(name='tucker_supercore',       len='d', elm_shape='C+(nA[i], N[i])'),
-            Spec(name='tt_supercore',           len='d', elm_shape='C+(rA[i], nA[i], rA[i+1])'),
+            Spec(name='tucker_supercore',       shape='(d,)+C+(nA, N)',      real='(mnA[i], N[i])'),
+            Spec(name='tt_supercore',           shape='(d,)+C+(rA, nA, rA)', real='(mrA[i], mnA[i], mrA[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(nA[i],)'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(rA[i],)')
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nA,)',   value='mnA'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(rA,)', value='mrA')
         ],
         weights_A: Annotated[
             'UT3Weights',
-            Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(nA[i],)'),
-            Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(rA[i],)'),
-            Spec(name='masks.tucker_edge_mask',  tags='HOST bool', len='d',   elm_shape='C+(nA[i],)'),
-            Spec(name='masks.tt_edge_mask',      tags='HOST bool', len='d+1', elm_shape='C+(rA[i],)')
+            Spec(name='tucker_weight_supercore', shape='(d,)+C+(nA,)',   real='(mnA[i],)'),
+            Spec(name='tt_weight_supercore',     shape='(d+1,)+C+(rA,)', real='(mrA[i],)'),
+            Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+C+(nA,)',   value='mnA'),
+            Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+C+(rA,)', value='mrA')
         ],  # with x_A's masks
         x_B: Annotated[
             'UniformTuckerTensorTrain',
-            Spec(name='tucker_supercore',       len='d', elm_shape='C+(nB[i], N[i])'),
-            Spec(name='tt_supercore',           len='d', elm_shape='C+(rB[i], nB[i], rB[i+1])'),
+            Spec(name='tucker_supercore',       shape='(d,)+C+(nB, N)',      real='(mnB[i], N[i])'),
+            Spec(name='tt_supercore',           shape='(d,)+C+(rB, nB, rB)', real='(mrB[i], mnB[i], mrB[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(nB[i],)'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(rB[i],)')
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nB,)',   value='mnB'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(rB,)', value='mrB')
         ],
         weights_B: Annotated[
             'UT3Weights',
-            Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(nB[i],)'),
-            Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(rB[i],)'),
-            Spec(name='masks.tucker_edge_mask',  tags='HOST bool', len='d',   elm_shape='C+(nB[i],)'),
-            Spec(name='masks.tt_edge_mask',      tags='HOST bool', len='d+1', elm_shape='C+(rB[i],)')
+            Spec(name='tucker_weight_supercore', shape='(d,)+C+(nB,)',   real='(mnB[i],)'),
+            Spec(name='tt_weight_supercore',     shape='(d+1,)+C+(rB,)', real='(mrB[i],)'),
+            Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+C+(nB,)',   value='mnB'),
+            Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+C+(rB,)', value='mrB')
         ],  # with x_B's masks
 
         use_orthogonalization: bool = True,  # for numerical stability

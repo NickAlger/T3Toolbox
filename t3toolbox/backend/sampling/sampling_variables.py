@@ -2231,26 +2231,26 @@ def _point_cores(
 
 
 def _in_the_left_width(
-        G: Annotated[NDArray, Spec(len='d', elm_shape='K+C+(rG[i], nD[i], rG[i+1])')],  # in the layout of ufv_point_cores
+        G: Annotated[NDArray, Spec(shape='(d,)+K+C+(rG, nD, rG)', real='(mrG[i], mnD[i], mrG[i+1])')],  # in the layout of ufv_point_cores
 
         frame: Tuple[
-            Annotated[NDArray, Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-            Annotated[NDArray, Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-            Annotated[NDArray, Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='down',  shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up',    shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left',  shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right', shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
             Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',  tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
-                    Annotated[NDArray, Spec(name='up_mask',    tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
-                    Annotated[NDArray, Spec(name='left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
-                    Annotated[NDArray, Spec(name='right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                    Annotated[NDArray, Spec(name='down_mask',  tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                    Annotated[NDArray, Spec(name='up_mask',    tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                    Annotated[NDArray, Spec(name='left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                    Annotated[NDArray, Spec(name='right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
                 ],
                 Spec(name='masks')
             ],
         ],  # the uniform frame
         what: str,  # 'G' | 'G_dot', for the message
-) -> Annotated[NDArray, Spec(len='d', elm_shape='K+C+(rL[i], nD[i], rL[i+1])')]:  # G in the left basis's padded width
+) -> Annotated[NDArray, Spec(shape='(d,)+K+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')]:  # G in the left basis's padded width
     """A supercore of the point's TT cores, padded to ``r = max(rL, rR)`` (:py:func:`ufv_point_cores`' layout), read in
     the left basis's padded width ``rL``, in which ``mu`` meets it: the slots beyond ``rL`` are cut. They are padding
     when the right basis's real slots at bond ``d`` lie within ``rL`` (a structural check on the host masks, a
@@ -2353,16 +2353,16 @@ _ARGUMENT_TYPES = {
         L='ragged or uniform, len=d, elm_shape=C+(rL[i], nD[i], rL[i+1])',
         R='ragged or uniform, len=d, elm_shape=C+(rR[i], nD[i], rR[i+1])',
         shape='value=(N[0],...,N[d-1])',
-        masks=tuple_pattern(down='HOST bool, uniform, len=d, elm_shape=C+(nD[i],)',
-                            up='HOST bool, uniform, len=d, elm_shape=C+(nU[i],)',
-                            left='HOST bool, uniform, len=d+1, elm_shape=C+(rL[i],)',
-                            right='HOST bool, uniform, len=d+1, elm_shape=C+(rR[i],)')),
+        masks=tuple_pattern(down='HOST bool, shape=(d,)+C+(nD,), value=mnD',
+                            up='HOST bool, shape=(d,)+C+(nU,), value=mnU',
+                            left='HOST bool, shape=(d+1,)+C+(rL,), value=mrL',
+                            right='HOST bool, shape=(d+1,)+C+(rR,), value=mrR')),
     ('frame', 'uniform', 'corewise'): tuple_pattern(
         B='ragged or uniform, len=d, elm_shape=C+(nD[i], N[i])',
         G='ragged or uniform, len=d, elm_shape=C+(rL[i], nD[i], rL[i+1])',
         shape='value=(N[0],...,N[d-1])',
-        masks=tuple_pattern(tucker='HOST bool, uniform, len=d, elm_shape=C+(nD[i],)',
-                            tt='HOST bool, uniform, len=d+1, elm_shape=C+(rL[i],)')),
+        masks=tuple_pattern(tucker='HOST bool, shape=(d,)+C+(nD,), value=mnD',
+                            tt='HOST bool, shape=(d+1,)+C+(rL,), value=mrL')),
     ('sample', 'jets'):  'ragged or uniform, len=d, elm_shape=F_in[i]+W+(N[i],)',
     ('sample', 'index'): 'int, ragged or uniform, len=d, elm_shape=W',
 }

@@ -421,9 +421,9 @@ class TestTheTypes(unittest.TestCase):
     def test_a_vector_of_other_masks_is_refused(self):
         other = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 7), (2, 4), (2, 4, 3)),
                                                      n=self.ux.n, r=self.ux.r)
-        with self.assertRaisesRegex(ValueError, 'rank masks'):
+        with self.assertRaisesRegex(ValueError, r'disagree on the mask m[nr]\[\d\]'):
             C.retract(self.ux, C.randn(other))
-        with self.assertRaisesRegex(ValueError, 'rank masks'):
+        with self.assertRaisesRegex(ValueError, r'disagree on the mask m[nr]\[\d\]'):
             self.uv + C.randn(other)
 
 
@@ -615,8 +615,8 @@ class TestTheUniformClassesParseTheirParts(unittest.TestCase):
         x, (dB, dG) = self.x, self.v.coordinates
         make = cv.UT3CorewiseTangent
         for name, parts, refusal in (
-                ('dB of another width', ((dB[..., :-1], dG), x.shape, x.masks), (ValueError, 'N is padded to 6')),
-                ('dG of another width', ((dB, dG[..., :-1, :]), x.shape, x.masks), (ValueError, 'padded width of n')),
+                ('dB of another width', ((dB[..., :-1], dG), x.shape, x.masks), (ValueError, r'an axis of width 6, where N\[2\] = 7')),
+                ('dG of another width', ((dB, dG[..., :-1, :]), x.shape, x.masks), (ValueError, 'disagree on the padded width n')),
                 ('a stack that does not end in the masks\'', ((dB[:, :, :1], dG[:, :, :1]), x.shape, x.masks),
                  (ValueError, 'disagree on C')),
                 ('one mode size short', ((dB, dG), x.shape[:-1], x.masks), (ValueError, 'disagree on d')),

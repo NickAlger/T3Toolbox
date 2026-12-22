@@ -434,8 +434,8 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
     """Core-shaped supercores ``(dB, dG)`` with the point's ``shape`` and masks: the fields and members
     :py:class:`UT3CorewiseTangent` and :py:class:`UT3CorewiseCotangent` share. Not public."""
     coordinates: Tuple[
-        Annotated[NDArray, Spec(name='dB', len='d', elm_shape='K+C+(n[i], N[i])')],
-        Annotated[NDArray, Spec(name='dG', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+        Annotated[NDArray, Spec(name='dG', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
     ]
     shape:  Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]  # the real mode sizes
     masks:  'ut3.UT3Masks'                                               # the point's rank masks; their stack is C
@@ -453,22 +453,22 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
         match_types(_UniformCorewiseCoordinates.validate, locals(), who=type(self).__name__)
 
     @property
-    def tucker_coordinates(self) -> Annotated[NDArray, Spec(len='d', elm_shape='K+C+(n[i], N[i])')]:
+    def tucker_coordinates(self) -> Annotated[NDArray, Spec(shape='(d,)+K+C+(n, N)', real='(mn[i], N[i])')]:
         return self.coordinates[0]
 
     @property
-    def tt_coordinates(self) -> Annotated[NDArray, Spec(len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')]:
+    def tt_coordinates(self) -> Annotated[NDArray, Spec(shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')]:
         return self.coordinates[1]
 
     @property
     def data(self) -> Tuple[
-        Annotated[NDArray, Spec(name='dB', len='d', elm_shape='K+C+(n[i], N[i])')],
-        Annotated[NDArray, Spec(name='dG', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        Annotated[NDArray, Spec(name='dB',    shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+        Annotated[NDArray, Spec(name='dG',    shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
         Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
         Annotated[
             Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
             ],
             Spec(name='masks')
         ],
@@ -495,17 +495,17 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
 
     @ft.cached_property
     def _full_masks(self) -> Tuple[
-        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(n[i],)')],
-        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(r[i],)')],
+        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n,)',   value='mn')],
+        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(r,)', value='mr')],
     ]:  # the masks over the whole stack
         return ufv_masking._masks_over_stack(self.masks.data, tuple(self.masks.data[0].shape[1:-1]), self.stack_shape)
 
     @ft.cached_property
     def _coordinate_masks(self) -> Tuple[
-        Annotated[NDArray, Spec(name='down',  tags='HOST bool', len='d', elm_shape='K+C+(n[i],)')],
-        Annotated[NDArray, Spec(name='up',    tags='HOST bool', len='d', elm_shape='K+C+(n[i],)')],
-        Annotated[NDArray, Spec(name='left',  tags='HOST bool', len='d', elm_shape='K+C+(r[i],)')],
-        Annotated[NDArray, Spec(name='right', tags='HOST bool', len='d', elm_shape='K+C+(r[i+1],)')],
+        Annotated[NDArray, Spec(name='down',  tags='HOST bool', shape='(d,)+K+C+(n,)', value='mn')],
+        Annotated[NDArray, Spec(name='up',    tags='HOST bool', shape='(d,)+K+C+(n,)', value='mn')],
+        Annotated[NDArray, Spec(name='left',  tags='HOST bool', shape='(d,)+K+C+(r,)', value='mr')],
+        Annotated[NDArray, Spec(name='right', tags='HOST bool', shape='(d,)+K+C+(r,)', value='mr[i+1]')],
     ]:  # the corewise frame's four masks over the whole stack, for the backend
         return ufv_masking._masks_over_stack(ufv_masking.ufv_corewise_coordinate_masks(self.masks.data),
                                              tuple(self.masks.data[0].shape[1:-1]), self.stack_shape)
@@ -534,12 +534,12 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
             self,
             other: Annotated[
                 '_UniformCorewiseCoordinates',
-                Spec(name='coordinates.dB',         len='d', elm_shape='S+(n[i], N[i])'),
-                Spec(name='coordinates.dG',         len='d', elm_shape='S+(r[i], n[i], r[i+1])'),
+                Spec(name='coordinates.dB',         shape='(d,)+S+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG',         shape='(d,)+S+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
-            ],  # S is K+C, and the masks over S are self's, whether their stack M is C or more of S: checked in the body
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+M+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+M+(r,)', value='mr')
+            ],  # S is K+C, and the masks over S are self's, whether their stack M is C or more of S
 
             who:         str,
             other_type:  Optional[type] = None,  # None: this class
@@ -555,20 +555,16 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
         if tuple(np.shape(c) for c in self.coordinates) != tuple(np.shape(c) for c in other.coordinates):
             raise ValueError('%s: different supercore shapes (%s vs %s)' % (
                 who, tuple(np.shape(c) for c in self.coordinates), tuple(np.shape(c) for c in other.coordinates)))
-        if self.shape != other.shape:
-            raise ValueError('%s: different mode sizes (%s vs %s)' % (who, self.shape, other.shape))
-        if not all(np.array_equal(a, b) for a, b in zip(self._full_masks, other._full_masks)):
-            raise ValueError('%s: different rank masks: the two are of points of different ranks' % who)
 
     def __add__(
             self,
             other: Annotated[
                 '_UniformCorewiseCoordinates',
-                Spec(name='coordinates.dB',         len='d', elm_shape='S+(n[i], N[i])'),
-                Spec(name='coordinates.dG',         len='d', elm_shape='S+(r[i], n[i], r[i+1])'),
+                Spec(name='coordinates.dB',         shape='(d,)+S+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG',         shape='(d,)+S+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+M+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+M+(r,)', value='mr')
             ],  # of this class; S is K+C, with self's masks over it (its own may have more of S than C)
     ):  # of this class
         """The sum, entry by entry; the same masks."""
@@ -579,11 +575,11 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
             self,
             other: Annotated[
                 '_UniformCorewiseCoordinates',
-                Spec(name='coordinates.dB',         len='d', elm_shape='S+(n[i], N[i])'),
-                Spec(name='coordinates.dG',         len='d', elm_shape='S+(r[i], n[i], r[i+1])'),
+                Spec(name='coordinates.dB',         shape='(d,)+S+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG',         shape='(d,)+S+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+M+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+M+(r,)', value='mr')
             ],  # of this class; S is K+C, with self's masks over it (its own may have more of S than C)
     ):  # of this class
         """The difference, entry by entry; the same masks."""
@@ -621,11 +617,11 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
             self,
             other: Annotated[
                 '_UniformCorewiseCoordinates',
-                Spec(name='coordinates.dB',         len='d', elm_shape='S+(n[i], N[i])'),
-                Spec(name='coordinates.dG',         len='d', elm_shape='S+(r[i], n[i], r[i+1])'),
+                Spec(name='coordinates.dB',         shape='(d,)+S+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG',         shape='(d,)+S+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+M+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+M+(r,)', value='mr')
             ],  # of this class; S is K+C, with self's masks over it (its own may have more of S than C)
 
             rtol:  Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
@@ -738,19 +734,19 @@ class UT3CorewiseTangent(_UniformCorewiseCoordinates):
     """
 
     coordinates: Tuple[
-        Annotated[NDArray, Spec(name='dB', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
-        Annotated[NDArray, Spec(name='dG', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        Annotated[NDArray, Spec(name='dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+        Annotated[NDArray, Spec(name='dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
     ]
 
     def coordinate_dot(
             self,
             other: Annotated[
                 'UT3CorewiseTangent',
-                Spec(name='coordinates.dB',         space='X', len='d', elm_shape='S+(n[i], N[i])'),
-                Spec(name='coordinates.dG',         space='X', len='d', elm_shape='S+(r[i], n[i], r[i+1])'),
+                Spec(name='coordinates.dB',         space='X', shape='(d,)+S+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG',         space='X', shape='(d,)+S+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+M+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+M+(r,)', value='mr')
             ],  # of this class; S is K+C, with self's masks over it (its own may have more of S than C)
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The dot of the real entries, per stack element: the metric of the core space.
@@ -839,19 +835,19 @@ class UT3CorewiseCotangent(_UniformCorewiseCoordinates):
     """
 
     coordinates: Tuple[
-        Annotated[NDArray, Spec(name='dB', space='X*', len='d', elm_shape='K+C+(n[i], N[i])')],
-        Annotated[NDArray, Spec(name='dG', space='X*', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+        Annotated[NDArray, Spec(name='dG', space='X*', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
     ]
 
     def pair(
             self,
             v: Annotated[
                 UT3CorewiseTangent,
-                Spec(name='coordinates.dB',         space='X', len='d', elm_shape='S+(n[i], N[i])'),
-                Spec(name='coordinates.dG',         space='X', len='d', elm_shape='S+(r[i], n[i], r[i+1])'),
+                Spec(name='coordinates.dB',         space='X', shape='(d,)+S+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG',         space='X', shape='(d,)+S+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+M+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+M+(r,)', value='mr')
             ],  # of this class; S is K+C, with self's masks over it (its own may have more of S than C)
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The covector applied to the vector ``v``: the dot of the real entries, per stack element. The same padded
