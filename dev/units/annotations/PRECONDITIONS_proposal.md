@@ -76,4 +76,5 @@ in the open; an agent that wants a new one has to change the function's type; an
 
 ## First step
 
-`manifold.py` alone (all the cases but `assume_orthogonal`), to see how the signatures read.
+`manifold.py` alone (all the cases but `assume_orthogonal`), to see how the signatures read: drafted 2026-12-21,
+`manifold_draft_2026-12-21.html`, waiting for the maintainer's reaction.
