@@ -10,6 +10,21 @@
     "orthonormal frame"
    ]
   },
+  "backend.algebra.sharing:fv_shared_frame_data": {
+   "frame_data": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.algebra.sharing:fv_tied_lift_factors": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.algebra.sharing:ufv_shared_frame_data": {
+   "frame_data": [
+    "orthonormal frame"
+   ]
+  },
   "backend.algebra.tv_operations:_orthogonal_gauge_projection": {
    "frame": [
     "orthonormal frame",
@@ -329,9 +344,29 @@
     "squashed"
    ]
   },
+  "backend.algebra.sharing:fv_tied_lift_factors": {
+   "frame": [
+    "squashed"
+   ]
+  },
   "backend.algebra.ufv_operations:ufv_zero_point_frame": {
    "frame_data": [
     "prefix masks"
+   ]
+  },
+  "backend.algebra.uniform_augmented_frames:ufv_aligned_augmented_frame": {
+   "old_frame_data": [
+    "squashed"
+   ]
+  },
+  "backend.algebra.uniform_augmented_frames:ufv_augmented_frame": {
+   "old_frame_data": [
+    "squashed"
+   ]
+  },
+  "backend.algebra.uniform_augmented_frames:utv_align_augmented_frame": {
+   "frame_data": [
+    "squashed"
    ]
   },
   "backend.optimization.geometry:UniformManifoldGeometryOps.from_frame": {
