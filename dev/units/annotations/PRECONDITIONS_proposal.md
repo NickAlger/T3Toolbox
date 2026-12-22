@@ -25,11 +25,11 @@ in the open; an agent that wants a new one has to change the function's type; an
   In the backend there is no class to fall back on, and the `elm_shape`s let "a human mathematician who knows nothing about our
   library" see at a glance what is required; long lines are an accepted downside. On the frontend "the user can look at the
   documentation for the class with one click and learn the shapes".
-  - On the frontend, arguments at different frames `F` and `G` have different ranks unless said otherwise. `ranks='nDv, nUv, rLv, rRv'`
-    names them, where the signature has to speak of them or say that some are equal. (Today a class's name alone always has the
-    class's letters, so the matcher has to learn this.)
-  - Shared between `F` and `G`: `d`, `N`, and the stack `C` (the maintainer, firm). `K` by default too, with exceptions (he left it to
-    the session). `stacks='Kv, Cv'` names the exceptions, as in `transport`; `ranks=` serves a sum of two T3s as well.
+  - On the frontend, arguments at different frames `F` and `G` have different ranks unless said otherwise. (Today a class's name alone
+    always has the class's letters, so the matcher has to learn this.)
+  - Shared between `F` and `G`: `d`, `N`, the stack `C` (the maintainer, firm) and, by default, `K` (he left it to the session).
+  - Where a letter differs from the class's and matters, the shapes are written out, as now: `transport` (`Kv+Cv`), a sum of two T3s
+    (`n_other[i]`). Fields `ranks=` and `stacks=` were considered and dropped: the `elm_shape`s say it already (the maintainer's question).
 - **What belongs to one point shares a letter too**, `Spec(point='X')` beside `frame='F'`. It covers a silent wrong answer: the companion
   of a shared geometry (`shared_data=`), made at another point, gave results 7 % and 50 % off, and nothing checks it (finding S1, U15).
   Also: a base point that must represent a given T3 (`local_model(base_point=)`, checked); the frame and the centers of a base point; the

@@ -34,7 +34,7 @@ figcaption { color: #555; font-size: .9rem; }
 <p class="ask"><strong>What I need from you:</strong> nothing. The decisions are taken; they are in the last table.</p>
 
 <h2>Summary</h2>
-<p>I rewrote the signatures of the three geometries with <code>frame=</code>, <code>point=</code> and <code>properties=</code>. I ran the functions first, on both layers, and each property below held. Most signatures gain one short <code>Spec</code> per argument, and <code>transport</code> gets much shorter. Five cases are awkward, and I list them with what I'd do.</p>
+<p>I rewrote the signatures of the three geometries with <code>frame=</code>, <code>point=</code> and <code>properties=</code>. I ran the functions first, on both layers, and each property below held. Most signatures gain one short <code>Spec</code> per argument. Five cases are awkward, and I list them with what I'd do.</p>
 
 <h2>What the signatures would say, at a glance</h2>
 <p>This table could be generated from the signatures. "Same frame" is said by a shared letter. "Legs" means that each boundary leg is open, or of size 1.</p>
@@ -96,10 +96,36 @@ def retract(
 <p>The facts about sizes held on all 150 random points I tried: 2 to 4 modes, open legs of size 1 to 4, stacks. In 45 of them a rank came back strictly smaller, so <code>&lt;=</code> is the right statement.</p>
 <p>And <code>minimal ranks if x</code> says that <strong>if the point has minimal ranks, so does the result</strong>, and its ranks are then exactly the point's. This held on all 131 random points with minimal ranks. Of 129 points without them, 98 gave a result that was not minimal either.</p><h3>Two frames</h3><pre><code>def transport(
         self,
-        v:     Annotated[Union[T3Tangent, UT3Tangent], Spec(frame=&#x27;G&#x27;, stacks=&#x27;Kv, Cv&#x27;)],
+        v: Union[
+            Annotated[
+                &#x27;T3Tangent&#x27;,
+                Spec(frame=&#x27;G&#x27;),
+                Spec(name=&#x27;frame.down_tucker_cores&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;Cv+(nDv[i], N[i])&#x27;),
+                Spec(name=&#x27;frame.up_tt_cores&#x27;,       len=&#x27;d&#x27;, elm_shape=&#x27;Cv+(rLv[i], nUv[i], rRv[i+1])&#x27;),
+                Spec(name=&#x27;frame.left_tt_cores&#x27;,     len=&#x27;d&#x27;, elm_shape=&#x27;Cv+(rLv[i], nDv[i], rLv[i+1])&#x27;),
+                Spec(name=&#x27;frame.right_tt_cores&#x27;,    len=&#x27;d&#x27;, elm_shape=&#x27;Cv+(rRv[i], nDv[i], rRv[i+1])&#x27;),
+                Spec(name=&#x27;coordinates.V&#x27;, space=&#x27;X&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;Kv+Cv+(nUv[i], N[i])&#x27;),
+                Spec(name=&#x27;coordinates.H&#x27;, space=&#x27;X&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;Kv+Cv+(rLv[i], nDv[i], rRv[i+1])&#x27;),
+            ],
+            Annotated[
+                UT3Tangent,
+                Spec(frame=&#x27;G&#x27;),
+                Spec(name=&#x27;frame.down_tucker_supercore&#x27;,  len=&#x27;d&#x27;, elm_shape=&#x27;Cv+(nDv[i], N[i])&#x27;),
+                Spec(name=&#x27;frame.up_tt_supercore&#x27;,        len=&#x27;d&#x27;, elm_shape=&#x27;Cv+(rLv[i], nUv[i], rRv[i+1])&#x27;),
+                Spec(name=&#x27;frame.left_tt_supercore&#x27;,      len=&#x27;d&#x27;, elm_shape=&#x27;Cv+(rLv[i], nDv[i], rLv[i+1])&#x27;),
+                Spec(name=&#x27;frame.right_tt_supercore&#x27;,     len=&#x27;d&#x27;, elm_shape=&#x27;Cv+(rRv[i], nDv[i], rRv[i+1])&#x27;),
+                Spec(name=&#x27;frame.shape&#x27;,                  value=&#x27;(N[0],...,N[d-1])&#x27;),
+                Spec(name=&#x27;frame.masks.down_mask&#x27;,        tags=&#x27;HOST bool&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;Cv+(nDv[i],)&#x27;),
+                Spec(name=&#x27;frame.masks.up_mask&#x27;,          tags=&#x27;HOST bool&#x27;, len=&#x27;d&#x27;,   elm_shape=&#x27;Cv+(nUv[i],)&#x27;),
+                Spec(name=&#x27;frame.masks.frame_left_mask&#x27;,  tags=&#x27;HOST bool&#x27;, len=&#x27;d+1&#x27;, elm_shape=&#x27;Cv+(rLv[i],)&#x27;),
+                Spec(name=&#x27;frame.masks.frame_right_mask&#x27;, tags=&#x27;HOST bool&#x27;, len=&#x27;d+1&#x27;, elm_shape=&#x27;Cv+(rRv[i],)&#x27;),
+                Spec(name=&#x27;coordinates.V&#x27;,                space=&#x27;X&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;Kv+Cv+(nUv[i], N[i])&#x27;),
+                Spec(name=&#x27;coordinates.H&#x27;,                space=&#x27;X&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;Kv+Cv+(rLv[i], nDv[i], rRv[i+1])&#x27;)
+            ],
+        ],
         frame: Annotated[Union[T3Frame, UT3Frame],     Spec(frame=&#x27;F&#x27;, properties=&#x27;orthonormal frame&#x27;)],
         ...
-) -&gt; Annotated[Union[T3Tangent, UT3Tangent], Spec(frame=&#x27;F&#x27;, properties=&#x27;gauged&#x27;)]:  # K+C = Kv+Cv</code></pre><p>Today <code>v</code> alone takes 25 lines here. Its stacks need names of their own: a vector with stacks <code>K = ()</code>, <code>C = (5, 2)</code> moved to a frame with <code>C = (2,)</code> comes back with <code>K = (5,)</code>.</p><h3>A property that depends on a flag</h3><pre><code>def randn(
+) -&gt; Annotated[Union[T3Tangent, UT3Tangent], Spec(frame=&#x27;F&#x27;, properties=&#x27;gauged&#x27;)]:  # K+C = Kv+Cv</code></pre><p>The shapes of <code>v</code> are written out, as they are today, because its stacks need names of their own: a vector with stacks <code>K = ()</code>, <code>C = (5, 2)</code> moved to a frame with <code>C = (2,)</code> comes back with <code>K = (5,)</code>. What is new is <code>frame=</code> and <code>properties=</code>.</p><h3>A property that depends on a flag</h3><pre><code>def randn(
         self,
         frame:                Annotated[Union[T3Frame, UT3Frame],
                                         Spec(frame=&#x27;F&#x27;, properties=&#x27;orthonormal frame if not entrywise&#x27;)],
