@@ -13,7 +13,7 @@ Sources: `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`; `SR` 
 
 | # | What | Came from | Checked | Kind |
 |---|---|---|---|---|
-| 1 | A shared companion (`shared_data=`) made at another base point is accepted and gives a wrong answer (`_companion` checks only the layer, `manifold.py:835`) (LF S1) | LF | read | F (silent) |
+| 1 | **FIXED 2026-12-22**: refused, by groups in every mode and by its centers in safe mode. A shared companion (`shared_data=`) made at another base point is accepted and gives a wrong answer (`_companion` checks only the layer, `manifold.py:835`) (LF S1) | LF | read | F (silent) |
 | 2 | `has_minimal_ranks()` ignores sharing; `tangent_space_dimension()` of a shared frame gives the unshared count (69 against 55) (LF #97, #98). A `sharing=` argument? | LF | ran | D |
 | 3 | A tied tangent's `to_t3` has untied factors; several operations silently untie (LF #99, #100) | LF | #99 ran | D |
 | 4 | Backend grouped operations trust ties (by design); `fv_share_tucker_variations_corewise` with manifold coordinates: a numpy error, or silent on the uniform layer (LF #102, #103) | LF | no | D / message |
@@ -21,6 +21,7 @@ Sources: `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`; `SR` 
 | 6 | The uniform tied projection clips (17% off the ragged one near a singular point) | 08 §5d | no | F/I |
 | 7 | `shared(MANIFOLD).retract` refuses a tied vector in safe mode when every Tucker rank equals its mode size: the tangent then has no Tucker part (rounding level), and `fv_tied_coordinates_residual` divides noise by noise. 15 of 19 such points refused the geometry's own `randn` (2026-12-21; the old code too). A reference that takes in the TT coordinates would do | U24, stage 1 | ran | F |
 | 8 | **One Tucker coordinate for each group**: up cores orthonormalized together over a group, so that "tied" means equal down cores and equal Tucker coordinates, the maintainer's definition; it settles item 3 and the clipping of the projection (item 6). `ONE_COORDINATE_PER_GROUP.md`, with a script | the maintainer, 2026-12-22 | ran | B, agreed for later |
+| 9 | One form for `SharedFrameData` on the two layers (the maintainer, 2026-12-16: "a difference in form between ragged and uniform is a code smell"); `minimal_ranks` and `has_minimal_ranks` have no `sharing=` | U2 | read | B, with the item above |
 
 ## Read first
 

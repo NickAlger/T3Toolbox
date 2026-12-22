@@ -32,6 +32,9 @@ Sources: `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`; `08` 
 | 16 | The validation batch of a derivative fit is built by hand beside the training one, with the block weight repeated and a second `.pack(N=)` | U1, the dry port | ran | D |
 | 17 | `X + x`, a dense array on the left, raises numpy's message, which does not say to write `x + X` (`X * x` is fine as it is: the maintainer, 2026-12-21) | U4 | ran | message |
 | 18 | `(x - y).norm()` loses accuracy when `x` and `y` are in different gauges (error about `eps ‖T‖²`). The better route exists privately, `_tt_difference_norm` (`fv_operations.py`). A public function, or `-` then `norm` using it? The maintainer, 2026-11-17: for later, after the refactor | 08 §1b | read | D |
+| 19 | The stacks of a corewise vector: one stack today, where the maintainer's model is that the point carries `C` and the perturbation `K+C`; the masks of a stacked uniform corewise vector; `UT3CorewiseTangent.data` still a plain UT3 tuple with shape and masks. "Note it for later. This requires more thinking about the meaning of corewise tangents" (2026-12-18). The full note: `carried_over.md` of U2, "The stacks of a corewise vector" | U2 | read | D then B |
+| 20 | `+`, `-`, `inner`, `allclose` and `ut3_weighted_inner` refuse two uniform T3s padded to different mode widths `N`, which nothing needs; `UT3.concatenate` refuses a seam whose masks have as many real slots in other places (`ut3_masking._real_slots_first` would settle it) | U2, the audit | ran | F |
+| 21 | `stack_frame` fails on leaves whose frames are already stacked: a limitation to state, or support; what `size` per element and `data_size` per stack mean | U2 | ran | D |
 
 ## Read first
 

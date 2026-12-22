@@ -9,6 +9,7 @@ the detail and their sources.
 
 | Idea | Where it is written |
 |---|---|
+| Wishes for the type language, collected when its unit closed | `type_language_wishes.md` (this folder) |
 | The ambient derivative transpose (to be rewritten in jets if taken up) | `parked_ambient_derivative_transpose_note.md` (this folder) |
 | Compressing a dense array too large for memory, slab by slab, with its program | `FEATURE_IDEAS.md`, `slab_compression/compress_slabs.py` (this folder) |
 | The `fit(...)` facade: automatic geometry, optimizer, ranks and start; the ladder of ranks (the largest single item). Splitting each optimizer into a blind algorithm and a T3 driver is to be looked at again when it is built (U12) | 08 §5c item 5 |

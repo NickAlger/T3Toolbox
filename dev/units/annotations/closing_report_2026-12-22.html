@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>U2: the closing report</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+@media (max-width: 700px) { main { padding: 1rem .8rem 3rem; } table { font-size: .84rem; } th, td { padding: .35rem .4rem; overflow-wrap: break-word; } pre { font-size: .72rem; padding: .6rem; } h1 { font-size: 1.4rem; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The annotations and the type language: closing report</h1>
+<p class="meta">For Nick. 22 December 2026. The unit U2, on the branch <code>matcher-arc</code>.</p>
+<p class="ask"><strong>What I need from you:</strong> one yes or no (at the end), a look at one new section of guidance, and your word that the unit may be archived.</p>
+<h2>What it was for</h2>
+<p>Your aim: a mathematician who does not know the library looks at a signature and sees what is required. And a requirement that a function does not need becomes hard to add by accident.</p>
+<h2>What was built</h2><table><thead><tr><th>Piece</th><th>What a reader sees</th></tr></thead><tbody><tr><td>A notation for uniform objects</td><td>The array's real shape, and which mask says what is real on each axis: <code>shape=&#x27;(d,)+C+(r, n, r)&#x27;, real=&#x27;(mr[i], mn[i], mr[i+1])&#x27;</code>. Two uniform T3s of different ranks no longer pass under one letter.</td></tr><tr><td>Properties</td><td>What must hold of an argument, or holds of a result, beyond its shape: <code>properties=&#x27;orthonormal frame, tied if sharing&#x27;</code>. Checked where they can be: structure always, numbers in safe mode, results by the test suite.</td></tr><tr><td>Limitations</td><td>What only our implementation needs, in the same words: <code>limitations=&#x27;squashed&#x27;</code></td></tr><tr><td>One list of everything asked for</td><td><code>tests/what_functions_ask.json</code>. A new requirement in any function changes this file, so it shows in a diff.</td></tr><tr><td>An audit of every signature</td><td>Fourteen agents, the two of the pilot included, about 5.5 million tokens. Every function against its mathematics, its twin on the other layer, and a dense calculation.</td></tr></tbody></table><h2>What the list says</h2>
+<p>This is the drift you worried about, now in numbers.</p><table><thead><tr><th>Requirement</th><th>Where it is asked for</th></tr></thead><tbody><tr><td>Minimal ranks</td><td>In <strong>one</strong> function of the library: the uniform manifold fit, whose masks are fixed. It is a limitation.</td></tr><tr><td>Boundary legs of size 1</td><td>In fitting; in the augmented and aligned frames; in the exact Hessian's lift for shared factors. In one method of the truncated product. A limitation each time.</td></tr><tr><td>Orthonormal frame</td><td>The metric, the gauge projections, the Riesz map, the lift: the functions of tier 2 and beyond that are wrong without it.</td></tr><tr><td>Tied factors</td><td>Functions given a sharing, and only then</td></tr></tbody></table><h2>What the audit found</h2>
+<p>The audit paid for itself in bugs. All but the last gave a <strong>wrong answer without a word</strong>. They are fixed, each with a test:</p><table><thead><tr><th>Function</th><th>What went wrong</th></tr></thead><tbody><tr><td>T3-SVD with shared factors</td><td>Another tensor, if the factors were tied only up to rounding</td></tr><tr><td>Uniform fits, and three sweeps, on a T3 like <code>x + y</code></td><td>Another tensor, or a fit that failed</td></tr><tr><td>Shared geometry</td><td>Data made for another point, another sharing or another stack was accepted. The uniform aligned start took untied factors.</td></tr><tr><td>The sampling engine, stacking, and sums of raw coordinates</td><td>Parts that did not fit were repeated, or dropped</td></tr><tr><td>A corewise vector times an array</td><td>A vector of other shapes</td></tr><tr><td>Single precision in numpy</td><td>The library refused its own frames, and turned many results into double precision</td></tr></tbody></table><p>The rest is in the changelog, with every call that now behaves differently.</p>
+<h2>Your rulings, where they are written down</h2><table><thead><tr><th>Ruling</th><th>Home</th></tr></thead><tbody><tr><td>No function closes a wide leg unasked. Boundary arguments state the environment.</td><td><code>docs/contributor/signature_style.md</code>, new section</td></tr><tr><td>A stack letter names what the stack is of. One thing for a whole stack is asked for, <code>~C</code>.</td><td>The same</td></tr><tr><td>The backend states its needs, though it checks no numbers</td><td>The same</td></tr><tr><td>A fit works at boundary legs of size 1, on every geometry</td><td>Stated in the functions, as a limitation</td></tr><tr><td><code>allclose</code> is a proxy for <code>norm(x.to_dense() - y.to_dense())</code> being small</td><td>Its docstring</td></tr></tbody></table><p>That new section, "Deciding what it says", is the trial guidance of 20 December, condensed after a unit's use. It is about thirty lines. <strong>Please read it,</strong> since many agents will.</p>
+<h2>Where the leftovers go</h2><table><thead><tr><th>What</th><th>Where</th></tr></thead><tbody><tr><td>One Tucker coordinate for each sharing group; one form for the data of shared factors; minimal ranks under a sharing</td><td>U15, shared factors</td></tr><tr><td>Boundary arguments: for fits, for <code>allclose</code>, for the third method of the truncated product</td><td>U8, boundary conventions</td></tr><tr><td>The stacks of a corewise vector, and the form of the uniform ones; two uniform T3s of different mode widths; joining uniform T3s with gaps</td><td>U18, gaps between the layers</td></tr><tr><td>The mode axis of packed data with an open right leg</td><td>U11, the packed layout</td></tr><tr><td>Wishes for the type language: a second batch with its own samples, "tied if this geometry is shared", bounds on a length, the static check, the spaces of the engine's steps</td><td>A parked list. You were wary of small additions, so nothing is planned.</td></tr><tr><td>The remaining vague types (<code>Any</code>)</td><td>I went through all of them. They are deliberate: arguments taken "as given" in order to refuse them well, trees of anything, statistics. Nothing to do.</td></tr></tbody></table><h2>The one question</h2>
+<h3>Should the documentation build keep writing the shapes into each parameter list?</h3>
+<p>Docstrings hold words only. The build of the web pages takes the shapes from the signatures and puts them beside each parameter. You said on 15 December: "Let's try the build for now and see how it goes." The cost is that Python's <code>help()</code> shows the shapes only inside the raw signature.</p>
+<p><strong>What I would do:</strong> keep it. The shapes have one home and cannot go out of date, which the audit showed matters: it found several docstrings that had. <strong>The alternative:</strong> write them in the docstrings again, with a check that they agree. <strong>To reverse:</strong> a scripted change across all docstrings.</p>
+<h2>Next</h2><p>The plan has U8, the boundary conventions, after this unit. The shared-factors work could come first instead: it is medium-sized, and would show whether your shared fits improve.</p></main></body></html>
