@@ -232,7 +232,7 @@ _KINDS = ('probe', 'apply', 'entries')
 
 
 def _read_jet_shape(
-        order: Any,  # the jet shape as given
+        order: Any,  # the jet shape as given: anything, checked here
 ) -> Tuple[int, ...]:  # the jet shape: a tuple of Python ints >= 0, one per jet variable
     '''The jet shape: a tuple of maximum orders, ``()`` for no jets, ``(n,)`` for one variable. A tuple only, so an
     integer or a list raises; each entry a nonnegative integer (a Python ``int`` or a numpy integer scalar, never a
@@ -253,24 +253,35 @@ def _read_jet_shape(
 class _Setting:
     '''What every definition reads, worked out once from the common arguments: the stores, and the inputs evaluated
     on the grid of nodes. ``M = G + W`` below: the grid's axes ``G = (M_1, ..., M_m)``, then the sample stack.'''
-    kind:        str                       # 'probe' | 'apply' | 'entries'
-    d:           int                       # the number of sites
-    order:       Tuple[int, ...]           # the jet shape (n_1, ..., n_m)
-    box:         Tuple[int, ...]           # F = (n_1 + 1, ..., n_m + 1)
-    D:           List[NDArray]             # len=d, elm_shape=(nDi,Ni)
-    U:           List[NDArray]             # len=d, elm_shape=(rLi,nUi,rR(i+1))
-    L:           List[NDArray]             # len=d, elm_shape=(rLi,nDi,rL(i+1))
-    R:           List[NDArray]             # len=d, elm_shape=(rRi,nDi,rR(i+1))
-    ww:          List[NDArray]             # len=d, elm_shape=F_in_i+W+(Ni,): the input jets as given (unit vectors
-                                           #   for entries)
-    leaf_sizes:  List[Tuple[int, ...]]     # len=d: the input jet sizes clipped to F, min(F_in_i, F)
-    nodes:       Tuple[np.ndarray, ...]    # HOST complex128, len=m, elm_shape=(M_j,): the values of s_j
-    inputs:      List[NDArray]             # len=d, elm_shape=M+(Ni,): the input jets on the grid; complex if m >= 1
-    M:           Tuple[int, ...]           # G + W
-    Vc:          Optional[List[NDArray]]   # the Tucker centers, len=d, elm_shape=(nUi,Ni); None if not given
-    G:           Optional[List[NDArray]]   # the point's TT cores L[0], ..., L[d-2], Hc[d-1]; None if not given
-    left:        Optional[NDArray]         # the vector closing bond 0: (r0,) or W+(r0,); None if open
-    right:       Optional[NDArray]         # the vector closing bond d: (rd,) or W+(rd,); None if open
+    kind:   Literal['probe', 'apply', 'entries']
+    d:      int                                          # the number of sites
+    order:  Tuple[int, ...]                              # the jet shape (n_1, ..., n_m)
+    box:    Annotated[Tuple[int, ...], Spec(value='F')]  # (n_1 + 1, ..., n_m + 1)
+
+    D:  Annotated[List[NDArray], Spec(len='d', elm_shape='(nD[i], N[i])')]
+    U:  Annotated[List[NDArray], Spec(len='d', elm_shape='(rL[i], nU[i], rR[i+1])')]
+    L:  Annotated[List[NDArray], Spec(len='d', elm_shape='(rL[i], nD[i], rL[i+1])')]
+    R:  Annotated[List[NDArray], Spec(len='d', elm_shape='(rR[i], nD[i], rR[i+1])')]
+
+    ww: Annotated[
+        List[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')
+    ]  # the input jets as given (unit vectors for entries)
+    leaf_sizes: Annotated[
+        List[Tuple[int, ...]], Spec(len='d', elm_value='F_leaf[i]')
+    ]  # the input jet sizes clipped to F: F_leaf[i] = min(F_in[i], F)
+    nodes: Annotated[
+        Tuple[np.ndarray, ...], Spec(tags='HOST', len='m', elm_shape='(M[i],)')
+    ]  # complex128: the values of s_1, ..., s_m; the grid is G = (M[0], ..., M[m-1])
+    inputs: Annotated[
+        List[NDArray], Spec(space='V_i', len='d', elm_shape='G+W+(N[i],)')
+    ]  # the input jets at the nodes; complex if m >= 1
+    M: Annotated[Tuple[int, ...], Spec(value='G+W')]
+
+    Vc:  Optional[Annotated[List[NDArray], Spec(len='d', elm_shape='(nU[i], N[i])')]]            # the Tucker centers
+    G:   Optional[Annotated[List[NDArray], Spec(len='d', elm_shape='(rG[i], nD[i], rG[i+1])')]]  # L[0], ..., L[d-2], Hc[d-1]
+
+    left:   Optional[Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]]  # closes bond 0; None if open
+    right:  Optional[Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]]  # closes bond d; None if open
 
 
 def _setting(
@@ -280,9 +291,12 @@ def _setting(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,  # the input jets ww, one per mode; entries: the index, one integer array per mode
-        order:   Any,       # the jet shape
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        order: Any,  # the jet shape as given: anything, checked here
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
@@ -377,16 +391,19 @@ def _setting(
                     ends[0], ends[1])
 
 
-def _point(S: _Setting, name: str) -> List[NDArray]:
+def _point(
+        S:     _Setting,
+        name:  str,       # for the message
+) -> Annotated[List[NDArray], Spec(name='G', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')]:
     '''The point's TT cores ``G = (L[0], ..., L[d-2], Hc[d-1])``, or a ``ValueError`` saying that ``name`` needs the
     centers.'''
     return _need(S.G, name, 'the centers (Vc, Hc)')
 
 
 def _complex(
-        values:  np.ndarray,    # HOST complex128
-        like:    NDArray,       # a real array of the computation
-) -> NDArray:                   # the values in the array module of `like`, complex in its precision
+        values:  Annotated[np.ndarray, Spec(tags='HOST', shape='X')],  # complex128
+        like:    NDArray,                                              # a real array of the computation
+) -> Annotated[NDArray, Spec(shape='X')]:  # the values in the array module of `like`, complex in its precision
     '''Host constants (the powers of the nodes) as a complex array beside ``like``: complex64 for float32,
     complex128 for float64, numpy or jax as ``like`` is.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((like,)))
@@ -417,8 +434,8 @@ def _on_grid(
 
 def _taylor(
         S:          _Setting,
-        values_MX:  Annotated[NDArray, Spec(shape='M+X')],  # a polynomial in s on the grid
-        sizes:      Optional[Tuple[int, ...]] = None,       # the jet sizes kept; None: the box F
+        values_MX:  Annotated[NDArray, Spec(shape='G+W+X')],                           # a polynomial in s on the grid G
+        sizes:      Optional[Annotated[Tuple[int, ...], Spec(value='sizes')]] = None,  # the jet sizes kept; None: the box F
 ) -> Annotated[NDArray, Spec(shape='sizes+W+X')]:  # the Taylor coefficients; sizes is F where it is None
     '''The Taylor coefficients of a polynomial in ``s_1 ... s_m`` from its values on the grid, on the box ``sizes``.
 
@@ -439,9 +456,9 @@ def _taylor(
 
 
 def _each(
-        i:        Optional[int],  # an index, or None for all
-        indices:  Sequence[int],  # the valid indices
-        at:       Callable,       # i -> the variable at i
+        i:        Optional[int],             # an index, or None for all
+        indices:  Sequence[int],             # the valid indices
+        at:       Callable[[int], NDArray],  # i -> the variable at i
         name:     str,
 ) -> Union[NDArray, Tuple[NDArray, ...]]:
     '''The variable at index ``i``, or the tuple over every index when ``i`` is None.'''
@@ -453,11 +470,18 @@ def _each(
 
 
 def _per_mode(
-        S:      _Setting,
-        i:      Optional[int],  # a mode (probe only), or None for the whole output
-        value:  Any,            # of the type of z: a tuple of d (probe), or one array (apply, entries)
-        name:   str,
-) -> Any:
+        S:  _Setting,
+        i:  Optional[int],  # a mode (probe only), or None for the whole output
+
+        value: Union[
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ],  # probe d arrays, apply and entries one
+        name: str,
+) -> Union[
+    Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+edge+[(rR[d],)]')],
+]:  # as value, or the one at mode i, edge = (N[i],); else edge = ()
     '''An output of the type of ``z`` at mode ``i``: the probe kind has one array per mode, the others one array.'''
     if S.kind == 'probe':
         return _each(i, range(S.d), lambda j: value[j], name)
@@ -478,7 +502,7 @@ def _need(argument: Any, name: str, what: str) -> Any:
     return argument
 
 
-def _swap(items: Sequence, j: int, item: Any) -> List:
+def _swap(items: Sequence[NDArray], j: int, item: NDArray) -> List[NDArray]:
     '''A copy of a list with entry ``j`` replaced.'''
     return list(items[:j]) + [item] + list(items[j + 1:])
 
@@ -527,9 +551,13 @@ def _subnetwork(
         leaf_sites:  Sequence[int],  # the sites whose leaf (Tucker core on its input) is in it
         open_leg:    str,            # the einsum letter of the edge the variable sits on
 
-        seed: Optional[Tuple] = None,  # ('input', k, the seed of mode k at the nodes) | ('factor', the seed at the
-                                       #   nodes); its open legs as the value's
-) -> NDArray:  # shape=M+[(r0,)]+(size of the open edge,)+[(rd,)]
+        seed: Union[
+            None,
+            Tuple[Literal['input'], int, NDArray],  # a mode, and its seed at the nodes; its open legs as the value's
+            Tuple[Literal['factor'], NDArray],      # the seed at the nodes, likewise
+        ] = None,
+) -> Annotated[NDArray, Spec(shape='G+W+legL+(size,)+legR')]:  # size: that of the variable's edge; legL, legR: (r[0],) and
+    #   (r[d],), each where that end is open and the subnetwork, with the seed's legs, carries it once; else ()
     '''Contract a part of the network in one ``einsum``: the TT cores of ``tt_sites``, the leaves of ``leaf_sites``,
     the boundary at an end bond the part reaches (its vector, or for an open leg the identity onto the tensor's leg),
     and the seed (in place of input ``k``, or as a factor on the closing at bond ``d``). The tensor's two legs have
@@ -582,9 +610,10 @@ def _left_side(
         S:       _Setting,
         tt:      Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(r[i], n[i], r[i+1])')],
         tucker:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(n[i], N[i])')],
-        i:       int,                     # a bond, 0 .. d
-        seed:    Optional[Tuple] = None,
-) -> NDArray:  # shape=M+[(r0,)]+(ri,)+[(rd,)]
+
+        i:     int,  # a bond, 0 .. d
+        seed:  Union[None, Tuple[Literal['input'], int, NDArray], Tuple[Literal['factor'], NDArray]] = None,
+) -> Annotated[NDArray, Spec(shape='G+W+legL+(r_i,)+legR')]:  # r_i = r[i]; legL, legR: as _subnetwork's
     '''The left of bond ``i``: sites ``0 .. i-1``, each TT core over its Tucker core and its input, from the boundary
     at bond 0. The variable's edge is bond ``i``. At ``i = 0`` it is the boundary itself.'''
     return _subnetwork(S, tt, tucker, range(i), range(i), _BOND[i], seed)
@@ -594,9 +623,10 @@ def _right_side(
         S:       _Setting,
         tt:      Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(r[i], n[i], r[i+1])')],
         tucker:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(n[i], N[i])')],
-        i:       int,                     # a bond, 0 .. d
-        seed:    Optional[Tuple] = None,
-) -> NDArray:  # shape=M+[(r0,)]+(ri,)+[(rd,)]
+
+        i:     int,  # a bond, 0 .. d
+        seed:  Union[None, Tuple[Literal['input'], int, NDArray], Tuple[Literal['factor'], NDArray]] = None,
+) -> Annotated[NDArray, Spec(shape='G+W+legL+(r_i,)+legR')]:  # r_i = r[i]; legL, legR: as _subnetwork's
     '''The right of bond ``i``: sites ``i .. d-1``, each TT core over its Tucker core and its input, up to the
     boundary at bond ``d``. The variable's edge is bond ``i``. At ``i = d`` it is the boundary itself.'''
     d = len(tt)
@@ -607,9 +637,10 @@ def _trunk(
         S:       _Setting,
         tt:      Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(r[i], n[i], r[i+1])')],
         tucker:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(nT[i], N[i])')],  # nT[j] = n[j] for j != i
-        i:       int,                                                                     # a site, 0 .. d-1
-        seed:    Optional[Tuple] = None,
-) -> NDArray:  # shape=M+[(r0,)]+(ni,)+[(rd,)]
+
+        i:     int,  # a site, 0 .. d-1
+        seed:  Union[None, Tuple[Literal['input'], int, NDArray], Tuple[Literal['factor'], NDArray]] = None,
+) -> Annotated[NDArray, Spec(shape='G+W+legL+(n_i,)+legR')]:  # n_i = n[i]; legL, legR: as _subnetwork's
     '''The trunk above Tucker edge ``i``: the whole network but the leaf of site ``i``. The variable's edge is the
     Tucker edge of ``tt[i]``.'''
     d = len(tt)
@@ -618,7 +649,7 @@ def _trunk(
 
 def _leaf(
         tucker_core:  Annotated[NDArray, Spec(shape='(n, N)')],
-        input_MN:     Annotated[NDArray, Spec(shape='M+(N,)')],
+        input_MN:     Annotated[NDArray, Spec(shape='M+(N,)')],  # M = G + W
 ) -> Annotated[NDArray, Spec(shape='M+(n,)')]:
     '''The leaf below a Tucker edge: a Tucker core applied to its input.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((tucker_core, input_MN)))
@@ -627,9 +658,9 @@ def _leaf(
 
 def _seed_leaf(
         S:            _Setting,
-        tucker_core:  Annotated[NDArray, Spec(shape='(n, N)')],
-        seed_MN:      NDArray,  # the seed of one mode at the nodes, shape=M+[(r0,)]+(Ni,)+[(rd,)]
-) -> NDArray:  # shape=M+[(r0,)]+(ni,)+[(rd,)]
+        tucker_core:  Annotated[NDArray, Spec(shape='(n_i, N_i)')],
+        seed_MN:      Annotated[NDArray, Spec(shape='G+W+[(rL[0],)]+(N_i,)+[(rR[d],)]')],  # of one mode, at the nodes
+) -> Annotated[NDArray, Spec(shape='G+W+[(rL[0],)]+(n_i,)+[(rR[d],)]')]:
     '''A Tucker core applied to the seed of its mode: the seed's open legs stay where they are.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((tucker_core, seed_MN)))
     a, b = ('A' if S.left is None else ''), ('B' if S.right is None else '')
@@ -637,8 +668,8 @@ def _seed_leaf(
 
 
 def _tensor(
-        tt:      Sequence[NDArray],  # the TT cores; one core of the network, a TT or a Tucker core, may carry
-        tucker:  Sequence[NDArray],  #   leading stack axes X
+        tt:      Annotated[Sequence[NDArray], Spec(len='d')],  # core i: (r[i], n[i], r[i+1])
+        tucker:  Annotated[Sequence[NDArray], Spec(len='d')],  # core i: (n[i], N[i]); one core of the two lists may be X+ that
 ) -> Annotated[NDArray, Spec(shape='X+(r[0], r[d])+(N[0],...,N[d-1])')]:
     '''The dense tensor of a network with its two boundary legs open, as stack axes after ``X``: every TT core over
     its Tucker core, the mode edges open. One ``einsum``. The legs are closed, per sample, after sampling
@@ -656,15 +687,18 @@ def _tensor(
 def _zeros(
         S:        _Setting,
         size:     int,
-        carries:  str,  # the open legs the variable carries: of 'L' and 'R'
-) -> NDArray:  # shape=M+[(r0,)]+(size,)+[(rd,)]: an empty sum of subnetworks
+        carries:  Literal['', 'L', 'R', 'LR'],  # the legs the variable carries where they are open
+) -> Annotated[NDArray, Spec(shape='G+W+legL+(size,)+legR')]:  # an empty sum of subnetworks; legL, legR: as _subnetwork's
     xnp, _, _ = get_backend(False, tree_contains_jax((S.inputs,)))
     left = (S.L[0].shape[0],) if 'L' in carries and S.left is None else ()
     right = (S.R[-1].shape[2],) if 'R' in carries and S.right is None else ()
     return xnp.zeros(S.M + left + (size,) + right, dtype=S.D[0].dtype)
 
 
-def _bond_size(tt: Sequence[NDArray], i: int) -> int:
+def _bond_size(
+        tt:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(r[i], n[i], r[i+1])')],
+        i:   int,  # a bond, 0 .. d
+) -> int:
     '''The size of bond ``i`` in the basis of the TT cores ``tt``.'''
     return tt[i].shape[0] if i < len(tt) else tt[-1].shape[2]
 
@@ -676,8 +710,8 @@ def _bond_size(tt: Sequence[NDArray], i: int) -> int:
 def _frame_form(
         S: _Setting,
         coordinates: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ],
 
         sites:       Sequence[int],  # the sites of the subnetwork
@@ -697,8 +731,8 @@ def _frame_form(
 def _raw_form(
         S: _Setting,
         core_directions: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ],  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
 
         sites:       Sequence[int],  # the sites of the subnetwork
@@ -717,13 +751,20 @@ def _raw_form(
 
 
 def _either_form(
-        S:                _Setting,
-        coordinates:      Optional[Tuple],
-        core_directions:  Optional[Tuple],
-        sites:            Sequence[int],
-        leaf_sites:       Sequence[int],
-        name:             str,
-) -> List[Tuple[List[NDArray], List[NDArray]]]:
+        S: _Setting,
+        coordinates: Optional[Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+        ]],
+        core_directions: Optional[Tuple[
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+        ]],  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
+
+        sites:       Sequence[int],  # the sites of the subnetwork
+        leaf_sites:  Sequence[int],  # those of them whose leaf is in the subnetwork
+        name:        str,            # for the message
+) -> List[Tuple[List[NDArray], List[NDArray]]]:  # the networks (tt, tucker), one per place
     '''For the two names that both forms of the direction share (``nu_L_dot``, ``eta_D_dot``): the raw form
     where ``core_directions`` is given, also when ``coordinates`` is given too; else the frame's form.'''
     if core_directions is not None:
@@ -733,12 +774,18 @@ def _either_form(
 
 
 def _seeded(
-        S:              _Setting,
-        seed_M:         Any,            # the seed at the nodes: probe len=d, elm_shape=M+[(r0,)]+(Ni,)+[(rd,)];
-                                        #   else M+[(r0,)]+[(rd,)]
+        S: _Setting,
+        seed_M: Union[
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='G+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(shape='G+W+[(rL[0],)]+[(rR[d],)]')],
+        ],  # the seed at the nodes: probe d arrays, apply and entries one
+
         leaf_sites:     Sequence[int],  # the sites whose leaf is in the subnetwork
         has_right_end:  bool,           # whether the subnetwork reaches the boundary at bond d
-) -> List[Tuple]:  # the seed's places, as _subnetwork takes them
+) -> List[Union[
+    Tuple[Literal['input'], int, NDArray],
+    Tuple[Literal['factor'], NDArray],
+]]:  # the seed's places, as _subnetwork takes them
     '''The seed, at each place it can be put. For probe: in place of one input of the subnetwork. For apply and
     entries: on the boundary at bond ``d``, which it multiplies; a subnetwork that does not reach bond ``d`` has no
     place for it.'''
@@ -748,9 +795,9 @@ def _seeded(
 
 
 def _sum(
-        terms:  Sequence[NDArray],
-        zero:   NDArray,                # what an empty sum is
-) -> NDArray:
+        terms:  Annotated[Sequence[NDArray], Spec(len='k', elm_shape='X')],
+        zero:   Annotated[NDArray, Spec(shape='X')],                         # what an empty sum is
+) -> Annotated[NDArray, Spec(shape='X')]:
     total = zero
     for term in terms:
         total = total + term
@@ -764,8 +811,10 @@ def _sum(
 def _dense_sample(
         S:       _Setting,
         tensor:  Annotated[NDArray, Spec(shape='X+(r[0], r[d])+(N[0],...,N[d-1])')],  # the boundary legs open
-) -> Any:  # of the type of z, with X after W: probe len=d, elm_shape=F+W+X+[(r0,)]+(Ni,)+[(rd,)];
-           #   else F+W+X+[(r0,)]+[(rd,)]
+) -> Union[
+    Annotated[Tuple[NDArray, ...], Spec(space='Y*', len='d', elm_shape='F+W+X+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(space='Y*', shape='F+W+X+[(rL[0],)]+[(rR[d],)]')],
+]:  # probe d arrays, apply and entries one
     '''The kind's sampling of a dense tensor with its legs open, through the library's dense function for the kind,
     then each leg closed with its vector, sample by sample (:py:func:`_closed`). For entries the inputs are already
     unit vectors (with no jets), so it is the dense apply at them. The dense functions take the input jets as given and
@@ -779,7 +828,7 @@ def _closed(
         S:       _Setting,
         value:   Annotated[NDArray, Spec(shape='F+W+X+(r[0], r[d])+E')],  # a sampled value with its legs open, E its own
         n_edge:  int,                                                     #   axes; n_edge = len(E): 1 for probe, else 0
-) -> NDArray:  # shape=F+W+X+[(r0,)]+E+[(rd,)]: the closed legs contracted, the right one moved after E
+) -> Annotated[NDArray, Spec(shape='F+W+X+[(r[0],)]+E+[(r[d],)]')]:  # the closed legs contracted, the right one moved after E
     '''A sampled value's boundary legs closed with their vectors (one per sample, or one for all), or left open; an
     open right leg is moved after the value's own axes.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((value, S.left, S.right)))
@@ -796,7 +845,15 @@ def _closed(
     return value
 
 
-def _z(S: _Setting, sample: Any) -> Any:
+def _z(
+        S:       _Setting,
+        sample:  Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                 # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                 # entries: index^d, int, len=d, elm_shape=W
+) -> Union[
+    Annotated[Tuple[NDArray, ...], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+]:  # probe d arrays, apply and entries one
     '''``z``. For apply and entries: the dense tensor of the base point ``(D, G)``, sampled (for entries through
     ``dense_entries``). For probe, mode ``i``: the dense tensor of the frame's trunk above Tucker edge ``i``, ``U[i]``
     over the Tucker center ``Vc[i]``, sampled at mode ``i``.'''
@@ -810,13 +867,34 @@ def _z(S: _Setting, sample: Any) -> Any:
     return _dense_sample(S, tensor)
 
 
-def _Jp(S: _Setting, coordinates: Tuple) -> Any:
+def _Jp(
+        S: _Setting,
+        coordinates: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+        ],
+) -> Union[
+    Annotated[Tuple[NDArray, ...], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+]:  # probe d arrays, apply and entries one
     '''``Jp``: the dense tangent tensor (the direction at one site, summed over the sites), sampled.'''
     tensors = [_tensor(tt, tucker) for tt, tucker in _frame_form(S, coordinates, range(S.d), range(S.d))]
     return _dense_sample(S, _sum(tensors[1:], tensors[0]))
 
 
-def _r(S: _Setting, sample: Any, y: Any) -> Any:
+def _r(
+        S:       _Setting,
+        sample:  Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                 # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                 # entries: index^d, int, len=d, elm_shape=W
+        y: Union[
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ],  # probe d arrays, apply and entries one
+) -> Union[
+    Annotated[Tuple[NDArray, ...], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+]:  # probe d arrays, apply and entries one
     '''``r = z - y``: the residual, of the type of ``z``, in forward order. ``y`` is of the type of ``z``, with ``z``'s
     shape exactly (checked, `_check_data_space`).'''
     def residual(i, z_TX, y_TX):
@@ -825,7 +903,11 @@ def _r(S: _Setting, sample: Any, y: Any) -> Any:
     return _map_type_of_z(S, residual, _z(S, sample), _modes_of_data(S, y, 'the data y'))
 
 
-def _map_type_of_z(S: _Setting, function: Callable, *values: Any) -> Any:
+def _map_type_of_z(
+        S:         _Setting,
+        function:  Callable,                           # (i, *arrays) -> anything; i the mode (probe), None otherwise
+        *values:   Union[Sequence[NDArray], NDArray],  # each: probe d arrays, apply and entries one
+) -> Any:  # what function returns: probe a tuple of d, otherwise one
     '''Apply ``function(i, *arrays)`` to objects of the type of ``z``: mode by mode for probe (``i`` the mode),
     once for apply and entries (``i`` None).'''
     if S.kind == 'probe':
@@ -835,9 +917,9 @@ def _map_type_of_z(S: _Setting, function: Callable, *values: Any) -> Any:
 
 def _modes_of_data(
         S:      _Setting,
-        value:  Any,  # of the type of z: probe d arrays, a tuple or a list; apply and entries one array
-        what:   str,  # for the messages
-) -> Any:  # probe: a tuple of d arrays; otherwise the value
+        value:  Union[Sequence[NDArray], NDArray, float],  # as given: probe d arrays, a tuple or a list; else one array
+        what:   str,                                       # for the messages
+) -> Union[Tuple[NDArray, ...], NDArray, float]:  # probe: a tuple of d arrays; otherwise the value
     '''The arrays of a data-space object, read by the reference's own rule: for probe exactly ``d`` of them, the items
     of a tuple or a list (one array is a ``TypeError``).'''
     if S.kind != 'probe':
@@ -875,7 +957,7 @@ def _check_data_space(
 
 def _check_block_weight(
         S:             _Setting,
-        block_weight:  Any,  # per block: probe (d,)+F, apply F, entries ()
+        block_weight:  Annotated[Union[NDArray, float], Spec(shape='D+F')],  # D: probe (d,), else ()
 ) -> None:
     '''The block weight's shape is the block shape exactly: ``(d,) + F`` (probe), ``F`` (apply), ``()`` (entries); a
     sequence is refused (a ``TypeError``).'''
@@ -890,12 +972,19 @@ def _check_block_weight(
 
 
 def _weight_squared(
-        S:             _Setting,
-        block_weight:  Any,              # per block: probe (d,)+F, apply F, entries (); None = ones
-        full_weight:   Any,              # of the type of z: z's shape, each W axis 1 or W's size; None = ones
-        i:             Optional[int],    # the mode (probe), None otherwise
-        shape:         Tuple[int, ...],  # the shape of the array of the type of z it will multiply
-) -> Any:  # b**2 * f**2, broadcast positionally against `shape`, or 1.0
+        S: _Setting,
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ],  # one number per block; D: probe (d,), else (); None = ones
+        full_weight: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+        ],  # z's shape, each W axis its size or 1; None = ones
+
+        i:      Optional[int],    # the mode (probe), None otherwise
+        shape:  Tuple[int, ...],  # the shape of the array of the type of z it will multiply
+) -> Union[NDArray, float]:  # b**2 * f**2, of the rank of `shape`, an axis it does not vary along 1; no weight: 1.0
     '''``b**2 f**2`` for one array of the type of ``z`` (mode ``i`` for probe): the block row of the mode (or the
     table, apply; the number, entries) reshaped onto the leading jet axes, times the full weight's square read by
     position. ``1.0`` for a factor that is ``None``. No reshape of the full weight.'''
@@ -914,32 +1003,67 @@ def _weight_squared(
     return squared
 
 
-def _flip(S: _Setting, jet_TX: NDArray) -> NDArray:
+def _flip(
+        S:       _Setting,
+        jet_TX:  Annotated[NDArray, Spec(shape='F+X')],
+) -> Annotated[NDArray, Spec(shape='F+X')]:
     '''Flip every jet axis, so slot ``k`` and slot ``order - k`` change places. Nothing with no
     jets.'''
     return jet_TX[(slice(None, None, -1),) * len(S.order)]
 
 
 def _dual_jet(
-        S:             _Setting,
-        jet:           Any,  # of the type of z
-        block_weight:  Any,  # per block: probe (d,)+F, apply F, entries (); None = ones
-        full_weight:   Any,  # of the type of z: z's shape, each W axis 1 or W's size; None = ones
-) -> Any:  # of the type of z: b**2 f**2 jet, then every jet axis flipped
+        S: _Setting,
+        jet: Union[
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ],  # probe d arrays, apply and entries one
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ],  # one number per block; D: probe (d,), else (); None = ones
+        full_weight: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+        ],  # z's shape, each W axis its size or 1; None = ones
+) -> Union[
+    Annotated[Tuple[NDArray, ...], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+]:  # b**2 f**2 jet, every jet axis flipped; probe d arrays, apply and entries one
     '''The seed made from a jet: the weights, then the flip.'''
     return _map_type_of_z(S, lambda i, jet_TX: _flip(S, _weight_squared(S, block_weight, full_weight, i, jet_TX.shape)
                                                      * jet_TX), jet)
 
 
 def _the_seed(
-        S:             _Setting,
-        sample:        Any,
-        y:             Any,
-        block_weight:  Any,
-        full_weight:   Any,
-        w_tilde:       Any,
-        name:          str,
-) -> Any:  # the seed, of the type of z, stored flipped
+        S:       _Setting,
+        sample:  Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                 # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                 # entries: index^d, int, len=d, elm_shape=W
+        y: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ],  # probe d arrays, apply and entries one
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ],  # one number per block; D: probe (d,), else (); None = ones
+        full_weight: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+        ],  # z's shape, each W axis its size or 1; None = ones
+        w_tilde: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ],  # a seed; it wins over y
+
+        name: str,  # for the message
+) -> Union[
+    Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+]:  # probe d arrays, apply and entries one
     '''The seed a tilde variable is built on: ``w_tilde`` where it is given, else the one made from the residual
     ``z - y`` and the weights.'''
     if w_tilde is not None:
@@ -949,9 +1073,15 @@ def _the_seed(
 
 
 def _at_nodes(
-        S:     _Setting,
-        seed:  Any,  # of the type of z, stored flipped: probe len=d, elm_shape=F+W+(Ni,); else F+W
-) -> Any:  # the seed as a polynomial in s, at the nodes: probe len=d, elm_shape=M+(Ni,); else M
+        S: _Setting,
+        seed: Union[
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ],  # probe d arrays, apply and entries one
+) -> Union[
+    Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='G+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(shape='G+W+[(rL[0],)]+[(rR[d],)]')],
+]:  # the seed as a polynomial in s, at the nodes
     '''``sum_k seed[k] s^k`` on the grid. This is where "stored flipped" is used: slot ``k`` of the stored seed is the
     coefficient of ``s_1^k_1 ... s_m^k_m``.'''
     def at_nodes(i, seed_TX):
@@ -962,9 +1092,15 @@ def _at_nodes(
 
 
 def _pair(
-        S:     _Setting,
-        seed:  Any,  # of the type of z, stored flipped: probe len=d, elm_shape=F+W+(Ni,); else F+W
-        jet:   Any,  # of the type of z, with a stack X after W: F+W+X+(Ni,); else F+W+X
+        S: _Setting,
+        seed: Union[
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ],  # probe d arrays, apply and entries one
+        jet: Union[
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+X+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+X+[(rL[0],)]+[(rR[d],)]')],
+        ],  # with a stack X after W
 ) -> Annotated[NDArray, Spec(shape='X')]:
     '''The number a seed and a jet stand for together: the coefficient of ``s^order`` of their product, summed
     over the samples (and, for probe, over the modes and the mode edge). The same as the plain sum, slot by slot,
@@ -991,11 +1127,14 @@ def _basis(
 
 
 def _jacobian_transpose(
-        S:     _Setting,
-        seed:  Any,  # of the type of z, stored flipped
+        S: _Setting,
+        seed: Union[
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ],  # probe d arrays, apply and entries one
 ) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='V blocks', len='d', elm_shape='(nU[i], N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='H blocks', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='V_tilde', space='X*', len='d', elm_shape='(nU[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='H_tilde', space='X*', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
 ]:
     '''The dense Jacobian of ``(V, H) -> Jp``, transposed onto a seed. The forward map is applied to a basis of
     directions (one unit core at one site, every other core of the direction zero), and each result is paired
@@ -1020,25 +1159,33 @@ def _jacobian_transpose(
 # Kp is its second derivative at the base point (D, G), applied to (D_dot, G_dot).
 
 def _objective(
-        S:       _Setting,
-        seed:    Any,                # of the type of z, stored flipped
-        tucker:  Sequence[NDArray],  # B, the Tucker cores; one core of B or G may carry a stack X
-        tt:      Sequence[NDArray],  # G, the TT cores
+        S: _Setting,
+        seed: Union[
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ],  # probe d arrays, apply and entries one
+
+        tucker:  Annotated[Sequence[NDArray], Spec(len='d')],  # B, core i: (nD[i], N[i])
+        tt:      Annotated[Sequence[NDArray], Spec(len='d')],  # G, core i: (rG[i], nD[i], rG[i+1]); one core of the two
+                                                               #   lists may be X+ that
 ) -> Annotated[NDArray, Spec(shape='X')]:
     '''The dense objective ``phi(B, G) = <seed, z(B, G)>``.'''
     return _pair(S, seed, _dense_sample(S, _tensor(tt, tucker)))
 
 
 def _Kp_by_finite_differences(
-        S:     _Setting,
-        seed:  Any,  # of the type of z, stored flipped
+        S: _Setting,
+        seed: Union[
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ],  # probe d arrays, apply and entries one
         core_directions: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ],  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
 ) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='V_tilde_dot', len='d', elm_shape='(nD[i], N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='H_tilde_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='V_tilde_dot', space='X*', len='d', elm_shape='(nD[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='H_tilde_dot', space='X*', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
 ]:
     '''``Kp`` by central finite differences of the gradient of the dense objective.
 
@@ -1068,15 +1215,18 @@ def _Kp_by_finite_differences(
 
 
 def _Kp_by_jax(
-        S:     _Setting,
-        seed:  Any,  # of the type of z, stored flipped
+        S: _Setting,
+        seed: Union[
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ],  # probe d arrays, apply and entries one
         core_directions: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ],  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
 ) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='V_tilde_dot', len='d', elm_shape='(nD[i], N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='H_tilde_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='V_tilde_dot', space='X*', len='d', elm_shape='(nD[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='H_tilde_dot', space='X*', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
 ]:
     '''``Kp`` by automatic differentiation: the derivative, along the direction, of the gradient of the dense
     objective. In jax, in the precision jax is set to.'''
@@ -1088,7 +1238,20 @@ def _Kp_by_jax(
     return tuple(V_blocks), tuple(H_blocks)
 
 
-def _Kp(S: _Setting, seed: Any, core_directions: Tuple) -> Tuple:
+def _Kp(
+        S: _Setting,
+        seed: Union[
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ],  # probe d arrays, apply and entries one
+        core_directions: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+        ],  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='V_tilde_dot', space='X*', len='d', elm_shape='(nD[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='H_tilde_dot', space='X*', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+]:
     '''``Kp``, by the route the arrays say, as everything in the library is dispatched: automatic differentiation
     where an array it reads is a jax array, finite differences where all are numpy (so a numpy result does not
     depend on whether jax is installed). The two agree to rounding.'''
@@ -1109,18 +1272,21 @@ def w(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the site, 0 .. d-1; None = every site
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -1128,27 +1294,28 @@ def w(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='w', shape='F_in_i+W+(N_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='w', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+    Annotated[NDArray, Spec(name='w', space='P⊗V_i', shape='F_in_i+W+(N_i,)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='w', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
 ]:  # at the site i, or every site with i None
     """``w[i]``: the input of site ``i``, as a jet.
 
@@ -1213,18 +1380,21 @@ def w_tilde(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the mode, 0 .. d-1 (probe only); None = all of it
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the mode, 0 .. d-1 (probe only); None = all of it
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -1232,28 +1402,31 @@ def w_tilde(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[Tuple[NDArray, ...], Spec(name='w_tilde', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-    Annotated[NDArray, Spec(name='w_tilde', shape='F+W+[(rL[0],)]+edge+[(rR[d],)]')],
-]:  # of the type of z: probe d arrays, or with i the one at mode i, edge = (N[i],); apply and entries one, edge = ()
+    Annotated[
+        Tuple[NDArray, ...], Spec(name='w_tilde', space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')
+    ],
+    Annotated[NDArray, Spec(name='w_tilde', space='Y flipped', shape='F+W+[(rL[0],)]+edge+[(rR[d],)]')],
+]:  # of the shape of z: probe d arrays, or with i the one at mode i, edge = (N[i],); apply and entries one, edge = ()
     """``w_tilde``: the seed, of the type of ``z``, stored flipped.
 
     The seed is what the adjoint (tilde) variables are built on. With ``y`` given it is the residual ``r = z - y``
@@ -1342,18 +1515,21 @@ def xi(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the site, 0 .. d-1; None = every site
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -1361,27 +1537,28 @@ def xi(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='xi', shape='F_leaf_i+W+(nD_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='xi', len='d', elm_shape='F_leaf[i]+W+(nD[i],)')],
+    Annotated[NDArray, Spec(name='xi', space='P', shape='F_leaf_i+W+(nD_i,)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='xi', space='P', len='d', elm_shape='F_leaf[i]+W+(nD[i],)')],
 ]:  # at the site i, or every site with i None; F_leaf[i] = min(F_in[i], F), axis by axis
     """``xi[i]``: the leaf below Tucker edge ``i``, in the ``D`` basis: ``D[i]`` applied to the input ``w[i]``.
 
@@ -1423,18 +1600,21 @@ def mu(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the bond, 0 .. d; None = every bond
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -1442,27 +1622,28 @@ def mu(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='mu', shape='F+W+[(rL[0],)]+(rL_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='mu', len='d+1', elm_shape='F+W+[(rL[0],)]+(rL[i],)')],
+    Annotated[NDArray, Spec(name='mu', space='P', shape='F+W+[(rL[0],)]+(rL_i,)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='mu', space='P', len='d+1', elm_shape='F+W+[(rL[0],)]+(rL[i],)')],
 ]:  # rL_i = rL[i] at the bond i; with i None, every bond
     """``mu[i]``: the left of bond ``i``, in the ``L`` basis: the ``L`` cores of sites ``0 .. i-1``, each over its
     ``D`` core and its input, from the boundary at bond 0.
@@ -1543,18 +1724,21 @@ def nu(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the bond, 0 .. d; None = every bond
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -1562,27 +1746,28 @@ def nu(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='nu', shape='F+W+(rR_i,)+[(rR[d],)]')],
-    Annotated[Tuple[NDArray, ...], Spec(name='nu', len='d+1', elm_shape='F+W+(rR[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(name='nu', space='P', shape='F+W+(rR_i,)+[(rR[d],)]')],
+    Annotated[Tuple[NDArray, ...], Spec(name='nu', space='P', len='d+1', elm_shape='F+W+(rR[i],)+[(rR[d],)]')],
 ]:  # rR_i = rR[i] at the bond i; with i None, every bond
     """``nu[i]``: the right of bond ``i``, in the ``R`` basis: the ``R`` cores of sites ``i .. d-1``, each over its
     ``D`` core and its input, up to the boundary at bond ``d``.
@@ -1626,18 +1811,21 @@ def eta(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the site, 0 .. d-1; None = every site
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -1645,27 +1833,28 @@ def eta(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='eta', shape='F+W+[(rL[0],)]+(nU_i,)+[(rR[d],)]')],
-    Annotated[Tuple[NDArray, ...], Spec(name='eta', len='d', elm_shape='F+W+[(rL[0],)]+(nU[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(name='eta', space='P', shape='F+W+[(rL[0],)]+(nU_i,)+[(rR[d],)]')],
+    Annotated[Tuple[NDArray, ...], Spec(name='eta', space='P', len='d', elm_shape='F+W+[(rL[0],)]+(nU[i],)+[(rR[d],)]')],
 ]:  # nU_i = nU[i] at the site i; with i None, every site
     """``eta[i]``: the trunk above Tucker edge ``i``, in the ``U`` basis: ``U[i]`` with ``L`` cores to its left and
     ``R`` cores to its right, every site but ``i`` over its ``D`` core and its input.
@@ -1711,18 +1900,21 @@ def nu_L(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the bond, 0 .. d; None = every bond
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -1730,33 +1922,35 @@ def nu_L(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='nu_L', shape='F+W+(rG_i,)+[(rR[d],)]')],
-    Annotated[Tuple[NDArray, ...], Spec(name='nu_L', len='d+1', elm_shape='F+W+(rG[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(name='nu_L', space='P', shape='F+W+(rG_i,)+[(rR[d],)]')],
+    Annotated[Tuple[NDArray, ...], Spec(name='nu_L', space='P', len='d+1', elm_shape='F+W+(rG[i],)+[(rR[d],)]')],
 ]:  # rG_i = rG[i] at the bond i; with i None, every bond; rG[i] = rL[i] for i < d, rG[d] = rR[d]
     """``nu_L[i]``: the right of bond ``i`` at the base point: as ``nu[i]`` with the point's cores ``G`` in place of
     ``R`` cores. In the ``L`` basis at bonds ``0 .. d-1``; at bond ``d`` in the ``R`` basis, the right leg of
     ``G[d-1] = Hc[d-1]``. Needs ``centers``.
 
-    Recurrence: ``nu_L[i] = nu_term(G[i], xi[i], nu_L[i+1])``, from ``nu_L[d] = 1``.
+    Recurrence: ``nu_L[i] = nu_term(G[i], xi[i], nu_L[i+1])``, from ``nu_L[d]`` the
+    boundary vector.
 
     Returns
     -------
@@ -1798,18 +1992,21 @@ def eta_D(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the site, 0 .. d-1; None = every site
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -1817,27 +2014,28 @@ def eta_D(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='eta_D', shape='F+W+[(rL[0],)]+(nD_i,)+[(rR[d],)]')],
-    Annotated[Tuple[NDArray, ...], Spec(name='eta_D', len='d', elm_shape='F+W+[(rL[0],)]+(nD[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(name='eta_D', space='P', shape='F+W+[(rL[0],)]+(nD_i,)+[(rR[d],)]')],
+    Annotated[Tuple[NDArray, ...], Spec(name='eta_D', space='P', len='d', elm_shape='F+W+[(rL[0],)]+(nD[i],)+[(rR[d],)]')],
 ]:  # nD_i = nD[i] at the site i; with i None, every site
     """``eta_D[i]``: the trunk above Tucker edge ``i``, in the ``D`` basis, at the base point: every TT core is the
     point's, ``G``. Contracted with ``D[i]`` it is the point probed at mode ``i``. Needs ``centers``.
@@ -1892,18 +2090,21 @@ def xi_U_dot(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the site, 0 .. d-1; None = every site
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -1911,27 +2112,28 @@ def xi_U_dot(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='xi_U_dot', shape='F_leaf_i+W+(nU_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='xi_U_dot', len='d', elm_shape='F_leaf[i]+W+(nU[i],)')],
+    Annotated[NDArray, Spec(name='xi_U_dot', space='P', shape='F_leaf_i+W+(nU_i,)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='xi_U_dot', space='P', len='d', elm_shape='F_leaf[i]+W+(nU[i],)')],
 ]:  # at the site i, or every site with i None; F_leaf[i] = min(F_in[i], F), axis by axis
     """``xi_U_dot[i]``: the leaf below Tucker edge ``i`` with the direction in it, in the ``U`` basis: ``V[i]`` applied
     to the input ``w[i]``. Needs ``coordinates``.
@@ -1976,18 +2178,21 @@ def mu_R_dot(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the bond, 0 .. d; None = every bond
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -1995,27 +2200,28 @@ def mu_R_dot(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='mu_R_dot', shape='F+W+[(rL[0],)]+(rR_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='mu_R_dot', len='d+1', elm_shape='F+W+[(rL[0],)]+(rR[i],)')],
+    Annotated[NDArray, Spec(name='mu_R_dot', space='P', shape='F+W+[(rL[0],)]+(rR_i,)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='mu_R_dot', space='P', len='d+1', elm_shape='F+W+[(rL[0],)]+(rR[i],)')],
 ]:  # rR_i = rR[i] at the bond i; with i None, every bond
     """``mu_R_dot[i]``: the left of bond ``i`` with the direction at one of the sites ``0 .. i-1``, summed over the
     sites, in the ``R`` basis. Needs ``coordinates``.
@@ -2073,18 +2279,21 @@ def nu_L_dot(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the bond, 0 .. d; None = every bond
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -2092,27 +2301,28 @@ def nu_L_dot(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='nu_L_dot', shape='F+W+(q_i,)+[(rR[d],)]')],
-    Annotated[Tuple[NDArray, ...], Spec(name='nu_L_dot', len='d+1', elm_shape='F+W+(q[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(name='nu_L_dot', space='P', shape='F+W+(q_i,)+[(rR[d],)]')],
+    Annotated[Tuple[NDArray, ...], Spec(name='nu_L_dot', space='P', len='d+1', elm_shape='F+W+(q[i],)+[(rR[d],)]')],
 ]:  # q_i = q[i] at the bond i; with i None, every bond; q[i] = rL[i] for i < d; q[d] = rL[d] in the frame's form
     #   (coordinates alone), rR[d] in the raw form (core_directions)
     """``nu_L_dot[i]``: the right of bond ``i`` with the direction at one of the sites ``i .. d-1``, summed over the
@@ -2221,18 +2431,21 @@ def eta_D_dot(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the site, 0 .. d-1; None = every site
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -2240,27 +2453,30 @@ def eta_D_dot(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='eta_D_dot', shape='F+W+[(rL[0],)]+(nD_i,)+[(rR[d],)]')],
-    Annotated[Tuple[NDArray, ...], Spec(name='eta_D_dot', len='d', elm_shape='F+W+[(rL[0],)]+(nD[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(name='eta_D_dot', space='P', shape='F+W+[(rL[0],)]+(nD_i,)+[(rR[d],)]')],
+    Annotated[
+        Tuple[NDArray, ...], Spec(name='eta_D_dot', space='P', len='d', elm_shape='F+W+[(rL[0],)]+(nD[i],)+[(rR[d],)]')
+    ],
 ]:  # nD_i = nD[i] at the site i; with i None, every site
     """``eta_D_dot[i]``: the trunk above Tucker edge ``i`` with the direction at one site, summed over the sites, in
     the ``D`` basis. Needs ``coordinates`` or ``core_directions``.
@@ -2332,18 +2548,21 @@ def xi_dot(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the site, 0 .. d-1; None = every site
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -2351,27 +2570,28 @@ def xi_dot(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='xi_dot', shape='F_leaf_i+W+(nD_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='xi_dot', len='d', elm_shape='F_leaf[i]+W+(nD[i],)')],
+    Annotated[NDArray, Spec(name='xi_dot', space='P', shape='F_leaf_i+W+(nD_i,)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='xi_dot', space='P', len='d', elm_shape='F_leaf[i]+W+(nD[i],)')],
 ]:  # at the site i, or every site with i None; F_leaf[i] = min(F_in[i], F), axis by axis
     """``xi_dot[i]``: the leaf below Tucker edge ``i`` with the raw direction in it, in the ``D`` basis: ``D_dot[i]``
     applied to the input ``w[i]``. Needs ``core_directions``.
@@ -2416,18 +2636,21 @@ def mu_dot(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the bond, 0 .. d; None = every bond
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -2435,27 +2658,28 @@ def mu_dot(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='mu_dot', shape='F+W+[(rL[0],)]+(rG_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='mu_dot', len='d+1', elm_shape='F+W+[(rL[0],)]+(rG[i],)')],
+    Annotated[NDArray, Spec(name='mu_dot', space='P', shape='F+W+[(rL[0],)]+(rG_i,)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='mu_dot', space='P', len='d+1', elm_shape='F+W+[(rL[0],)]+(rG[i],)')],
 ]:  # rG_i = rG[i] at the bond i; with i None, every bond; rG[i] = rL[i] for i < d, rG[d] = rR[d]
     """``mu_dot[i]``: the left of bond ``i`` with the raw direction at one of the sites ``0 .. i-1``, summed over the
     sites, in the basis of the point's cores ``G`` (bond ``d`` in ``R``). Needs ``core_directions`` and ``centers``.
@@ -2528,18 +2752,21 @@ def xi_tilde(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the site, 0 .. d-1; None = every site
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -2547,27 +2774,30 @@ def xi_tilde(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='xi_tilde', shape='F+W+[(rL[0],)]+(nD_i,)+[(rR[d],)]')],
-    Annotated[Tuple[NDArray, ...], Spec(name='xi_tilde', len='d', elm_shape='F+W+[(rL[0],)]+(nD[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(name='xi_tilde', space='P* flipped', shape='F+W+[(rL[0],)]+(nD_i,)+[(rR[d],)]')],
+    Annotated[
+        Tuple[NDArray, ...], Spec(name='xi_tilde', space='P* flipped', len='d', elm_shape='F+W+[(rL[0],)]+(nD[i],)+[(rR[d],)]')
+    ],
 ]:  # nD_i = nD[i] at the site i; with i None, every site
     """``xi_tilde[i]``: the leaf below Tucker edge ``i`` with the seed in place of its input, in the ``D`` basis:
     ``D[i]`` applied to the seed ``w_tilde[i]``. Needs ``y`` or ``w_tilde``.
@@ -2628,18 +2858,21 @@ def mu_tilde(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the bond, 0 .. d; None = every bond
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -2647,27 +2880,28 @@ def mu_tilde(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='mu_tilde', shape='F+W+(rL_i,)+[(rR[d],)]')],
-    Annotated[Tuple[NDArray, ...], Spec(name='mu_tilde', len='d+1', elm_shape='F+W+(rL[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(name='mu_tilde', space='P* flipped', shape='F+W+(rL_i,)+[(rR[d],)]')],
+    Annotated[Tuple[NDArray, ...], Spec(name='mu_tilde', space='P* flipped', len='d+1', elm_shape='F+W+(rL[i],)+[(rR[d],)]')],
 ]:  # rL_i = rL[i] at the bond i; with i None, every bond
     """``mu_tilde[i]``: ``mu[i]`` with the seed in place of one of the inputs ``0 .. i-1``, summed over them. In the
     ``L`` basis. Needs ``y`` or ``w_tilde``.
@@ -2734,18 +2968,21 @@ def nu_tilde(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the bond, 0 .. d; None = every bond
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -2753,27 +2990,28 @@ def nu_tilde(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='nu_tilde', shape='F+W+[(rL[0],)]+(rR_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='nu_tilde', len='d+1', elm_shape='F+W+[(rL[0],)]+(rR[i],)')],
+    Annotated[NDArray, Spec(name='nu_tilde', space='P* flipped', shape='F+W+[(rL[0],)]+(rR_i,)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='nu_tilde', space='P* flipped', len='d+1', elm_shape='F+W+[(rL[0],)]+(rR[i],)')],
 ]:  # rR_i = rR[i] at the bond i; with i None, every bond
     """``nu_tilde[i]``: ``nu[i]`` with the seed put in, in the ``R`` basis. Needs ``y`` or ``w_tilde``.
 
@@ -2857,18 +3095,21 @@ def eta_tilde(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the site, 0 .. d-1; None = every site
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -2876,27 +3117,28 @@ def eta_tilde(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='eta_tilde', shape='F+W+(nU_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='eta_tilde', len='d', elm_shape='F+W+(nU[i],)')],
+    Annotated[NDArray, Spec(name='eta_tilde', space='P* flipped', shape='F+W+(nU_i,)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='eta_tilde', space='P* flipped', len='d', elm_shape='F+W+(nU[i],)')],
 ]:  # nU_i = nU[i] at the site i; with i None, every site
     """``eta_tilde[i]``: ``eta[i]`` with the seed put in, in the ``U`` basis. Needs ``y`` or ``w_tilde``.
 
@@ -2960,18 +3202,21 @@ def nu_L_tilde(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the bond, 0 .. d; None = every bond
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -2979,27 +3224,30 @@ def nu_L_tilde(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='nu_L_tilde', shape='F+W+[(rL[0],)]+(rG_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='nu_L_tilde', len='d+1', elm_shape='F+W+[(rL[0],)]+(rG[i],)')],
+    Annotated[NDArray, Spec(name='nu_L_tilde', space='P* flipped', shape='F+W+[(rL[0],)]+(rG_i,)')],
+    Annotated[
+        Tuple[NDArray, ...], Spec(name='nu_L_tilde', space='P* flipped', len='d+1', elm_shape='F+W+[(rL[0],)]+(rG[i],)')
+    ],
 ]:  # rG_i = rG[i] at the bond i; with i None, every bond; rG[i] = rL[i] for i < d, rG[d] = rR[d]
     """``nu_L_tilde[i]``: ``nu_L[i]`` with the seed put in, in the basis of the point's cores ``G``: as ``nu_tilde[i]``
     with ``G`` cores in place of ``R`` cores. Needs ``centers``, and ``y`` or ``w_tilde``.
@@ -3064,18 +3312,21 @@ def eta_D_tilde(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the site, 0 .. d-1; None = every site
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -3083,27 +3334,28 @@ def eta_D_tilde(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='eta_D_tilde', shape='F+W+(nD_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='eta_D_tilde', len='d', elm_shape='F+W+(nD[i],)')],
+    Annotated[NDArray, Spec(name='eta_D_tilde', space='P* flipped', shape='F+W+(nD_i,)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='eta_D_tilde', space='P* flipped', len='d', elm_shape='F+W+(nD[i],)')],
 ]:  # nD_i = nD[i] at the site i; with i None, every site
     """``eta_D_tilde[i]``: ``eta_D[i]`` with the seed put in, in the ``D`` basis: as ``eta_tilde[i]`` with every TT
     core a ``G`` core. Needs ``centers``, and ``y`` or ``w_tilde``.
@@ -3177,18 +3429,21 @@ def xi_tilde_dot(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the site, 0 .. d-1; None = every site
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -3196,27 +3451,30 @@ def xi_tilde_dot(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='xi_tilde_dot', shape='F+W+[(rL[0],)]+(nD_i,)+[(rR[d],)]')],
-    Annotated[Tuple[NDArray, ...], Spec(name='xi_tilde_dot', len='d', elm_shape='F+W+[(rL[0],)]+(nD[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(name='xi_tilde_dot', space='P* flipped', shape='F+W+[(rL[0],)]+(nD_i,)+[(rR[d],)]')],
+    Annotated[
+        Tuple[NDArray, ...], Spec(name='xi_tilde_dot', space='P* flipped', len='d', elm_shape='F+W+[(rL[0],)]+(nD[i],)+[(rR[d],)]')
+    ],
 ]:  # nD_i = nD[i] at the site i; with i None, every site
     """``xi_tilde_dot[i]``: the leaf below Tucker edge ``i`` with the raw direction and the seed in it: ``D_dot[i]``
     applied to the seed ``w_tilde[i]``. In the ``D`` basis. Needs ``core_directions``, and ``y`` or ``w_tilde``.
@@ -3275,18 +3533,21 @@ def mu_tilde_dot(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the bond, 0 .. d; None = every bond
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -3294,27 +3555,30 @@ def mu_tilde_dot(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='mu_tilde_dot', shape='F+W+(rG_i,)+[(rR[d],)]')],
-    Annotated[Tuple[NDArray, ...], Spec(name='mu_tilde_dot', len='d+1', elm_shape='F+W+(rG[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(name='mu_tilde_dot', space='P* flipped', shape='F+W+(rG_i,)+[(rR[d],)]')],
+    Annotated[
+        Tuple[NDArray, ...], Spec(name='mu_tilde_dot', space='P* flipped', len='d+1', elm_shape='F+W+(rG[i],)+[(rR[d],)]')
+    ],
 ]:  # rG_i = rG[i] at the bond i; with i None, every bond; rG[i] = rL[i] for i < d, rG[d] = rR[d]
     """``mu_tilde_dot[i]``: the left of bond ``i`` with the raw direction at one of the sites ``0 .. i-1`` and the
     seed in place of one of the inputs ``0 .. i-1``, summed over both. In the basis of the point's cores ``G``. Needs
@@ -3388,18 +3652,21 @@ def nu_L_tilde_dot(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the bond, 0 .. d; None = every bond
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -3407,27 +3674,30 @@ def nu_L_tilde_dot(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='nu_L_tilde_dot', shape='F+W+[(rL[0],)]+(rG_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='nu_L_tilde_dot', len='d+1', elm_shape='F+W+[(rL[0],)]+(rG[i],)')],
+    Annotated[NDArray, Spec(name='nu_L_tilde_dot', space='P* flipped', shape='F+W+[(rL[0],)]+(rG_i,)')],
+    Annotated[
+        Tuple[NDArray, ...], Spec(name='nu_L_tilde_dot', space='P* flipped', len='d+1', elm_shape='F+W+[(rL[0],)]+(rG[i],)')
+    ],
 ]:  # rG_i = rG[i] at the bond i; with i None, every bond; rG[i] = rL[i] for i < d, rG[d] = rR[d]
     """``nu_L_tilde_dot[i]``: the right of bond ``i`` with the raw direction at one of the sites ``i .. d-1`` and the
     seed put in, summed over both. In the basis of the point's cores ``G``. Needs ``core_directions``, ``centers``,
@@ -3501,18 +3771,21 @@ def eta_D_tilde_dot(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the site, 0 .. d-1; None = every site
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -3520,27 +3793,28 @@ def eta_D_tilde_dot(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='eta_D_tilde_dot', shape='F+W+(nD_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='eta_D_tilde_dot', len='d', elm_shape='F+W+(nD[i],)')],
+    Annotated[NDArray, Spec(name='eta_D_tilde_dot', space='P* flipped', shape='F+W+(nD_i,)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='eta_D_tilde_dot', space='P* flipped', len='d', elm_shape='F+W+(nD[i],)')],
 ]:  # nD_i = nD[i] at the site i; with i None, every site
     """``eta_D_tilde_dot[i]``: the trunk above Tucker edge ``i`` with the raw direction at one site and the seed put
     in, summed over both. In the ``D`` basis. Needs ``core_directions``, ``centers``, and ``y`` or ``w_tilde``.
@@ -3621,18 +3895,21 @@ def z(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the mode, 0 .. d-1 (probe only); None = all of it
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the mode, 0 .. d-1 (probe only); None = all of it
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -3640,27 +3917,28 @@ def z(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[Tuple[NDArray, ...], Spec(name='z', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-    Annotated[NDArray, Spec(name='z', shape='F+W+[(rL[0],)]+edge+[(rR[d],)]')],
+    Annotated[Tuple[NDArray, ...], Spec(name='z', space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(name='z', space='Y*', shape='F+W+[(rL[0],)]+edge+[(rR[d],)]')],
 ]:  # of the type of z: probe d arrays, or with i the one at mode i, edge = (N[i],); apply and entries one, edge = ()
     """``z``: the value, the base point sampled. Needs ``centers``.
 
@@ -3675,7 +3953,7 @@ def z(
     :py:func:`~t3toolbox.backend.sampling.entries.dense_entries`.
 
     In the engine: probe ``z[i] = z_term(eta[i], Vc[i])``, the contraction ``'Wi,io->Wo'``; apply and entries
-    ``mu_term(mu[d-1], Hc[d-1], xi[d-1])`` summed over bond ``d``.
+    ``mu_term(mu[d-1], Hc[d-1], xi[d-1])`` contracted with the boundary vector of bond ``d`` (with ones, summed).
 
     Returns
     -------
@@ -3761,18 +4039,21 @@ def r(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the mode, 0 .. d-1 (probe only); None = all of it
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the mode, 0 .. d-1 (probe only); None = all of it
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -3780,27 +4061,28 @@ def r(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[Tuple[NDArray, ...], Spec(name='r', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-    Annotated[NDArray, Spec(name='r', shape='F+W+[(rL[0],)]+edge+[(rR[d],)]')],
+    Annotated[Tuple[NDArray, ...], Spec(name='r', space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(name='r', space='Y*', shape='F+W+[(rL[0],)]+edge+[(rR[d],)]')],
 ]:  # of the type of z: probe d arrays, or with i the one at mode i, edge = (N[i],); apply and entries one, edge = ()
     """``r = z - y``: the residual, of the type of ``z``, in forward order (slot ``k`` is the coefficient of ``s^k``).
     Needs ``y``.
@@ -3844,18 +4126,21 @@ def Jp(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the mode, 0 .. d-1 (probe only); None = all of it
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the mode, 0 .. d-1 (probe only); None = all of it
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -3863,27 +4148,28 @@ def Jp(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[Tuple[NDArray, ...], Spec(name='Jp', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-    Annotated[NDArray, Spec(name='Jp', shape='F+W+[(rL[0],)]+edge+[(rR[d],)]')],
+    Annotated[Tuple[NDArray, ...], Spec(name='Jp', space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+    Annotated[NDArray, Spec(name='Jp', space='Y*', shape='F+W+[(rL[0],)]+edge+[(rR[d],)]')],
 ]:  # of the type of z: probe d arrays, or with i the one at mode i, edge = (N[i],); apply and entries one, edge = ()
     """``Jp``: the direction's output. The whole network with the direction ``(V, H)`` at one site, summed over the
     sites, sampled as ``z`` is. Needs ``coordinates``.
@@ -3894,7 +4180,7 @@ def Jp(
     tangent vector.
 
     In the engine: ``Jp[i] = z_term(eta_D_dot[i], D[i]) + z_term(eta[i], V[i])``; for apply and entries,
-    ``mu_R_dot[d]`` summed over bond ``d``.
+    ``mu_R_dot[d]`` contracted with the boundary vector of bond ``d`` (with ones, summed).
 
     Returns
     -------
@@ -3940,18 +4226,21 @@ def g(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # None: it has no index
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # None: it has no index
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -3959,27 +4248,28 @@ def g(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='V_tilde', len='d', elm_shape='(nU[i], N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='H_tilde', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='V_tilde', space='X*', len='d', elm_shape='(nU[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='H_tilde', space='X*', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
 ]:
     """``g = (V_tilde, H_tilde)``: the transpose of ``(V, H) -> Jp``, applied to the seed. Needs ``y`` or ``w_tilde``.
 
@@ -4038,18 +4328,21 @@ def JtJp_seed(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the mode, 0 .. d-1 (probe only); None = all of it
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the mode, 0 .. d-1 (probe only); None = all of it
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -4057,28 +4350,31 @@ def JtJp_seed(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[Tuple[NDArray, ...], Spec(name='JtJp_seed', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-    Annotated[NDArray, Spec(name='JtJp_seed', shape='F+W+[(rL[0],)]+edge+[(rR[d],)]')],
-]:  # of the type of z: probe d arrays, or with i the one at mode i, edge = (N[i],); apply and entries one, edge = ()
+    Annotated[
+        Tuple[NDArray, ...], Spec(name='JtJp_seed', space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')
+    ],
+    Annotated[NDArray, Spec(name='JtJp_seed', space='Y flipped', shape='F+W+[(rL[0],)]+edge+[(rR[d],)]')],
+]:  # of the shape of z: probe d arrays, or with i the one at mode i, edge = (N[i],); apply and entries one, edge = ()
     """``JtJp_seed``: the seed from which ``JtJp`` is made. ``Jp`` weighted by both weights, then flipped: an element
     of ``Y``, stored flipped, with the shape of ``Jp``. Needs ``coordinates``.
 
@@ -4126,18 +4422,21 @@ def JtJp(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # None: it has no index
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # None: it has no index
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -4145,27 +4444,28 @@ def JtJp(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='V_tilde', len='d', elm_shape='(nU[i], N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='H_tilde', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='V_tilde', space='X*', len='d', elm_shape='(nU[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='H_tilde', space='X*', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
 ]:
     """``JtJp``: the Gauss-Newton product. ``Jp`` made into a seed (weighted by both weights, then flipped), and the
     transpose applied to it: the blocks of :py:func:`g` with that seed in place of the residual's. Needs ``coordinates``.
@@ -4214,18 +4514,21 @@ def Kp(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # None: it has no index
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # None: it has no index
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -4233,27 +4536,28 @@ def Kp(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='V_tilde_dot', len='d', elm_shape='(nD[i], N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='H_tilde_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='V_tilde_dot', space='X*', len='d', elm_shape='(nD[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='H_tilde_dot', space='X*', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
 ]:  # rG as in core_directions
     """``Kp = (V_tilde_dot, H_tilde_dot)``: the curvature term. The second derivative of the dense objective
     ``phi(B, G) = <seed, z(B, G)>`` in the cores of the base point ``(D, G)``, applied to
@@ -4318,18 +4622,21 @@ def V_tilde(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the site, 0 .. d-1; None = every site
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -4337,27 +4644,28 @@ def V_tilde(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='V_tilde', shape='(nU_i, N_i)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='V_tilde', len='d', elm_shape='(nU[i], N[i])')],
+    Annotated[NDArray, Spec(name='V_tilde', space='X*', shape='(nU_i, N_i)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='V_tilde', space='X*', len='d', elm_shape='(nU[i], N[i])')],
 ]:  # at the site i, or every site with i None
     """``V_tilde[i]``: the Tucker block of ``g``, with the shape of ``V[i]``: the whole network with the leaf core under
     ``U[i]`` taken out and the seed put in, summed over the samples. Needs ``y`` or ``w_tilde``.
@@ -4410,18 +4718,21 @@ def H_tilde(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the site, 0 .. d-1; None = every site
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -4429,27 +4740,28 @@ def H_tilde(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='H_tilde', shape='(rL_i, nD_i, rR_i1)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='H_tilde', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+    Annotated[NDArray, Spec(name='H_tilde', space='X*', shape='(rL_i, nD_i, rR_i1)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='H_tilde', space='X*', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
 ]:  # at the site i, or every site with i None
     """``H_tilde[i]``: the TT block of ``g``, with the shape of ``H[i]``: the whole network with the TT core of site
     ``i`` taken out (``L`` cores to its left, ``R`` cores to its right) and the seed put in, summed over the samples.
@@ -4506,18 +4818,21 @@ def V_tilde_dot(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the site, 0 .. d-1; None = every site
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -4525,27 +4840,28 @@ def V_tilde_dot(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='V_tilde_dot', shape='(nD_i, N_i)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='V_tilde_dot', len='d', elm_shape='(nD[i], N[i])')],
+    Annotated[NDArray, Spec(name='V_tilde_dot', space='X*', shape='(nD_i, N_i)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='V_tilde_dot', space='X*', len='d', elm_shape='(nD[i], N[i])')],
 ]:  # at the site i, or every site with i None
     """``V_tilde_dot[i]``: the Tucker block of ``Kp``, with the shape of ``D[i]``: the network at the base point with
     ``D[i]`` taken out, the raw direction at one site and the seed put in, summed over the samples. At site ``i`` the
@@ -4603,18 +4919,21 @@ def H_tilde_dot(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # the site, 0 .. d-1; None = every site
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -4622,27 +4941,28 @@ def H_tilde_dot(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='H_tilde_dot', shape='(rG_i, nD_i, rG_i1)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='H_tilde_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+    Annotated[NDArray, Spec(name='H_tilde_dot', space='X*', shape='(rG_i, nD_i, rG_i1)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='H_tilde_dot', space='X*', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
 ]:  # at the site i, or every site with i None; rG as in core_directions
     """``H_tilde_dot[i]``: the TT block of ``Kp``, with the shape of ``G[i]``: the network at the base point with
     ``G[i]`` taken out, the raw direction at one site and the seed put in, summed over the samples. At site ``i`` the
@@ -4658,7 +4978,7 @@ def H_tilde_dot(
     -------
     NDArray or tuple of NDArray
         One array; with ``i`` None, a tuple of ``d`` of them.
-        ``H_tilde_dot[i]``. shape=(rLi,nDi,rL(i+1))
+        ``H_tilde_dot[i]``. shape=(rGi,nDi,rG(i+1))
 
     Examples
     --------
@@ -4716,18 +5036,21 @@ def f(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # None: it has no index
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # None: it has no index
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -4735,25 +5058,26 @@ def f(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
-) -> Annotated[NDArray, Spec(name='f', shape='()')]:
+) -> Annotated[NDArray, Spec(name='f', space='ℝ', shape='()')]:
     """``f``: the misfit, ``1/2 <r, M r>`` with ``M = b**2 f**2``: half the sum, over the modes, the orders, the
     samples and the mode edge, of the squared weighted residual, slot by slot. Needs ``y``.
 
@@ -4813,18 +5137,21 @@ def r_block_norm_sq(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # None: it has no index
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # None: it has no index
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -4832,25 +5159,26 @@ def r_block_norm_sq(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
-) -> NDArray:  # one number per block: per mode and jet slot (probe), per jet slot (apply), one in all (entries)
+) -> Annotated[NDArray, Spec(name='r_block_norm_sq', shape='D+F')]:  # one number per block; D: probe (d,), else ()
     """``r_block_norm_sq``: ``<r, M r>`` in each block, ``M = b**2 f**2``, the weighted sum of squares of the residual
     (the sum of squares with no weight). A block is one mode at one slot of the box ``F`` (probe) or one slot (apply;
     entries has the one block), so the result has the block shape; the sum is over the samples and the mode edge.
@@ -4923,18 +5251,21 @@ def y_norm_sq(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # None: it has no index
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # None: it has no index
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -4942,25 +5273,26 @@ def y_norm_sq(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
-) -> Annotated[NDArray, Spec(name='y_norm_sq', shape='()')]:  # <y, M y>
+) -> Annotated[NDArray, Spec(name='y_norm_sq', space='ℝ', shape='()')]:  # <y, M y>
     """``y_norm_sq``: ``<y, M y>``, ``M = b**2 f**2``, the weighted sum of squares of the data over every block, the
     samples and the mode edge (the sum of squares with no weight): ``2 f`` at the zero tensor. Needs ``y``; the rest
     gives the shapes.
@@ -5003,18 +5335,21 @@ def y_block_norm_sq(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # None: it has no index
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # None: it has no index
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -5022,25 +5357,26 @@ def y_block_norm_sq(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
-) -> NDArray:  # one number per block: per mode and jet slot (probe), per jet slot (apply), one in all (entries)
+) -> Annotated[NDArray, Spec(name='y_block_norm_sq', shape='D+F')]:  # one number per block; D: probe (d,), else ()
     """``y_block_norm_sq``: ``<y, M y>`` in each block, ``M = b**2 f**2``, the weighted sum of squares of the data
     (the sum of squares with no weight), in the block shape: ``r_block_norm_sq`` at the zero tensor. Needs ``y``.
 
@@ -5086,18 +5422,21 @@ def Jp_norm_sq(
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
-        sample:  Sequence,               # the input jets ww, one per mode; entries: the index, one integer array per mode
-        i:       Optional[int] = None,   # None: it has no index
-        order:   Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        ],  # no stack, nor on the directions and the centers: a limitation
+        sample: Sequence[Union[NDArray, int]],  # probe:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
+                                                # entries: index^d, int, len=d, elm_shape=W
+
+        i:      Optional[int] = None,   # None: it has no index
+        order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]] = None,
         core_directions: Optional[Tuple[
-            Annotated[Sequence[NDArray], Spec(name='D_dot', len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='D_dot', space='X', len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # rG, the bonds of G: rG[i] = rL[i] for i < d, rG[d] = rR[d]
         centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
@@ -5105,25 +5444,26 @@ def Jp_norm_sq(
         ]] = None,
         y: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y*', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # the data, z's shape exactly: probe d arrays, apply and entries one
-        block_weight: Optional[NDArray] = None,  # one number per block, exactly: per mode and jet slot (probe),
-                                                 #   per jet slot (apply), one in all (entries); None = ones
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # z's shape, each W axis its size or 1; None = ones
         w_tilde: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[NDArray, Spec(shape='F+W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # a seed, of the type of z, stored flipped
+            Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # a seed, of the shape of z
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
-) -> Annotated[NDArray, Spec(name='Jp_norm_sq', shape='()')]:
+) -> Annotated[NDArray, Spec(name='Jp_norm_sq', space='ℝ', shape='()')]:
     """``Jp_norm_sq``: ``<Jp, M Jp>`` with ``M = b**2 f**2``, the squared weighted norm of the direction's output,
     summed as ``f`` is (without the half). Needs ``coordinates``.
 
