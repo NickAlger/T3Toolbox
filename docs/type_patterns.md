@@ -301,6 +301,7 @@ library's.
 | `name` alone | beside a tuple of parts: the name of a part that is itself a tuple (a uniform T3's masks) | `Annotated[Tuple[...], Spec(name='masks')]` |
 | `space` | the space it lives in; not used by the parser | `Spec(space='P⊗V_i', ...)` |
 | `tags` | the dtype kind, `HOST` (a numpy array also under jax), or both | `Spec(tags='HOST bool', ...)` |
+| `frame`, `point`, `properties` | what holds of an object as a whole, in a `Spec` of their own (below); not used by the parser | `Spec(frame='F', properties='orthonormal frame')` |
 
 A `Spec` that cannot be read, or whose fields do not go together, raises `SyntaxError` when it is made, so when its
 module is imported. Words on the letters (`n[i] = nD[i] + nU[i]`) are not a type: they go in a trailing comment.
@@ -415,6 +416,38 @@ the data and the weights of the sampling layer in
 [`sampling_types`](#t3toolbox.backend.sampling.sampling_types)). A second operand takes one with its own letters,
 `T3.renamed(n='ny', r='ry')`, and [`type_pattern`](#t3toolbox.backend.base.type_patterns.type_pattern) reads a
 string once into a [`TypePattern`](#t3toolbox.backend.base.type_patterns.TypePattern), with its parts as plain data.
+
+**What holds of an object as a whole** stands in a `Spec` of its own beside the class, or beside the `Union` of the ragged
+and the uniform class where nothing differs between them. It is new, and so far only the geometries (`t3toolbox.manifold`)
+state it:
+
+```python
+def riesz(
+        self,
+        g: Annotated[Union[T3Cotangent, UT3Cotangent], Spec(frame='F', properties='orthonormal frame')],
+) -> Annotated[Union[T3Tangent, UT3Tangent], Spec(frame='F', properties='gauged')]:
+```
+
+| Field | Says |
+|---|---|
+| `frame='F'` | the objects with one letter are at one frame. Two letters may be one frame or two |
+| `point='X'` | the objects with one letter belong to one point: a base point, the T3 it represents, what was computed from it |
+| `properties=` | words from a closed list, with commas between them. On an argument, what must hold; on a return, what does |
+
+| Property | Of | Says |
+|---|---|---|
+| `orthonormal frame` | a frame, a base point, a tangent or cotangent (its frame) | each of the four stores is orthogonal in its direction |
+| `orthogonal(tt[i])`, `orthogonal(tucker[i])` | a T3 | every other core is orthogonal towards this one. `orthogonal(tt[d-1])` is left-orthogonal form, `orthogonal(tt[0])` right-orthogonal form |
+| `tied` | a T3, a base point, a tangent, a corewise vector | tied within each sharing group |
+| `gauged` | a tangent | its coordinates satisfy the gauge conditions |
+| `minimal ranks` | a T3 | its ranks are the structural minimum (with sharing, the shared one) |
+
+A property may end in a condition: `gauged if not entrywise` reads the argument `entrywise`, and on a return
+`minimal ranks if x` says that the result has the property if the argument `x` has it.
+
+`match_types` does not read these. `safety.check_properties(f, locals())`, the line after it, does: the frames in every mode
+for their structure, and in safe mode for their numbers; and, in safe mode, `orthonormal frame` and `tied`. What it does not
+check is stated for the reader, and its docstring says which.
 
 ## 8. Exact contractions
 

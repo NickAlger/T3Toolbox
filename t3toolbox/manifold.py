@@ -102,12 +102,6 @@ def manifold_dim(
 ##########    Checks    ####################
 ############################################
 
-def _require_type(obj, cls, who: str, what: str) -> None:
-    """Structural, every mode: ``obj`` is a ``cls``."""
-    if not isinstance(obj, cls):
-        raise TypeError('%s: %s must be a %s, got %s' % (who, what, cls.__name__, type(obj).__name__))
-
-
 # One layer per call. The two layers' classes, and how each converts to the other layer: a mixed call names them.
 _CONVERSIONS = (
     (t3.TuckerTensorTrain,           'ragged',  'UniformTuckerTensorTrain.from_t3(x)'),
@@ -147,22 +141,6 @@ def _layer(who: str, *args) -> str:   # 'ragged' or 'uniform'
                         % (who, ', '.join('a %s (%s)' % (name, layer) for name, layer, _ in found if layer),
                            '; '.join('%s: %s' % (name, conversion) for name, layer, conversion in found if layer)))
     return layers.pop() if layers else 'ragged'
-
-
-def _require_orthogonal_frame(frame, who: str) -> None:
-    """Safe mode: ``who`` needs an orthonormal frame, ragged or uniform (every stack element)."""
-    (ubv._require_orthogonal_frame if isinstance(frame, ubv.UT3Frame) else bvf._require_orthogonal_frame)(frame, who)
-
-
-def _require_at(x, v, who: str) -> None:
-    """The vector or covector ``v`` is at the base point's frame (the same frame: structure in every mode, values in
-    safe mode)."""
-    if isinstance(v.frame, ubv.UT3Frame):
-        _require_type(x, ubv.UT3BasePoint, who, 'the base point')
-        ubv._require_same_frame(x.frame, v.frame, who)
-    else:
-        _require_type(x, bvf.T3BasePoint, who, 'the base point')
-        bvf._require_same_frame(x.frame, v.frame, who)
 
 
 def _gauged_coordinates(v, left_boundary, right_boundary, who: str):
@@ -248,7 +226,6 @@ def _project_ambient_uniform(
     if method is not None:
         raise TypeError("%s: method= is an argument of the ragged layer (a dense z); the uniform layer projects a "
                         "UniformTuckerTensorTrain only" % who)
-    _require_type(z, ut3.UniformTuckerTensorTrain, who, 'z (on the uniform layer)')
     return _uniform_tangent(frame, utv_operations.utv_project_ut3_onto_tangent_space(
         frame.data, z.data, shared_data=shared_data, left_boundary=left_boundary, right_boundary=right_boundary,
         who=who))
@@ -324,11 +301,14 @@ class ManifoldGeometry:
 
     def base_point(
             self,
-            x: Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
+            x: Annotated[Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain], Spec(point='X')],
 
             left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
             right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
-    ) -> Union[bvf.T3BasePoint, ubv.UT3BasePoint]:  # of x's layer
+    ) -> Annotated[
+        Union[bvf.T3BasePoint, ubv.UT3BasePoint],
+        Spec(point='X', properties='orthonormal frame')
+    ]:  # of x's layer
         """``x`` with an orthonormal frame at it: :py:func:`~t3toolbox.tangent_vectors.t3_orthogonal_representations`,
         or on the uniform layer :py:func:`~t3toolbox.uniform_tangent_vectors.ut3_orthogonal_representations`,
         with their boundary arguments: a closed leg has size 1 in the frame, an open leg (``None``) is kept
@@ -347,10 +327,13 @@ class ManifoldGeometry:
 
     def riesz(
             self,
-            g:               Union[bvf.T3Cotangent, ubv.UT3Cotangent],
+            g: Annotated[
+                Union[bvf.T3Cotangent, ubv.UT3Cotangent],
+                Spec(frame='F', properties='orthonormal frame')
+            ],
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
-    ) -> Union[bvf.T3Tangent, ubv.UT3Tangent]:  # gauged, of g's layer
+    ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged')]:  # of g's layer
         """The vector that represents the covector ``g``: ``inner(riesz(g), v) = g.pair(v)`` for every ``v``.
 
         The orthogonal projection ``Π`` of ``g``'s coordinates onto the gauged subspace. The Riemannian gradient of
@@ -374,7 +357,7 @@ class ManifoldGeometry:
         True
         """
         match_types(ManifoldGeometry.riesz, locals(), notes=tv_operations._METRIC_NOTES)
-        _require_orthogonal_frame(g.frame, 'ManifoldGeometry.riesz')
+        safety.check_properties(ManifoldGeometry.riesz, locals())
         if isinstance(g, ubv.UT3Cotangent):
             return _uniform_tangent(g.frame, utv_operations.utv_orthogonal_gauge_projection(
                 g.frame.data, g.coordinates, left_boundary=left_boundary, right_boundary=right_boundary,
@@ -392,8 +375,11 @@ class ManifoldGeometry:
 
     def inner(
             self,
-            u:               Union[bvf.T3Tangent, ubv.UT3Tangent],
-            v:               Union[bvf.T3Tangent, ubv.UT3Tangent],  # at u's frame
+            u: Annotated[
+                Union[bvf.T3Tangent, ubv.UT3Tangent],
+                Spec(frame='F', properties='orthonormal frame')
+            ],
+            v:               Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F')],
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
@@ -417,15 +403,12 @@ class ManifoldGeometry:
         """
         uniform = _layer('ManifoldGeometry.inner', u, v) == 'uniform'
         match_types(ManifoldGeometry.inner, locals(), notes=tv_operations._METRIC_NOTES)
+        safety.check_properties(ManifoldGeometry.inner, locals())
         if uniform:
-            ubv._require_same_frame(u.frame, v.frame, 'ManifoldGeometry.inner')
-            _require_orthogonal_frame(u.frame, 'ManifoldGeometry.inner')
             gauged = lambda w: ubv.UT3Tangent(w.frame, _gauged_coordinates(
                 w, left_boundary, right_boundary, 'ManifoldGeometry.inner'))
             gu = gauged(u)
             return gu.coordinate_dot(gu if v is u else gauged(v))
-        bvf._require_equal_frames(u.frame, v.frame, 'ManifoldGeometry.inner')
-        _require_orthogonal_frame(u.frame, 'ManifoldGeometry.inner')
         gu = _gauged_coordinates(u, left_boundary, right_boundary, 'ManifoldGeometry.inner')
         gv = gu if v is u else _gauged_coordinates(v, left_boundary, right_boundary, 'ManifoldGeometry.inner')
         return cw.corewise_stack_dot(gu, gv, len(u.stack_shape))
@@ -439,7 +422,10 @@ class ManifoldGeometry:
 
     def norm(
             self,
-            v:               Union[bvf.T3Tangent, ubv.UT3Tangent],
+            v: Annotated[
+                Union[bvf.T3Tangent, ubv.UT3Tangent],
+                Spec(frame='F', properties='orthonormal frame')
+            ],
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
@@ -460,7 +446,7 @@ class ManifoldGeometry:
         True
         """
         match_types(ManifoldGeometry.norm, locals(), notes=tv_operations._METRIC_NOTES)
-        _require_orthogonal_frame(v.frame, 'ManifoldGeometry.norm')
+        safety.check_properties(ManifoldGeometry.norm, locals())
         if isinstance(v, ubv.UT3Tangent):
             return ubv.UT3Tangent(v.frame, _gauged_coordinates(
                 v, left_boundary, right_boundary, 'ManifoldGeometry.norm')).coordinate_norm()
@@ -485,16 +471,18 @@ class ManifoldGeometry:
 
     def retract(
             self,
-            x:  Union[bvf.T3BasePoint, ubv.UT3BasePoint],
-            v:  Union[bvf.T3Tangent, ubv.UT3Tangent],      # at x's frame
+            x: Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(frame='F')],
+            v: Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F')],
     ) -> Union[
         Annotated[
             't3.TuckerTensorTrain',
+            Spec(properties='orthogonal(tt[d-1]), minimal ranks if x'),
             Spec(name='tucker_cores', len='d', elm_shape='K+C+(m[i], N[i])'),
             Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')
         ],
         Annotated[
             ut3.UniformTuckerTensorTrain,
+            Spec(properties='orthogonal(tt[d-1]), minimal ranks if x'),
             Spec(name='tucker_supercore',       len='d', elm_shape='K+C+(m[i], N[i])'),
             Spec(name='tt_supercore',           len='d', elm_shape='K+C+(q[i], m[i], q[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
@@ -528,10 +516,9 @@ class ManifoldGeometry:
         """
         uniform = _layer('ManifoldGeometry.retract', x, v) == 'uniform'
         match_types(ManifoldGeometry.retract, locals())
+        safety.check_properties(ManifoldGeometry.retract, locals())
         if uniform:
-            _require_at(x, v, 'ManifoldGeometry.retract')
             return ubv._ut3_from_data(utv_operations.utv_retract(x.frame.data, x.centers, v.coordinates))
-        bvf._require_equal_frames(x.frame, v.frame, 'ManifoldGeometry.retract')
         return t3.TuckerTensorTrain(*tv_operations.tv_retract(x.frame.data, x.centers, v.coordinates))
 
     @overload
@@ -545,7 +532,7 @@ class ManifoldGeometry:
 
     def project_ambient(
             self,
-            frame: Union[bvf.T3Frame, ubv.UT3Frame],
+            frame: Annotated[Union[bvf.T3Frame, ubv.UT3Frame], Spec(frame='F', properties='orthonormal frame')],
             z: Union[
                 Annotated[
                     't3.TuckerTensorTrain',
@@ -566,7 +553,7 @@ class ManifoldGeometry:
             method:          Optional[str] = None,                  # ragged, dense z: 'contraction' (None) or 't3svd'
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
-    ) -> Union[bvf.T3Tangent, ubv.UT3Tangent]:  # gauged, at frame
+    ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged')]:
         """The orthogonal projection of the tensor ``z`` onto the tangent space at ``frame``.
 
         ``z - project_ambient(frame, z)`` is orthogonal to the tangent space. Applied to the ambient gradient of a
@@ -607,7 +594,7 @@ class ManifoldGeometry:
         """
         uniform = _layer('ManifoldGeometry.project_ambient', frame, z) == 'uniform'
         match_types(ManifoldGeometry.project_ambient, locals(), notes=tv_operations._METRIC_NOTES)
-        _require_orthogonal_frame(frame, 'ManifoldGeometry.project_ambient')
+        safety.check_properties(ManifoldGeometry.project_ambient, locals())
         if uniform:
             return _project_ambient_uniform(frame, z, method, None, 'ManifoldGeometry.project_ambient',
                                             left_boundary, right_boundary)
@@ -626,6 +613,7 @@ class ManifoldGeometry:
             v: Union[
                 Annotated[
                     'bvf.T3Tangent',
+                    Spec(frame='G'),
                     Spec(name='frame.down_tucker_cores', len='d', elm_shape='Cv+(nDv[i], N[i])'),
                     Spec(name='frame.up_tt_cores',       len='d', elm_shape='Cv+(rLv[i], nUv[i], rRv[i+1])'),
                     Spec(name='frame.left_tt_cores',     len='d', elm_shape='Cv+(rLv[i], nDv[i], rLv[i+1])'),
@@ -635,6 +623,7 @@ class ManifoldGeometry:
                 ],
                 Annotated[
                     ubv.UT3Tangent,
+                    Spec(frame='G'),
                     Spec(name='frame.down_tucker_supercore',  len='d', elm_shape='Cv+(nDv[i], N[i])'),
                     Spec(name='frame.up_tt_supercore',        len='d', elm_shape='Cv+(rLv[i], nUv[i], rRv[i+1])'),
                     Spec(name='frame.left_tt_supercore',      len='d', elm_shape='Cv+(rLv[i], nDv[i], rLv[i+1])'),
@@ -647,12 +636,15 @@ class ManifoldGeometry:
                     Spec(name='coordinates.V',                space='X', len='d', elm_shape='Kv+Cv+(nUv[i], N[i])'),
                     Spec(name='coordinates.H',                space='X', len='d', elm_shape='Kv+Cv+(rLv[i], nDv[i], rRv[i+1])')
                 ],
-            ],  # at another frame, of the same shape
+            ],
 
-            frame:           Union[bvf.T3Frame, ubv.UT3Frame],      # the new frame
+            frame: Annotated[
+                Union[bvf.T3Frame, ubv.UT3Frame],
+                Spec(frame='F', properties='orthonormal frame')
+            ],  # the new frame
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
-    ) -> Union[bvf.T3Tangent, ubv.UT3Tangent]:  # gauged, at frame
+    ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged')]:
         """Projective transport: ``v``'s tensor projected onto the tangent space at ``frame``.
 
         ``v`` is read through its tensor (``to_t3``), which asks nothing of its frame. The boundary arguments are
@@ -678,7 +670,7 @@ class ManifoldGeometry:
         """
         uniform = _layer('ManifoldGeometry.transport', v, frame) == 'uniform'
         match_types(ManifoldGeometry.transport, locals(), notes=tv_operations._METRIC_NOTES)
-        _require_orthogonal_frame(frame, 'ManifoldGeometry.transport')
+        safety.check_properties(ManifoldGeometry.transport, locals())
         if uniform:
             return _project_ambient_uniform(frame, v.to_ut3(), None, None, 'ManifoldGeometry.transport',
                                             left_boundary, right_boundary)
@@ -696,13 +688,16 @@ class ManifoldGeometry:
 
     def randn(
             self,
-            frame:                Union[bvf.T3Frame, ubv.UT3Frame],
+            frame: Annotated[
+                Union[bvf.T3Frame, ubv.UT3Frame],
+                Spec(frame='F', properties='orthonormal frame if not entrywise')
+            ],
             tangent_stack_shape:  Annotated[Sequence[int], Spec(value='K')] = (),
             entrywise:            bool = False,                             # True: the white-noise coordinates themselves
             zero_padding:         Optional[bool] = None,                    # uniform only; None: True. False: the raw draw
             left_boundary:        Union[None, Literal['ones']] = 'ones',
             right_boundary:       Union[None, Literal['ones']] = 'ones',
-    ) -> Union[bvf.T3Tangent, ubv.UT3Tangent]:  # at frame
+    ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged if not entrywise')]:
         """A standard Gaussian vector on the tangent space at ``frame``, with a stack ``K``.
 
         Entrywise N(0, 1) coordinates are the standard Gaussian covector; the default draw is its Riesz image, which
@@ -723,11 +718,11 @@ class ManifoldGeometry:
         [ True  True  True] False
         """
         match_types(ManifoldGeometry.randn, locals(), notes=tv_operations._METRIC_NOTES)
+        safety.check_properties(ManifoldGeometry.randn, locals())
         if isinstance(frame, ubv.UT3Frame):
             noise = ubv._noise(frame, tangent_stack_shape)
             v = ubv.UT3Tangent(frame, noise)
             if not entrywise:
-                _require_orthogonal_frame(frame, 'ManifoldGeometry.randn')
                 v = _uniform_tangent(frame, utv_operations.utv_orthogonal_gauge_projection(
                     frame.data, v.coordinates, left_boundary=left_boundary, right_boundary=right_boundary,
                     who='ManifoldGeometry.randn'))
@@ -739,7 +734,6 @@ class ManifoldGeometry:
         noise = fv_operations.fv_coordinates_randn(frame.coordinate_shapes, full_stack, frame.contains_jax)
         if entrywise:
             return bvf.T3Tangent(frame, noise)
-        _require_orthogonal_frame(frame, 'ManifoldGeometry.randn')
         return bvf.T3Tangent(frame, tv_operations.tv_orthogonal_gauge_projection(
             frame.data, noise, left_boundary=left_boundary, right_boundary=right_boundary, who='ManifoldGeometry.randn'))
 
@@ -802,35 +796,17 @@ class SharedManifoldGeometry:
         """The canonical partition of the modes, checked against the mode sizes ``shape`` (structural)."""
         return backend_sharing.validate_sharing(self.sharing, shape)
 
-    def _require_point(self, x, who: str) -> str:   # x's layer
-        """``x`` is a base point whose Tucker factors have one rank and one slot layout within each group
-        (structural, every mode); in safe mode its frame is orthonormal and its factors are tied."""
-        groups = self.groups(x.shape) if isinstance(x, (bvf.T3BasePoint, ubv.UT3BasePoint)) else None
+    def _require_partition(self, x, who: str) -> None:
+        """Structural, every mode: the partition is one of ``x``'s modes, and a group's Tucker cores have one shape."""
+        groups = self.groups(x.shape)
         if isinstance(x, ubv.UT3BasePoint):
-            layer, frame = 'uniform', x.frame
-            tucker = frame.data[0]
-            backend_sharing._validate_group_tucker_rank_masks(frame.masks.down_mask, groups)
-            residual = lambda: backend_sharing.ut3_sharing_residual(
-                (tucker, frame.data[2], frame.shape, (frame.data[5][0], frame.data[5][2])), self.sharing)
-        else:
-            if not isinstance(x, bvf.T3BasePoint):
-                raise TypeError('%s: x must be a T3BasePoint or a UT3BasePoint, got %s' % (who, type(x).__name__))
-            layer, frame = 'ragged', x.frame
-            tucker = frame.down_tucker_cores
-            for group in groups:
-                if len({tuple(np.shape(tucker[ii])) for ii in group}) > 1:
-                    raise ValueError('%s: the Tucker cores of a sharing group must have one shape (tied factors have '
-                                     'one shared rank); group %r has %r'
-                                     % (who, group, tuple(tuple(np.shape(tucker[ii])) for ii in group)))
-            residual = lambda: backend_sharing.tucker_sharing_residual(tucker, self.sharing)
-        _require_orthogonal_frame(frame, who)
-        if safety.checks_active(tucker):
-            atol = safety.effective_rtol(tucker)
-            safety.require(
-                bool((residual() <= atol).all()),
-                '{} requires the Tucker factors to be tied within each sharing group. Make the base point with '
-                'this geometry\'s base_point, or run in unsafe mode (safety.unsafe()).'.format(who))
-        return layer
+            backend_sharing._validate_group_tucker_rank_masks(x.frame.masks.down_mask, groups)
+            return
+        for group in groups:
+            shapes = tuple(tuple(np.shape(x.frame.down_tucker_cores[ii])) for ii in group)
+            if len(set(shapes)) > 1:
+                raise ValueError('%s: the Tucker cores of a sharing group must have one shape (tied factors have one '
+                                 'shared rank); group %r has %r' % (who, group, shapes))
 
     def _companion(self, x, shared_data):
         """The companion of ``x``: ``shared_data`` if given, which must be of ``x``'s layer (structural, every mode)."""
@@ -856,7 +832,7 @@ class SharedManifoldGeometry:
 
             left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
             right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
-    ) -> Union[bvf.T3BasePoint, ubv.UT3BasePoint]:  # x, tied, at an orthonormal frame
+    ) -> Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(properties='orthonormal frame, tied')]:  # x, tied
         """``x`` with an orthonormal frame at it, after tying its factors by the mean over each group.
 
         A tied ``x`` is a fixed point of the tying, bit for bit. The boundary arguments are those of
@@ -877,8 +853,8 @@ class SharedManifoldGeometry:
 
     def shared_frame_data(
             self,
-            x: Union[bvf.T3BasePoint, ubv.UT3BasePoint],
-    ) -> backend_sharing.SharedFrameData:  # the companion: the centers' factors and their group SVD
+            x: Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(point='X')],
+    ) -> Annotated[backend_sharing.SharedFrameData, Spec(point='X')]:  # the companion: the centers' factors and their group SVD
         """The companion of the base point ``x``: the factors ``S_iᵀ`` and the SVD of their stack per group.
 
         Its ``svd_s`` is the group spectrum."""
@@ -900,25 +876,26 @@ class SharedManifoldGeometry:
 
     def riesz(
             self,
-            x:               Union[bvf.T3BasePoint, ubv.UT3BasePoint],
-            g:               Union[bvf.T3Cotangent, ubv.UT3Cotangent],                 # at x's frame
-            shared_data:     Optional[backend_sharing.SharedFrameData] = None,         # x's companion
+            x: Annotated[
+                Union[bvf.T3BasePoint, ubv.UT3BasePoint],
+                Spec(point='X', frame='F', properties='orthonormal frame, tied')
+            ],
+            g:               Annotated[Union[bvf.T3Cotangent, ubv.UT3Cotangent], Spec(frame='F')],
+            shared_data:     Optional[Annotated[backend_sharing.SharedFrameData, Spec(point='X')]] = None,  # x's companion
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
-    ) -> Union[bvf.T3Tangent, ubv.UT3Tangent]:  # tied, gauged
+    ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged, tied')]:
         """The tied vector that represents the covector ``g`` restricted to the tied tangent space at ``x``. The
         boundary arguments are those of :py:meth:`ManifoldGeometry.riesz`."""
         who = 'SharedManifoldGeometry.riesz'
         uniform = _layer(who, x, g) == 'uniform'
         match_types(SharedManifoldGeometry.riesz, locals(), notes=tv_operations._METRIC_NOTES)
+        self._require_partition(x, who)
+        safety.check_properties(SharedManifoldGeometry.riesz, locals(), sharing=self.sharing)
         if uniform:
-            _require_at(x, g, who)
-            self._require_point(x, who)
             return _uniform_tangent(x.frame, utv_operations.utv_orthogonal_gauge_projection(
                 x.frame.data, g.coordinates, shared_data=self._companion(x, shared_data),
                 left_boundary=left_boundary, right_boundary=right_boundary, who=who))
-        bvf._require_equal_frames(x.frame, g.frame, who)
-        self._require_point(x, who)
         return bvf.T3Tangent(x.frame, tv_operations.tv_orthogonal_gauge_projection(
             x.frame.data, g.coordinates, shared_data=self._companion(x, shared_data),
             left_boundary=left_boundary, right_boundary=right_boundary, who=who))
@@ -932,8 +909,11 @@ class SharedManifoldGeometry:
 
     def inner(
             self,
-            u:               Union[bvf.T3Tangent, ubv.UT3Tangent],
-            v:               Union[bvf.T3Tangent, ubv.UT3Tangent],  # at u's frame
+            u: Annotated[
+                Union[bvf.T3Tangent, ubv.UT3Tangent],
+                Spec(frame='F', properties='orthonormal frame')
+            ],
+            v:               Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F')],
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
@@ -950,7 +930,10 @@ class SharedManifoldGeometry:
 
     def norm(
             self,
-            v:               Union[bvf.T3Tangent, ubv.UT3Tangent],
+            v: Annotated[
+                Union[bvf.T3Tangent, ubv.UT3Tangent],
+                Spec(frame='F', properties='orthonormal frame')
+            ],
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
@@ -1000,24 +983,29 @@ class SharedManifoldGeometry:
 
     def retract(
             self,
-            x:            Union[bvf.T3BasePoint, ubv.UT3BasePoint],
-            v:            Union[bvf.T3Tangent, ubv.UT3Tangent],              # tied, at x's frame
-            shared_data:  Optional[backend_sharing.SharedFrameData] = None,  # x's companion
+            x: Annotated[
+                Union[bvf.T3BasePoint, ubv.UT3BasePoint],
+                Spec(point='X', frame='F', properties='orthonormal frame, tied')
+            ],
+            v:            Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='tied')],
+            shared_data:  Optional[Annotated[backend_sharing.SharedFrameData, Spec(point='X')]] = None,  # x's companion
     ) -> Union[
         Annotated[
             't3.TuckerTensorTrain',
+            Spec(properties='orthogonal(tt[d-1]), tied, minimal ranks if x'),
             Spec(name='tucker_cores', len='d', elm_shape='K+C+(m[i], N[i])'),
             Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')
         ],
         Annotated[
             ut3.UniformTuckerTensorTrain,
+            Spec(properties='orthogonal(tt[d-1]), tied, minimal ranks if x'),
             Spec(name='tucker_supercore',       len='d', elm_shape='K+C+(m[i], N[i])'),
             Spec(name='tt_supercore',           len='d', elm_shape='K+C+(q[i], m[i], q[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
             Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(m[i],)'),
             Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(q[i],)')
         ],
-    ]:  # tied, of x's layer, at x's ranks: m[i] <= nD[i]; q[i] <= rL[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
+    ]:  # of x's layer, at x's ranks: m[i] <= nD[i]; q[i] <= rL[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
         """The tied point ``x + v`` truncated to ``x``'s ranks by the grouped T3-SVD; it stays exactly tied.
 
         ``v`` is gauged first. Safe mode checks, besides the frame, that ``x``'s factors are tied and that ``v`` is a
@@ -1025,11 +1013,8 @@ class SharedManifoldGeometry:
         who = 'SharedManifoldGeometry.retract'
         uniform = _layer(who, x, v) == 'uniform'
         match_types(SharedManifoldGeometry.retract, locals())
-        if uniform:
-            _require_at(x, v, who)
-        else:
-            bvf._require_equal_frames(x.frame, v.frame, who)
-        self._require_point(x, who)
+        self._require_partition(x, who)
+        safety.check_properties(SharedManifoldGeometry.retract, locals(), sharing=self.sharing)
         companion = self._companion(x, shared_data)
         coordinates = _gauged_coordinates(v, None, None, who)       # the gauge of the open tensor: right at any leg
         self._require_tied_vector(x.frame, coordinates, companion, who, 'an untied one would be silently projected')
@@ -1053,7 +1038,10 @@ class SharedManifoldGeometry:
 
     def project_ambient(
             self,
-            x: Union[bvf.T3BasePoint, ubv.UT3BasePoint],
+            x: Annotated[
+                Union[bvf.T3BasePoint, ubv.UT3BasePoint],
+                Spec(point='X', frame='F', properties='orthonormal frame, tied')
+            ],
             z: Union[
                 Annotated[
                     't3.TuckerTensorTrain',
@@ -1072,16 +1060,17 @@ class SharedManifoldGeometry:
             ],  # a T3 or a dense tensor (ragged), a uniform T3 (uniform); the stack K+C, or a ragged T3 with none
 
             method:          Optional[str] = None,                              # ragged, dense z: 'contraction' or 't3svd'
-            shared_data:     Optional[backend_sharing.SharedFrameData] = None,  # x's companion
+            shared_data:     Optional[Annotated[backend_sharing.SharedFrameData, Spec(point='X')]] = None,  # x's companion
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
-    ) -> Union[bvf.T3Tangent, ubv.UT3Tangent]:  # tied, gauged, at x's frame
+    ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged, tied')]:
         """The orthogonal projection of the tensor ``z`` onto the tied tangent space at ``x``. The boundary
         arguments are those of :py:meth:`ManifoldGeometry.project_ambient`."""
         who = 'SharedManifoldGeometry.project_ambient'
         uniform = _layer(who, x, z) == 'uniform'
         match_types(SharedManifoldGeometry.project_ambient, locals(), notes=tv_operations._METRIC_NOTES)
-        self._require_point(x, who)
+        self._require_partition(x, who)
+        safety.check_properties(SharedManifoldGeometry.project_ambient, locals(), sharing=self.sharing)
         if uniform:
             return _project_ambient_uniform(x.frame, z, method, self._companion(x, shared_data), who,
                                             left_boundary, right_boundary)
@@ -1104,6 +1093,7 @@ class SharedManifoldGeometry:
             v: Union[
                 Annotated[
                     'bvf.T3Tangent',
+                    Spec(frame='G'),
                     Spec(name='frame.down_tucker_cores', len='d', elm_shape='Cv+(nDv[i], N[i])'),
                     Spec(name='frame.up_tt_cores',       len='d', elm_shape='Cv+(rLv[i], nUv[i], rRv[i+1])'),
                     Spec(name='frame.left_tt_cores',     len='d', elm_shape='Cv+(rLv[i], nDv[i], rLv[i+1])'),
@@ -1113,6 +1103,7 @@ class SharedManifoldGeometry:
                 ],
                 Annotated[
                     ubv.UT3Tangent,
+                    Spec(frame='G'),
                     Spec(name='frame.down_tucker_supercore',  len='d', elm_shape='Cv+(nDv[i], N[i])'),
                     Spec(name='frame.up_tt_supercore',        len='d', elm_shape='Cv+(rLv[i], nUv[i], rRv[i+1])'),
                     Spec(name='frame.left_tt_supercore',      len='d', elm_shape='Cv+(rLv[i], nDv[i], rLv[i+1])'),
@@ -1125,19 +1116,23 @@ class SharedManifoldGeometry:
                     Spec(name='coordinates.V',                space='X', len='d', elm_shape='Kv+Cv+(nUv[i], N[i])'),
                     Spec(name='coordinates.H',                space='X', len='d', elm_shape='Kv+Cv+(rLv[i], nDv[i], rRv[i+1])')
                 ],
-            ],  # at another frame, of the same shape
+            ],
 
-            x:               Union[bvf.T3BasePoint, ubv.UT3BasePoint],          # the new base point
-            shared_data:     Optional[backend_sharing.SharedFrameData] = None,  # x's companion
+            x: Annotated[
+                Union[bvf.T3BasePoint, ubv.UT3BasePoint],
+                Spec(point='X', frame='F', properties='orthonormal frame, tied')
+            ],  # the new base point
+            shared_data:     Optional[Annotated[backend_sharing.SharedFrameData, Spec(point='X')]] = None,  # x's companion
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
-    ) -> Union[bvf.T3Tangent, ubv.UT3Tangent]:  # tied, gauged, at x's frame
+    ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged, tied')]:
         """Projective transport: ``v``'s tensor projected onto the tied tangent space at ``x``. Safe mode checks that
         ``x``'s factors are tied. The boundary arguments are those of :py:meth:`ManifoldGeometry.transport`."""
         who = 'SharedManifoldGeometry.transport'
         uniform = _layer(who, v, x) == 'uniform'
         match_types(SharedManifoldGeometry.transport, locals(), notes=tv_operations._METRIC_NOTES)
-        self._require_point(x, who)
+        self._require_partition(x, who)
+        safety.check_properties(SharedManifoldGeometry.transport, locals(), sharing=self.sharing)
         if uniform:
             return _project_ambient_uniform(x.frame, v.to_ut3(), None, self._companion(x, shared_data), who,
                                             left_boundary, right_boundary)
@@ -1157,18 +1152,22 @@ class SharedManifoldGeometry:
 
     def randn(
             self,
-            x:                    Union[bvf.T3BasePoint, ubv.UT3BasePoint],
+            x: Annotated[
+                Union[bvf.T3BasePoint, ubv.UT3BasePoint],
+                Spec(point='X', frame='F', properties='orthonormal frame, tied')
+            ],
             tangent_stack_shape:  Annotated[Sequence[int], Spec(value='K')] = (),
-            shared_data:          Optional[backend_sharing.SharedFrameData] = None,  # x's companion
+            shared_data:          Optional[Annotated[backend_sharing.SharedFrameData, Spec(point='X')]] = None,  # x's companion
             zero_padding:         Optional[bool] = None,                             # uniform only; None: True
             left_boundary:        Union[None, Literal['ones']] = 'ones',
             right_boundary:       Union[None, Literal['ones']] = 'ones',
-    ) -> Union[bvf.T3Tangent, ubv.UT3Tangent]:  # tied, gauged
+    ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged, tied')]:
         """A standard Gaussian vector on the tied tangent space at ``x``: the Riesz image of white noise. On the
         uniform layer, ``zero_padding`` as in :py:meth:`ManifoldGeometry.randn`; the boundary arguments as there."""
         match_types(SharedManifoldGeometry.randn, locals(), notes=tv_operations._METRIC_NOTES)
         who = 'SharedManifoldGeometry.randn'
-        self._require_point(x, who)
+        self._require_partition(x, who)
+        safety.check_properties(SharedManifoldGeometry.randn, locals(), sharing=self.sharing)
         if isinstance(x, ubv.UT3BasePoint):
             noise = ubv._noise(x.frame, tangent_stack_shape)
             v = _uniform_tangent(x.frame, utv_operations.utv_orthogonal_gauge_projection(
@@ -1197,12 +1196,15 @@ class SharedManifoldGeometry:
 
     def project_tied(
             self,
-            x:               Union[bvf.T3BasePoint, ubv.UT3BasePoint],
-            v:               Union[bvf.T3Tangent, ubv.UT3Tangent],              # at x's frame
-            shared_data:     Optional[backend_sharing.SharedFrameData] = None,  # x's companion
+            x: Annotated[
+                Union[bvf.T3BasePoint, ubv.UT3BasePoint],
+                Spec(point='X', frame='F', properties='orthonormal frame, tied')
+            ],
+            v:               Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F')],
+            shared_data:     Optional[Annotated[backend_sharing.SharedFrameData, Spec(point='X')]] = None,  # x's companion
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
-    ) -> Union[bvf.T3Tangent, ubv.UT3Tangent]:  # tied, gauged
+    ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged, tied')]:
         """The tied vector nearest ``v``: the orthogonal projection of ``x``'s tangent space onto the tied one.
 
         ``v`` is gauged, then one clipped least-squares solve per group against the companion's SVD
@@ -1226,14 +1228,12 @@ class SharedManifoldGeometry:
         who = 'SharedManifoldGeometry.project_tied'
         uniform = _layer(who, x, v) == 'uniform'
         match_types(SharedManifoldGeometry.project_tied, locals(), notes=tv_operations._METRIC_NOTES)
+        self._require_partition(x, who)
+        safety.check_properties(SharedManifoldGeometry.project_tied, locals(), sharing=self.sharing)
         if uniform:
-            _require_at(x, v, who)
-            self._require_point(x, who)
             return _uniform_tangent(x.frame, backend_sharing.ufv_share_tucker_coordinates(
                 _gauged_coordinates(v, left_boundary, right_boundary, who), x.frame.shape, v._coordinate_masks,
                 self._companion(x, shared_data)))
-        bvf._require_equal_frames(x.frame, v.frame, who)
-        self._require_point(x, who)
         tied = backend_sharing.fv_share_tucker_coordinates(_gauged_coordinates(v, left_boundary, right_boundary, who),
                                                           self._companion(x, shared_data))
         return bvf.T3Tangent(x.frame, tied)
@@ -1242,16 +1242,6 @@ class SharedManifoldGeometry:
 ############################################
 ##########    The core space    ############
 ############################################
-
-def _tied_check(arrays, residual, who: str, what: str) -> None:
-    """Safe mode: ``residual()`` (relative, per stack element) is within ``safety.effective_rtol``."""
-    if safety.checks_active(arrays):
-        atol = safety.effective_rtol(arrays)
-        safety.require(bool((residual() <= atol).all()),
-                       '%s requires %s tied within each sharing group. Make a tied point with this geometry\'s '
-                       'base_point and a tied vector with its randn or riesz, or run in unsafe mode '
-                       '(safety.unsafe()).' % (who, what))
-
 
 @dataclass(frozen=True, eq=False)
 class CorewiseGeometry:
@@ -1342,7 +1332,10 @@ class CorewiseGeometry:
     def base_point(
             self,
             x: Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
-    ) -> Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain]:  # of x's layer
+    ) -> Annotated[
+        Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
+        Spec(properties='tied if sharing')
+    ]:  # of x's layer
         """The point ``x`` itself: the core space puts no frame at it. Shared, ``x`` with its Tucker factors tied by
         the mean over each group (a tied ``x`` is a fixed point, bit for bit)."""
         match_types(CorewiseGeometry.base_point, locals())
@@ -1361,7 +1354,7 @@ class CorewiseGeometry:
     def riesz(
             self,
             g: Union[cv.T3CorewiseCotangent, cv.UT3CorewiseCotangent],
-    ) -> Union[cv.T3CorewiseTangent, cv.UT3CorewiseTangent]:  # of g's layer
+    ) -> Annotated[Union[cv.T3CorewiseTangent, cv.UT3CorewiseTangent], Spec(properties='tied if sharing')]:  # of g's layer
         """The vector that represents the covector ``g``: ``inner(riesz(g), v) = g.pair(v)`` for every vector ``v``.
 
         The identity on the arrays. Shared, the mean of ``g``'s Tucker arrays over each group: the vector of the
@@ -1458,11 +1451,12 @@ class CorewiseGeometry:
 
     def retract(
             self,
-            x: Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
+            x: Annotated[Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain], Spec(properties='tied if sharing')],
             v: Union[
-                cv.T3CorewiseTangent,
+                Annotated[cv.T3CorewiseTangent, Spec(properties='tied if sharing')],
                 Annotated[
                     cv.UT3CorewiseTangent,
+                    Spec(properties='tied if sharing'),
                     Spec(name='coordinates.dB',         space='X', len='d', elm_shape='K+C+(n[i], N[i])'),
                     Spec(name='coordinates.dG',         space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
                     Spec(name='shape',                  value='(N[0],...,N[d-1])'),
@@ -1473,11 +1467,13 @@ class CorewiseGeometry:
     ) -> Union[
         Annotated[
             't3.TuckerTensorTrain',
+            Spec(properties='tied if sharing'),
             Spec(name='tucker_cores', len='d', elm_shape='K+C+(n[i], N[i])'),
             Spec(name='tt_cores',     len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')
         ],
         Annotated[
             ut3.UniformTuckerTensorTrain,
+            Spec(properties='tied if sharing'),
             Spec(name='tucker_supercore',       len='d', elm_shape='K+C+(n[i], N[i])'),
             Spec(name='tt_supercore',           len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
@@ -1510,16 +1506,7 @@ class CorewiseGeometry:
             cv._require_at_point(x, v, who, 'v', cv.UT3CorewiseTangent)
         if self.sharing is not None:
             self._groups(x)
-            if uniform:
-                _tied_check(x.supercores, lambda: backend_sharing.ut3_sharing_residual(x.data, self.sharing),
-                            who, 'the point\'s Tucker factors')
-                _tied_check(v.coordinates, lambda: backend_sharing.ut3_sharing_residual(
-                    v.coordinates + (v.shape, v._full_masks), self.sharing), who, 'the vector\'s Tucker arrays')
-            else:
-                _tied_check(x.data[0], lambda: backend_sharing.tucker_sharing_residual(x.tucker_cores, self.sharing),
-                            who, 'the point\'s Tucker factors')
-                _tied_check(v.coordinates[0], lambda: backend_sharing.tucker_sharing_residual(
-                    v.tucker_coordinates, self.sharing), who, 'the vector\'s Tucker arrays')
+        safety.check_properties(CorewiseGeometry.retract, locals(), sharing=self.sharing)
         if uniform:
             data = ut3_operations.ut3_corewise_add(x.data, v.coordinates)
             if self.sharing is not None:
@@ -1542,7 +1529,7 @@ class CorewiseGeometry:
             x:                    Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
             tangent_stack_shape:  Annotated[Sequence[int], Spec(value='K')] = (),
             zero_padding:         Optional[bool] = None,                                     # uniform only; None: True
-    ) -> Union[cv.T3CorewiseTangent, cv.UT3CorewiseTangent]:  # of x's layer
+    ) -> Annotated[Union[cv.T3CorewiseTangent, cv.UT3CorewiseTangent], Spec(properties='tied if sharing')]:  # of x's layer
         """A standard Gaussian vector at ``x``, with a stack ``K``: i.i.d. N(0, 1) arrays of ``x``'s core shapes.
 
         Shared, their mean over each group: the standard Gaussian on the tied subspace. On the uniform layer the

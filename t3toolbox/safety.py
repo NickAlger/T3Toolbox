@@ -68,6 +68,7 @@ import typing as typ
 import numpy as np
 
 from t3toolbox.backend.base.common import jax_available, tree_contains_jax
+from t3toolbox.backend.base.type_patterns import Property, signature_statements
 
 __all__ = [
     'SafetyTolerances',
@@ -261,6 +262,107 @@ def frames_equal_or_skip(data1, data2):
         return True                                              # under a trace -> skip
     rtol = tols.rtol_jax if tree_contains_jax((data1, data2)) else tols.rtol_numpy
     return _arrays_allclose(flat1, flat2, rtol)
+
+
+def check_properties(
+        function:  typ.Callable,                     # the calling function, whose signature states the properties
+        values:    typ.Mapping[str, typ.Any],        # its arguments: locals(), before any is reassigned
+
+        sharing: typ.Optional[typ.Sequence] = None,  # the group label of each mode, for "tied"; None: nothing is shared
+) -> None:
+    '''Check what a signature states of its arguments, ``Spec(frame='F', properties='orthonormal frame')``, or raise a
+    ``ValueError`` that names the function, the argument and the way out. The second line of a function, after
+    ``match_types(f, locals())``, which reads the shapes.
+
+    - ``frame='F'``: the arguments with one letter are at one frame. The same structure (core shapes, masks) in every mode;
+      the same numbers in safe mode.
+    - ``properties=``: in safe mode, and not under a jax trace. ``orthonormal frame`` and ``tied`` have a check. A property
+      whose condition does not hold is not asked for: ``if entrywise`` reads the argument of that name, ``if sharing`` the
+      argument of this function.
+
+    **Not checked here**: that a :py:class:`~t3toolbox.tangent_vectors.T3Tangent` is tied, which needs the base point's
+    companion, so the function that has it checks; ``point=``; and what is stated of the return.
+
+    Examples
+    --------
+    >>> import typing as typ
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> import t3toolbox.safety as safety
+    >>> from t3toolbox.backend.base.type_patterns import Spec
+    >>> def cosine(
+    ...         u: typ.Annotated[t3t.T3Tangent, Spec(frame='F', properties='orthonormal frame')],
+    ...         v: typ.Annotated[t3t.T3Tangent, Spec(frame='F')],
+    ... ):
+    ...     safety.check_properties(cosine, locals())
+    ...     u, v = u.gauged(), v.gauged()
+    ...     return u.coordinate_dot(v) / (u.coordinate_norm() * v.coordinate_norm())
+    >>> np.random.seed(0)
+    >>> x, y = (t3t.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
+    >>> f, g = (t3t.MANIFOLD.base_point(z).frame for z in (x, y))
+    >>> u = t3t.MANIFOLD.randn(f)
+    >>> print(round(float(cosine(u, 2.0 * u)), 6))
+    1.0
+    >>> cosine(u, t3t.MANIFOLD.randn(g))                 # doctest: +ELLIPSIS
+    Traceback (most recent call last):
+        ...
+    ValueError: cosine, the arguments u and v: the two are at different frames. ...
+    '''
+    who, at = function.__qualname__, {}              # at: letter -> (argument, frame)
+    for name, found in signature_statements(function).items():
+        value = values.get(name)
+        stated = next((s for classes, s in found if isinstance(value, classes)), None)
+        if stated is None:                           # the return, None, or a class of which nothing is said
+            continue
+        frame = getattr(value, 'frame', value)
+        if stated.frame is not None:
+            first, other = at.setdefault(stated.frame, (name, frame))
+            if other is not frame:
+                _frames(frame)._require_same_frame(other, frame, '%s, the arguments %s and %s' % (who, first, name))
+        for p in stated.properties:
+            if not _is_asked_for(p, {'sharing': sharing, **values}, who, name):
+                continue
+            if p.word == 'orthonormal frame':
+                _frames(frame)._require_orthogonal_frame(frame, who)
+            elif p.word == 'tied':
+                _require_tied(value, sharing, who, name)
+            else:
+                raise SyntaxError('%s, the annotation of %s: %r has no check, so an argument cannot ask for it'
+                                  % (who, name, p.word))
+
+
+def _is_asked_for(p: Property, names: typ.Mapping[str, typ.Any], who: str, argument: str) -> bool:
+    '''Whether the condition of a property holds: the value named after ``if`` is not ``None`` and not ``False``.'''
+    if p.condition is None:
+        return True
+    if p.condition not in names:
+        raise SyntaxError('%s, the annotation of %s: "%s if %s" names no argument' % (who, argument, p.word, p.condition))
+    value = names[p.condition]
+    return (value is not None and value is not False) != p.negated
+
+
+def _frames(frame):  # the module of a frame's layer (they import this one)
+    import t3toolbox.tangent_vectors as ragged
+    import t3toolbox.uniform_tangent_vectors as uniform
+    return uniform if isinstance(frame, uniform.UT3Frame) else ragged
+
+
+def _require_tied(x, sharing, who: str, argument: str) -> None:
+    '''Safe mode: the Tucker cores of ``x`` (a T3, a base point's frame, a corewise vector) are equal within each group.'''
+    import t3toolbox.backend.algebra.sharing as backend_sharing
+    if hasattr(x, 'centers'):                        # a base point: its Tucker factors are the frame's down cores
+        data = x.frame.data
+        data = (data[0], data[2]) + (() if len(data) == 4 else (data[4], (data[5][0], data[5][2])))
+    elif hasattr(x, 'frame'):                        # a tangent: see check_properties
+        return
+    else:                                            # a T3, or a corewise vector
+        data = x.coordinates + ((x.shape, x._full_masks) if hasattr(x, 'masks') else ()) if hasattr(x, 'coordinates') else x.data
+    if checks_active(data[:2]):
+        residual = (backend_sharing.tucker_sharing_residual(data[0], sharing) if len(data) == 2 else
+                    backend_sharing.ut3_sharing_residual(data, sharing))
+        require(bool((residual <= effective_rtol(data[0] if len(data) == 2 else data[:2])).all()),
+                '%s requires %s tied within each sharing group. Make a tied point with the geometry\'s base_point and a '
+                'tied vector with its randn or riesz, or run in unsafe mode (safety.unsafe()).' % (who, argument))
 
 
 def _arrays_allclose(flat1, flat2, rtol):

@@ -435,6 +435,12 @@ All notable changes to T3Toolbox are documented here. The format follows
   and `trees_have_same_structure` are no longer in their modules' `__all__` (so not in a star import, nor in the API
   reference); they are still importable by name.
 
+### Added
+
+- **Signatures can state what holds of an object as a whole**: `Spec(frame='F', point='X', properties='orthonormal frame, tied')`,
+  and `safety.check_properties(f, locals())` checks an argument's frame and properties. The geometries of
+  `t3toolbox.manifold` do so; what they refuse is unchanged, and some refusals are worded differently.
+
 ### Fixed
 
 - **`load` takes the name given to `save`.** `x.save('my_t3')` writes `my_t3.npz`, and `load('my_t3')` now finds it. A

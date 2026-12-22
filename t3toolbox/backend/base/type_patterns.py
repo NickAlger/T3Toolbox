@@ -64,7 +64,11 @@ __all__ = [
     'tuple_pattern',
     'signature_patterns',
     'class_pattern',
+    'signature_statements',
+    'Statement',
+    'Property',
     #
+    'PROPERTIES',
     'SPACES',
     'STACKS',
     'JET_BLOCKS',
@@ -839,6 +843,17 @@ class Spec:
     - ``space``: the space it lives in, ``'X'``, ``'P⊗V_i*'``. Not used by the parser;
     - ``tags``: the dtype, ``'bool'``, ``'int'`` or ``'float'``; ``'HOST'``, a numpy array also under jax; or both.
 
+    A ``Spec`` of the fields below says what holds of an object as a whole, and stands beside its class, or beside the
+    ``Union`` of the ragged and the uniform class: ``Annotated['T3Tangent', Spec(frame='F', properties='orthonormal frame')]``.
+    It has none of the fields above, and :py:func:`match_types` does not read it
+    (:py:func:`~t3toolbox.safety.check_properties` does):
+
+    - ``frame``: a letter; objects with one letter are at one frame (a frame is itself);
+    - ``point``: a letter; objects with one letter belong to one point. Stated only, not checked;
+    - ``properties``: words from a closed list (:py:data:`PROPERTIES`), with commas between them; each may end in a
+      condition, ``if entrywise``, ``if not entrywise``, or, on a return, ``if x``: it has the property if ``x`` has.
+      On an argument it is what must hold, on a return what does.
+
     The Python type says the rest (:py:func:`signature_patterns`). Words on the letters (``n[i] = nD[i] + nU[i]``) are
     not type information: they go in a comment beside the annotation, or in the docstring. Fields that do not go
     together, or that cannot be read, raise ``SyntaxError`` when the object is made.
@@ -861,6 +876,9 @@ class Spec:
     elm_shape:  typ.Optional[str] = None
     value:      typ.Optional[str] = None
     elm_value:  typ.Optional[str] = None
+    frame:       typ.Optional[str] = None
+    point:       typ.Optional[str] = None
+    properties:  typ.Optional[str] = None
 
     def __new__(cls, *args, **fields):
         if args:
@@ -868,11 +886,136 @@ class Spec:
         return super().__new__(cls)
 
     def __post_init__(self):
-        _spec_members(self)                          # refuses what cannot be read
+        if _is_statement(self):                      # refuses what cannot be read
+            _read_statement(self)
+        else:
+            _spec_members(self)
 
     def __repr__(self) -> str:
         given = [(f.name, getattr(self, f.name)) for f in dataclasses.fields(self)]
         return 'Spec(%s)' % ', '.join('%s=%r' % pair for pair in given if pair[1] is not None)
+
+
+###############################################################################
+# What holds of an object as a whole: its frame, its point, its properties.
+###############################################################################
+
+#: The words of ``Spec(properties=)``. ``orthogonal(tt[i])``: every other core is orthogonal towards TT core ``i``, so
+#: ``orthogonal(tt[d-1])`` is left-orthogonal form and ``orthogonal(tt[0])`` right-orthogonal form; ``orthogonal(tucker[i])``
+#: likewise. ``tied``: tied within each sharing group, the Tucker factors of a point, or a vector.
+PROPERTIES = ('orthonormal frame', 'orthogonal(tt[i])', 'orthogonal(tucker[i])', 'tied', 'gauged', 'minimal ranks')
+
+_STATEMENT = ('frame', 'point', 'properties')
+_PROPERTY = re.compile(r'(?P<word>orthogonal\((?:tt|tucker)\[[\w+\- ]+\]\)|[a-z]+(?: (?!if )[a-z]+)*)'
+                       r'(?: if (?P<negated>not )?(?P<condition>(?!not$)\w+))?')
+
+
+class Property(typ.NamedTuple):
+    """One word of ``Spec(properties=)``, with its condition if it has one."""
+    word:       str
+    condition:  typ.Optional[str] = None             # the name after ``if``: a flag, or an argument that has the property
+    negated:    bool = False                         # ``if not``
+
+
+class Statement(typ.NamedTuple):
+    """What a signature says of an object as a whole."""
+    frame:       typ.Optional[str]
+    point:       typ.Optional[str]
+    properties:  typ.Tuple[Property, ...]
+
+
+def _is_statement(spec: Spec) -> bool:
+    return any(getattr(spec, field) is not None for field in _STATEMENT)
+
+
+@functools.lru_cache(maxsize=None)
+def _read_statement(spec: Spec) -> Statement:
+    """A ``Spec`` that speaks of an object as a whole, read. Raises ``SyntaxError``."""
+    def refuse(what):
+        raise SyntaxError('%r: %s' % (spec, what))
+
+    if any(not isinstance(field, (str, type(None))) for field in dataclasses.astuple(spec)):
+        refuse("each field is a string, as the language writes it: frame='F'")
+    others = [f.name for f in dataclasses.fields(spec) if f.name not in _STATEMENT and getattr(spec, f.name) is not None]
+    if others:
+        refuse('frame, point and properties are of an object as a whole, and %s of an array: write a Spec for each'
+               % ' and '.join(others))
+    for field in ('frame', 'point'):
+        letter = getattr(spec, field)
+        if letter is not None and not letter.isidentifier():
+            refuse("%s is a letter, %s='F'" % (field, field))
+    found = []
+    for text in _split_top(spec.properties, ',') if spec.properties is not None else ():
+        m = _PROPERTY.fullmatch(text.strip())
+        word = m and re.sub(r'\[.*\]', '[i]', m['word'])
+        if word not in PROPERTIES:
+            refuse('%r is not a property. The properties are %s; one may end in a condition, "gauged if not entrywise"'
+                   % (text.strip(), ', '.join(PROPERTIES)))
+        found.append(Property(m['word'], m['condition'], bool(m['negated'])))
+    return Statement(spec.frame, spec.point, tuple(found))
+
+
+def _without_statements(annotation, namespace: typ.Dict[str, typ.Any]):
+    """An annotation without the ``Spec`` s that speak of an object as a whole: what the matcher reads."""
+    origin, arguments = typ.get_origin(annotation), typ.get_args(annotation)
+    if origin is typ.Annotated:
+        base = _without_statements(arguments[0], namespace)
+        kept = tuple(m for m in annotation.__metadata__ if not (isinstance(m, Spec) and _is_statement(m)))
+        return typ.Annotated[(base,) + kept] if kept else _evaluated(base, namespace)
+    if origin is typ.Union or (origin is tuple and Ellipsis not in arguments and arguments):
+        stripped = tuple(_without_statements(a, namespace) for a in arguments)
+        return annotation if all(a is b for a, b in zip(stripped, arguments)) else origin[stripped]
+    return annotation
+
+
+def _statements(annotation, namespace) -> typ.List[typ.Tuple[typ.Tuple[type, ...], Statement]]:
+    """(the classes, what is said of an object of one of them) for each ``Spec`` of an annotation that speaks of an
+    object as a whole."""
+    annotation = _evaluated(annotation, namespace)
+    if typ.get_origin(annotation) is not typ.Annotated:
+        return [found for member in _union_members(annotation) if member is not annotation
+                for found in _statements(member, namespace)]
+    specs = [m for m in annotation.__metadata__ if isinstance(m, Spec) and _is_statement(m)]
+    if not specs:
+        return _statements(typ.get_args(annotation)[0], namespace)
+    classes = tuple(_evaluated(c, namespace) for c in _union_members(_evaluated(typ.get_args(annotation)[0], namespace)))
+    if len(specs) > 1 or not all(isinstance(c, type) and dataclasses.is_dataclass(c) for c in classes):
+        raise SyntaxError('%r stands beside a class, or a Union of classes, and once; the Python type beside it is %s'
+                          % (specs[0], typ.get_args(annotation)[0]))
+    return [(classes, _read_statement(specs[0]))]
+
+
+_STATEMENTS: 'weakref.WeakKeyDictionary' = weakref.WeakKeyDictionary()    # function -> what its signature states
+
+
+def signature_statements(
+        function:  typ.Callable,                     # a function, or a wrapper of one that has __wrapped__
+) -> typ.Mapping[str, typ.Tuple[typ.Tuple[typ.Tuple[type, ...], Statement], ...]]:
+    """What a signature says of its arguments and its return as whole objects, ``Spec(frame=, point=, properties=)``:
+    parameter (``'return'`` for the return) -> (the classes, the :py:class:`Statement`) for each class that has one of
+    its own. A parameter of which nothing is said is left out. Read once per function.
+
+    Examples
+    --------
+    >>> import t3toolbox.manifold as t3m
+    >>> from t3toolbox.backend.base.type_patterns import signature_statements
+    >>> for name, found in signature_statements(t3m.ManifoldGeometry.riesz).items():
+    ...     print(name, [(statement.frame, [p.word for p in statement.properties]) for _, statement in found])
+    g [('F', ['orthonormal frame'])]
+    return [('F', ['gauged'])]
+    """
+    if function not in _STATEMENTS:
+        inner = inspect.unwrap(function)
+        found = {}
+        for name, annotation in inner.__annotations__.items():
+            try:
+                stated = tuple(_statements(annotation, inner.__globals__))
+            except SyntaxError as e:
+                raise SyntaxError('%s, the annotation of %s: %s' % (inner.__qualname__, name, e)) from None
+            if stated:
+                found[name] = stated
+        _STATEMENTS[function] = types.MappingProxyType(found)
+    return _STATEMENTS[function]
 
 
 @functools.lru_cache(maxsize=None)                   # an object's parts are the same in many signatures
@@ -1155,7 +1298,7 @@ def _read_signature(
             if name == 'return':
                 continue
             try:
-                annotation = _evaluated(annotation, namespace)
+                annotation = _without_statements(_evaluated(annotation, namespace), namespace)
                 if not _states_pattern(annotation, namespace) and name not in BOUNDARY_ARGUMENTS:
                     continue
                 choices = _annotation_choices(annotation, namespace)

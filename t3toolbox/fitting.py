@@ -83,7 +83,6 @@ import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.tv_operations as tv_operations
 import t3toolbox.backend.algebra.utv_operations as utv_operations
-import t3toolbox.backend.algebra.sharing as backend_sharing
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
 from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
@@ -775,10 +774,7 @@ class LocalModel:
         raw = self._coordinates(p)               #   (gauged on a manifold; through the Riesz map on a corewise one)
         if not _is_manifold(self.geometry):
             if self.geometry.sharing is not None:   # safe mode: a vector of the tied subspace
-                t3m._tied_check(raw, lambda: (
-                    backend_sharing.ut3_sharing_residual(raw + (p.shape, p._full_masks), self.geometry.sharing)
-                    if _is_uniform_frame(self._frame) else backend_sharing.tucker_sharing_residual(raw[0], self.geometry.sharing)),
-                    'LocalModel', 'the trial vector\'s Tucker arrays')
+                safety._require_tied(p, self.geometry.sharing, 'LocalModel', 'the trial vector')
             return self.backend.riesz(raw)
         if _is_uniform_frame(self._frame):
             gauged = utv_operations.utv_oblique_gauge_projection(self._frame.data, p.coordinates)
