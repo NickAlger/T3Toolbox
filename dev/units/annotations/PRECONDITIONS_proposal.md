@@ -73,6 +73,21 @@ in the open; an agent that wants a new one has to change the function's type; an
   tolerance. `match_types` cannot do it: it remembers results by shape.
 - **A committed list** of every declared property of an argument and every limitation, with a test that fails when it changes.
 
+## After stage 1: how the matcher and the checker divide the work (agreed 2026-12-21, to be built before stage 2)
+
+- The line is **how a thing is decided**, not what it says. `match_types` decides everything structural, in every mode, in the backend
+  too: shapes, masks, legs, minimal ranks, the structural half of "same frame" and of "tied" (equal shapes in a group). The second
+  function decides only what needs the numbers, in safe mode, in the frontend. Its name: `check_numerical_properties` (the maintainer).
+- **Masks match when their patterns are equal**, slot by slot, not when their counts are (the maintainer). Checked on the library: in 2970
+  comparisons of two masks under one letter, over nine test files, never one count with two patterns. Where a function moves the
+  slots (the orthogonalizations of a T3 with gappy masks) its signature already gives the return a new letter. So: one letter, one pattern.
+  The index counts too: `r[i]` and `r[i+1]` are different bonds. Masks over `C` and over `K+C` are compared along the shared stack.
+- The **count** matters for one object, not for matching two: minimal ranks, and a ragged T3 beside a uniform one.
+- **Minimal ranks** is in the language (`properties='minimal ranks'`, with `if x`). On an argument the matcher checks it, in every mode; on
+  a return the test suite does. No function asks for it now but the uniform optimizers' start.
+- To settle in the design: what reading the masks costs per call (the matcher remembers results by shape, so the masks' contents
+  join the key); where the minimal-ranks arithmetic lives (`base` may not import `algebra`).
+
 ## Difficulties to settle
 
 1. **Unknown is not wrong.** A covector in a vector's slot is a conflict of two stated things. Here the usual case is that nothing
