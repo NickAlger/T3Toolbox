@@ -418,8 +418,8 @@ The three kinds are built here, on both layouts, on a manifold frame and on a co
 import dataclasses as dc
 import functools
 import numbers
-from typing import (Annotated, Any, Callable, Collection, Dict, FrozenSet, List, Literal, NamedTuple, Optional, Sequence,
-                    Tuple, Union)
+from typing import (Annotated, Any, Callable, Collection, Dict, FrozenSet, Iterator, List, Literal, NamedTuple, Optional,
+                    Sequence, Tuple, Union)
 
 import numpy as np
 
@@ -456,7 +456,7 @@ __all__ = [
 class Rule(NamedTuple):
     '''One row of the declared graph.'''
     name:       str                         # the variable the row makes
-    step:       Tuple[str, str]             # (driver, step_name): 'site' | 'left' | 'right' | 'whole'
+    step:       Tuple[Literal['site', 'left', 'right', 'whole'], str]   # (driver, step_name)
     reads:      Tuple[str, ...]             # the step's arrays, in order: variables, stores, arguments
     needs:      FrozenSet[str]              # the facts of the call the row requires
     carries_K:  bool                        # True: the call's K; False: K = 0
@@ -739,9 +739,10 @@ def _twin(name: str) -> str:
 
 def _jp_twins(
         graph:      Tuple[Rule, ...],
-        path:       Tuple[str, ...],        # the residual's rows on the path to the blocks, in this graph's names
-        direction:  str,                    # the argument the direction comes in: 'coordinates' | 'core_directions'
-        call:       str,                    # the call type of this graph: '_manifold' | '_corewise'
+        path:       Tuple[str, ...],                            # the residual's rows on the path to the blocks, by this
+                                                                #   graph's names
+        direction:  Literal['coordinates', 'core_directions'],  # the argument the direction comes in
+        call:       Literal['_manifold', '_corewise'],          # the call type of this graph
 ) -> Tuple[Rule, ...]:
     '''The rows of the adjoint seeded by ``Jp``, derived from the residual's: each read on the path renamed by
     ``_twin`` (and a start node on it), the seed reading ``Jp`` for ``r``, the call's ``K``; and ``JtJp``, the twin of
@@ -782,8 +783,8 @@ _COREWISE_DROP = frozenset({'U', 'R', 'V', 'H', 'Vc'})
 
 
 def _corewise(
-        rows:  Tuple[Rule, ...],            # a kind's manifold rows, without their twins
-        kind:  str,                         # whose path of the adjoint seeded by Jp the twins follow
+        rows:  Tuple[Rule, ...],                      # a kind's manifold rows, without their twins
+        kind:  Literal['probe', 'apply', 'entries'],  # whose path of the adjoint seeded by Jp the twins follow
 ) -> Tuple[Rule, ...]:
     '''The graph of a corewise call, derived from a kind's manifold rows. Its invariants raise a ``RuntimeError``
     (never an ``assert``, which ``python -O`` removes).'''
@@ -814,8 +815,8 @@ def _corewise(
 
 
 def _manifold(
-        rows:  Tuple[Rule, ...],            # a kind's manifold rows, without their twins
-        kind:  str,
+        rows:  Tuple[Rule, ...],                      # a kind's manifold rows, without their twins
+        kind:  Literal['probe', 'apply', 'entries'],
 ) -> Tuple[Rule, ...]:
     '''The graph of a manifold call: the rows and the twins along the kind's path.'''
     path = _JP_PATHS[kind, '_manifold']
@@ -1016,10 +1017,10 @@ def _block_legs(
 
 @functools.lru_cache(maxsize=None)
 def _closure(
-        kind:     str,
-        want:     Tuple[str, ...],          # the wanted variables (not 'w')
-        held:     FrozenSet[str],           # the filled slots of held: leaves of the closure
-        present:  FrozenSet[str],           # the facts of the call: the arguments given and the call type
+        kind:     Literal['probe', 'apply', 'entries'],
+        want:     Tuple[str, ...],                       # the wanted variables (not 'w')
+        held:     FrozenSet[str],                        # the filled slots of held: leaves of the closure
+        present:  FrozenSet[str],                        # the facts of the call: the arguments given and the call type
 ) -> Tuple[Rule, ...]:                      # the rows to run, in dependency order
     '''The rows that make what is wanted, from the declared graph of ``kind``: for each name not held, its first
     row whose ``needs`` are present, after the rows of the variables it reads. Raises a ``ValueError`` when no row
@@ -1062,8 +1063,8 @@ del _kind, _name
 
 
 def _names(
-        kind:  str,                         # 'probe' | 'apply' | 'entries'
-        call:  str,                         # '_manifold' | '_corewise'
+        kind:  Literal['probe', 'apply', 'entries'],
+        call:  Literal['_manifold', '_corewise'],
 ) -> Tuple[str, ...]:
     '''The names a call of ``kind`` on that call type accepts in ``want``: the public variables of its graph, in the
     order of their first row, and ``'w'`` (a row of the entries kind's graph; for the other kinds the sample as
@@ -1108,7 +1109,8 @@ class HeldVariables:
     """
     # Comments and not types: which axes are W, and which K and C, only the call says that a record is handed to.
     # Those marked "by kind" differ by kind: for probe, len=d, elm_shape=F+W+C+(N[i],); for apply and entries one array,
-    # F+W+C; with K, F+W+K+C. (A closed boundary leg is not shown; an open one adds its axis, as in the output.)
+    # F+W+C; with K, F+W+K+C. (A closed boundary leg is not shown; an open one adds its axis, as in the output. A block
+    # made with sum_over_samples=False has W first.)
     xi:               Optional[RaggedOrUniform] = None  # len=d, elm_shape=F_leaf[i]+W+C+(nD[i],); F_leaf[i] = min(F_in[i], F)
     mu:               Optional[RaggedOrUniform] = None  # len=d+1, elm_shape=F+W+C+(rL[i],)
     nu:               Optional[RaggedOrUniform] = None  # len=d+1, elm_shape=F+W+C+(rR[i],)
@@ -1118,9 +1120,9 @@ class HeldVariables:
     z:                Optional[RaggedOrUniform] = None  # by kind
     r:                Optional[RaggedOrUniform] = None  # by kind
     f:                Optional[NDArray] = None          # shape=C
-    r_block_norm_sq:  Optional[NDArray] = None          # shape=(d,)+F
+    r_block_norm_sq:  Optional[NDArray] = None          # shape=D+F; D: probe (d,), else ()
     y_norm_sq:        Optional[NDArray] = None          # shape=C
-    y_block_norm_sq:  Optional[NDArray] = None          # shape=(d,)+F
+    y_block_norm_sq:  Optional[NDArray] = None          # shape=D+F; D: probe (d,), else ()
     w_tilde:          Optional[RaggedOrUniform] = None  # by kind, flipped
     xi_tilde:         Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+C+(nD[i],); flipped
     mu_tilde:         Optional[RaggedOrUniform] = None  # len=d+1, elm_shape=F+W+C+(rL[i],); flipped
@@ -1168,30 +1170,30 @@ class HeldVariables:
         '''The filled slots, in the order of the slots.'''
         return tuple(name for name in self.slots() if getattr(self, name) is not None)
 
-    def __getitem__(self, name: str):
+    def __getitem__(self, name: str) -> Any:
         self._require_slot(name)
         value = getattr(self, name)
         if value is None:
             raise KeyError('HeldVariables: the slot %r is not filled' % (name,))
         return value
 
-    def __contains__(self, name) -> bool:
+    def __contains__(self, name: str) -> bool:
         return name in self.keys()
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[str]:
         return iter(self.keys())
 
     def __len__(self) -> int:
         return len(self.keys())
 
-    def __eq__(self, other):
+    def __eq__(self, other: Any) -> bool:
         if self is other:
             return True
         raise TypeError('HeldVariables does not define ==: compare the slots you mean (`a is b` is identity)')
 
     __hash__ = None
 
-    def with_values(self, **values) -> 'HeldVariables':
+    def with_values(self, **values: Any) -> 'HeldVariables':
         '''A new record with these slots set (``None`` empties a slot); this one is unchanged.'''
         unknown = sorted(set(values) - set(self.slots()))
         if unknown:
@@ -1224,7 +1226,7 @@ class _Setting(NamedTuple):
     sizes:  Dict[str, Tuple[int, ...]]              # 'rL', 'rR', 'rG' (len=d+1), 'nD', 'nU', 'N' (len=d)
     K:      Tuple[int, ...] = ()            # the stack of directions, read off coordinates
     with_K: FrozenSet[str] = frozenset()            # the variables whose rows carry K
-    kind:   str = 'probe'
+    kind:   Literal['probe', 'apply', 'entries'] = 'probe'
     keep_W: bool = False                    # sum_over_samples=False: a block keeps W, W+[K]+C+core
     masks:  Optional[Dict[str, NDArray]] = None            # the uniform layout's mask families; None on ragged
     frame_dot: bool = False                 # no core_directions: nu_L_dot is the frame's form (_FRAME_DOT_SHAPES)
@@ -1233,8 +1235,8 @@ class _Setting(NamedTuple):
 
 def _read_setting(
         s:               TypeMatch,                          # the parse of the call (_parse_arguments)
-        kind:            str,                                # 'probe' | 'apply' | 'entries'
-        call:            str,                                # '_manifold' | '_corewise'
+        kind:            Literal['probe', 'apply', 'entries'],
+        call:            Literal['_manifold', '_corewise'],
         order:           Tuple[int, ...],
         graph:           Tuple[Rule, ...],
         frame_dot:       bool,                               # no core_directions were given
@@ -1280,12 +1282,23 @@ def _read_setting(
 
 
 def _check_padded_widths(
-        setting:          _Setting,                                  # of a uniform call: its sizes are the frame's widths
-        sample:           NDArray,                                   # the packed input jets, or the index
-        centers:          Optional[Tuple[NDArray, NDArray]] = None,  # the centers Vc and Hc, or None
-        coordinates:      Optional[Tuple[NDArray, NDArray]] = None,  # the coordinates V and H, or None
-        core_directions:  Optional[Tuple[NDArray, NDArray]] = None,  # D_dot and G_dot, as given; or None
-        lifted:           bool = False,                              # a frame's G_dot may be in the lift's layout
+        setting:  _Setting,  # of a uniform call: its sizes are the frame's widths
+        sample:   NDArray,   # the packed input jets, or the index
+
+        centers: Optional[Tuple[
+            Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)')],
+            Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)')],
+        ]] = None,
+        coordinates: Optional[Tuple[
+            Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)')],
+            Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)')],
+        ]] = None,
+        core_directions: Optional[Tuple[
+            Annotated[NDArray, Spec(name='D_dot', space='X', shape='(d,)+K+C+(nD, N)')],
+            Annotated[NDArray, Spec(name='G_dot', space='X', shape='(d,)+K+C+(rG, nD, rG)')],
+        ]] = None,  # rG = rL, or wider in the lift's layout
+
+        lifted: bool = False,  # a frame's G_dot may be in the lift's layout
 ) -> None:
     '''On the uniform layout every argument is padded to the frame's widths: the packed input jets to its ``N``, and
     the core axes of every center and direction to those of the stores. The language compares an argument's padded
@@ -1337,7 +1350,15 @@ def _check_data_space(
                              '(F = %s, W = %s, C = %s)' % (F, W, C))
 
 
-def _entry(name: str, kind: str, frame_dot: bool = False) -> Tuple[str, str, Optional[str]]:
+def _entry(
+        name:       str,
+        kind:       Literal['probe', 'apply', 'entries'],
+        frame_dot:  bool = False,
+) -> Tuple[
+    Literal['bond', 'site', 'mode', 'one'],  # the index
+    Literal['F', 'leaf', 'none'],            # the jet sizes
+    Optional[str],                           # the size
+]:
     '''The entry of the shape table of a variable for ``kind``: the kind's own (``_KIND_SHAPES``), else ``_SHAPES``;
     with ``frame_dot`` (a call with no ``core_directions``) a route's frame form (``_FRAME_DOT_SHAPES``).'''
     table = _table_name(name)
@@ -1380,7 +1401,7 @@ def _count(name: str, setting: _Setting) -> int:
     return setting.d + 1 if _SHAPES[_table_name(name)][0] == 'bond' else setting.d
 
 
-def _expected(name: str, setting: _Setting) -> Any:
+def _expected(name: str, setting: _Setting) -> Tuple:  # a shape, or a tuple of these over the index
     '''The shapes of the whole variable ``name``, in its form: a shape for ``f``, ``r_block_norm_sq`` and a variable
     of the index ``'one'`` (the apply kind's ``z``, ...), a tuple of shapes over the index for an indexed variable, the
     pair of those of ``V_tilde`` and ``H_tilde`` for ``g``.'''
@@ -1395,14 +1416,19 @@ def _expected(name: str, setting: _Setting) -> Any:
     return tuple(_shape(name, i, setting) for i in range(_count(name, setting)))
 
 
-def _is_block(name: str, kind: str) -> bool:
+def _is_block(name: str, kind: Literal['probe', 'apply', 'entries']) -> bool:
     '''Whether a variable is a block (no jet axes; summed over the samples unless ``sum_over_samples=False``): read off
     the shape table, so the rows a ``keep_W`` reaches are not a declared set of their own.'''
     table = _table_name(name)
     return table in _SHAPES and _entry(name, kind)[1] == 'none'
 
 
-def _check_form(where: str, value: Any, expected: Any, per: Optional[str] = None) -> None:
+def _check_form(
+        where:     str,                                     # the held variable, for the messages
+        value:     Any,                                     # as given
+        expected:  Tuple,                                   # its shape, or a tuple of these over its index (_expected)
+        per:       Optional[Literal['mode', 'site', 'bond', 'blocks']] = None,
+) -> None:
     '''``value`` has the form of ``expected``: one array of the shape ``expected`` (a tuple of ints), or a
     sequence of the length of ``expected`` (a tuple of such), entry by entry. Where one array is due, a tuple or a
     list is a ``TypeError``, and so is the frontend's ``PackedVectors`` (told its ``.array``, recognised by its type's
@@ -1439,7 +1465,7 @@ _PER = {'site': 'arrays, one per core',
         'blocks': 'tuples (the blocks of the Tucker cores, those of the TT cores)'}
 
 
-def _per(name: str, kind: str) -> Optional[str]:
+def _per(name: str, kind: Literal['probe', 'apply', 'entries']) -> Optional[Literal['mode', 'site', 'bond', 'blocks']]:
     '''What a held variable's tuple runs over: its index in the shape table (``'mode'``, ``'site'``, ``'bond'``),
     ``'blocks'`` for the pair of ``g``, ``JtJp`` and ``Kp``; None for a variable held as one array.'''
     if name in ('g', 'JtJp', 'Kp'):
@@ -1469,7 +1495,10 @@ def _check_held(held: 'HeldVariables', setting: _Setting) -> None:
 # computed once and broadcast), and moved to its place on the way out (left before a variable's own axes, right
 # after), or contracted where the variable does not carry it.
 
-def _leg_rule(name: str, kind: str) -> Dict[str, str]:
+def _leg_rule(
+        name:  str,
+        kind:  Literal['probe', 'apply', 'entries'],
+) -> Dict[Literal['L', 'R'], Literal['carried', 'summed', 'constant']]:
     '''What a variable does with each open leg, ``'L'`` and ``'R'``: ``'carried'``, an axis of the variable;
     ``'summed'``, contracted (its seed's leg met the network there); or ``'constant'``, the variable does not depend on
     it. A value (of the type of ``z``: ``z``, ``r``, ``w_tilde``, ``Jp``, ``JtJp_seed``) carries both; a block and a
@@ -1489,7 +1518,7 @@ def _leg_rule(name: str, kind: str) -> Dict[str, str]:
     return {leg: 'carried' if leg in reach else 'constant' for leg in ('L', 'R')}
 
 
-def _carried(name: str, kind: str) -> FrozenSet[str]:
+def _carried(name: str, kind: Literal['probe', 'apply', 'entries']) -> FrozenSet[Literal['L', 'R']]:
     '''The open legs a variable carries (:py:func:`_leg_rule`).'''
     return frozenset(leg for leg, rule in _leg_rule(name, kind).items() if rule == 'carried')
 
@@ -1521,7 +1550,7 @@ def _boundary_vector(
         boundary: Union[
             None, Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,) | W+C+(r,)')]
         ],  # a boundary argument, checked
-        side:     str,                             # 'left' | 'right'
+        side:     Literal['left', 'right'],
         size:     int,                             # the leg's size r (uniform: its real slots)
         setting:  _Setting,                        # the call's, with W the samples (no legs)
         dtype:    Any,
@@ -1555,7 +1584,7 @@ def _boundary_vector(
     return xnp.sum(b[..., None] * E, axis=-2)
 
 
-def _each_array(value: Any, fn: Callable) -> Any:
+def _each_array(value: Any, fn: Callable[[NDArray], NDArray]) -> Any:
     '''``fn`` on every array of a value: an array, or nested tuples and lists of them.'''
     if isinstance(value, (tuple, list)):
         return tuple(_each_array(item, fn) for item in value)
@@ -1599,9 +1628,9 @@ def _legs_out(
 
 
 def _over_stack(
-        y:        Any,                      # the data as given: each C axis 1 or full; None
+        y:        Any,                                   # the data as given: each C axis 1 or full; None
         setting:  _Setting,
-        kind:     str,
+        kind:     Literal['probe', 'apply', 'entries'],
 ) -> Any:                                   # each array with the full stack C, as z has it
     '''The data with each of its ``C`` axes at the stack's size: data shared by the stack (size-1 ``C`` axes) is the
     same data at every base point, so a sum over the stack counts it once per base point. The ``C`` axes are the last
@@ -1651,9 +1680,9 @@ def _site_body(
         step_name:  str,
         lens:       contractions.GroupLengths,
         order:      Tuple[int, ...],
-        form:       str,
+        form:       Literal['loop', 'scan'],
         keep_W:     Optional[bool] = None,      # a block row's flag; None for any other row (not passed)
-):
+) -> Callable:
     '''The map body of a site step: one stable object per statics (scan and map bodies close over hashable
     statics only: the record, the box, the form and a block's ``keep_W``, nothing per site).'''
     statics = dict(lens=lens, order=order, form=form) if keep_W is None else dict(lens=lens, order=order, form=form,
@@ -1664,7 +1693,12 @@ def _site_body(
 
 
 @functools.lru_cache(maxsize=None)
-def _sweep_body(step_name: str, lens: contractions.GroupLengths, order: Tuple[int, ...], form: str):
+def _sweep_body(
+        step_name:  str,
+        lens:       contractions.GroupLengths,
+        order:      Tuple[int, ...],
+        form:       Literal['loop', 'scan'],
+) -> Callable:
     '''The scan body of a sweep step: the carry first, then the site's arrays.'''
     def body(carry, x):
         new = getattr(sampling_steps, step_name)(carry, *x, lens=lens, order=order, form=form)
@@ -1695,7 +1729,7 @@ def _run(
         values:   Dict[str, Any],           # every variable made or held so far, the stores and the arguments
         lens:     contractions.GroupLengths,
         setting:  _Setting,
-        form:     str,
+        form:     Literal['loop', 'scan'],
         dtype:    Any,
         xnp, xmap, xscan,
 ) -> Any:
@@ -1729,7 +1763,7 @@ def _run(
     return _with_end(bonds[::-1], start, at_start=False)
 
 
-def _leaves(value: Any) -> List[Any]:
+def _leaves(value: Any) -> List[NDArray]:
     '''The arrays of a value: an array, or nested tuples and lists of them; ``None`` has none.'''
     if value is None:
         return []
@@ -1782,8 +1816,11 @@ _STORE_FAMILY = {'L': 'left', 'R': 'right', 'G': 'G'}   # the bond family of the
 
 
 def _families(
-        frame: Tuple,      # (D, U, L, R, shape, masks) or (B, G, shape, masks)
-) -> Dict[str, NDArray]:                    # the mask families, host numpy
+        frame: Union[
+            Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],  # a frame: D, U, L, R, shape, masks
+            Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                    # a point: B, G, shape, masks
+        ],
+) -> Dict[Literal['down', 'up', 'left', 'right', 'G', 'N'], NDArray]:  # the mask families, host numpy
     """The mask families of a uniform frame or point, checked to be concrete (a traced mask raises)."""
     if len(frame) == 6:
         shape, (down, up, left, right) = frame[4], frame[5]
@@ -1800,10 +1837,10 @@ def _families(
 
 
 def _masked(
-        x:      Annotated[NDArray, Spec(shape='(l,)+stack+core')],  # l = d or d+1; stack ends in C; core: one axis per
-                                                                    #   entry of spec
-        spec:   Tuple,                                              # one (family, part) per trailing core axis
-        masks:  Dict[str, NDArray],                                 # the families, host numpy
+        x:      Annotated[NDArray, Spec(shape='(l,)+stack+core')],      # l = d or d+1; stack ends in C; core: one axis per
+                                                                        #   entry of spec
+        spec:   Tuple[Tuple[str, Optional[Literal['lo', 'hi']]], ...],  # one (family, part) per trailing core axis
+        masks:  Dict[str, NDArray],                                     # the families, host numpy
 ) -> Annotated[NDArray, Spec(shape='(l,)+stack+core')]:  # x masked: x's dtype and array module
     """``x`` masked by the masks of ``spec``, each a host array ``(lead,) + C + (size,)`` (``N``'s with no ``C``)
     placed on its axis, right-aligned against the stacks so that a ``W`` or ``K`` before ``C`` broadcasts, and their
@@ -1848,9 +1885,9 @@ def _mask_variable(
 
 
 def _uniform_index(
-        index:  Annotated[NDArray, Spec(tags='int', shape='(d,)+W')],       # the entries kind's grid points
-        shape:  Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],  # the real mode sizes
-) -> Annotated[NDArray, Spec(tags='int', shape='(d,)+W')]:  # the index, a negative one wrapped by its real N[i]
+        index:  Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # the entries kind's grid points
+        shape:  Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],              # the real mode sizes
+) -> Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')]:  # the index, a negative one wrapped by its real N[i]
     """The entries kind's index on a padded ``D``, its range read by the real mode sizes. That it is one array of an
     integer dtype (not bool) is the parse's (:py:func:`_parse_arguments`). As on the ragged layout, a numpy index
     outside ``[-N_i, N_i)`` raises an ``IndexError`` (on the padded layout it would read a masked column, a silent
@@ -1884,13 +1921,13 @@ def _closure_facts(
         centers:          Any,              # that it is a pair, and its presence
         held:             Any,              # that it is a HeldVariables or None, and its filled slots
 ) -> Tuple[
-    Tuple[int, ...],    # order, read
-    Tuple[str, ...],    # want
-    bool,               # uniform: the frame's layout
-    str,                # call: '_manifold' | '_corewise'
-    FrozenSet[str],     # the names held
-    bool,               # w_given: 'w' is the sample as given, not a row of the graph
-    Tuple[Rule, ...],   # the rows to run, in dependency order
+    Tuple[int, ...],                    # order, read
+    Tuple[str, ...],                    # want
+    bool,                               # uniform: the frame's layout
+    Literal['_manifold', '_corewise'],  # call
+    FrozenSet[str],                     # the names held
+    bool,                               # w_given: 'w' is the sample as given, not a row of the graph
+    Tuple[Rule, ...],                   # the rows to run, in dependency order
 ]:
     '''The facts of a call that decide what it computes, and its closure: the one reading shared by
     :py:func:`sampling_variables` and :py:func:`computed_names`, so the two cannot diverge. It checks what can be
@@ -1942,7 +1979,7 @@ def frame_shape(
             Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # a uniform frame
             Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                      # a uniform point
         ],                                                                                      # any of the four forms
-) -> Tuple[int, ...]:  # the mode sizes (N_0, ..., N_(d-1))
+) -> Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]:  # the mode sizes
     '''The mode sizes ``(N_0, ..., N_(d-1))`` of the tensors a frame (or a corewise point) is for, for any of its four
     forms (:py:func:`frame_form`): read off the last axis of each Tucker core on the ragged layout, and on the
     uniform layout the static ``shape`` element (the second to last; the supercore's ``N`` is a padded width, not a
@@ -1971,7 +2008,7 @@ def frame_stack_shape(
             Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # a uniform frame
             Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                      # a uniform point
         ],                                                                                      # any of the four forms
-) -> Tuple[int, ...]:  # C, the stack of base points
+) -> Annotated[Tuple[int, ...], Spec(value='C')]:  # the stack of base points
     '''The stack of base points ``C`` of a frame or a corewise point, for any of its four forms (:py:func:`frame_form`):
     the leading axes of the first Tucker core (``D[0]``, or ``B[0]`` of a point) on the ragged layout, the axes after
     the mode axis of the Tucker supercore on the uniform one; Python ints. It raises as :py:func:`frame_form` does.
@@ -2170,7 +2207,7 @@ def frame_form(
 
 
 def _require_data_form(
-        kind:         str,                              # 'probe' | 'apply' | 'entries'
+        kind:         Literal['probe', 'apply', 'entries'],
         uniform:      bool,                             # the frame's layout
         d:            int,                              # the frame's number of modes
         N:            Optional[int],                    # a uniform frame's padded width, for the fixes; else None
@@ -2214,7 +2251,10 @@ def _require_data_form(
 
 
 def _point_cores(
-        frame: Tuple,  # a manifold frame, ragged (D, U, L, R) or uniform (D, U, L, R, shape, masks)
+        frame: Union[
+            Tuple[Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]],  # D, U, L, R
+            Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # D, U, L, R, shape, masks
+        ],
         centers: Tuple[
             Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
@@ -2251,7 +2291,7 @@ def _in_the_left_width(
                 Spec(name='masks')
             ],
         ],  # the uniform frame
-        what: str,  # 'G' | 'G_dot', for the message
+        what: Literal['G', 'G_dot'],  # for the message
 ) -> Annotated[NDArray, Spec(shape='(d,)+K+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')]:  # G in the left basis's padded width
     """A supercore of the point's TT cores, padded to ``r = max(rL, rR)`` (:py:func:`ufv_point_cores`' layout), read in
     the left basis's padded width ``rL``, in which ``mu`` meets it: the slots beyond ``rL`` are cut. They are padding
@@ -2272,7 +2312,7 @@ def _in_the_left_width(
 
 
 def _parse_arguments(
-        kind:             str,                      # 'probe' | 'apply' | 'entries'
+        kind:             Literal['probe', 'apply', 'entries'],
         frame:            Tuple,                    # in one of the four forms: frame_form reads which
         sample:           Any,                      # as given
         order:            Tuple[int, ...],          # the jet shape, read (contractions._read_order)
@@ -2324,7 +2364,7 @@ def _parse_arguments(
 
 @functools.lru_cache(maxsize=None)
 def _annotated_types(
-        call: str,  # 'manifold' | 'corewise': what the frame is
+        call: Literal['manifold', 'corewise'],  # what the frame is
 ) -> Dict[str, TypePattern]:  # argument -> its type, for the parse
     '''The types that :py:func:`sampling_variables` states in its annotations (the centers, the two forms of a
     direction, the two boundary arguments), in the frame's letters. A corewise point ``(B, G)`` stands for the frame
@@ -2386,13 +2426,20 @@ def sampling_variables(
         ],                                            # P⊗V_i or index^d; type: _ARGUMENT_TYPES
         want: Sequence[str],  # variable names; the return is aligned with them
 
-        order:         Tuple[int, ...] = (),                                            # the jet shape (n_1, ..., n_m);
-                                                                                        #   F = (n_1 + 1, ..., n_m + 1)
-        y:             Union[None, Sequence[NDArray], NDArray, numbers.Number] = None,  # Y*, the data, of z's type:
-                                                                                        #   probe per mode, else one array
-        block_weight:  Union[None, NDArray, float] = None,                              # one number per block; None = ones
-        full_weight:   Union[None, Sequence[NDArray], NDArray, numbers.Number] = None,  # one per measured number, as y;
-                                                                                        #   None = ones
+        order: Tuple[int, ...] = (),  # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ..., n_m + 1)
+        y: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+~C+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+W+~C+[(rL[0],)]+edge+[(rR[d],)]')],
+        ] = None,  # Y*, the data, of the type of z; lead, edge: (d,), (N,) for packed probe data; (), () for apply and entries
+        block_weight: Optional[
+            Annotated[Union[NDArray, float], Spec(shape='D+F')]
+        ] = None,  # one number per block; D: probe (d,), else (); None = ones
+        full_weight: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+~C+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+~W+~C+[(rL[0],)]+edge+[(rR[d],)]')],
+        ] = None,  # one number per measured number, as y; None = ones
 
         coordinates: Optional[Tuple[
             Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],

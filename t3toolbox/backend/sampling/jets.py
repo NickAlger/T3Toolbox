@@ -170,7 +170,7 @@ A block weight per mode and slot, chosen for derivatives, is converted slot by s
 import itertools
 import math
 import numbers
-from typing import Annotated, Any, List, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, List, Literal, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -257,11 +257,11 @@ def _require_modes(
 
 
 def _by_mode(
-        r:             Any,   # a probe object, parsed: ragged or packed
-        block_weight:  Any,   # its block weight, or None
-        full_weight:   Any,   # its full weight, in its form, or None
-        ragged:        bool,  # True: one triple per mode; False: the packed arrays whole
-) -> List[Tuple[Any, Any, Any]]:  # (array, block part, full part)
+        r:             Annotated[RaggedOrUniform, Spec(len='d', elm_shape='F+X+(N[i],)')],             # a probe object, parsed
+        block_weight:  Optional[Annotated[NDArray, Spec(shape='(d,)+F')]],
+        full_weight:   Optional[Annotated[RaggedOrUniform, Spec(len='d', elm_shape='F+~X+(N[i],)')]],  # in r's form
+        ragged:        bool,                                                                           # r's form
+) -> List[Tuple[NDArray, Optional[NDArray], Optional[NDArray]]]:  # an array, its block weight, its full weight
     '''The arrays a metric pairs: mode ``i`` with ``block_weight[i]`` and ``full_weight[i]``, or the packed array with
     the whole table and the packed full weight.'''
     if not ragged:
@@ -298,9 +298,9 @@ _FULL_NOTE = ("The full weight has the data's rank, the jet axes and the edge ex
 
 
 def _rules(
-        notes:  dict,  # the ways out, by argument
-        kind:   str,   # 'probe' | 'apply' | 'entries'
-        *data:  str,   # the arguments that lead with the jet axes F
+        notes:  dict,                                  # the ways out, by argument
+        kind:   Literal['probe', 'apply', 'entries'],
+        *data:  str,                                   # the arguments that lead with the jet axes F
 ) -> dict:             # a note for each argument: its way out, else the rule it breaks
     return {**{name: _F_NOTE for name in data}, 'block_weight': _BLOCK_NOTE[kind], 'full_weight': _FULL_NOTE, **notes}
 
@@ -321,11 +321,11 @@ def _factorials(
 
 
 def _taylor_block_weight(
-        block_weight:  Union[NDArray, float],  # a block table: (d,)+F or F, checked by the caller
-        order:         Tuple[int, ...],
-        lead:          int,                    # 1 for a probe table (its mode axis first), else 0
+        block_weight:  Annotated[Union[NDArray, float], Spec(shape='D+F')],  # a block table; D: probe (d,), apply ()
+        order:         Tuple[int, ...],                                      # the jet shape
+        lead:          int,                                                  # the length of D
         xnp,
-) -> NDArray:                                       # a new array: slot k times k_1! ... k_m!; with no jets a copy
+) -> Annotated[NDArray, Spec(shape='D+F')]:  # a new array: slot k times k_1! ... k_m!; with no jets a copy
     '''The Taylor block weight of a block table chosen for derivative residuals: slot ``k`` of its jet axes (after
     ``lead`` mode axes) multiplied by ``k_1! ... k_m!``. A new array in the table's floating precision (the default
     float for an integer table), also with no jets, so that a caller who writes into it (a zero on a block) never
@@ -341,10 +341,10 @@ def _taylor_block_weight(
 
 
 def _flipped(
-        array_FX:  NDArray,  # m jet axes, after lead axes
-        m:         int,
-        lead:      int = 0,  # 1 for a packed probe array (the mode axis first), else 0
-) -> NDArray:                       # every jet axis flipped: slot k and slot order - k change places
+        array_FX:  Annotated[NDArray, Spec(shape='D+F+X')],  # D: (d,) for a packed probe array, else ()
+        m:         int,                                      # the number of jet axes
+        lead:      int = 0,                                  # the length of D
+) -> Annotated[NDArray, Spec(shape='D+F+X')]:  # every jet axis flipped: slot k and slot order - k change places
     return array_FX[(slice(None),) * lead + (slice(None, None, -1),) * m]
 
 
@@ -373,10 +373,10 @@ _BLOCKS = {'probe': 'a mode at a slot', 'apply': 'a slot', 'entries': 'all of th
 
 
 def _read_block_weight(
-        block_weight:  Optional[Union[NDArray, float]],
-        expected:      Tuple[int, ...],                  # the block shape: probe (d,)+F; apply F; entries ()
-        kind:          str,
-        order:         Tuple[int, ...],                  # the jet shape; F = tuple(n+1 for n in order)
+        block_weight:  Optional[Annotated[Union[NDArray, float], Spec(shape='D+F')]],
+        expected:      Annotated[Tuple[int, ...], Spec(value='D+F')],                  # the block shape; D: probe (d,), else ()
+        kind:          Literal['probe', 'apply', 'entries'],
+        order:         Tuple[int, ...],                                                # the jet shape; F = tuple(n+1 for n in order)
 
         name: str,  # the public function, for the message
 ) -> None:
@@ -396,12 +396,12 @@ def _read_block_weight(
 
 
 def _flipped_back(
-        dual_X:   NDArray,            # one array of a dual jet, flipped
-        block_X:  Optional[NDArray],  # its part of the block weight
-        full_X:   Optional[NDArray],  # its full weight
-        m:        int,                # the number of jet axes
-        use_jax:  bool,               # read once, over all the inputs of the call
-) -> NDArray:                               # every jet axis flipped back, divided by block_X**2 * full_X**2
+        dual_X:   Annotated[Union[NDArray, float], Spec(shape='F+X')],             # one array of a dual jet, flipped
+        block_X:  Optional[Annotated[NDArray, Spec(shape='F')]],                   # its part of the block weight
+        full_X:   Optional[Annotated[Union[NDArray, float], Spec(shape='F+~X')]],  # its full weight
+        m:        int,                                                             # the number of jet axes
+        use_jax:  bool,                                                            # read once, over all the inputs of the call
+) -> Annotated[NDArray, Spec(shape='F+X')]:  # every jet axis flipped back, divided by block_X**2 * full_X**2
     '''The inverse of the dual jet for one array: the metric's dtype rule, the flip back, then the division by the
     diagonal of the metric, :py:func:`_metric` of ones (a zero there divides by zero, silently).'''
     xnp, _, _ = get_backend(False, use_jax)
@@ -419,17 +419,31 @@ def _flipped_back(
 
 
 def _prepare_derivative_data(
-        kind:   str,              # 'probe' | 'apply'
-        order:  Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
+        kind:   Literal['probe', 'apply'],
+        order:  Tuple[int, ...],            # the jet shape; F = tuple(n+1 for n in order)
 
-        y:             Union[Sequence[NDArray], NDArray],            # parsed by the caller
-        block_weight:  Optional[NDArray],                            # parsed by the caller
-        validation:    Optional[Union[Sequence[NDArray], NDArray]],  # parsed by the caller
+        y: Union[
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+X+(N[i],)')],
+            Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+X')],
+        ],  # probe; apply
+        block_weight: Optional[Annotated[NDArray, Spec(shape='D+F')]],  # D: probe (d,), apply ()
+        validation: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+X_v+(N[i],)')],
+            Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+X_v')],
+        ],  # probe; apply
 ) -> Tuple[
-        Union[Tuple[NDArray, ...], NDArray],             # y in Taylor coordinates, in y's form
-        NDArray,                                         # the Taylor block weight
-        Optional[Union[Tuple[NDArray, ...], NDArray]],   # validation in Taylor coordinates, or None
-]:
+    Union[
+        Annotated[Tuple[NDArray, ...], Spec(name='y', space='Y*', len='d', elm_shape='F+X+(N[i],)')],
+        Annotated[NDArray, Spec(name='y', space='Y*', shape='F+X')],
+    ],
+    Annotated[NDArray, Spec(name='block_weight', shape='D+F')],
+    Union[
+        None,
+        Annotated[Tuple[NDArray, ...], Spec(name='validation', space='Y*', len='d', elm_shape='F+X_v+(N[i],)')],
+        Annotated[NDArray, Spec(name='validation', space='Y*', shape='F+X_v')],
+    ],
+]:  # in Taylor coordinates, in the forms given
     '''The body of :py:func:`prepare_probe_derivative_data` and :py:func:`prepare_apply_derivative_data`, after their
     parses.'''
     F, m = tuple(n + 1 for n in order), len(order)
@@ -898,12 +912,12 @@ def apply_dual_jet_to_jet(
 ######################################
 
 def _metric(                                                # the data metric's one formula
-        r_X:      NDArray,                          # one array of r: a mode F+W+[K]+C+(Ni,); packed
-                                                    #   (d,)+F+W+[K]+C+(N,); apply F+W+[K]+C; entries W+[K]+C
-        block_X:  Optional[Union[NDArray, float]],  # on r_X's leading axes: F | (d,)+F | (); None = ones
-        full_X:   Optional[NDArray],                # r_X's rank, each axis 1 or r_X's size; None = ones
+        r_X:      Annotated[Union[NDArray, float], Spec(shape='~B+~X')],            # one array of r, or ones with axes of 1
+        block_X:  Optional[Annotated[Union[NDArray, float], Spec(shape='B')]],      # B: a mode or apply F, packed (d,)+F,
+                                                                                    #   entries (); None = ones
+        full_X:   Optional[Annotated[Union[NDArray, float], Spec(shape='~B+~X')]],  # None = ones
         xnp,
-) -> NDArray:                                               # (block_X**2 * full_X**2) * r_X: r_X's shape
+) -> Annotated[NDArray, Spec(shape='B+X')]:                 # (block_X**2 * full_X**2) * r_X: r_X's shape
     '''``(block_X**2 * full_X**2) * r_X`` for one array of ``r``: the data metric's one formula, the only
     place in the library where the weights are squared and multiplied (the dense reference, which must share no
     code with what it checks, reads them by its own). ``block_X`` is the block weight's part for
@@ -1118,11 +1132,11 @@ def entries_data_metric(
 #######################################
 
 def _factorial_scaled(
-        jet_FX:  NDArray,          # F+X: the jet axes lead (a number at order (): a 0-d array)
-        order:   Tuple[int, ...],  # the jet shape, read
-        divide:  bool,             # True: slot k divided by k_1! ... k_m!; False: multiplied
-        xnp,                       # numpy or jax.numpy, chosen once over all the inputs of the call
-) -> NDArray:  # F+X: slot k divided (multiplied) by k_1! ... k_m!; no jets: as given
+        jet_FX:  Annotated[Union[NDArray, float], Spec(shape='F+X')],
+        order:   Tuple[int, ...],                                      # the jet shape, read
+        divide:  bool,                                                 # True: slot k divided by k_1! ... k_m!; False: multiplied
+        xnp,                                                           # numpy or jax.numpy, chosen once over all the inputs of the call
+) -> Annotated[NDArray, Spec(shape='F+X')]:  # slot k divided (multiplied) by k_1! ... k_m!; no jets: as given
     '''Slot ``k`` of the jet axes of one array divided or multiplied by ``k_1! ... k_m!``, in the array's floating
     precision (the default float for an integer array): the array-level core of the four converters and of the
     preparation of derivative data. Nothing with no jets.'''
@@ -1642,11 +1656,11 @@ def prepare_apply_derivative_data(
 #############################################
 
 def _affine_jet_of_one_array(
-        w:           Annotated[NDArray, Spec(shape='X')],                       # the point
-        directions:  Annotated[Sequence[NDArray], Spec(len='m', elm_shape='X')],
-        axis:        int,                                                       # where the m jet axes go
+        w:           Annotated[NDArray, Spec(shape='D+X')],                       # the point; D: (d,) for a packed one, else ()
+        directions:  Annotated[Sequence[NDArray], Spec(len='m', elm_shape='D+X')],
+        axis:        int,                                                         # the length of D
         xnp,
-) -> NDArray:                                   # shape=X[:axis]+(2,)*m+X[axis:]
+) -> Annotated[NDArray, Spec(shape='D+P+X')]:  # P = (2,)*m
     m = len(directions)
     dtype = xnp.result_type(w, *directions)
     zero = xnp.zeros(w.shape, dtype=dtype)      # zeros made, not 0 * w: a slot of no term is exactly zero
