@@ -1,9 +1,13 @@
 {
+ "UT3BasePoint.padded tt_ranks": "ranks may be given per stack element",
+ "UT3BasePoint.padded tucker_ranks": "ranks may be given per stack element",
  "UT3CorewiseCotangent.pair v": "the stack K+C is compared whole, since the masks may be over C or more",
  "UT3CorewiseTangent.coordinate_dot other": "the stack K+C is compared whole, since the masks may be over C or more",
  "UT3Frame.probe_transpose c": "the frontend takes no open right leg for probes: a PackedVectors has the mode axis last",
  "UT3Frame.random_orthogonal tt_ranks": "ranks are given per stack element, or as one number",
  "UT3Frame.random_orthogonal tucker_ranks": "ranks are given per stack element, or as one number",
+ "UT3Tangent.align_padded tt_ranks": "ranks may be given per stack element",
+ "UT3Tangent.align_padded tucker_ranks": "ranks may be given per stack element",
  "UT3Tangent.probe ->": "the frontend takes no open right leg for probes: a PackedVectors has the mode axis last",
  "UT3Weights.kronecker ->": "both weights have one stack here; the ragged ones broadcast two",
  "UT3Weights.kronecker other": "both weights have one stack here; the ragged ones broadcast two",
