@@ -107,7 +107,10 @@ def _require_augmented_layout(
         shape:   Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         stack:   Annotated[Tuple[int, ...], Spec(value='C')],
         stores: Tuple[
-            Tuple[int, ...], Tuple[int, ...], Tuple[int, ...], Tuple[int, ...]
+            Annotated[Tuple[int, ...], Spec(name='nD', value='(nD[0],...,nD[d-1])')],
+            Annotated[Tuple[int, ...], Spec(name='nU', value='(nU[0],...,nU[d-1])')],
+            Annotated[Tuple[int, ...], Spec(name='rL', value='(rL[0],...,rL[d])')],
+            Annotated[Tuple[int, ...], Spec(name='rR', value='(rR[0],...,rR[d])')],
         ],  # the frame's stores nD, nU, rL, rR, from its caller's parse
 ) -> None:
     """``ValueError`` unless a frame has the layout this file works with, the stores of an orthogonal representation at the
@@ -146,8 +149,18 @@ def _rank_stores(
 
 
 def _require_contains(
-        old_stores:     Tuple[Tuple[int, ...], ...],  # (nD, nU, rL, rR) of the old frame
-        target_stores:  Tuple[Tuple[int, ...], ...],  # (nD, nU, rL, rR) of the target
+        old_stores: Tuple[
+            Annotated[Tuple[int, ...], Spec(name='nD', value='(old_nD[0],...,old_nD[d-1])')],
+            Annotated[Tuple[int, ...], Spec(name='nU', value='(old_nU[0],...,old_nU[d-1])')],
+            Annotated[Tuple[int, ...], Spec(name='rL', value='(old_rL[0],...,old_rL[d])')],
+            Annotated[Tuple[int, ...], Spec(name='rR', value='(old_rR[0],...,old_rR[d])')],
+        ],
+        target_stores: Tuple[
+            Annotated[Tuple[int, ...], Spec(name='nD', value='(nD[0],...,nD[d-1])')],
+            Annotated[Tuple[int, ...], Spec(name='nU', value='(nU[0],...,nU[d-1])')],
+            Annotated[Tuple[int, ...], Spec(name='rL', value='(rL[0],...,rL[d])')],
+            Annotated[Tuple[int, ...], Spec(name='rR', value='(rR[0],...,rR[d])')],
+        ],
 ) -> None:
     """``ValueError`` unless every target store is at least the old frame's."""
     for name, old, new in zip(_STORE_NAMES, old_stores, target_stores):
@@ -229,11 +242,14 @@ def fv_empty_frame(
         shape:        Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
         stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),
         use_jax:      bool = False,  # array-free constructor: the flag chooses the output type
-) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(0, N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(rL[i], 0, rR[i+1])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(rL[i], 0, rL[i+1])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(rR[i], 0, rR[i+1])')],
+) -> Annotated[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(0, N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(rL[i], 0, rR[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(rL[i], 0, rL[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(rR[i], 0, rR[i+1])')],
+    ],
+    Spec(properties='orthonormal frame, squashed')
 ]:  # the frame of the zero tensor (default float): rL = (1, 0, ..., 0), rR = (0, ..., 0, 1)
     """The frame of the zero tensor: the orthogonal representation's layout at Tucker ranks 0 and TT ranks
     ``(1, 0, ..., 0, 1)``.
@@ -340,11 +356,14 @@ def fv_augmented_frame(
 
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a group label per mode
         seed:     int = ZERO_FRAME_SEED,                                # the keyed seed streams of the completions
-) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],  # left[d-1] see below
-    Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],  # right[0] see below
+) -> Annotated[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],  # left[d-1] see below
+        Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],  # right[0] see below
+    ],
+    Spec(properties='orthonormal frame if old_frame, squashed, tied if sharing')
 ]:  # (nD, nU, rL, rR) = compute_orthogonal_representation_ranks(N, n, r); in each store the old rows or block
     #   bitwise, then the seeded completion
     """The hint-free augmented frame: the old frame in the leading slots, the new slots by the hint-free convention.
@@ -823,11 +842,14 @@ def tv_align_augmented_frame(
         update:   Collection[str] = ('D', 'U', 'L', 'R'),               # store letters, any order: 'D' down, 'U' up,
                                                                         #   'L' left, 'R' right; the rest transported
 ) -> Tuple[
-    Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(new_nD[i], N[i])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(new_rL[i], new_nU[i], new_rR[i+1])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(new_rL[i], new_nD[i], new_rL[i+1])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(new_rR[i], new_nD[i], new_rR[i+1])')],
+    Annotated[
+        Tuple[
+            Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(new_nD[i], N[i])')],
+            Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(new_rL[i], new_nU[i], new_rR[i+1])')],
+            Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(new_rL[i], new_nD[i], new_rL[i+1])')],
+            Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(new_rR[i], new_nD[i], new_rR[i+1])')],
+        ],
+        Spec(properties='orthonormal frame if frame, squashed, tied if sharing')
     ],  # the frame at the output ranks: old blocks bitwise, completions aligned
     Annotated[NDArray, Spec(name='movement', shape='C')],  # max over directed edges of ‖g_old − P⁺P⁺ᵀ g_old‖_F
 ]:
@@ -974,7 +996,10 @@ def _aligning_pass(
                                                                                   #   or ('U', 'R')
 ) -> Tuple[
     Tuple[
-        Tuple[NDArray, ...], Tuple[NDArray, ...], Tuple[NDArray, ...], Tuple[NDArray, ...]
+        Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='(new_nD[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='(new_rL[i], new_nU[i], new_rR[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='(new_rL[i], new_nD[i], new_rL[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='(new_rR[i], new_nD[i], new_rR[i+1])')],
     ],  # the frame after the pass, at the output ranks
     float,  # its movement
 ]:
@@ -992,7 +1017,7 @@ def fv_aligned_augmented_frame(
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(old_rR[i], old_nD[i], old_rR[i+1])')],
             ],
             Spec(limitations='squashed')
-        ],  # the frame of the old point, whatever its ranks; fv_empty_frame for the zero tensor
+        ],  # the frame of the old point, whatever its ranks; fv_empty_frame for the zero tensor. No stack: a limitation
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
         hint:          Any,                                                        # opaque: handed to `project` unread
@@ -1013,11 +1038,14 @@ def fv_aligned_augmented_frame(
         use_jit:             bool  = False,                     # the old frame to jax, the host loop calling a memoized
                                                                 #   jitted step; else eager
 ) -> Tuple[
-    Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='(nD[i], N[i])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
+    Annotated[
+        Tuple[
+            Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
+            Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
+            Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
+        ],
+        Spec(properties='orthonormal frame if old_frame, squashed, tied if sharing')
     ],  # the aligned augmented frame at the target ranks, (nD, nU, rL, rR) = compute_orthogonal_representation_ranks(N, n, r)
     Tuple[float, ...],  # the movement of each pass
 ]:
