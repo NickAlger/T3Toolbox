@@ -545,12 +545,12 @@ def t3_probe_corewise_hessian(
 ###############################################
 
 def _dense_contract_one_mode(
-        A:       NDArray,                                        # shape=[W]+C+(the modes not yet contracted)
-        has_W:   bool,                                           # does A lead with the sample stack W?
-        vector:  Annotated[NDArray, Spec(shape='W+(N_mode,)')],  # one coefficient of the input jet of the mode
-        n_C:     int,                                            # the number of axes of C
-        axis:    int,                                            # the place of the mode among the modes not yet contracted
-) -> NDArray:                   # shape=W+C+(the modes not yet contracted, but this one)
+        A:       Annotated[NDArray, Spec(shape='[W if has_W]+rest')],  # rest: C, then the modes not yet contracted
+        has_W:   bool,                                                 # does A lead with the sample stack W?
+        vector:  Annotated[NDArray, Spec(shape='W+(N_mode,)')],        # one coefficient of the input jet of the mode
+        n_C:     int,                                                  # the number of axes of C
+        axis:    int,                                                  # the place of the mode among the modes not yet contracted
+) -> Annotated[NDArray, Spec(shape='W+rest_out')]:  # rest_out: rest without N_mode
     '''Contract one mode of a dense tensor (partly contracted already) with one vector: one einsum.'''
     xnp, _, _ = get_backend(True, tree_contains_jax((A, vector)))
     n_W = vector.ndim - 1
@@ -571,11 +571,11 @@ def _dense_jet(
         T:   Annotated[NDArray, Spec(space='E', shape='C+(N[0],...,N[d-1])')],            # parsed by the caller
         ww:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F_in[i]+W+(N[i],)')],  # input jets, parsed by the caller
 
-        box:        Tuple[int, ...],    # F = tuple(n+1 for n in order)
-        W:          Tuple[int, ...],    # the stack of samples
-        n_C:        int,                # the number of axes of C
-        open_mode:  Optional[int],      # the mode left open, or None: every mode is contracted
-) -> NDArray:                           # shape=F+W+C+(N_open,), or F+W+C if open_mode is None
+        box:        Annotated[Tuple[int, ...], Spec(value='F')],  # F = tuple(n+1 for n in order)
+        W:          Annotated[Tuple[int, ...], Spec(value='W')],  # the stack of samples
+        n_C:        int,                                          # the number of axes of C
+        open_mode:  Optional[int],                                # the mode left open, or None: every mode is contracted
+) -> Annotated[NDArray, Spec(shape='F+W+C+open')]:  # open: (N[open_mode],), or () if open_mode is None
     '''The Taylor coefficients, on the box ``F = order + 1``, of ``T`` contracted with the input jets in every mode
     but ``open_mode``. The input jet of mode ``j`` is the polynomial ``w_j(s) = sum_k ww[j][k] s^k`` (``k`` a
     multi-index over its own jet sizes, zero beyond them), and the result is the product of the ``w_j(s)``

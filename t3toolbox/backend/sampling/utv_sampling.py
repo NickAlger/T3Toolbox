@@ -179,9 +179,29 @@ def utv_entries(
 
 # ----------------------------------------------------------------- the transpose 𝒥ᵀ (probe, apply, entries)
 def _gauge_masks_over_Knew(
-        frame_data,      # UT3Frame .data
-        out_supercore,   # a transpose-output coordinate supercore (d,)+K_new+C+(...), pins the stack
-):  # -> the 4 coordinate rank masks, each (d,)+K_new+C+(size,)
+        frame_data: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        out_supercore: Annotated[NDArray, Spec(space='X*', shape='(d,)+K_new+C+(nU, N)')],  # the output's V_tilde: pins the stack
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down',  tags='HOST bool', shape='(d,)+K_new+C+(nD,)', value='mnD')],
+    Annotated[NDArray, Spec(name='up',    tags='HOST bool', shape='(d,)+K_new+C+(nU,)', value='mnU')],
+    Annotated[NDArray, Spec(name='left',  tags='HOST bool', shape='(d,)+K_new+C+(rL,)', value='mrL')],
+    Annotated[NDArray, Spec(name='right', tags='HOST bool', shape='(d,)+K_new+C+(rR,)', value='mrR[i+1]')],
+]:
     """The result tangent's coordinate masks: the frame's gauge-shifted coordinate masks
     ``(down, up, frame_left[:-1], frame_right[1:])`` broadcast (constant) over the new tangent stack
     ``K_new`` -- the leading stack of the transpose output minus the frame stack ``C``. ``sum_over_samples``
@@ -192,13 +212,28 @@ def _gauge_masks_over_Knew(
 
 
 def _remasked_transpose_output(
-        frame_data,                                                             # UT3Frame .data
-        V_tilde:  Annotated[NDArray, Spec(shape='(d,)+K_new+C+(nU, N)')],       # bare transpose-output tucker coordinates
-        H_tilde:  Annotated[NDArray, Spec(shape='(d,)+K_new+C+(rL, nD, rR)')],  # bare transpose-output tt coordinates
+        frame_data: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        V_tilde:  Annotated[NDArray, Spec(space='X*', shape='(d,)+K_new+C+(nU, N)',      real='(mnU[i], N[i])')],
+        H_tilde:  Annotated[NDArray, Spec(space='X*', shape='(d,)+K_new+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='V_tilde', shape='(d,)+K_new+C+(nU, N)')],       # re-masked
-    Annotated[NDArray, Spec(name='H_tilde', shape='(d,)+K_new+C+(rL, nD, rR)')],  # re-masked
-]:
+    Annotated[NDArray, Spec(name='V_tilde', space='X*', shape='(d,)+K_new+C+(nU, N)',      real='(mnU[i], N[i])')],
+    Annotated[NDArray, Spec(name='H_tilde', space='X*', shape='(d,)+K_new+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+]:  # re-masked
     """Re-mask the supercores with the result tangent's coordinate masks (:py:func:`_gauge_masks_over_Knew`). One
     multiply by a host mask: the real block is unchanged bit for bit, and under jit the masks are folded constants."""
     return ufv_masking.ufv_apply_coordinates_masks((V_tilde, H_tilde), frame_data[4],
