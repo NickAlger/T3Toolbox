@@ -5529,7 +5529,7 @@ class T3Weights(common.ExplicitEquality):
 
     A weight is a diagonal matrix inserted on a network edge (stored as its diagonal vector). Two edge
     families: **Tucker-rank** edges ``nᵢ`` (between each Tucker factor and its TT core, ``len=d``) and
-    **TT-bond** edges ``rᵢ`` (between neighbouring TT cores, ``len=d+1``, ends ``r₀=r_d=1``). The
+    **TT-bond** edges ``rᵢ`` (between neighbouring TT cores, ``len=d+1``, the boundary legs ``r₀``, ``r_d`` included). The
     represented tensor is ``absorb_weights(x, W).to_dense()``; the plain (unweighted) network norm squares
     the inserted diagonal, so ``diag(1/σ)`` penalises by ``1/σ²``. Batching mirrors ``TuckerTensorTrain``:
     every vector is ``stack_shape + (rank,)`` (the frame/core stack ``C``); one object holds a stack of
@@ -5734,7 +5734,8 @@ class T3Weights(common.ExplicitEquality):
         """The singular values of ``x`` as a weight object -- the canonical (unmodified) σ's, so
         ``from_t3svd(x).reciprocal()`` is the inverse-σ (Grasedyck-Kramer) weighting. ``**kwargs`` pass to
         :py:meth:`t3svd`; the weights are shape-consistent with the ``t3svd`` result (with ``x`` itself when
-        ``x`` has minimal ranks, the usual case).
+        ``x`` has minimal ranks, the usual case). The exception is a boundary leg left open that is wider than the rank
+        of its unfolding: it has fewer singular values than its size, and the weights do not fit there.
 
         The σ's are per-coordinate **in the T3-SVD gauge**. As a tangent metric
         (``T3FrameWeights.from_t3weights``) they pair with a frame whose Tucker basis is the singular
