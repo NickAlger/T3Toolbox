@@ -5,7 +5,9 @@ import unittest
 import numpy as np
 
 import t3toolbox as t3t
+import t3toolbox.fitting as t3f
 import t3toolbox.manifold as t3m
+import t3toolbox.optimizers as t3o
 import t3toolbox.uniform_tangent_vectors as ubv
 from t3toolbox.backend.algebra import (fv_conversions, ranks, sharing, stacking, t3_operations, t3_svd, tv_operations, ufv_conversions, ufv_masking,
                                        ut3_conversions, ut3_linalg, ut3_masking, ut3_operations, ut3_svd, utv_operations)
@@ -338,6 +340,50 @@ class TestSVDs(unittest.TestCase):
             with self.subTest(rL=rL, rR=rR):
                 got = cw.corewise_dot(lm.hvp(uv.coordinates), uv.coordinates)
                 self.assertAlmostEqual(float(got) / float(expected), 1.0, delta=1e-9)
+
+    def test_the_metric_and_the_pairing(self):
+        """Dense: the metric at an orthonormal frame of gauged vectors; a derivative with respect to coordinates applied to a vector."""
+        x = T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
+        p = M.base_point(x)
+        u, v = M.randn(p.frame, tangent_stack_shape=(3,)), M.randn(p.frame, tangent_stack_shape=(3,))
+        metric = geometry.ManifoldGeometryOps().inner(p.frame.data, u.coordinates, v.coordinates)
+        np.testing.assert_allclose(metric, np.einsum('kcxyz,kcxyz->kc', u.to_dense(), v.to_dense()), rtol=1e-10)
+        ww = [np.random.randn(20, N) for N in x.shape]
+        batch = t3t.ApplyBatch((), ww, np.random.randn(20, 2))
+        lm = fitting.local_model(geometry.ManifoldGeometryOps(), batch.data, x.data)
+        g = tuple(tuple(np.broadcast_to(c, (3,) + c.shape) for c in f) for f in lm.gradient)
+        residual = np.einsum('cxyz,sx,sy,sz->sc', x.to_dense(), *ww) - batch.y
+        expected = np.einsum('sc,skc->kc', residual, np.einsum('kcxyz,sx,sy,sz->skc', v.to_dense(), *ww))
+        np.testing.assert_allclose(lm.geom.pair(lm.frame, g, v.coordinates), expected, rtol=1e-9)
+
+    def test_the_model_of_a_stack_of_trial_vectors(self):
+        x = T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+        ww = [np.random.randn(20, N) for N in x.shape]
+        batch = t3t.ApplyBatch((), ww, np.random.randn(20))
+        for y, b in ((x, batch), (UT3.from_t3(x), batch.pack(N=7))):
+            for geom in (M, t3m.COREWISE):
+                model = t3f.local_model(geom, b, y)
+                p = geom.randn(model.frame if geom is M else model.base_point, (3,))
+                each = p.unstack_tangents() if geom is M else p.unstack()
+                with self.subTest(layer=type(y).__name__, geometry=type(geom).__name__):
+                    np.testing.assert_allclose(model.evaluate(p), [model.evaluate(q) for q in each], rtol=1e-9)
+
+    def test_the_refusals_of_a_fit(self):
+        x = T3.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1))
+        ww = [np.random.randn(20, N) for N in x.shape]
+        batch = t3t.ApplyBatch((), ww, np.random.randn(20))
+        wide = T3.randn((5, 6, 7), (2, 2, 2), (2, 2, 2, 1))
+        for f in (lambda y: t3o.gradient_descent(t3m.COREWISE, batch, y, n_iter=1), lambda y: t3f.local_model(t3m.COREWISE, batch, y),
+                  lambda y: fitting.point_objective(geometry.CorewiseGeometryOps(), batch.data, y.data)):
+            f(x)
+            with self.assertRaisesRegex(ValueError, 'boundary legs of sizes 2 and 1'):
+                f(wide)
+        with self.assertRaisesRegex(ValueError, 'x0 has the stack'):
+            t3o.gradient_descent(M, batch, T3.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,)))
+        untied = UT3.from_t3(T3.randn((6, 6, 5), (2, 2, 2), (1, 2, 2, 1)))
+        batch = t3t.ApplyBatch((), [np.random.randn(20, N) for N in untied.shape], np.random.randn(20)).pack(N=untied.N)
+        with self.assertRaisesRegex(ValueError, 'tied'):
+            t3f.augmented_start(t3m.shared(M, (0, 0, 1)), batch, untied, (3, 3, 3), (1, 3, 3, 1))
 
     def test_a_curvature_damping_for_each_element(self):
         x = T3.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,))

@@ -46,7 +46,7 @@ from typing import Annotated, Any, Callable, Dict, List, Optional, Sequence, Tup
 import numpy as np
 
 from t3toolbox.backend.base.common import *   # NDArray
-from t3toolbox.backend.base.type_patterns import Spec
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 import t3toolbox.backend.optimization.optimizers as bopt
 import t3toolbox.backend.optimization.fitting as bfit
 
@@ -63,6 +63,7 @@ def relative_errors(
     """Per-block relative error ``‖ω⊙r_b‖ / ‖ω⊙y_b‖ = sqrt(r_block_norm_sq / y_block_norm_sq)``, elementwise (a draw's
     scale, in both sums, cancels), in the block shape: ``(d,) + F`` for probe, ``F`` for apply, ``()`` for entries. A zero data block (no signal in that block, or a weight of zero throughout it) is
     undefined -> ``NaN`` (rendered ``—``)."""
+    match_types(relative_errors, locals())
     num = np.asarray(residual_block_norm_sq, dtype=float)
     den = np.asarray(data_block_norm_sq, dtype=float)
     with np.errstate(divide='ignore', invalid='ignore'):

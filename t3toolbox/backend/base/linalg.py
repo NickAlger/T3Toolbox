@@ -14,6 +14,8 @@ array-in, array-out helpers with no T3 semantics.
 """
 import functools
 from typing import Annotated, Any, Optional, Sequence, Tuple, Union
+from types import ModuleType
+
 import numpy as np
 
 from t3toolbox.backend.base.common import *
@@ -86,6 +88,24 @@ def pad_or_truncate(
 ######################################
 ########    Truncated SVD    #########
 ######################################
+
+def _svd(
+        xnp:  ModuleType,                                    # numpy or jax.numpy
+        A:    Annotated[NDArray, Spec(shape='stack+(m, n)')],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='U',  shape='stack+(m, k)')],
+    Annotated[NDArray, Spec(name='ss', shape='stack+(k,)')],
+    Annotated[NDArray, Spec(name='Vt', shape='stack+(k, n)')],
+]:  # k = min(m, n)
+    """The thin SVD. The single precision SVD of some numpy builds fails to converge on finite matrices (seen on CI, numpy < 2); it is
+    then taken in double precision and rounded back."""
+    try:
+        return xnp.linalg.svd(A, full_matrices=False)
+    except np.linalg.LinAlgError:
+        if A.dtype != np.float32 or not np.all(np.isfinite(A)):
+            raise
+        return tuple(a.astype(np.float32) for a in np.linalg.svd(A.astype(np.float64), full_matrices=False))
+
 
 def truncated_svd(
         A:         Annotated[NDArray, Spec(shape='stack+(N, M)')],
@@ -204,7 +224,7 @@ def truncated_svd(
     xnp, _, _ = get_backend(False, is_jax_ndarray(A))
 
     #
-    U0, ss0, Vt0 = xnp.linalg.svd(A, full_matrices=False)
+    U0, ss0, Vt0 = _svd(xnp, A)
 
     if rtol is None and atol is None:
         K = min(s['N'], s['M'])
@@ -698,7 +718,7 @@ def pad_safe_svd(
     normA = xnp.sqrt(xnp.sum(A * A, axis=(-2, -1)))
     c = 4.0 * normA + (normA == 0.0)                                # 4x margin -- load-bearing, see above
     pin_block = c[..., None, None] * (t_x[..., :, None] * xnp.eye(M, dtype=A.dtype))
-    W1_xk, Sa_k, _ = xnp.linalg.svd(xnp.concatenate([B_xm, pin_block], axis=-1), full_matrices=False)
+    W1_xk, Sa_k, _ = _svd(xnp, xnp.concatenate([B_xm, pin_block], axis=-1))
 
     # -- classify {pin, data} with margin, sort kept descending + pins last, assemble U and ss ----
     pinned_k = Sa_k > c[..., None] / 2.0
@@ -823,7 +843,7 @@ def damped_pseudo_inverse(
     xnp, _, _ = get_backend(False, tree_contains_jax((M, eps)))
     m, n = sizes['m'], sizes['n']
     eff_rcond = float(np.finfo(M.dtype).eps) * max(m, n) if rcond is None else rcond
-    U_mk, s_k, Vt_kn = xnp.linalg.svd(M, full_matrices=False)
+    U_mk, s_k, Vt_kn = _svd(xnp, M)
     f_k = filtered_reciprocal(s_k, eps, eff_rcond)
     M_pinv = xnp.einsum('...kn,...k,...mk->...nm', Vt_kn, f_k, U_mk)  # V diag(f) U^T
     return M_pinv, s_k
@@ -980,7 +1000,7 @@ def pinned_leading_columns(
 
     PtA_Cab = contractions.contract('Cia,Cib->Cab', pinned, A)
     Aperp_Cib = A - contractions.contract('Cia,Cab->Cib', pinned, PtA_Cab)
-    U_Cix, _, _ = xnp.linalg.svd(Aperp_Cib, full_matrices=False)     # C+(n, min(n, m)), descending
+    U_Cix, _, _ = _svd(xnp, Aperp_Cib)     # C+(n, min(n, m)), descending
     return pinned_completion(pinned, U_Cix, k)
 
 

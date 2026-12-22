@@ -853,8 +853,8 @@ class LocalModel:
     ) -> Annotated[NDArray, Spec(shape='K+C')]:  # ⟨Lᵀ K_N L p, p⟩
         self._require_exact('curvature_quadratic')
         if self.curvature.geometry_data is None:         # the term vanishes: an exact 0 of the stack's shape
-            return self.geom.inner(self.frame, p, cw.corewise_zeros_like(p))
-        return self.geom.inner(self.frame, p, self._curvature_block(p))
+            return self.geom.pair(self.frame, cw.corewise_zeros_like(p), p)
+        return self.geom.pair(self.frame, self._curvature_block(p), p)
 
     def retract(
             self,
@@ -932,9 +932,9 @@ def local_model(
     ('xi', 'mu', 'nu', 'eta', 'r') True
     >>> g = model.gradient                                        # a covector (T*)
     >>> v = model.riesz(g)                                        # the Riemannian gradient, a vector (T)
-    >>> print(bool(np.isclose(geom.inner(model.frame, g, v), geom.inner(model.frame, v, v))))          # <g, v> = ‖v‖²: v represents g
+    >>> print(bool(np.isclose(geom.pair(model.frame, g, v), geom.inner(model.frame, v, v))))          # <g, v> = ‖v‖²: v represents g
     True
-    >>> print(bool(np.isclose(geom.inner(model.frame, model.hvp(v), v), model.gn_quadratic(v))))   # <H v, v> = ‖J v‖²
+    >>> print(bool(np.isclose(geom.pair(model.frame, model.hvp(v), v), model.gn_quadratic(v))))   # <H v, v> = ‖J v‖²
     True
 
     The exact model's quadratic form is the objective's second derivative along the retraction (the T3-SVD retraction
@@ -1013,6 +1013,15 @@ def _local_model_phases(
     return LocalModel(geom, batch, frame, centers, held, f, regularizer, geom_aux, curvature, misfit_scale)
 
 
+def _require_closed(
+        x_cores:  Tuple[RaggedOrUniform, RaggedOrUniform],  # the point's Tucker and TT cores
+        who:      str,                                      # the function, for the message
+) -> None:
+    """A fit works at boundary legs of size 1, a limitation. A uniform point is a bare pair here, and its geometry has checked the masks."""
+    if not is_ndarray(x_cores[1]):
+        bgeo._require_boundary_legs_of_size_one(x_cores[1][0].shape[-3], x_cores[1][-1].shape[-1], who + ': x_cores')
+
+
 def point_objective(
         geom: bgeo.GeometryOps,
         batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
@@ -1027,7 +1036,7 @@ def point_objective(
     the cores (``geom.point_norm_sq`` for :py:class:`~t3toolbox.backend.optimization.regularization.IdentityRegularizer`; exact for
     any point). The trial points of the line search and the trust region (policy a) and the full-batch checks of
     ``mc_sgd`` and ``adam`` evaluate it, on the full batch.
-    On a manifold geometry the boundary legs of the point have size 1 (``ValueError`` otherwise), a limitation.
+    The boundary legs of the point have size 1 (``ValueError`` otherwise), a limitation.
 
     >>> import numpy as np
     >>> import t3toolbox.backend.optimization.fitting as bfit
@@ -1045,8 +1054,7 @@ def point_objective(
     True
     """
     match_types(point_objective, locals(), given=_jets_given(batch), first=('x_cores',))
-    if isinstance(geom, bgeo.ManifoldGeometryOps):      # a limitation of a manifold fit; the uniform geometry's masks are such
-        bgeo._require_boundary_legs_of_size_one(x_cores[1][0].shape[-3], x_cores[1][-1].shape[-1], 'point_objective: x_cores')
+    _require_closed(x_cores, 'point_objective')
     f, rho = _point_objective_parts(geom, batch, x_cores, regularizer)
     return f if rho is None else f + rho
 

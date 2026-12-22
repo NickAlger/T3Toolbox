@@ -98,6 +98,16 @@ def _array_leaves(pattern, part=None, parts=1) -> typ.Iterator[_Leaf]:
             yield from _array_leaves(member)
 
 
+def _is_jet_block(term) -> bool:
+    """A jet block: the matcher's (F, F_in), the leaf sizes F_leaf of the reference, or the member of one of them at a site, F_in_i."""
+    return isinstance(term, Group) and (term.name[:-2] if term.name.endswith('_i') else term.name) in JET_BLOCKS + ('F_leaf',)
+
+
+def _is_member(leaf: Leaf) -> bool:
+    """Whether an array is the member at one site i of an object with one array per mode, by its axes: ``(nU_i, N_i)``."""
+    return leaf.length is None and any(str(a.name).endswith('_i') for t in leaf.expr if isinstance(t, Axes) for a in t.axes)
+
+
 def _view(leaf: Leaf) -> typ.Tuple[bool, bool, typ.List]:
     """(per mode, a uniform array ``shape=(d,)+...``, whose sizes are padded widths with no index, the terms after the mode
     axis)."""
@@ -113,8 +123,9 @@ def _last_axis(terms):
 
 def _is(axis, letters, old: bool) -> bool:
     """Whether an axis is a member [i] of one of ``letters`` (in a uniform array, the bare letter);
-    ``nD_G``, of an object at another frame, is an ``nD``."""
-    return axis is not None and str(axis.name).split('_')[0] in letters and (axis.index == ('i', 0) or old and axis.index is None)
+    ``nD_G``, of an object at another frame, is an ``nD``, and ``N_i``, ``rL_i1`` are the sizes at one site."""
+    return axis is not None and str(axis.name).split('_')[0] in letters and (axis.index == ('i', 0) or str(axis.name).endswith('_i')
+                                                                            or old and axis.index is None)
 
 
 def _text(axis) -> str:
@@ -153,13 +164,13 @@ def space_problems(space: str, leaves: typ.List[_Leaf]) -> typ.List[str]:
     out = []
     for lf in leaves:
         per_mode, old, terms = _view(lf.leaf)
-        jets = bool(terms) and isinstance(terms[0], Group) and terms[0].name in JET_BLOCKS
+        jets = bool(terms) and _is_jet_block(terms[0])
         if ('P' in factors or 'P*' in factors) and not jets:
             out.append('%s: the shape does not lead with a jet block' % space)
         if not ('P' in factors or 'P*' in factors) and jets:
             out.append('%s has no P, and the shape leads with the jet block %s' % (space, terms[0].name))
         if 'V_i' in factors or 'V_i*' in factors:
-            if not per_mode:
+            if not per_mode and not _is_member(lf.leaf):
                 out.append('%s: not per mode' % space)
             elif not _is(_last_axis(terms), ('N',), old):
                 out.append('%s: the last axis is %s, not (N[i],)' % (space, _text(_last_axis(terms))))

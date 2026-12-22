@@ -160,7 +160,7 @@ class TestTheBaseClass(unittest.TestCase):
         import re
         import t3toolbox.backend.optimization.geometry as geometry
         members = re.findall(r'^    ``(\w+)\(', geometry.GeometryOps.__doc__, flags=re.M)
-        self.assertEqual(len(members), 16)
+        self.assertEqual(len(members), 17)
         classes = geometry.GeometryOps.__subclasses__()
         self.assertEqual(sorted(c.__name__ for c in classes),
                          ['CorewiseGeometryOps', 'ManifoldGeometryOps', 'UniformCorewiseGeometryOps',

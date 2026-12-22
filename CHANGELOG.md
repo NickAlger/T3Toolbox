@@ -34,8 +34,9 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **The engine refuses a uniform frame whose stores and masks have different padded widths.** A width of 1 was repeated and gave wrong numbers.
 - **Rank caps and padded widths of the uniform layer**: a cap array has the stack's shape or is one number, a cap below 1 keeps rank 1 as on the ragged
   layer, and masks for a rank above the padded width are refused, where they were cut.
-- **The optimizers and the local model on a manifold refuse a point with a boundary leg wider than 1**, as do the backend's `base_point`, `ragged_minimal`,
-  `uniform_minimal` and `augmented_start`. They closed it with ones: call `squash_tails` first.
+- **The optimizers and the local model refuse a point with a boundary leg wider than 1**, as do the backend's `base_point` of the manifold, `ragged_minimal`,
+  `uniform_minimal`, `augmented_start` and `point_objective`. On a manifold they closed it with ones; on the corewise geometry they compared
+  with the data as if it were closed. Call `squash_tails` first.
 - **Shared factors on raw data**: the companion of one frame beside a stack of frames, and modes of a sharing group with different ranks or with
   their real slots in different places, are refused in `fv_shared_frame_data`, `fv_share_tucker_coordinates_corewise`, their uniform twins and
   the functions that take the companion. They gave wrong numbers.
@@ -501,6 +502,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   `t3svd(assume_orthogonal=True)` and by the orthogonal representation of a left-orthogonal T3: another tensor came back.
 - **A uniform manifold fit started from a T3 with gaps between its real slots, as after `x + y`, went wrong**: a worse fit, at times the zero tensor. The
   start's slots are put in order first.
+- **The uniform `augmented_start` on a shared geometry took a point whose factors were not tied**, and started from another tensor. Refused, as on the
+  ragged layer.
+- **`LocalModel.evaluate` takes a stack of trial vectors**, as the model's other members do.
+- **The backend geometries have `pair(frame, covector, vector)`** beside `inner`, which is the metric.
 - **A regularized local model takes a stack of points.** It was refused for a reason that no longer holds. `curvature_damping` in the backend
   takes one number for each of them.
 - **Single precision is kept.** Sums of T3s, `sum_stack`, the retraction and the T3 of a tangent, the uniform T3-SVD and others returned some cores in

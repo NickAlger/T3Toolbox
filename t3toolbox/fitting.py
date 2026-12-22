@@ -85,6 +85,7 @@ import t3toolbox.backend.algebra.tv_operations as tv_operations
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.base.common as common
+import t3toolbox.backend.base.corewise as cw
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
 from t3toolbox.backend.algebra.augmented_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
                                                      ALIGN_TOL, ALIGN_ALTERNATE)
@@ -956,12 +957,15 @@ class LocalModel:
             self,
             p: Union[
                 bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent
-            ],  # a trial vector at this model's frame (corewise: at its point); tied if the geometry is shared; no K
-    ) -> Annotated[NDArray, Spec(shape='C')]:  # m(p) = f + <g, p> + ½ <H p, p>
+            ],  # a trial vector at this model's frame (corewise: at its point); tied if the geometry is shared
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:  # m(p) = f + <g, p> + ½ <H p, p>
         v = self._vector(p)
-        g = self.gradient
-        dot = g.pair(self._tangent(v)) if _is_corewise_frame(self._frame) else g.coordinate_dot(self._tangent(v))
-        return self.objective_value + dot + 0.5 * self.backend.quadratic(v)
+        lead = int(is_ndarray(v[0]))            # the axes in front of the stack: a uniform array has the mode axis
+        xnp, _, _ = get_backend(False, tree_contains_jax((v, self.backend.gradient)))
+        def over_K(a, like):
+            return xnp.broadcast_to(a.reshape(a.shape[:lead] + (1,) * (like.ndim - a.ndim) + a.shape[lead:]), like.shape)
+        g = cw.corewise_map(over_K, self.backend.gradient, v)
+        return self.objective_value + self.backend.geom.pair(self.backend.frame, g, v) + 0.5 * self.backend.quadratic(v)
 
     def retract(
             self,
@@ -1221,7 +1225,7 @@ def _require_closed(
         x:    Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
         who:  str,                                                        # the function and its argument, for the message
 ) -> None:
-    """A manifold fit works at boundary legs of size 1, a limitation; a wide leg is refused, not closed."""
+    """A fit works at boundary legs of size 1, a limitation; a wide leg is refused, not closed."""
     left, right = (int(np.max(x.tt_ranks[k], initial=0)) for k in (0, -1))
     bgeo._require_boundary_legs_of_size_one(left, right, who)
 
@@ -1269,8 +1273,8 @@ def prepare_fit(
     sharing = _sharing_of(geometry)
     x0 = _tied(geometry, x0)                         # a shared geometry's base point (tied x0: a fixed point)
     manifold = _is_manifold(geometry)
+    _require_closed(x0, '%s: x0' % who)
     if manifold:                                     # the manifold: x0 at minimal ranks, the same tensor
-        _require_closed(x0, '%s: x0' % who)
         x0 = _minimal(x0, sharing)
     start = None
     if start_base_point is not None:
@@ -1350,8 +1354,7 @@ def local_model(
         frame_data = frame.data
     else:
         x = _tied(geometry, x)
-        if manifold:
-            _require_closed(x, 'local_model: x')
+        _require_closed(x, 'local_model: x')
     bbatch = prepare_batch(batch, x, 'local_model')
     if frame is None and uniform and manifold:                           # the geometry from the frame
         frame_data, centers = ufv_conversions.ut3_orthogonal_representations(x.data)
@@ -1380,6 +1383,7 @@ def augmented_start(
             ],
             Annotated[
                 ut3.UniformTuckerTensorTrain,
+                Spec(properties='tied if sharing'),
                 Spec(name='tucker_supercore',       shape='(d,)+(old_n, N)',            real='(mold_n[i], N[i])'),
                 Spec(name='tt_supercore',           shape='(d,)+(old_r, old_n, old_r)', real='(mold_r[i], mold_n[i], mold_r[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),

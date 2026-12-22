@@ -15,6 +15,7 @@
   "t3toolbox.optimizers:newton_cg | newton_cg: val_batch.sample[#] and batch.sample[#] disagree on W."
  ],
  "returns not checkable": [
+  "t3toolbox.backend.algebra.fv_conversions:fv_to_t3 | the tool cannot ask a stated property: TypeError: UT#Masks.__init__# takes # positional arguments but # were given",
   "t3toolbox.backend.algebra.fv_conversions:t3_orthogonal_representations | the tool cannot ask a stated property: TypeError: UT#Masks.__init__# missing # required positional argument: 'tt_edge_mask'",
   "t3toolbox.backend.algebra.fv_conversions:t3_orthogonal_representations | the tool cannot ask a stated property: TypeError: UT#Masks.__init__# takes # positional arguments but # were given",
   "t3toolbox.backend.algebra.fv_conversions:t3_orthogonal_representations | the tool cannot ask a stated property: TypeError: UniformTuckerTensorTrain: self.shape must be a sequence of integers; got one array of shape # of dtype float#  [value=#]",

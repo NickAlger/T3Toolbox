@@ -3,6 +3,10 @@
 **Agreed with the maintainer on 2026-12-22 as a piece of work of its own, later** ("Ok, please note this down for another piece of work later"). It came from his remark that "tied" should mean equal down cores **and equal Tucker
 coordinates**, as in an implementation with one Tucker factor for each group.
 
+**What it is, and is not.** Today's implementation is right at ordinary points: it optimizes over the correct tangent space (checked against the definition, below). This is a change of
+coordinates for the same vectors, which makes the code simpler and "tied" readable. It is a repair at one kind of point only, where the stacked `M` below is singular, as after zero-padding:
+`V = M Ddot` then loses directions that a free `Z` keeps.
+
 **Today.** Tied T3s of fixed ranks form a submanifold. Moving the shared factor `D` by `Ddot` (gauged: `Ddot D^T = 0`) moves every mode `i` of the group. In a frame whose
 up cores `U_i` are each orthonormal, that motion has the coordinates `V_i = S_i^T Ddot`, with `S_i` the center's factor (`Hc_i = U_i S_i^T`).
 So the `V_i` of a tied tangent differ, and may differ in shape (`nU_i` rows). "Tied" cannot be read off the coordinates.

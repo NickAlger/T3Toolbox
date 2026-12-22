@@ -240,6 +240,11 @@
     "orthonormal frame"
    ]
   },
+  "backend.optimization.geometry:ManifoldGeometryOps.inner": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
   "backend.optimization.geometry:ManifoldGeometryOps.lift": {
    "frame": [
     "orthonormal frame"
@@ -251,6 +256,11 @@
    ]
   },
   "backend.optimization.geometry:UniformManifoldGeometryOps.curvature_precompute": {
+   "frame_data": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.optimization.geometry:UniformManifoldGeometryOps.inner": {
    "frame_data": [
     "orthonormal frame"
    ]
@@ -533,6 +543,11 @@
   },
   "backend.optimization.geometry:ManifoldGeometryOps.riesz": {
    "frame": [
+    "squashed"
+   ]
+  },
+  "backend.optimization.geometry:UniformCorewiseGeometryOps.from_point": {
+   "x0_data": [
     "squashed"
    ]
   },

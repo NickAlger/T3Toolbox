@@ -142,6 +142,16 @@ def _frontend_draw(
 # --------------------------------------------------------------------------------------------------
 # The optimizers
 # --------------------------------------------------------------------------------------------------
+def _require_no_stack(
+        x0:   object,  # the start as given; another class is refused later
+        who:  str,     # the optimizer, for the message
+) -> None:
+    """The refusal of a stacked start, before the batch is compared with it (which would blame the data)."""
+    stack = getattr(x0, 'stack_shape', ())
+    if stack != ():
+        raise ValueError('%s: x0 has the stack %s. %s' % (who, stack, bopt._NO_STACK['x0']))
+
+
 def gradient_descent(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
 
@@ -215,6 +225,7 @@ def gradient_descent(
     >>> stats['losses'][-1] < 0.1 * stats['losses'][0]
     True
     """
+    _require_no_stack(x0, 'gradient_descent')
     geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'gradient_descent')
     x_cores, stats = bopt.gradient_descent(geom, bbatch, x0.data[:2], regularizer,
                                            g0_reference=g0_reference, g0norm=g0norm, **kwargs)
@@ -277,6 +288,7 @@ def mc_sgd(
     ``(batch, gamma)``: a batch of the full batch's kind and jet shape and in ``x0``'s form (packed for a uniform ``x0``: ``batch.take(...)`` of the packed
     batch), checked on each draw (another kind or order raises a ``ValueError``, another form a ``TypeError``). See
     :py:func:`t3toolbox.backend.optimization.optimizers.mc_sgd`."""
+    _require_no_stack(x0, 'mc_sgd')
     geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'mc_sgd')
     x_cores, stats = bopt.mc_sgd(geom, bbatch, x0.data[:2], rng, batch_size, regularizer,
                                  draw=_frontend_draw(draw, batch, x0, 'mc_sgd'), use_jit=use_jit, **kwargs)
@@ -346,6 +358,7 @@ def adam(
                       "rounding, and are not reproducible (from the second step the frame is fixed only up to a "
                       "rotation that rounding chooses). It runs, for experimentation; use COREWISE for adam, and "
                       "mc_sgd or newton_cg on a manifold geometry.", RuntimeWarning, stacklevel=3)
+    _require_no_stack(x0, 'adam')
     geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'adam')
     x_cores, stats = bopt.adam(geom, bbatch, x0.data[:2], rng, batch_size, regularizer,
                                draw=_frontend_draw(draw, batch, x0, 'adam'), use_jit=use_jit, **kwargs)
@@ -766,6 +779,7 @@ def newton_cg(
     bopt._check_switch_options(mode, switch_tau, switch_k, switch_cg_forcing_power, switch_track)   # likewise
     if not isinstance(timing, (bool, np.bool_)):
         raise TypeError('newton_cg: timing must be a bool, got %r' % (timing,))
+    _require_no_stack(x0, 'newton_cg')
     if val_batch is not None:                        # in x0's form and checked (structural, before any work)
         handed = _fitting.prepare_batch(val_batch, x0, 'newton_cg, the validation batch')   # the type first
         _same_kind_and_order(batch, val_batch, 'newton_cg: the validation batch')               # then the kind

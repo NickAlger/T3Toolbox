@@ -289,6 +289,7 @@ class GeometryOps(ValueHashedFields):
     ``point_data(x_cores)``                                           the point as ``fit_variables`` reads it
     ``stack_shape(x_cores)``                                          the stack ``C``
     ``inner(frame, a, b)``                                            the inner product of two vectors of ``T``
+    ``pair(frame, covector, vector)``                                 a covector of ``T*`` applied to a vector of ``T``
     ``riesz(frame, covector, aux)``                                   the Riesz map ``T* -> T``
     ``retract(frame, centers, p, aux)``                               the point a step ``p`` in ``T`` reaches
     ``point_norm_sq(x_cores)``                                        the squared norm of the point
@@ -494,27 +495,52 @@ class ManifoldGeometryOps(GeometryOps):
 
     def inner(
             self,
+            frame: Annotated[
+                Tuple[
+                    Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+                    Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+                    Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+                    Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+                ],
+                Spec(properties='orthonormal frame')
+            ],
+            a: Tuple[
+                Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+            ],  # gauged
+            b: Tuple[
+                Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+            ],  # gauged
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
+        """The metric of the tangent space at ``frame``, the Hilbert-Schmidt inner product of two tangent vectors: the dot
+        product of their coordinates, on an orthonormal frame, both gauged, **per-element over the leading stacks** (``K+C``) -- shape = stack, a 0-d scalar unstacked,
+        matching the uniform twin and the frontend ``MANIFOLD.inner``. The ragged coordinates carry their own
+        structure, so the frame is not read here; the uniform twin reads its masks."""
+        s = match_types(ManifoldGeometryOps.inner, locals())
+        return cw.corewise_stack_dot(a, b, len(s['K']) + len(s['C']))
+
+    def pair(
+            self,
             frame: Tuple[
                 Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
                 Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
                 Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
             ],
-            a: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='stack+(nU[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='stack+(rL[i], nD[i], rR[i+1])')],
+            covector: Tuple[
+                Annotated[Sequence[NDArray], Spec(name='V', space='X*', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
             ],
-            b: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='stack+(nU[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='stack+(rL[i], nD[i], rR[i+1])')],
-            ],
-    ) -> Annotated[NDArray, Spec(shape='stack')]:
-        """The coordinate ``<.,.>`` on the tangent space at ``frame`` (Hilbert-Schmidt on an orthonormal frame, gauged
-        coordinates), **per-element over the leading stacks** (``K+C``) -- shape = stack, a 0-d scalar unstacked,
-        matching the uniform twin and the frontend ``MANIFOLD.inner``. The ragged coordinates carry their own
-        structure, so the frame is not read here; the uniform twin reads its masks."""
-        s = match_types(ManifoldGeometryOps.inner, locals())
-        return cw.corewise_stack_dot(a, b, len(s['stack']))
+            vector: Tuple[
+                Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+            ],  # gauged
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
+        """A covector applied to a vector at ``frame``, per element of ``K + C``. A derivative with respect to coordinates is such a covector.
+        It needs no metric: only that ``vector`` is gauged, or that ``covector`` vanishes on the gauge directions."""
+        s = match_types(ManifoldGeometryOps.pair, locals())
+        return cw.corewise_stack_dot(covector, vector, len(s['K']) + len(s['C']))
 
     def point_norm_sq(
             self,
@@ -896,18 +922,38 @@ class CorewiseGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
             ],  # the point (B, G)
             a: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='B_dot', space='X', len='d', elm_shape='stack+(n[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='stack+(r[i], n[i], r[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='B_dot', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
             ],
             b: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='B_dot', space='X', len='d', elm_shape='stack+(n[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='stack+(r[i], n[i], r[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='B_dot', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
             ],
-    ) -> Annotated[NDArray, Spec(shape='stack')]:
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The Euclidean coordinate ``<.,.>`` on variations of the point ``frame``, per element over the leading
         stacks (shape = stack, a 0-d scalar unstacked), matching the uniform twin; the point is not read here."""
         s = match_types(CorewiseGeometryOps.inner, locals())
-        return cw.corewise_stack_dot(a, b, len(s['stack']))
+        return cw.corewise_stack_dot(a, b, len(s['K']) + len(s['C']))
+
+    def pair(
+            self,
+            frame: Tuple[
+                Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            ],  # the point (B, G)
+            covector: Tuple[
+                Annotated[Sequence[NDArray], Spec(name='B_dot', space='X*', len='d', elm_shape='K+C+(n[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='G_dot', space='X*', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+            ],
+            vector: Tuple[
+                Annotated[Sequence[NDArray], Spec(name='B_dot', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+            ],
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
+        """A covector applied to a vector at ``frame``, per element of ``K + C``. It needs no metric; in the core space it is the same sum
+        as :py:meth:`inner`."""
+        s = match_types(CorewiseGeometryOps.pair, locals())
+        return cw.corewise_stack_dot(covector, vector, len(s['K']) + len(s['C']))
 
     def point_norm_sq(
             self,
@@ -1490,6 +1536,43 @@ class UniformManifoldGeometryOps(GeometryOps):
 
     def inner(
             self,
+            frame_data: Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+                    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+                    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+                    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+                    Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
+                    Annotated[
+                        Tuple[
+                            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                        ],
+                        Spec(name='masks')
+                    ],
+                ],
+                Spec(properties='orthonormal frame')
+            ],
+            a_sc: Tuple[
+                Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+                Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+            ],  # gauged
+            b_sc: Tuple[
+                Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+                Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+            ],  # gauged
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
+        """The metric of the tangent space at ``frame_data``, as the ragged twin: the MASKED dot product, over bare coordinate pairs read
+        through the frame's coordinate masks (padding is never summed); **per-element over the leading stacks**
+        (``K + C``), as the ragged twin."""
+        s = match_types(UniformManifoldGeometryOps.inner, locals())
+        masks = _coordinate_masks_for(ufv_masking.ufv_coordinate_masks(frame_data[5]), a_sc)
+        return utv_ops.utv_corewise_inner(a_sc, b_sc, self.shape, masks, len(s['K']) + len(s['C']))
+
+    def pair(
+            self,
             frame_data: Tuple[
                 Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
                 Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
@@ -1506,21 +1589,20 @@ class UniformManifoldGeometryOps(GeometryOps):
                     Spec(name='masks')
                 ],
             ],
-            a_sc: Tuple[
+            covector: Tuple[
+                Annotated[NDArray, Spec(name='V', space='X*', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+                Annotated[NDArray, Spec(name='H', space='X*', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+            ],
+            vector: Tuple[
                 Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
                 Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
-            ],
-            b_sc: Tuple[
-                Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
-                Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
-            ],
+            ],  # gauged
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
-        """The MASKED coordinate ``<.,.>`` on the tangent space at ``frame_data``, over bare coordinate pairs read
-        through the frame's coordinate masks (padding is never summed); **per-element over the leading stacks**
-        (``K + C``), as the ragged twin."""
-        s = match_types(UniformManifoldGeometryOps.inner, locals())
-        masks = _coordinate_masks_for(ufv_masking.ufv_coordinate_masks(frame_data[5]), a_sc)
-        return utv_ops.utv_corewise_inner(a_sc, b_sc, self.shape, masks, len(s['K']) + len(s['C']))
+        """A covector applied to a vector at ``frame_data``, per element of ``K + C``. A derivative with respect to coordinates is such a covector.
+        It needs no metric: only that ``vector`` is gauged, or that ``covector`` vanishes on the gauge directions."""
+        s = match_types(UniformManifoldGeometryOps.pair, locals())
+        masks = _coordinate_masks_for(ufv_masking.ufv_coordinate_masks(frame_data[5]), covector)
+        return utv_ops.utv_corewise_inner(covector, vector, self.shape, masks, len(s['K']) + len(s['C']))
 
     def point_norm_sq(
             self,
@@ -1910,21 +1992,24 @@ class UniformCorewiseGeometryOps(GeometryOps):
     @classmethod
     def from_point(
             cls,
-            x0_data: Tuple[
-                Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-                Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-                Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+            x0_data: Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+                    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+                    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+                    Annotated[
+                        Tuple[
+                            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+                        ],
+                        Spec(name='masks')
                     ],
-                    Spec(name='masks')
                 ],
+                Spec(limitations='squashed')
             ],  # UniformTuckerTensorTrain.data
             sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
     ) -> 'UniformCorewiseGeometryOps':
-        """The geometry at ``x0``'s fixed rank."""
+        """The geometry at ``x0``'s fixed rank. A fit works at boundary legs of size 1, a limitation."""
         match_types(UniformCorewiseGeometryOps.from_point, locals())
         _tk_sc, _tt_sc, shape, base_masks = x0_data
         return cls(tuple(shape), readonly_mask_copies(base_masks), canonical_groups(sharing, tuple(shape)))
@@ -2126,6 +2211,35 @@ class UniformCorewiseGeometryOps(GeometryOps):
         s = match_types(UniformCorewiseGeometryOps.inner, locals())
         masks = _coordinate_masks_for(ufv_masking.ufv_corewise_coordinate_masks(frame_data[3]), a_sc)
         return utv_ops.utv_corewise_inner(a_sc, b_sc, self.shape, masks, len(s['K']) + len(s['C']))
+
+    def pair(
+            self,
+            frame_data: Tuple[
+                Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+                Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+                Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+                Annotated[
+                    Tuple[
+                        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+                    ],
+                    Spec(name='masks')
+                ],
+            ],  # the point (B_sc, G_sc, shape, masks)
+            covector: Tuple[
+                Annotated[NDArray, Spec(name='B_dot', space='X*', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+                Annotated[NDArray, Spec(name='G_dot', space='X*', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+            ],
+            vector: Tuple[
+                Annotated[NDArray, Spec(name='B_dot', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+                Annotated[NDArray, Spec(name='G_dot', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+            ],
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
+        """A covector applied to a vector at ``frame_data``, per element of ``K + C``. It needs no metric; in the core space it is the same sum
+        as :py:meth:`inner`."""
+        s = match_types(UniformCorewiseGeometryOps.pair, locals())
+        masks = _coordinate_masks_for(ufv_masking.ufv_corewise_coordinate_masks(frame_data[3]), covector)
+        return utv_ops.utv_corewise_inner(covector, vector, self.shape, masks, len(s['K']) + len(s['C']))
 
     def point_norm_sq(
             self,
