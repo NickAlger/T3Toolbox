@@ -245,6 +245,16 @@ class TestTestMode(unittest.TestCase):
         mode.wrap(lambda self, r: other.y, comments)(packed, packed.y)
         self.assertEqual(_records('objects', 'ProbeBatch.data_metric'), {'fit': 2, 'returns refused': 1})
 
+    def test_a_verdict_is_not_remembered_for_other_masks(self):
+        from t3toolbox.backend.base.type_patterns import type_pattern
+        text = 'HOST bool, shape=(d,)+(n,), value=mn'
+        comments = [reader.Comment('f.py', 'toys.masks', 'f', False, 1, name, text, 'read', ((None, text),),
+                                   patterns=(type_pattern(text),)) for name in ('a', 'b')]
+        f = mode.wrap(lambda a, b: None, comments)
+        x, y = np.array([[True, False]] * 2), np.array([[False, True]] * 2)
+        f(x, y), f(x, x)
+        self.assertEqual(_records('masks', 'f'), {'refused, returned': 1, 'fit': 1})
+
     def test_the_boundary_tag_comes_from_the_argument_even_when_its_comment_is_words(self):
         def boundary(a, left_boundary):
             return a if left_boundary is None else a.sum(-1)     # an open end keeps the leg

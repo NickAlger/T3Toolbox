@@ -221,6 +221,8 @@ def _key(value):
         return (kind.__name__, value)
     if isinstance(value, np.generic):
         return (kind.__name__, value.item() if value.dtype.kind in 'iub' else None)
+    if kind is np.ndarray and value.dtype == bool:   # a mask: which slots are real
+        return ('mask', value.shape, value.tobytes())
     shape = getattr(value, 'shape', None)
     if isinstance(shape, tuple):
         values = tuple(value.tolist()) if kind is np.ndarray and value.ndim == 1 and value.dtype.kind in 'iu' \
