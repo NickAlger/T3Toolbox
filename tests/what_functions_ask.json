@@ -123,6 +123,16 @@
     "tied if shared_data"
    ]
   },
+  "backend.optimization.fitting:ragged_minimal": {
+   "x": [
+    "tied if sharing"
+   ]
+  },
+  "backend.optimization.fitting:uniform_minimal": {
+   "x": [
+    "tied if sharing"
+   ]
+  },
   "backend.optimization.geometry:ManifoldGeometryOps.curvature_precompute": {
    "frame": [
     "orthonormal frame"

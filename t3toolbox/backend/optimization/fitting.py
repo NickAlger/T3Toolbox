@@ -36,7 +36,7 @@ import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.packing as packing
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import _rebuilt
-from t3toolbox.backend.base.type_patterns import Spec, match_types
+from t3toolbox.backend.base.type_patterns import Spec, TypeMatch, match_types
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.algebra.augmented_frames as augmented_frames
@@ -78,11 +78,11 @@ __all__ = [
 # the array. A USER-supplied draw bypasses it entirely.
 # --------------------------------------------------------------------------------------------------
 def _flat_gather(
-        arr:     NDArray,    # an array carrying the probe stack W
-        w_start: int,        # axis where W begins
-        n_w:     int,        # number of W axes (flattened to one, then gathered)
-        idx:     NDArray,    # int -- the drawn flat positions over the combined W axis
-) -> NDArray:                # arr with its W axes replaced by one axis of len(idx)
+        arr:      Annotated[NDArray, Spec(shape='before+W+after')],
+        w_start:  int,                                                 # axis where W begins
+        n_w:      int,                                                 # number of W axes (flattened to one, then gathered)
+        idx:      Annotated[NDArray, Spec(tags='int', shape='(b,)')],  # the drawn flat positions over the combined W axis
+) -> Annotated[NDArray, Spec(shape='before+(b,)+after')]:
     '''Flatten ``arr``'s ``n_w`` W-axes (from ``w_start``) into one and gather ``idx`` along it.'''
     use_jax = is_jax_ndarray(arr)
     xnp, _, _ = get_backend(False, use_jax)
@@ -114,7 +114,7 @@ class _Batch(ExplicitEquality):
         if self.validate()['d'] == 0:
             raise ValueError('%s: the sample has no member: one array per mode, d >= 1' % type(self).__name__)
 
-    def validate(self):
+    def validate(self) -> TypeMatch:
         raise NotImplementedError
 
     @property
@@ -234,7 +234,7 @@ class ProbeBatch(_Batch):
 
     kind = 'probe'
 
-    def validate(self):
+    def validate(self) -> TypeMatch:
         """Check the fields against their types and each other, as on construction; return the sizes read."""
         s = match_types(ProbeBatch.validate, locals(), who='ProbeBatch', given={'F': self._box},
                         notes={'self': _sample_note(self.sample)})
@@ -243,8 +243,8 @@ class ProbeBatch(_Batch):
 
     def data_metric(
             self,
-            r: Annotated[RaggedOrUniform, Spec(space='Y*', len='d', elm_shape='F+X+(N[i],)')],
-    ) -> Annotated[RaggedOrUniform, Spec(space='Y', len='d', elm_shape='F+X+(N[i],)')]:  # M r
+            r: Annotated[RaggedOrUniform, Spec(space='Y*', len='d', elm_shape='F+W+K+C+(N[i],)')],
+    ) -> Annotated[RaggedOrUniform, Spec(space='Y', len='d', elm_shape='F+W+K+C+(N[i],)')]:  # M r
         """The data metric of this batch, ``M r = block_weight**2 * full_weight**2 * r``:
         :py:func:`~t3toolbox.backend.sampling.jets.probe_data_metric` with the batch's order and weights, which checks
         ``r``. The full weight has no axis for a stack of directions ``K``, so an ``r`` with one raises when there is a
@@ -283,7 +283,7 @@ class ApplyBatch(_Batch):
 
     kind = 'apply'
 
-    def validate(self):
+    def validate(self) -> TypeMatch:
         """Check the fields against their types and each other, as on construction; return the sizes read."""
         s = match_types(ApplyBatch.validate, locals(), who='ApplyBatch', given={'F': self._box},
                         notes={'self': _sample_note(self.sample)})
@@ -292,8 +292,8 @@ class ApplyBatch(_Batch):
 
     def data_metric(
             self,
-            r: Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+X')],
-    ) -> Annotated[NDArray, Spec(space='Y', shape='F+X')]:  # M r
+            r: Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+W+K+C')],
+    ) -> Annotated[NDArray, Spec(space='Y', shape='F+W+K+C')]:  # M r
         """The data metric of this batch, ``M r = block_weight**2 * full_weight**2 * r``:
         :py:func:`~t3toolbox.backend.sampling.jets.apply_data_metric` with the batch's order and weights, which checks
         ``r``. The full weight has no axis for a stack of directions ``K``, so an ``r`` with one raises when there is a
@@ -331,15 +331,15 @@ class EntriesBatch(_Batch):
     def __init__(self, sample, y=None, *, block_weight=None, full_weight=None) -> None:   # the types: the fields
         self._set(sample=sample, y=y, block_weight=block_weight, full_weight=full_weight)
 
-    def validate(self):
+    def validate(self) -> TypeMatch:
         """Check the fields against their types and each other, as on construction; return the sizes read."""
         return match_types(EntriesBatch.validate, locals(), who='EntriesBatch',
                            notes={'self': packing._index_notes(self.sample)['index']})
 
     def data_metric(
             self,
-            r: Annotated[Union[NDArray, float], Spec(space='Y*', shape='X')],
-    ) -> Annotated[NDArray, Spec(space='Y', shape='X')]:  # M r
+            r: Annotated[Union[NDArray, float], Spec(space='Y*', shape='W+K+C')],
+    ) -> Annotated[NDArray, Spec(space='Y', shape='W+K+C')]:  # M r
         """The data metric of this batch, ``M r = block_weight**2 * full_weight**2 * r``:
         :py:func:`~t3toolbox.backend.sampling.jets.entries_data_metric` with the batch's weights, which checks ``r``."""
         return jets.entries_data_metric(r, self.block_weight, self.full_weight)
@@ -390,11 +390,12 @@ def _same_leaves(
 
 
 def _take_W(
-        array:    NDArray,           # one array of a data-space object, its W axes at w_start, each 1 or its size
-        w_start:  int,               # m (an apply or entries array, a ragged probe mode); 1 + m (mode-leading)
-        W:        Tuple[int, ...],   # the batch's sample stack
-        indices:  NDArray,           # integers, flat positions over W
-) -> NDArray:                        # W replaced by one axis: of 1 if every W axis was 1, else of len(indices)
+        array:    Annotated[NDArray, Spec(shape='before+~W+after')],   # one array of a data-space object
+        w_start:  int,                                                 # m (an apply or entries array, a ragged probe
+                                                                       #   mode); 1 + m (mode-leading)
+        W:        Annotated[Tuple[int, ...], Spec(value='W')],         # the batch's sample stack
+        indices:  Annotated[NDArray, Spec(tags='int', shape='(b,)')],  # flat positions over W
+) -> NDArray:  # W replaced by one axis: of 1 if every W axis was 1, else of b
     '''One array of ``y`` or the full weight, drawn: its ``W`` axes kept as one axis of 1 when every one is 1, else
     broadcast to ``W``, flattened and gathered at ``indices``.'''
     n_w, shape = len(W), tuple(np.shape(array))
@@ -406,12 +407,12 @@ def _take_W(
 
 
 def _take_data_space(
-        kind:     str,               # 'probe' | 'apply' | 'entries'
-        m:        int,               # the number of jet axes
-        W:        Tuple[int, ...],   # the batch's sample stack
-        value:    Union[Sequence[NDArray], NDArray, float, None],   # y or the full weight, of the type of z: probe d arrays
-                                                                    #   (ragged) or one packed array; else one array
-        indices:  NDArray,           # integers, flat positions over W
+        kind:     str,                                                 # 'probe' | 'apply' | 'entries'
+        m:        int,                                                 # the number of jet axes
+        W:        Annotated[Tuple[int, ...], Spec(value='W')],         # the batch's sample stack
+        value:    Union[Sequence[NDArray], NDArray, float, None],      # y or the full weight, of the type of z: probe d
+                                                                       #   arrays (ragged) or one packed array; else one array
+        indices:  Annotated[NDArray, Spec(tags='int', shape='(b,)')],  # flat positions over W
 ) -> Union[List[NDArray], NDArray, None]:   # value drawn, its form kept; None for None
     '''``y`` or the full weight of a drawn batch (its ``take``): its ``W`` axes start at ``m`` in
     an apply or entries array and in each array of a ragged probe object, and at ``1 + m`` in a packed probe array.'''
@@ -423,12 +424,26 @@ def _take_data_space(
 
 
 def fit_variables(
-        frame:            Tuple,                    # any of the engine's four forms, told by frame_form
-        batch:            Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
-        want:             Sequence[str],            # f, g, JtJp, Jp_norm_sq, Kp, Jp, r, f_resolution, the block sums
-        centers:          Optional[Tuple] = None,   # (Vc, Hc): the point at a manifold frame; None on a point
-        coordinates:      Optional[Tuple] = None,   # X, (V, H): JtJp, Jp_norm_sq, Jp; raw on a point
-        core_directions:  Optional[Tuple] = None,   # X, (D_dot, G_dot): Kp
+        frame: Union[
+            Tuple[Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]],  # a frame: D, U, L, R
+            Tuple[Sequence[NDArray], Sequence[NDArray]],                                        # a corewise point: B, G
+            Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # a uniform frame
+            Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                      # a uniform point
+        ],  # told by frame_form
+        batch:  Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
+        want:   Sequence[str],  # f, g, JtJp, Jp_norm_sq, Kp, Jp, r, f_resolution, the block sums
+        centers: Optional[Tuple[
+            Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+        ]] = None,  # the point at a manifold frame; None on a point
+        coordinates: Optional[Tuple[
+            Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ]] = None,  # JtJp, Jp_norm_sq, Jp; raw on a point
+        core_directions: Optional[Tuple[
+            Annotated[RaggedOrUniform, Spec(name='D_dot', space='X', len='d', elm_shape='K+C+(nD[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='G_dot', space='X', len='d', elm_shape='K+C+(rG[i], nD[i], rG[i+1])')],
+        ]] = None,  # Kp; rG[i] = rL[i] for i < d, rG[d] = rR[d]
         held: Optional[sampling_variables.HeldVariables] = None,  # from an earlier call here
 ) -> Tuple[
     Tuple[Any, ...],                                # values, aligned with want: r, Jp Y*; g, JtJp, Kp T*; f,
@@ -558,8 +573,8 @@ def _check_hessian(
 
 
 def _require_base_point(
-        base_point,  # what the caller passed as a base point
-        who: str,    # the keyword, for the message: 'local_model: base_point', ...
+        base_point:  Any,  # what the caller passed as a base point
+        who:         str,  # the keyword, for the message: 'local_model: base_point', ...
 ) -> None:
     """Structural: a given base point is the pair ``(frame, centers)`` with its centers, else a ``ValueError``."""
     if not (isinstance(base_point, (tuple, list)) and len(base_point) == 2 and base_point[1] is not None):
@@ -669,17 +684,17 @@ class LocalModel:
         return self.misfit_scale * value
 
     @property
-    def misfit(self) -> Union[float, NDArray]:           # gamma ½<r, M r>  (the weighted data misfit alone): gamma f
+    def misfit(self) -> Annotated[NDArray, Spec(shape='C')]:  # gamma ½<r, M r>  (the weighted data misfit alone): gamma f
         return self._scaled(self.f)
 
     @property
-    def regularization(self) -> Union[float, NDArray]:   # ρ(X) at X = geom.point_cores(frame, centers); 0 if none
+    def regularization(self) -> Union[float, NDArray]:   # ρ(X) at X = geom.point_cores(frame, centers), per element of C; 0.0 if none
         if self.regularizer is None:
             return 0.0
         return self.regularizer.value(self.geom, self.geom.point_cores(self.frame, self.centers))
 
     @property
-    def objective(self) -> Union[float, NDArray]:        # ½<r, M r>  (+ ρ(X) if regularized)
+    def objective(self) -> Annotated[NDArray, Spec(shape='C')]:  # ½<r, M r>  (+ ρ(X) if regularized)
         return self.misfit + self.regularization
 
     @property
@@ -688,7 +703,10 @@ class LocalModel:
         return r
 
     @property
-    def gradient(self) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: g = gamma Jᵀ(M r)  (+ g_R), M = omega**2
+    def gradient(self) -> Tuple[
+        Annotated[RaggedOrUniform, Spec(name='V', space='X*', len='d', elm_shape='C+(nU[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+    ]:  # g = gamma Jᵀ(M r)  (+ g_R), M = omega**2
         if self.curvature is not None:                   # exact: the build's g
             g = self.curvature.misfit_gradient
         else:
@@ -700,13 +718,22 @@ class LocalModel:
 
     def riesz(
             self,
-            covector: Tuple[RaggedOrUniform, RaggedOrUniform],  # T*, coordinates at this frame
-    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T: the geometry's Riesz map at this frame
+            covector: Tuple[
+                Annotated[RaggedOrUniform, Spec(name='V', space='X*', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+            ],  # at this frame
+    ) -> Tuple[
+        Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+    ]:  # the geometry's Riesz map at this frame; gauged, and tied, on a manifold geometry
         return self.geom.riesz(self.frame, covector, aux=self.geom_aux)
 
     def jacobian(
             self,
-            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
+            p: Tuple[
+                Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+            ],  # a vector at this frame
     ) -> Union[RaggedOrUniform, NDArray, float]:  # J p (the fit's Jp): Y*, of the type of z with K
         (Jp,), _ = fit_variables(self.frame, self.batch, ('Jp',), centers=self.centers, coordinates=p,
                                      held=self.held)
@@ -714,8 +741,11 @@ class LocalModel:
 
     def gn_quadratic(
             self,
-            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
-    ) -> Union[float, NDArray]:  # gamma <M Jp, Jp>  (+ ⟨H_R p, p⟩) -- the Cauchy denominator, by element of K and C
+            p: Tuple[
+                Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+            ],  # a vector at this frame, as the class says
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:  # gamma <M Jp, Jp>  (+ ⟨H_R p, p⟩) -- the Cauchy denominator
         (q,), _ = fit_variables(self.frame, self.batch, ('Jp_norm_sq',), centers=self.centers, coordinates=p,
                                     held=self.held)
         q = self._scaled(q)
@@ -725,8 +755,14 @@ class LocalModel:
 
     def hvp(
             self,
-            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
-    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*. GN: H p = gamma Jᵀ M J p  (+ H_R p)
+            p: Tuple[
+                Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+            ],  # a vector at this frame, as the class says
+    ) -> Tuple[
+        Annotated[RaggedOrUniform, Spec(name='V', space='X*', len='d', elm_shape='K+C+(nU[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+    ]:  # GN: H p = gamma Jᵀ M J p  (+ H_R p)
         if not self._has_curvature_term:                 # exact: gamma (Jᵀ M J p + Lᵀ K_N L p)  (+ H_R p)
             (Hp,), _ = fit_variables(self.frame, self.batch, ('JtJp',), centers=self.centers, coordinates=p,
                                          held=self.held)
@@ -742,9 +778,18 @@ class LocalModel:
 
     def _curvature_from(
             self,
-            theta_hat:  Tuple[RaggedOrUniform, RaggedOrUniform],  # the lifted direction L p (raw core directions)
-            Kp:         Tuple[RaggedOrUniform, RaggedOrUniform],  # the fit's Kp along it: K_{Aᵀ M r} θ̂ (M inside)
-    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: gamma Lᵀ (K_{Aᵀ M r} − K_{grad f}) θ̂
+            theta_hat: Tuple[
+                Annotated[RaggedOrUniform, Spec(name='Bdot', space='X', len='d', elm_shape='K+C+(nD[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='Gdot', space='X', len='d', elm_shape='K+C+(rG[i], nD[i], rG[i+1])')],
+            ],  # the lifted direction L p (raw core directions)
+            Kp: Tuple[
+                Annotated[RaggedOrUniform, Spec(name='dB', space='X*', len='d', elm_shape='K+C+(nD[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='dG', space='X*', len='d', elm_shape='K+C+(rG[i], nD[i], rG[i+1])')],
+            ],  # the fit's Kp along it: K_{Aᵀ M r} θ̂ (M inside)
+    ) -> Tuple[
+        Annotated[RaggedOrUniform, Spec(name='V', space='X*', len='d', elm_shape='K+C+(nU[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+    ]:  # gamma Lᵀ (K_{Aᵀ M r} − K_{grad f}) θ̂
         geom, data = self.geom, self.curvature.geometry_data
         K_grad = geom.tangential_curvature(self.frame, theta_hat, data)           # K_{grad f} θ̂, or None
         K = Kp if K_grad is None else cw.corewise_sub(Kp, K_grad)
@@ -752,8 +797,14 @@ class LocalModel:
 
     def _curvature_block(
             self,
-            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
-    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: Lᵀ (K_{Aᵀ M r} − K_{grad f}) L p
+            p: Tuple[
+                Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+            ],  # a vector at this frame, as the class says
+    ) -> Tuple[
+        Annotated[RaggedOrUniform, Spec(name='V', space='X*', len='d', elm_shape='K+C+(nU[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+    ]:  # Lᵀ (K_{Aᵀ M r} − K_{grad f}) L p
         theta_hat = self.geom.lift(self.frame, p, self.curvature.geometry_data)
         (Kp,), _ = fit_variables(self.frame, self.batch, ('Kp',), centers=self.centers, core_directions=theta_hat,
                                      held=self.held)
@@ -761,8 +812,14 @@ class LocalModel:
 
     def curvature_hvp(
             self,
-            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
-    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: Lᵀ K_N L p, the exact Hessian's curvature term alone
+            p: Tuple[
+                Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+            ],  # a vector at this frame, as the class says
+    ) -> Tuple[
+        Annotated[RaggedOrUniform, Spec(name='V', space='X*', len='d', elm_shape='K+C+(nU[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+    ]:  # Lᵀ K_N L p, the exact Hessian's curvature term alone
         self._require_exact('curvature_hvp')
         if self.curvature.geometry_data is None:         # the term vanishes at this frame
             return cw.corewise_zeros_like(p)
@@ -770,8 +827,11 @@ class LocalModel:
 
     def quadratic(
             self,
-            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
-    ) -> Union[float, NDArray]:  # ⟨H p, p⟩ of this mode: gn_quadratic (+ curvature_quadratic), by element of K and C
+            p: Tuple[
+                Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+            ],  # a vector at this frame, as the class says
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:  # ⟨H p, p⟩ of this mode: gn_quadratic (+ curvature_quadratic)
         q = self.gn_quadratic(p)
         if self._has_curvature_term:
             q = q + self.curvature_quadratic(p)
@@ -779,8 +839,11 @@ class LocalModel:
 
     def curvature_quadratic(
             self,
-            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
-    ) -> Union[float, NDArray]:  # ⟨Lᵀ K_N L p, p⟩, by element of K and C
+            p: Tuple[
+                Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+            ],  # a vector at this frame, as the class says
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:  # ⟨Lᵀ K_N L p, p⟩
         self._require_exact('curvature_quadratic')
         if self.curvature.geometry_data is None:         # the term vanishes: an exact 0 of the stack's shape
             return self.geom.inner(self.frame, p, cw.corewise_zeros_like(p))
@@ -788,8 +851,14 @@ class LocalModel:
 
     def retract(
             self,
-            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a step from this point
-    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # the point the chart step reaches: its tucker cores and its tt cores
+            p: Tuple[
+                Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+            ],  # a step from this point; tied if the geometry is shared
+    ) -> Tuple[
+        Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='K+C+(m[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')],
+    ]:  # the point the chart step reaches
         return self.geom.retract(self.frame, self.centers, p, aux=self.geom_aux)
 
 
@@ -805,7 +874,7 @@ def local_model(
         curvature_damping:  Optional[float] = None,  # exact only: the lift damping; None -> the geometry's
         base_point: Optional[
             Tuple[Tuple, Tuple[RaggedOrUniform, RaggedOrUniform]]
-        ] = None,  # (frame, centers) of x_cores to linearize at; None -> geom.base_point(x_cores)
+        ] = None,  # (frame, centers) of x_cores to linearize at, squashed: a limitation; None -> geom.base_point(x_cores)
         misfit_scale: Optional[Annotated[Union[NDArray, float], Spec(shape='()')]] = None,  # gamma > 0: the model of
                                                                                             #   gamma * misfit + rho; None: 1
 ) -> LocalModel:
@@ -878,7 +947,7 @@ def local_model(
 
 
 def _lap(
-        lap:      Optional[Callable],  # lap(phase, outputs), or None
+        lap:      Optional[Callable[[str, Any], None]],  # lap(phase, outputs), or None
         phase:    str,
         outputs:  Any,
 ) -> None:
@@ -898,8 +967,9 @@ def _local_model_phases(
         hessian:            str,                      # 'gauss_newton' | 'exact' (case-insensitive)
         curvature_damping:  Optional[float],
         base_point:         Optional[Tuple],          # (frame, centers) of x_cores, or None -> geom.base_point(x_cores)
-        lap:                Optional[Callable],       # lap(phase, outputs) after each phase; None: nothing timed
-        misfit_scale:       Optional[Union[float, NDArray]] = None,   # gamma; None = 1
+
+        lap:           Optional[Callable[[str, Any], None]],                                 # lap(phase, outputs)
+        misfit_scale:  Optional[Annotated[Union[NDArray, float], Spec(shape='()')]] = None,  # gamma; None = 1
 ) -> LocalModel:
     """:py:func:`local_model`'s body (the build phase), each part reported to ``lap(phase, outputs)`` in run order:
     ``frame``, ``fit_variables`` (the one query of :py:func:`fit_variables`), ``companion`` and, in exact mode, ``gradient`` (the Riesz image of the
@@ -996,9 +1066,9 @@ def _scored(
         geom: bgeo.GeometryOps,
         batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x_cores: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        ],  # as point_objective
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
+        ],  # as point_objective; no stack: a limitation
         regularizer: Optional[Regularizer],
 ) -> Tuple[
     float,            # misfit
@@ -1016,7 +1086,7 @@ def _scored(
 def flat_draw(
         batch:       Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],  # the full batch
         batch_size:  int,                # samples per minibatch
-) -> Callable:  # draw(rng) -> (the drawn batch, its misfit scale gamma)
+) -> Callable[[np.random.Generator], Tuple[Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'], float]]:
     """The **default** minibatch draw: a uniform random subset of ``b = min(batch_size, n)`` of the ``n`` samples
     (``batch.n_measurements``), flat across the whole sample stack ``W``, as ``batch.take(indices)`` returns it, and
     ``gamma = n / b``, the scale that makes the drawn misfit an unbiased estimate of the full one under this uniform
@@ -1092,14 +1162,20 @@ def _is_minimal(
 
 
 def ragged_minimal(
-        x: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        x: Annotated[
+            Tuple[
+                Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            ],
+            Spec(properties='tied if sharing')
         ],
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
-) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+) -> Annotated[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+    ],
+    Spec(properties='minimal ranks, squashed, tied if sharing')
 ]:  # the same tensor at minimal ranks: m[i] <= n[i], q[i] <= r[i]; x itself if already minimal
     """The start of a fit reduced to minimal ranks, the same tensor: the fitting layer's reduction (fitting and
     optimization may require minimal ranks; the rest of the library asks for them only where strictly necessary, so
@@ -1137,30 +1213,36 @@ def ragged_minimal(
 
 
 def uniform_minimal(
-        x: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        x: Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+                Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+                Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+                Annotated[
+                    Tuple[
+                        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+                    ],
+                    Spec(name='masks')
                 ],
-                Spec(name='masks')
             ],
+            Spec(properties='tied if sharing')
         ],
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
-) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
-    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])')],
-    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-    Annotated[
-        Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
+) -> Annotated[
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])')],
+        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+        Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
+            ],
+            Spec(name='masks')
         ],
-        Spec(name='masks')
     ],
+    Spec(properties='minimal ranks, squashed, prefix masks if x, tied if sharing')
 ]:  # the same tensor at minimal ranks, read through its masks; x itself if already minimal
     """The uniform twin of :py:func:`ragged_minimal`: the same three steps on the uniform layer
     (:py:func:`~t3toolbox.backend.algebra.ut3_svd.ut3svd`, then if needed
@@ -1196,7 +1278,7 @@ def uniform_minimal(
 @ft.lru_cache(maxsize=None)     # one entry per sharing: a stable function, a static of the uniform loop's jit
 def _augmented_misfit_gradient(
         sharing:  Optional[Tuple],  # a group label per mode, as a tuple; None = unshared
-) -> Callable:  # project(frame, (batch, *old)) -> riesz(𝒥ᵀ M r) at frame, the old point's centers padded to frame
+) -> Callable[[Tuple, Tuple], Tuple[RaggedOrUniform, RaggedOrUniform]]:  # project(frame, (batch, *old))
     """The alignment's ``project``: at each pass's frame, the old point's centers padded to that frame (``old`` is the
     arguments of ``fv_augmented_centers`` / ``ufv_augmented_centers`` before the frame), one call of :py:func:`fit_variables` wanting
     ``g`` on the batch there, and its Riesz image by the manifold geometry at that frame."""

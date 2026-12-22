@@ -90,6 +90,8 @@
   "t3toolbox.backend.algebra.utv_operations:utv_segment": "intended: a slice of the input's masks; the language indexes no family from start, so the note says it",
   "t3toolbox.backend.algebra.utv_operations:utv_squash_tails": "intended: a closed end has one real slot; the language cannot say a size depends on a tag, so the note says it",
   "t3toolbox.backend.algebra.utv_operations:utv_to_ut3": "intended: the ranks add, n[i] = nD[i] + nU[i] and r[i] = rR[i] + rL[i] inside; the language cannot write a sum that differs at the ends or at a tied mode, so the note says it",
+  "t3toolbox.backend.optimization.fitting:LocalModel._curvature_from": "intended: raw core directions to coordinates at the model's frame, a field of self that states no letters",
+  "t3toolbox.backend.optimization.fitting:LocalModel.retract": "intended: a retraction keeps ranks no input determines (at most the point's ranks), as ManifoldGeometryOps.retract",
   "t3toolbox.backend.optimization.fitting:ragged_minimal": "intended: the minimal ranks, which an SVD finds and no input determines; the note says what they are (at most x's)",
   "t3toolbox.backend.optimization.fitting:uniform_minimal": "intended: as ragged_minimal",
   "t3toolbox.backend.optimization.geometry:ManifoldGeometryOps.base_point": "intended: the frame's four rank stores, as compute_orthogonal_representation_ranks; the docstring says what they are",
