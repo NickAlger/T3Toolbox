@@ -33,6 +33,9 @@ missing, typing that is wrong, and requirements that are not the function's own.
 - **One number per sample** has the space `Y` or `Y*`, not `ℝ`: it says whether it is a measurement or a covector.
 - **Preconditions and limitations.** A property is what the mathematics needs; a limitation is what only this implementation needs, in the same words
   (`limitations='squashed'`). No stack is a shape without `C`, with the comment `no stack: a limitation`.
+- **`tied`** of a T3, a frame or a point: the Tucker factors (a frame's down cores) are equal within each group; on the uniform layer their real slots are also in the same
+  places. Equal up to rounding is tied, and a function that uses the tie makes it exact before anything that rounding could turn.
+- **No result depends on where the real slots are.** Masks may have gaps, as after `x + y`, unless `prefix masks` is stated.
 - **One object has one padding** for each kind of edge; two objects may have two, wherever the function works that way.
 - **A property of a return is stated for arguments that are what their own types say.**
 
@@ -44,7 +47,8 @@ missing, typing that is wrong, and requirements that are not the function's own.
 2. **Compare** with what the signature says, what the body checks or silently assumes, and what comments and the docstring say.
 3. **The twin.** Run the ragged and the uniform function of one name on the same inputs, good and bad: wide legs, a stack beside none,
    non-minimal ranks, gaps in the masks, a list for a tuple. Most of the pilot's bugs came from this. They should ask for the same
-   things and promise the same things; a difference is a finding, unless it is on `tests/ragged_twin_differences.json` with a good reason.
+   things and promise the same things. Compare the represented tensor, not only the properties, and do it for every flag that skips work or claims something
+   (`assume_...`, `already_...`), on masks with gaps, and with factors tied only to rounding (1e-13): that found the worst bugs. A difference is a finding, unless it is on `tests/ragged_twin_differences.json` with a good reason.
 
 What to look for:
 
@@ -72,11 +76,13 @@ call that works is refused afterwards.
 **Send back**, unchanged in the code, whatever changes which calls are accepted or what a message says to do: removing, adding or
 relabelling a requirement; a bug; a type the language cannot state, or that would need a new word; a function whose purpose you cannot state
 in a line; two readings that are both defensible. **Never add a requirement that the function did not have.** Do not extend the type language, and do
-not edit files outside your share, except for a test's committed list that your change makes stale (`tests/*.json`) and new tests of your own.
+not edit files outside your share, except for a test's committed list that your change makes stale (`tests/*.json`), new tests of your own, and the wording that an
+existing test pins, where a check you may make now refuses in other words. A need about numbers that only a measurement shows may be stated in the backend, with the
+measurement in the report. If the checking tool is wrong, say so in the report and leave its finding unlisted.
 
 Known traps. A tree of objects (`stack`, `unstack`) stays a comment. A class's bare name on a return claims the sizes of `self`: write the shapes out
 where they differ. A class whose fields other files use, and its field types, belong to the share that has its file: send back what you
-would change. A letter that is both a padded width and a family is read as neither. The language cannot say "gauged if both are", or a property of
+would change. `test_comment_checks.py` compares a stated space with the shape, so it has to be true of the whole object. A letter that is both a padded width and a family is read as neither. The language cannot say "gauged if both are", or a property of
 one argument inherited from another kind of object: leave a comment.
 
 A docstring that is false may be corrected, once you have run the case that shows it. A function that raises on a wide leg, or refuses what its
@@ -89,7 +95,7 @@ Do not rename, reformat or rewrite code. Comments and alignment carry meaning: r
 ## Checking
 
 The machine is shared and small: one test file at a time, no `-n`, no full suite. Slow files: the curvature tests, `test_dispatch.py`,
-`test_sampling_definitions.py`, `test_boundary_rule_frames.py` (one to three minutes each; choose cases with `-k` while you work). Others should not be.
+`test_sampling_definitions.py`, `test_boundary_rule_frames.py`, `test_optimizers.py`, `test_optimizers_frontend.py` (one to three minutes each; choose cases with `-k` while you work). Others should not be.
 At the end run:
 
     tests/test_comment_checks.py tests/test_ragged_twins.py tests/test_what_functions_ask.py tests/test_signature_comment_ratchet.py

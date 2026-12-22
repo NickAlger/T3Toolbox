@@ -48,6 +48,7 @@ Sources: `M/` = `dev/archive/matcher_arc_2026-12-20/`; `OUTCOMES` = `M/workshop_
 | 21 | After a refusal the parser sometimes adds "The call fits with a and b exchanged" where that is beside the point | the matcher arc | no | D |
 | 22 | **DONE 2026-12-22 (`PRECONDITIONS_proposal.md`).** **Preconditions, limitations and guarantees in the signatures** (the maintainer, 2026-12-21): the design is done here, the build is a unit of its own right after. `PRECONDITIONS_proposal.md`, with what is agreed and what is open | the maintainer | read | D |
 | 23 | **DONE 2026-12-22** (`report_uniform_notation_2026-12-22.html`). **The uniform layer gets a notation of its own** (the maintainer, 2026-12-21): the array's real shape, and which mask is on each axis, instead of the ragged `len` and `elm_shape`. Today a uniform rank letter is checked against nothing: two T3s of other ranks and paddings pass under the same letters. Six signatures both ways: `uniform_notation_draft_2026-12-21.html`. It replaces the plan to teach the matcher to read the masks of the old notation, and comes before stage 2 of the properties | the maintainer | ran | D |
+| 24 | The spaces on the arrays of the engine's steps, worked out from the graphs by the audit: `tools/engine_step_spaces.patch`. The comment checker reports 71 disagreements with it: it would have to know `F_leaf` as jet axes, and that an array may belong to one site of an object in `V_i`, `X` or `X*` | the signature audit, 2026-12-22 | ran | F |
 
 ## Records not to plan from
 
