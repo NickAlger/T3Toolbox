@@ -5,11 +5,11 @@
 
 The library distinguishes (see ``docs/contributor/numerical_contract_catalog.md``):
 
-- **consistency / well-formedness** checks (shapes, ranks, ``check_fv_pair``) -- always run, in both
+- **consistency / well-formedness** checks (shapes, ranks, a tangent's coordinates against its frame) -- always run, in both
   modes, at construction. These are *not* governed by this module.
 - **preconditions** -- the operation is numerically wrong without them, but a violation is not
   *malformedness*. These run **only in safe mode**, and every one of them is **numerical**
-  (same-frame, orthogonal frame, gauged variations, tied factors): compared at a jax-aware tolerance,
+  (same-frame, orthogonal frame, gauged coordinates, tied factors): compared at a jax-aware tolerance,
   and **eager-only** (a tracer cannot be branched on, so they skip under a jax trace).
 
 **Minimal ranks are NOT among them** -- not in either flavour. Minimal rank was measured, op by op,
@@ -67,7 +67,7 @@ import typing as typ
 
 import numpy as np
 
-from t3toolbox.backend.common import jax_available, tree_contains_jax
+from t3toolbox.backend.base.common import jax_available, tree_contains_jax
 
 __all__ = [
     'SafetyTolerances',
@@ -186,7 +186,8 @@ def _inside_jax_trace():
     global _trace_probe
     try:
         if _trace_probe is None:
-            _trace_probe = jax.numpy.zeros(1)
+            with jax.ensure_compile_time_eval():   # a concrete array even when first made inside a trace
+                _trace_probe = jax.numpy.zeros(1)
         return isinstance(_trace_probe + _trace_probe, jax.core.Tracer)
     except Exception:
         return False

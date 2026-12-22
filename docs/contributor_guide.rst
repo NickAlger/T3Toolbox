@@ -14,11 +14,13 @@ Conventions for new code
    :maxdepth: 1
 
    contributor/signature_style
+   contributor/docstring_guidelines
    contributor/doctest_style
    contributor/testing_strategy
    contributor/naming_rules
    contributor/scan_body_principles
    contributor/refactoring_methodology
+   contributor/howdoi_pages
 
 Design-decision records
 -----------------------
@@ -26,18 +28,17 @@ Design-decision records
 .. toctree::
    :maxdepth: 1
 
-   contributor/batching_internals
    contributor/contractions_internals
    contributor/fitting_internals
    contributor/curvature_internals
    contributor/weighted_internals
    contributor/sharing_internals
+   contributor/boundary_internals
    contributor/precompute_and_caching
    contributor/parameters_not_closures
    contributor/numerical_contract_catalog
    contributor/t3svd_design_rationale
    contributor/t3svd_verification
-   contributor/ambient_derivative_transpose_note
    contributor/uniform_svd_prefix_orthogonalization
    contributor/uniform_pytree_composition
    contributor/uniform_rank_masks_rationale

@@ -1,0 +1,21 @@
+nested defs in the bodies of module-level functions, BASE: 4
+  H_tilde_step       line  303: def xi_dot_step      read in H_tilde_step: False the module-level xi_dot_step, identical by ast.dump: True
+  H_tilde_dot_step   line  661: def eta_top_step     read in H_tilde_dot_step: False the module-level eta_top_step, identical by ast.dump: False
+     differs from the module-level one:
+       --- module-level
+       +++ nested
+       @@ -3,2 +3,2 @@
+       -    every jet axis (``c`` the corner, ``a`` the input's jet sizes clipped to the box), each a readout at a lowered
+       -    corner. With the apply kind's ``nu_tilde`` it is the short form of its ``eta_tilde``."""
+       +        every jet axis (``c`` the corner, ``a`` the input's jet sizes clipped to the box), each a readout at a lowered
+       +        corner. With the apply kind's ``nu_tilde`` it is the short form of its ``eta_tilde``."""
+  H_readout_step     line  807: def xi_gather_step   read in H_readout_step: False the module-level xi_gather_step, identical by ast.dump: False
+     differs from the module-level one:
+       --- module-level
+       +++ nested
+       @@ -3 +3 @@
+       -    the grid points (a gather, no contraction). Of ``V`` it is ``xi_U_dot``, of ``D_dot`` the raw ``xi_dot``."""
+       +        the grid points (a gather, no contraction). Of ``V`` it is ``xi_U_dot``, of ``D_dot`` the raw ``xi_dot``."""
+  _with_K            line  969: def placed           read in _with_K: True  the module-level placed, identical by ast.dump: False
+NEW: nested defs left: [('_with_K', 'placed', True)]
+NEW == BASE with those statements dropped (ast.dump): True

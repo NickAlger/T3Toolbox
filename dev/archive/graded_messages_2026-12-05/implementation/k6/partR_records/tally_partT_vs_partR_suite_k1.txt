@@ -1,0 +1,153 @@
+baseline: 2063 nodes {'PASSED': 2055, 'SKIPPED': 7, 'SUBPASSED': 95790, 'XFAIL': 1}
+new:      2055 nodes {'PASSED': 2047, 'SKIPPED': 7, 'SUBPASSED': 95856, 'XFAIL': 1}
+  tests/backend/test_padded_start.py::TestMemberTiming::test_four_elements_off_and_on
+      baseline {}
+      new      {'SUBPASSED': 8, 'PASSED': 1}
+  tests/backend/test_padded_start.py::TestMemberTiming::test_three_elements_off_four_on
+      baseline {'SUBPASSED': 8, 'PASSED': 1}
+      new      {}
+  tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_a_member_that_reads_no_seconds
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_a_member_without_timing
+      baseline {'SUBPASSED': 9, 'PASSED': 1}
+      new      {}
+  tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_a_member_without_timing_meets_python_s_type_error
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_every_call_passes_timing
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_the_member_s_return_is_checked
+      baseline {}
+      new      {'SUBPASSED': 15, 'PASSED': 1}
+  tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_untimed_calls_ask_for_nothing
+      baseline {'SUBPASSED': 4, 'PASSED': 1}
+      new      {}
+  tests/test_contractions_interpreter.py::TestJetContractDerivedStrings::test_the_literal_call_sites_pass_the_record_and_the_form
+      baseline {'SUBPASSED': 93, 'PASSED': 1}
+      new      {'SUBPASSED': 91, 'PASSED': 1}
+  tests/test_contractions_interpreter.py::TestJetLiteralsStayInJetContract::test_every_P_literal_is_a_jet_contract_literal
+      baseline {'SUBPASSED': 93, 'PASSED': 1}
+      new      {'SUBPASSED': 91, 'PASSED': 1}
+  tests/test_data_preparation.py::TestEqualizing::test_the_block_norms_are_the_norms_of_the_blocks
+      baseline {'SUBPASSED': 9, 'PASSED': 1}
+      new      {'SUBPASSED': 39, 'PASSED': 1}
+  tests/test_data_preparation.py::TestEqualizing::test_the_weighted_blocks_of_real_data_have_norm_one
+      baseline {'SUBPASSED': 2, 'PASSED': 1}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_data_preparation.py::TestPublicNames::test_every_public_name_is_a_function_of_the_module
+      baseline {'SUBPASSED': 14, 'PASSED': 1}
+      new      {'SUBPASSED': 11, 'PASSED': 1}
+  tests/test_data_preparation.py::TestRescaleCoordinates::test_an_integer_order_raises
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_data_preparation.py::TestRescaleCoordinates::test_check_coordinate_scales_passes_good_scales_and_raises_on_each_wrong_form
+      baseline {'SUBPASSED': 9, 'PASSED': 1}
+      new      {'SUBPASSED': 11, 'PASSED': 1}
+  tests/test_data_preparation.py::TestRescaleCoordinates::test_entries_an_unknown_kind_and_an_integer_order_raise
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_data_preparation.py::TestRescaleCoordinates::test_rescale_then_unscale_gives_back_the_data_in_the_original_coordinates
+      baseline {}
+      new      {'SUBPASSED': 6, 'PASSED': 1}
+  tests/test_data_preparation.py::TestRescaleCoordinates::test_rescale_then_unscale_gives_back_the_probe_values_in_the_original_coordinates
+      baseline {'SUBPASSED': 3, 'PASSED': 1}
+      new      {}
+  tests/test_data_preparation.py::TestRescaleCoordinates::test_the_counts_of_the_per_mode_arguments_paired_by_index
+      baseline {}
+      new      {'SUBPASSED': 6, 'PASSED': 1}
+  tests/test_data_preparation.py::TestRescaleCoordinates::test_the_frontend_functions_check_the_scales_and_give_the_backend_s_arrays
+      baseline {}
+      new      {'SUBPASSED': 152, 'PASSED': 1}
+  tests/test_data_preparation.py::TestRescaleCoordinates::test_the_frontend_rescale_coordinates_checks_the_scales_and_gives_the_backend_s_numbers
+      baseline {'SUBPASSED': 6, 'PASSED': 1}
+      new      {}
+  tests/test_data_preparation.py::TestRescaleCoordinates::test_the_rescaled_data_are_the_data_of_the_tensor_in_the_new_coordinates
+      baseline {'SUBPASSED': 6, 'PASSED': 1}
+      new      {'SUBPASSED': 12, 'PASSED': 1}
+  tests/test_data_preparation.py::TestRescaleDirection::test_no_jets_and_an_integer_order_raise
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_data_preparation.py::TestRescaleDirection::test_no_jets_entries_an_unknown_kind_and_an_integer_order_raise
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_data_preparation.py::TestRescaleDirection::test_the_length_may_be_a_zero_dimensional_array_or_a_sequence
+      baseline {'SUBPASSED': 7, 'PASSED': 1}
+      new      {'SUBPASSED': 16, 'PASSED': 1}
+  tests/test_data_preparation.py::TestTheKindFirstFunctions::test_rescale_then_unscale_gives_back_the_data_in_the_original_coordinates
+      baseline {'SUBPASSED': 6, 'PASSED': 1}
+      new      {}
+  tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_block_norms_are_the_norms_of_the_blocks_in_the_block_shape
+      baseline {'SUBPASSED': 39, 'PASSED': 1}
+      new      {}
+  tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_counts_of_the_per_mode_arguments_paired_by_index
+      baseline {'SUBPASSED': 5, 'PASSED': 1}
+      new      {}
+  tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_frontend_functions_check_the_scales_and_give_the_backend_s_arrays
+      baseline {'SUBPASSED': 90, 'PASSED': 1}
+      new      {}
+  tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_length_s_forms_and_the_dtype_of_the_rescaled_direction
+      baseline {'SUBPASSED': 10, 'PASSED': 1}
+      new      {}
+  tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_rescaled_coordinates_give_the_data_of_the_tensor_in_the_new_coordinates
+      baseline {'SUBPASSED': 12, 'PASSED': 1}
+      new      {}
+  tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_rescaled_coordinates_have_the_lower_precision_of_the_arrays_that_meet
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_rescaled_direction_gives_the_data_of_the_same_tensor
+      baseline {'SUBPASSED': 14, 'PASSED': 1}
+      new      {}
+  tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_weighted_blocks_of_real_data_have_norm_one
+      baseline {'SUBPASSED': 4, 'PASSED': 1}
+      new      {}
+  tests/test_data_preparation.py::TestTheRaggedOnlyHelpers::test_every_refusal_with_its_words_and_its_fix
+      baseline {'SUBPASSED': 90, 'PASSED': 1}
+      new      {'SUBPASSED': 129, 'PASSED': 1}
+  tests/test_dispatch.py::TestDispatch::test_jit_jets_and_data_preparation
+      baseline {'SUBPASSED': 284, 'PASSED': 1}
+      new      {'SUBPASSED': 276, 'PASSED': 1}
+  tests/test_jets.py::TestDerivativeData::test_an_analytic_function
+      baseline {'PASSED': 1}
+      new      {'SUBPASSED': 3, 'PASSED': 1}
+  tests/test_jets.py::TestDerivativeData::test_slot_by_slot_and_the_round_trip
+      baseline {'SUBPASSED': 44, 'PASSED': 1}
+      new      {'SUBPASSED': 60, 'PASSED': 1}
+  tests/test_jets.py::TestDerivativeData::test_the_dtype_is_kept
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_jets.py::TestDerivativeData::test_the_dtype_is_kept_and_an_unknown_kind_raises
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestDerivativeData::test_the_dtype_of_the_converters_and_an_integer_array_becomes_the_default_float
+      baseline {}
+      new      {'SUBPASSED': 12, 'PASSED': 1}
+  tests/test_jets.py::TestFrontendReach::test_the_names_of_t3toolbox_fitting
+      baseline {'SUBPASSED': 15, 'PASSED': 1}
+      new      {'SUBPASSED': 10, 'PASSED': 1}
+  tests/test_jets.py::TestTheCarriedRefusals::test_every_refusal_with_its_words_and_its_fix
+      baseline {}
+      new      {'SUBPASSED': 35, 'PASSED': 1}
+  tests/test_jets.py::TestTheKindFirstConverters::test_against_derivatives_of_the_dense_tensor_s_outputs
+      baseline {'SUBPASSED': 3, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestTheKindFirstConverters::test_against_mixed_partial_derivatives_of_a_polynomial_in_two_variables
+      baseline {'SUBPASSED': 2, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestTheKindFirstConverters::test_an_analytic_function
+      baseline {'SUBPASSED': 3, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestTheKindFirstConverters::test_slot_by_slot_and_the_round_trip
+      baseline {'SUBPASSED': 60, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestTheKindFirstConverters::test_the_dtype_is_kept_and_an_integer_array_becomes_the_default_float
+      baseline {'SUBPASSED': 12, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestTheModule::test_every_public_function_has_a_doctest
+      baseline {'SUBPASSED': 18, 'PASSED': 1}
+      new      {'SUBPASSED': 16, 'PASSED': 1}
+  tests/test_jets.py::TestTheModule::test_the_kind_switched_helpers_are_gone
+      baseline {}
+      new      {'SUBPASSED': 21, 'PASSED': 1}
+50 nodes differ

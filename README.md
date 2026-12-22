@@ -71,7 +71,7 @@ available for tangent vectors and with symmetric-derivative generalizations):
 ww = [np.random.randn(N) for N in x.shape]
 zz = x.probe(ww)                       # d vectors, one per mode (all but one mode contracted)
 a  = x.apply(ww)                       # a scalar (all modes contracted)
-e  = x.entries(np.array([3, 1, 2]))    # one entry
+e  = x.entries((3, 1, 2))              # one entry, at numpy's multi-index
 ```
 
 Fit a fixed-rank T3 to sampled measurements by Riemannian optimization (a zero start on the
@@ -84,7 +84,8 @@ ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]          # unit-
 b  = A.apply(ww)                                                         # 120 measurements
 
 x0 = t3t.TuckerTensorTrain.zeros((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))
-x_fit, stats = t3t.newton_cg(t3t.MANIFOLD, 'apply', ww, b, x0, max_newton=30)
+batch = t3t.LeastSquaresBatch('apply', (), ww, b)                        # the measurements and where they were taken
+x_fit, stats = t3t.newton_cg(t3t.MANIFOLD, t3t.LeastSquaresOracle(), batch, x0, max_newton=30)
 # relative error of the recovery: < 1e-6
 ```
 
@@ -102,8 +103,8 @@ for the full tour with verified outputs.
 - The three **sampling operations** — `entries`, `apply`, `probe` — evaluating the represented
   tensor without forming it, plus their **symmetric directional derivatives** (jets) and the
   ambient/corewise/tangent **transposes**.
-- The **fixed-rank T3 manifold**: orthogonal frame + gauged variations (`T3Frame`,
-  `T3Variations`, `T3Tangent`), gauge projections, retraction, and two geometries — the
+- The **fixed-rank T3 manifold**: base points, tangent vectors and covectors (`T3Frame`,
+  `T3BasePoint`, `T3Tangent`, `T3Cotangent`), the Riesz map, retraction, and two geometries — the
   Hilbert-Schmidt `MANIFOLD` and the Euclidean-coordinate `COREWISE`.
 - **Least-squares fitting** from any of the sampling operations or their derivatives
   (Gauss-Newton or exact-Hessian local models) with four optimizers: `gradient_descent`, `mc_sgd`,
@@ -126,8 +127,8 @@ for the full tour with verified outputs.
   compile-once `jit` (optimizers included).
 - **NumPy / JAX** backends with dispatch inferred from the input arrays; frontend classes are
   registered jax pytrees.
-- **Safe mode**: numerical preconditions (same tangent space, orthogonal frame, gauged
-  variations, tied factors) checked by default, skippable for speed (`t3toolbox.unsafe()`);
+- **Safe mode**: numerical preconditions (same tangent space, orthogonal frame, tied factors)
+  checked by default, skippable for speed (`t3toolbox.unsafe()`);
   structural problems always error.
 
 ## Documentation

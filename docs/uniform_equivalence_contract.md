@@ -82,7 +82,7 @@ Until 2026-08 the uniform frame happened to match ragged **bitwise**, because bo
 matrices to the same LAPACK kernel. That was never the contract, and it could not survive the pad-safe SVD fix (2026.2.0):
 at a numerically rank-deficient point LAPACK's null-space completion may live in the *padded* slots, so
 the uniform sweep MUST choose a different — real-supported — completion there
-(`backend.linalg.pad_safe_svd`, derived in [`pad_safe_svd.tex`](pad_safe_svd.tex); the sweep is
+(`backend.base.linalg.pad_safe_svd`, derived in [`pad_safe_svd.tex`](pad_safe_svd.tex); the sweep is
 still fully deterministic: the same input always produces the same frame). At such a point the completion directions are a *choice* in both layers, so even their
 spans legitimately differ; at a numerically full-rank point the spans coincide and only the gauge
 differs.
@@ -92,36 +92,33 @@ matched inner products, dense tensors, projectors `UᵀU`), or transport coordin
 embedding (`T3Tangent.to_t3` → `utv_project_ut3_onto_tangent_space`) — never compare gauge-carrying
 cores entrywise across representations (`contributor/testing_strategy.md`).
 
-## The vector I/O boundary — packedness mirror
+## The vector I/O boundary — one form per layer
 
 The sampling ops (`probe` / `apply` / `entries` and their derivatives) take mode-**vectors** across the
-ragged/uniform seam, and `probe` returns them too. These can be carried two ways, and the uniform ops
-**infer the input's packedness and mirror it in the output** (the same "infer, don't flag" rule as
-numpy/jax and ragged/uniform dispatch):
+ragged/uniform seam, and `probe` returns them too. **The container is the form**: a tuple or a list of `d`
+arrays is ragged, one array (its mode axis first, every mode zero-padded to the common width `N`) is packed.
+The ragged layer takes the ragged form, the uniform layer the packed one, in the backend and in the frontend
+(where the packed form is a `PackedVectors`, the array with its mode sizes); neither converts for its caller.
 
-- **ragged in → ragged out** — a `len=d` sequence of real-width vectors. Here the contract holds as
-  written: `op_uniform(ragged) == op_ragged`.
-- **packed in → packed out** — one supercore-shaped `(d,)+…+(N,)` array (each mode zero-padded to the
-  common width `N`). Here the contract holds *after unpacking*: `unpack(op_uniform(packed)) == op_ragged`,
-  equivalently `op_uniform(packed) == pack(op_ragged)`.
+Here the contract holds *after unpacking*: `unpack(op_uniform(pack(v))) == op_ragged(v)`, equivalently
+`op_uniform(pack(v)) == pack(op_ragged(v))`, up to zero coefficients on the jet axes of input jets whose jet
+sizes differ by mode (the same polynomial).
 
 So the contract is not weakened — it attaches to whichever form crossed the boundary. The packed form is
 the **inner-loop path** (the optimizer keeps probe residuals packed end-to-end — no per-matvec
-unpack/repack, and `d` stays a single scan-able axis rather than a Python list); the ragged form is the
-drop-in "faster ragged" for one-off/interactive use. The user-facing ops (frontend methods included, by
-delegation) mirror; the fitting **split-seam** `*_from_sweep` hooks are packed-only (the loop's natural
-mode). A backend user gets full parity via the mirroring ops plus the exposed `pack_vectors` /
-`unpack_vectors` / `pack_if_ragged` helpers.
+unpack/repack, and `d` stays a single scan-able axis rather than a Python list). A backend user packs once
+with `packing.pack_vectors` / `pack_index` (the width `sampling_variables.frame_padded_width`) and unpacks a
+probe result with `unpack_vectors`.
 
 **The padding convention is a prefix**, and it is *not* obvious (internal rank edge-vectors scatter; only
 the mode/shape padding is a prefix): real data sits in `[0:Ni]`, zeros in `[Ni:N]`, keyed on the `shape`
 ints — no mask needed. `pack`/`unpack` encode exactly this, so packed reductions (e.g. `sumsq_over_probes`
 over a packed array) are correct because the padding is inert zeros.
 
-**The fill must be finite.** "Garbage don't-care" implicitly assumes finite garbage: masking works by
-multiplication, and `0 × NaN = NaN` — padding filled with `NaN`/`inf` ("to be safe") poisons masked
-reductions and breaks correctness. Zeros are the robust fill, and packed vectors always travel with
-their shape information (the fill is never used to infer shape).
+**The fill must be finite.** "Garbage don't-care" assumes finite garbage: much of the masking works by
+multiplication, and `0 × NaN = NaN`, so padding filled with `NaN`/`inf` ("to be safe") can poison masked
+reductions. Zeros are the robust fill, and packed vectors always travel with their shape information (the
+fill is never used to infer shape).
 
 ## Honest scope and limits
 

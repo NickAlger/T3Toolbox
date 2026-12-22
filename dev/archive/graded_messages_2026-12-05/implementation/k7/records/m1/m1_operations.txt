@@ -1,0 +1,7 @@
+FAILED tests/backend/test_uniform_fitting.py::TestPackSampleAndData::test_the_forms
+FAILED tests/backend/test_uniform_fitting.py::TestPackBatchPacksARaggedBatchOnce::test_the_width_and_the_packed_members
+FAILED tests/test_uniform_frame_variations_format.py::TestPadSafeFrame::test_deterministic
+SUBFAILED(point='C=()') tests/backend/test_geometry.py::TestTheFrameReturnsTheCenters::test_uniform_with_forced_padding
+SUBFAILED(point='C=(2,)') tests/backend/test_geometry.py::TestTheFrameReturnsTheCenters::test_uniform_with_forced_padding
+SUBFAILED(point='shared') tests/backend/test_geometry.py::TestTheFrameReturnsTheCenters::test_uniform_with_forced_padding
+6 failed, 231 passed, 446 subtests passed in 12.30s

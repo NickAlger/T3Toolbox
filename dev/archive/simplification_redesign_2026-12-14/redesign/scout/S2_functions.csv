@@ -1,0 +1,896 @@
+file (t3toolbox/),line,function,public,class,property needed / role,today,change under the working design,boundary legs
+frame_variations_format.py,52,T3Frame,yes,algebraic,none on the data (validate is shape-only),-,none: d cores per store kept; end slots change meaning (genuine cores),-
+frame_variations_format.py,161,T3Frame.d,yes,algebraic,,-,none,-
+frame_variations_format.py,165,T3Frame.shape,yes,algebraic,,-,none,-
+frame_variations_format.py,169,T3Frame.down_ranks,yes,algebraic,,-,none,-
+frame_variations_format.py,173,T3Frame.up_ranks,yes,algebraic,,-,none,-
+frame_variations_format.py,177,T3Frame.left_ranks,yes,algebraic,,-,"none (bond-indexed, d+1 entries, as now)","reports the boundary leg sizes (left_ranks[0], right_ranks[d]) and the two unused ones (right_ranks[0], left_ranks[d])"
+frame_variations_format.py,181,T3Frame.right_ranks,yes,algebraic,,-,"none (bond-indexed, d+1 entries, as now)","reports the boundary leg sizes (left_ranks[0], right_ranks[d]) and the two unused ones (right_ranks[0], left_ranks[d])"
+frame_variations_format.py,185,T3Frame.stack_shape,yes,algebraic,,-,none,-
+frame_variations_format.py,190,T3Frame.structure,yes,algebraic,,-,none,-
+frame_variations_format.py,206,T3Frame.variation_shapes,yes,algebraic,,-,none (rename to coordinate_shapes per SPEC 8),-
+frame_variations_format.py,250,T3Frame.data,yes,algebraic,,-,none,-
+frame_variations_format.py,258,T3Frame.to_jax,yes,algebraic,,-,none,-
+frame_variations_format.py,262,T3Frame.to_numpy,yes,algebraic,,-,none,-
+frame_variations_format.py,266,T3Frame.copy,yes,algebraic,,-,none,-
+frame_variations_format.py,271,T3Frame.contains_jax,yes,algebraic,,-,none,-
+frame_variations_format.py,276,T3Frame.size,yes,algebraic,,-,none,-
+frame_variations_format.py,281,T3Frame.data_size,yes,algebraic,,-,none,-
+frame_variations_format.py,285,T3Frame.__repr__,yes,algebraic,,-,none,-
+frame_variations_format.py,291,T3Frame.orthogonality_residual,yes,algebraic,measures orthonormality of every core (a checker),-,"ends: backend stops exempting L[d-1], R[0]","open: each core orthonormal as a 3-tensor, boundary leg as a row index (rule 6 view)"
+frame_variations_format.py,301,T3Frame.padded,yes,tool,establishes: orthonormal padded frame; requires boundary TT ranks 1,enforced (raises),harder: from the zero tensor the end cores are zero today (carrier exempt); a genuine end core needs a completed unit column,requires boundary 1
+frame_variations_format.py,349,T3Frame.is_orthogonal,yes,algebraic,measures orthonormality (a checker),-,ends (via the residual),open
+frame_variations_format.py,388,T3Frame.minimal_ranks,yes,algebraic,reads ranks only; minimal ranks is a property of the point,-,none (left_ranks == right_ranks at every bond still holds: both ends 1 on both bases),boundary entries of left/right ranks enter compute_minimal_ranks
+frame_variations_format.py,397,T3Frame.has_minimal_ranks,yes,algebraic,reads ranks only; minimal ranks is a property of the point,-,none (left_ranks == right_ranks at every bond still holds: both ends 1 on both bases),boundary entries of left/right ranks enter compute_minimal_ranks
+frame_variations_format.py,435,T3Frame.has_numerically_minimal_ranks,yes,analytic,orthonormal frame (combines is_orthogonal),checked inline,ends (via the residual),open
+frame_variations_format.py,465,T3Frame.validate,yes,algebraic,"shapes only: four stores of length d, chain consistency, U legs = L/R legs",enforced (structural),none,no rule on boundary sizes
+frame_variations_format.py,572,T3Frame.__post_init__,yes,algebraic,,-,none,-
+frame_variations_format.py,575,T3Frame.unstack,yes,algebraic,C axis only,-,none,-
+frame_variations_format.py,609,T3Frame.stack,yes,algebraic,C axis only,-,none,-
+frame_variations_format.py,640,T3Frame.from_t3,yes,tool,establishes orthonormal frame,-,sweep (via t3_orthogonal_representations); leaves per SPEC 9,squashes tails first
+frame_variations_format.py,646,T3Frame.random_orthogonal,yes,tool,establishes orthonormal frame (of a random point),-,sweep (via the representations); the frame then carries a random point direction in L[d-1]/R[0],squashed
+frame_variations_format.py,668,T3Frame.random_orthogonal_like,yes,tool,establishes orthonormal frame (of a random point),-,sweep (via the representations); the frame then carries a random point direction in L[d-1]/R[0],squashed
+frame_variations_format.py,673,T3Frame.save,yes,algebraic,,-,none,-
+frame_variations_format.py,678,T3Frame.load,yes,algebraic,,-,none,-
+frame_variations_format.py,687,T3Frame.reverse,yes,algebraic,,-,none: still exact with genuine end cores (new L = rev old R),-
+frame_variations_format.py,693,T3Frame.allclose,yes,analytic,compares the base points read through the carriers,-,"centers: to_t3 reads R[0]; under the design gives x/|x|. SPEC: becomes ""same cores""",closes with ones
+frame_variations_format.py,708,T3Frame.corewise_equal,yes,algebraic,bitwise,-,none (leaves per SPEC 9),-
+frame_variations_format.py,715,T3Frame.to_t3,yes,algebraic,reads the point through the carrier R[0],-,centers: SILENT (gives +-x/|x|); moves to base point,closes with ones
+frame_variations_format.py,726,T3Frame.to_dense,yes,algebraic,reads the point through the carrier R[0],-,centers: SILENT (gives +-x/|x|); moves to base point,closes with ones
+frame_variations_format.py,730,T3Frame.orthogonalize,yes,tool,establishes orthonormal frame of to_t3(),-,centers (to_t3) + sweep; moves to base point,squashes
+frame_variations_format.py,744,T3Frame.consistency_residual,yes,algebraic,"checks T(D,L) == T(D,R) (both through carriers)",-,changes meaning: with genuine end cores both are +-x/|x|; meaningful only with a sign rule (see report 2.4),tails summed
+frame_variations_format.py,767,T3Frame.is_consistent,yes,algebraic,"checks T(D,L) == T(D,R) (both through carriers)",-,changes meaning: with genuine end cores both are +-x/|x|; meaningful only with a sign rule (see report 2.4),tails summed
+frame_variations_format.py,802,T3Variations,yes,algebraic,any arrays,-,leaves (SPEC 9: plain arrays),-
+frame_variations_format.py,839,T3Variations.d,yes,algebraic,,-,none,-
+frame_variations_format.py,843,T3Variations.shape,yes,algebraic,,-,none,-
+frame_variations_format.py,847,T3Variations.stack_shape,yes,algebraic,,-,none,-
+frame_variations_format.py,858,T3Variations.variation_shapes,yes,algebraic,,-,none,-
+frame_variations_format.py,883,T3Variations.data,yes,algebraic,,-,none,-
+frame_variations_format.py,889,T3Variations.to_jax,yes,algebraic,,-,none,-
+frame_variations_format.py,893,T3Variations.to_numpy,yes,algebraic,,-,none,-
+frame_variations_format.py,897,T3Variations.copy,yes,algebraic,,-,none,-
+frame_variations_format.py,902,T3Variations.contains_jax,yes,algebraic,,-,none,-
+frame_variations_format.py,907,T3Variations.size,yes,algebraic,,-,none,-
+frame_variations_format.py,912,T3Variations.data_size,yes,algebraic,,-,none,-
+frame_variations_format.py,916,T3Variations.__repr__,yes,algebraic,,-,none,-
+frame_variations_format.py,920,T3Variations.validate,yes,algebraic,shapes,enforced,leaves,-
+frame_variations_format.py,973,T3Variations.__post_init__,yes,algebraic,,-,none,-
+frame_variations_format.py,976,T3Variations.unstack,yes,algebraic,,-,none,-
+frame_variations_format.py,1007,T3Variations.stack,yes,algebraic,,-,none,-
+frame_variations_format.py,1037,T3Variations.zeros,yes,algebraic,,-,leaves (to the tangent/cotangent classes),-
+frame_variations_format.py,1050,T3Variations.randn,yes,algebraic,,-,leaves (to the tangent/cotangent classes),-
+frame_variations_format.py,1059,T3Variations.unit,yes,algebraic,,-,leaves (to the tangent/cotangent classes),-
+frame_variations_format.py,1075,T3Variations.zeros_like,yes,algebraic,,-,leaves (to the tangent/cotangent classes),-
+frame_variations_format.py,1079,T3Variations.allclose,yes,algebraic,compares arrays,-,leaves,-
+frame_variations_format.py,1104,T3Variations.corewise_equal,yes,algebraic,,-,none,-
+frame_variations_format.py,1112,T3Variations.randn_like,yes,algebraic,,-,leaves (to the tangent/cotangent classes),-
+frame_variations_format.py,1116,T3Variations.to_vector,yes,algebraic,,-,leaves (to the tangent/cotangent classes),-
+frame_variations_format.py,1121,T3Variations.from_vector,yes,algebraic,,-,leaves (to the tangent/cotangent classes),-
+frame_variations_format.py,1133,T3Variations.save,yes,algebraic,,-,none,-
+frame_variations_format.py,1138,T3Variations.load,yes,algebraic,,-,none,-
+frame_variations_format.py,1147,T3Variations.reverse,yes,algebraic,,-,leaves,-
+frame_variations_format.py,1153,T3Variations.sum_stack,yes,algebraic,,-,leaves,-
+frame_variations_format.py,1158,T3Variations.__add__,yes,algebraic,,-,leaves,-
+frame_variations_format.py,1162,T3Variations.__sub__,yes,algebraic,,-,leaves,-
+frame_variations_format.py,1166,T3Variations.__mul__,yes,algebraic,,-,leaves,-
+frame_variations_format.py,1172,T3Variations.__neg__,yes,algebraic,,-,leaves,-
+frame_variations_format.py,1177,check_fv_pair,yes,algebraic,coordinate shapes fit the frame; C is the inner stack,enforced,none (leaves the frontend per SPEC 9),-
+frame_variations_format.py,1267,fv_to_t3,yes,algebraic,one single-slot term,-,none (index stays: right[ii+1:]),keeps tails (T3)
+frame_variations_format.py,1350,t3_orthogonal_representations,yes,tool,establishes orthonormal frame + consistent centers; squash_tails=True by default,-,"sweep: one more step at each end; returns (frame, centers)",squash default; squash_tails=False keeps open legs
+frame_variations_format.py,1444,T3FrameWeights,yes,algebraic,experimental,-,none (bond-indexed weights unchanged),-
+frame_variations_format.py,1469,T3FrameWeights.data,yes,algebraic,,-,none,-
+frame_variations_format.py,1472,T3FrameWeights.allclose,yes,algebraic,experimental weights,-,none,-
+frame_variations_format.py,1494,T3FrameWeights.corewise_equal,yes,algebraic,,-,none,-
+frame_variations_format.py,1502,T3FrameWeights.d,yes,algebraic,,-,none,-
+frame_variations_format.py,1506,T3FrameWeights.down_ranks,yes,algebraic,,-,none,-
+frame_variations_format.py,1510,T3FrameWeights.up_ranks,yes,algebraic,,-,none,-
+frame_variations_format.py,1514,T3FrameWeights.left_ranks,yes,algebraic,experimental weights,-,none,-
+frame_variations_format.py,1518,T3FrameWeights.right_ranks,yes,algebraic,experimental weights,-,none,-
+frame_variations_format.py,1522,T3FrameWeights.stack_shape,yes,algebraic,,-,none,-
+frame_variations_format.py,1525,T3FrameWeights.validate,yes,algebraic,,-,none,-
+frame_variations_format.py,1538,T3FrameWeights.__post_init__,yes,algebraic,,-,none,-
+frame_variations_format.py,1541,T3FrameWeights.is_consistent_with,yes,algebraic,,-,none,-
+frame_variations_format.py,1546,T3FrameWeights.reciprocal,yes,algebraic,,-,none,-
+frame_variations_format.py,1550,T3FrameWeights.sqrt,yes,algebraic,,-,none,-
+frame_variations_format.py,1555,T3FrameWeights.reverse,yes,algebraic,,-,none,-
+frame_variations_format.py,1560,T3FrameWeights.concatenate,yes,algebraic,,-,none,-
+frame_variations_format.py,1564,T3FrameWeights.kronecker,yes,algebraic,,-,none,-
+frame_variations_format.py,1568,T3FrameWeights.unstack,yes,algebraic,,-,none,-
+frame_variations_format.py,1574,T3FrameWeights.stack,yes,algebraic,,-,none,-
+frame_variations_format.py,1580,T3FrameWeights.from_t3weights,yes,algebraic,,-,none,-
+frame_variations_format.py,1591,t3svd_orthogonal_representations,yes,tool,establishes orthonormal frame (T3-SVD) + singular values,-,sweep (already_left_orthogonal path: the end step still needed),squashed T3-SVD output
+frame_variations_format.py,1630,check_fw_pair,yes,algebraic,experimental,-,none,-
+frame_variations_format.py,1675,fv_absorb_weights,yes,algebraic,experimental,-,none,-
+frame_variations_format.py,1709,_structurally_zero,no,algebraic,rank-0 detection,-,none,-
+frame_variations_format.py,1717,_old_frame_data,no,tool,"old frame at minimal ranks, or the empty frame",-,"harder: the empty frame has end cores (0,0,1),(1,0,0): no unit column possible",boundary 1
+frame_variations_format.py,1739,fv_aligned_padded_frame,yes,tool,establishes orthonormal aligned frame,-,harder at the zero start (end cores); else none,boundary 1
+manifold.py,49,manifold_dim,yes,analytic,minimal ranks (dimension formula),-,none,boundary ranks 1 in the structure
+manifold.py,108,T3Tangent,yes,algebraic,any coordinates,-,none,-
+manifold.py,150,T3Tangent.__post_init__,yes,algebraic,shapes,enforced,none,-
+manifold.py,153,T3Tangent.validate,yes,algebraic,shapes,enforced,none,-
+manifold.py,165,T3Tangent.align_padded,yes,tool,orthonormal aligned frame,-,harder at the zero start,boundary 1
+manifold.py,210,T3Tangent.__repr__,yes,algebraic,,-,none,-
+manifold.py,216,T3Tangent.d,yes,algebraic,,-,none,-
+manifold.py,220,T3Tangent.shape,yes,algebraic,,-,none,-
+manifold.py,224,T3Tangent.frame_stack_shape,yes,algebraic,,-,none,-
+manifold.py,229,T3Tangent.tangent_stack_shape,yes,algebraic,,-,none,-
+manifold.py,239,T3Tangent.stack_shape,yes,algebraic,,-,none,-
+manifold.py,244,T3Tangent.structure,yes,algebraic,,-,none,-
+manifold.py,248,T3Tangent.data,yes,algebraic,,-,none,-
+manifold.py,251,T3Tangent.to_jax,yes,algebraic,,-,none,-
+manifold.py,255,T3Tangent.to_numpy,yes,algebraic,,-,none,-
+manifold.py,259,T3Tangent.copy,yes,algebraic,,-,none,-
+manifold.py,264,T3Tangent.contains_jax,yes,algebraic,,-,none,-
+manifold.py,269,T3Tangent.size,yes,algebraic,,-,none,-
+manifold.py,274,T3Tangent.data_size,yes,algebraic,,-,none,-
+manifold.py,282,T3Tangent.to_dense,yes,algebraic,none; include_shift=True reads the point through the carrier L[d-1],-,centers: include_shift goes (SPEC 3.3); SILENT x/|x| + v if left,closes with ones (to_dense); keeps tails (to_t3)
+manifold.py,295,T3Tangent.to_t3,yes,algebraic,none; include_shift=True reads the point through the carrier L[d-1],-,centers: include_shift goes (SPEC 3.3); SILENT x/|x| + v if left,closes with ones (to_dense); keeps tails (to_t3)
+manifold.py,309,T3Tangent.to_vector,yes,algebraic,,-,none,-
+manifold.py,315,T3Tangent.from_vector,yes,algebraic,,-,none,-
+manifold.py,329,T3Tangent.save,yes,algebraic,,-,none,-
+manifold.py,335,T3Tangent.load,yes,algebraic,,-,none,-
+manifold.py,341,T3Tangent.reverse,yes,algebraic,,-,none,-
+manifold.py,348,T3Tangent.sum_tangents,yes,algebraic,,-,none,-
+manifold.py,358,T3Tangent.zeros,yes,algebraic,,-,none,-
+manifold.py,373,T3Tangent.unit,yes,algebraic,,-,none,-
+manifold.py,388,T3Tangent.zeros_like,yes,algebraic,,-,none,-
+manifold.py,396,T3Tangent._check_same_tangent_space,no,algebraic,same frame (all cores),"checked (values, safe mode); structural shapes always","changes meaning: tangents at x and 2x now pass (sign-fixed end cores), at x and -x may not",-
+manifold.py,423,T3Tangent.__add__,yes,algebraic,same frame,checked,none,-
+manifold.py,431,T3Tangent.__sub__,yes,algebraic,same frame,checked,none,-
+manifold.py,440,T3Tangent.__mul__,yes,algebraic,same frame,checked,none,-
+manifold.py,447,T3Tangent.__truediv__,yes,algebraic,same frame,checked,none,-
+manifold.py,454,T3Tangent.corewise_equal,yes,algebraic,,-,none,-
+manifold.py,463,T3Tangent.__neg__,yes,algebraic,same frame,checked,none,-
+manifold.py,466,T3Tangent.corewise_inner,yes,algebraic,coordinate dot (bare),-,none,open-correct as a dot
+manifold.py,482,T3Tangent.corewise_norm,yes,algebraic,coordinate dot (bare),-,none,open-correct as a dot
+manifold.py,491,T3Tangent.absorb_weights,yes,algebraic,experimental,-,none,-
+manifold.py,525,T3Tangent.weighted_norm,yes,algebraic,experimental,-,none,-
+manifold.py,538,T3Tangent.weighted_inner,yes,algebraic,experimental,-,none,-
+manifold.py,550,T3Tangent.normalized,yes,algebraic,coordinate norm,-,none,-
+manifold.py,559,T3Tangent.allclose,yes,analytic,compares through the difference; gauge check needs orthonormal frame,checked,none,open
+manifold.py,586,T3Tangent.minimal_ranks,yes,analytic,minimal ranks,-,none,-
+manifold.py,591,T3Tangent.tangent_space_dimension,yes,analytic,minimal ranks,-,none,-
+manifold.py,601,T3Tangent.has_minimal_ranks,yes,analytic,minimal ranks,-,none,-
+manifold.py,609,T3Tangent.has_numerically_minimal_ranks,yes,algebraic,checker,-,ends (via the residual),open
+manifold.py,614,T3Tangent.is_orthogonal,yes,algebraic,checker,-,ends (via the residual),open
+manifold.py,620,T3Tangent._gauge_scale,no,algebraic,measures gaugedness (checker),-,"ends: backend stops exempting L[d-1] by slicing left[:-1] (the gauge slots are 0..d-2: the slice stays, now as ""no gauge at the last slot"")",open
+manifold.py,631,T3Tangent.gauge_residual,yes,algebraic,measures gaugedness (checker),-,"ends: backend stops exempting L[d-1] by slicing left[:-1] (the gauge slots are 0..d-2: the slice stays, now as ""no gauge at the last slot"")",open
+manifold.py,675,T3Tangent.is_gauged,yes,algebraic,measures gaugedness (checker),-,"ends: backend stops exempting L[d-1] by slicing left[:-1] (the gauge slots are 0..d-2: the slice stays, now as ""no gauge at the last slot"")",open
+manifold.py,693,T3Tangent.probe,yes,algebraic,J: needs only the frame,-,"none (engine, other lane)",closes with ones (ones-started sweeps)
+manifold.py,752,T3Tangent.probe_transpose,yes,algebraic,J^T: a covector; gauged output only through Pi,-,none (engine),closes with ones
+manifold.py,836,T3Tangent.apply,yes,algebraic,J: needs only the frame,-,"none (engine, other lane)",closes with ones (ones-started sweeps)
+manifold.py,881,T3Tangent.entries,yes,algebraic,J: needs only the frame,-,"none (engine, other lane)",closes with ones (ones-started sweeps)
+manifold.py,927,T3Tangent.apply_transpose,yes,algebraic,J^T: a covector; gauged output only through Pi,-,none (engine),closes with ones
+manifold.py,973,T3Tangent.entries_transpose,yes,algebraic,J^T: a covector; gauged output only through Pi,-,none (engine),closes with ones
+manifold.py,1003,T3Tangent.unstack_tangents,yes,algebraic,K / C axes,-,none,-
+manifold.py,1020,T3Tangent.unstack_frame,yes,algebraic,K / C axes,-,none,-
+manifold.py,1038,T3Tangent.stack_tangents,yes,algebraic,K / C axes,-,none,-
+manifold.py,1067,T3Tangent.stack_frame,yes,algebraic,K / C axes,-,none,-
+manifold.py,1094,_frame_core_shapes,no,algebraic,structure,-,none,-
+manifold.py,1100,_require_orthogonal_frame,no,algebraic,checks orthonormal frame (precondition guard),checked,ends (via the residual),open
+manifold.py,1119,ManifoldGeometry,yes,analytic,,-,none,-
+manifold.py,1150,ManifoldGeometry.frame,yes,tool,establishes orthonormal frame,-,sweep; becomes base_point (returns frame and the point data),squashes
+manifold.py,1158,ManifoldGeometry.randn,yes,analytic,orthonormal frame (Pi of white noise),checked,none,open-correct; wrong for a wide leg closed by a vector
+manifold.py,1181,ManifoldGeometry.random_orthogonal,yes,tool,random orthonormal frame + Gaussian,-,sweep (leaves per SPEC 9),squashed
+manifold.py,1195,ManifoldGeometry.randn_like,yes,analytic,orthonormal frame (Pi of white noise),checked,none,open-correct; wrong for a wide leg closed by a vector
+manifold.py,1202,ManifoldGeometry.project,yes,analytic,orthonormal frame,checked,none (retyped riesz),open-correct
+manifold.py,1221,ManifoldGeometry.project_oblique,yes,analytic,orthonormal frame (result gauged),checked,none,open-correct
+manifold.py,1238,ManifoldGeometry.inner,yes,analytic,orthonormal frame; gauges first,checked,none,"open-correct (checked numerically: coordinate dot = open inner, not the ones-closed one)"
+manifold.py,1264,ManifoldGeometry.norm,yes,analytic,orthonormal frame; gauges first,checked,none,"open-correct (checked numerically: coordinate dot = open inner, not the ones-closed one)"
+manifold.py,1282,ManifoldGeometry.retract,yes,analytic,orthonormal frame; the point via the carrier (tv_retract include_shift),checked (orth),centers: SILENT retraction from x/|x| if not changed,truncation keeps the boundary ranks
+manifold.py,1305,ManifoldGeometry.project_ambient,yes,analytic,orthonormal frame,checked,none,"'contraction': closes the frame's legs with ones (Riesz of the closing's transpose); 'dense': assumes size 1, silently wrong shapes otherwise"
+manifold.py,1338,ManifoldGeometry.transport,yes,analytic,orthonormal new frame,checked,none,as project_ambient
+manifold.py,1355,CorewiseGeometry,yes,algebraic,flat,-,none,-
+manifold.py,1388,CorewiseGeometry.frame,yes,algebraic,"corewise frame (B,G,G,G); no orthonormality",-,none (the corewise frame keeps G in every store; unaffected),-
+manifold.py,1395,CorewiseGeometry.randn,yes,algebraic,"corewise frame (B,G,G,G); no orthonormality",-,none (the corewise frame keeps G in every store; unaffected),-
+manifold.py,1405,CorewiseGeometry.randn_like,yes,algebraic,"corewise frame (B,G,G,G); no orthonormality",-,none (the corewise frame keeps G in every store; unaffected),-
+manifold.py,1412,CorewiseGeometry.project,yes,algebraic,"corewise frame (B,G,G,G); no orthonormality",-,none (the corewise frame keeps G in every store; unaffected),-
+manifold.py,1419,CorewiseGeometry.inner,yes,algebraic,"corewise frame (B,G,G,G); no orthonormality",-,none (the corewise frame keeps G in every store; unaffected),-
+manifold.py,1431,CorewiseGeometry.norm,yes,algebraic,"corewise frame (B,G,G,G); no orthonormality",-,none (the corewise frame keeps G in every store; unaffected),-
+manifold.py,1439,CorewiseGeometry.retract,yes,algebraic,"corewise frame (B,G,G,G); no orthonormality",-,none (the corewise frame keeps G in every store; unaffected),-
+manifold.py,1476,_flatten_tangents,no,algebraic,gauge scale bookkeeping,-,leaves (SPEC 9: no recorded scale),-
+manifold.py,1494,_operand_gauge_scale,no,algebraic,gauge scale bookkeeping,-,leaves (SPEC 9: no recorded scale),-
+manifold.py,1500,_record_gauge_scale,no,algebraic,gauge scale bookkeeping,-,leaves (SPEC 9: no recorded scale),-
+manifold.py,1506,_record_sum_gauge_scale,no,algebraic,gauge scale bookkeeping,-,leaves (SPEC 9: no recorded scale),-
+manifold.py,1515,_record_scaled_gauge_scale,no,algebraic,gauge scale bookkeeping,-,leaves (SPEC 9: no recorded scale),-
+manifold.py,1524,_record_stacked_gauge_scale,no,algebraic,gauge scale bookkeeping,-,leaves (SPEC 9: no recorded scale),-
+shared_geometry.py,44,_require_tied_factors,no,algebraic,checks tied factors (guard),checked,none,-
+shared_geometry.py,60,_require_tied_factors_uniform,no,algebraic,checks tied factors (guard),checked,none,-
+shared_geometry.py,75,SharedGeometry,yes,analytic,tied factors,checked,leaves (SPEC 9),-
+shared_geometry.py,114,SharedGeometry.__init__,yes,algebraic,,-,none,-
+shared_geometry.py,138,SharedGeometry.base_name,yes,algebraic,,-,none,-
+shared_geometry.py,144,SharedGeometry.is_uniform,yes,algebraic,,-,none,-
+shared_geometry.py,149,SharedGeometry._is_manifold_kind,no,algebraic,,-,none,-
+shared_geometry.py,152,SharedGeometry.__eq__,yes,algebraic,,-,none,-
+shared_geometry.py,160,SharedGeometry.__hash__,yes,algebraic,,-,none,-
+shared_geometry.py,163,SharedGeometry.__repr__,yes,algebraic,,-,none,-
+shared_geometry.py,166,SharedGeometry.groups,yes,algebraic,,-,none,-
+shared_geometry.py,171,SharedGeometry.frame,yes,tool,establishes orthonormal frame of the tied point,checked (tied),sweep,squashes
+shared_geometry.py,199,SharedGeometry.shared_frame_data,yes,analytic,orthonormal frame + consistent point (the companion is built from the centers),checked (orth),centers: fv_shared_frame_data zips L against R; with genuine end cores the centers come out normalized (SILENT scale error),zipper starts from ones
+shared_geometry.py,215,SharedGeometry.precompute,yes,analytic,orthonormal frame + consistent point (the companion is built from the centers),checked (orth),centers: fv_shared_frame_data zips L against R; with genuine end cores the centers come out normalized (SILENT scale error),zipper starts from ones
+shared_geometry.py,223,SharedGeometry.project,yes,analytic,orthonormal frame; tied factors; the companion,checked,centers through the companion,open-correct
+shared_geometry.py,250,SharedGeometry.project_oblique,yes,analytic,orthonormal frame; tied factors; the companion,checked,centers through the companion,open-correct
+shared_geometry.py,258,SharedGeometry.inner,yes,analytic,orthonormal frame; tied factors; the companion,checked,centers through the companion,open-correct
+shared_geometry.py,263,SharedGeometry.norm,yes,analytic,orthonormal frame; tied factors; the companion,checked,centers through the companion,open-correct
+shared_geometry.py,267,SharedGeometry.randn,yes,analytic,orthonormal frame; tied factors; the companion,checked,centers through the companion,open-correct
+shared_geometry.py,276,SharedGeometry.randn_like,yes,analytic,orthonormal frame; tied factors; the companion,checked,centers through the companion,open-correct
+shared_geometry.py,282,SharedGeometry.retract,yes,analytic,orthonormal; tied; the point via the carrier,checked,centers: SILENT if not changed,-
+shared_geometry.py,342,SharedGeometry.project_ambient,yes,analytic,orthonormal frame; tied factors; the companion,checked,centers through the companion,open-correct
+shared_geometry.py,374,SharedGeometry.transport,yes,analytic,orthonormal frame; tied factors; the companion,checked,centers through the companion,open-correct
+shared_geometry.py,390,shared,yes,algebraic,,-,"none (shared_manifold, shared_corewise leave)",-
+shared_geometry.py,401,shared_manifold,yes,algebraic,,-,"none (shared_manifold, shared_corewise leave)",-
+shared_geometry.py,406,shared_corewise,yes,algebraic,,-,"none (shared_manifold, shared_corewise leave)",-
+uniform_frame_variations_format.py,49,UT3FrameMasks,yes,algebraic,"prefix masks, d+1 bond rows for left/right",enforced (shapes),none (bond rows kept),boundary rows: one real slot assumed at slot 0 by some consumers
+uniform_frame_variations_format.py,65,UT3FrameMasks.__post_init__,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,74,UT3FrameMasks.data,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,80,UT3Frame,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,118,UT3Frame.data,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,133,UT3Frame.d,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,137,UT3Frame.N,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,141,UT3Frame.nD,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,145,UT3Frame.nU,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,149,UT3Frame.rL,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,153,UT3Frame.rR,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,157,UT3Frame.stack_shape,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,161,UT3Frame.uniform_structure,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,173,UT3Frame.uniform_variation_shapes,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,184,UT3Frame.down_ranks,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,188,UT3Frame.up_ranks,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,192,UT3Frame.left_ranks,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,196,UT3Frame.right_ranks,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,200,UT3Frame.structure,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,214,UT3Frame.apply_masks,yes,algebraic,zeroes padding,-,none,-
+uniform_frame_variations_format.py,225,UT3Frame.orthogonality_residual,yes,algebraic,checker,-,"ends: backend stops exempting mleft[:-1], mright[1:]",open
+uniform_frame_variations_format.py,233,UT3Frame.padded,yes,tool,orthonormal padded frame; boundary 1,enforced (raises on boundary != 1),harder at the zero start (as ragged),requires boundary 1
+uniform_frame_variations_format.py,274,UT3Frame.is_orthogonal,yes,algebraic,checker,-,"ends: backend stops exempting mleft[:-1], mright[1:]",open
+uniform_frame_variations_format.py,281,UT3Frame.minimal_ranks,yes,algebraic,ranks from masks,-,none,-
+uniform_frame_variations_format.py,287,UT3Frame.has_minimal_ranks,yes,algebraic,ranks from masks,-,none,-
+uniform_frame_variations_format.py,297,UT3Frame.has_numerically_minimal_ranks,yes,analytic,orthonormal,checked inline,ends,open
+uniform_frame_variations_format.py,306,UT3Frame.consistency_residual,yes,algebraic,"T(D,L) vs T(D,R) through carriers",-,changes meaning (as ragged),tails summed
+uniform_frame_variations_format.py,314,UT3Frame.is_consistent,yes,algebraic,"T(D,L) vs T(D,R) through carriers",-,changes meaning (as ragged),tails summed
+uniform_frame_variations_format.py,322,UT3Frame.allclose,yes,analytic,same base point via to_ut3 (carrier),-,centers: SILENT,closes with ones
+uniform_frame_variations_format.py,346,UT3Frame.from_t3frame,yes,algebraic,packing,-,none,-
+uniform_frame_variations_format.py,369,UT3Frame.corewise_equal,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,380,UT3Frame.to_t3frame,yes,algebraic,packing,-,none,-
+uniform_frame_variations_format.py,393,UT3Frame.from_ut3,yes,tool,establishes orthonormal frame,-,sweep (pad-safe end step),squashes
+uniform_frame_variations_format.py,398,UT3Frame.to_ut3,yes,algebraic,reads the point through the carrier,-,centers: SILENT x/|x|; moves to the base point,closes with ones
+uniform_frame_variations_format.py,406,UT3Frame.to_dense,yes,algebraic,reads the point through the carrier,-,centers: SILENT x/|x|; moves to the base point,closes with ones
+uniform_frame_variations_format.py,410,UT3Frame.reverse,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,418,UT3Frame.orthogonalize,yes,tool,establishes orthonormal frame,-,sweep (pad-safe end step),squashes
+uniform_frame_variations_format.py,425,UT3Frame.random_orthogonal,yes,tool,orthonormal frame,-,sweep,squashed
+uniform_frame_variations_format.py,439,UT3Frame.random_orthogonal_like,yes,tool,orthonormal frame,-,sweep,squashed
+uniform_frame_variations_format.py,445,UT3Frame.save,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,450,UT3Frame.load,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,457,UT3Frame.supercores,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,463,UT3Frame.contains_jax,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,467,UT3Frame.to_jax,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,471,UT3Frame.to_numpy,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,475,UT3Frame.copy,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,480,UT3Frame.__repr__,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,485,UT3Frame.validate,yes,algebraic,shapes: one padded width per store for every bond,enforced,none,no rule on boundary masks
+uniform_frame_variations_format.py,527,UT3Frame.__post_init__,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,530,UT3Frame.unstack,yes,algebraic,C axis,-,none,-
+uniform_frame_variations_format.py,539,UT3Frame.stack,yes,algebraic,C axis,-,none,-
+uniform_frame_variations_format.py,547,UT3VariationsMasks,yes,algebraic,"variation masks = frame masks shifted (left[:-1], right[1:])",enforced,"leaves (SPEC 6); the slicing itself is the site legs, not a gauge shift",-
+uniform_frame_variations_format.py,559,UT3VariationsMasks.__post_init__,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,568,UT3VariationsMasks.data,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,575,UT3Variations,yes,algebraic,,-,leaves (SPEC 9),-
+uniform_frame_variations_format.py,608,UT3Variations.d,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,612,UT3Variations.N,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,616,UT3Variations.nD,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,620,UT3Variations.nU,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,624,UT3Variations.rL,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,628,UT3Variations.rR,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,632,UT3Variations.stack_shape,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,636,UT3Variations.uniform_structure,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,648,UT3Variations.uniform_variation_shapes,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,659,UT3Variations.down_ranks,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,663,UT3Variations.up_ranks,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,667,UT3Variations.variation_left_ranks,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,671,UT3Variations.variation_right_ranks,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,675,UT3Variations.structure,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,690,UT3Variations.data,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,698,UT3Variations.allclose,yes,algebraic,compares arrays,-,leaves,-
+uniform_frame_variations_format.py,726,UT3Variations.corewise_equal,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,737,UT3Variations.apply_masks,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,744,UT3Variations.from_t3variations,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,763,UT3Variations.to_t3variations,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,776,UT3Variations.supercores,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,781,UT3Variations.contains_jax,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,785,UT3Variations.to_jax,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,789,UT3Variations.to_numpy,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,792,UT3Variations.copy,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,797,UT3Variations.__repr__,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,802,UT3Variations.validate,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,830,UT3Variations.__post_init__,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,833,UT3Variations.unstack,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,842,UT3Variations.stack,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,849,UT3Variations._check_same_tangent_structure,no,algebraic,,-,none,-
+uniform_frame_variations_format.py,864,UT3Variations.__add__,yes,algebraic,,-,leaves,-
+uniform_frame_variations_format.py,870,UT3Variations.__sub__,yes,algebraic,,-,leaves,-
+uniform_frame_variations_format.py,876,UT3Variations.__mul__,yes,algebraic,,-,leaves,-
+uniform_frame_variations_format.py,883,UT3Variations.__neg__,yes,algebraic,,-,leaves,-
+uniform_frame_variations_format.py,888,UT3Variations.reverse,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,895,UT3Variations.save,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,900,UT3Variations.load,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,905,UT3Variations.sum_stack,yes,algebraic,,-,leaves,-
+uniform_frame_variations_format.py,914,UT3Variations._filled,no,algebraic,,-,none,-
+uniform_frame_variations_format.py,936,UT3Variations.zeros,yes,algebraic,,-,leaves (to the tangent/cotangent classes),-
+uniform_frame_variations_format.py,949,UT3Variations.randn,yes,algebraic,,-,leaves (to the tangent/cotangent classes),-
+uniform_frame_variations_format.py,963,UT3Variations.unit,yes,algebraic,,-,leaves (to the tangent/cotangent classes),-
+uniform_frame_variations_format.py,990,UT3Variations._variation_masks_of,no,algebraic,,-,none,-
+uniform_frame_variations_format.py,998,UT3Variations.zeros_like,yes,algebraic,,-,leaves (to the tangent/cotangent classes),-
+uniform_frame_variations_format.py,1005,UT3Variations.randn_like,yes,algebraic,,-,leaves (to the tangent/cotangent classes),-
+uniform_frame_variations_format.py,1016,check_ufv_pair,yes,algebraic,shapes and masks of the pair,enforced,none,-
+uniform_frame_variations_format.py,1100,ut3_orthogonal_representations,yes,tool,orthonormal frame + centers; pad-safe sweep,-,sweep: one more pad-safe step at each end,squash default
+uniform_frame_variations_format.py,1198,UT3FrameWeights,yes,algebraic,experimental,-,none,-
+uniform_frame_variations_format.py,1245,UT3FrameWeights.supercores,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1251,UT3FrameWeights.data,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1259,UT3FrameWeights.d,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1263,UT3FrameWeights.nD,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1267,UT3FrameWeights.nU,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1271,UT3FrameWeights.rL,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1275,UT3FrameWeights.rR,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1279,UT3FrameWeights.stack_shape,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1285,UT3FrameWeights.down_ranks,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1289,UT3FrameWeights.up_ranks,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1293,UT3FrameWeights.left_ranks,yes,algebraic,experimental weights,-,none,-
+uniform_frame_variations_format.py,1297,UT3FrameWeights.right_ranks,yes,algebraic,experimental weights,-,none,-
+uniform_frame_variations_format.py,1301,UT3FrameWeights.validate,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1317,UT3FrameWeights.__post_init__,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1320,UT3FrameWeights.__repr__,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1326,UT3FrameWeights.is_consistent_with,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1337,UT3FrameWeights.reciprocal,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1344,UT3FrameWeights.sqrt,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1349,UT3FrameWeights.concatenate,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1353,UT3FrameWeights.kronecker,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1359,UT3FrameWeights.from_ut3weights,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1375,UT3FrameWeights.from_t3frameweights,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1395,UT3FrameWeights.allclose,yes,algebraic,experimental weights,-,none,-
+uniform_frame_variations_format.py,1420,UT3FrameWeights.corewise_equal,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1430,UT3FrameWeights.to_t3frameweights,yes,algebraic,,-,none,-
+uniform_frame_variations_format.py,1443,_frame_weights_from_data,no,algebraic,experimental,-,none,-
+uniform_frame_variations_format.py,1449,ut3svd_orthogonal_representations,yes,tool,orthonormal frame (T3-SVD),-,sweep,squashed
+uniform_frame_variations_format.py,1466,check_ufw_pair,yes,algebraic,experimental,-,none,-
+uniform_frame_variations_format.py,1517,ufv_absorb_weights,yes,algebraic,experimental,-,none,-
+uniform_frame_variations_format.py,1570,_frame_of,no,tool,old frame or empty frame,-,harder at the empty frame (end cores),boundary 1
+uniform_frame_variations_format.py,1578,_old_frame_data,no,tool,old frame or empty frame,-,harder at the empty frame (end cores),boundary 1
+uniform_frame_variations_format.py,1603,ufv_aligned_padded_frame,yes,tool,orthonormal aligned frame,-,harder at the zero start,boundary 1
+uniform_manifold.py,53,_broadcast_variation_masks_over_K,no,algebraic,,-,none,-
+uniform_manifold.py,73,_ut3frame_from_data,no,algebraic,,-,none,-
+uniform_manifold.py,77,_ut3variations_from_data,no,algebraic,,-,none,-
+uniform_manifold.py,81,_flatten_tangents,no,algebraic,gauge scale bookkeeping,-,leaves (SPEC 9: no recorded scale),-
+uniform_manifold.py,92,UT3Tangent,yes,algebraic,any coordinates,-,none,-
+uniform_manifold.py,129,UT3Tangent.__post_init__,yes,algebraic,,-,none,-
+uniform_manifold.py,132,UT3Tangent.validate,yes,algebraic,,-,none,-
+uniform_manifold.py,144,UT3Tangent.align_padded,yes,tool,orthonormal aligned frame,-,harder at the zero start,boundary 1
+uniform_manifold.py,183,UT3Tangent.__repr__,yes,algebraic,,-,none,-
+uniform_manifold.py,190,UT3Tangent.d,yes,algebraic,,-,none,-
+uniform_manifold.py,194,UT3Tangent.shape,yes,algebraic,,-,none,-
+uniform_manifold.py,198,UT3Tangent.frame_stack_shape,yes,algebraic,,-,none,-
+uniform_manifold.py,203,UT3Tangent.tangent_stack_shape,yes,algebraic,,-,none,-
+uniform_manifold.py,213,UT3Tangent.stack_shape,yes,algebraic,,-,none,-
+uniform_manifold.py,218,UT3Tangent.structure,yes,algebraic,,-,none,-
+uniform_manifold.py,225,UT3Tangent.data,yes,algebraic,,-,none,-
+uniform_manifold.py,228,UT3Tangent.to_jax,yes,algebraic,,-,none,-
+uniform_manifold.py,232,UT3Tangent.to_numpy,yes,algebraic,,-,none,-
+uniform_manifold.py,236,UT3Tangent.copy,yes,algebraic,,-,none,-
+uniform_manifold.py,241,UT3Tangent.contains_jax,yes,algebraic,,-,none,-
+uniform_manifold.py,246,UT3Tangent._check_same_tangent_space,no,algebraic,same frame,checked,changes meaning (as ragged),-
+uniform_manifold.py,271,UT3Tangent.__add__,yes,algebraic,same frame,checked,none,-
+uniform_manifold.py,277,UT3Tangent.__sub__,yes,algebraic,same frame,checked,none,-
+uniform_manifold.py,284,UT3Tangent.corewise_equal,yes,algebraic,,-,none,-
+uniform_manifold.py,293,UT3Tangent.__mul__,yes,algebraic,same frame,checked,none,-
+uniform_manifold.py,300,UT3Tangent.__neg__,yes,algebraic,same frame,checked,none,-
+uniform_manifold.py,303,UT3Tangent.corewise_inner,yes,algebraic,coordinate dot (bare),-,none,open-correct as a dot
+uniform_manifold.py,315,UT3Tangent.corewise_norm,yes,algebraic,coordinate dot (bare),-,none,open-correct as a dot
+uniform_manifold.py,323,UT3Tangent.absorb_weights,yes,algebraic,experimental weights,-,none,-
+uniform_manifold.py,337,UT3Tangent.weighted_norm,yes,algebraic,experimental,-,none,-
+uniform_manifold.py,353,UT3Tangent.weighted_inner,yes,algebraic,experimental,-,none,-
+uniform_manifold.py,364,UT3Tangent.normalized,yes,algebraic,coordinate norm,-,none,-
+uniform_manifold.py,378,UT3Tangent.allclose,yes,analytic,gauge,checked,none,open
+uniform_manifold.py,402,UT3Tangent.minimal_ranks,yes,analytic,minimal ranks,-,none,-
+uniform_manifold.py,408,UT3Tangent.tangent_space_dimension,yes,analytic,minimal ranks,-,none,-
+uniform_manifold.py,434,UT3Tangent.has_minimal_ranks,yes,analytic,minimal ranks,-,none,-
+uniform_manifold.py,441,UT3Tangent.has_numerically_minimal_ranks,yes,algebraic,checker,-,ends,open
+uniform_manifold.py,446,UT3Tangent.is_orthogonal,yes,algebraic,checker,-,ends,open
+uniform_manifold.py,452,UT3Tangent._gauge_scale,no,algebraic,checker,-,ends: the uniform residual reads L_sc[d-1] and discards it; with genuine cores slice to d-1 slots by rule (no gauge on the last slot),open
+uniform_manifold.py,460,UT3Tangent.gauge_residual,yes,algebraic,checker,-,ends: the uniform residual reads L_sc[d-1] and discards it; with genuine cores slice to d-1 slots by rule (no gauge on the last slot),open
+uniform_manifold.py,474,UT3Tangent.is_gauged,yes,algebraic,checker,-,ends: the uniform residual reads L_sc[d-1] and discards it; with genuine cores slice to d-1 slots by rule (no gauge on the last slot),open
+uniform_manifold.py,484,UT3Tangent.to_ut3,yes,algebraic,include_shift reads column 0 of L_sc[-1],-,centers: SILENT if include_shift kept,closes with ones; anchor tests record the uniform shifted tangent wrong on tailed frames
+uniform_manifold.py,498,UT3Tangent.to_dense,yes,algebraic,include_shift reads column 0 of L_sc[-1],-,centers: SILENT if include_shift kept,closes with ones; anchor tests record the uniform shifted tangent wrong on tailed frames
+uniform_manifold.py,508,UT3Tangent.to_t3tangent,yes,algebraic,,-,none,-
+uniform_manifold.py,521,UT3Tangent.from_t3tangent,yes,algebraic,,-,none,-
+uniform_manifold.py,548,UT3Tangent.reverse,yes,algebraic,,-,none,-
+uniform_manifold.py,557,UT3Tangent.probe,yes,algebraic,J: needs only the frame,-,"none (engine, other lane)",closes with ones (ones-started sweeps)
+uniform_manifold.py,593,UT3Tangent.apply,yes,algebraic,J: needs only the frame,-,"none (engine, other lane)",closes with ones (ones-started sweeps)
+uniform_manifold.py,619,UT3Tangent.entries,yes,algebraic,J: needs only the frame,-,"none (engine, other lane)",closes with ones (ones-started sweeps)
+uniform_manifold.py,645,UT3Tangent.probe_transpose,yes,algebraic,J^T: a covector; gauged output only through Pi,-,none (engine),closes with ones
+uniform_manifold.py,696,UT3Tangent.apply_transpose,yes,algebraic,J^T: a covector; gauged output only through Pi,-,none (engine),closes with ones
+uniform_manifold.py,717,UT3Tangent.entries_transpose,yes,algebraic,J^T: a covector; gauged output only through Pi,-,none (engine),closes with ones
+uniform_manifold.py,734,UT3Tangent.sum_tangents,yes,algebraic,,-,none,-
+uniform_manifold.py,746,UT3Tangent.zeros,yes,algebraic,,-,none,-
+uniform_manifold.py,764,UT3Tangent.unit,yes,algebraic,,-,none,-
+uniform_manifold.py,780,UT3Tangent.zeros_like,yes,algebraic,,-,none,-
+uniform_manifold.py,785,UT3Tangent.unstack_tangents,yes,algebraic,K / C axes,-,none,-
+uniform_manifold.py,798,UT3Tangent.unstack_frame,yes,algebraic,K / C axes,-,none,-
+uniform_manifold.py,814,UT3Tangent.stack_tangents,yes,algebraic,K / C axes,-,none,-
+uniform_manifold.py,836,UT3Tangent.stack_frame,yes,algebraic,K / C axes,-,none,-
+uniform_manifold.py,884,_ut3_from_data,no,algebraic,,-,none,-
+uniform_manifold.py,888,_require_orthogonal_frame,no,algebraic,guard,checked,ends,open
+uniform_manifold.py,907,_randn_variations_at,no,algebraic,,-,none,-
+uniform_manifold.py,923,_keep_raw_padding,no,algebraic,,-,none,-
+uniform_manifold.py,935,UniformManifoldGeometry,yes,analytic,,-,none,-
+uniform_manifold.py,967,UniformManifoldGeometry.frame,yes,tool,orthonormal frame,-,sweep,squashes
+uniform_manifold.py,974,UniformManifoldGeometry.randn,yes,analytic,orthonormal frame,checked,none,open-correct where the boundary real slot is honoured
+uniform_manifold.py,991,UniformManifoldGeometry.random_orthogonal,yes,tool,orthonormal frame,-,sweep,squashes
+uniform_manifold.py,1005,UniformManifoldGeometry.randn_like,yes,analytic,orthonormal frame,checked,none,open-correct where the boundary real slot is honoured
+uniform_manifold.py,1014,UniformManifoldGeometry.project,yes,analytic,orthonormal frame,checked,none,open-correct where the boundary real slot is honoured
+uniform_manifold.py,1029,UniformManifoldGeometry.project_oblique,yes,analytic,orthonormal frame,checked,none,open-correct where the boundary real slot is honoured
+uniform_manifold.py,1044,UniformManifoldGeometry.inner,yes,analytic,orthonormal frame,checked,none,open-correct where the boundary real slot is honoured
+uniform_manifold.py,1070,UniformManifoldGeometry.norm,yes,analytic,orthonormal frame,checked,none,open-correct where the boundary real slot is honoured
+uniform_manifold.py,1088,UniformManifoldGeometry.retract,yes,analytic,orthonormal; the point via the carrier,checked,centers: SILENT if not changed,anchor tests: wrong on a tailed frame (uniform)
+uniform_manifold.py,1101,UniformManifoldGeometry.project_ambient,yes,analytic,orthonormal frame,checked,none,open-correct where the boundary real slot is honoured
+uniform_manifold.py,1127,UniformManifoldGeometry.transport,yes,analytic,orthonormal frame,checked,none,open-correct where the boundary real slot is honoured
+uniform_manifold.py,1141,UniformCorewiseGeometry,yes,algebraic,flat,-,none,-
+uniform_manifold.py,1169,UniformCorewiseGeometry.frame,yes,algebraic,corewise frame,-,none,-
+uniform_manifold.py,1183,UniformCorewiseGeometry.randn,yes,algebraic,corewise frame,-,none,-
+uniform_manifold.py,1196,UniformCorewiseGeometry.randn_like,yes,algebraic,corewise frame,-,none,-
+uniform_manifold.py,1205,UniformCorewiseGeometry.project,yes,algebraic,corewise frame,-,none,-
+uniform_manifold.py,1216,UniformCorewiseGeometry.inner,yes,algebraic,corewise frame,-,none,-
+uniform_manifold.py,1228,UniformCorewiseGeometry.norm,yes,algebraic,corewise frame,-,none,-
+uniform_manifold.py,1236,UniformCorewiseGeometry.retract,yes,algebraic,corewise frame,-,none,-
+fitting.py,141,_member_form,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,172,_unwrapped,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,180,LeastSquaresBatch,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,261,LeastSquaresBatch.__init__,yes,algebraic,,-,none,-
+fitting.py,296,LeastSquaresBatch.__eq__,yes,algebraic,,-,none,-
+fitting.py,301,LeastSquaresBatch._form,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,305,LeastSquaresBatch._mode_sizes,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,312,LeastSquaresBatch.__repr__,yes,algebraic,,-,none,-
+fitting.py,319,LeastSquaresBatch.data,yes,algebraic,,-,none,-
+fitting.py,327,LeastSquaresBatch._from_data,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,342,LeastSquaresBatch.pack,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,375,LeastSquaresBatch.unpack,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,431,LeastSquaresBatch.take,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,442,LeastSquaresBatch.data_metric,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,468,LeastSquaresBatch.check,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,487,LeastSquaresBatch.n_measurements,yes,algebraic,,-,none,-
+fitting.py,492,_sample_widths,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,505,probe_rescale_coordinates,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,601,apply_rescale_coordinates,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,682,_is_uniform_frame,no,algebraic,same frame / wrapping,checked,none,-
+fitting.py,686,_require_at_frame,no,algebraic,same frame / wrapping,checked,none,-
+fitting.py,717,_tangent_at,no,algebraic,same frame / wrapping,checked,none,-
+fitting.py,733,_coordinates_of,no,algebraic,same frame / wrapping,checked,none,-
+fitting.py,738,ragged_backend_geometry,yes,algebraic,dispatch,-,none,-
+fitting.py,757,LocalModel,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,860,LocalModel.oracle,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,865,LocalModel.batch,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,875,LocalModel.held,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,880,LocalModel.frame,yes,analytic,orthonormal frame + consistent centers,checked at a given frame,centers (through the backend),-
+fitting.py,887,LocalModel.is_exact,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,891,LocalModel._require_exact,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,896,LocalModel._coordinates,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,900,LocalModel._per_mode,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,907,LocalModel._tangent,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,912,LocalModel.objective_value,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,916,LocalModel.residual,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,922,LocalModel.gradient,yes,analytic,orthonormal frame + consistent centers,checked at a given frame,centers (through the backend),-
+fitting.py,925,LocalModel.jacobian,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,932,LocalModel.gn_quadratic,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,938,LocalModel.gn_hessian,yes,analytic,orthonormal frame + consistent centers,checked at a given frame,centers (through the backend),-
+fitting.py,943,LocalModel.hessian,yes,analytic,orthonormal frame + consistent centers,checked at a given frame,centers (through the backend),-
+fitting.py,946,LocalModel.quadratic,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,949,LocalModel.curvature_hessian,yes,analytic,orthonormal frame + consistent centers,checked at a given frame,centers (through the backend),-
+fitting.py,953,LocalModel.curvature_quadratic,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,957,LocalModel.evaluate,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,963,LocalModel.retract,yes,analytic,orthonormal frame + consistent centers,checked at a given frame,centers (through the backend),-
+fitting.py,970,_frontend_frame,no,algebraic,same frame / wrapping,checked,none,-
+fitting.py,986,_require_layer,no,algebraic,dispatch,-,none,-
+fitting.py,1006,_is_manifold,no,algebraic,dispatch,-,none,-
+fitting.py,1013,_sharing_of,no,algebraic,dispatch,-,none,-
+fitting.py,1017,backend_geometry,yes,algebraic,dispatch,-,none,-
+fitting.py,1037,_tied,no,algebraic,dispatch,-,none,-
+fitting.py,1050,prepare_batch,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+fitting.py,1101,check_given_frame,yes,analytic,"orthonormal + consistent + represents x (reads (D,L) as the point) + tied",checked (safe mode),"centers: base = T(D,L) gives x/|x|; must take the base point",-
+fitting.py,1137,local_model,yes,analytic,frame= (given) must be a frame of x; centers optional,checked,centers: a frame alone no longer gives the point (it gives x/|x|),-
+optimizers.py,71,_ragged_minimal,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+optimizers.py,85,_Setup,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+optimizers.py,91,_Setup.rewrap,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+optimizers.py,97,_setup,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+optimizers.py,111,_same_kind_and_order,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+optimizers.py,125,_frontend_draw,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+optimizers.py,146,_refuse_the_old_form,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+optimizers.py,160,gradient_descent,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+optimizers.py,205,mc_sgd,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+optimizers.py,230,adam,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+optimizers.py,262,_padded_start_keywords,no,analytic,start_frame must be a frame of x0,checked,centers: a start frame alone does not give the point,-
+optimizers.py,291,_old_point_data,no,analytic,start_frame must be a frame of x0,checked,centers: a start frame alone does not give the point,-
+optimizers.py,322,newton_cg,yes,analytic,start_frame must be a frame of x0,checked,centers: a start frame alone does not give the point,-
+backend/algebra/fv_conversions.py,30,t3_corewise_frame,yes,algebraic,"none: relabels cores (B,G,G,G)",-,none: with d cores per store the corewise frame keeps every G; not orthonormal,keeps the point's tails
+backend/algebra/fv_conversions.py,44,fv_to_t3,yes,algebraic,one term,-,none (right[ii+1:] stays),keeps tails
+backend/algebra/fv_conversions.py,123,t3_orthogonal_representations,yes,tool,establishes orthonormal frame + consistent centers,-,"sweep: one more step at each end (L[d-1] = Hc[d-1] normalized, R[0] = Hc[0] normalized; zero tensor: a fixed unit core); signs to fix","squash_tails=True default; =False gives open-orthonormal cores, and the end step then needs b <= r*n"
+backend/algebra/fv_operations.py,72,fv_variations_from_vector,yes,algebraic,,-,none,-
+backend/algebra/fv_operations.py,96,fv_variation_shapes,yes,algebraic,,-,none (reads left[i] legs and right[i] legs; unchanged; reading off U is equal),-
+backend/algebra/fv_operations.py,116,fv_variations_zeros,yes,algebraic,,-,none,-
+backend/algebra/fv_operations.py,129,fv_variations_randn,yes,algebraic,,-,none,-
+backend/algebra/fv_operations.py,141,fv_variations_unit,yes,algebraic,,-,none,-
+backend/algebra/fv_operations.py,163,fv_frame_reverse,yes,algebraic,,-,none: still exact,-
+backend/algebra/fv_operations.py,191,fv_frame_orthogonality_residual,yes,algebraic,checker of orthonormality,-,"ends: range(d-1) / range(1,d) become range(d) (fv_operations.py:223,226)",open (boundary leg as a row index)
+backend/algebra/fv_operations.py,237,_tucker_down_factors,no,algebraic,helpers of the residuals,-,none,tails summed (_tt_left_orthogonal_form sums both tails)
+backend/algebra/fv_operations.py,254,_tt_absorb_down_factors,no,algebraic,helpers of the residuals,-,none,tails summed (_tt_left_orthogonal_form sums both tails)
+backend/algebra/fv_operations.py,263,_tt_left_orthogonal_form,no,algebraic,helpers of the residuals,-,none,tails summed (_tt_left_orthogonal_form sums both tails)
+backend/algebra/fv_operations.py,275,_largest_magnitude,no,algebraic,helpers of the residuals,-,none,tails summed (_tt_left_orthogonal_form sums both tails)
+backend/algebra/fv_operations.py,286,_tt_left_orthogonal_norm,no,algebraic,helpers of the residuals,-,none,tails summed (_tt_left_orthogonal_form sums both tails)
+backend/algebra/fv_operations.py,302,_tt_core_direct_sum,no,algebraic,helpers of the residuals,-,none,tails summed (_tt_left_orthogonal_form sums both tails)
+backend/algebra/fv_operations.py,318,_tt_difference_norm,no,algebraic,helpers of the residuals,-,none,tails summed (_tt_left_orthogonal_form sums both tails)
+backend/algebra/fv_operations.py,336,_zero_stack_elements_that_are_not_finite,no,algebraic,helpers of the residuals,-,none,tails summed (_tt_left_orthogonal_form sums both tails)
+backend/algebra/fv_operations.py,357,_relative_residual,no,algebraic,helpers of the residuals,-,none,tails summed (_tt_left_orthogonal_form sums both tails)
+backend/algebra/fv_operations.py,368,_per_stack_element_if_the_svd_fails,no,algebraic,helpers of the residuals,-,none,tails summed (_tt_left_orthogonal_form sums both tails)
+backend/algebra/fv_operations.py,392,_frame_residual_of,no,algebraic,"checker: T(D,L) vs T(D,R)",-,changes meaning: both reconstructions become +-x/|x|; with a sign rule it checks the frame alone (direction consistency),tails summed (closed)
+backend/algebra/fv_operations.py,405,_centers_residual_of,no,algebraic,"checker: centers vs T(D,L)",-,"centers: the reference T(D,L) becomes x/|x|; the reference must be built from Hc[d-1]",tails summed
+backend/algebra/fv_operations.py,437,fv_frame_consistency_residual,yes,algebraic,"checker: T(D,L) vs T(D,R)",-,changes meaning: both reconstructions become +-x/|x|; with a sign rule it checks the frame alone (direction consistency),tails summed (closed)
+backend/algebra/fv_operations.py,509,fv_centers_consistency_residual,yes,algebraic,"checker: centers vs T(D,L)",-,"centers: the reference T(D,L) becomes x/|x|; the reference must be built from Hc[d-1]",tails summed
+backend/algebra/fv_operations.py,601,_identity_prefix,no,algebraic,,-,none,-
+backend/algebra/fv_operations.py,613,_haar_rows,no,algebraic,,-,none,-
+backend/algebra/fv_operations.py,627,fv_zero_point_frame,yes,tool,establishes orthonormal frame at 0; admissibility of shapes,enforced (raises if shapes admit no orthonormal frame),"ends: zero carriers (763,765) become identity-prefix unit cores; admissibility exemptions (742-743) go; the zero point = this frame with zero centers",boundary 1 (unstacked only)
+backend/algebra/fv_operations.py,775,fv_center_factors,yes,analytic,"orthonormal, consistent frame; reads the point through L[d-1] (zipper from boundary ones)",assumed,"centers: SILENT: with genuine L[d-1] every center, S^T and T comes out divided by |x|; fix: start the zipper from the end-step scalar, or take Hc",zipper starts from a ones matrix (closed); wrong for an open wide leg
+backend/algebra/fv_operations.py,851,LiftFactors,yes,algebraic,container,-,none,-
+backend/algebra/fv_operations.py,884,fv_lift_factors,yes,analytic,"orthonormal, consistent; |X| from S_0^T",assumed,centers: SILENT (eps = damping*|X| becomes damping*1; pinvs scaled),as fv_center_factors
+backend/algebra/fv_operations.py,970,fv_absorb_weights,yes,algebraic,experimental weights,-,none,-
+backend/algebra/fv_operations.py,998,fv_weights_consistent,yes,algebraic,experimental weights,-,none,-
+backend/algebra/fv_operations.py,1036,fv_concatenate_weights,yes,algebraic,experimental weights,-,none,-
+backend/algebra/fv_operations.py,1043,fv_kronecker_weights,yes,algebraic,experimental weights,-,none,-
+backend/algebra/fv_operations.py,1055,t3weights_to_t3frameweights,yes,algebraic,experimental weights,-,none,-
+backend/algebra/fv_operations.py,1078,fv_weighted_norm,yes,algebraic,experimental weights,-,none,-
+backend/algebra/fv_operations.py,1090,fv_weighted_inner,yes,algebraic,experimental weights,-,none,-
+backend/algebra/tv_operations.py,51,tv_to_dense,yes,algebraic,"none; include_shift reads T(D,L) as the point",-,centers: include_shift goes; SILENT x/|x| + v if kept,closes with ones (t3_to_dense default)
+backend/algebra/tv_operations.py,89,tv_orthogonal_gauge_projection,yes,analytic,"orthonormal frame (D, L[0..d-2]); result gauged",assumed (frontend checks),"ends: left[:-1] stays as ""no gauge at the last slot""; no carrier read",open (gauge contracts over the boundary leg as a row index)
+backend/algebra/tv_operations.py,143,tv_oblique_gauge_projection,yes,analytic,orthonormal frame; keeps the tangent,assumed,"none (reads L[0..d-2], R[1..d-1])",open
+backend/algebra/tv_operations.py,201,tv_to_t3,yes,algebraic,none; include_shift reads L[-1] (and L[0] at d=1),-,centers: include_shift goes,"keeps tails (block chain: rows of L at the left end, of R at the right end)"
+backend/algebra/tv_operations.py,332,tv_project_t3_onto_tangent_space,yes,analytic,orthonormal frame,assumed,none,"closes the frame's legs with ones in the zippers (t3_linalg.py:741-745), then gauges in the open metric: the Riesz image of the closing's transpose (checked numerically)"
+backend/algebra/tv_operations.py,364,tv_project_dense_onto_tangent_space,yes,analytic,orthonormal frame; boundary legs of size 1,"assumed, not checked",none,"ASSUMES SIZE 1 (reshape to (1,)+Ns, tv_operations.py:411,427): a wide leg gives wrong shapes silently (checked: H[d-1] (3,3,1) for (3,3,2)); has no open form (input has no leg axes)"
+backend/algebra/tv_operations.py,445,_check_lift_lengths,no,algebraic,"structural lengths (d Tucker, d-1 bond)",enforced,none,-
+backend/algebra/tv_operations.py,462,_tied_lift_groups,no,algebraic,,-,none,-
+backend/algebra/tv_operations.py,475,tv_corewise_lift,yes,analytic,"orthonormal frame, consistent factors; output is a raw-core variation of (D, L)",assumed,"centers: the base point theta = (D, L[0..d-2], Hc[d-1]); output last slot is not a variation of L[d-1]",as the factors
+backend/algebra/tv_operations.py,566,tv_corewise_lift_transpose,yes,analytic,"orthonormal frame, consistent factors; output is a raw-core variation of (D, L)",assumed,"centers: the base point theta = (D, L[0..d-2], Hc[d-1]); output last slot is not a variation of L[d-1]",as the factors
+backend/algebra/tv_operations.py,642,_tangent_stack_split,no,algebraic,K / C stacks,-,none,-
+backend/algebra/tv_operations.py,656,_pair_frame_leaves,no,algebraic,K / C stacks,-,none,-
+backend/algebra/tv_operations.py,673,_unpair_frame_leaves,no,algebraic,K / C stacks,-,none,-
+backend/algebra/tv_operations.py,686,tv_unstack_tangent_stack,yes,algebraic,K / C stacks,-,none,-
+backend/algebra/tv_operations.py,699,tv_stack_tangent_stack,yes,algebraic,K / C stacks,-,none,-
+backend/algebra/tv_operations.py,709,tv_unstack_frame_stack,yes,algebraic,K / C stacks,-,none,-
+backend/algebra/tv_operations.py,729,tv_stack_frame_stack,yes,algebraic,K / C stacks,-,none,-
+backend/algebra/tv_operations.py,749,tv_gauge_residual,yes,algebraic,checker of gaugedness,-,ends: left[:-1] stays as the gauge slots 0..d-2,open
+backend/algebra/tv_operations.py,831,_check_gauge_scale_shape,no,algebraic,,enforced,leaves (no scale),-
+backend/algebra/tv_operations.py,848,tv_retract,yes,analytic,orthonormal frame; the point via L[-1] (include_shift),assumed,centers: SILENT; target ranks (881) unchanged with d cores,keeps the boundary ranks as truncation targets
+backend/algebra/ufv_conversions.py,32,_pad_stack,no,algebraic,,-,none,-
+backend/algebra/ufv_conversions.py,50,_broadcast_ranks_over_stack,no,algebraic,,-,none,-
+backend/algebra/ufv_conversions.py,60,ut3_orthogonal_representations,yes,tool,orthonormal frame + centers; masks d+1,-,"sweep (pad-safe end step: row mask left[d-1] x down[d-1], col mask the boundary row)",squashes
+backend/algebra/ufv_conversions.py,122,ut3_corewise_frame,yes,algebraic,relabel,-,none,-
+backend/algebra/ufv_conversions.py,141,ut3frame_to_t3frame,yes,algebraic,packing,-,"none (d slices, d+1 mask rows)",-
+backend/algebra/ufv_conversions.py,197,t3frame_to_ut3frame,yes,algebraic,packing,-,"none (d slices, d+1 mask rows)",-
+backend/algebra/ufv_conversions.py,259,ut3variations_to_t3variations,yes,algebraic,packing,-,"none (d slices, d+1 mask rows)",-
+backend/algebra/ufv_conversions.py,308,t3variations_to_ut3variations,yes,algebraic,packing,-,"none (d slices, d+1 mask rows)",-
+backend/algebra/ufv_conversions.py,362,t3frameweights_to_ut3frameweights,yes,algebraic,experimental,-,none,-
+backend/algebra/ufv_conversions.py,407,ut3frameweights_to_t3frameweights,yes,algebraic,experimental,-,none,-
+backend/algebra/ufv_masking.py,27,ufv_variation_masks,yes,algebraic,"slot masks = (down, up, left[:-1], right[1:])",-,none (the slice is the site legs),-
+backend/algebra/ufv_masking.py,40,ufv_frame_widths,yes,algebraic,prefix masks,enforced (prefix form),none,boundary row made from the rank 1: real slot 0
+backend/algebra/ufv_masking.py,64,ufv_make_frame_masks,yes,algebraic,prefix masks,enforced (prefix form),none,boundary row made from the rank 1: real slot 0
+backend/algebra/ufv_masking.py,89,ufv_apply_frame_masks,yes,algebraic,zero padding,-,none,-
+backend/algebra/ufv_masking.py,146,ufv_apply_variations_masks,yes,algebraic,zero padding,-,none,-
+backend/algebra/ufv_masking.py,195,ufv_variation_masks_over_stack,yes,algebraic,"slot masks = (down, up, left[:-1], right[1:])",-,none (the slice is the site legs),-
+backend/algebra/ufv_masking.py,209,_masks_over_stack,no,algebraic,"slot masks = (down, up, left[:-1], right[1:])",-,none (the slice is the site legs),-
+backend/algebra/ufv_operations.py,72,ufv_variation_shapes,yes,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,99,ufv_leaf_structure,yes,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,112,_first_data_leaf,no,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,120,ufv_unstack_axes,yes,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,146,ufv_stack_axes,yes,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,175,ufv_unstack,yes,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,189,ufv_stack,yes,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,198,ufv_variations_sum_stack,yes,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,228,ufv_frame_reverse,yes,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,245,ufv_variations_reverse,yes,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,258,ufv_save,yes,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,266,ufv_load,yes,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,278,ufv_frame_orthogonality_residual,yes,algebraic,checker,-,ends: exemption (ufv_operations.py:300-303) goes; the d>1 branch goes,open
+backend/algebra/ufv_operations.py,307,_zero_the_padding,no,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,319,_masked_frame_as_ragged,no,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,338,ufv_frame_consistency_residual,yes,algebraic,checker,-,changes meaning (as ragged),tails summed
+backend/algebra/ufv_operations.py,379,ufv_centers_consistency_residual,yes,algebraic,checker,-,centers (as ragged),tails summed
+backend/algebra/ufv_operations.py,439,ufv_zero_point_frame,yes,tool,orthonormal frame at 0; prefix masks,enforced (raises on non-prefix masks),ends (through the ragged one),boundary 1
+backend/algebra/ufv_operations.py,494,_real_rcond,no,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,506,_real_values,no,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,517,ufv_lift_factors,yes,analytic,"orthonormal, consistent; boundary real slot at (0,0)",assumed,centers: SILENT (zipper over all d slices reads L_sc[d-1]); the boundary pass-through block assumes slot 0,ASSUMES the boundary real slot is slot 0 (ufv_operations.py:607-608)
+backend/algebra/ufv_operations.py,627,_real_group_levels,no,algebraic,,-,none,-
+backend/algebra/ufv_operations.py,647,ufv_tied_lift_factors,yes,analytic,as ufv_lift_factors + tied,assumed,centers,as above
+backend/algebra/ufv_operations.py,719,ufv_absorb_weights,yes,algebraic,experimental,-,none,-
+backend/algebra/ufv_operations.py,751,ufv_weights_consistent,yes,algebraic,experimental,-,none,-
+backend/algebra/ufv_operations.py,796,ufv_weights_from_ut3_weights,yes,algebraic,experimental,-,none,-
+backend/algebra/ufv_operations.py,817,_ufv_map_real_weights,no,algebraic,experimental,-,none,-
+backend/algebra/ufv_operations.py,836,ufv_reciprocal_weights,yes,algebraic,experimental,-,none,-
+backend/algebra/ufv_operations.py,844,ufv_sqrt_weights,yes,algebraic,experimental,-,none,-
+backend/algebra/ufv_operations.py,850,ufv_concatenate_weights,yes,algebraic,experimental,-,none,-
+backend/algebra/ufv_operations.py,865,ufv_kronecker_weights,yes,algebraic,experimental,-,none,-
+backend/algebra/utv_operations.py,58,_tangent_stack_split,no,algebraic,stacks,-,none,-
+backend/algebra/utv_operations.py,73,_pair_leaves,no,algebraic,stacks,-,none,-
+backend/algebra/utv_operations.py,83,_unpair_leaves,no,algebraic,stacks,-,none,-
+backend/algebra/utv_operations.py,92,_depth_to_pair,no,algebraic,stacks,-,none,-
+backend/algebra/utv_operations.py,103,utv_unstack_tangent_stack,yes,algebraic,stacks,-,none,-
+backend/algebra/utv_operations.py,115,utv_stack_tangent_stack,yes,algebraic,stacks,-,none,-
+backend/algebra/utv_operations.py,124,utv_unstack_frame_stack,yes,algebraic,stacks,-,none,-
+backend/algebra/utv_operations.py,143,utv_stack_frame_stack,yes,algebraic,stacks,-,none,-
+backend/algebra/utv_operations.py,160,utv_sum_tangent_stack,yes,algebraic,stacks,-,none,-
+backend/algebra/utv_operations.py,188,utv_to_ut3,yes,algebraic,none; include_shift reads column 0 of L_sc[-1],-,centers: include_shift goes,first/last block cores built for the boundary (277-300)
+backend/algebra/utv_operations.py,333,utv_retract,yes,analytic,orthonormal; the point via the carrier,assumed,centers: SILENT,ranks from the d+1 left masks incl. boundary
+backend/algebra/utv_operations.py,380,utv_corewise_retract,yes,algebraic,corewise frame: reads frame_data[2] as G,-,none (corewise frame keeps G),-
+backend/algebra/utv_operations.py,420,utv_corewise_inner,yes,algebraic,masked dot,-,none,-
+backend/algebra/utv_operations.py,449,utv_orthogonal_gauge_projection,yes,analytic,orthonormal frame,assumed,"ends: reads L_sc[d-1] / R_sc[0] and discards the result (473-475, 532); unchanged math, no slicing hazard since d slices stay",open
+backend/algebra/utv_operations.py,486,_utv_oblique_gauge_step,no,analytic,orthonormal frame,assumed,"ends: reads L_sc[d-1] / R_sc[0] and discards the result (473-475, 532); unchanged math, no slicing hazard since d slices stay",open
+backend/algebra/utv_operations.py,500,utv_oblique_gauge_projection,yes,analytic,orthonormal frame,assumed,"ends: reads L_sc[d-1] / R_sc[0] and discards the result (473-475, 532); unchanged math, no slicing hazard since d slices stay",open
+backend/algebra/utv_operations.py,537,utv_gauge_residual,yes,algebraic,checker,-,ends (reads and discards slot d-1; stays),open
+backend/algebra/utv_operations.py,580,utv_project_ut3_onto_tangent_space,yes,analytic,orthonormal frame,assumed,"none (left_sc[:-1], right_sc[1:] are the zipper ranges, not exemptions)",closes the frame legs with ones (as ragged)
+backend/algebra/utv_operations.py,626,_check_uniform_lift_factors,no,algebraic,,-,none,-
+backend/algebra/utv_operations.py,649,_tie_group_slices,no,algebraic,,-,none,-
+backend/algebra/utv_operations.py,666,_group_sum,no,algebraic,,-,none,-
+backend/algebra/utv_operations.py,673,utv_corewise_lift,yes,analytic,consistent factors,assumed,centers (output masks are the point's TT masks),-
+backend/algebra/utv_operations.py,734,utv_corewise_lift_transpose,yes,analytic,consistent factors,assumed,centers (output masks are the point's TT masks),-
+backend/algebra/utv_operations.py,760,ufv_weighted_norm,yes,algebraic,experimental,-,none,-
+backend/algebra/utv_operations.py,791,ufv_weighted_inner,yes,algebraic,experimental,-,none,-
+backend/algebra/sharing.py,70,validate_sharing,yes,algebraic,partition bookkeeping,enforced,none,-
+backend/algebra/sharing.py,112,_groups_from_labels,no,algebraic,partition bookkeeping,enforced,none,-
+backend/algebra/sharing.py,135,canonical_groups,yes,algebraic,partition bookkeeping,enforced,none,-
+backend/algebra/sharing.py,152,nontrivial_groups,yes,algebraic,partition bookkeeping,enforced,none,-
+backend/algebra/sharing.py,172,groups_to_labels,yes,algebraic,partition bookkeeping,enforced,none,-
+backend/algebra/sharing.py,192,_validate_group_tucker_ranks,no,algebraic,partition bookkeeping,enforced,none,-
+backend/algebra/sharing.py,205,t3_sharing_residual,yes,algebraic,checker of tied factors,-,none,-
+backend/algebra/sharing.py,275,t3_tucker_factors_shared,yes,algebraic,checker of tied factors,-,none,-
+backend/algebra/sharing.py,306,t3_tie_tucker_factors,yes,tool,establishes tied factors,-,none,-
+backend/algebra/sharing.py,378,ut3_tie_tucker_factors,yes,tool,establishes tied factors,-,none,-
+backend/algebra/sharing.py,453,SharedFrameData,yes,algebraic,container,-,none,-
+backend/algebra/sharing.py,485,fv_shared_frame_data,yes,analytic,"orthonormal, consistent frame; reads centers through the zipper (sharing.py:553)",assumed,centers: SILENT scale error with genuine end cores; take Hc or start the zipper from the end scalar,zipper from ones
+backend/algebra/sharing.py,574,fv_share_tucker_variations,yes,analytic,gauged input; companion,assumed,none,-
+backend/algebra/sharing.py,647,_tied_filter,no,algebraic,,-,none,-
+backend/algebra/sharing.py,667,_tied_filtered_solve,no,algebraic,,-,none,-
+backend/algebra/sharing.py,690,_tied_filtered_solve_transpose,no,algebraic,,-,none,-
+backend/algebra/sharing.py,708,fv_tied_ambient_directions,yes,analytic,tied gauged coordinates,assumed,none,-
+backend/algebra/sharing.py,728,fv_tied_lift_factors,yes,analytic,as fv_lift_factors,assumed,centers,-
+backend/algebra/sharing.py,811,fv_share_tucker_variations_corewise,yes,algebraic,group mean,-,none,-
+backend/algebra/sharing.py,846,fv_tied_variations_residual,yes,algebraic,checker,-,none,-
+backend/algebra/sharing.py,910,_validate_group_tucker_rank_masks,no,algebraic,partition bookkeeping,enforced,none,-
+backend/algebra/sharing.py,923,ut3_sharing_residual,yes,algebraic,checker of tied factors,-,none,-
+backend/algebra/sharing.py,981,ut3_tucker_factors_shared,yes,algebraic,checker of tied factors,-,none,-
+backend/algebra/sharing.py,997,ufv_shared_frame_data,yes,analytic,"orthonormal, consistent frame; reads centers through the zipper (sharing.py:553)",assumed,centers: SILENT scale error with genuine end cores; take Hc or start the zipper from the end scalar,zipper from ones
+backend/algebra/sharing.py,1028,ufv_share_tucker_variations,yes,analytic,gauged input; companion,assumed,none,-
+backend/algebra/sharing.py,1048,ufv_share_tucker_variations_corewise,yes,algebraic,group mean,-,none,-
+backend/algebra/sharing.py,1062,ufv_tied_variations_residual,yes,algebraic,checker,-,none,-
+backend/algebra/sharing.py,1091,_weights_deviation,no,algebraic,experimental,-,none,-
+backend/algebra/sharing.py,1112,t3_tucker_weights_sharing_residual,yes,algebraic,experimental,-,none,-
+backend/algebra/sharing.py,1159,t3_tucker_weights_shared,yes,algebraic,experimental,-,none,-
+backend/algebra/sharing.py,1174,ut3_tucker_weights_sharing_residual,yes,algebraic,experimental,-,none,-
+backend/algebra/sharing.py,1195,ut3_tucker_weights_shared,yes,algebraic,experimental,-,none,-
+backend/algebra/padded_frames.py,59,_update_stores,no,algebraic,,-,none,-
+backend/algebra/padded_frames.py,75,_frame_core_shapes,no,algebraic,,-,none,-
+backend/algebra/padded_frames.py,98,_frame_stores,no,algebraic,the frame has the orthogonal representation's layout (store widths from compute_orthogonal_representation_ranks),enforced,none (reads left[-1].shape[-1]),-
+backend/algebra/padded_frames.py,129,_rank_stores,no,algebraic,boundary TT ranks 1,enforced (raises),none,REQUIRES boundary 1 (padded_frames.py:142)
+backend/algebra/padded_frames.py,148,_require_contains,no,algebraic,,enforced,none,-
+backend/algebra/padded_frames.py,163,_seed_rows,no,algebraic,,-,none,-
+backend/algebra/padded_frames.py,175,_embed,no,algebraic,,-,none,-
+backend/algebra/padded_frames.py,184,_padded_core,no,tool,completes new slots orthonormally against the old block,-,none; with zero new output slots it only embeds,-
+backend/algebra/padded_frames.py,208,_padded_tucker_factor,no,tool,completes new slots orthonormally against the old block,-,none; with zero new output slots it only embeds,-
+backend/algebra/padded_frames.py,224,fv_empty_frame,yes,algebraic,"the rank-0 layout, b = (1,0,..,0,1)",-,"harder: its end cores (1,0,0)...(0,0,1) cannot hold a unit column",boundary 1
+backend/algebra/padded_frames.py,262,_fv_padded_centers,no,algebraic,zero-padded old centers,-,"none (or the end scalar, see report 2.4)",-
+backend/algebra/padded_frames.py,286,fv_padded_frame,yes,tool,orthonormal padded frame,-,"ends: L[d-1]/R[0] ""old content only"" (322-325) becomes the general padded core with no new output slot; from the empty frame the end column must be completed (zero today)",boundary 1
+backend/algebra/padded_frames.py,335,_unfold,no,algebraic,,-,none,-
+backend/algebra/padded_frames.py,346,_fold,no,algebraic,,-,none,-
+backend/algebra/padded_frames.py,357,_root,no,algebraic,,-,none,-
+backend/algebra/padded_frames.py,366,_new_coordinates,no,algebraic,,-,none,-
+backend/algebra/padded_frames.py,383,_edge_content,no,algebraic,,-,none,-
+backend/algebra/padded_frames.py,398,_edge,no,algebraic,,-,none,-
+backend/algebra/padded_frames.py,416,_up_message,no,tool,alignment steps (pinned completions),-,none,-
+backend/algebra/padded_frames.py,428,_left_message_step,no,tool,alignment steps (pinned completions),-,none,-
+backend/algebra/padded_frames.py,451,_right_message_step,no,tool,alignment steps (pinned completions),-,none,-
+backend/algebra/padded_frames.py,474,_down_message,no,tool,alignment steps (pinned completions),-,none,-
+backend/algebra/padded_frames.py,494,_down_edge,no,tool,alignment steps (pinned completions),-,none,-
+backend/algebra/padded_frames.py,513,_left_edge_step,no,tool,alignment steps (pinned completions),-,none,-
+backend/algebra/padded_frames.py,540,_right_edge_step,no,tool,alignment steps (pinned completions),-,none,-
+backend/algebra/padded_frames.py,568,_up_edge,no,tool,alignment steps (pinned completions),-,none,-
+backend/algebra/padded_frames.py,591,tv_align_padded_frame,yes,tool,orthonormal aligned frame (old blocks pinned),-,"ends: the appended end cores (702-703) stay as ""no new output slot""; zero from an empty start (needs completion)",boundary 1 (edge_end messages)
+backend/algebra/padded_frames.py,712,_jitted,no,algebraic,,-,none,-
+backend/algebra/padded_frames.py,724,_aligning_pass,no,algebraic,,-,none,-
+backend/algebra/padded_frames.py,751,_peak,no,algebraic,,-,none,-
+backend/algebra/padded_frames.py,758,fv_aligned_padded_frame,yes,tool,orthonormal aligned frame,-,harder at the zero start,boundary 1
+backend/algebra/padded_frames.py,784,_fv_aligned_padded_frame,no,tool,orthonormal aligned frame,-,harder at the zero start,boundary 1
+backend/algebra/uniform_padded_frames.py,54,_rank_array,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,72,_pad_trailing,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,81,_pad_mask,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,89,_store_seeds,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,117,_store_completion,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,133,ufv_empty_frame,yes,algebraic,rank-0 layout,-,harder (as ragged),boundary 1
+backend/algebra/uniform_padded_frames.py,172,ufv_padded_frame,yes,tool,orthonormal padded frame; boundary 1,"enforced (raises, uniform_padded_frames.py:202)",ends: carrier lines (244-254) become the general store completion with zero new slots,REQUIRES boundary 1
+backend/algebra/uniform_padded_frames.py,272,_new_coordinates_d,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,287,_pad_safe_basis,no,tool,pad-safe completion,-,none,-
+backend/algebra/uniform_padded_frames.py,305,_u_edge,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,331,_u_edge_d,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,357,_u_content_d,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,369,_u_up_messages,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,381,_u_down_messages,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,405,_u_left_edge,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,434,_u_left_edge_step,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,442,_u_left_edge_transport_step,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,450,_u_right_edge,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,479,_u_right_edge_step,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,487,_u_right_edge_transport_step,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,495,_sweep,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,511,_selection,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,521,_utv_align_kernel,no,tool,alignment step,-,ends: appended carriers (609-610 region) stay as end cores with no new output slot,boundary 1
+backend/algebra/uniform_padded_frames.py,615,utv_align_padded_frame,yes,tool,alignment step,-,ends: appended carriers (609-610 region) stay as end cores with no new output slot,boundary 1
+backend/algebra/uniform_padded_frames.py,720,ufv_compact_frame,yes,algebraic,gather real slots first,-,none,-
+backend/algebra/uniform_padded_frames.py,750,_record,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,761,_aligning_pass,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,784,_oversampled_body,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,795,_pairs_cond,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,803,_pairs_body,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,817,_final_pass,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,827,_no_pass,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,834,_single_cond,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,842,_single_body,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,853,_fori,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,863,_cond,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,871,_nested_tuple,no,tool,alignment/completion helper,-,none,-
+backend/algebra/uniform_padded_frames.py,878,_ufv_aligned_loop_kernel,no,tool,aligned frame,-,harder at the zero start,boundary 1
+backend/algebra/uniform_padded_frames.py,930,ufv_aligned_padded_frame,yes,tool,aligned frame,-,harder at the zero start,boundary 1
+backend/algebra/uniform_padded_frames.py,957,_ufv_aligned_padded_frame,no,tool,aligned frame,-,harder at the zero start,boundary 1
+backend/optimization/geometry.py,106,t3_left_orthogonal_norm_sq,yes,analytic,left-orthogonal T3 (reads the last core),assumed,"centers: on (D, L) with genuine L[d-1] gives 1; callers pass the point",-
+backend/optimization/geometry.py,121,fv_base_point_tangent,yes,analytic,orthonormal frame; reads the carrier L[-1] as the point,assumed,centers: SILENT (gives the unit-norm point); becomes fv_point_coordinates(centers),-
+backend/optimization/geometry.py,138,ufv_base_point_tangent,yes,analytic,orthonormal frame; reads the carrier L[-1] as the point,assumed,centers: SILENT (gives the unit-norm point); becomes fv_point_coordinates(centers),-
+backend/optimization/geometry.py,159,t3_alias_tied_tucker_factors,yes,algebraic,,-,none,-
+backend/optimization/geometry.py,180,ManifoldCurvatureData,yes,algebraic,container,-,none,-
+backend/optimization/geometry.py,194,ManifoldCurvatureData.eps,yes,algebraic,container,-,none,-
+backend/optimization/geometry.py,198,_lift_sigma_min,no,analytic,lift factors,assumed,centers,-
+backend/optimization/geometry.py,219,_manifold_curvature_data,no,analytic,"orthonormal, consistent; z sweep at (frame[0], frame[2]) as the point",assumed,centers: SILENT,-
+backend/optimization/geometry.py,242,_sharing_labels,no,algebraic,,-,none,-
+backend/optimization/geometry.py,256,_structurally_zero,no,algebraic,,-,none,-
+backend/optimization/geometry.py,269,_require_frame_form,no,algebraic,,-,none,-
+backend/optimization/geometry.py,290,ManifoldGeometryOps,yes,algebraic,,-,none,-
+backend/optimization/geometry.py,306,ManifoldGeometryOps.with_sharing,yes,algebraic,,enforced (structure),none,-
+backend/optimization/geometry.py,310,ManifoldGeometryOps.frame,yes,tool,orthonormal frame + centers,-,sweep,squashes
+backend/optimization/geometry.py,326,ManifoldGeometryOps.stack_shape,yes,algebraic,,enforced (structure),none,-
+backend/optimization/geometry.py,334,ManifoldGeometryOps.base_point,yes,algebraic,"returns (D, L) as the point",-,centers: SILENT x/|x|,-
+backend/optimization/geometry.py,344,ManifoldGeometryOps.precompute,yes,analytic,consistent frame (shared companion),assumed,centers,-
+backend/optimization/geometry.py,355,ManifoldGeometryOps.project,yes,analytic,orthonormal,assumed,centers only when shared (aux=None recomputes from the frame),open
+backend/optimization/geometry.py,363,ManifoldGeometryOps.retract,yes,analytic,orthonormal; point via carrier,assumed,centers: SILENT,-
+backend/optimization/geometry.py,371,ManifoldGeometryOps.inner,yes,analytic,"gauged, orthonormal (for HS meaning)",assumed,none,open
+backend/optimization/geometry.py,377,ManifoldGeometryOps.point_norm_sq,yes,algebraic,any point (left-orthogonalizes first),-,none,squashes
+backend/optimization/geometry.py,387,ManifoldGeometryOps.point_tangent,yes,analytic,reads the carrier,assumed,centers: SILENT,-
+backend/optimization/geometry.py,393,ManifoldGeometryOps.point_data,yes,algebraic,,enforced (structure),none,-
+backend/optimization/geometry.py,401,ManifoldGeometryOps.zero_point_frame,yes,tool,canonical orthonormal frame at 0 (base point zero through the zero carrier),-,ends + centers: returns a frame whose end cores are unit; the zero point needs zero centers passed,boundary 1
+backend/optimization/geometry.py,411,ManifoldGeometryOps.with_frame,yes,algebraic,,enforced (structure),none,-
+backend/optimization/geometry.py,418,ManifoldGeometryOps.aligned_padded_frame,yes,tool,aligned frame + zero-padded centers,-,harder at the zero start,boundary 1
+backend/optimization/geometry.py,468,ManifoldGeometryOps.require_frame_structure,yes,algebraic,,enforced (structure),none,-
+backend/optimization/geometry.py,489,ManifoldGeometryOps.curvature_precompute,yes,analytic,consistent frame; lift factors,assumed,centers: SILENT,-
+backend/optimization/geometry.py,526,ManifoldGeometryOps.lift,yes,analytic,consistent frame; lift factors,assumed,centers: SILENT,-
+backend/optimization/geometry.py,532,ManifoldGeometryOps.lift_transpose,yes,analytic,consistent frame; lift factors,assumed,centers: SILENT,-
+backend/optimization/geometry.py,536,ManifoldGeometryOps.tangential_curvature,yes,analytic,consistent frame; lift factors,assumed,centers: SILENT,-
+backend/optimization/geometry.py,545,CorewiseGeometryOps,yes,algebraic,,-,none,-
+backend/optimization/geometry.py,562,CorewiseGeometryOps.with_sharing,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,566,CorewiseGeometryOps.frame,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,577,CorewiseGeometryOps.stack_shape,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,585,CorewiseGeometryOps.base_point,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,593,CorewiseGeometryOps.precompute,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,597,CorewiseGeometryOps.project,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,603,CorewiseGeometryOps.retract,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,611,CorewiseGeometryOps.inner,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,616,CorewiseGeometryOps.point_norm_sq,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,621,CorewiseGeometryOps.point_tangent,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,625,CorewiseGeometryOps.point_data,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,633,CorewiseGeometryOps.zero_point_frame,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,640,CorewiseGeometryOps.curvature_precompute,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,648,CorewiseGeometryOps.lift,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,652,CorewiseGeometryOps.lift_transpose,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,656,CorewiseGeometryOps.tangential_curvature,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,664,_var_masks_for,no,algebraic,,-,none,-
+backend/optimization/geometry.py,677,_uniform_point,no,algebraic,,-,none,-
+backend/optimization/geometry.py,686,_uniform_lift_sigma_min,no,analytic,lift factors,assumed,centers,-
+backend/optimization/geometry.py,719,_uniform_manifold_curvature_data,no,analytic,"orthonormal, consistent; z sweep at (frame[0], frame[2]) as the point",assumed,centers: SILENT,-
+backend/optimization/geometry.py,743,_ufv_padded_centers,no,algebraic,zero-padded old centers (block layout),-,none,-
+backend/optimization/geometry.py,778,UniformManifoldGeometryOps,yes,algebraic,,-,none,-
+backend/optimization/geometry.py,800,UniformManifoldGeometryOps.from_point,yes,algebraic,,-,none,-
+backend/optimization/geometry.py,834,UniformManifoldGeometryOps.from_frame,yes,algebraic,,-,none,-
+backend/optimization/geometry.py,853,UniformManifoldGeometryOps.with_sharing,yes,algebraic,,enforced (structure),none,-
+backend/optimization/geometry.py,858,UniformManifoldGeometryOps.n_stack,yes,algebraic,,-,none,-
+backend/optimization/geometry.py,863,UniformManifoldGeometryOps._variations,no,algebraic,,-,none,-
+backend/optimization/geometry.py,868,UniformManifoldGeometryOps.frame,yes,tool,orthonormal frame + centers,-,sweep,squashes
+backend/optimization/geometry.py,882,UniformManifoldGeometryOps.stack_shape,yes,algebraic,,enforced (structure),none,-
+backend/optimization/geometry.py,889,UniformManifoldGeometryOps.base_point,yes,algebraic,"returns (D, L) as the point",-,centers: SILENT x/|x|,-
+backend/optimization/geometry.py,894,UniformManifoldGeometryOps.precompute,yes,analytic,consistent frame (shared companion),assumed,centers,-
+backend/optimization/geometry.py,901,UniformManifoldGeometryOps.project,yes,analytic,orthonormal,assumed,centers only when shared (aux=None recomputes from the frame),open
+backend/optimization/geometry.py,912,UniformManifoldGeometryOps.retract,yes,analytic,orthonormal; point via carrier,assumed,centers: SILENT,-
+backend/optimization/geometry.py,923,UniformManifoldGeometryOps.inner,yes,analytic,"gauged, orthonormal (for HS meaning)",assumed,none,open
+backend/optimization/geometry.py,928,UniformManifoldGeometryOps.point_norm_sq,yes,algebraic,any point (left-orthogonalizes first),-,none,squashes
+backend/optimization/geometry.py,933,UniformManifoldGeometryOps.point_tangent,yes,analytic,reads the carrier,assumed,centers: SILENT,-
+backend/optimization/geometry.py,939,UniformManifoldGeometryOps.point_data,yes,algebraic,,enforced (structure),none,-
+backend/optimization/geometry.py,949,UniformManifoldGeometryOps.zero_point_frame,yes,tool,canonical orthonormal frame at 0 (base point zero through the zero carrier),-,ends + centers: returns a frame whose end cores are unit; the zero point needs zero centers passed,boundary 1
+backend/optimization/geometry.py,959,UniformManifoldGeometryOps.with_frame,yes,algebraic,,enforced (structure),none,-
+backend/optimization/geometry.py,966,UniformManifoldGeometryOps.aligned_padded_frame,yes,tool,aligned frame + zero-padded centers,-,harder at the zero start,boundary 1
+backend/optimization/geometry.py,1022,UniformManifoldGeometryOps.require_frame_structure,yes,algebraic,,enforced (structure),none,-
+backend/optimization/geometry.py,1056,UniformManifoldGeometryOps.curvature_precompute,yes,analytic,consistent frame; lift factors,assumed,centers: SILENT,-
+backend/optimization/geometry.py,1087,UniformManifoldGeometryOps.lift,yes,analytic,consistent frame; lift factors,assumed,centers: SILENT,-
+backend/optimization/geometry.py,1097,UniformManifoldGeometryOps.lift_transpose,yes,analytic,consistent frame; lift factors,assumed,centers: SILENT,-
+backend/optimization/geometry.py,1105,UniformManifoldGeometryOps.tangential_curvature,yes,analytic,consistent frame; lift factors,assumed,centers: SILENT,-
+backend/optimization/geometry.py,1113,_uniform_additive_retraction,no,algebraic,corewise,-,none,-
+backend/optimization/geometry.py,1131,UniformCorewiseGeometryOps,yes,algebraic,,-,none,-
+backend/optimization/geometry.py,1146,UniformCorewiseGeometryOps.from_point,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1155,UniformCorewiseGeometryOps.with_sharing,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1160,UniformCorewiseGeometryOps.n_stack,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1165,UniformCorewiseGeometryOps.var_masks,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1173,UniformCorewiseGeometryOps._variations,no,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1176,UniformCorewiseGeometryOps.frame,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1187,UniformCorewiseGeometryOps.stack_shape,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1194,UniformCorewiseGeometryOps.base_point,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1201,UniformCorewiseGeometryOps.precompute,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1205,UniformCorewiseGeometryOps.project,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1212,UniformCorewiseGeometryOps.retract,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1217,UniformCorewiseGeometryOps.inner,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1221,UniformCorewiseGeometryOps.point_norm_sq,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1225,UniformCorewiseGeometryOps.point_tangent,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1229,UniformCorewiseGeometryOps.point_data,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1237,UniformCorewiseGeometryOps.zero_point_frame,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1243,UniformCorewiseGeometryOps.curvature_precompute,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1251,UniformCorewiseGeometryOps.lift,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1255,UniformCorewiseGeometryOps.lift_transpose,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1259,UniformCorewiseGeometryOps.tangential_curvature,yes,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1271,UniformCorewiseGeometryOps._flatten_curvature_data,no,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/geometry.py,1274,UniformCorewiseGeometryOps._unflatten_curvature_data,no,algebraic,"corewise frame (B,G,G,G)",-,none,-
+backend/optimization/regularization.py,26,require_unstacked_for_regularizer,yes,algebraic,,enforced,none,-
+backend/optimization/regularization.py,57,Regularizer,yes,algebraic,any point,-,none,-
+backend/optimization/regularization.py,64,Regularizer.value,yes,algebraic,any point,-,none,-
+backend/optimization/regularization.py,66,Regularizer.gradient,yes,analytic,point_tangent (carrier),assumed,centers: SILENT,-
+backend/optimization/regularization.py,68,Regularizer.hessian,yes,analytic,Pi at an orthonormal frame,assumed,none,open
+backend/optimization/regularization.py,70,Regularizer.quadratic,yes,analytic,Pi at an orthonormal frame,assumed,none,open
+backend/optimization/regularization.py,75,IdentityRegularizer,yes,analytic,Pi at an orthonormal frame,assumed,none,open
+backend/optimization/regularization.py,87,IdentityRegularizer.value,yes,algebraic,any point,-,none,-
+backend/optimization/regularization.py,90,IdentityRegularizer.gradient,yes,analytic,point_tangent (carrier),assumed,centers: SILENT,-
+backend/optimization/regularization.py,93,IdentityRegularizer.hessian,yes,analytic,Pi at an orthonormal frame,assumed,none,open
+backend/optimization/regularization.py,96,IdentityRegularizer.quadratic,yes,analytic,Pi at an orthonormal frame,assumed,none,open
+backend/optimization/optimizers.py,74,Geometry,yes,algebraic,protocol,-,members gain the point data,-
+backend/optimization/optimizers.py,147,Geometry.frame,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,150,Geometry.base_point,yes,algebraic,protocol: point from a frame,-,centers,-
+backend/optimization/optimizers.py,153,Geometry.stack_shape,yes,algebraic,,-,none,-
+backend/optimization/optimizers.py,156,Geometry.precompute,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,159,Geometry.project,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,162,Geometry.retract,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,165,Geometry.inner,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,168,Geometry.point_norm_sq,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,171,Geometry.point_tangent,yes,algebraic,protocol: point from a frame,-,centers,-
+backend/optimization/optimizers.py,174,Geometry.point_data,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,297,LocalModel,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,337,LocalModel._Vc,no,analytic,"frame + optional centers; ""a frame without centers is right, read through the base point""",assumed (O-6),"centers: SILENT if a frame is given alone (the engine reads (D,L) = x/|x|)",-
+backend/optimization/optimizers.py,358,LocalModel.regularization,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,374,LocalModel.gradient,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,398,LocalModel.hvp,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,414,LocalModel._curvature_from,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,424,LocalModel._curvature_block,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,430,LocalModel.curvature_hvp,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,450,LocalModel.retract,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,454,local_model,yes,analytic,"frame + optional centers; ""a frame without centers is right, read through the base point""",assumed (O-6),"centers: SILENT if a frame is given alone (the engine reads (D,L) = x/|x|)",-
+backend/optimization/optimizers.py,526,_local_model_phases,no,analytic,"frame + optional centers; ""a frame without centers is right, read through the base point""",assumed (O-6),"centers: SILENT if a frame is given alone (the engine reads (D,L) = x/|x|)",-
+backend/optimization/optimizers.py,579,point_objective,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,612,_point_objective_parts,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,673,_require_unstacked,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,863,_zero_reference_gnorm,no,analytic,"zero-point frame whose base point is 0 ""(its last left core is zero)""",assumed,centers: must pass zero centers; SILENT otherwise (reference at x/|x| direction of the unit end cores),-
+backend/optimization/optimizers.py,880,_resolve_g0_reference,no,algebraic,,-,none,-
+backend/optimization/optimizers.py,942,_alignment_projector,no,analytic,every pass frame carries the loop point in its carrier,assumed,centers: the projector needs the padded centers per pass (M4 G4),-
+backend/optimization/optimizers.py,962,_alignment_options,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,977,padded_start,yes,analytic,start frame / padded start,checked in the frontend,centers (start_centers),-
+backend/optimization/optimizers.py,1038,_alignment_member,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,1049,_padded_start,no,analytic,start frame / padded start,checked in the frontend,centers (start_centers),-
+backend/optimization/optimizers.py,1069,_aligned_padded_frame,no,analytic,start frame / padded start,checked in the frontend,centers (start_centers),-
+backend/optimization/optimizers.py,1101,_cone_options,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,1114,_cone_reference,no,analytic,start frame / padded start,checked in the frontend,centers (start_centers),-
+backend/optimization/optimizers.py,1155,gradient_descent,yes,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,1363,_cg_body,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,1402,_cg_core,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,1900,_lift_diagnostics,no,algebraic,"not frame-specific (data, batching, dispatch)",-,none,-
+backend/optimization/optimizers.py,2009,newton_cg,yes,analytic,start frame / padded start,checked in the frontend,centers (start_centers),-

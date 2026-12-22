@@ -1,0 +1,10 @@
+--- order = ()
+tangent transpose: want g, the seed held (c turned)                runs; equals tv_probe_transpose to 0.0e+00
+two-hole: want Kp, the seed held (c turned)                        runs; equals t3_probe_corewise_hessian to 0.0e+00
+tangent transpose with a stack K of c: the seed held               ValueError: sampling_variables: the held w_tilde[0] has shape (7, 3, 4); expected (7, 4)
+--- order = (2,)
+tangent transpose: want g, the seed held (c turned)                runs; equals tv_probe_transpose to 0.0e+00
+two-hole: want Kp, the seed held (c turned)                        runs; equals t3_probe_corewise_hessian to 0.0e+00
+tangent transpose with a stack K of c: the seed held               ValueError: sampling_variables: the held w_tilde[0] has shape (3, 7, 3, 4); expected (3, 7, 4)
+--- and what the Jp slot does when weights ARE given with a held c (the hazard)
+want JtJp, c held as Jp, full_weight = 2                           runs; J^T M c = 4.000 x J^T c

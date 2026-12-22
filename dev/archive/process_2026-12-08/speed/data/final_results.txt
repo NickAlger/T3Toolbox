@@ -1,0 +1,41 @@
+== html build, 4 processes, fresh
+exit 0 total 277.9 s
+  [AutoAPI]                  first     0.6  last    11.3  lines 1405
+  writing output             first    11.4  last   272.3  lines 22
+  updating environment       first    11.4  last    11.4  lines 1
+  reading sources            first    12.7  last    27.0  lines 24
+  looking for now-outdated   first    27.0  last    27.0  lines 1
+  pickling environment       first    27.3  last    27.3  lines 1
+  checking consistency       first    27.3  last    27.3  lines 1
+  preparing documents        first    27.3  last    27.3  lines 1
+  copying static             first    27.3  last    27.3  lines 2
+  generating indices         first   272.4  last   272.4  lines 1
+  dumping search index       first   272.6  last   272.6  lines 1
+  build succeeded            first   272.7  last   272.7  lines 1
+== suite, 4 workers, caches released per test, disk cache empty
+  wall 1484 s; least memory available 8075 MB; stopped by watchdog: 0
+  2080 passed, 6 skipped, 1 xfailed, 1 warning, 93557 subtests passed in 1481.31s (0:24:41)
+  largest worker at any time: 2971 MB
+  cache on disk: 14434 files, 106M
+== suite, 6 workers, caches released per test, disk cache warm
+  wall 940 s; least memory available 7944 MB; stopped by watchdog: 0
+  2080 passed, 6 skipped, 1 xfailed, 1 warning, 93557 subtests passed in 936.67s (0:15:36)
+  largest worker at any time: 2758 MB
+  cache on disk: 14575 files, 119M
+== suite, 8 workers pinned one core each, caches released per test, disk cache warm
+  wall 863 s; least memory available 6954 MB; stopped by watchdog: 0
+  2080 passed, 6 skipped, 1 xfailed, 1 warning, 93557 subtests passed in 857.46s (0:14:17)
+  largest worker: 2560 MB; workers together at peak: 5857 MB
+== suite, 8 workers pinned, released per test, cache warm, worksteal
+  wall 774 s; least memory available 3364 MB; stopped by watchdog: 0
+  2080 passed, 6 skipped, 1 xfailed, 1 warning, 93557 subtests passed in 769.58s (0:12:49)
+  largest worker: 2713 MB; workers together at peak: 9388 MB
+== suite, 6 workers, released above 1500 MB, cache warm, worksteal
+  wall 809 s; least memory available 4979 MB; stopped by watchdog: 0
+  2080 passed, 6 skipped, 1 xfailed, 1 warning, 93557 subtests passed in 805.97s (0:13:25)
+  largest worker: 2721 MB; workers together at peak: 7512 MB
+== suite, 4 workers, released above 1500 MB, cache warm, worksteal
+  wall 827 s; least memory available 6178 MB; stopped by watchdog: 0
+  2080 passed, 6 skipped, 1 xfailed, 1 warning, 93557 subtests passed in 823.13s (0:13:43)
+  largest worker: 2917 MB; workers together at peak: 5989 MB
+ALLDONE

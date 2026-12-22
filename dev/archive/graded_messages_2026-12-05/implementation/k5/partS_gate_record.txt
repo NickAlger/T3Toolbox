@@ -1,0 +1,34 @@
+probe    xi                                                          [67, 67, 67]  SAME
+probe    z                                                           [420, 420, 420]  SAME
+probe    f                                                           [444, 444, 444]  SAME
+probe    f,g                                                         [1430, 1430, 1430]  SAME
+probe    r_block_sumsq                                               [442, 442, 442]  SAME
+probe    w_tilde                                                     [439, 439, 439]  SAME
+probe    Jp_norm_sq                                       variations [1071, 1071, 1071]  SAME
+probe    JtJp                                             variations [1817, 1817, 1817]  SAME
+probe    JtJp                                             heldJp     [1168, 1168, 1168]  SAME
+probe    w                                                           [9, 9, 9]  SAME
+apply    f,g                                                         [603, 603, 603]  SAME
+apply    Jp_norm_sq,JtJp                                  variations [829, 829, 829]  SAME
+entries  w                                                           [21, 21, 21]  SAME
+entries  f,g                                                         [456, 456, 456]  SAME
+probe    f,g,y_block_sumsq,f_resolution                   oracle     [1491, 1491, 1491]  SAME
+apply    f,y_block_sumsq                                  oracle     [204, 204, 204]  SAME
+cases growing with d: 0 of 16
+probe    xi                                                          [13, 13, 13]  SAME
+probe    z                                                           [95, 95, 95]  SAME
+probe    f                                                           [108, 108, 108]  SAME
+probe    f,g                                                         [351, 351, 351]  SAME
+probe    r_block_sumsq                                               [107, 107, 107]  SAME
+probe    w_tilde                                                     [110, 110, 110]  SAME
+probe    Jp_norm_sq                                       variations [293, 293, 293]  SAME
+probe    JtJp                                             variations [474, 474, 474]  SAME
+probe    JtJp                                             heldJp     [291, 291, 291]  SAME
+probe    w                                                           [4, 4, 4]  SAME
+apply    f,g                                                         [131, 131, 131]  SAME
+apply    Jp_norm_sq,JtJp                                  variations [195, 195, 195]  SAME
+entries  w                                                           [16, 16, 16]  SAME
+entries  f,g                                                         [88, 88, 88]  SAME
+probe    f,g,y_block_sumsq,f_resolution                   oracle     [395, 395, 395]  SAME
+apply    f,y_block_sumsq                                  oracle     [65, 65, 65]  SAME
+cases growing with d: 0 of 16

@@ -1,0 +1,19 @@
+Fit a Tucker tensor train to PROBE measurements of a Hilbert tensor -- corewise + OPTAX.
+
+Hilbert tensor: shape (12, 12, 12, 12)  (20,736 entries),  order d=4
+optax 0.2.8 on jax 0.10.2
+Measurements (probes): 200 train + 100 validation, 1% noise.
+Fit on COREWISE by optax.adam (lr=0.02 cosine-decayed, minibatch 32 probes).
+
+level        tucker / tt ranks   DOF iters     train       val      true    oracle
+----------------------------------------------------------------------------------
+    1 (1, 1, 1, 1) (1, 1, 1, 1, 1)    45  1200 2.144e-01 1.566e-01 1.885e-01 1.815e-01
+    2 (2, 2, 2, 2) (1, 2, 2, 2, 1)    92  1200 2.143e-01 1.539e-01 1.881e-01 4.506e-02
+    3 (3, 3, 3, 3) (1, 3, 3, 3, 1)   153  1200 5.135e-02 4.650e-02 4.627e-02 6.766e-03
+    4 (4, 4, 4, 4) (1, 4, 4, 4, 1)   240  1200 4.574e-02 4.261e-02 4.203e-02 7.564e-04
+    5 (5, 5, 5, 5) (1, 5, 5, 5, 1)   365  1200 3.537e-02 3.344e-02 3.298e-02 6.834e-05
+    6 (6, 6, 6, 6) (1, 6, 6, 6, 1)   540  1200 1.911e-02 1.799e-02 1.663e-02 5.229e-06
+----------------------------------------------------------------------------------
+
+Noise floor (relative): 1.0e-02    (total fit time 45.3s)
+Best ranks by validation error: level 6  (val 1.799e-02, true error 1.663e-02, DOF 540).

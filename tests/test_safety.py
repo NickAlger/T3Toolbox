@@ -125,6 +125,30 @@ class TestEagerOnlyUnderJit(unittest.TestCase):
 
 
 
+@unittest.skipUnless(HAS_JAX, 'jax not available')
+class TestFirstCheckInsideATrace(unittest.TestCase):
+    """The trace probe is built once per process. When the first safe-mode check of a process runs inside a ``jit``
+    trace (on closed-over concrete arrays), the probe must still be a concrete array: a later, fresh trace would
+    otherwise meet a leaked tracer. A fresh process, since the probe is module state."""
+
+    def test_two_fresh_traces_after_a_first_check_inside_jit(self):
+        import os
+        import subprocess
+        import sys
+        script = (
+            'import numpy as np, jax, jax.numpy as jnp\n'
+            'import t3toolbox.safety as safety\n'
+            'a = np.ones(3)\n'
+            'f = lambda y: y + (1.0 if safety.checks_active(a) else 0.0)\n'
+            'print(float(jax.jit(f)(jnp.zeros(()))), float(jax.jit(lambda y: 2 * f(y))(jnp.zeros(()))),\n'
+            '      safety.checks_active(a))\n')
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        env = dict(os.environ, PYTHONPATH=root + os.pathsep + os.environ.get('PYTHONPATH', ''))
+        out = subprocess.run([sys.executable, '-c', script], capture_output=True, text=True, env=env, timeout=300)
+        self.assertEqual(out.returncode, 0, out.stderr[-2000:])
+        self.assertEqual(out.stdout.split(), ['0.0', '0.0', 'True'])   # skipped under both traces, active eagerly
+
+
 class TestSetDefaultSafety(unittest.TestCase):
     def test_none_none_is_unsafe_and_a_lone_none_is_rejected(self):
         token_before = safety.current_safety()

@@ -1,0 +1,23 @@
+K1 part 5 sites (k1/part5_sites.py), ../../..
+OLD: data_metric, blocks_to_weight, derivative_weight_to_taylor_weight, prepare_derivative_data
+PRIVATE (jets helpers whose every caller is an OLD function or such a helper): none
+
+By place and kind:
+  lib      -
+  libdoc   -
+  tests    STR 4, STRTXT 1
+  examples -
+  pages    -
+  prose    PROSE 3
+
+By verdict:
+  KEEP         8
+
+By file (sites; verdicts):
+  t3toolbox/backend/jets.py                           1  KEEP 1
+  tests/test_jets.py                                  5  KEEP 5
+  tests/test_oracle_data_space.py                     1  KEEP 1
+  tests/test_sampling_definitions.py                  1  KEEP 1
+SKIPPED (doctest cannot parse it; CI skips it too): docs/contributor/doctest_style.md
+
+sites left to act on: 0

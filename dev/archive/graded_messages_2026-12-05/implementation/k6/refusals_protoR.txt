@@ -1,0 +1,150 @@
+PASS  J1 probe_derivatives_to_taylor packed                                       
+PASS  J1 probe_derivatives_to_taylor PackedVectors                                
+PASS  J2 probe_derivatives_to_taylor empty                                        
+PASS  J3 probe_derivatives_to_taylor a size-1 jet axis                            
+PASS  J1 probe_taylor_to_derivatives packed                                       
+PASS  J1 probe_taylor_to_derivatives PackedVectors                                
+PASS  J2 probe_taylor_to_derivatives empty                                        
+PASS  J3 probe_taylor_to_derivatives a size-1 jet axis                            
+PASS  J1 probe_data_block_norms packed                                            
+PASS  J1 probe_data_block_norms PackedVectors                                     
+PASS  J2 probe_data_block_norms empty                                             
+PASS  J3 probe_data_block_norms a size-1 jet axis                                 
+PASS  J1 probe_rescale_direction packed                                           
+PASS  J1 probe_rescale_direction PackedVectors                                    
+PASS  J2 probe_rescale_direction empty                                            
+PASS  J3 probe_rescale_direction a size-1 jet axis                                
+PASS  J1 probe_rescale_coordinates packed                                         
+PASS  J1 probe_rescale_coordinates PackedVectors                                  
+PASS  J2 probe_rescale_coordinates empty                                          
+PASS  J3 probe_rescale_coordinates a size-1 jet axis                              
+PASS  J1 fitting.probe_rescale_coordinates packed                                 
+PASS  J1 fitting.probe_rescale_coordinates PackedVectors                          
+PASS  J2 fitting.probe_rescale_coordinates empty                                  
+PASS  J3 fitting.probe_rescale_coordinates a size-1 jet axis                      
+PASS  J1 probe_derivatives_to_taylor packed, nan and inf in the padding           
+PASS  J1 probe_data_block_norms packed, nan and inf in the padding                
+PASS  J9 probe_rescale_direction sample packed                                    
+PASS  J9 probe_rescale_direction sample PackedVectors                             
+PASS  J9 probe_rescale_direction sample empty                                     
+PASS  J9 apply_rescale_direction sample packed                                    
+PASS  J9 apply_rescale_direction sample PackedVectors                             
+PASS  J9 apply_rescale_direction sample empty                                     
+PASS  J9 probe_rescale_coordinates sample packed                                  
+PASS  J9 probe_rescale_coordinates sample PackedVectors                           
+PASS  J9 probe_rescale_coordinates sample empty                                   
+PASS  J9 apply_rescale_coordinates sample packed                                  
+PASS  J9 apply_rescale_coordinates sample PackedVectors                           
+PASS  J9 apply_rescale_coordinates sample empty                                   
+PASS  J9 fitting.probe_rescale_coordinates sample packed                          
+PASS  J9 fitting.probe_rescale_coordinates sample PackedVectors                   
+PASS  J9 fitting.probe_rescale_coordinates sample empty                           
+PASS  J9 fitting.apply_rescale_coordinates sample packed                          
+PASS  J9 fitting.apply_rescale_coordinates sample PackedVectors                   
+PASS  J9 fitting.apply_rescale_coordinates sample empty                           
+PASS  J10 probe_rescale_coordinates scales packed                                 
+PASS  J10 probe_rescale_coordinates scales PackedVectors                          
+PASS  J10 probe_rescale_coordinates scales empty                                  
+PASS  J10 apply_rescale_coordinates scales packed                                 
+PASS  J10 apply_rescale_coordinates scales PackedVectors                          
+PASS  J10 apply_rescale_coordinates scales empty                                  
+PASS  J4 apply_derivatives_to_taylor a list (probe data)                          
+PASS  J4 apply_derivatives_to_taylor a tuple                                      
+PASS  J4 apply_derivatives_to_taylor a PackedVectors                              
+PASS  J5 apply_derivatives_to_taylor a size-1 jet axis                            
+PASS  J4 apply_taylor_to_derivatives a list (probe data)                          
+PASS  J4 apply_taylor_to_derivatives a tuple                                      
+PASS  J4 apply_taylor_to_derivatives a PackedVectors                              
+PASS  J5 apply_taylor_to_derivatives a size-1 jet axis                            
+PASS  J4 apply_data_block_norms a list (probe data)                               
+PASS  J4 apply_data_block_norms a tuple                                           
+PASS  J4 apply_data_block_norms a PackedVectors                                   
+PASS  J5 apply_data_block_norms a size-1 jet axis                                 
+PASS  J4 apply_rescale_direction a list (probe data)                              
+PASS  J4 apply_rescale_direction a tuple                                          
+PASS  J4 apply_rescale_direction a PackedVectors                                  
+PASS  J5 apply_rescale_direction a size-1 jet axis                                
+PASS  J4 apply_rescale_coordinates a list (probe data)                            
+PASS  J4 apply_rescale_coordinates a tuple                                        
+PASS  J4 apply_rescale_coordinates a PackedVectors                                
+PASS  J5 apply_rescale_coordinates a size-1 jet axis                              
+PASS  J4 entries_data_block_norms a list (probe data)                             
+PASS  J4 entries_data_block_norms a tuple                                         
+PASS  J4 entries_data_block_norms a PackedVectors                                 
+PASS  J7 probe_derivatives_to_taylor an integer order                             
+PASS  J7 probe_derivatives_to_taylor a negative order                             
+PASS  J7 apply_data_block_norms an integer order                                  
+PASS  J7 apply_data_block_norms a negative order                                  
+PASS  J7 probe_rescale_coordinates an integer order                               
+PASS  J7 probe_rescale_coordinates a negative order                               
+PASS  J8 probe_rescale_direction no jet variable                                  
+PASS  J8 probe_rescale_direction two lengths for one variable                     
+PASS  J8 apply_rescale_direction no jet variable                                  
+PASS  J8 apply_rescale_direction two lengths for one variable                     
+PASS  C1 probe_jet_to_dual_jet the jet packed                                     
+PASS  C1 probe_jet_to_dual_jet the jet PackedVectors                              
+PASS  C1 probe_dual_jet_to_jet the dual jet packed                                
+PASS  C1 probe_dual_jet_to_jet the dual jet PackedVectors                         
+PASS  C1 prepare_probe_derivative_data y packed                                   
+PASS  C1 prepare_probe_derivative_data y PackedVectors                            
+PASS  C1 prepare_probe_derivative_data validation packed                          
+PASS  C1 prepare_probe_derivative_data validation PackedVectors                   
+PASS  C2 probe_jet_to_dual_jet the full weight packed                             
+PASS  C3 probe_data_metric r a PackedVectors                                      
+PASS  C4 probe_data_metric ragged r, the full weight a PackedVectors              
+PASS  C4 probe_data_metric ragged r, the full weight packed (words kept)          
+PASS  C4 probe_data_metric packed r, the full weight a PackedVectors              
+PASS  C5 apply_data_metric r a tuple                                              
+PASS  C5 apply_data_metric r a PackedVectors                                      
+PASS  C5 entries_data_metric r a tuple                                            
+PASS  C5 entries_data_metric r a PackedVectors                                    
+PASS  C5 apply_jet_to_dual_jet the jet a tuple                                    
+PASS  C5 apply_jet_to_dual_jet the jet a PackedVectors                            
+PASS  C5 apply_dual_jet_to_jet the dual jet a tuple                               
+PASS  C5 apply_dual_jet_to_jet the dual jet a PackedVectors                       
+PASS  C5 prepare_apply_derivative_data y a tuple                                  
+PASS  C5 prepare_apply_derivative_data y a PackedVectors                          
+PASS  C5 apply_data_metric the full weight a PackedVectors                        
+PASS  C7 probe_data_metric the block weight a PackedVectors                       
+PASS  C7 apply_data_metric the block weight a PackedVectors                       
+PASS  C7 derivative_block_weight_to_taylor a PackedVectors                        
+PASS  C8 affine_jet ww a PackedVectors                                            
+PASS  C8 affine_jet a direction a PackedVectors                                   
+PASS  C8 affine_jet no direction, ww a PackedVectors                              
+PASS  D1 check_coordinate_scales packed                                           
+PASS  D1 check_coordinate_scales PackedVectors                                    
+PASS  D1 check_coordinate_scales a dict                                           
+PASS  D1 check_coordinate_scales a member a list                                  
+PASS  D1 check_coordinate_scales one short (unchanged words)                      
+PASS  D1 TuckerTensorTrain.unscale_coordinates packed                             
+PASS  D1 TuckerTensorTrain.unscale_coordinates PackedVectors                      
+PASS  D1 TuckerTensorTrain.unscale_coordinates a dict                             
+PASS  D1 TuckerTensorTrain.unscale_coordinates a member a list                    
+PASS  D1 TuckerTensorTrain.unscale_coordinates one short (unchanged words)        
+PASS  D1 fitting.probe_rescale_coordinates packed                                 
+PASS  D1 fitting.probe_rescale_coordinates PackedVectors                          
+PASS  D1 fitting.probe_rescale_coordinates a dict                                 
+PASS  D1 fitting.probe_rescale_coordinates a member a list                        
+PASS  D1 fitting.probe_rescale_coordinates one short (unchanged words)            
+PASS  D1 fitting.apply_rescale_coordinates packed                                 
+PASS  D1 fitting.apply_rescale_coordinates PackedVectors                          
+PASS  D1 fitting.apply_rescale_coordinates a dict                                 
+PASS  D1 fitting.apply_rescale_coordinates a member a list                        
+PASS  D1 fitting.apply_rescale_coordinates one short (unchanged words)            
+PASS  D2 t3_unscale_coordinates packed                                            
+PASS  D2 t3_unscale_coordinates PackedVectors                                     
+PASS  D2 t3_unscale_coordinates empty                                             
+PASS  S2 probe_rescale_coordinates y one mode short                               
+PASS  S2 fitting.probe_rescale_coordinates y one mode short                       
+PASS  S2 probe_rescale_coordinates scales one mode short                          
+PASS  S2 probe_rescale_coordinates the sample one mode short                      
+PASS  S2 apply_rescale_coordinates scales one mode short                          
+PASS  S2 t3_unscale_coordinates scales one mode short                             
+PASS  S2 fitting.probe_rescale_coordinates y modes in another order               
+PASS  M4 t3_unscale_coordinates a uniform x                                       
+PASS  S1 padded_start, a member returning two elements (2026.5.0)                 
+PASS  S1 padded_start, a member returning three elements (P16)                    
+PASS  S1 padded_start, a member returning five elements                           
+PASS  S1 padded_start, a member returning a list of four                          
+PASS  S1 newton_cg(padded_from=), a member returning three                        
+149 of 149 rows pass

@@ -1,0 +1,24 @@
+Fit a low-rank Tucker tensor train from **probe** data measured with wildly different per-mode
+precision, and show that **per-mode residual weighting** recovers the tensor far better.
+
+Target: random Tucker tensor train, shape (10, 10, 10), ranks tucker (2, 2, 2) / tt (1, 2, 2, 1).
+Probes: 120 unit-norm tuples per mode.  Per-mode noise σ = (0.002, 0.02, 0.2) (heteroscedastic).
+Inverse-noise weight ω = 1/σ = (500.0, 50.0, 5.0).
+
+Seed 0 -- per-mode probe-fit error (how well each mode's data is matched):
+  mode      σ_i     ω_i   unweighted     weighted
+     0    0.002   500.0    5.033e-03    1.367e-04
+     1    0.020    50.0    4.814e-03    1.519e-04
+     2    0.200     5.0    6.156e-03    1.885e-04
+  (the single noisy mode 2 dominates the unweighted objective and corrupts the WHOLE
+   estimate -- every mode ends up ~1e-2; weighting discounts it, so the clean modes set
+   the solution and every mode is recovered ~30x better.)
+
+Recovered-tensor Frobenius error  ‖X − A‖_F / ‖A‖_F:
+  unweighted : 5.549e-03
+  weighted   : 1.728e-04   (32x better)
+
+Across 12 seeds:  mean unweighted 4.717e-03, mean weighted 1.468e-04; weighted better in 12/12 (mean ratio weighted/unweighted 0.032).
+
+Per-mode weighting turned an order-1e-3 recovery into order-1e-4, from the same data -- by 
+telling the fit to trust the well-measured modes and discount the noisy one.

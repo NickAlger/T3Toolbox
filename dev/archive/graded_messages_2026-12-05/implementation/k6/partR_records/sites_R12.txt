@@ -1,0 +1,224 @@
+# K6 scan, root /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k6_partR_close/tree
+
+## A. Calls of the split names, by file (kind -> new name)
+
+
+## B. Tally of A (top folder, where, name): count
+
+
+## C. Calls of the other names K6 touches
+
+t3toolbox/backend/data_preparation.py                    1079  doctest  check_coordinate_scales
+t3toolbox/backend/data_preparation.py                    1084  doctest  check_coordinate_scales
+t3toolbox/backend/data_preparation.py                    1088  doctest  check_coordinate_scales
+t3toolbox/backend/data_preparation.py                    1096  doctest  check_coordinate_scales
+t3toolbox/backend/optimizers.py                          1064  code     _aligned_padded_frame
+t3toolbox/backend/optimizers.py                          1134  code     _aligned_padded_frame
+t3toolbox/fitting.py                                      589  code     check_coordinate_scales
+t3toolbox/fitting.py                                      670  code     check_coordinate_scales
+t3toolbox/tucker_tensor_train.py                         1240  code     check_coordinate_scales
+tests/backend/test_padded_start.py                        579  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        582  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        586  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        591  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        598  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        609  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        747  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        757  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        767  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        982  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        995  code     aligned_padded_frame
+tests/test_data_preparation.py                            404  code     check_coordinate_scales
+tests/test_data_preparation.py                            405  code     check_coordinate_scales
+tests/test_data_preparation.py                            406  code     check_coordinate_scales
+tests/test_data_preparation.py                            407  code     check_coordinate_scales
+tests/test_data_preparation.py                            411  code     check_coordinate_scales
+tests/test_data_preparation.py                            418  code     check_coordinate_scales
+tests/test_data_preparation.py                            433  code     check_coordinate_scales
+tests/test_data_preparation.py                            950  code     check_coordinate_scales
+tests/test_dispatch.py                                   1040  code     check_coordinate_scales
+tests/test_dispatch.py                                   1042  code     check_coordinate_scales
+tests/test_dispatch.py                                   3623  code     aligned_padded_frame
+tests/test_dispatch.py                                   3627  code     aligned_padded_frame
+tests/test_dispatch.py                                   3701  code     aligned_padded_frame
+
+## D. Every reference by word (calls included), by file
+
+### docs/contributor/padded_frame_internals.md (3)
+      3 aligned_padded_frame     The user-facing story is [`../aligned_padded_frame.md`](../aligned_padded_frame.md); the mathematics is the math
+      3 aligned_padded_frame     The user-facing story is [`../aligned_padded_frame.md`](../aligned_padded_frame.md); the mathematics is the math
+    151 aligned_padded_frame     - `aligned_padded_frame(x0, x_old, project, hint, ...)`: the empty frame when `x_old` is `None` or structurally zero
+### docs/contributor/verification_records.md (2)
+    136 aligned_padded_frame     (The user doc is [`../aligned_padded_frame.md`](../aligned_padded_frame.md); the internals are
+    136 aligned_padded_frame     (The user doc is [`../aligned_padded_frame.md`](../aligned_padded_frame.md); the internals are
+### docs/design_notes.rst (1)
+     25 aligned_padded_frame     aligned_padded_frame
+### docs/fitting_and_optimization.md (13)
+    295 aligned_padded_frame     serve a start frame after a rank increase ([`aligned_padded_frame.md`](aligned_padded_frame.md)), defined on the
+    295 aligned_padded_frame     serve a start frame after a rank increase ([`aligned_padded_frame.md`](aligned_padded_frame.md)), defined on the
+    298 aligned_padded_frame     `local_model(frame=)` and `start_frame`); and `aligned_padded_frame(x0, x_old, project, hint, ...)`, the frame of
+    667 aligned_padded_frame     and restarted from the aligned frame (`padded_from`, [`aligned_padded_frame.md`](aligned_padded_frame.md)) with the
+    667 aligned_padded_frame     and restarted from the aligned frame (`padded_from`, [`aligned_padded_frame.md`](aligned_padded_frame.md)) with the
+    863 aligned_padded_frame     (28 %) and `gradient` (12 %). See also [Jit or eager](aligned_padded_frame.md#jit-or-eager) for the alignment's
+    878 aligned_padded_frame     - A geometry's `aligned_padded_frame` takes `timing` and returns four elements, the seconds per pass last; a custom
+    881 aligned_padded_frame     ([`aligned_padded_frame.md`](aligned_padded_frame.md#jit-or-eager)).
+    881 aligned_padded_frame     ([`aligned_padded_frame.md`](aligned_padded_frame.md#jit-or-eager)).
+   1157 aligned_padded_frame     | `'cone'` | the gradient norm at the zero tensor of `x0`'s ranks on the frame **aligned with the data gradient there** (options `cone_*`), like-for-l
+   1157 aligned_padded_frame     | `'cone'` | the gradient norm at the zero tensor of `x0`'s ranks on the frame **aligned with the data gradient there** (options `cone_*`), like-for-l
+   1188 aligned_padded_frame     [`aligned_padded_frame.md`](aligned_padded_frame.md).
+   1188 aligned_padded_frame     [`aligned_padded_frame.md`](aligned_padded_frame.md).
+### docs/glossary.md (24)
+    223 aligned_padded_frame     [The alignment](aligned_padded_frame.md#the-alignment)
+    227 aligned_padded_frame     its movement. [The alignment](aligned_padded_frame.md#the-alignment)
+    239 aligned_padded_frame     [The uniform layer](aligned_padded_frame.md#the-uniform-layer)
+    242 aligned_padded_frame     and the upward single-store rotations are measured). [The alignment](aligned_padded_frame.md#the-alignment)
+    247 aligned_padded_frame     masks, so Newton reuses its compiled programs. [The uniform layer](aligned_padded_frame.md#the-uniform-layer)
+    250 aligned_padded_frame     [The padded frame](aligned_padded_frame.md#the-padded-frame)
+    253 aligned_padded_frame     [The alignment](aligned_padded_frame.md#the-alignment)
+    264 aligned_padded_frame     so every slot of a padded frame built from it is a completion. [The zero point](aligned_padded_frame.md#the-zero-point)
+    268 aligned_padded_frame     [The alignment](aligned_padded_frame.md#the-alignment)
+    303 aligned_padded_frame     anything the `project` callable accepts. `newton_cg` uses the misfit gradient. [The alignment](aligned_padded_frame.md#the-alignment)
+    306 aligned_padded_frame     sign-fixed QR. [The padded frame](aligned_padded_frame.md#the-padded-frame)
+    315 aligned_padded_frame     after the last pass; the `stats` keys hold one float per pass run. [The schedule](aligned_padded_frame.md#the-schedule)
+    318 aligned_padded_frame     [The padded frame](aligned_padded_frame.md#the-padded-frame)
+    324 aligned_padded_frame     [The padded frame](aligned_padded_frame.md#the-padded-frame)
+    331 aligned_padded_frame     [Representation dependence](aligned_padded_frame.md#representation-dependence)
+    342 aligned_padded_frame     `tol` (0.05) or `max_passes` (10) is reached. [The schedule](aligned_padded_frame.md#the-schedule)
+    345 aligned_padded_frame     [The padded frame](aligned_padded_frame.md#the-padded-frame)
+    362 aligned_padded_frame     Its frame is the empty frame. [The zero point](aligned_padded_frame.md#the-zero-point)
+    379 aligned_padded_frame     [The schedule](aligned_padded_frame.md#the-schedule)
+    495 aligned_padded_frame     there, a different frame from `'zero'`'s, so the two values differ. [In the optimizers](aligned_padded_frame.md#in-the-optimizers)
+    571 aligned_padded_frame     [The schedule](aligned_padded_frame.md#the-schedule)
+    574 aligned_padded_frame     [In the optimizers](aligned_padded_frame.md#in-the-optimizers)
+    676 aligned_padded_frame     memory mappings. With jax inputs, pass `use_jit=True`. [Jit or eager](aligned_padded_frame.md#jit-or-eager)
+    775 aligned_padded_frame     | `P` | the jets on the box `F` (Taylor coefficients, the product truncated to `F`): the ring, and its group of jet axes in contraction strings (`'PWC
+### docs/numerical_contracts.md (3)
+    207 aligned_padded_frame     | `newton_cg` / `gradient_descent` with the cone reference (`g0_reference='cone'`) | — (a corewise geometry, a geometry without an `aligned_padded_fra
+    207 aligned_padded_frame     | `newton_cg` / `gradient_descent` with the cone reference (`g0_reference='cone'`) | — (a corewise geometry, a geometry without an `aligned_padded_fra
+    207 aligned_padded_frame     | `newton_cg` / `gradient_descent` with the cone reference (`g0_reference='cone'`) | — (a corewise geometry, a geometry without an `aligned_padded_fra
+### docs/rank_continuation.md (1)
+    204 aligned_padded_frame     [the aligned padded frame](aligned_padded_frame.md).
+### docs/release_notes.md (2)
+    128 aligned_padded_frame     are for custom optimizers. See [`aligned_padded_frame.md`](aligned_padded_frame.md) for the method, the measured
+    128 aligned_padded_frame     are for custom optimizers. See [`aligned_padded_frame.md`](aligned_padded_frame.md) for the method, the measured
+### t3toolbox/backend/data_preparation.py (15)
+     28 check_coordinate_scales  scales, which also changes the loss. :py:func:`check_coordinate_scales` checks the form of the scales; the
+    118 check_coordinate_scales  'check_coordinate_scales',
+    633 check_coordinate_scales  length 1 is broadcast over its mode, and a zero scale divides the data by zero. :py:func:`check_coordinate_scales`
+    668 check_coordinate_scales  check_coordinate_scales
+    761 check_coordinate_scales  check_coordinate_scales
+    818 check_coordinate_scales  :py:func:`check_coordinate_scales` checks them (the ``unscale_coordinates`` method of the tensor calls it). ``x``
+    845 check_coordinate_scales  check_coordinate_scales
+    918 check_coordinate_scales  a ``ValueError``); its widths cannot be checked once packed: :py:func:`check_coordinate_scales` checks the ragged
+    945 check_coordinate_scales  check_coordinate_scales
+   1025 check_coordinate_scales  def check_coordinate_scales(
+   1042 rescale_coordinates      ``unscale_coordinates`` methods of the two tensor classes and the frontend's two ``rescale_coordinates``
+   1079 check_coordinate_scales  >>> prep.check_coordinate_scales(scales, shape)                 # good: returns nothing
+   1084 check_coordinate_scales  >>> prep.check_coordinate_scales([np.ones(4), np.ones(1), np.ones(6)], shape)   # doctest: +IGNORE_EXCEPTION_DETAIL
+   1088 check_coordinate_scales  >>> prep.check_coordinate_scales(scales[:2], shape)             # doctest: +IGNORE_EXCEPTION_DETAIL
+   1096 check_coordinate_scales  >>> prep.check_coordinate_scales(packing.pack_vectors(scales), shape)   # doctest: +IGNORE_EXCEPTION_DETAIL
+### t3toolbox/backend/geometry.py (5)
+    418 aligned_padded_frame     def aligned_padded_frame(
+    455 aligned_padded_frame     if x_old is None or _structurally_zero(old_tucker, old_tt, 'aligned_padded_frame'):
+    966 aligned_padded_frame     def aligned_padded_frame(
+    993 aligned_padded_frame     from the zero tensor), as on the ragged layout (:py:meth:`ManifoldGeometryOps.aligned_padded_frame`).
+   1007 aligned_padded_frame     if _structurally_zero(old_tucker, old_tt, 'aligned_padded_frame'):
+### t3toolbox/backend/optimizers.py (19)
+    118 aligned_padded_frame     * ``aligned_padded_frame(x0, x_old, project, hint, oversampling, oversampled_passes, max_passes, tol,
+    935 aligned_padded_frame     # The layer-specific work is the geometry's (its aligned_padded_frame member); this module imports nothing new.
+    977 aligned_padded_frame     geom:                typ.Any,                   # the fit's Geometry (a manifold one: it needs aligned_padded_frame)
+    996 aligned_padded_frame     increase (the aligned padded frame with the misfit gradient as its hint; user guide :doc:`/aligned_padded_frame`).
+    999 aligned_padded_frame     ``'cone'`` reference's frame). The alignment runs on the geometry's ``aligned_padded_frame`` member; each pass
+   1039 aligned_padded_frame     ) -> typ.Callable:           # its aligned_padded_frame member
+   1040 aligned_padded_frame     """The geometry's ``aligned_padded_frame`` member; a geometry without one raises (a padded start needs it)."""
+   1041 aligned_padded_frame     member = getattr(geom, 'aligned_padded_frame', None)
+   1043 aligned_padded_frame     raise ValueError('padded_start: the geometry %s has no aligned_padded_frame member (a padded start needs a '
+   1056 _aligned_padded_frame    timing:   bool,                      # True: ask the member for its seconds per pass (_aligned_padded_frame)
+   1064 _aligned_padded_frame    return _aligned_padded_frame(geom, _alignment_member(geom), x0, x_old, _alignment_projector(geom, oracle),
+   1068 _aligned_padded_frame    def _aligned_padded_frame(
+   1070 aligned_padded_frame     member:   typ.Callable,              # its aligned_padded_frame
+   1093 aligned_padded_frame     "%s.aligned_padded_frame returned %s; the Geometry protocol's member returns a tuple of four elements, "
+   1122 _aligned_padded_frame    timing:   bool,                      # True: ask the member for its seconds per pass (_aligned_padded_frame)
+   1129 aligned_padded_frame     member = getattr(geom, 'aligned_padded_frame', None)
+   1131 aligned_padded_frame     raise ValueError("%s: g0_reference='cone' needs a geometry with an aligned_padded_frame member; %s has none "
+   1134 _aligned_padded_frame    frame, _centers, movements, pass_seconds = _aligned_padded_frame(geom, member, x0, None, project, batch,
+   2212 aligned_padded_frame     run nested inside a callback, are counted too. The geometry member ``aligned_padded_frame`` is
+### t3toolbox/fitting.py (4)
+    123 rescale_coordinates      # preparing the data of a fit (the backend functions, and this module's own two rescale_coordinates)
+    524 check_coordinate_scales  :py:func:`t3toolbox.backend.data_preparation.check_coordinate_scales`, and the last axis of each ``y[i]`` the
+    589 check_coordinate_scales  backend_preparation.check_coordinate_scales(scales, widths)
+    670 check_coordinate_scales  backend_preparation.check_coordinate_scales(scales, _sample_widths(sample, name))   # the sample's form first
+### t3toolbox/frame_variations_format.py (2)
+    329 aligned_padded_frame     :doc:`/aligned_padded_frame`.
+   1797 aligned_padded_frame     the hint is yours. The user guide is :doc:`/aligned_padded_frame`.
+### t3toolbox/manifold.py (1)
+    191 aligned_padded_frame     step moves nothing: the loop twin's docstring demonstrates it. See :doc:`/aligned_padded_frame`.
+### t3toolbox/tucker_tensor_train.py (2)
+   1210 check_coordinate_scales  :py:func:`t3toolbox.backend.data_preparation.check_coordinate_scales`).
+   1240 check_coordinate_scales  data_preparation.check_coordinate_scales(scales, self.shape)
+### t3toolbox/uniform_frame_variations_format.py (2)
+    256 aligned_padded_frame     See :doc:`/aligned_padded_frame`.
+   1616 aligned_padded_frame     guide is :doc:`/aligned_padded_frame`. In short, it biases the new directions of every rank store toward the hint's tangent
+### t3toolbox/uniform_manifold.py (1)
+    161 aligned_padded_frame     the leading slots; a compacted frame (the loop twin's output) has no split. See :doc:`/aligned_padded_frame`.
+### tests/backend/test_padded_start.py (19)
+    469 aligned_padded_frame     for kw, message in ((dict(g0_reference='cone'), 'aligned_padded_frame member'),
+    470 aligned_padded_frame     (dict(padded_from=old), 'aligned_padded_frame member'),
+    579 aligned_padded_frame     want = ragged_geom.aligned_padded_frame(x0.data, None, project, None, max_passes=0)[0]
+    582 aligned_padded_frame     uwant = ugeom.aligned_padded_frame((ux0.data[0], ux0.data[1]), None, project, None, max_passes=0)[0]
+    586 aligned_padded_frame     got = ragged_geom.aligned_padded_frame(x0.data, x_old.data, project, None, max_passes=0)[0]
+    591 aligned_padded_frame     ugot = ugeom.aligned_padded_frame((ux0.data[0], ux0.data[1]), uold, project, None, max_passes=0)[0]
+    598 aligned_padded_frame     ugeom.aligned_padded_frame((ux0.data[0], ux0.data[1]), mixed, project, None, max_passes=0)
+    609 aligned_padded_frame     return problem.geom.aligned_padded_frame(x, old if x_old == 'old' else None,
+    746 aligned_padded_frame     def aligned_padded_frame(self, *args, timing=False, **kwargs):
+    747 aligned_padded_frame     frame, centers, movements, _ = super().aligned_padded_frame(*args, **kwargs)
+    755 aligned_padded_frame     def aligned_padded_frame(self, x0, x_old, project, hint, oversampling=5, oversampled_passes=2, max_passes=10,
+    757 aligned_padded_frame     return super().aligned_padded_frame(x0, x_old, project, hint, oversampling, oversampled_passes, max_passes,
+    766 aligned_padded_frame     def aligned_padded_frame(self, *args, **kwargs):
+    767 aligned_padded_frame     return cut(super().aligned_padded_frame(*args, **kwargs))
+    816 aligned_padded_frame     real = bgeo.ManifoldGeometryOps.aligned_padded_frame
+    823 aligned_padded_frame     with unittest.mock.patch.object(bgeo.ManifoldGeometryOps, 'aligned_padded_frame', member):
+    892 aligned_padded_frame     words = 'MyGeometry.aligned_padded_frame returned %s%s' % (given, protocol)
+    982 aligned_padded_frame     frame, centers, _, _ = geom.aligned_padded_frame(x0.data, x_old.data, tvo.tv_project_t3_onto_tangent_space,
+    995 aligned_padded_frame     uframe, ucenters, _, _ = ugeom.aligned_padded_frame((ux0.data[0], ux0.data[1]), old,
+### tests/test_data_preparation.py (15)
+     25 check_coordinate_scales  ``check_coordinate_scales`` and ``t3_unscale_coordinates``, each with its whole message and its fix run.
+    404 check_coordinate_scales  self.assertIsNone(prep.check_coordinate_scales(s, SHAPE))
+    405 check_coordinate_scales  self.assertIsNone(prep.check_coordinate_scales(tuple(s), list(SHAPE)))
+    406 check_coordinate_scales  self.assertIsNone(prep.check_coordinate_scales([x.astype(np.float32) for x in s], SHAPE))
+    407 check_coordinate_scales  self.assertIsNone(prep.check_coordinate_scales([np.ones(2)], (2,)))               # one mode
+    411 check_coordinate_scales  prep.check_coordinate_scales(bad, SHAPE)
+    418 check_coordinate_scales  self.assertIsNone(prep.check_coordinate_scales(s, SHAPE))
+    433 check_coordinate_scales  prep.check_coordinate_scales(broadcast, SHAPE)
+    443 check_coordinate_scales  in unsafe mode (structural), through ``check_coordinate_scales``, with the mode sizes read off the sample; on
+    482 check_coordinate_scales  with unittest.mock.patch.object(prep, 'check_coordinate_scales', side_effect=ValueError('the checker')):
+    540 check_coordinate_scales  with unittest.mock.patch.object(prep, 'check_coordinate_scales', side_effect=ValueError('the checker')):
+    772 check_coordinate_scales  """The refusals of the kind-first functions of this module, of the frontend's two, of ``check_coordinate_scales``
+    950 check_coordinate_scales  for name, f in (('check_coordinate_scales', lambda s: prep.check_coordinate_scales(s, SHAPE)),
+    950 check_coordinate_scales  for name, f in (('check_coordinate_scales', lambda s: prep.check_coordinate_scales(s, SHAPE)),
+   1031 check_coordinate_scales  'check_coordinate_scales',
+### tests/test_dispatch.py (5)
+   1040 check_coordinate_scales  jax.jit(lambda scales: (prep.check_coordinate_scales(scales, shape), jnp.zeros(()))[1])(jscales)
+   1042 check_coordinate_scales  jax.jit(lambda scales: (prep.check_coordinate_scales(scales[::-1], shape), jnp.zeros(()))[1])(jscales)
+   3623 aligned_padded_frame     F, centers, m, seconds = geom.aligned_padded_frame(
+   3627 aligned_padded_frame     timed = geom.aligned_padded_frame(jx, jold, bopt._alignment_projector(jproblem.geom, jproblem.oracle), jproblem.batch,
+   3701 aligned_padded_frame     call = lambda **kw: problem.geom.aligned_padded_frame(jx, old, bopt._alignment_projector(jproblem.geom, jproblem.oracle), jproblem.batch,
+### tests/test_jax_absent.py (1)
+    226 check_coordinate_scales  prep.check_coordinate_scales(scales, shape)
+### tests/test_jets.py (16)
+    870 derivatives_to_taylor    for name in ('derivatives_to_taylor', 'taylor_to_derivatives', 'data_block_norms', 'rescale_direction',
+    870 taylor_to_derivatives    for name in ('derivatives_to_taylor', 'taylor_to_derivatives', 'data_block_norms', 'rescale_direction',
+    870 data_block_norms         for name in ('derivatives_to_taylor', 'taylor_to_derivatives', 'data_block_norms', 'rescale_direction',
+    870 rescale_direction        for name in ('derivatives_to_taylor', 'taylor_to_derivatives', 'data_block_norms', 'rescale_direction',
+    871 rescale_coordinates      'rescale_coordinates'):
+    875 _require_kind            for name in ('_require_kind', '_kind_and_order', '_KINDS', '_arrays', '_of_type_of_z', '_scale_slots'):
+    875 _kind_and_order          for name in ('_require_kind', '_kind_and_order', '_KINDS', '_arrays', '_of_type_of_z', '_scale_slots'):
+    875 _arrays                  for name in ('_require_kind', '_kind_and_order', '_KINDS', '_arrays', '_of_type_of_z', '_scale_slots'):
+    875 _of_type_of_z            for name in ('_require_kind', '_kind_and_order', '_KINDS', '_arrays', '_of_type_of_z', '_scale_slots'):
+    875 _scale_slots             for name in ('_require_kind', '_kind_and_order', '_KINDS', '_arrays', '_of_type_of_z', '_scale_slots'):
+    905 check_coordinate_scales  'check_sample', 'check_data', 'check_weight', 'check_coordinate_scales',
+    909 derivatives_to_taylor    'derivatives_to_taylor', 'taylor_to_derivatives', 'data_block_norms', 'rescale_direction',
+    909 taylor_to_derivatives    'derivatives_to_taylor', 'taylor_to_derivatives', 'data_block_norms', 'rescale_direction',
+    909 data_block_norms         'derivatives_to_taylor', 'taylor_to_derivatives', 'data_block_norms', 'rescale_direction',
+    909 rescale_direction        'derivatives_to_taylor', 'taylor_to_derivatives', 'data_block_norms', 'rescale_direction',
+    910 rescale_coordinates      'rescale_coordinates'):                                         # the kind-switched ones, gone

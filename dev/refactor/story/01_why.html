@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why the sampling layer had to change · The story of the refactor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="page">
+  <nav class="top"><a href="index.html">The story of the refactor</a><span>Chapter 1 of 9</span></nav>
+  <p class="kicker">Chapter 1 · Up to 2026-11-15</p>
+  <h1>Why the sampling layer had to change</h1>
+  <p class="lede">What T3Toolbox was on the day 2026.5.0 shipped, why its sampling code had grown into many copies
+  of a few rules, and how one idea about those rules became the next arc of work.</p>
+</header>
+<main>
+  <h2>The library on release day</h2>
+
+  <p>T3Toolbox 2026.5.0 was released on 2026-11-15: the release commit early that morning, PyPI the same day. It
+  was the sixth release, counting from 2026.0.0 in July. The library, by Nick Alger and Blake Christierson, is pure Python on NumPy,
+  with JAX optional, for Tucker tensor trains (T3s). It grew out of the research code behind the T4S paper,
+  "Tucker Tensor Train Taylor Series", and had since been turned into a package meant for other people's
+  problems.</p>
+
+  <p>It covered a good deal. There was the arithmetic of T3s and their SVD. There was geometry: at a point, an
+  orthogonal <em>frame</em> of four stores of cores, written D, U, L and R (the Tucker factors, and the train's
+  cores in three gauges), and tangent vectors made of variation cores V and H, so that T3s of fixed ranks could
+  be treated as a Riemannian manifold. There was fitting: Newton-CG and three other optimizers, and, since
+  2026.3.0, the exact Riemannian Hessian. And everything existed twice: in a <em>ragged</em> layer, where a T3 is
+  a tuple of arrays of different shapes, and in a <em>uniform</em> layer, where the same objects are padded into
+  single arrays with boolean masks so that JAX can vectorize and compile them. The suite counted 1,407 tests and
+  49,058 subtests.</p>
+
+  <h2>What sampling means here</h2>
+
+  <p>A T3 of order d stands for a dense tensor X with N<sub>0</sub> × … × N<sub>d−1</sub> entries, usually far
+  too many to form. Most of what one does with it in practice is to evaluate it against test vectors, one per
+  mode, without forming it. The library calls this sampling, and has three operations:</p>
+  <ul>
+    <li><strong>apply</strong> contracts every mode with a vector: X(w<sub>0</sub>, …, w<sub>d−1</sub>), one
+    number per sample;</li>
+    <li><strong>entries</strong> does the same with one-hot vectors, which is reading entries
+    X[i<sub>0</sub>, …, i<sub>d−1</sub>];</li>
+    <li><strong>probe</strong> contracts every mode but one, for each mode in turn, and returns d vectors, the
+    i-th being X(w<sub>0</sub>, …, ·, …, w<sub>d−1</sub>) ∈ ℝ<sup>N<sub>i</sub></sup>. Probing came first: the
+    original code was written for Riemannian fitting against probes.</li>
+  </ul>
+
+  <p>Each has relatives. Along a line w + s p through the sample vectors, the library computed derivatives in s
+  up to some order (the <code>*_derivatives</code> functions), and stored them as derivatives. At a point of the
+  manifold, each operation has a <em>tangent form</em>, its Jacobian J applied to a tangent direction, and a
+  <em>transpose</em>, Jᵀ applied to something shaped like an output. The exact Hessian adds a second-order term,
+  which the library calls the two-hole term.</p>
+
+  <p>Fitting lives on these. To fit a T3 x to data y measured by one of the operations S, the optimizers minimize
+  the misfit f = ½‖ω⊙r‖², with residual r = S(x) − y and ω an optional weight per mode and per order. Newton-CG
+  needs f, its gradient Jᵀ(ω²r), the Gauss-Newton product Jᵀω²J p, and for the exact Hessian the curvature term.
+  Every one of these is a sampling computation. In 2026.5.0 the bridge between the two layers was the
+  <em>sampling kind</em>: a class per kind of data (six in the ragged layer and six in the uniform one: probe,
+  apply, entries and their derivative versions), each with six operations that the fitting layer called. The
+  main outside user was T3Polynomial, the maintainer's own package, which fits from probe derivatives through
+  exactly this route.</p>
+
+  <h2>Many kernels, few rules</h2>
+
+  <p>The code that did all this had grown by accretion, one operation and one optimization at a time. The four
+  modules <code>entries.py</code>, <code>apply.py</code>, <code>probing.py</code> and
+  <code>sampling_derivatives.py</code> held 188 calls of the library's contraction function with 117 distinct
+  subscript strings (a later count by syntax tree found 194 calls, 21 of them with a computed string). Six
+  backend modules exported 166 public names: 46 kernels that each computed one intermediate quantity, 48
+  functions that split an operation into a precomputed sweep and its use, and 72 whole operations, validators,
+  dense references and chunk estimators. On the frontend there were 51 sampling methods across four classes.</p>
+
+  <p>The intermediate quantities had about thirty names, built from tildes, hats, a <code>d</code> prefix and a
+  <code>_dot</code> suffix, and they did not agree with each other:</p>
+  <ul>
+    <li>the Greek letters swapped sides: <code>sigma</code> came from the left and <code>sigma_tilde</code> from
+    the right, and likewise <code>tau</code>;</li>
+    <li><code>dxis</code> meant V applied to w in the tangent code, and B applied to p in
+    <code>t3_probe_derivatives</code>;</li>
+    <li><code>mus[i]</code> sat on bond i but <code>nus[i]</code> on bond i+1, although the maintainer had meant
+    the indices to match their edges;</li>
+    <li>the two ends of the chain were handled three ways: ones or zeros hard-coded as starting values, a sum over
+    the last bond, and a broadcast seed in one function.</li>
+  </ul>
+
+  <p>Machinery was duplicated too: separate kernels for the reverse sweeps of jets, ragged and uniform twin
+  strings, summed and unsummed twin bodies. Only one family of kernels could process the samples a chunk at a time
+  to bound memory, and its <code>chunk_size</code> sat on the sampling kind, which the maintainer regarded as a
+  compromise: to him it was a parameter of the solver.</p>
+
+  <h2>Graded messages</h2>
+
+  <p>The idea came out of a design conversation on 2026-11-13 and 14, held with Claude in a session of its own,
+  apart from the library's working session, which was busy finishing 2026.5.0. Reading the kernels, Claude found
+  that they were all the same few computations. The summary of the proposal it wrote begins: "Every kernel in entries.py,
+  apply.py, probing.py and sampling_derivatives.py is one of seven site rules, evaluated at one of four grades.
+  The proposal is to write those rules once and derive everything else from them."</p>
+
+  <h3>Messages on a tree</h3>
+
+  <p>Write the sampled T3 as one scalar,</p>
+  <p>Φ(θ, w) = b<sub>L</sub>ᵀ G<sub>0</sub>(ξ<sub>0</sub>) G<sub>1</sub>(ξ<sub>1</sub>) ⋯
+  G<sub>d−1</sub>(ξ<sub>d−1</sub>) b<sub>R</sub>, &nbsp;&nbsp; ξ<sub>i</sub> = B<sub>i</sub> w<sub>i</sub>,</p>
+  <p>where θ stands for the cores, B<sub>i</sub> is the i-th Tucker core, G<sub>i</sub>(ξ<sub>i</sub>) is the i-th TT core with its
+  middle leg contracted against ξ<sub>i</sub> (a matrix), and b<sub>L</sub>, b<sub>R</sub> close the two ends
+  of the chain (vectors of ones by default). Φ is apply, and every other operation is a derivative of it: a
+  probe is its gradient in the sample vectors, a tangent operation its derivative in the cores, a transpose a
+  gradient in the cores with a residual put in.</p>
+
+  <p>The network is a tree, so cutting any one edge splits it in two. The contraction of everything on one side
+  is a vector living on that edge, which the proposal called a <em>message</em>. Every edge carries one message
+  each way.</p>
+
+  <figure>
+    <svg viewBox="0 0 640 290" role="img" aria-label="The sampled network for d equal to 4, with the messages on its edges">
+      <style>
+        .st { stroke: currentColor; stroke-width: 1.3; fill: none; opacity: 0.5; }
+        .nd { stroke: currentColor; stroke-width: 1.4; fill: none; }
+        .ms { stroke: currentColor; stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+        .tx { fill: currentColor; font-family: Georgia, "Times New Roman", serif; font-size: 15px; }
+        .gk { fill: currentColor; font-family: Georgia, "Times New Roman", serif; font-size: 15px; font-style: italic; }
+      </style>
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+        </marker>
+      </defs>
+      <!-- structure: chain at y=90, Tucker cores at y=190, samples at y=254 -->
+      <line class="st" x1="47" y1="90" x2="122" y2="90"/>
+      <line class="st" x1="158" y1="90" x2="242" y2="90"/>
+      <line class="st" x1="278" y1="90" x2="362" y2="90"/>
+      <line class="st" x1="398" y1="90" x2="482" y2="90"/>
+      <line class="st" x1="518" y1="90" x2="593" y2="90"/>
+      <rect class="nd" x="33" y="83" width="14" height="14"/>
+      <rect class="nd" x="593" y="83" width="14" height="14"/>
+      <text class="tx" x="40" y="68" text-anchor="middle">b<tspan dy="4" font-size="10">L</tspan></text>
+      <text class="tx" x="600" y="68" text-anchor="middle">b<tspan dy="4" font-size="10">R</tspan></text>
+      <g>
+        <line class="st" x1="140" y1="108" x2="140" y2="174"/>
+        <line class="st" x1="260" y1="108" x2="260" y2="174"/>
+        <line class="st" x1="380" y1="108" x2="380" y2="174"/>
+        <line class="st" x1="500" y1="108" x2="500" y2="174"/>
+        <line class="st" x1="140" y1="206" x2="140" y2="247"/>
+        <line class="st" x1="260" y1="206" x2="260" y2="247"/>
+        <line class="st" x1="380" y1="206" x2="380" y2="247"/>
+        <line class="st" x1="500" y1="206" x2="500" y2="247"/>
+      </g>
+      <circle class="nd" cx="140" cy="90" r="18"/>
+      <circle class="nd" cx="260" cy="90" r="18"/>
+      <circle class="nd" cx="380" cy="90" r="18"/>
+      <circle class="nd" cx="500" cy="90" r="18"/>
+      <text class="tx" x="140" y="95" text-anchor="middle">G₀</text>
+      <text class="tx" x="260" y="95" text-anchor="middle">G₁</text>
+      <text class="tx" x="380" y="95" text-anchor="middle">G₂</text>
+      <text class="tx" x="500" y="95" text-anchor="middle">G₃</text>
+      <circle class="nd" cx="140" cy="190" r="16"/>
+      <circle class="nd" cx="260" cy="190" r="16"/>
+      <circle class="nd" cx="380" cy="190" r="16"/>
+      <circle class="nd" cx="500" cy="190" r="16"/>
+      <text class="tx" x="140" y="195" text-anchor="middle">B₀</text>
+      <text class="tx" x="260" y="195" text-anchor="middle">B₁</text>
+      <text class="tx" x="380" y="195" text-anchor="middle">B₂</text>
+      <text class="tx" x="500" y="195" text-anchor="middle">B₃</text>
+      <rect class="nd" x="133" y="247" width="14" height="14"/>
+      <rect class="nd" x="253" y="247" width="14" height="14"/>
+      <rect class="nd" x="373" y="247" width="14" height="14"/>
+      <rect class="nd" x="493" y="247" width="14" height="14"/>
+      <text class="tx" x="154" y="259">w₀</text>
+      <text class="tx" x="274" y="259">w₁</text>
+      <text class="tx" x="394" y="259">w₂</text>
+      <text class="tx" x="514" y="259">w₃</text>
+      <!-- mu: left to right, above each bond -->
+      <line class="ms" x1="66" y1="74" x2="104" y2="74"/>
+      <line class="ms" x1="181" y1="74" x2="219" y2="74"/>
+      <line class="ms" x1="301" y1="74" x2="339" y2="74"/>
+      <line class="ms" x1="421" y1="74" x2="459" y2="74"/>
+      <line class="ms" x1="537" y1="74" x2="575" y2="74"/>
+      <text class="gk" x="85" y="62" text-anchor="middle">μ₀</text>
+      <text class="gk" x="200" y="62" text-anchor="middle">μ₁</text>
+      <text class="gk" x="320" y="62" text-anchor="middle">μ₂</text>
+      <text class="gk" x="440" y="62" text-anchor="middle">μ₃</text>
+      <text class="gk" x="556" y="62" text-anchor="middle">μ₄</text>
+      <!-- nu: right to left, below each bond -->
+      <line class="ms" x1="104" y1="106" x2="66" y2="106"/>
+      <line class="ms" x1="219" y1="106" x2="181" y2="106"/>
+      <line class="ms" x1="339" y1="106" x2="301" y2="106"/>
+      <line class="ms" x1="459" y1="106" x2="421" y2="106"/>
+      <line class="ms" x1="575" y1="106" x2="537" y2="106"/>
+      <text class="gk" x="85" y="126" text-anchor="middle">ν₀</text>
+      <text class="gk" x="200" y="126" text-anchor="middle">ν₁</text>
+      <text class="gk" x="320" y="126" text-anchor="middle">ν₂</text>
+      <text class="gk" x="440" y="126" text-anchor="middle">ν₃</text>
+      <text class="gk" x="556" y="126" text-anchor="middle">ν₄</text>
+      <!-- xi up (left of each Tucker edge), eta down (right of it) -->
+      <line class="ms" x1="128" y1="164" x2="128" y2="120"/>
+      <line class="ms" x1="248" y1="164" x2="248" y2="120"/>
+      <line class="ms" x1="368" y1="164" x2="368" y2="120"/>
+      <line class="ms" x1="488" y1="164" x2="488" y2="120"/>
+      <line class="ms" x1="152" y1="120" x2="152" y2="164"/>
+      <line class="ms" x1="272" y1="120" x2="272" y2="164"/>
+      <line class="ms" x1="392" y1="120" x2="392" y2="164"/>
+      <line class="ms" x1="512" y1="120" x2="512" y2="164"/>
+      <text class="gk" x="121" y="147" text-anchor="end">ξ₀</text>
+      <text class="gk" x="241" y="147" text-anchor="end">ξ₁</text>
+      <text class="gk" x="361" y="147" text-anchor="end">ξ₂</text>
+      <text class="gk" x="481" y="147" text-anchor="end">ξ₃</text>
+      <text class="gk" x="159" y="147">η₀</text>
+      <text class="gk" x="279" y="147">η₁</text>
+      <text class="gk" x="399" y="147">η₂</text>
+      <text class="gk" x="519" y="147">η₃</text>
+    </svg>
+    <figcaption>The sampled network for d = 4. TT cores G<sub>i</sub> form the chain, each Tucker core
+    B<sub>i</sub> hangs below its TT core, and a sample vector w<sub>i</sub> closes each leaf. Bonds are numbered
+    0 to d, with core i between bonds i and i+1. On bond i, μ<sub>i</sub> comes from the left and ν<sub>i</sub>
+    from the right; on Tucker edge i, ξ<sub>i</sub> goes up and η<sub>i</sub> down. Core 1, for example, reads
+    μ<sub>1</sub>, ξ<sub>1</sub> and ν<sub>2</sub>, and writes μ<sub>2</sub>, ν<sub>1</sub> and
+    η<sub>1</sub>.</figcaption>
+  </figure>
+
+  <p>For a T3's own cores, the two messages on any edge pair to the same number: ⟨μ<sub>i</sub>, ν<sub>i</sub>⟩ = Φ on every bond,
+  and likewise for ξ with η and for w with the output z. A handful of contractions produce all of them: ξ from a
+  Tucker core and a sample vector; μ advanced one site to the right, ν one site to the left; η from μ, a core and
+  ν; the output z from η and a Tucker core; and two gradients, the outer product of μ, ξ and ν for a TT core and
+  of η and w for a Tucker core. Seven rules, plus closing one bond to read Φ. Two drivers run them: a sweep that
+  carries a message along the chain, and a map over the sites.</p>
+
+  <h3>Grades</h3>
+
+  <p>A <em>grade</em> records what has been put into the network on the side a message comes from. Plain:
+  nothing. Tangent: one core replaced by its variation along a direction, summed over the places it can sit.
+  Residual: one sample vector replaced by a residual, summed likewise; this is the adjoint a transpose needs.
+  And both at once, for the Hessian. Every rule is multilinear, so its value at a grade follows from the product
+  rule: one term for each way of spreading the grade over the factors. In a frame, the tangent grade of μ
+  obeys</p>
+  <p>μ<sup>t</sup><sub>i+1</sub> = μ<sup>t</sup><sub>i</sub> R<sub>i</sub>(ξ<sub>i</sub>) +
+  μ<sub>i</sub> H<sub>i</sub>(ξ<sub>i</sub>) + μ<sub>i</sub> U<sub>i</sub>(ξ<sup>t</sup><sub>i</sub>),</p>
+  <p>which is, term for term, the library's <code>sigma</code> recursion; at the residual grade,
+  μ<sup>z</sup><sub>i+1</sub> = μ<sup>z</sup><sub>i</sub> L<sub>i</sub>(ξ<sub>i</sub>) +
+  μ<sub>i</sub> L<sub>i</sub>(ξ<sup>z</sup><sub>i</sub>) is its <code>tau_tilde</code> recursion. Which of the
+  frame's stores a term uses followed from one rule: take the core gauged towards the place where the variation
+  sits (the "hole"). So nearly two hundred contraction calls were seven rules at four grades.</p>
+
+  <h3>Taylor jets</h3>
+
+  <p>The derivative operations had kernels of their own because of how their results were stored. A
+  <em>jet</em> here is the list of coefficients of a quantity's expansion in s along the line w + s p. One step
+  of the sweep that computes μ multiplies by A(s) = A<sub>0</sub> + sA<sub>1</sub>, the core contracted with the zeroth
+  and first coefficients of its leaf. With derivatives stored, that step is a binomial convolution,
+  μ<sup>(t)</sup><sub>i+1</sub> = μ<sup>(t)</sup><sub>i</sub>A<sub>0</sub> +
+  t μ<sup>(t−1)</sup><sub>i</sub>A<sub>1</sub>, and the reverse step a correlation with different weights, so
+  each needed its own kernels.</p>
+
+  <p>The proposal changed variables once, at the boundary: Taylor coefficients μ̂<sub>t</sub> =
+  μ<sup>(t)</sup>/t! going forward, and residual jets stored in reverse, ρ<sub>k</sub> = (n−k)!
+  σ̂<sup>(n−k)</sup>, with n the highest order. Both steps then become the same weight-free multiplication by
+  A(s), truncated above order n:</p>
+  <p>μ̂<sub>i+1,t</sub> = μ̂<sub>i,t</sub>A<sub>0</sub> + μ̂<sub>i,t−1</sub>A<sub>1</sub>, &nbsp;&nbsp;
+  ρ<sub>i,k</sub> = A<sub>0</sub>ρ<sub>i+1,k</sub> + A<sub>1</sub>ρ<sub>i+1,k−1</sub>.</p>
+  <p>Pairing a residual jet c with an output jet y becomes one coefficient of a product,
+  Σ<sub>t</sub> c<sup>(t)</sup>y<sup>(t)</sup> = [s<sup>n</sup>] ρ(s) ŷ(s), and multiplication by A(s) is
+  self-adjoint under this pairing because multiplication commutes. Factorials appear only where data enter and
+  leave. Rounding was the same in both forms (about 10<sup>−6</sup> in float32 up to order 20), but the Taylor
+  form had more headroom: at d = 16 and order 12 the largest derivative was 2.0·10<sup>15</sup> and the largest
+  Taylor coefficient 4.2·10<sup>6</sup>.</p>
+
+  <h2>The first proposal</h2>
+
+  <p>The proposal promised one generating function; four letters and four grades in place of about thirty names;
+  messages on every bond from 0 to d, so that the ends of the chain need no special cases; Taylor jets; code in
+  three layers, from explicit lists of terms up to terms generated from the grades; and every hand optimization
+  of the old kernels recast as an instance of a generic mechanism. The evidence was a 300-line NumPy prototype
+  that reproduced 34 library outputs (value, Jacobian, transpose and Hessian term, for all three operations, at
+  orders 0 and 3) to a relative error of 1.2·10<sup>−15</sup>. The proposal named its own main risk:
+  performance parity, "not yet measured".</p>
+
+  <p>The maintainer judged the layer of explicit term lists "very clean", and decided that this was the right
+  approach and that the library should eventually take this form, but not to start yet: other features were
+  going into the library, and the refactor would interrupt them.</p>
+
+  <p>Within a day, a second layer had been put on top. The maintainer wanted users to control performance
+  choices, and warned against settling anything by small-scale timings, since the target was far larger problems
+  sharded across many GPUs. Two more documents answered with a whole apparatus: an
+  <code>evaluate(frame, centers, w, plan, want=..., have=...)</code> over a declared dependency graph, an
+  immutable <code>Plan</code> with six fields, and sizing policies named <code>current</code>,
+  <code>balance</code>, <code>fill</code> and <code>measure</code>.</p>
+
+  <h2>Two reviews</h2>
+
+  <p>On 2026-11-14 two reviewer agents read the whole package. One judged the design on its own terms (23
+  findings, D1 to D23); the other judged its fit with the library (22 findings, F1 to F22). Both re-ran every
+  script and got identical output.</p>
+
+  <p>The first wrote: "The algebra holds up … The weak part is the layer added last." The documents disagreed on
+  whether a frame has a plain probe output; the default <code>Plan()</code> could not express the library's
+  existing behaviour, which it promised to reproduce; and a plan sized by <code>fill</code> broke its own memory
+  budget on the other calls of the package's own example.</p>
+
+  <p>The second began: "The proposal's containers and generated subscripts cut against three things the library
+  treats as settled: plain-tuple backend data, literal grouped strings as the tested specification, and a CG
+  solve that is compiled whole with the Hessian product inside it." It added that "several of the proposed reuse
+  savings were already measured and deliberately not built." One example was the plan's <code>orders</code>
+  field: its <code>'vectorized'</code> setting would have brought back a dense form of the jet products that the
+  library had removed from production in 2026.3.0. Claude, answering, wrote: "I had not read that record when I
+  put the field in." The notes for resuming the work afterwards told any later session to read the library's own
+  records before proposing anything.</p>
+
+  <h2>One fast evening, then a stop</h2>
+
+  <p>That evening the maintainer went through both reports with Claude and took ten groups of decisions:</p>
+  <ul>
+    <li><strong>No graded container.</strong> Tuples with an empty slot for an absent grade were tried and
+    declined: an empty slot, he objected, does the job of a dictionary key, so what is present must still be
+    inspected at run time. Every quantity became its own array, and every function takes exactly the arrays it
+    reads: "This is not for the compiler; it is for the reader of the code."</li>
+    <li><code>evaluate</code> became <code>sampling_variables(kind, frame, sample, plan, want=..., ...)</code>,
+    the kind a plain string, and the <code>Plan</code> a <code>SamplePlan</code> of scans over the samples
+    inside the compiled program.</li>
+    <li>Weighted least squares moved into the sampling layer, against a reviewer's advice.</li>
+    <li>New names: grades <code>_dot</code> (varied in the cores) and <code>_tilde</code> (varied in the
+    samples); outputs <code>f</code>, <code>r</code>, <code>z</code>, <code>g</code>, <code>Jp</code>,
+    <code>JtJp</code>, <code>Kp</code>; and <code>Hp</code> never to mean the Gauss-Newton product.</li>
+    <li>A binding requirement: straight after the refactor he would profile T3Polynomial, so a consumer had to be
+    able to use every addition without rewriting the optimizers or changing T3Toolbox.</li>
+    <li>Two stages: first scans around the existing kernels, then the kernel rewrite.</li>
+  </ul>
+
+  <p>Then, at 22:19, he stopped:</p>
+  <blockquote class="nick"><p>I feel like we are cutting corners here for expediency. Let's slow things down and
+  plan everything right.</p><cite>Nick, 2026-11-14</cite></blockquote>
+
+  <p>Claude wrote up the evening and added a list of ten decisions that, in its judgment, the pace had left most
+  unexamined, among them the wiring of the second stage, the Taylor convention used only inside, the weighted
+  least squares and the kind as a string. The record notes that the list "is Claude's, not the maintainer's".</p>
+
+  <h2>First principles, and a branch</h2>
+
+  <p>Early on 2026-11-15, after some hours of thought, the maintainer named what had gone wrong:</p>
+  <blockquote class="nick"><p>We are relying on preserving old behavior as a crutch, instead of doing the hard
+  work of deciding what stays and what goes from first principles reasoning. This is a major and breaking change
+  with a wide blast radius, there is no way around that, we must embrace it.</p>
+  <p>We are focusing too much on the sequencing of phases of the refactor (how we will get it done), before we
+  have fully decided on the target (what we want to do).</p><cite>Nick, 2026-11-15</cite></blockquote>
+
+  <p>His example was the jets. The evening's design, worked out by Claude, had used Taylor coefficients only
+  inside and kept the library's derivative convention at the boundary, so that "no user-visible convention has
+  to change". He now said: "Taylor coefficient is better. It should replace the derivatives, and the associated edge
+  variables should be first class citizens like the unjetted edge variables. If we designed the library from
+  first principles knowing what we knew now, this is what we would have done."</p>
+
+  <p>From then on no design choice could rest on "as the library does today", on "no user-visible change", or on
+  the convenience of a staging. The two stages were set aside. At his request Claude began an ordered list of the
+  decisions that define the target, with no proposed answers; settling it is the next chapter.</p>
+
+  <p>The release went out the same day, from the library's own session. In the afternoon the maintainer told the
+  design session that the new version was up, and at 17:47 he moved the work:</p>
+  <blockquote class="nick"><p>Also, since T3Toolbox is now free, let's move our development there. We can put the
+  current handoff content in a folder in dev/, including prototyping. When we change the library code itself, we
+  can do it on a new branch, then merge it in when it is done.</p><cite>Nick, 2026-11-15</cite></blockquote>
+  <blockquote class="nick"><p>Please update the handoff and push this commit to main. Then future commits will be
+  on a branch. The reason for using a branch is the fact that this refactor will be major and severely
+  breaking.</p><cite>Nick, 2026-11-15, 18:04</cite></blockquote>
+
+  <p>The design folder was committed to <code>main</code> as <code>dev/graded_messages/</code>, and the
+  library's handoff note was rewritten to name "the arc in progress": the graded-messages refactor of the whole
+  sampling layer, major and breaking on purpose, under the maintainer's ruling to design from first principles,
+  to treat today's behaviour as one candidate and never the default, to decide the target before any
+  sequencing, and to go slow. From that evening everything lived on the branch <code>graded-messages</code>.
+  Not a line of library code had changed.</p>
+
+  <h2>Where the records are</h2>
+
+  <p>The full facts are in <a href="../01_OVERVIEW.md"><code>01_OVERVIEW.md</code></a> (the arc and its
+  timeline) and <a href="../03_DESIGN_sampling.md"><code>03_DESIGN_sampling.md</code></a> (graded messages,
+  the engine and jets as they stand now); <a href="../02_GLOSSARY.md"><code>02_GLOSSARY.md</code></a> maps this
+  chapter's older names to the current ones.</p>
+
+  <p>The original notes are archived under <code>dev/archive/graded_messages_2026-12-05/</code>:
+  <code>PROPOSAL.md</code> and <code>API_IMPACT.md</code>; <code>EXECUTION_PLANS.md</code> and
+  <code>EVALUATOR.md</code>; the two reviews in <code>reviews/</code>; <code>DESIGN_AFTER_REVIEW.md</code> (its
+  section 10 is Claude's list of fast decisions); and the log <code>REVIEW_DECISIONS.md</code>, entries 1 to 12,
+  41 and 42. The handoff note as rewritten that evening is commit <code>c96b19db</code>.</p>
+</main>
+<footer class="page">
+  <nav class="pager">
+    <a href="index.html"><span>Previous</span>Contents</a>
+    <a href="02_settling_the_target.html"><span>Next</span>Settling the target</a>
+  </nav>
+</footer>
+</body>
+</html>

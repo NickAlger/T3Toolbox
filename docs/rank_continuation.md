@@ -137,7 +137,7 @@ def schedule(level):                                       # your choice, per le
     return dict(hessian='gauss_newton', max_newton=20) if level == 0 else dict(hessian='exact', max_newton=30)
 
 for level in range(max_levels):
-    X, stats = optimizers.newton_cg(t3m.MANIFOLD, kind, sample, data, X, **schedule(level))
+    X, stats = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, X, **schedule(level))
     ...                                                    # continuation_ranks / resize as above
 ```
 
@@ -190,7 +190,7 @@ True True
 ```
 
 A freshly padded shared point has exactly-zero new spectrum levels (the tied Tucker channel is
-momentarily gated; the escape runs through the TT variations within the first steps), which is why
+momentarily gated; the escape runs through the TT coordinates within the first steps), which is why
 full shared rank is never enforced anywhere. The reference above matters doubly here: with the old
 warm-start reference the fit stalled at the target level and continuation over-grew. The default zero
 reference is taken at the zero tensor of the **group** ranks, in the shared geometry (one Haar factor per
@@ -206,7 +206,7 @@ and `g0_reference='cone'` gives the relative stop a reference measured on such a
 ```python
 x_old = x
 x = x.resize(x.shape, new_tucker, new_tt)
-x, stats = newton_cg(MANIFOLD, kind, sample, data, x, padded_from=x_old, g0_reference='cone', gtol_rel=1e-4)
+x, stats = newton_cg(MANIFOLD, oracle, batch, x, padded_from=x_old, g0_reference='cone', gtol_rel=1e-4)
 ```
 
 ## On the uniform layer
@@ -226,7 +226,7 @@ keep every tangent direction — see `uniform_equivalence_contract.md`, "Gauge-c
 x = x0                                        # ragged
 for level in range(max_levels):
     ux = UniformTuckerTensorTrain.from_t3(x)              # pack for the fit
-    ux, stats = newton_cg(UNIFORM_MANIFOLD, kind, sample, data, ux)   # zero reference at this level's ranks
+    ux, stats = newton_cg(MANIFOLD, oracle, batch.pack(N=ux.N), ux)   # zero reference at this level's ranks
     x = ux.to_t3()                                        # back to ragged for the bookkeeping
     new_tucker, new_tt = x.continuation_ranks()
     if (new_tucker, new_tt) == (x.tucker_ranks, x.tt_ranks):
@@ -234,7 +234,7 @@ for level in range(max_levels):
     x = x.resize(x.shape, new_tucker, new_tt)
 ```
 
-The start frame's twins exist on both layers: inside this loop, `newton_cg(UNIFORM_MANIFOLD, ...,
+The start frame's twins exist on both layers: inside this loop, `newton_cg(MANIFOLD, ...,
 padded_from=ux_old)` takes the previous level's uniform point (same padded `N`) and aligns on the uniform layer,
 and `ufv_aligned_padded_frame` returns the frame at the level's widths. Only the bookkeeping (`continuation_ranks`,
 `resize`) stays ragged.
@@ -256,7 +256,7 @@ to the backend. If you bypass the OO frontend, call the backend directly with si
 have (e.g. from `t3svd`):
 
 ```python
->>> import t3toolbox.backend.ranks as ranks
+>>> import t3toolbox.backend.algebra.ranks as ranks
 >>> _, tucker_singular_values, tt_singular_values = X.t3svd()      # or singular values you already have
 >>> new_tucker, new_tt = ranks.compute_continuation_ranks(X.shape, tucker_singular_values, tt_singular_values)
 >>> print((new_tucker, new_tt) == X.continuation_ranks())          # the frontend is exactly this call

@@ -1,0 +1,1240 @@
+K1 diff audit, part 2, base HEAD
+changed lines by class: {'kind_order': 39, 'other': 1076, 'method': 4}
+audit entries: {'LINE': 1076, 'W-GONE': 10, 'BTW-OK': 7, 'F-REASON': 39, 'B-PAIRED': 6, 'B-REASON': 42, 'W-FULL': 19, 'W-BLOCK': 34, 'BTW-REASON': 2}
+RESULT: PASS
+
+B-PAIRED tests/test_block_sums.py:289 TestNoWeight.test_none_ones_and_blocks_of_ones_are_the_sum_of_squares: dict(block_weight=blocks), a blocks_to_weight table of the scope
+B-PAIRED tests/test_dispatch.py:1028 TestDispatch.test_jit_sampling_variables_the_apply_kind: sampling_variables(block_weight=weight), a blocks_to_weight table of the scope
+B-PAIRED tests/test_dispatch.py:1060 TestDispatch.test_jit_sampling_variables_the_entries_kind: sampling_variables(block_weight=weight), a blocks_to_weight table of the scope
+B-PAIRED tests/test_dispatch.py:929 TestDispatch.test_jit_sampling_variables: sampling_variables(block_weight=weight), a blocks_to_weight table of the scope
+B-PAIRED tests/test_dispatch.py:963 TestDispatch.test_jit_sampling_variables_with_a_stack_of_directions: sampling_variables(block_weight=weight), a blocks_to_weight table of the scope
+B-PAIRED tests/test_dispatch.py:994 TestDispatch.test_jit_sampling_variables_curvature_and_the_corewise_point: sampling_variables(block_weight=weight), a blocks_to_weight table of the scope
+B-REASON tests/test_block_sums.py:160 engine_weight: dict(block_weight=np.reshape(weight, ((len(SHAPE),) if kind == 'probe' else ()) + tuple((n + 1 for n in order)))) [all three] the per-block pattern: its blocks read off the placed blocks_to_weight array (its other axes are 1); the dense oracle keeps the placed form
+B-REASON tests/test_dispatch.py:1083 TestDispatch.fn: sampling_variables(block_weight=case.block_weight) [probe] the uniform Case's block weight (new, drawn last), beside its per-entry full weight
+B-REASON tests/test_engine_data_space.py:324 TestTheCheck.test_the_block_weight_has_the_block_shape_exactly: call(block_weight=block) [all three] the right shape passes: a random table (d,)+F / F / ()
+B-REASON tests/test_engine_data_space.py:336 TestTheCheck.test_the_block_weight_has_the_block_shape_exactly: call(block_weight=value) [all three] the refusal tables: wrong shapes (ValueError) and sequences (TypeError)
+B-REASON tests/test_engine_data_space.py:340 TestTheCheck.test_the_block_weight_has_the_block_shape_exactly: call(block_weight=value) [all three] the refusal tables: wrong shapes (ValueError) and sequences (TypeError)
+B-REASON tests/test_engine_data_space.py:343 TestTheCheck.test_the_block_weight_has_the_block_shape_exactly: call(block_weight=0.5) [entries] a Python number passes for entries
+B-REASON tests/test_engine_data_space.py:346 TestTheCheck.test_the_block_weight_has_the_block_shape_exactly: call(block_weight=0.5 + self.rng.random((d,))) [apply] the E3b coincidence: a (d,) table at order (d-1,) is one per slot for apply
+B-REASON tests/test_engine_data_space.py:443 TestAZeroBlockDeletesTheBlock.test_f_g_and_the_gauss_newton_terms: sampling_variables(block_weight=zero) [all three] the new law: a random table with one block zero
+B-REASON tests/test_engine_data_space.py:445 TestAZeroBlockDeletesTheBlock.test_f_g_and_the_gauss_newton_terms: dict(block_weight=restored) [all three] the reference side of the law: the same table, the zeroed block given any value (its entries are deleted by the full weight)
+B-REASON tests/test_engine_data_space.py:453 TestAZeroBlockDeletesTheBlock.test_f_g_and_the_gauss_newton_terms: sampling_variables(block_weight=block) [all three] the visibility check: the table with the block nonzero
+B-REASON tests/test_engine_data_space.py:476 TestStackedDataAreSeparateFits.test_element_by_element: sampling_variables(block_weight=block) [all three] a block weight added beside the per-entry full weight: one table for every element of C (it has no C), left-aligned in front of W and C
+B-REASON tests/test_engine_data_space.py:482 TestStackedDataAreSeparateFits.test_element_by_element: sampling_variables(block_weight=block) [all three] a block weight added beside the per-entry full weight: one table for every element of C (it has no C), left-aligned in front of W and C
+B-REASON tests/test_engine_data_space.py:489 TestStackedDataAreSeparateFits.test_element_by_element: sampling_variables(block_weight=block) [all three] a block weight added beside the per-entry full weight: one table for every element of C (it has no C), left-aligned in front of W and C
+B-REASON tests/test_engine_data_space.py:590 TestTheUniformEdgeOfOne.test_finite_junk_in_the_padding_of_y_and_the_full_weight: sampling_variables(block_weight=block) [probe] the new junk test: a random table (d,)+F, the whole table against the packed residual
+B-REASON tests/test_engine_data_space.py:594 TestTheUniformEdgeOfOne.test_finite_junk_in_the_padding_of_y_and_the_full_weight: sampling_variables(block_weight=block) [probe] the new junk test: a random table (d,)+F, the whole table against the packed residual
+B-REASON tests/test_sampling_apply.py:216 TestIdentities.test_the_direction_per_element: sampling_variables(block_weight=block) [apply/entries] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before; the identity's expectation reads the same blocks placed by Problem.data's loop
+B-REASON tests/test_sampling_apply.py:73 apply_call: dict(block_weight=block) [apply] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before
+B-REASON tests/test_sampling_corewise.py:103 TestByDefinition.test_JtJp_is_g_with_Jp_held_as_r: sampling_variables(block_weight=block) [probe] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before
+B-REASON tests/test_sampling_corewise.py:124 TestAgainstTheManifoldCall.test_at_the_base_point: dict(block_weight=block) [probe] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before
+B-REASON tests/test_sampling_corewise.py:51 corewise: sampling_variables(block_weight=block) [probe] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before
+B-REASON tests/test_sampling_entries.py:105 TestAgainstApply.test_entries_is_apply_at_the_unit_vectors: sampling_variables(block_weight=block) [entries and apply] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before (the number; apply at order () has the block shape () too)
+B-REASON tests/test_sampling_entries.py:108 TestAgainstApply.test_entries_is_apply_at_the_unit_vectors: sampling_variables(block_weight=block) [entries and apply] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before (the number; apply at order () has the block shape () too)
+B-REASON tests/test_sampling_entries.py:222 TestIdentities.test_the_direction_per_element: sampling_variables(block_weight=block) [apply/entries] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before; the identity's expectation reads the same blocks placed by Problem.data's loop
+B-REASON tests/test_sampling_entries.py:236 TestIdentities.test_the_direction_per_element: sampling_variables(block_weight=block) [apply/entries] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before; the identity's expectation reads the same blocks placed by Problem.data's loop
+B-REASON tests/test_sampling_entries.py:260 TestEachSweepOnce.test_the_step_counts: sampling_variables(block_weight=block) [entries] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before
+B-REASON tests/test_sampling_entries.py:73 TestByDefinition.test_every_name: sampling_variables(block_weight=block) [entries] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before; the reference already took them (part 1)
+B-REASON tests/test_sampling_graph.py:462 TestClosure.test_one_variable_runs_only_the_steps_it_reads: sampling_variables(block_weight=self.block) [probe] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before
+B-REASON tests/test_sampling_graph.py:468 TestClosure.test_one_variable_runs_only_the_steps_it_reads: sampling_variables(block_weight=self.block) [probe] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before
+B-REASON tests/test_sampling_identities.py:123 TestHeld.test_a_held_variable_is_used: sampling_variables(block_weight=self.block) [probe] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before
+B-REASON tests/test_sampling_identities.py:153 TestGradient.test_g_is_the_derivative_of_f: sampling_variables(block_weight=block) [probe] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before; the difference quotient reads them placed by Problem.data's loop
+B-REASON tests/test_sampling_identities.py:179 TestTheDirection.test_the_identities_per_direction: sampling_variables(block_weight=block) [probe] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before; the identity's expectation reads them placed by Problem.data's loop
+B-REASON tests/test_sampling_identities.py:195 TestTheDirection.test_the_identities_per_direction: sampling_variables(block_weight=block) [probe] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before; the identity's expectation reads them placed by Problem.data's loop
+B-REASON tests/test_sampling_identities.py:93 TestHeld.call: sampling_variables(block_weight=self.block) [probe] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before
+B-REASON tests/test_sampling_stacks.py:104 Case.arguments: dict(block_weight=self.block_weight) [all three] the stacked Case's block weight (new, drawn last), beside its per-entry full weight; checked stacked vs element by element and against the reference
+B-REASON tests/test_sampling_stacks.py:314 TestTheReferenceAnchor.test_against_the_reference: getattr(sdef, name)(block_weight=case.block_weight) [probe] the same block weight passed to the reference as to the engine (the anchor)
+B-REASON tests/test_sampling_stacks.py:384 TestTheDtypeMatrix.outputs: sampling_variables(block_weight=block) [probe] the Case's block weight, cast with the other arrays of the dtype row
+B-REASON tests/test_sampling_uniform.py:183 UniformCase.arguments: dict(block_weight=self.block_weight) [all three] the uniform Case's block weight (new, drawn last): the same object on both layouts
+B-REASON tests/test_sampling_uniform.py:191 UniformCase.ragged_arguments: dict(block_weight=self.block_weight) [all three] the uniform Case's block weight, the same object on the ragged twin
+B-REASON tests/test_sampling_variables.py:418 TestResultDtype.test_float32_anywhere_read_gives_float32: sampling_variables(block_weight=b) [probe] the blocks of Problem.blocks in float64, or float32 (the new row: a float32 block weight gives float32)
+B-REASON tests/test_sampling_variables.py:484 TestNoSafetyMode.test_the_same_numbers_under_jit: sampling_variables(block_weight=block) [probe] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before
+B-REASON tests/test_sampling_variables.py:486 TestNoSafetyMode.test_the_same_numbers_under_jit: sampling_variables(block_weight=block) [probe] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before
+B-REASON tests/test_sampling_variables.py:81 engine: dict(block_weight=block) [probe] the blocks of Problem.blocks, (d,)+F / F / (): the engine took blocks_to_weight of them (problem.data) before
+BTW-OK tests/test_block_sums.py TestNoWeight.test_none_ones_and_blocks_of_ones_are_the_sum_of_squares: blocks_to_weight(.., blocks, ..) removed; block_weight=blocks in the scope
+BTW-OK tests/test_dispatch.py TestDispatch.test_jit_sampling_variables: blocks_to_weight(.., 0.5 + rng.random((3,) + F), ..) removed; block_weight=0.5 + rng.random((3,) + F) in the scope
+BTW-OK tests/test_dispatch.py TestDispatch.test_jit_sampling_variables_curvature_and_the_corewise_point: blocks_to_weight(.., 0.5 + rng.random((3, 3)), ..) removed; block_weight=0.5 + rng.random((3, 3)) in the scope
+BTW-OK tests/test_dispatch.py TestDispatch.test_jit_sampling_variables_the_apply_kind: blocks_to_weight(.., 0.5 + rng.random(3), ..) removed; block_weight=0.5 + rng.random(3) in the scope
+BTW-OK tests/test_dispatch.py TestDispatch.test_jit_sampling_variables_the_entries_kind: blocks_to_weight(.., np.asarray(0.7), ..) removed; block_weight=np.asarray(0.7) in the scope
+BTW-OK tests/test_dispatch.py TestDispatch.test_jit_sampling_variables_with_a_stack_of_directions: blocks_to_weight(.., 0.5 + rng.random((3, 3)), ..) removed; block_weight=0.5 + rng.random((3, 3)) in the scope
+BTW-OK tests/test_engine_data_space.py TestAgainstTheReference.weights: blocks_to_weight(.., block, ..) removed; block_weight=block in the scope
+BTW-REASON tests/test_engine_data_space.py TestTheCheck.test_other_forms_raise: blocks_to_weight(.., 0.5 + self.rng.random((d,) + F), ..) removed, no block_weight= of it: the test re-ruled (note 6.2): its placed "good" weight is a refused form now; the block weights of the right shape and the refusals of every other are test_the_block_weight_has_the_block_shape_exactly
+BTW-REASON tests/test_sampling_definitions.py Problem.data: blocks_to_weight(.., blocks, ..) removed, no block_weight= of it: ruling 38: the reference's tests place the blocks by a loop of their own (the same values and shape), no jets.blocks_to_weight
+F-REASON tests/test_block_sums.py:162 engine_weight: dict(full_weight=written_out(kind, order, weight, C, 'WC')) [all three] the per-entry and per-sample patterns written out on the jet axes and the edge (np.broadcast_to), W and C kept; the same values the dense oracle reads
+F-REASON tests/test_block_sums.py:288 TestNoWeight.test_none_ones_and_blocks_of_ones_are_the_sum_of_squares: dict(full_weight=of_type(kind, [np.ones(s) for s in full])) [all three] the old full-form ones, z's shape (renamed)
+F-REASON tests/test_contractions_sharding.py:277 TestTheEngineShardsOverW.test_g_and_Kp_shard_over_W: sampling_variables(full_weight=weight) [probe] the uniform Case's per-entry full weight, sharded over W (the old weight, renamed)
+F-REASON tests/test_contractions_sharding.py:283 TestTheEngineShardsOverW.test_g_and_Kp_shard_over_W: sampling_variables(full_weight=list(a[2 * d:])) [probe] the ragged per-entry full weight, sharded over W (the old weight, renamed)
+F-REASON tests/test_dispatch.py:1083 TestDispatch.fn: sampling_variables(full_weight=case.weight) [probe] the uniform Case's per-entry full weight (the old weight, renamed)
+F-REASON tests/test_dispatch.py:1117 TestDispatch.test_an_eager_uniform_call_twice_compiles_nothing_the_second_time: sampling_variables(full_weight=jnp.asarray(case.weight)) [apply] the uniform Case's per-entry full weight (the old weight, renamed)
+F-REASON tests/test_engine_data_space.py:274 TestTheCheck.test_other_forms_raise: call(full_weight=value) [all three] the table of legal and refused full weights (note 4.2), cell by cell
+F-REASON tests/test_engine_data_space.py:278 TestTheCheck.test_other_forms_raise: call(full_weight=value) [all three] the table of legal and refused full weights (note 4.2), cell by cell
+F-REASON tests/test_engine_data_space.py:296 TestTheCheck.test_the_modes_of_a_probe_object_agree_in_everything_but_the_edge: dict(full_weight=mixed_W) [probe] the refusal of modes disagreeing in their W of 1 (ruling 39)
+F-REASON tests/test_engine_data_space.py:297 TestTheCheck.test_the_modes_of_a_probe_object_agree_in_everything_but_the_edge: dict(full_weight=mixed_C) [probe] the refusal of modes disagreeing in their C of 1
+F-REASON tests/test_engine_data_space.py:306 TestTheCheck.test_the_modes_of_a_probe_object_agree_in_everything_but_the_edge: call(full_weight=[0.5 + self.rng.random(F + WC_W + (n,)) for n in SHAPE]) [probe] one mode's W/C pattern in every mode passes
+F-REASON tests/test_engine_data_space.py:308 TestTheCheck.test_the_modes_of_a_probe_object_agree_in_everything_but_the_edge: call(full_weight=[0.5 + self.rng.random(F + WC_C + (n,)) for n in SHAPE]) [probe] one mode's W/C pattern in every mode passes
+F-REASON tests/test_engine_data_space.py:362 TestTheCheck.test_a_packed_object_has_the_edge_N: dict(full_weight=value) [probe] a packed full weight of edge 1, N, N-1: only N passes
+F-REASON tests/test_engine_data_space.py:406 TestAZeroWeightDeletesASample.test_f_g_and_the_gauss_newton_terms: sampling_variables(full_weight=of_kind(kind, zeroed)) [all three] M2's per-sample weight, written out on the jet axes and the edge (np.broadcast_to): the same values, a zero sample
+F-REASON tests/test_engine_data_space.py:408 TestAZeroWeightDeletesASample.test_f_g_and_the_gauss_newton_terms: sampling_variables(full_weight=weight_without) [all three] the same per-sample full weight with the sample deleted
+F-REASON tests/test_engine_data_space.py:411 TestAZeroWeightDeletesASample.test_f_g_and_the_gauss_newton_terms: sampling_variables(full_weight=of_kind(kind, per_sample)) [all three] the same per-sample full weight, no zero (visibility)
+F-REASON tests/test_engine_data_space.py:445 TestAZeroBlockDeletesTheBlock.test_f_g_and_the_gauss_newton_terms: dict(full_weight=of_kind(kind, mask)) [all three] the reference side of the law: zero on the deleted block's entries, one elsewhere, z's shape
+F-REASON tests/test_engine_data_space.py:476 TestStackedDataAreSeparateFits.test_element_by_element: sampling_variables(full_weight=weight) [all three] per entry and per element of C (the old weight, renamed)
+F-REASON tests/test_engine_data_space.py:482 TestStackedDataAreSeparateFits.test_element_by_element: sampling_variables(full_weight=at(weight)) [all three] element c of the per-entry weight (the old weight, renamed)
+F-REASON tests/test_engine_data_space.py:489 TestStackedDataAreSeparateFits.test_element_by_element: sampling_variables(full_weight=None) [all three] no full weight (the old weight=None, renamed); the block weight kept
+F-REASON tests/test_engine_data_space.py:550 TestTheUniformEdgeOfOne.test_mixed_edges: dict(full_weight=weight) [probe] M2's mixed edges, now refused (note 6.2)
+F-REASON tests/test_engine_data_space.py:568 TestTheUniformEdgeOfOne.test_modes_with_different_size_1_axes: dict(full_weight=mixed_weight) [probe] modes legal alone, disagreeing in W/C of 1: refused naming np.broadcast_to (note 6.2)
+F-REASON tests/test_engine_data_space.py:590 TestTheUniformEdgeOfOne.test_finite_junk_in_the_padding_of_y_and_the_full_weight: sampling_variables(full_weight=weight) [probe] per slot, element of C and entry, W of 1: the ragged side
+F-REASON tests/test_engine_data_space.py:594 TestTheUniformEdgeOfOne.test_finite_junk_in_the_padding_of_y_and_the_full_weight: sampling_variables(full_weight=w_u) [probe] the same packed with junk in the padding, or ragged
+F-REASON tests/test_engine_data_space.py:613 TestTheUniformEdgeOfOne.test_a_weight_whose_padding_would_overflow_when_squared: sampling_variables(full_weight=weight) [probe] M2's weight, W full, C of 1, the edge full (legal; renamed)
+F-REASON tests/test_engine_data_space.py:615 TestTheUniformEdgeOfOne.test_a_weight_whose_padding_would_overflow_when_squared: sampling_variables(full_weight=packed) [probe] the same packed, 1e200 in the padding (renamed)
+F-REASON tests/test_engine_data_space.py:636 TestTheLaws.function: sampling_variables(full_weight=weight) [probe and apply] per entry, z's shape (the old weight, renamed)
+F-REASON tests/test_least_squares_oracle.py:165 TestTheEngineAdditions.test_computed_names_is_what_the_engine_runs: dict(full_weight=b.weight) [all three] the bridge's form: the batch's one weight as the full weight, as the oracle passes it until part 4
+F-REASON tests/test_least_squares_oracle.py:219 TestTheEngineAdditions.test_the_oracle_holds_what_is_free: dict(full_weight=b.weight) [all three] the bridge's form, as the oracle passes it until part 4
+F-REASON tests/test_least_squares_oracle.py:232 TestTheEngineAdditions.test_the_oracle_holds_what_is_free: computed_names(full_weight=b.weight) [all three] the bridge's form, as the oracle passes it until part 4
+F-REASON tests/test_least_squares_oracle.py:283 TestQuery.test_each_output_against_the_engine: sampling_variables(full_weight=b.weight) [all three] the bridge's form, as the oracle passes it until part 4
+F-REASON tests/test_least_squares_oracle.py:288 TestQuery.test_each_output_against_the_engine: computed_names(full_weight=b.weight) [all three] the bridge's form, as the oracle passes it until part 4
+F-REASON tests/test_least_squares_oracle.py:367 TestTheCorewiseDirection.test_the_three_cases: sampling_variables(full_weight=b.weight) [apply] the bridge's form, as the oracle passes it until part 4
+F-REASON tests/test_sampling_stacks.py:104 Case.arguments: dict(full_weight=self.flat(weight, 'y') if flat else weight) [all three] per entry and per element of C (the old weight, renamed)
+F-REASON tests/test_sampling_stacks.py:384 TestTheDtypeMatrix.outputs: sampling_variables(full_weight=weight) [probe] the Case's per-entry weight (renamed)
+F-REASON tests/test_sampling_typed.py:403 TestTheEngineTypeColumn.run: sampling_variables(full_weight=weight) [all three] jax_free_like(y): one per entry, y's structure (renamed)
+F-REASON tests/test_sampling_uniform.py:183 UniformCase.arguments: dict(full_weight=self.weight) [all three] per entry, packed with finite garbage in the padding (renamed)
+F-REASON tests/test_sampling_uniform.py:191 UniformCase.ragged_arguments: dict(full_weight=self.at_element(self.ragged_weight, c)) [all three] element c of the per-entry weight (renamed)
+F-REASON tests/test_sampling_variables.py:418 TestResultDtype.test_float32_anywhere_read_gives_float32: sampling_variables(full_weight=w) [probe] per entry, float64 or float32 (the new row: a float32 full weight gives float32)
+LINE   t3toolbox/backend/fitting.py +561 [other] # K1's bridge between part 2 and part 4: the batch still has one weight, of the full form, and the engine
+LINE   t3toolbox/backend/fitting.py +562 [other] # takes two; it goes to the engine as the full weight (part 4 gives the batch both fields and replaces it)
+LINE   t3toolbox/backend/fitting.py +564 [other] variations=variations, core_directions=core_directions, Vc=Vc, held=held)
+LINE   t3toolbox/backend/fitting.py -562 [other] core_directions=core_directions, Vc=Vc, held=held)
+LINE   t3toolbox/backend/jets.py +577 [other] 
+LINE   t3toolbox/backend/jets.py +578 [other] 
+LINE   t3toolbox/backend/jets.py +579 [other] def _metric(                                                # the one place b**2 f**2 is formed
+LINE   t3toolbox/backend/jets.py +580 [other] r_X:      NDArray,                                  # one array of r: a mode F+W+[K]+C+(Ni,); packed
+LINE   t3toolbox/backend/jets.py +581 [other] #   (d,)+F+W+[K]+C+(N,); apply F+W+[K]+C; entries W+[K]+C
+LINE   t3toolbox/backend/jets.py +582 [other] block_X:  typ.Optional[typ.Union[NDArray, float]],  # on r_X's leading axes: F | (d,)+F | (); None = ones
+LINE   t3toolbox/backend/jets.py +583 [other] full_X:   typ.Optional[NDArray],                    # r_X's rank, each axis 1 or r_X's size; None = ones
+LINE   t3toolbox/backend/jets.py +584 [other] gamma:    typ.Optional[typ.Union[float, NDArray]],  # a number or a 0-d array; None = 1
+LINE   t3toolbox/backend/jets.py +585 [other] xnp,
+LINE   t3toolbox/backend/jets.py +586 [other] ) -> NDArray:                                               # gamma * (block_X**2 * full_X**2) * r_X: r_X's shape
+LINE   t3toolbox/backend/jets.py +587 [other] '''``gamma * (block_X**2 * full_X**2) * r_X`` for one array of ``r``: the data metric's one formula, the only
+LINE   t3toolbox/backend/jets.py +588 [other] place in the library where the weights are squared and multiplied. ``block_X`` is the block weight's part for
+LINE   t3toolbox/backend/jets.py +589 [other] ``r_X`` (a mode's row ``F``, the whole table ``(d,) + F`` against a packed ``r_X``, the table ``F`` for apply, the
+LINE   t3toolbox/backend/jets.py +590 [other] number for entries), reshaped here onto ``r_X``'s leading axes (left-aligned: its axes are the first of
+LINE   t3toolbox/backend/jets.py +591 [other] ``r_X``'s, every axis after them 1); ``full_X`` has ``r_X``'s rank, each axis 1 or ``r_X``'s size, and is read
+LINE   t3toolbox/backend/jets.py +592 [other] by position. **The dtype:** the result's dtype is the lowest floating precision of ``r_X`` and every weight
+LINE   t3toolbox/backend/jets.py +593 [other] given (the absorbing rule; the default float when none is floating; on jax, capped at jax's own float); ``r_X``
+LINE   t3toolbox/backend/jets.py +594 [other] and each given weight are cast to it, and each square is formed in it; the product ``block**2 * full**2`` only
+LINE   t3toolbox/backend/jets.py +595 [other] when both are given; then ``* r_X``; ``gamma`` last, cast to that dtype (it does not raise it). ``None`` is ones
+LINE   t3toolbox/backend/jets.py +596 [other] for either weight and 1 for ``gamma``. It checks nothing: its callers check (the engine on entry, the public
+LINE   t3toolbox/backend/jets.py +597 [other] metrics of :py:mod:`t3toolbox.backend.jets`). Values in a packed ``r_X``'s padding come back multiplied by the
+LINE   t3toolbox/backend/jets.py +598 [other] weights; masking them is the engine's.'''
+LINE   t3toolbox/backend/jets.py +599 [other] dtype = _lowest_precision_dtype(xnp, r_X, block_X, full_X)
+LINE   t3toolbox/backend/jets.py +600 [other] if dtype is None:
+LINE   t3toolbox/backend/jets.py +601 [other] dtype = np.dtype(xnp.result_type(float))
+LINE   t3toolbox/backend/jets.py +602 [other] r_X = xnp.asarray(r_X, dtype=dtype)
+LINE   t3toolbox/backend/jets.py +603 [other] squared = None
+LINE   t3toolbox/backend/jets.py +604 [other] if block_X is not None:
+LINE   t3toolbox/backend/jets.py +605 [other] block_X = xnp.asarray(block_X, dtype=dtype)
+LINE   t3toolbox/backend/jets.py +606 [other] squared = xnp.reshape(block_X * block_X, block_X.shape + (1,) * (r_X.ndim - block_X.ndim))
+LINE   t3toolbox/backend/jets.py +607 [other] if full_X is not None:
+LINE   t3toolbox/backend/jets.py +608 [other] full_X = xnp.asarray(full_X, dtype=dtype)
+LINE   t3toolbox/backend/jets.py +609 [other] squared = full_X * full_X if squared is None else squared * (full_X * full_X)
+LINE   t3toolbox/backend/jets.py +610 [other] if squared is not None:
+LINE   t3toolbox/backend/jets.py +611 [other] r_X = squared * r_X
+LINE   t3toolbox/backend/jets.py +612 [other] if gamma is not None:
+LINE   t3toolbox/backend/jets.py +613 [other] r_X = xnp.asarray(gamma, dtype=dtype) * r_X
+LINE   t3toolbox/backend/jets.py +614 [other] return xnp.asarray(r_X)                         # a 0-d product is an array, not a numpy scalar
+LINE   t3toolbox/backend/sampling_steps.py +1007 [other] Jp:            typ.Any,                 # of the type of z: probe len=d, elm_shape=F+W+K+C+(Ni,); apply F+W+K+C
+LINE   t3toolbox/backend/sampling_steps.py +1008 [other] block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
+LINE   t3toolbox/backend/sampling_steps.py +1009 [other] full_weight:   typ.Any,                 # of the type of z, no K (placed here); None = ones
+LINE   t3toolbox/backend/sampling_steps.py +1011 [other] lens:          contractions.GroupLengths,
+LINE   t3toolbox/backend/sampling_steps.py +1012 [other] order:         typ.Tuple[int, ...],
+LINE   t3toolbox/backend/sampling_steps.py +1013 [other] form:          str,
+LINE   t3toolbox/backend/sampling_steps.py +1014 [other] kind:          str,
+LINE   t3toolbox/backend/sampling_steps.py +1015 [other] ) -> NDArray:                                   # <Jp, M Jp> at gamma = 1, keeping K + C. shape=K+C
+LINE   t3toolbox/backend/sampling_steps.py +1016 [other] '''The weighted sum of squares of the direction's output, ``<Jp, M Jp>`` with ``M = block_weight**2 *
+LINE   t3toolbox/backend/sampling_steps.py +1017 [other] full_weight**2`` (the data metric at ``gamma = 1``), summed over the modes, the slots, the samples and the mode
+LINE   t3toolbox/backend/sampling_steps.py +1018 [other] edge, keeping ``K + C`` (no half). The full weight is placed against ``K`` (``_with_K``); the block weight is
+LINE   t3toolbox/backend/sampling_steps.py +1019 [other] not.'''
+LINE   t3toolbox/backend/sampling_steps.py +1020 [other] xnp, _, _ = get_backend(False, tree_contains_jax((Jp, block_weight, full_weight)))
+LINE   t3toolbox/backend/sampling_steps.py +1021 [other] return xnp.asarray(_weighted_sum(kind, Jp, block_weight, _with_K(full_weight, kind, lens), lens.P + lens.W, xnp))
+LINE   t3toolbox/backend/sampling_steps.py +1025 [other] r:             typ.Any,                 # of the type of z: probe len=d (or packed), elm_shape=F+W+[K]+C+(Ni,);
+LINE   t3toolbox/backend/sampling_steps.py +1026 [other] #   apply F+W+[K]+C
+LINE   t3toolbox/backend/sampling_steps.py +1027 [other] block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
+LINE   t3toolbox/backend/sampling_steps.py +1028 [other] full_weight:   typ.Any,                 # of the type of z, no K (placed here); None = ones
+LINE   t3toolbox/backend/sampling_steps.py +1030 [other] lens:          contractions.GroupLengths,
+LINE   t3toolbox/backend/sampling_steps.py +1031 [other] order:         typ.Tuple[int, ...],
+LINE   t3toolbox/backend/sampling_steps.py +1032 [other] form:          str,
+LINE   t3toolbox/backend/sampling_steps.py +1033 [other] kind:          str,
+LINE   t3toolbox/backend/sampling_steps.py +1034 [other] ) -> typ.Any:                                   # the seed: Y in the engine's turned coordinates, the type of z
+LINE   t3toolbox/backend/sampling_steps.py +1035 [other] '''The seed of the adjoint: the data metric at ``gamma = 1``, ``block_weight**2 * full_weight**2 * r``, then
+LINE   t3toolbox/backend/sampling_steps.py +1036 [other] the turn, a flip of every jet axis. The probe kind's is one array per mode (packed in, packed out on the uniform
+LINE   t3toolbox/backend/sampling_steps.py +1037 [other] layout); the apply kind's one number per sample and slot, which sits on the ones that close bond ``d``. Seeded by
+LINE   t3toolbox/backend/sampling_steps.py +1038 [other] ``Jp`` (``_Jp.w_tilde``), ``r`` carries ``K`` and the full weight is placed against it (``_with_K``). The weights
+LINE   t3toolbox/backend/sampling_steps.py +1039 [other] are applied before the turn: slot ``k`` of the seed is ``M r`` at slot ``order - k``.'''
+LINE   t3toolbox/backend/sampling_steps.py +1040 [other] xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight)))
+LINE   t3toolbox/backend/sampling_steps.py +1041 [other] seed = [jets._flipped(jets._metric(array, block, full, None, xnp), lens.P)
+LINE   t3toolbox/backend/sampling_steps.py +1042 [other] for array, block, full, _ in _modes(kind, r, block_weight, _with_K(full_weight, kind, lens), xnp)]
+LINE   t3toolbox/backend/sampling_steps.py +1068 [other] y:      typ.Any,                    # the data, of the type of z: z's shape, C axes 1 or full (checked on entry)
+LINE   t3toolbox/backend/sampling_steps.py +1076 [other] layout). ``y`` has ``z``'s shape but for ``C`` axes of 1, so ``z - y`` places it by position: data shared by a
+LINE   t3toolbox/backend/sampling_steps.py +1077 [other] stack has size-1 ``C`` axes.'''
+LINE   t3toolbox/backend/sampling_steps.py +1085 [other] r:             typ.Any,                 # of the type of z: probe len=d, elm_shape=F+W+C+(Ni,); apply F+W+C
+LINE   t3toolbox/backend/sampling_steps.py +1086 [other] block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
+LINE   t3toolbox/backend/sampling_steps.py +1087 [other] full_weight:   typ.Any,                 # of the type of z; None = ones
+LINE   t3toolbox/backend/sampling_steps.py +1089 [other] lens:          contractions.GroupLengths,
+LINE   t3toolbox/backend/sampling_steps.py +1090 [other] order:         typ.Tuple[int, ...],
+LINE   t3toolbox/backend/sampling_steps.py +1091 [other] form:          str,
+LINE   t3toolbox/backend/sampling_steps.py +1092 [other] kind:          str,
+LINE   t3toolbox/backend/sampling_steps.py +1093 [other] ) -> NDArray:                                   # f = 1/2 <r, M r> at gamma = 1, keeping C. shape=C
+LINE   t3toolbox/backend/sampling_steps.py +1094 [other] '''The misfit: ``1/2 <r, M r>`` with ``M = block_weight**2 * full_weight**2`` (``gamma = 1``), summed over the
+LINE   t3toolbox/backend/sampling_steps.py +1096 [other] xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight)))
+LINE   t3toolbox/backend/sampling_steps.py +1097 [other] total = _weighted_sum(kind, r, block_weight, full_weight, lens.P + lens.W, xnp)
+LINE   t3toolbox/backend/sampling_steps.py +1103 [other] r:             typ.Any,                 # Y*, of the type of z: probe len=d, elm_shape=F+W+C+(Ni,); apply F+W+C
+LINE   t3toolbox/backend/sampling_steps.py +1104 [other] block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
+LINE   t3toolbox/backend/sampling_steps.py +1105 [other] full_weight:   typ.Any,                 # of the type of z; None = ones
+LINE   t3toolbox/backend/sampling_steps.py +1107 [other] lens:          contractions.GroupLengths,
+LINE   t3toolbox/backend/sampling_steps.py +1108 [other] order:         typ.Tuple[int, ...],
+LINE   t3toolbox/backend/sampling_steps.py +1109 [other] form:          str,
+LINE   t3toolbox/backend/sampling_steps.py +1110 [other] kind:          str,
+LINE   t3toolbox/backend/sampling_steps.py +1111 [other] ) -> NDArray:                                   # <r, M r> at gamma = 1 per block: the block shape (d,)+F | F | ()
+LINE   t3toolbox/backend/sampling_steps.py +1112 [other] '''``<r, M r>`` per block, with ``M = block_weight**2 * full_weight**2`` (``gamma = 1``): per mode and slot for
+LINE   t3toolbox/backend/sampling_steps.py +1115 [other] xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight)))
+LINE   t3toolbox/backend/sampling_steps.py +1117 [other] sums = [xnp.sum(r_FWCo * jets._metric(r_FWCo, block, full, None, xnp), axis=tuple(range(m, r_FWCo.ndim)))
+LINE   t3toolbox/backend/sampling_steps.py +1118 [other] for r_FWCo, block, full, _ in _modes(kind, r, block_weight, full_weight, xnp)]
+LINE   t3toolbox/backend/sampling_steps.py +910 [other] # edge, the apply kind's one array with neither. A data-space object (y, the full weight, r, Jp) is of the type of z:
+LINE   t3toolbox/backend/sampling_steps.py +911 [other] # each array of z's rank, each axis z's size or, on a stack axis, 1 (the engine checks y and the weights on entry);
+LINE   t3toolbox/backend/sampling_steps.py +912 [other] # the block weight is one number per block, on the leading axes (the mode and the jet axes). _modes gives the arrays
+LINE   t3toolbox/backend/sampling_steps.py +913 [other] # of a value of the type of z, each with its block row, its full weight's array and the number of mode-edge axes
+LINE   t3toolbox/backend/sampling_steps.py +914 [other] # after its stacks; _with_K places the stack of directions K in the full weight, which never carries it (the block
+LINE   t3toolbox/backend/sampling_steps.py +915 [other] # weight needs no placement: K comes after W, behind its axes). Every product of a weight is jets._metric's.
+LINE   t3toolbox/backend/sampling_steps.py +918 [other] kind:          str,                     # 'probe' | 'apply' | 'entries'
+LINE   t3toolbox/backend/sampling_steps.py +919 [other] value:         typ.Any,                 # of the type of z: probe len=d (or packed (d,)+...),
+LINE   t3toolbox/backend/sampling_steps.py +920 [other] #   elm_shape=F+W+[K]+C+(Ni,); apply F+W+[K]+C; entries W+[K]+C
+LINE   t3toolbox/backend/sampling_steps.py +921 [other] block_weight:  typ.Optional[NDArray],   # probe (d,)+F; apply F; entries (); None = ones
+LINE   t3toolbox/backend/sampling_steps.py +922 [other] full_weight:   typ.Any,                 # of the type of z with [K] placed (_with_K); None = ones
+LINE   t3toolbox/backend/sampling_steps.py +924 [other] ) -> typ.List[typ.Tuple[NDArray, typ.Optional[NDArray], typ.Any, int]]:   # (array, its block row, its full weight's
+LINE   t3toolbox/backend/sampling_steps.py +925 [other] #   array, edge axes)
+LINE   t3toolbox/backend/sampling_steps.py +926 [other] '''The arrays of a value of the type of ``z`` (one per mode for probe, packed or not), each with its row of the
+LINE   t3toolbox/backend/sampling_steps.py +927 [other] block weight (``block_weight[i]`` for probe, the table for apply, the number for entries; ``None`` for ones),
+LINE   t3toolbox/backend/sampling_steps.py +928 [other] its full weight's array (``None`` for ones) and the number of mode-edge axes after its stacks.'''
+LINE   t3toolbox/backend/sampling_steps.py +930 [other] return [(xnp.asarray(value[i]), None if block_weight is None else block_weight[i],
+LINE   t3toolbox/backend/sampling_steps.py +931 [other] None if full_weight is None else full_weight[i], 1) for i in range(len(value))]
+LINE   t3toolbox/backend/sampling_steps.py +932 [other] return [(xnp.asarray(value), block_weight, full_weight, 0)]
+LINE   t3toolbox/backend/sampling_steps.py +936 [other] full_weight:  typ.Any,              # of the type of z with no K: probe len=d or (d,)+F+W+C+(N,);
+LINE   t3toolbox/backend/sampling_steps.py +937 [other] #   else F+W+C or W+C
+LINE   t3toolbox/backend/sampling_steps.py +938 [other] kind:         str,
+LINE   t3toolbox/backend/sampling_steps.py +939 [other] lens:         contractions.GroupLengths,
+LINE   t3toolbox/backend/sampling_steps.py +940 [other] ) -> typ.Any:                               # the full weight with lens.K size-1 axes after F + W
+LINE   t3toolbox/backend/sampling_steps.py +941 [other] '''The full weight placed against a variable that carries the stack of directions ``K`` (``Jp`` and the adjoint it
+LINE   t3toolbox/backend/sampling_steps.py +943 [other] (a probe full weight packed, or given as one array) and 0 for each array of a tuple or a list and for apply and
+LINE   t3toolbox/backend/sampling_steps.py +944 [other] entries. A weight is constant over the directions; ``K`` is the engine's to place, never the caller's. The block
+LINE   t3toolbox/backend/sampling_steps.py +945 [other] weight is not placed: it sits on the leading axes, before ``W`` and ``K``.'''
+LINE   t3toolbox/backend/sampling_steps.py +946 [other] if full_weight is None or lens.K == 0:
+LINE   t3toolbox/backend/sampling_steps.py +947 [other] return full_weight
+LINE   t3toolbox/backend/sampling_steps.py +954 [other] if kind == 'probe' and isinstance(full_weight, (tuple, list)):
+LINE   t3toolbox/backend/sampling_steps.py +955 [other] return tuple(placed(omega, 0) for omega in full_weight)
+LINE   t3toolbox/backend/sampling_steps.py +956 [other] return placed(full_weight, 1 if kind == 'probe' else 0)
+LINE   t3toolbox/backend/sampling_steps.py +960 [other] kind:          str,
+LINE   t3toolbox/backend/sampling_steps.py +961 [other] value:         typ.Any,                 # of the type of z (r, or Jp with K)
+LINE   t3toolbox/backend/sampling_steps.py +962 [other] block_weight:  typ.Optional[NDArray],   # (d,)+F | F | (): on the leading axes, no placement; None = ones
+LINE   t3toolbox/backend/sampling_steps.py +963 [other] full_weight:   typ.Any,                 # placed against value (with K where value has it); None = ones
+LINE   t3toolbox/backend/sampling_steps.py +964 [other] n_sum:         int,                     # the leading axes summed: the jet axes and W
+LINE   t3toolbox/backend/sampling_steps.py +966 [other] ) -> NDArray:                                   # sum of value * M value at gamma = 1 over F, W and the edge
+LINE   t3toolbox/backend/sampling_steps.py +968 [other] the stacks after ``W`` (``[K] + C``). ``M = block_weight**2 * full_weight**2``, formed by ``jets._metric``, the
+LINE   t3toolbox/backend/sampling_steps.py +969 [other] library's one place for it.'''
+LINE   t3toolbox/backend/sampling_steps.py +971 [other] for array, block, full, edge in _modes(kind, value, block_weight, full_weight, xnp):
+LINE   t3toolbox/backend/sampling_steps.py +972 [other] weighted = jets._metric(array, block, full, None, xnp)
+LINE   t3toolbox/backend/sampling_steps.py -1000 [other] kind:    str,
+LINE   t3toolbox/backend/sampling_steps.py -1001 [other] ) -> NDArray:                               # <Jp, M Jp> at gamma = 1, keeping K + C. shape=K+C
+LINE   t3toolbox/backend/sampling_steps.py -1002 [other] '''The weighted sum of squares of the direction's output, ``<Jp, M Jp>`` with ``M`` the data metric at
+LINE   t3toolbox/backend/sampling_steps.py -1003 [other] ``gamma = 1`` (``data_metric``), summed over the modes, the slots, the samples and the mode edge, keeping
+LINE   t3toolbox/backend/sampling_steps.py -1004 [other] ``K + C`` (no half).'''
+LINE   t3toolbox/backend/sampling_steps.py -1005 [other] xnp, _, _ = get_backend(False, tree_contains_jax((Jp, weight)))
+LINE   t3toolbox/backend/sampling_steps.py -1006 [other] return xnp.asarray(_weighted_sum(kind, Jp, _with_K(weight, kind, lens), lens.P + lens.W, xnp))
+LINE   t3toolbox/backend/sampling_steps.py -1010 [other] r:       typ.Any,                   # of the type of z: probe len=d (or packed), elm_shape=F+W+[K]+C+(Ni,); apply F+W+[K]+C
+LINE   t3toolbox/backend/sampling_steps.py -1011 [other] weight:  typ.Any,                   # omega, of the type of z (no K: placed here); None = ones
+LINE   t3toolbox/backend/sampling_steps.py -1013 [other] lens:    contractions.GroupLengths,
+LINE   t3toolbox/backend/sampling_steps.py -1014 [other] order:   typ.Tuple[int, ...],
+LINE   t3toolbox/backend/sampling_steps.py -1015 [other] form:    str,
+LINE   t3toolbox/backend/sampling_steps.py -1016 [other] kind:    str,
+LINE   t3toolbox/backend/sampling_steps.py -1017 [other] ) -> typ.Any:                               # the seed: Y in the engine's turned coordinates, the type of z
+LINE   t3toolbox/backend/sampling_steps.py -1018 [other] '''The seed of the adjoint: the data metric at ``gamma = 1``, ``data_metric(r, weight, None)``, then the turn,
+LINE   t3toolbox/backend/sampling_steps.py -1019 [other] a flip of every jet axis. The probe kind's is one array per mode (packed in, packed out on the uniform layout);
+LINE   t3toolbox/backend/sampling_steps.py -1020 [other] the apply kind's one number per sample and slot, which sits on the ones that close bond ``d``. Seeded by ``Jp``
+LINE   t3toolbox/backend/sampling_steps.py -1021 [other] (``_Jp.w_tilde``), ``r`` carries ``K`` and the weight is placed against it (``_with_K``).'''
+LINE   t3toolbox/backend/sampling_steps.py -1022 [other] xnp, _, _ = get_backend(False, tree_contains_jax((r, weight)))
+LINE   t3toolbox/backend/sampling_steps.py -1024 [other] for array, omega, _ in _modes(kind, r, _with_K(weight, kind, lens), xnp)]
+LINE   t3toolbox/backend/sampling_steps.py -1050 [other] y:      typ.Any,                    # the data, of the type of z: each axis 1 or z's size (checked on entry)
+LINE   t3toolbox/backend/sampling_steps.py -1058 [other] layout). ``y`` has ``z``'s rank, each axis 1 or ``z``'s size, so ``z - y`` places it by position: a size of 1 is
+LINE   t3toolbox/backend/sampling_steps.py -1059 [other] the same datum along that axis (shared data on a stack has size-1 ``C`` axes).'''
+LINE   t3toolbox/backend/sampling_steps.py -1067 [other] r:       typ.Any,                   # of the type of z: probe len=d, elm_shape=F+W+C+(Ni,); apply F+W+C
+LINE   t3toolbox/backend/sampling_steps.py -1068 [other] weight:  typ.Any,                   # omega, of the type of z; None = ones
+LINE   t3toolbox/backend/sampling_steps.py -1070 [other] lens:    contractions.GroupLengths,
+LINE   t3toolbox/backend/sampling_steps.py -1071 [other] order:   typ.Tuple[int, ...],
+LINE   t3toolbox/backend/sampling_steps.py -1072 [other] form:    str,
+LINE   t3toolbox/backend/sampling_steps.py -1073 [other] kind:    str,
+LINE   t3toolbox/backend/sampling_steps.py -1074 [other] ) -> NDArray:                               # f = 1/2 <r, M r> at gamma = 1, keeping C. shape=C
+LINE   t3toolbox/backend/sampling_steps.py -1075 [other] '''The misfit: ``1/2 <r, M r>`` with ``M`` the data metric at ``gamma = 1`` (``data_metric``), summed over the
+LINE   t3toolbox/backend/sampling_steps.py -1077 [other] xnp, _, _ = get_backend(False, tree_contains_jax((r, weight)))
+LINE   t3toolbox/backend/sampling_steps.py -1078 [other] total = _weighted_sum(kind, r, weight, lens.P + lens.W, xnp)
+LINE   t3toolbox/backend/sampling_steps.py -1084 [other] r:       typ.Any,                   # Y*, of the type of z: probe len=d, elm_shape=F+W+C+(Ni,); apply F+W+C
+LINE   t3toolbox/backend/sampling_steps.py -1085 [other] weight:  typ.Any,                   # omega, of the type of z; None = ones
+LINE   t3toolbox/backend/sampling_steps.py -1087 [other] lens:    contractions.GroupLengths,
+LINE   t3toolbox/backend/sampling_steps.py -1088 [other] order:   typ.Tuple[int, ...],
+LINE   t3toolbox/backend/sampling_steps.py -1089 [other] form:    str,
+LINE   t3toolbox/backend/sampling_steps.py -1090 [other] kind:    str,
+LINE   t3toolbox/backend/sampling_steps.py -1091 [other] ) -> NDArray:                               # <r, M r> at gamma = 1 per block: the block shape (d,)+F | F | ()
+LINE   t3toolbox/backend/sampling_steps.py -1092 [other] '''``<r, M r>`` per block, with ``M`` the data metric at ``gamma = 1`` (``data_metric``): per mode and slot for
+LINE   t3toolbox/backend/sampling_steps.py -1095 [other] xnp, _, _ = get_backend(False, tree_contains_jax((r, weight)))
+LINE   t3toolbox/backend/sampling_steps.py -1098 [other] for r_FWCo, omega, _ in _modes(kind, r, weight, xnp)]
+LINE   t3toolbox/backend/sampling_steps.py -910 [other] # edge, the apply kind's one array with neither. A data-space object (y, the weight, r, Jp) is of the type of z: each
+LINE   t3toolbox/backend/sampling_steps.py -911 [other] # array of z's rank, each axis 1 or z's size (the full form; the engine checks y and the weight on entry). _modes gives
+LINE   t3toolbox/backend/sampling_steps.py -912 [other] # the arrays of a value of the type of z, each with its weight's array and the number of mode-edge axes after its
+LINE   t3toolbox/backend/sampling_steps.py -913 [other] # stacks; _with_K places the stack of directions K in a weight, which never carries it.
+LINE   t3toolbox/backend/sampling_steps.py -916 [other] kind:    str,                       # 'probe' | 'apply' | 'entries'
+LINE   t3toolbox/backend/sampling_steps.py -917 [other] value:   typ.Any,                   # of the type of z: probe len=d (or packed (d,)+...), elm_shape=F+W+[K]+C+(Ni,); apply F+W+[K]+C; entries W+[K]+C
+LINE   t3toolbox/backend/sampling_steps.py -918 [other] weight:  typ.Any,                   # omega, of the type of z with [K] placed (_with_K): probe len=d or (d,)+...; else one array; None = ones
+LINE   t3toolbox/backend/sampling_steps.py -920 [other] ) -> typ.List[typ.Tuple[NDArray, typ.Any, int]]:     # (array, its weight's array or None, mode-edge axes)
+LINE   t3toolbox/backend/sampling_steps.py -922 [other] return [(xnp.asarray(value[i]), None if weight is None else weight[i], 1) for i in range(len(value))]
+LINE   t3toolbox/backend/sampling_steps.py -923 [other] return [(xnp.asarray(value), weight, 0)]
+LINE   t3toolbox/backend/sampling_steps.py -927 [other] weight:  typ.Any,                   # omega, of the type of z with no K: probe len=d or (d,)+F+W+C+(e,); else F+W+C or W+C
+LINE   t3toolbox/backend/sampling_steps.py -928 [other] kind:    str,
+LINE   t3toolbox/backend/sampling_steps.py -929 [other] lens:    contractions.GroupLengths,
+LINE   t3toolbox/backend/sampling_steps.py -930 [other] ) -> typ.Any:                               # omega with lens.K size-1 axes after F + W: F+W+(1,)*K+C(+(e,))
+LINE   t3toolbox/backend/sampling_steps.py -931 [other] '''The weight placed against a variable that carries the stack of directions ``K`` (``Jp`` and the adjoint it
+LINE   t3toolbox/backend/sampling_steps.py -933 [other] (a probe weight packed, or given as one array) and 0 for each array of a tuple or a list and for apply and
+LINE   t3toolbox/backend/sampling_steps.py -934 [other] entries. A weight is constant over the directions; ``K`` is the engine's to place, never the caller's.'''
+LINE   t3toolbox/backend/sampling_steps.py -935 [other] if weight is None or lens.K == 0:
+LINE   t3toolbox/backend/sampling_steps.py -936 [other] return weight
+LINE   t3toolbox/backend/sampling_steps.py -943 [other] if kind == 'probe' and isinstance(weight, (tuple, list)):
+LINE   t3toolbox/backend/sampling_steps.py -944 [other] return tuple(placed(omega, 0) for omega in weight)
+LINE   t3toolbox/backend/sampling_steps.py -945 [other] return placed(weight, 1 if kind == 'probe' else 0)
+LINE   t3toolbox/backend/sampling_steps.py -949 [other] kind:    str,
+LINE   t3toolbox/backend/sampling_steps.py -950 [other] value:   typ.Any,                   # of the type of z (r, or Jp with K)
+LINE   t3toolbox/backend/sampling_steps.py -951 [other] weight:  typ.Any,                   # placed against value (with K where value has it); None = ones
+LINE   t3toolbox/backend/sampling_steps.py -952 [other] n_sum:   int,                       # the leading axes summed: the jet axes and W
+LINE   t3toolbox/backend/sampling_steps.py -954 [other] ) -> NDArray:                               # sum of value * data_metric(value, weight, None) over F, W and the edge
+LINE   t3toolbox/backend/sampling_steps.py -956 [other] the stacks after ``W`` (``[K] + C``). The metric is ``data_metric``, the library's one ``omega**2``.'''
+LINE   t3toolbox/backend/sampling_steps.py -958 [other] for array, omega, edge in _modes(kind, value, weight, xnp):
+LINE   t3toolbox/backend/sampling_steps.py -994 [other] Jp:      typ.Any,                   # of the type of z: probe len=d, elm_shape=F+W+K+C+(Ni,); apply F+W+K+C
+LINE   t3toolbox/backend/sampling_steps.py -995 [other] weight:  typ.Any,                   # omega, of the type of z (no K: placed here); None = ones
+LINE   t3toolbox/backend/sampling_steps.py -997 [other] lens:    contractions.GroupLengths,
+LINE   t3toolbox/backend/sampling_steps.py -998 [other] order:   typ.Tuple[int, ...],
+LINE   t3toolbox/backend/sampling_steps.py -999 [other] form:    str,
+LINE   t3toolbox/backend/sampling_variables.py +1116 [other] operand. ``y`` and the two weights are checked by ``_check_y``, ``_check_full_weight`` and ``_check_block_weight``
+LINE   t3toolbox/backend/sampling_variables.py +1117 [other] (where they allow a size of 1, it is meant), the jet sizes by the checkers of :py:mod:`t3toolbox.backend.jets`. Its
+LINE   t3toolbox/backend/sampling_variables.py +1118 [other] cost is about ``5d`` comparisons of short integer tuples per call, at trace time only under ``jit``. (A removable
+LINE   t3toolbox/backend/sampling_variables.py +1119 [other] check, pending O-18: delete this function, its one call and its test class.)'''
+LINE   t3toolbox/backend/sampling_variables.py +1177 [other] def _data_space_arrays(
+LINE   t3toolbox/backend/sampling_variables.py +1179 [other] name:     str,                      # 'y' or 'the full weight', for the messages
+LINE   t3toolbox/backend/sampling_variables.py +1182 [other] ) -> typ.List[typ.Tuple[typ.Optional[int], NDArray, typ.Tuple[int, ...]]]:  # (mode or None, array, z's shape there)
+LINE   t3toolbox/backend/sampling_variables.py +1183 [other] '''The arrays of a data-space object (``y``, the full weight) and the shape each must have: for probe exactly
+LINE   t3toolbox/backend/sampling_variables.py +1184 [other] ``d`` arrays (a tuple, a list, or one array whose first axis is the mode), each ``F + W + C`` and the mode
+LINE   t3toolbox/backend/sampling_variables.py +1185 [other] edge (``N_i`` ragged, ``N`` packed); for apply one array ``F + W + C``, for entries ``W + C``; a tuple or a
+LINE   t3toolbox/backend/sampling_variables.py +1186 [other] list for apply or entries raises. Structural, static.'''
+LINE   t3toolbox/backend/sampling_variables.py +1193 [other] return [(None, value, body)]
+LINE   t3toolbox/backend/sampling_variables.py +1194 [other] count = len(value) if isinstance(value, (tuple, list)) else (np.shape(value)[0] if np.ndim(value) else 0)
+LINE   t3toolbox/backend/sampling_variables.py +1195 [other] if count != setting.d:
+LINE   t3toolbox/backend/sampling_variables.py +1196 [other] raise ValueError('sampling_variables: %s of the probe kind has exactly d = %d arrays, one per mode (a '
+LINE   t3toolbox/backend/sampling_variables.py +1197 [other] 'tuple, a list, or one array whose first axis is the mode, of length d); got %d'
+LINE   t3toolbox/backend/sampling_variables.py +1198 [other] % (name, setting.d, count))
+LINE   t3toolbox/backend/sampling_variables.py +1199 [other] return [(i, value[i], body + (int(edges[i]),)) for i in range(setting.d)]
+LINE   t3toolbox/backend/sampling_variables.py +1200 [other] 
+LINE   t3toolbox/backend/sampling_variables.py +1201 [other] 
+LINE   t3toolbox/backend/sampling_variables.py +1202 [other] def _check_y(
+LINE   t3toolbox/backend/sampling_variables.py +1203 [other] setting:  _Setting,
+LINE   t3toolbox/backend/sampling_variables.py +1204 [other] value:    typ.Any,                  # y: probe len=d (or a mode-leading array); else one array
+LINE   t3toolbox/backend/sampling_variables.py +1205 [other] edges:    typ.Tuple[int, ...],      # probe: the mode edge of each array, N_i (ragged) or the padded N (packed)
+LINE   t3toolbox/backend/sampling_variables.py +1206 [other] ) -> None:
+LINE   t3toolbox/backend/sampling_variables.py +1207 [other] '''``y``: ``z``'s shape exactly, each ``C`` axis 1 or ``C``'s size; the ``d`` arrays of a probe ``y`` with one
+LINE   t3toolbox/backend/sampling_variables.py +1208 [other] pattern of size-1 ``C`` axes. Without it ``z - y`` would right-align a ``y`` of another rank: a ``y`` with no
+LINE   t3toolbox/backend/sampling_variables.py +1209 [other] ``C`` on a stacked model, with ``W`` of the size of ``C``, would be read along ``C`` with no error. A
+LINE   t3toolbox/backend/sampling_variables.py +1210 [other] ``ValueError`` naming the mode and the shapes.'''
+LINE   t3toolbox/backend/sampling_variables.py +1211 [other] arrays = _data_space_arrays(setting, 'y', value, edges)
+LINE   t3toolbox/backend/sampling_variables.py +1213 [other] loose = tuple(range(first, first + len(setting.C)))             # the C axes: 1 or C's size
+LINE   t3toolbox/backend/sampling_variables.py +1214 [other] for i, array, shape in arrays:
+LINE   t3toolbox/backend/sampling_variables.py +1216 [other] if len(got) != len(shape) or any(a != b and not (k in loose and a == 1)
+LINE   t3toolbox/backend/sampling_variables.py +1217 [other] for k, (a, b) in enumerate(zip(got, shape))):
+LINE   t3toolbox/backend/sampling_variables.py +1218 [other] raise ValueError('sampling_variables: y%s has shape %s, where z has shape %s there (F + W + C%s): y has '
+LINE   t3toolbox/backend/sampling_variables.py +1219 [other] "z's shape exactly, but that each C axis may be 1 (data shared by the stack); a size-1 "
+LINE   t3toolbox/backend/sampling_variables.py +122 [other] of the held vector at ``gamma = 1``, ``block_weight**2 * full_weight**2`` times it, turned; with no weight, the
+LINE   t3toolbox/backend/sampling_variables.py +1220 [other] 'sample, jet or edge axis is not broadcast, and y never carries the stack of directions K'
+LINE   t3toolbox/backend/sampling_variables.py +1221 [other] % ('' if i is None else ' (mode %d)' % i, got, shape,
+LINE   t3toolbox/backend/sampling_variables.py +1222 [other] ' and the mode edge' if i is not None else ''))
+LINE   t3toolbox/backend/sampling_variables.py +1223 [other] patterns = [tuple(np.shape(array)[k] for k in loose) for _, array, _ in arrays]
+LINE   t3toolbox/backend/sampling_variables.py +1224 [other] for i, pattern in enumerate(patterns):
+LINE   t3toolbox/backend/sampling_variables.py +1225 [other] if pattern != patterns[0]:
+LINE   t3toolbox/backend/sampling_variables.py +1226 [other] raise ValueError('sampling_variables: the d arrays of a probe y have one pattern of size-1 C axes: mode 0 '
+LINE   t3toolbox/backend/sampling_variables.py +1227 [other] 'has the C axes %s, mode %d %s; write the shared ones out with np.broadcast_to'
+LINE   t3toolbox/backend/sampling_variables.py +1228 [other] % (patterns[0], i, pattern))
+LINE   t3toolbox/backend/sampling_variables.py +1229 [other] 
+LINE   t3toolbox/backend/sampling_variables.py +123 [other] vector itself). The transposes
+LINE   t3toolbox/backend/sampling_variables.py +1230 [other] 
+LINE   t3toolbox/backend/sampling_variables.py +1231 [other] def _check_full_weight(
+LINE   t3toolbox/backend/sampling_variables.py +1232 [other] setting:  _Setting,
+LINE   t3toolbox/backend/sampling_variables.py +1233 [other] value:    typ.Any,                  # the full weight: probe len=d (or a mode-leading array); else one array
+LINE   t3toolbox/backend/sampling_variables.py +1234 [other] edges:    typ.Tuple[int, ...],      # probe: the mode edge of each array, N_i (ragged) or the padded N (packed)
+LINE   t3toolbox/backend/sampling_variables.py +1235 [other] ) -> None:
+LINE   t3toolbox/backend/sampling_variables.py +1236 [other] '''The full weight: ``z``'s shape, each ``W`` and ``C`` axis 1 or its size, the jet axes and the edge exact;
+LINE   t3toolbox/backend/sampling_variables.py +1237 [other] the ``d`` arrays of a probe full weight with one pattern of size-1 ``W`` and ``C`` axes (they may differ only
+LINE   t3toolbox/backend/sampling_variables.py +1238 [other] in the edge; the message names ``np.broadcast_to``). Never the stack of directions ``K``: the engine places
+LINE   t3toolbox/backend/sampling_variables.py +1239 [other] it (``_with_K``). A ``ValueError``.'''
+LINE   t3toolbox/backend/sampling_variables.py +1240 [other] arrays = _data_space_arrays(setting, 'the full weight', value, edges)
+LINE   t3toolbox/backend/sampling_variables.py +1242 [other] loose = tuple(range(first, first + len(setting.W) + len(setting.C)))     # the W and C axes: 1 or their size
+LINE   t3toolbox/backend/sampling_variables.py +1243 [other] for i, array, shape in arrays:
+LINE   t3toolbox/backend/sampling_variables.py +1244 [other] got = tuple(np.shape(array))
+LINE   t3toolbox/backend/sampling_variables.py +1245 [other] if len(got) != len(shape) or any(a != b and not (k in loose and a == 1)
+LINE   t3toolbox/backend/sampling_variables.py +1246 [other] for k, (a, b) in enumerate(zip(got, shape))):
+LINE   t3toolbox/backend/sampling_variables.py +1247 [other] raise ValueError('sampling_variables: the full weight%s has shape %s, where z has shape %s there (F + W + '
+LINE   t3toolbox/backend/sampling_variables.py +1248 [other] "C%s): the full weight has z's shape, but that each W and each C axis may be 1; the jet "
+LINE   t3toolbox/backend/sampling_variables.py +1249 [other] 'axes%s are exact, and it never carries the stack of directions K (the engine places it)'
+LINE   t3toolbox/backend/sampling_variables.py +1250 [other] % ('' if i is None else ' (mode %d)' % i, got, shape,
+LINE   t3toolbox/backend/sampling_variables.py +1251 [other] ' and the mode edge' if i is not None else '',
+LINE   t3toolbox/backend/sampling_variables.py +1252 [other] ' and the mode edge' if i is not None else ''))
+LINE   t3toolbox/backend/sampling_variables.py +1253 [other] patterns = [tuple(np.shape(array)[k] for k in loose) for _, array, _ in arrays]
+LINE   t3toolbox/backend/sampling_variables.py +1254 [other] for i, pattern in enumerate(patterns):
+LINE   t3toolbox/backend/sampling_variables.py +1255 [other] if pattern != patterns[0]:
+LINE   t3toolbox/backend/sampling_variables.py +1256 [other] raise ValueError('sampling_variables: the d arrays of a probe full weight have one pattern of size-1 W and '
+LINE   t3toolbox/backend/sampling_variables.py +1257 [other] 'C axes (they may differ only in the edge): mode 0 has the W and C axes %s, mode %d %s; '
+LINE   t3toolbox/backend/sampling_variables.py +1258 [other] 'write them out with np.broadcast_to' % (patterns[0], i, pattern))
+LINE   t3toolbox/backend/sampling_variables.py +1259 [other] 
+LINE   t3toolbox/backend/sampling_variables.py +1260 [other] 
+LINE   t3toolbox/backend/sampling_variables.py +1261 [other] def _check_block_weight(
+LINE   t3toolbox/backend/sampling_variables.py +1262 [other] setting:       _Setting,
+LINE   t3toolbox/backend/sampling_variables.py +1263 [other] block_weight:  typ.Union[NDArray, float],   # one number per block: probe (d,)+F; apply F; entries ()
+LINE   t3toolbox/backend/sampling_variables.py +1264 [other] ) -> None:
+LINE   t3toolbox/backend/sampling_variables.py +1265 [other] '''The block weight: one array of exactly the block shape, ``(d,) + F`` (probe), ``F`` (apply), ``()``
+LINE   t3toolbox/backend/sampling_variables.py +1266 [other] (entries); a tuple or a list is a ``TypeError`` (it is one array on both layouts). A ``ValueError`` otherwise,
+LINE   t3toolbox/backend/sampling_variables.py +1267 [other] naming the shape it has and the block shape.'''
+LINE   t3toolbox/backend/sampling_variables.py +1269 [other] expected = ((setting.d,) if kind == 'probe' else ()) + (setting.box if kind != 'entries' else ())
+LINE   t3toolbox/backend/sampling_variables.py +1270 [other] if isinstance(block_weight, (tuple, list)):
+LINE   t3toolbox/backend/sampling_variables.py +1271 [other] raise TypeError('sampling_variables: the block weight is one array of the block shape %s (a number for '
+LINE   t3toolbox/backend/sampling_variables.py +1272 [other] 'entries), the same on both layouts, never a tuple or a list; got a %s'
+LINE   t3toolbox/backend/sampling_variables.py +1273 [other] % (expected, type(block_weight).__name__))
+LINE   t3toolbox/backend/sampling_variables.py +1274 [other] got = tuple(np.shape(block_weight))
+LINE   t3toolbox/backend/sampling_variables.py +1275 [other] if got != expected:
+LINE   t3toolbox/backend/sampling_variables.py +1276 [other] raise ValueError('sampling_variables: the block weight of the %s kind at the jet shape %s has exactly the '
+LINE   t3toolbox/backend/sampling_variables.py +1277 [other] 'block shape %s (a block is %s); got shape %s'
+LINE   t3toolbox/backend/sampling_variables.py +1279 [other] {'probe': 'a mode at a slot', 'apply': 'a slot', 'entries': 'all of the data'}[kind], got))
+LINE   t3toolbox/backend/sampling_variables.py +1490 [other] 'w': (('N', None),), 'y': (('N', None),), 'full_weight': (('N', None),),
+LINE   t3toolbox/backend/sampling_variables.py +1660 [other] block_weight:      typ.Optional[NDArray] = None,     # not read
+LINE   t3toolbox/backend/sampling_variables.py +1661 [other] full_weight:       typ.Optional[typ.Any] = None,     # not read
+LINE   t3toolbox/backend/sampling_variables.py +1674 [other] frame (:py:func:`frame_form`), and ``held``'s filled slots. The sample, the two weights, the jet sizes and every
+LINE   t3toolbox/backend/sampling_variables.py +1675 [other] value are not read. It raises where the engine raises on those facts, with the engine's messages.
+LINE   t3toolbox/backend/sampling_variables.py +1762 [other] y:                 typ.Optional[typ.Any] = None,     # the data: Y*, z's shape, only its C axes may be 1:
+LINE   t3toolbox/backend/sampling_variables.py +1764 [other] block_weight:      typ.Optional[NDArray] = None,     # one number per block, exact: probe (d,)+F; apply F;
+LINE   t3toolbox/backend/sampling_variables.py +1765 [other] #   entries (); None = ones
+LINE   t3toolbox/backend/sampling_variables.py +1766 [other] full_weight:       typ.Optional[typ.Any] = None,     # one per measured number: z's shape, its W and C axes 1 or
+LINE   t3toolbox/backend/sampling_variables.py +1767 [other] #   full, never K; None = ones
+LINE   t3toolbox/backend/sampling_variables.py +1785 [other] ``w[0]``, and every direction the ``K + C`` of the first (a size-1 axis would broadcast silently); ``y`` has
+LINE   t3toolbox/backend/sampling_variables.py +1786 [other] ``z``'s shape but for ``C`` axes of 1, the full weight ``z``'s shape but for ``W`` and ``C`` axes of 1, the
+LINE   t3toolbox/backend/sampling_variables.py +1787 [other] ``d`` arrays of a probe ``y`` or full weight agree in everything but the edge, and the block weight has the
+LINE   t3toolbox/backend/sampling_variables.py +1788 [other] block shape exactly, or a ``ValueError`` (a block weight given as a tuple or a list: a ``TypeError``). It does
+LINE   t3toolbox/backend/sampling_variables.py +1789 [other] not check the mode sizes of the sample against the frame's or the jet
+LINE   t3toolbox/backend/sampling_variables.py +1823 [other] The data, of the type of ``z``, with ``z``'s shape exactly but that each ``C`` axis may be 1 (data shared by
+LINE   t3toolbox/backend/sampling_variables.py +1824 [other] a stack): probe ``len=d`` (a tuple, a list, or one array whose first axis is the mode),
+LINE   t3toolbox/backend/sampling_variables.py +1825 [other] ``elm_shape=F+W+C+(Ni,)``; apply ``shape=F+W+C``; entries ``shape=W+C``. The ``d`` arrays of a probe ``y``
+LINE   t3toolbox/backend/sampling_variables.py +1826 [other] have one pattern of size-1 ``C`` axes. Needed for ``r`` and what reads it. On the uniform layout probe data
+LINE   t3toolbox/backend/sampling_variables.py +1827 [other] may come ragged (packed here) or packed, ``(d,)+F+W+C+(N,)``.
+LINE   t3toolbox/backend/sampling_variables.py +1828 [other] block_weight: NDArray, optional
+LINE   t3toolbox/backend/sampling_variables.py +1829 [other] One number per block, exactly the block shape: probe ``shape=(d,)+F`` (a mode at a slot), apply ``F`` (a
+LINE   t3toolbox/backend/sampling_variables.py +1830 [other] slot), entries ``()`` (all of the data); one array (a number for entries), the same on both layouts, never a
+LINE   t3toolbox/backend/sampling_variables.py +1831 [other] tuple or a list (a ``TypeError``). It sits on the leading axes of ``r`` (row ``i`` on the jet axes of mode
+LINE   t3toolbox/backend/sampling_variables.py +1832 [other] ``i``), so it needs no placement against a stack of directions. ``None`` is ones.
+LINE   t3toolbox/backend/sampling_variables.py +1833 [other] full_weight: sequence of NDArray or NDArray, optional
+LINE   t3toolbox/backend/sampling_variables.py +1834 [other] One number per measured number, of the type of ``z``: ``z``'s shape, but that each ``W`` and each ``C`` axis
+LINE   t3toolbox/backend/sampling_variables.py +1835 [other] may be 1 (the same for every sample, or every element of the stack); never the stack of directions ``K`` (the
+LINE   t3toolbox/backend/sampling_variables.py +1836 [other] engine places it against ``Jp``). For probe the forms of ``y`` (on the uniform layout ragged, packed here, or
+LINE   t3toolbox/backend/sampling_variables.py +1837 [other] packed ``(d,)+F+W+C+(N,)``), the ``d`` arrays with one pattern of size-1 ``W`` and ``C`` axes. ``None`` is
+LINE   t3toolbox/backend/sampling_variables.py +1838 [other] ones. The two weights multiply: the rows that read them apply ``block_weight**2 * full_weight**2`` (the data
+LINE   t3toolbox/backend/sampling_variables.py +1839 [other] metric at ``gamma = 1``).
+LINE   t3toolbox/backend/sampling_variables.py +184 [other] | `_Jp.w_tilde` | whole | `w_tilde_step` | `Jp`, `block_weight`, `full_weight` |  | yes |  |
+LINE   t3toolbox/backend/sampling_variables.py +1962 [other] for checker, given in ((_check_y, y), (_check_full_weight, full_weight)):
+LINE   t3toolbox/backend/sampling_variables.py +1970 [other] checker(setting, given, edges)
+LINE   t3toolbox/backend/sampling_variables.py +1971 [other] if block_weight is not None:
+LINE   t3toolbox/backend/sampling_variables.py +1972 [other] _check_block_weight(setting, block_weight)
+LINE   t3toolbox/backend/sampling_variables.py +1973 [other] if uniform and kind == 'probe':                     # y and the full weight packed, once checked (their modes agree)
+LINE   t3toolbox/backend/sampling_variables.py +1974 [other] y = None if y is None else ut3_operations.pack_if_ragged(y, N)
+LINE   t3toolbox/backend/sampling_variables.py +1975 [other] full_weight = None if full_weight is None else ut3_operations.pack_if_ragged(full_weight, N)
+LINE   t3toolbox/backend/sampling_variables.py +1981 [other] use_jax = tree_contains_jax((frame, sample, y, block_weight, full_weight, variations, core_directions, Vc,
+LINE   t3toolbox/backend/sampling_variables.py +1986 [other] inputs = dict(stores, y=y, block_weight=block_weight, full_weight=full_weight, Vc=Vc, V=V, H=H, D_dot=D_dot,
+LINE   t3toolbox/backend/sampling_variables.py +1987 [other] L_dot=L_dot,
+LINE   t3toolbox/backend/sampling_variables.py +2001 [other] if name in ('y', 'full_weight') and kind != 'probe':     # apply's and entries' have no N edge
+LINE   t3toolbox/backend/sampling_variables.py +2003 [other] if name == 'full_weight' and values[name] is None:
+LINE   t3toolbox/backend/sampling_variables.py +2004 [other] continue                                # None is ones; the full weight always (its edge is N), the
+LINE   t3toolbox/backend/sampling_variables.py +2005 [other] # block weight never (no edge: no entry in _UNIFORM_MASKS)
+LINE   t3toolbox/backend/sampling_variables.py +26 [other] ``block_weight``; ``full_weight``; ``Vc``). A sweep's carry is its first argument and is not listed; its first
+LINE   t3toolbox/backend/sampling_variables.py +27 [other] read is the TT store it sweeps through, and that store's end bond sizes its start value (``R`` for ``nu``, ``L``
+LINE   t3toolbox/backend/sampling_variables.py +28 [other] for ``nu_L``: with tails they differ).
+LINE   t3toolbox/backend/sampling_variables.py +310 [other] with the shape mask on the mode axis ``N`` (the sample's jet axes untouched: their slots are coefficients), and
+LINE   t3toolbox/backend/sampling_variables.py +311 [other] probe's full weight likewise (its edge is always ``N``; the block weight has no edge and is not masked); a held
+LINE   t3toolbox/backend/sampling_variables.py +385 [other] Rule('f',              ('whole', 'f_step'),             ('r', 'block_weight', 'full_weight'),
+LINE   t3toolbox/backend/sampling_variables.py +386 [other] _NONE,             False),
+LINE   t3toolbox/backend/sampling_variables.py +387 [other] Rule('r_block_sumsq',  ('whole', 'r_block_sumsq_step'), ('r', 'block_weight', 'full_weight'),
+LINE   t3toolbox/backend/sampling_variables.py +388 [other] _NONE,             False),
+LINE   t3toolbox/backend/sampling_variables.py +389 [other] Rule('w_tilde',        ('whole', 'w_tilde_step'),       ('r', 'block_weight', 'full_weight'),
+LINE   t3toolbox/backend/sampling_variables.py +390 [other] _NONE,             False),
+LINE   t3toolbox/backend/sampling_variables.py +418 [other] Rule('Jp_norm_sq',     ('whole', 'Jp_norm_sq_step'),    ('Jp', 'block_weight', 'full_weight'),
+LINE   t3toolbox/backend/sampling_variables.py +419 [other] _NONE,             True),
+LINE   t3toolbox/backend/sampling_variables.py +54 [other] | `f` | whole | `f_step` | `r`, `block_weight`, `full_weight` |  | no |  |
+LINE   t3toolbox/backend/sampling_variables.py +55 [other] | `r_block_sumsq` | whole | `r_block_sumsq_step` | `r`, `block_weight`, `full_weight` |  | no |  |
+LINE   t3toolbox/backend/sampling_variables.py +56 [other] | `w_tilde` | whole | `w_tilde_step` | `r`, `block_weight`, `full_weight` |  | no |  |
+LINE   t3toolbox/backend/sampling_variables.py +724 [other] _ARGUMENTS = frozenset({'w', 'index', 'y', 'block_weight', 'full_weight', 'Vc', 'V', 'H', 'D_dot', 'L_dot'})
+LINE   t3toolbox/backend/sampling_variables.py +725 [other] # what a row may read but
+LINE   t3toolbox/backend/sampling_variables.py +84 [other] | `Jp_norm_sq` | whole | `Jp_norm_sq_step` | `Jp`, `block_weight`, `full_weight` |  | yes |  |
+LINE   t3toolbox/backend/sampling_variables.py +890 [other] ``J^T`` of ``M c``, ``M = block_weight**2 * full_weight**2``: this is how the transposes compute ``J^T c`` (they
+LINE   t3toolbox/backend/sampling_variables.py +891 [other] pass no weight), ``K`` read off ``c``. Where jax is importable it is a registered pytree: the filled slots are the
+LINE   t3toolbox/backend/sampling_variables.py +892 [other] leaves, the set of filled slots is the static structure. It refuses ``==`` and is unhashable, as every
+LINE   t3toolbox/backend/sampling_variables.py +893 [other] array-carrying class of the library is: compare the slots you mean.
+LINE   t3toolbox/backend/sampling_variables.py +93 [other] | `_Jp.w_tilde` | whole | `w_tilde_step` | `Jp`, `block_weight`, `full_weight` |  | yes |  |
+LINE   t3toolbox/backend/sampling_variables.py -1111 [other] operand. ``y`` and the weight are checked by ``_check_data_space`` (each axis 1 or ``z``'s size: there a size
+LINE   t3toolbox/backend/sampling_variables.py -1112 [other] of 1 is meant), the jet sizes by the checkers of :py:mod:`t3toolbox.backend.jets`. Its cost is about ``5d`` comparisons of short integer tuples per
+LINE   t3toolbox/backend/sampling_variables.py -1113 [other] call, at trace time only under ``jit``. (A removable check, pending O-18: delete this function, its one call and
+LINE   t3toolbox/backend/sampling_variables.py -1114 [other] its test class.)'''
+LINE   t3toolbox/backend/sampling_variables.py -1172 [other] def _check_data_space(
+LINE   t3toolbox/backend/sampling_variables.py -1174 [other] name:     str,                      # 'y' or 'weight', for the message
+LINE   t3toolbox/backend/sampling_variables.py -1177 [other] ) -> None:
+LINE   t3toolbox/backend/sampling_variables.py -1178 [other] '''``y`` and the weight are of the type of ``z``: for probe exactly ``d`` arrays (a tuple, a list, or one array
+LINE   t3toolbox/backend/sampling_variables.py -1179 [other] whose first axis is the mode), each of the rank of ``z``'s array, ``F + W + C`` and the mode edge, each axis 1 or
+LINE   t3toolbox/backend/sampling_variables.py -1180 [other] ``z``'s size (the edge ``N_i``; ``N`` for a packed one). Structural: a ``ValueError`` naming the object, the mode
+LINE   t3toolbox/backend/sampling_variables.py -1181 [other] and the shapes. Static, so it runs under ``jit``. Without it, ``z - y`` would right-align a ``y`` of another rank:
+LINE   t3toolbox/backend/sampling_variables.py -1182 [other] a ``y`` with no ``C`` on a stacked model, with ``W`` of the size of ``C``, would be read along ``C`` with no error.
+LINE   t3toolbox/backend/sampling_variables.py -1183 [other] The stack of directions ``K`` is never in it (the engine places it, ``_with_K``).'''
+LINE   t3toolbox/backend/sampling_variables.py -1184 [other] body = setting.box + setting.W + setting.C
+LINE   t3toolbox/backend/sampling_variables.py -1190 [other] expected = [(None, body if kind == 'apply' else setting.W + setting.C)]
+LINE   t3toolbox/backend/sampling_variables.py -1191 [other] arrays = [value]
+LINE   t3toolbox/backend/sampling_variables.py -1192 [other] else:
+LINE   t3toolbox/backend/sampling_variables.py -1193 [other] count = len(value) if isinstance(value, (tuple, list)) else (np.shape(value)[0] if np.ndim(value) else 0)
+LINE   t3toolbox/backend/sampling_variables.py -1194 [other] if count != setting.d:
+LINE   t3toolbox/backend/sampling_variables.py -1195 [other] raise ValueError('sampling_variables: %s of the probe kind has exactly d = %d arrays, one per mode (a '
+LINE   t3toolbox/backend/sampling_variables.py -1196 [other] 'tuple, a list, or one array whose first axis is the mode, of length d); got %d'
+LINE   t3toolbox/backend/sampling_variables.py -1197 [other] % (name, setting.d, count))
+LINE   t3toolbox/backend/sampling_variables.py -1198 [other] expected = [(i, body + (int(edges[i]),)) for i in range(setting.d)]
+LINE   t3toolbox/backend/sampling_variables.py -1199 [other] arrays = [value[i] for i in range(setting.d)]
+LINE   t3toolbox/backend/sampling_variables.py -1200 [other] for (i, shape), array in zip(expected, arrays):
+LINE   t3toolbox/backend/sampling_variables.py -1202 [other] if len(got) != len(shape) or any(a not in (1, b) for a, b in zip(got, shape)):
+LINE   t3toolbox/backend/sampling_variables.py -1203 [other] raise ValueError('sampling_variables: %s%s has shape %s; it is of the type of z, whose array there has '
+LINE   t3toolbox/backend/sampling_variables.py -1204 [other] 'shape %s (F + W + C%s): the same rank, each axis 1 or that size, and never the stack '
+LINE   t3toolbox/backend/sampling_variables.py -1205 [other] 'of directions K' % (name, '' if i is None else ' (mode %d)' % i, got, shape,
+LINE   t3toolbox/backend/sampling_variables.py -1206 [other] ' and the mode edge' if kind == 'probe' else ''))
+LINE   t3toolbox/backend/sampling_variables.py -122 [other] of the held vector at ``gamma = 1``, ``weight**2`` times it, turned; with no weight, the vector itself). The transposes
+LINE   t3toolbox/backend/sampling_variables.py -1417 [other] 'w': (('N', None),), 'y': (('N', None),), 'weight': (('N', None),),
+LINE   t3toolbox/backend/sampling_variables.py -1587 [other] weight:            typ.Optional[NDArray] = None,     # not read
+LINE   t3toolbox/backend/sampling_variables.py -1600 [other] frame (:py:func:`frame_form`), and ``held``'s filled slots. The sample, the weight, the jet sizes and every value
+LINE   t3toolbox/backend/sampling_variables.py -1601 [other] are not read. It raises where the engine raises on those facts, with the engine's messages.
+LINE   t3toolbox/backend/sampling_variables.py -1688 [other] y:                 typ.Optional[typ.Any] = None,     # the data: Y*, of the type of z, each axis 1 or z's size:
+LINE   t3toolbox/backend/sampling_variables.py -1690 [other] weight:            typ.Optional[typ.Any] = None,     # omega, of the type of z likewise (no K); None = ones
+LINE   t3toolbox/backend/sampling_variables.py -1708 [other] ``w[0]``, and every direction the ``K + C`` of the first (a size-1 axis would broadcast silently); ``y`` and the
+LINE   t3toolbox/backend/sampling_variables.py -1709 [other] weight are of the type of ``z``, each array of ``z``'s rank and each axis 1 or ``z``'s size (for probe exactly
+LINE   t3toolbox/backend/sampling_variables.py -1710 [other] ``d`` arrays), or a ``ValueError``. It does not check the mode sizes of the sample against the frame's or the jet
+LINE   t3toolbox/backend/sampling_variables.py -1744 [other] The data, of the type of ``z``: probe ``len=d`` (a tuple, a list, or one array whose first axis is the mode),
+LINE   t3toolbox/backend/sampling_variables.py -1745 [other] ``elm_shape=F+W+C+(Ni,)``; apply ``shape=F+W+C``; entries ``shape=W+C``; each axis 1 or that size (a size of 1
+LINE   t3toolbox/backend/sampling_variables.py -1746 [other] is the same datum along the axis: data shared by a stack have size-1 ``C`` axes). Needed for ``r`` and what
+LINE   t3toolbox/backend/sampling_variables.py -1747 [other] reads it. On the uniform layout probe data may come ragged (packed here) or packed, ``(d,)+F+W+C+(e,)`` with
+LINE   t3toolbox/backend/sampling_variables.py -1748 [other] the edge ``e`` 1 or ``N``.
+LINE   t3toolbox/backend/sampling_variables.py -1749 [other] weight: sequence of NDArray or NDArray, optional
+LINE   t3toolbox/backend/sampling_variables.py -1750 [other] ``omega``, of the type of ``z`` as ``y`` is, never with the stack of directions ``K`` (the engine places it
+LINE   t3toolbox/backend/sampling_variables.py -1752 [other] ``None`` is ones. :py:func:`~t3toolbox.backend.jets.blocks_to_weight` makes one from a value per block.
+LINE   t3toolbox/backend/sampling_variables.py -183 [other] | `_Jp.w_tilde` | whole | `w_tilde_step` | `Jp`, `weight` |  | yes |  |
+LINE   t3toolbox/backend/sampling_variables.py -1861 [other] y_given, weight_given = y, weight                   # as given, for their check (before any packing)
+LINE   t3toolbox/backend/sampling_variables.py -1871 [other] if kind == 'probe':                             # y and the weight: the data-space packing (edge 1 kept)
+LINE   t3toolbox/backend/sampling_variables.py -1872 [other] y = None if y is None else ut3_operations._pack_data_space(y, N)
+LINE   t3toolbox/backend/sampling_variables.py -1873 [other] weight = None if weight is None else ut3_operations._pack_data_space(weight, N)
+LINE   t3toolbox/backend/sampling_variables.py -1879 [other] for name, given in (('y', y_given), ('the weight', weight_given)):
+LINE   t3toolbox/backend/sampling_variables.py -1887 [other] _check_data_space(setting, name, given, edges)
+LINE   t3toolbox/backend/sampling_variables.py -1893 [other] use_jax = tree_contains_jax((frame, sample, y, weight, variations, core_directions, Vc,
+LINE   t3toolbox/backend/sampling_variables.py -1898 [other] inputs = dict(stores, y=y, weight=weight, Vc=Vc, V=V, H=H, D_dot=D_dot, L_dot=L_dot,
+LINE   t3toolbox/backend/sampling_variables.py -1912 [other] if name in ('y', 'weight') and kind != 'probe':          # apply's and entries' have no N edge
+LINE   t3toolbox/backend/sampling_variables.py -1914 [other] if name == 'weight' and (values[name] is None or np.shape(values[name])[-1] == 1):
+LINE   t3toolbox/backend/sampling_variables.py -1915 [other] continue                                # None is ones; an edge of 1 has no padding to mask (the probe
+LINE   t3toolbox/backend/sampling_variables.py -1916 [other] # y always: its value must not reach r's padding)
+LINE   t3toolbox/backend/sampling_variables.py -26 [other] ``weight``; ``Vc``). A sweep's carry is its first argument and is not listed; its first read is the TT store it
+LINE   t3toolbox/backend/sampling_variables.py -27 [other] sweeps through, and that store's end bond sizes its start value (``R`` for ``nu``, ``L`` for ``nu_L``: with tails
+LINE   t3toolbox/backend/sampling_variables.py -28 [other] they differ).
+LINE   t3toolbox/backend/sampling_variables.py -309 [other] with the shape mask on the mode axis ``N`` (the sample's jet axes untouched: their slots are coefficients; a ``y``
+LINE   t3toolbox/backend/sampling_variables.py -310 [other] with an edge of 1 is broadcast to ``N`` by its mask, so that its value cannot reach the padding of ``r``), and probe's
+LINE   t3toolbox/backend/sampling_variables.py -311 [other] weight when its edge is ``N`` (an edge of 1 has no padding, and multiplies padding that is zero); a held
+LINE   t3toolbox/backend/sampling_variables.py -385 [other] Rule('f',              ('whole', 'f_step'),             ('r', 'weight'),               _NONE,             False),
+LINE   t3toolbox/backend/sampling_variables.py -386 [other] Rule('r_block_sumsq',  ('whole', 'r_block_sumsq_step'), ('r', 'weight'),               _NONE,             False),
+LINE   t3toolbox/backend/sampling_variables.py -387 [other] Rule('w_tilde',        ('whole', 'w_tilde_step'),       ('r', 'weight'),               _NONE,             False),
+LINE   t3toolbox/backend/sampling_variables.py -415 [other] Rule('Jp_norm_sq',     ('whole', 'Jp_norm_sq_step'),    ('Jp', 'weight'),              _NONE,             True),
+LINE   t3toolbox/backend/sampling_variables.py -54 [other] | `f` | whole | `f_step` | `r`, `weight` |  | no |  |
+LINE   t3toolbox/backend/sampling_variables.py -55 [other] | `r_block_sumsq` | whole | `r_block_sumsq_step` | `r`, `weight` |  | no |  |
+LINE   t3toolbox/backend/sampling_variables.py -56 [other] | `w_tilde` | whole | `w_tilde_step` | `r`, `weight` |  | no |  |
+LINE   t3toolbox/backend/sampling_variables.py -720 [other] _ARGUMENTS = frozenset({'w', 'index', 'y', 'weight', 'Vc', 'V', 'H', 'D_dot', 'L_dot'})   # what a row may read but
+LINE   t3toolbox/backend/sampling_variables.py -84 [other] | `Jp_norm_sq` | whole | `Jp_norm_sq_step` | `Jp`, `weight` |  | yes |  |
+LINE   t3toolbox/backend/sampling_variables.py -885 [other] ``J^T`` of ``weight**2 c``: this is how the transposes compute ``J^T c`` (they pass no weight), ``K`` read off
+LINE   t3toolbox/backend/sampling_variables.py -886 [other] ``c``. Where jax is importable it is a registered pytree: the filled slots are the leaves, the set of filled slots
+LINE   t3toolbox/backend/sampling_variables.py -887 [other] is the static structure. It refuses ``==`` and is unhashable, as every array-carrying class of the library is:
+LINE   t3toolbox/backend/sampling_variables.py -888 [other] compare the slots you mean.
+LINE   t3toolbox/backend/sampling_variables.py -93 [other] | `_Jp.w_tilde` | whole | `w_tilde_step` | `Jp`, `weight` |  | yes |  |
+LINE   tests/test_block_sums.py +13 [other] ``y`` full, shared by the stack, shared by the samples, and (probe) constant over the mode edge. Since K1's part 2
+LINE   tests/test_block_sums.py +14 [other] the engine gets the per-block weight as its block weight and every other weight, and ``y``, written out to ``z``'s
+LINE   tests/test_block_sums.py +141 [other] def written_out(kind, order, value, C, loose):
+LINE   tests/test_block_sums.py +142 [other] """``value`` (of the type of ``z``) with each size-1 axis written out to ``z``'s size (``np.broadcast_to``: the same
+LINE   tests/test_block_sums.py +143 [other] values), but on the stack axes ``loose`` (``'C'`` for ``y``, ``'WC'`` for a full weight), where a size of 1 is
+LINE   tests/test_block_sums.py +144 [other] legal for the engine since K1's part 2."""
+LINE   tests/test_block_sums.py +145 [other] if value is None:
+LINE   tests/test_block_sums.py +146 [other] return None
+LINE   tests/test_block_sums.py +147 [other] m, full = len(order), z_shapes(kind, order, W, C)
+LINE   tests/test_block_sums.py +148 [other] axes = (set(range(m, m + len(W))) if 'W' in loose else set()) | \
+LINE   tests/test_block_sums.py +149 [other] (set(range(m + len(W), m + len(W) + len(C))) if 'C' in loose else set())
+LINE   tests/test_block_sums.py +15 [other] shape but on the stack axes it may share; the oracle half keeps the old forms until K1's part 4.
+LINE   tests/test_block_sums.py +150 [other] arrays = list(value) if kind == 'probe' else [value]
+LINE   tests/test_block_sums.py +151 [other] return of_type(kind, [np.broadcast_to(a, tuple(np.shape(a)[k] if k in axes else n for k, n in enumerate(s)))
+LINE   tests/test_block_sums.py +152 [other] for a, s in zip(arrays, full)])
+LINE   tests/test_block_sums.py +153 [other] 
+LINE   tests/test_block_sums.py +154 [other] 
+LINE   tests/test_block_sums.py +155 [other] def engine_weight(kind, order, label, weight, C):
+LINE   tests/test_block_sums.py +156 [other] """The engine's keywords for a weight of `weight_forms` (since K1's part 2): ``'per block'`` is the block weight
+LINE   tests/test_block_sums.py +157 [other] (its blocks read off the placed array, whose other axes are 1), every other a full weight written out but on
+LINE   tests/test_block_sums.py +158 [other] ``W`` and ``C``."""
+LINE   tests/test_block_sums.py +159 [other] if label == 'per block':
+LINE   tests/test_block_sums.py +160 [other] return dict(block_weight=np.reshape(weight, ((len(SHAPE),) if kind == 'probe' else ())
+LINE   tests/test_block_sums.py +161 [other] + tuple(n + 1 for n in order)))
+LINE   tests/test_block_sums.py +162 [other] return dict(full_weight=written_out(kind, order, weight, C, 'WC'))
+LINE   tests/test_block_sums.py +163 [other] 
+LINE   tests/test_block_sums.py +164 [other] 
+LINE   tests/test_block_sums.py +18 [other] - **No weight is the sum of squares**: no weight, a full weight of ones and a block weight of ones give ``Σ r²``
+LINE   tests/test_block_sums.py +223 [other] y=written_out(kind, order, y, C, 'C'),
+LINE   tests/test_block_sums.py +224 [other] **engine_weight(kind, order, w_label, weight, C))
+LINE   tests/test_block_sums.py +288 [other] ones = {'None': {}, 'ones': dict(full_weight=of_type(kind, [np.ones(s) for s in full])),
+LINE   tests/test_block_sums.py +289 [other] 'blocks of ones': dict(block_weight=blocks)}
+LINE   tests/test_block_sums.py +290 [other] for label, weights in ones.items():
+LINE   tests/test_block_sums.py +293 [other] **weights)
+LINE   tests/test_block_sums.py -13 [other] ``y`` full, shared by the stack, shared by the samples, and (probe) constant over the mode edge.
+LINE   tests/test_block_sums.py -16 [other] - **No weight is the sum of squares**: ``weight=None``, full-form ones and ``blocks_to_weight`` of ones give ``Σ r²``
+LINE   tests/test_block_sums.py -197 [other] y=y, weight=weight)
+LINE   tests/test_block_sums.py -261 [other] ones = {'None': None, 'ones': of_type(kind, [np.ones(s) for s in full]),
+LINE   tests/test_block_sums.py -262 [other] 'blocks of ones': blocks_to_weight(kind, order, blocks, y)}
+LINE   tests/test_block_sums.py -263 [other] for label, weight in ones.items():
+LINE   tests/test_block_sums.py -266 [other] weight=weight)
+LINE   tests/test_contractions_sharding.py +272 [other] weight = arguments['full_weight']                   # sharded with W; the block weight closed over
+LINE   tests/test_contractions_sharding.py +273 [other] arguments = {k: v for k, v in arguments.items() if k not in ('y', 'full_weight', 'order')}
+LINE   tests/test_contractions_sharding.py +278 [other] y=y, full_weight=weight, **arguments)
+LINE   tests/test_contractions_sharding.py +284 [other] y=list(a[d:2 * d]), full_weight=list(a[2 * d:]), **arguments)
+LINE   tests/test_contractions_sharding.py -272 [other] weight = arguments['weight']
+LINE   tests/test_contractions_sharding.py -273 [other] arguments = {k: v for k, v in arguments.items() if k not in ('y', 'weight', 'order')}
+LINE   tests/test_contractions_sharding.py -278 [other] y=y, weight=weight, **arguments)
+LINE   tests/test_contractions_sharding.py -284 [other] y=list(a[d:2 * d]), weight=list(a[2 * d:]), **arguments)
+LINE   tests/test_dispatch.py +1024 [other] weight = 0.5 + rng.random(3)                                                   # the block weight
+LINE   tests/test_dispatch.py +1029 [other] 'apply', at, sample, want, order=(2,), y=y, block_weight=weight, variations=var,
+LINE   tests/test_dispatch.py +1056 [other] weight = np.asarray(0.7)                                                       # the block weight
+LINE   tests/test_dispatch.py +1061 [other] 'entries', at, index, want, y=y, block_weight=weight, variations=var, core_directions=core_directions)
+LINE   tests/test_dispatch.py +1084 [other] order=order, y=y, block_weight=case.block_weight,
+LINE   tests/test_dispatch.py +1085 [other] full_weight=case.weight, variations=(V, H),
+LINE   tests/test_dispatch.py +1118 [other] y=jnp.asarray(case.y), full_weight=jnp.asarray(case.weight))
+LINE   tests/test_dispatch.py +928 [other] weight = 0.5 + rng.random((3,) + F)                                      # the block weight
+LINE   tests/test_dispatch.py +931 [other] y=y, block_weight=weight)
+LINE   tests/test_dispatch.py +962 [other] weight = 0.5 + rng.random((3, 3))                                              # the block weight
+LINE   tests/test_dispatch.py +964 [other] 'probe', frame, sample, ('Jp', 'JtJp', 'Jp_norm_sq'), order=(2,), block_weight=weight,
+LINE   tests/test_dispatch.py +965 [other] variations=variations)
+LINE   tests/test_dispatch.py +991 [other] weight = 0.5 + rng.random((3, 3))                                              # the block weight
+LINE   tests/test_dispatch.py +995 [other] 'probe', at, sample, want, order=(2,), y=y, block_weight=weight, core_directions=core_directions)
+LINE   tests/test_dispatch.py -1023 [other] weight = jets.blocks_to_weight('apply', (2,), 0.5 + rng.random(3), y)
+LINE   tests/test_dispatch.py -1028 [other] 'apply', at, sample, want, order=(2,), y=y, weight=weight, variations=var,
+LINE   tests/test_dispatch.py -1043 [other] from t3toolbox.backend.jets import blocks_to_weight
+LINE   tests/test_dispatch.py -1056 [other] weight = blocks_to_weight('entries', (), np.asarray(0.7), y)
+LINE   tests/test_dispatch.py -1061 [other] 'entries', at, index, want, y=y, weight=weight, variations=var, core_directions=core_directions)
+LINE   tests/test_dispatch.py -1084 [other] order=order, y=y, weight=case.weight, variations=(V, H),
+LINE   tests/test_dispatch.py -1117 [other] y=jnp.asarray(case.y), weight=jnp.asarray(case.weight))
+LINE   tests/test_dispatch.py -928 [other] weight = jets.blocks_to_weight('probe', order, 0.5 + rng.random((3,) + F), y)
+LINE   tests/test_dispatch.py -931 [other] y=y, weight=weight)
+LINE   tests/test_dispatch.py -962 [other] weight = jets.blocks_to_weight('probe', (2,), 0.5 + rng.random((3, 3)), [np.zeros((3, 2, n)) for n in N])
+LINE   tests/test_dispatch.py -964 [other] 'probe', frame, sample, ('Jp', 'JtJp', 'Jp_norm_sq'), order=(2,), weight=weight, variations=variations)
+LINE   tests/test_dispatch.py -990 [other] weight = jets.blocks_to_weight('probe', (2,), 0.5 + rng.random((3, 3)), y)
+LINE   tests/test_dispatch.py -994 [other] 'probe', at, sample, want, order=(2,), y=y, weight=weight, core_directions=core_directions)
+LINE   tests/test_engine_data_space.py +10 [other] values against the reference module (part 1, pinned against brute force) and the unstacked engine; here are the named
+LINE   tests/test_engine_data_space.py +105 [other] def coinciding():
+LINE   tests/test_engine_data_space.py +106 [other] """Every size the same at the curve ``(2,)``: ``F = W = (3,)``, ``d = 3 = n + 1``, ``N = (3, 3, 3)``; a weight on
+LINE   tests/test_engine_data_space.py +107 [other] a wrong axis fails by value, not by shape."""
+LINE   tests/test_engine_data_space.py +108 [other] return defs.Problem(8, (3, 3, 3), (2, 3, 2), (3, 2, 3), (1, 2, 3, 1), (1, 3, 2, 1), (3,))
+LINE   tests/test_engine_data_space.py +109 [other] 
+LINE   tests/test_engine_data_space.py +11 [other] oracles of the plan, each independent of the engine's weighting:
+LINE   tests/test_engine_data_space.py +110 [other] 
+LINE   tests/test_engine_data_space.py +114 [other] slots, the edge) and a ``y`` constant in ``W`` are written out (``np.broadcast_to``: the same values). Since K1's
+LINE   tests/test_engine_data_space.py +115 [other] part 2 the engine gets the same pair as the reference: the block weight (drawn at random, so no two slots of a jet
+LINE   tests/test_engine_data_space.py +116 [other] axis are equal: a weight applied after the turn would show) and the full weight."""
+LINE   tests/test_engine_data_space.py +133 [other] def weights(self, rng, pattern, kind, case, P, shapes):
+LINE   tests/test_engine_data_space.py +134 [other] """The keywords ``block_weight``, ``full_weight`` of the pattern, the same for the reference and the
+LINE   tests/test_engine_data_space.py +135 [other] engine."""
+LINE   tests/test_engine_data_space.py +14 [other] (``small``, where at the curve ``F = W = N_1 = (3,)``; ``tails``, ``W = (2, 2)``; ``W = ()``; since K1's part 2
+LINE   tests/test_engine_data_space.py +147 [other] return dict(block_weight=block, full_weight=None if full is None else of_kind(kind, full))
+LINE   tests/test_engine_data_space.py +15 [other] ``coinciding``, every size 3 at the curve, where a misplaced weight cannot fail by shape), the three kinds and
+LINE   tests/test_engine_data_space.py +160 [other] problems = (defs.PROBLEMS[0], defs.PROBLEMS[1], defs.PROBLEMS[3],     # small, tails (W = (2, 2)), W = ()
+LINE   tests/test_engine_data_space.py +161 [other] ('coinciding', coinciding))                                # every size 3 at the curve
+LINE   tests/test_engine_data_space.py +180 [other] reference = self.weights(rng, pattern, kind, case, P, shapes)
+LINE   tests/test_engine_data_space.py +19 [other] element of ``K``, ``Jp``, ``Jp_norm_sq``, ``JtJp`` and ``Kp``. Since K1's part 2 the engine gets the same pair.
+LINE   tests/test_engine_data_space.py +21 [other] 1. **The structural check** (`TestTheCheck`): every other form raises (K1's table, cell by cell: a size-1 ``W`` in
+LINE   tests/test_engine_data_space.py +22 [other] ``y``; a size-1 jet axis, edge or mode count in ``y`` or the full weight; the stack ``K``; the modes of a probe
+LINE   tests/test_engine_data_space.py +228 [other] """The table of K1's part 2 (the note's section 4.2), cell by cell, on a stack ``C = (2,)``: ``y`` exact but
+LINE   tests/test_engine_data_space.py +229 [other] that each ``C`` axis may be 1; the full weight exact but that each ``W`` and ``C`` axis may be 1; a size-1
+LINE   tests/test_engine_data_space.py +23 [other] object disagreeing, naming ``np.broadcast_to``; a block weight of another shape, the plan's E3b coincidence
+LINE   tests/test_engine_data_space.py +230 [other] mode count, jet axis or edge is refused in both, and so is a stack of directions ``K``."""
+LINE   tests/test_engine_data_space.py +232 [other] F, C = (3,), (2,)
+LINE   tests/test_engine_data_space.py +233 [other] for kind in ('probe', 'apply', 'entries'):
+LINE   tests/test_engine_data_space.py +234 [other] o = () if kind == 'entries' else order
+LINE   tests/test_engine_data_space.py +235 [other] Fk = () if kind == 'entries' else F
+LINE   tests/test_engine_data_space.py +236 [other] sample = sample_of(self.rng, kind, o, W)
+LINE   tests/test_engine_data_space.py +237 [other] shapes = z_shapes(kind, o, W, C)
+LINE   tests/test_engine_data_space.py +238 [other] exact = lambda: of_kind(kind, [self.rng.standard_normal(s) for s in shapes])
+LINE   tests/test_engine_data_space.py +239 [other] m, n_W = len(Fk), len(W)
+LINE   tests/test_engine_data_space.py +24 [other] included, or a sequence, a ``TypeError``); in particular a ``y`` without ``C`` on a stacked model with ``W`` of the
+LINE   tests/test_engine_data_space.py +240 [other] def with_ones(axes):                        # every array of z's shape, size 1 on the given axes
+LINE   tests/test_engine_data_space.py +241 [other] return of_kind(kind, [0.5 + self.rng.random(tuple(1 if a in axes else n for a, n in enumerate(s)))
+LINE   tests/test_engine_data_space.py +242 [other] for s in shapes])
+LINE   tests/test_engine_data_space.py +243 [other] W_axes, C_axes = set(range(m, m + n_W)), set(range(m + n_W, m + n_W + len(C)))
+LINE   tests/test_engine_data_space.py +244 [other] last = len(shapes[0]) - 1
+LINE   tests/test_engine_data_space.py +245 [other] good_y = {'exact': exact(), 'C of 1': with_ones(C_axes)}
+LINE   tests/test_engine_data_space.py +246 [other] bad_y = {'W of 1': with_ones(W_axes), 'W and C of 1': with_ones(W_axes | C_axes),
+LINE   tests/test_engine_data_space.py +247 [other] 'with a stack of directions K': of_kind(kind, [np.expand_dims(a, m + n_W) for a in
+LINE   tests/test_engine_data_space.py +248 [other] leaves(exact())])}
+LINE   tests/test_engine_data_space.py +249 [other] good_full = {'exact': exact(), 'W of 1': with_ones(W_axes), 'C of 1': with_ones(C_axes),
+LINE   tests/test_engine_data_space.py +25 [other] size of ``C``, which plain ``z - y`` would right-align along ``C`` with no error. The legal forms pass.
+LINE   tests/test_engine_data_space.py +250 [other] 'W and C of 1': with_ones(W_axes | C_axes)}
+LINE   tests/test_engine_data_space.py +251 [other] bad_full = {'with a stack of directions K': of_kind(kind, [np.expand_dims(a, m + n_W) for a in
+LINE   tests/test_engine_data_space.py +252 [other] leaves(exact())]),
+LINE   tests/test_engine_data_space.py +253 [other] 'an axis neither 1 nor its size': of_kind(kind, [np.ones(s[:-1] + (s[-1] + 1,))
+LINE   tests/test_engine_data_space.py +254 [other] for s in shapes])}
+LINE   tests/test_engine_data_space.py +255 [other] if kind != 'entries':
+LINE   tests/test_engine_data_space.py +256 [other] bad_y['a jet axis of 1'] = bad_full['a jet axis of 1'] = with_ones({0})
+LINE   tests/test_engine_data_space.py +257 [other] if kind == 'probe':
+LINE   tests/test_engine_data_space.py +258 [other] bad_y['an edge of 1'] = bad_full['an edge of 1'] = with_ones({last})
+LINE   tests/test_engine_data_space.py +259 [other] bad_y['d - 1 arrays'] = bad_full['d - 1 arrays'] = exact()[:d - 1]
+LINE   tests/test_engine_data_space.py +26 [other] 2. **A sample with a full weight of 0 is the batch without it** (`TestAZeroWeightDeletesASample`): ``f``, ``g``,
+LINE   tests/test_engine_data_space.py +260 [other] bad_y['a packed mode axis of 1'] = bad_full['a packed mode axis of 1'] = np.ones((1,) + shapes[0])
+LINE   tests/test_engine_data_space.py +261 [other] good_y['a tuple'], good_full['a tuple'] = tuple(exact()), tuple(exact())
+LINE   tests/test_engine_data_space.py +262 [other] else:
+LINE   tests/test_engine_data_space.py +263 [other] bad_y['a tuple'] = bad_full['a tuple'] = (exact(),)
+LINE   tests/test_engine_data_space.py +264 [other] y = exact()
+LINE   tests/test_engine_data_space.py +265 [other] for label, value in good_y.items():
+LINE   tests/test_engine_data_space.py +266 [other] with self.subTest(kind=kind, y=label):
+LINE   tests/test_engine_data_space.py +267 [other] self.call(kind, sample, order=o, y=value)
+LINE   tests/test_engine_data_space.py +268 [other] for label, value in bad_y.items():
+LINE   tests/test_engine_data_space.py +269 [other] with self.subTest(kind=kind, y=label):
+LINE   tests/test_engine_data_space.py +270 [other] with self.assertRaises(ValueError):
+LINE   tests/test_engine_data_space.py +271 [other] self.call(kind, sample, order=o, y=value)
+LINE   tests/test_engine_data_space.py +272 [other] for label, value in good_full.items():
+LINE   tests/test_engine_data_space.py +273 [other] with self.subTest(kind=kind, full_weight=label):
+LINE   tests/test_engine_data_space.py +274 [other] self.call(kind, sample, order=o, y=y, full_weight=value)
+LINE   tests/test_engine_data_space.py +275 [other] for label, value in bad_full.items():
+LINE   tests/test_engine_data_space.py +276 [other] with self.subTest(kind=kind, full_weight=label):
+LINE   tests/test_engine_data_space.py +277 [other] with self.assertRaises(ValueError):
+LINE   tests/test_engine_data_space.py +278 [other] self.call(kind, sample, order=o, y=y, full_weight=value)
+LINE   tests/test_engine_data_space.py +28 [other] (its deletion is visible: with weight 1 it changes ``f``); three kinds, ragged and uniform. **A block weight of 0
+LINE   tests/test_engine_data_space.py +284 [other] def test_the_modes_of_a_probe_object_agree_in_everything_but_the_edge(self):
+LINE   tests/test_engine_data_space.py +285 [other] """The ``d`` arrays of a probe ``y`` have one pattern of size-1 ``C`` axes, those of a full weight one pattern
+LINE   tests/test_engine_data_space.py +286 [other] of size-1 ``W`` and ``C`` axes; each mode alone is legal. Refused, naming ``np.broadcast_to``. The dense
+LINE   tests/test_engine_data_space.py +287 [other] reference has no such rule (it reads mode by mode), so this is tested as a refusal on its own (K1's ruling
+LINE   tests/test_engine_data_space.py +288 [other] 39)."""
+LINE   tests/test_engine_data_space.py +289 [other] W, order, F, C = (3,), (2,), (3,), (2,)
+LINE   tests/test_engine_data_space.py +29 [other] deletes the block** (`TestAZeroBlockDeletesTheBlock`): the reference with a full weight of 0 on that block's
+LINE   tests/test_engine_data_space.py +290 [other] sample = sample_of(self.rng, 'probe', order, W)
+LINE   tests/test_engine_data_space.py +291 [other] y = [self.rng.standard_normal(F + W + C + (n,)) for n in SHAPE]
+LINE   tests/test_engine_data_space.py +292 [other] mixed_y = [self.rng.standard_normal(F + W + ((1,) if i == 1 else C) + (n,)) for i, n in enumerate(SHAPE)]
+LINE   tests/test_engine_data_space.py +293 [other] mixed_W = [0.5 + self.rng.random(F + ((1,) if i == 2 else W) + C + (n,)) for i, n in enumerate(SHAPE)]
+LINE   tests/test_engine_data_space.py +294 [other] mixed_C = [0.5 + self.rng.random(F + W + ((1,) if i == 0 else C) + (n,)) for i, n in enumerate(SHAPE)]
+LINE   tests/test_engine_data_space.py +295 [other] for label, arguments in (('y, C of 1 in mode 1 only', dict(y=mixed_y)),
+LINE   tests/test_engine_data_space.py +296 [other] ('full weight, W of 1 in mode 2 only', dict(y=y, full_weight=mixed_W)),
+LINE   tests/test_engine_data_space.py +297 [other] ('full weight, C of 1 in mode 0 only', dict(y=y, full_weight=mixed_C))):
+LINE   tests/test_engine_data_space.py +298 [other] with self.subTest(case=label):
+LINE   tests/test_engine_data_space.py +299 [other] with self.assertRaisesRegex(ValueError, 'np.broadcast_to'):
+LINE   tests/test_engine_data_space.py +30 [other] entries, and the unweighted block sums of the others.
+LINE   tests/test_engine_data_space.py +300 [other] self.call('probe', sample, order=order, **arguments)
+LINE   tests/test_engine_data_space.py +301 [other] for i in range(d):                                          # each mode's pattern, in every mode, is legal
+LINE   tests/test_engine_data_space.py +302 [other] C_y, WC_W, WC_C = (np.shape(mixed_y[i])[len(F) + len(W):-1], np.shape(mixed_W[i])[len(F):-1],
+LINE   tests/test_engine_data_space.py +303 [other] np.shape(mixed_C[i])[len(F):-1])
+LINE   tests/test_engine_data_space.py +304 [other] with self.subTest(case='the pattern of mode %d in every mode' % i):
+LINE   tests/test_engine_data_space.py +305 [other] self.call('probe', sample, order=order, y=[self.rng.standard_normal(F + W + C_y + (n,)) for n in SHAPE])
+LINE   tests/test_engine_data_space.py +306 [other] self.call('probe', sample, order=order, y=y,
+LINE   tests/test_engine_data_space.py +307 [other] full_weight=[0.5 + self.rng.random(F + WC_W + (n,)) for n in SHAPE])
+LINE   tests/test_engine_data_space.py +308 [other] self.call('probe', sample, order=order, y=y,
+LINE   tests/test_engine_data_space.py +309 [other] full_weight=[0.5 + self.rng.random(F + WC_C + (n,)) for n in SHAPE])
+LINE   tests/test_engine_data_space.py +310 [other] 
+LINE   tests/test_engine_data_space.py +311 [other] def test_the_block_weight_has_the_block_shape_exactly(self):
+LINE   tests/test_engine_data_space.py +312 [other] """``(d,) + F`` (probe), ``F`` (apply), ``()`` (entries; a Python number too), one array on both layouts; a
+LINE   tests/test_engine_data_space.py +313 [other] tuple or a list is a ``TypeError``. The plan's E3b coincidence: at ``order = (n,)`` with ``d = n + 1`` a
+LINE   tests/test_engine_data_space.py +314 [other] ``(d,)`` table is a legal apply block weight (one per slot) and is refused for probe."""
+LINE   tests/test_engine_data_space.py +315 [other] W, order, F = (3,), (2,), (3,)
+LINE   tests/test_engine_data_space.py +316 [other] self.assertEqual(F, (d,))                                   # the coincidence
+LINE   tests/test_engine_data_space.py +317 [other] rows = {'probe': (d,) + F, 'apply': F, 'entries': ()}
+LINE   tests/test_engine_data_space.py +318 [other] for kind in ('probe', 'apply', 'entries'):
+LINE   tests/test_engine_data_space.py +319 [other] o = () if kind == 'entries' else order
+LINE   tests/test_engine_data_space.py +32 [other] and the full weight different per element, and one block weight, give, element by element, the unstacked call at
+LINE   tests/test_engine_data_space.py +320 [other] sample = sample_of(self.rng, kind, o, W)
+LINE   tests/test_engine_data_space.py +321 [other] y = of_kind(kind, [self.rng.standard_normal(s) for s in z_shapes(kind, o, W, (2,))])
+LINE   tests/test_engine_data_space.py +322 [other] block = 0.5 + self.rng.random(rows[kind])
+LINE   tests/test_engine_data_space.py +323 [other] with self.subTest(kind=kind, block_weight='exact'):
+LINE   tests/test_engine_data_space.py +324 [other] self.call(kind, sample, order=o, y=y, block_weight=block)
+LINE   tests/test_engine_data_space.py +325 [other] bad = {'the old placed form, (1,) on W, C and the edge': block.reshape(
+LINE   tests/test_engine_data_space.py +326 [other] block.shape + (1,) * (len(W) + 1 + (kind == 'probe'))),
+LINE   tests/test_engine_data_space.py +327 [other] 'one axis more': np.expand_dims(block, -1)}
+LINE   tests/test_engine_data_space.py +328 [other] if kind != 'entries':
+LINE   tests/test_engine_data_space.py +329 [other] bad['one slot more'] = 0.5 + self.rng.random(rows[kind][:-1] + (rows[kind][-1] + 1,))
+LINE   tests/test_engine_data_space.py +33 [other] that element's data.
+LINE   tests/test_engine_data_space.py +330 [other] if kind == 'probe':
+LINE   tests/test_engine_data_space.py +331 [other] bad['the E3b coincidence: a (d,) table'] = 0.5 + self.rng.random((d,))
+LINE   tests/test_engine_data_space.py +332 [other] bad['a row F only'] = 0.5 + self.rng.random(F)
+LINE   tests/test_engine_data_space.py +333 [other] for label, value in bad.items():
+LINE   tests/test_engine_data_space.py +334 [other] with self.subTest(kind=kind, block_weight=label):
+LINE   tests/test_engine_data_space.py +335 [other] with self.assertRaises(ValueError):
+LINE   tests/test_engine_data_space.py +336 [other] self.call(kind, sample, order=o, y=y, block_weight=value)
+LINE   tests/test_engine_data_space.py +337 [other] for label, value in (('a tuple', tuple(np.atleast_1d(block))), ('a list', list(np.atleast_1d(block)))):
+LINE   tests/test_engine_data_space.py +338 [other] with self.subTest(kind=kind, block_weight=label):
+LINE   tests/test_engine_data_space.py +339 [other] with self.assertRaises(TypeError):
+LINE   tests/test_engine_data_space.py +34 [other] 4. **The uniform layout** (`TestTheUniformEdgeOfOne`): an edge of 1 (every mode's, or mixed) and modes whose size-1
+LINE   tests/test_engine_data_space.py +340 [other] self.call(kind, sample, order=o, y=y, block_weight=value)
+LINE   tests/test_engine_data_space.py +341 [other] with self.subTest(kind='entries', block_weight='a Python number'):
+LINE   tests/test_engine_data_space.py +342 [other] sample = sample_of(self.rng, 'entries', (), W)
+LINE   tests/test_engine_data_space.py +343 [other] self.call('entries', sample, y=self.rng.standard_normal(W + (2,)), block_weight=0.5)
+LINE   tests/test_engine_data_space.py +344 [other] with self.subTest(kind='apply', block_weight='the E3b coincidence: a (d,) table is one per slot'):
+LINE   tests/test_engine_data_space.py +345 [other] sample = sample_of(self.rng, 'apply', order, W)
+LINE   tests/test_engine_data_space.py +346 [other] self.call('apply', sample, order=order, y=self.rng.standard_normal(F + W + (2,)),
+LINE   tests/test_engine_data_space.py +347 [other] block_weight=0.5 + self.rng.random((d,)))
+LINE   tests/test_engine_data_space.py +348 [other] 
+LINE   tests/test_engine_data_space.py +349 [other] def test_a_packed_object_has_the_edge_N(self):
+LINE   tests/test_engine_data_space.py +35 [other] stack axes disagree are refused on both layouts; a packed ``y`` and full weight with finite junk in their padding
+LINE   tests/test_engine_data_space.py +350 [other] """On the uniform layout a packed probe ``y`` or full weight has the edge ``N`` (since K1's part 2: an edge of
+LINE   tests/test_engine_data_space.py +351 [other] 1 is refused, as a size-1 structural axis)."""
+LINE   tests/test_engine_data_space.py +357 [other] y_N = self.rng.standard_normal((d,) + W + (2,) + (N,))
+LINE   tests/test_engine_data_space.py +358 [other] for edge, raises in ((1, True), (N, False), (N - 1, True)):
+LINE   tests/test_engine_data_space.py +359 [other] for name in ('y', 'full_weight'):
+LINE   tests/test_engine_data_space.py +36 [other] give the ragged values (both weights given); and a full weight whose padding is too large to square is masked
+LINE   tests/test_engine_data_space.py +360 [other] with self.subTest(edge=edge, object=name):
+LINE   tests/test_engine_data_space.py +361 [other] value = self.rng.standard_normal((d,) + W + (2,) + (edge,))
+LINE   tests/test_engine_data_space.py +362 [other] arguments = dict(y=value) if name == 'y' else dict(y=y_N, full_weight=value)
+LINE   tests/test_engine_data_space.py +363 [other] if raises:
+LINE   tests/test_engine_data_space.py +364 [other] with self.assertRaises(ValueError):
+LINE   tests/test_engine_data_space.py +365 [other] sv.sampling_variables('probe', frame, sample, ('f',), **arguments)
+LINE   tests/test_engine_data_space.py +366 [other] else:
+LINE   tests/test_engine_data_space.py +367 [other] sv.sampling_variables('probe', frame, sample, ('f',), **arguments)
+LINE   tests/test_engine_data_space.py +37 [other] before it is squared.
+LINE   tests/test_engine_data_space.py +389 [other] per_sample = [np.broadcast_to(0.5 + rng.random(tuple(n if a == m else 1 for a, n in enumerate(s))), s)
+LINE   tests/test_engine_data_space.py +39 [other] ``g``, ``r``, ``w_tilde``, ``Jp``, ``Jp_norm_sq``, ``JtJp`` and ``Kp``, with the full weight moved by its own law.
+LINE   tests/test_engine_data_space.py +390 [other] for s in z_shapes(kind, order, W)]     # a full weight per sample, written out on F, edge
+LINE   tests/test_engine_data_space.py +407 [other] full_weight=of_kind(kind, zeroed), variations=direction)
+LINE   tests/test_engine_data_space.py +409 [other] full_weight=weight_without, variations=direction)
+LINE   tests/test_engine_data_space.py +412 [other] full_weight=of_kind(kind, per_sample))
+LINE   tests/test_engine_data_space.py +414 [other] 
+LINE   tests/test_engine_data_space.py +415 [other] 
+LINE   tests/test_engine_data_space.py +416 [other] class TestAZeroBlockDeletesTheBlock(unittest.TestCase):
+LINE   tests/test_engine_data_space.py +417 [other] """A block weight of zero at one block (probe: mode ``i`` at slot ``k``; apply: slot ``k``; entries: the one block)
+LINE   tests/test_engine_data_space.py +418 [other] deletes that block: ``f``, ``g``, ``Jp_norm_sq`` and ``JtJp`` equal the reference's with that block's entries
+LINE   tests/test_engine_data_space.py +419 [other] removed by a full weight that is zero on them (every other block keeping its block weight), and ``f`` equals half
+LINE   tests/test_engine_data_space.py +420 [other] the reference's unweighted block sums over the other blocks, each times its block weight squared. The block's
+LINE   tests/test_engine_data_space.py +421 [other] deletion is visible: with its block weight nonzero, ``f`` changes. The block tables are drawn at random and the
+LINE   tests/test_engine_data_space.py +422 [other] slot is not the middle one, so a block weight read on the wrong slot (or after the turn) would show."""
+LINE   tests/test_engine_data_space.py +423 [other] 
+LINE   tests/test_engine_data_space.py +424 [other] def test_f_g_and_the_gauss_newton_terms(self):
+LINE   tests/test_engine_data_space.py +425 [other] problems = (defs.PROBLEMS[0], defs.PROBLEMS[1])                     # small (sizes coincide), tails
+LINE   tests/test_engine_data_space.py +426 [other] for labels, P, kind, case in defs.cases(problems=problems, jet_cases=(defs.NO_JETS, defs.LINE_3, defs.PLANE)):
+LINE   tests/test_engine_data_space.py +427 [other] rng = np.random.default_rng(7)
+LINE   tests/test_engine_data_space.py +428 [other] sample = P.sample(kind, case)
+LINE   tests/test_engine_data_space.py +430 [other] y = of_kind(kind, [rng.standard_normal(sh) for sh in shapes])
+LINE   tests/test_engine_data_space.py +431 [other] lead = (P.d,) if kind == 'probe' else ()
+LINE   tests/test_engine_data_space.py +432 [other] block = np.asarray(0.5 + rng.random(lead + case.box))
+LINE   tests/test_engine_data_space.py +433 [other] at = (min(1, P.d - 1),) if kind == 'probe' else ()              # the block deleted: mode 1 (or 0) ...
+LINE   tests/test_engine_data_space.py +435 [other] zero = block.copy()
+LINE   tests/test_engine_data_space.py +436 [other] zero[at] = 0.0
+LINE   tests/test_engine_data_space.py +437 [other] mask = [np.ones(sh) for sh in shapes]                           # zero on the deleted block's entries
+LINE   tests/test_engine_data_space.py +438 [other] i = at[0] if kind == 'probe' else 0
+LINE   tests/test_engine_data_space.py +439 [other] mask[i][at[1:] if kind == 'probe' else at] = 0.0
+LINE   tests/test_engine_data_space.py +440 [other] restored = block.copy()                                         # any value: the full weight deletes it
+LINE   tests/test_engine_data_space.py +441 [other] names = ('f', 'g', 'Jp_norm_sq', 'JtJp')
+LINE   tests/test_engine_data_space.py +442 [other] with self.subTest(**labels):
+LINE   tests/test_engine_data_space.py +444 [other] block_weight=zero, variations=(P.V, P.H))))
+LINE   tests/test_engine_data_space.py +445 [other] reference = dict(y=y, block_weight=restored, full_weight=of_kind(kind, mask))
+LINE   tests/test_engine_data_space.py +446 [other] for name in names:
+LINE   tests/test_engine_data_space.py +447 [other] extra = dict(variations=(P.V, P.H)) if name in ('Jp_norm_sq', 'JtJp') else {}
+LINE   tests/test_engine_data_space.py +449 [other] for a, b in zip(leaves(got[name]), leaves(expected)):
+LINE   tests/test_engine_data_space.py +450 [other] self.assertLessEqual(defs.relative_error(a, b), defs.TOL, name)
+LINE   tests/test_engine_data_space.py +452 [other] self.assertLessEqual(defs.relative_error(got['f'], 0.5 * np.sum(zero ** 2 * sums)), defs.TOL)
+LINE   tests/test_engine_data_space.py +454 [other] block_weight=block)
+LINE   tests/test_engine_data_space.py +455 [other] self.assertGreater(abs(float(f_kept) - float(got['f'])), 1e-6 * abs(float(f_kept)))
+LINE   tests/test_engine_data_space.py +474 [other] block = 0.5 + rng.random(((d,) if kind == 'probe' else ()) + tuple(n + 1 for n in order))
+LINE   tests/test_engine_data_space.py +477 [other] block_weight=block, full_weight=weight)))
+LINE   tests/test_engine_data_space.py +483 [other] y=at(y), block_weight=block,
+LINE   tests/test_engine_data_space.py +484 [other] full_weight=at(weight))))
+LINE   tests/test_engine_data_space.py +492 [other] lead + (0,)] for a in leaves(y)]),
+LINE   tests/test_engine_data_space.py +493 [other] block_weight=block, full_weight=None)))
+LINE   tests/test_engine_data_space.py +498 [other] """The probe ``y`` and weights on the uniform layout, against the ragged layout on the same frame (the uniform frame
+LINE   tests/test_engine_data_space.py +499 [other] packs the ragged one, so ``g`` is in the same gauge and compares block by block). Since K1's part 2 an edge of 1 is
+LINE   tests/test_engine_data_space.py +5 [other] """The engine on data-space objects of the type of ``z`` (the data-metric arc, M2 part 2; the two weights, K1 part 2).
+LINE   tests/test_engine_data_space.py +500 [other] a size-1 structural axis, refused for ``y`` and the full weight on both layouts, and so are modes whose size-1
+LINE   tests/test_engine_data_space.py +501 [other] stack axes disagree (the refusal names ``np.broadcast_to``, and comes before any packing); what stays is the
+LINE   tests/test_engine_data_space.py +502 [other] masking of the padding of a packed ``y`` and full weight, the full weight always."""
+LINE   tests/test_engine_data_space.py +523 [other] """Every mode's edge 1, given ragged or packed, for ``y`` or the full weight: refused on both layouts (M2's
+LINE   tests/test_engine_data_space.py +524 [other] edge-of-1 form; since K1's part 2 written out on the edge, ``np.broadcast_to``)."""
+LINE   tests/test_engine_data_space.py +529 [other] y_1 = [rng.standard_normal(F + W + C + (1,)) for _ in SHAPE]
+LINE   tests/test_engine_data_space.py +530 [other] y = [rng.standard_normal(F + W + C + (n,)) for n in SHAPE]
+LINE   tests/test_engine_data_space.py +531 [other] w_1 = [0.5 + rng.random(F + (1,) + C + (1,)) for _ in SHAPE]
+LINE   tests/test_engine_data_space.py +532 [other] for key, value, other in (('y', y_1, {}), ('full_weight', w_1, dict(y=y))):
+LINE   tests/test_engine_data_space.py +533 [other] for layout, frame, form in (('ragged', self.frame, list), ('uniform', self.ufr, list),
+LINE   tests/test_engine_data_space.py +534 [other] ('uniform', self.ufr, np.stack)):
+LINE   tests/test_engine_data_space.py +535 [other] with self.subTest(order=repr(order), object=key, layout=layout, form=form.__name__):
+LINE   tests/test_engine_data_space.py +536 [other] with self.assertRaises(ValueError):
+LINE   tests/test_engine_data_space.py +537 [other] sv.sampling_variables('probe', frame, sample, self.NAMES, order=order,
+LINE   tests/test_engine_data_space.py +538 [other] **{key: form(value)}, **other)
+LINE   tests/test_engine_data_space.py +541 [other] """Given ragged, the edge 1 in some modes and ``N_i`` in others: refused (M2 broadcast the edges of 1 over
+LINE   tests/test_engine_data_space.py +542 [other] ``N``; since K1's part 2 an edge of 1 is a size-1 structural axis)."""
+LINE   tests/test_engine_data_space.py +549 [other] y_full = [rng.standard_normal(F + W + C + (n,)) for n in SHAPE]
+LINE   tests/test_engine_data_space.py +550 [other] for label, arguments in (('y', dict(y=y)), ('the full weight', dict(y=y_full, full_weight=weight))):
+LINE   tests/test_engine_data_space.py +551 [other] for layout, frame in (('ragged', self.frame), ('uniform', self.ufr)):
+LINE   tests/test_engine_data_space.py +552 [other] with self.subTest(order=repr(order), object=label, layout=layout):
+LINE   tests/test_engine_data_space.py +553 [other] with self.assertRaises(ValueError):
+LINE   tests/test_engine_data_space.py +554 [other] sv.sampling_variables('probe', frame, sample, self.NAMES, order=order, **arguments)
+LINE   tests/test_engine_data_space.py +557 [other] """Given ragged, each mode legal alone, the modes differing in their size-1 stack axes: ``y`` with ``C`` of 1
+LINE   tests/test_engine_data_space.py +558 [other] in one mode, a full weight with ``W`` of 1 in one mode and ``C`` of 1 in another. Refused on both layouts,
+LINE   tests/test_engine_data_space.py +559 [other] naming ``np.broadcast_to``; on the uniform layout before the packing, whose own error would not name it."""
+LINE   tests/test_engine_data_space.py +564 [other] y = [rng.standard_normal(F + W + C + (n,)) for n in SHAPE]
+LINE   tests/test_engine_data_space.py +565 [other] mixed_y = [rng.standard_normal(F + W + ((1,) if i == 1 else C) + (n,)) for i, n in enumerate(SHAPE)]
+LINE   tests/test_engine_data_space.py +566 [other] mixed_weight = [0.5 + rng.random(F + ((1,) if i == 0 else W) + ((1,) if i == 2 else C) + (n,))
+LINE   tests/test_engine_data_space.py +567 [other] for i, n in enumerate(SHAPE)]
+LINE   tests/test_engine_data_space.py +568 [other] for label, arguments in (('y', dict(y=mixed_y)), ('the full weight', dict(y=y, full_weight=mixed_weight))):
+LINE   tests/test_engine_data_space.py +569 [other] for layout, frame in (('ragged', self.frame), ('uniform', self.ufr)):
+LINE   tests/test_engine_data_space.py +57 [other] from t3toolbox.backend.jets import affine_jet
+LINE   tests/test_engine_data_space.py +570 [other] with self.subTest(object=label, layout=layout):
+LINE   tests/test_engine_data_space.py +571 [other] with self.assertRaisesRegex(ValueError, 'np.broadcast_to'):
+LINE   tests/test_engine_data_space.py +572 [other] sv.sampling_variables('probe', frame, sample, self.NAMES, order=order, **arguments)
+LINE   tests/test_engine_data_space.py +573 [other] 
+LINE   tests/test_engine_data_space.py +574 [other] def test_finite_junk_in_the_padding_of_y_and_the_full_weight(self):
+LINE   tests/test_engine_data_space.py +575 [other] """Packed ``y`` and full weight (``W`` of 1) with finite junk in their padding, and a block weight (drawn at
+LINE   tests/test_engine_data_space.py +576 [other] random, the whole table against the packed residual): the ragged layout's values, the full weight's junk
+LINE   tests/test_engine_data_space.py +577 [other] masked on entry as ``y``'s is. Given ragged (packed by the engine) the same."""
+LINE   tests/test_engine_data_space.py +578 [other] rng, C, W = self.rng, self.C, self.W
+LINE   tests/test_engine_data_space.py +579 [other] N = max(SHAPE)
+LINE   tests/test_engine_data_space.py +580 [other] for order in ((), (2,)):
+LINE   tests/test_engine_data_space.py +581 [other] sample = sample_of(rng, 'probe', order, W)
+LINE   tests/test_engine_data_space.py +582 [other] F = tuple(n + 1 for n in order)
+LINE   tests/test_engine_data_space.py +583 [other] y = [rng.standard_normal(F + W + C + (n,)) for n in SHAPE]
+LINE   tests/test_engine_data_space.py +584 [other] weight = [0.5 + rng.random(F + (1,) + C + (n,)) for n in SHAPE]
+LINE   tests/test_engine_data_space.py +585 [other] block = 0.5 + rng.random((d,) + F)
+LINE   tests/test_engine_data_space.py +586 [other] y_packed = 1e3 * rng.standard_normal((d,) + F + W + C + (N,))
+LINE   tests/test_engine_data_space.py +587 [other] w_packed = 1e3 * rng.standard_normal((d,) + F + (1,) + C + (N,))
+LINE   tests/test_engine_data_space.py +588 [other] for i, n in enumerate(SHAPE):
+LINE   tests/test_engine_data_space.py +589 [other] y_packed[i, ..., :n], w_packed[i, ..., :n] = y[i], weight[i]
+LINE   tests/test_engine_data_space.py +590 [other] ragged = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y,
+LINE   tests/test_engine_data_space.py +591 [other] block_weight=block, full_weight=weight)
+LINE   tests/test_engine_data_space.py +592 [other] for form, (y_u, w_u) in (('packed, junk in the padding', (y_packed, w_packed)), ('ragged in', (y, weight))):
+LINE   tests/test_engine_data_space.py +593 [other] with self.subTest(order=repr(order), form=form):
+LINE   tests/test_engine_data_space.py +594 [other] self.assert_same(sv.sampling_variables('probe', self.ufr, sample, self.NAMES, order=order, y=y_u,
+LINE   tests/test_engine_data_space.py +595 [other] block_weight=block, full_weight=w_u), ragged)
+LINE   tests/test_engine_data_space.py +598 [other] """A packed full weight (its edge ``N``) whose padding holds a finite number too large to square (``1e200``:
+LINE   tests/test_engine_data_space.py +599 [other] its square is ``inf``, and ``inf`` times the zero padding of ``r`` is NaN). The engine masks the full weight
+LINE   tests/test_engine_data_space.py +600 [other] on entry, always, so the values are finite and the ragged layout's. (Finite garbage, the house rule: a NaN or an
+LINE   tests/test_engine_data_space.py +614 [other] full_weight=weight)
+LINE   tests/test_engine_data_space.py +616 [other] full_weight=packed)
+LINE   tests/test_engine_data_space.py +636 [other] return sv.sampling_variables(kind, x, sample, self.NAMES, order=order, y=y, full_weight=weight,
+LINE   tests/test_engine_data_space.py +7 [other] ``y`` has ``z``'s shape but that each ``C`` axis may be 1; the full weight ``z``'s shape but that each ``W`` and
+LINE   tests/test_engine_data_space.py +8 [other] ``C`` axis may be 1; neither carries the stack of directions ``K``; the block weight is one number per block,
+LINE   tests/test_engine_data_space.py +9 [other] ``(d,) + F``, ``F`` or ``()``. The matrices of ``test_sampling_variables``, ``_stacks`` and ``_uniform`` check the
+LINE   tests/test_engine_data_space.py -10 [other] named oracles of the plan, each independent of the engine's weighting:
+LINE   tests/test_engine_data_space.py -101 [other] slots, the edge) and a ``y`` constant in ``W`` are written out (``np.broadcast_to``: the same values). The engine,
+LINE   tests/test_engine_data_space.py -102 [other] on one weight until K1's part 2, gets the same written-out ``y`` and the old form of the same weight:
+LINE   tests/test_engine_data_space.py -103 [other] ``blocks_to_weight`` of the block weight, the full weight itself, or their product."""
+LINE   tests/test_engine_data_space.py -120 [other] def weights(self, rng, pattern, kind, case, P, shapes, y):
+LINE   tests/test_engine_data_space.py -121 [other] """``(reference, engine)``: the reference's keywords ``block_weight``, ``full_weight`` and the engine's old
+LINE   tests/test_engine_data_space.py -122 [other] ``weight`` of the same metric."""
+LINE   tests/test_engine_data_space.py -13 [other] (``small``, where at the curve ``F = W = N_1 = (3,)``; ``tails``, ``W = (2, 2)``; ``W = ()``), the three kinds and
+LINE   tests/test_engine_data_space.py -135 [other] if full is None:
+LINE   tests/test_engine_data_space.py -136 [other] engine = old_block
+LINE   tests/test_engine_data_space.py -137 [other] elif old_block is None:
+LINE   tests/test_engine_data_space.py -138 [other] engine = of_kind(kind, full)
+LINE   tests/test_engine_data_space.py -139 [other] else:                                   # the product, one array per mode
+LINE   tests/test_engine_data_space.py -140 [other] engine = of_kind(kind, [np.asarray(old_block[i] if kind == 'probe' else old_block) * f
+LINE   tests/test_engine_data_space.py -141 [other] for i, f in enumerate(full)])
+LINE   tests/test_engine_data_space.py -142 [other] return dict(block_weight=block, full_weight=None if full is None else of_kind(kind, full)), engine
+LINE   tests/test_engine_data_space.py -155 [other] problems = (defs.PROBLEMS[0], defs.PROBLEMS[1], defs.PROBLEMS[3])     # small, tails (W = (2, 2)), W = ()
+LINE   tests/test_engine_data_space.py -17 [other] element of ``K``, ``Jp``, ``Jp_norm_sq``, ``JtJp`` and ``Kp``.
+LINE   tests/test_engine_data_space.py -174 [other] reference, w_arg = self.weights(rng, pattern, kind, case, P, shapes, y_arg)
+LINE   tests/test_engine_data_space.py -19 [other] 1. **The structural check** (`TestTheCheck`): every other form raises a ``ValueError``; in particular a ``y`` without
+LINE   tests/test_engine_data_space.py -20 [other] ``C`` on a stacked model with ``W`` of the size of ``C``, which plain ``z - y`` would right-align along ``C`` with
+LINE   tests/test_engine_data_space.py -21 [other] no error. The accepted forms (size-1 axes, a mode-leading array) pass.
+LINE   tests/test_engine_data_space.py -22 [other] 2. **A sample with ``omega = 0`` is the batch without it** (`TestAZeroWeightDeletesASample`): ``f``, ``g``,
+LINE   tests/test_engine_data_space.py -223 [other] F = (3,)
+LINE   tests/test_engine_data_space.py -224 [other] sample = sample_of(self.rng, 'probe', order, W)
+LINE   tests/test_engine_data_space.py -225 [other] y = [self.rng.standard_normal(F + W + (1,) + (n,)) for n in SHAPE]
+LINE   tests/test_engine_data_space.py -226 [other] good = blocks_to_weight('probe', order, 0.5 + self.rng.random((d,) + F), y)       # (d,)+F+(1,1)+(1,)
+LINE   tests/test_engine_data_space.py -227 [other] bad = {'one per block, (d,) + F': 0.5 + self.rng.random((d,) + F),
+LINE   tests/test_engine_data_space.py -228 [other] 'with a stack of directions K': np.expand_dims(good, 3),
+LINE   tests/test_engine_data_space.py -229 [other] 'an axis neither 1 nor its size': np.ones((d,) + F + (2, 1, 1)),
+LINE   tests/test_engine_data_space.py -230 [other] 'a mode axis of 1': good[:1],
+LINE   tests/test_engine_data_space.py -231 [other] 'd - 1 arrays': list(good[:d - 1])}
+LINE   tests/test_engine_data_space.py -232 [other] for label, weight in bad.items():
+LINE   tests/test_engine_data_space.py -233 [other] with self.subTest(weight=label):
+LINE   tests/test_engine_data_space.py -234 [other] with self.assertRaises(ValueError):
+LINE   tests/test_engine_data_space.py -235 [other] self.call('probe', sample, order=order, y=y, weight=weight)
+LINE   tests/test_engine_data_space.py -236 [other] self.call('probe', sample, order=order, y=y, weight=good)
+LINE   tests/test_engine_data_space.py -237 [other] self.call('probe', sample, order=order, y=y, weight=list(good))
+LINE   tests/test_engine_data_space.py -238 [other] with self.subTest(y='a tuple for apply'):
+LINE   tests/test_engine_data_space.py -239 [other] with self.assertRaises(ValueError):
+LINE   tests/test_engine_data_space.py -24 [other] (its deletion is visible: with weight 1 it changes ``f``); three kinds, ragged and uniform.
+LINE   tests/test_engine_data_space.py -240 [other] self.call('apply', sample, order=order, y=(self.rng.standard_normal(F + W + (2,)),))
+LINE   tests/test_engine_data_space.py -246 [other] def test_a_packed_object_has_an_edge_of_1_or_N(self):
+LINE   tests/test_engine_data_space.py -252 [other] for edge, raises in ((1, False), (N, False), (N - 1, True)):
+LINE   tests/test_engine_data_space.py -253 [other] with self.subTest(edge=edge):
+LINE   tests/test_engine_data_space.py -254 [other] y = self.rng.standard_normal((d,) + W + (2,) + (edge,))
+LINE   tests/test_engine_data_space.py -255 [other] if raises:
+LINE   tests/test_engine_data_space.py -256 [other] with self.assertRaises(ValueError):
+LINE   tests/test_engine_data_space.py -257 [other] sv.sampling_variables('probe', frame, sample, ('f',), y=y)
+LINE   tests/test_engine_data_space.py -258 [other] else:
+LINE   tests/test_engine_data_space.py -259 [other] sv.sampling_variables('probe', frame, sample, ('f',), y=y)
+LINE   tests/test_engine_data_space.py -26 [other] and ``omega`` different per element give, element by element, the unstacked call at that element's data.
+LINE   tests/test_engine_data_space.py -27 [other] 4. **The uniform layout with an edge of 1** (`TestTheUniformEdgeOfOne`): a probe ``y`` and ``omega`` constant over the
+LINE   tests/test_engine_data_space.py -28 [other] mode edge give the ragged values; the ``y`` mask is what keeps ``y`` off the padding of ``r`` (correction b). Edges
+LINE   tests/test_engine_data_space.py -281 [other] per_sample = [0.5 + rng.random(tuple(n if a == m else 1 for a, n in enumerate(s)))
+LINE   tests/test_engine_data_space.py -282 [other] for s in z_shapes(kind, order, W)]                     # a weight per sample
+LINE   tests/test_engine_data_space.py -29 [other] of 1 mixed with full ones are broadcast, not zero-padded; and a weight whose padding is too large to square is
+LINE   tests/test_engine_data_space.py -299 [other] weight=of_kind(kind, zeroed), variations=direction)
+LINE   tests/test_engine_data_space.py -30 [other] masked before it is squared.
+LINE   tests/test_engine_data_space.py -301 [other] weight=weight_without, variations=direction)
+LINE   tests/test_engine_data_space.py -304 [other] weight=of_kind(kind, per_sample))
+LINE   tests/test_engine_data_space.py -32 [other] ``g``, ``r``, ``w_tilde``, ``Jp``, ``Jp_norm_sq``, ``JtJp`` and ``Kp``, with the weight moved by its own law.
+LINE   tests/test_engine_data_space.py -326 [other] weight=weight)))
+LINE   tests/test_engine_data_space.py -332 [other] y=at(y), weight=at(weight))))
+LINE   tests/test_engine_data_space.py -340 [other] lead + (0,)] for a in leaves(y)]), weight=None)))
+LINE   tests/test_engine_data_space.py -345 [other] """The probe ``y`` and weight on the uniform layout, against the ragged layout on the same frame (the uniform frame
+LINE   tests/test_engine_data_space.py -346 [other] packs the ragged one, so ``g`` is in the same gauge and compares block by block)."""
+LINE   tests/test_engine_data_space.py -367 [other] """Every mode's edge 1, given ragged or packed: the packed object keeps the edge 1, and the ``y`` mask
+LINE   tests/test_engine_data_space.py -368 [other] broadcasts it to ``N`` with zero padding (without it ``-y`` would sit on the padding of ``r``)."""
+LINE   tests/test_engine_data_space.py -373 [other] y = [rng.standard_normal(F + W + C + (1,)) for _ in SHAPE]
+LINE   tests/test_engine_data_space.py -374 [other] for weight_label, weight in (('edge 1', [0.5 + rng.random(F + (1,) + C + (1,)) for _ in SHAPE]),
+LINE   tests/test_engine_data_space.py -375 [other] ('none', None)):
+LINE   tests/test_engine_data_space.py -376 [other] ragged = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y,
+LINE   tests/test_engine_data_space.py -377 [other] weight=weight)
+LINE   tests/test_engine_data_space.py -378 [other] for form, (y_u, w_u) in (('ragged in', (y, weight)),
+LINE   tests/test_engine_data_space.py -379 [other] ('packed in', (np.stack(y), None if weight is None else np.stack(weight)))):
+LINE   tests/test_engine_data_space.py -380 [other] with self.subTest(order=repr(order), weight=weight_label, form=form):
+LINE   tests/test_engine_data_space.py -381 [other] self.assert_same(sv.sampling_variables('probe', self.ufr, sample, self.NAMES, order=order,
+LINE   tests/test_engine_data_space.py -382 [other] y=y_u, weight=w_u), ragged)
+LINE   tests/test_engine_data_space.py -385 [other] """Given ragged, the edge 1 in some modes and ``N_i`` in others: the packed edge is ``N``, the arrays of edge
+LINE   tests/test_engine_data_space.py -386 [other] 1 broadcast over it (never zero-padded, which would put their value on entry 0 only)."""
+LINE   tests/test_engine_data_space.py -393 [other] with self.subTest(order=repr(order)):
+LINE   tests/test_engine_data_space.py -394 [other] ragged = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y,
+LINE   tests/test_engine_data_space.py -395 [other] weight=weight)
+LINE   tests/test_engine_data_space.py -396 [other] self.assert_same(sv.sampling_variables('probe', self.ufr, sample, self.NAMES, order=order, y=y,
+LINE   tests/test_engine_data_space.py -397 [other] weight=weight), ragged)
+LINE   tests/test_engine_data_space.py -400 [other] """Given ragged, the modes differ in their size-1 axes of ``F + W + C`` as well as in their edges: per slot with
+LINE   tests/test_engine_data_space.py -401 [other] a full edge, per sample and element of ``C`` with an edge of 1, and per entry. The packed body is the join
+LINE   tests/test_engine_data_space.py -402 [other] across the modes (each axis full if any mode has it full), so every mode is broadcast to it."""
+LINE   tests/test_engine_data_space.py -407 [other] patterns = (lambda n: F + (1,) + (1,) + (n,),                  # per slot, a full edge
+LINE   tests/test_engine_data_space.py -408 [other] lambda n: (1,) + W + C + (1,),                      # per sample and element, an edge of 1
+LINE   tests/test_engine_data_space.py -409 [other] lambda n: F + W + C + (n,))                         # per entry
+LINE   tests/test_engine_data_space.py -410 [other] for label, rotate in (('slot, sample, entry', 0), ('sample, entry, slot', 1), ('entry, slot, sample', 2)):
+LINE   tests/test_engine_data_space.py -411 [other] y = [rng.standard_normal(patterns[(i + rotate) % d](n)) for i, n in enumerate(SHAPE)]
+LINE   tests/test_engine_data_space.py -412 [other] weight = [0.5 + rng.random(patterns[(i + rotate + 1) % d](n)) for i, n in enumerate(SHAPE)]   # not y's
+LINE   tests/test_engine_data_space.py -413 [other] with self.subTest(patterns=label):
+LINE   tests/test_engine_data_space.py -414 [other] ragged = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y,
+LINE   tests/test_engine_data_space.py -415 [other] weight=weight)
+LINE   tests/test_engine_data_space.py -416 [other] self.assert_same(sv.sampling_variables('probe', self.ufr, sample, self.NAMES, order=order, y=y,
+LINE   tests/test_engine_data_space.py -417 [other] weight=weight), ragged)
+LINE   tests/test_engine_data_space.py -420 [other] """A packed weight with an edge of ``N`` whose padding holds a finite number too large to square (``1e200``:
+LINE   tests/test_engine_data_space.py -421 [other] its square is ``inf``, and ``inf`` times the zero padding of ``r`` is NaN). The engine masks the weight on
+LINE   tests/test_engine_data_space.py -422 [other] entry, so the values are finite and the ragged layout's. (Finite garbage, the house rule: a NaN or an
+LINE   tests/test_engine_data_space.py -436 [other] weight=weight)
+LINE   tests/test_engine_data_space.py -438 [other] weight=packed)
+LINE   tests/test_engine_data_space.py -458 [other] return sv.sampling_variables(kind, x, sample, self.NAMES, order=order, y=y, weight=weight,
+LINE   tests/test_engine_data_space.py -5 [other] """The engine on data-space objects of the type of ``z`` (the data-metric arc, M2 part 2).
+LINE   tests/test_engine_data_space.py -50 [other] from t3toolbox.backend.jets import affine_jet, blocks_to_weight
+LINE   tests/test_engine_data_space.py -7 [other] ``y`` and the weight ``omega`` are of the type of ``z``: each array of ``z``'s rank, each axis 1 or ``z``'s size,
+LINE   tests/test_engine_data_space.py -8 [other] never the stack of directions ``K``. The matrices of ``test_sampling_variables``, ``_stacks`` and ``_uniform`` check
+LINE   tests/test_engine_data_space.py -9 [other] the values against the reference module (part 1, pinned against brute force) and the unstacked engine; here are the
+LINE   tests/test_least_squares_oracle.py +165 [other] args = dict(order=order, y=b.y, full_weight=b.weight, **dirs)    # the bridge's form (K1 part 2)
+LINE   tests/test_least_squares_oracle.py +219 [other] args = dict(order=order, y=b.y, full_weight=b.weight, **d)       # the bridge's form (K1 part 2)
+LINE   tests/test_least_squares_oracle.py +233 [other] order=order, y=b.y, full_weight=b.weight,
+LINE   tests/test_least_squares_oracle.py +234 [other] held=held))
+LINE   tests/test_least_squares_oracle.py +283 [other] ref = sv.sampling_variables(kind, frame, b.sample, WANT, order=order, y=b.y,
+LINE   tests/test_least_squares_oracle.py +284 [other] full_weight=b.weight, **d)
+LINE   tests/test_least_squares_oracle.py +288 [other] free = sv.computed_names(kind, frame, b.sample, WANT, order=order, y=b.y,
+LINE   tests/test_least_squares_oracle.py +289 [other] full_weight=b.weight, **d)
+LINE   tests/test_least_squares_oracle.py +367 [other] ref = sv.sampling_variables('apply', self.frame.data, b.sample, ('JtJp', 'Kp'), y=b.y,
+LINE   tests/test_least_squares_oracle.py +368 [other] full_weight=b.weight, variations=self.v, core_directions=self.dirs)
+LINE   tests/test_least_squares_oracle.py -165 [other] args = dict(order=order, y=b.y, weight=b.weight, **dirs)
+LINE   tests/test_least_squares_oracle.py -219 [other] args = dict(order=order, y=b.y, weight=b.weight, **d)
+LINE   tests/test_least_squares_oracle.py -233 [other] order=order, y=b.y, weight=b.weight, held=held))
+LINE   tests/test_least_squares_oracle.py -282 [other] ref = sv.sampling_variables(kind, frame, b.sample, WANT, order=order, y=b.y, weight=b.weight,
+LINE   tests/test_least_squares_oracle.py -283 [other] **d)
+LINE   tests/test_least_squares_oracle.py -287 [other] free = sv.computed_names(kind, frame, b.sample, WANT, order=order, y=b.y, weight=b.weight,
+LINE   tests/test_least_squares_oracle.py -288 [other] **d)
+LINE   tests/test_least_squares_oracle.py -366 [other] ref = sv.sampling_variables('apply', self.frame.data, b.sample, ('JtJp', 'Kp'), y=b.y, weight=b.weight,
+LINE   tests/test_least_squares_oracle.py -367 [other] variations=self.v, core_directions=self.dirs)
+LINE   tests/test_sampling_apply.py +200 [other] y, weight = problem.data('apply', case)        # weight: the block weight placed, z's rank
+LINE   tests/test_sampling_apply.py +201 [other] block = problem.block_weight('apply', case)
+LINE   tests/test_sampling_apply.py +71 [other] y, block = problem.blocks('apply', case)
+LINE   tests/test_sampling_apply.py -200 [other] y, weight = problem.data('apply', case)
+LINE   tests/test_sampling_apply.py -71 [other] y, weight = problem.data('apply', case)
+LINE   tests/test_sampling_corewise.py +102 [other] _, block = problem.blocks('probe', case)
+LINE   tests/test_sampling_corewise.py +122 [other] y, block = problem.blocks('probe', case)
+LINE   tests/test_sampling_corewise.py +125 [other] problem.L_dot))
+LINE   tests/test_sampling_corewise.py +49 [other] y, block = problem.blocks('probe', case)
+LINE   tests/test_sampling_corewise.py +52 [other] y=y, block_weight=block, core_directions=core_directions, **extra)
+LINE   tests/test_sampling_corewise.py -102 [other] _, weight = problem.data('probe', case)
+LINE   tests/test_sampling_corewise.py -122 [other] y, weight = problem.data('probe', case)
+LINE   tests/test_sampling_corewise.py -49 [other] y, weight = problem.data('probe', case)
+LINE   tests/test_sampling_corewise.py -52 [other] y=y, weight=weight, core_directions=core_directions, **extra)
+LINE   tests/test_sampling_definitions.py +292 [other] placed on the jet axes, size 1 on the sample axes and the mode edge, by a loop over the blocks of this file's
+LINE   tests/test_sampling_definitions.py +293 [other] own (no library code: since K1's part 2 only this file's expectations read it, the engine takes the blocks)."""
+LINE   tests/test_sampling_definitions.py +295 [other] placed = np.ones(np.shape(blocks) + (1,) * len(self.W) + ((1,) if kind == 'probe' else ()))
+LINE   tests/test_sampling_definitions.py +296 [other] for block in np.ndindex(*np.shape(blocks)):
+LINE   tests/test_sampling_definitions.py +297 [other] placed[block] = blocks[block]
+LINE   tests/test_sampling_definitions.py +298 [other] return y, placed
+LINE   tests/test_sampling_definitions.py -292 [other] placed on the jet axes, size 1 on the sample axes and the mode edge (``blocks_to_weight``)."""
+LINE   tests/test_sampling_entries.py +102 [other] y, block = problem.blocks('entries', CASE)
+LINE   tests/test_sampling_entries.py +105 [other] got = sv.sampling_variables('entries', at, problem.index, names(call), y=y, block_weight=block,
+LINE   tests/test_sampling_entries.py +106 [other] **arguments)
+LINE   tests/test_sampling_entries.py +108 [other] expected = sv.sampling_variables('apply', at, one_hot, names(call), y=y, block_weight=block,
+LINE   tests/test_sampling_entries.py +109 [other] **arguments)
+LINE   tests/test_sampling_entries.py +217 [other] y, weight = problem.data('entries', CASE)              # weight: the block weight placed, z's rank
+LINE   tests/test_sampling_entries.py +218 [other] block = problem.block_weight('entries', CASE)
+LINE   tests/test_sampling_entries.py +223 [other] 'entries', at, problem.index, ('Jp', 'JtJp', 'Jp_norm_sq', 'r', 'g'), y=y, block_weight=block,
+LINE   tests/test_sampling_entries.py +236 [other] (g_of_Jp,) = sv.sampling_variables('entries', at, problem.index, ('g',), block_weight=block,
+LINE   tests/test_sampling_entries.py +256 [other] y, block = problem.blocks('entries', CASE)
+LINE   tests/test_sampling_entries.py +260 [other] sv.sampling_variables('entries', at_of(problem, call), problem.index, want, y=y, block_weight=block,
+LINE   tests/test_sampling_entries.py +74 [other] block_weight=block, **arguments)
+LINE   tests/test_sampling_entries.py -102 [other] y, weight = problem.data('entries', CASE)
+LINE   tests/test_sampling_entries.py -105 [other] got = sv.sampling_variables('entries', at, problem.index, names(call), y=y, weight=weight, **arguments)
+LINE   tests/test_sampling_entries.py -107 [other] expected = sv.sampling_variables('apply', at, one_hot, names(call), y=y, weight=weight, **arguments)
+LINE   tests/test_sampling_entries.py -215 [other] y, weight = problem.data('entries', CASE)
+LINE   tests/test_sampling_entries.py -220 [other] 'entries', at, problem.index, ('Jp', 'JtJp', 'Jp_norm_sq', 'r', 'g'), y=y, weight=weight,
+LINE   tests/test_sampling_entries.py -233 [other] (g_of_Jp,) = sv.sampling_variables('entries', at, problem.index, ('g',), weight=weight,
+LINE   tests/test_sampling_entries.py -253 [other] y, weight = problem.data('entries', CASE)
+LINE   tests/test_sampling_entries.py -257 [other] sv.sampling_variables('entries', at_of(problem, call), problem.index, want, y=y, weight=weight,
+LINE   tests/test_sampling_entries.py -74 [other] weight=weight, **arguments)
+LINE   tests/test_sampling_graph.py +175 [other] self.assertEqual(set(sv._DIRECTION_MASKS), read & sv._ARGUMENTS - {'w', 'index', 'y', 'block_weight',
+LINE   tests/test_sampling_graph.py +176 [other] 'full_weight'})
+LINE   tests/test_sampling_graph.py +360 [other] self.y, self.block = self.problem.blocks('probe', defs.LINE_1)
+LINE   tests/test_sampling_graph.py +463 [other] block_weight=self.block, variations=variations)
+LINE   tests/test_sampling_graph.py +469 [other] block_weight=self.block)
+LINE   tests/test_sampling_graph.py -175 [other] self.assertEqual(set(sv._DIRECTION_MASKS), read & sv._ARGUMENTS - {'w', 'index', 'y', 'weight'})
+LINE   tests/test_sampling_graph.py -359 [other] self.y, self.weight = self.problem.data('probe', defs.LINE_1)
+LINE   tests/test_sampling_graph.py -462 [other] weight=self.weight, variations=variations)
+LINE   tests/test_sampling_graph.py -468 [other] weight=self.weight)
+LINE   tests/test_sampling_identities.py +124 [other] block_weight=self.block, held=sv.HeldVariables(r=r))
+LINE   tests/test_sampling_identities.py +150 [other] y, weight = problem.data('probe', case)             # weight: the block weight placed, z's rank
+LINE   tests/test_sampling_identities.py +151 [other] block = problem.block_weight('probe', case)
+LINE   tests/test_sampling_identities.py +154 [other] block_weight=block)
+LINE   tests/test_sampling_identities.py +176 [other] y, weight = problem.data('probe', case)         # weight: the block weight placed, z's rank
+LINE   tests/test_sampling_identities.py +177 [other] block = problem.block_weight('probe', case)
+LINE   tests/test_sampling_identities.py +181 [other] block_weight=block, variations=variations)
+LINE   tests/test_sampling_identities.py +196 [other] block_weight=block, held=sv.HeldVariables(r=Jp_k))
+LINE   tests/test_sampling_identities.py +89 [other] self.y, self.block = self.problem.blocks('probe', self.case)
+LINE   tests/test_sampling_identities.py +94 [other] y=self.y, block_weight=self.block, variations=tsv.stacked_directions(self.problem),
+LINE   tests/test_sampling_identities.py -124 [other] weight=self.weight, held=sv.HeldVariables(r=r))
+LINE   tests/test_sampling_identities.py -150 [other] y, weight = problem.data('probe', case)
+LINE   tests/test_sampling_identities.py -153 [other] weight=weight)
+LINE   tests/test_sampling_identities.py -175 [other] y, weight = problem.data('probe', case)
+LINE   tests/test_sampling_identities.py -179 [other] weight=weight, variations=variations)
+LINE   tests/test_sampling_identities.py -194 [other] weight=weight, held=sv.HeldVariables(r=Jp_k))
+LINE   tests/test_sampling_identities.py -89 [other] self.y, self.weight = self.problem.data('probe', self.case)
+LINE   tests/test_sampling_identities.py -94 [other] y=self.y, weight=self.weight, variations=tsv.stacked_directions(self.problem),
+LINE   tests/test_sampling_stacks.py +105 [other] full_weight=self.flat(weight, 'y') if flat else weight,
+LINE   tests/test_sampling_stacks.py +106 [other] core_directions=pick(self.core_directions))
+LINE   tests/test_sampling_stacks.py +315 [other] y=y_c, block_weight=case.block_weight, full_weight=weight_c,
+LINE   tests/test_sampling_stacks.py +382 [other] arrays = (tree(case.y), tree(case.block_weight), tree(case.weight), tree(case.variations),
+LINE   tests/test_sampling_stacks.py +383 [other] tree(case.core_directions))
+LINE   tests/test_sampling_stacks.py +384 [other] call = lambda frame, sample, y, block, weight, variations, core_directions: sv.sampling_variables(
+LINE   tests/test_sampling_stacks.py +386 [other] variations=variations, core_directions=core_directions)
+LINE   tests/test_sampling_stacks.py +65 [other] """A stacked call: a frame with ``C``, directions with ``K + C``, a sample with ``W``, data and the two weights."""
+LINE   tests/test_sampling_stacks.py +93 [other] # the block weight (K1): one number per block, drawn last so that the draws before it are those of M2's cases
+LINE   tests/test_sampling_stacks.py +94 [other] self.block_weight = 0.5 + rng.random(((d,) if kind == 'probe' else ()) + self.box)
+LINE   tests/test_sampling_stacks.py -103 [other] weight=self.flat(weight, 'y') if flat else weight, core_directions=pick(self.core_directions))
+LINE   tests/test_sampling_stacks.py -312 [other] y=y_c, full_weight=weight_c,
+LINE   tests/test_sampling_stacks.py -379 [other] arrays = (tree(case.y), tree(case.weight), tree(case.variations), tree(case.core_directions))
+LINE   tests/test_sampling_stacks.py -380 [other] call = lambda frame, sample, y, weight, variations, core_directions: sv.sampling_variables(
+LINE   tests/test_sampling_stacks.py -382 [other] core_directions=core_directions)
+LINE   tests/test_sampling_stacks.py -65 [other] """A stacked call: a frame with ``C``, directions with ``K + C``, a sample with ``W``, data and a weight."""
+LINE   tests/test_sampling_typed.py +403 [other] return sv.sampling_variables(kind, base, sample, names, order=order, y=y, full_weight=weight, **dd)
+LINE   tests/test_sampling_typed.py -403 [other] return sv.sampling_variables(kind, base, sample, names, order=order, y=y, weight=weight, **dd)
+LINE   tests/test_sampling_uniform.py +143 [other] # the block weight (K1): one number per block, the same object on both layouts (it has no edge, no padding);
+LINE   tests/test_sampling_uniform.py +144 [other] # drawn last, so that the draws before it are those of M2's cases
+LINE   tests/test_sampling_uniform.py +145 [other] self.block_weight = 0.5 + rng.random(((d,) if kind == 'probe' else ()) + self.box)
+LINE   tests/test_sampling_uniform.py +184 [other] core_directions=(s['D_dot'], s['L_dot']))
+LINE   tests/test_sampling_uniform.py +192 [other] full_weight=self.at_element(self.ragged_weight, c), core_directions=(r['D_dot'], r['L_dot']))
+LINE   tests/test_sampling_uniform.py -188 [other] weight=self.at_element(self.ragged_weight, c), core_directions=(r['D_dot'], r['L_dot']))
+LINE   tests/test_sampling_variables.py +404 [other] y, block = problem.blocks('probe', case)
+LINE   tests/test_sampling_variables.py +405 [other] full = [0.5 + np.random.default_rng(0).random(np.shape(y_i)) for y_i in y]
+LINE   tests/test_sampling_variables.py +410 [other] block32, full32 = block.astype(np.float32), [f_i.astype(np.float32) for f_i in full]
+LINE   tests/test_sampling_variables.py +411 [other] for label, frame, sample_, y_, b, w, expected in (
+LINE   tests/test_sampling_variables.py +412 [other] ('all float64', problem.frame, sample, y, block, full, np.float64),
+LINE   tests/test_sampling_variables.py +413 [other] ('float32 frame', frame32, sample, y, block, full, np.float32),
+LINE   tests/test_sampling_variables.py +414 [other] ('float32 sample', problem.frame, sample32, y, block, full, np.float32),
+LINE   tests/test_sampling_variables.py +415 [other] ('float32 data', problem.frame, sample, y32, block, full, np.float32),
+LINE   tests/test_sampling_variables.py +416 [other] ('float32 block weight', problem.frame, sample, y, block32, full, np.float32),
+LINE   tests/test_sampling_variables.py +417 [other] ('float32 full weight', problem.frame, sample, y, block, full32, np.float32)):
+LINE   tests/test_sampling_variables.py +419 [other] block_weight=b, full_weight=w)
+LINE   tests/test_sampling_variables.py +480 [other] y, block = problem.blocks('probe', case)
+LINE   tests/test_sampling_variables.py +486 [other] jitted = jax.jit(lambda frame, sample, y, block, variations, core_directions: sv.sampling_variables(
+LINE   tests/test_sampling_variables.py +488 [other] core_directions=core_directions))(problem.frame, sample, y, block, variations, core_directions)
+LINE   tests/test_sampling_variables.py +79 [other] """The engine on the problem's frame and the case's input jets, with data, a block weight and both directions."""
+LINE   tests/test_sampling_variables.py +80 [other] y, block = problem.blocks('probe', case)
+LINE   tests/test_sampling_variables.py -404 [other] y, weight = problem.data('probe', case)
+LINE   tests/test_sampling_variables.py -409 [other] for label, frame, sample_, y_, expected in (('all float64', problem.frame, sample, y, np.float64),
+LINE   tests/test_sampling_variables.py -410 [other] ('float32 frame', frame32, sample, y, np.float32),
+LINE   tests/test_sampling_variables.py -411 [other] ('float32 sample', problem.frame, sample32, y, np.float32),
+LINE   tests/test_sampling_variables.py -412 [other] ('float32 data', problem.frame, sample, y32, np.float32)):
+LINE   tests/test_sampling_variables.py -414 [other] weight=weight)
+LINE   tests/test_sampling_variables.py -475 [other] y, weight = problem.data('probe', case)
+LINE   tests/test_sampling_variables.py -481 [other] jitted = jax.jit(lambda frame, sample, y, weight, variations, core_directions: sv.sampling_variables(
+LINE   tests/test_sampling_variables.py -483 [other] core_directions=core_directions))(problem.frame, sample, y, weight, variations, core_directions)
+LINE   tests/test_sampling_variables.py -79 [other] """The engine on the problem's frame and the case's input jets, with data, a weight and both directions."""
+LINE   tests/test_sampling_variables.py -80 [other] y, weight = problem.data('probe', case)
+W-BLOCK tests/test_dispatch.py:1028 TestDispatch.test_jit_sampling_variables_the_apply_kind: sampling_variables(weight=weight) -> block_weight=weight
+W-BLOCK tests/test_dispatch.py:1060 TestDispatch.test_jit_sampling_variables_the_entries_kind: sampling_variables(weight=weight) -> block_weight=weight
+W-BLOCK tests/test_dispatch.py:1083 TestDispatch.fn: sampling_variables(weight=case.weight) -> block_weight=case.block_weight
+W-BLOCK tests/test_dispatch.py:929 TestDispatch.test_jit_sampling_variables: sampling_variables(weight=weight) -> block_weight=weight
+W-BLOCK tests/test_dispatch.py:963 TestDispatch.test_jit_sampling_variables_with_a_stack_of_directions: sampling_variables(weight=weight) -> block_weight=weight
+W-BLOCK tests/test_dispatch.py:994 TestDispatch.test_jit_sampling_variables_curvature_and_the_corewise_point: sampling_variables(weight=weight) -> block_weight=weight
+W-BLOCK tests/test_engine_data_space.py:476 TestStackedDataAreSeparateFits.test_element_by_element: sampling_variables(weight=weight) -> block_weight=block
+W-BLOCK tests/test_engine_data_space.py:482 TestStackedDataAreSeparateFits.test_element_by_element: sampling_variables(weight=None) -> block_weight=block
+W-BLOCK tests/test_sampling_apply.py:216 TestIdentities.test_the_direction_per_element: sampling_variables(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_apply.py:73 apply_call: dict(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_corewise.py:103 TestByDefinition.test_JtJp_is_g_with_Jp_held_as_r: sampling_variables(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_corewise.py:124 TestAgainstTheManifoldCall.test_at_the_base_point: dict(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_corewise.py:51 corewise: sampling_variables(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_entries.py:105 TestAgainstApply.test_entries_is_apply_at_the_unit_vectors: sampling_variables(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_entries.py:108 TestAgainstApply.test_entries_is_apply_at_the_unit_vectors: sampling_variables(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_entries.py:222 TestIdentities.test_the_direction_per_element: sampling_variables(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_entries.py:236 TestIdentities.test_the_direction_per_element: sampling_variables(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_entries.py:260 TestEachSweepOnce.test_the_step_counts: sampling_variables(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_entries.py:73 TestByDefinition.test_every_name: sampling_variables(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_graph.py:462 TestClosure.test_one_variable_runs_only_the_steps_it_reads: sampling_variables(weight=self.weight) -> block_weight=self.block
+W-BLOCK tests/test_sampling_graph.py:468 TestClosure.test_one_variable_runs_only_the_steps_it_reads: sampling_variables(weight=self.weight) -> block_weight=self.block
+W-BLOCK tests/test_sampling_identities.py:123 TestHeld.test_a_held_variable_is_used: sampling_variables(weight=self.weight) -> block_weight=self.block
+W-BLOCK tests/test_sampling_identities.py:153 TestGradient.test_g_is_the_derivative_of_f: sampling_variables(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_identities.py:179 TestTheDirection.test_the_identities_per_direction: sampling_variables(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_identities.py:195 TestTheDirection.test_the_identities_per_direction: sampling_variables(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_identities.py:93 TestHeld.call: sampling_variables(weight=self.weight) -> block_weight=self.block
+W-BLOCK tests/test_sampling_stacks.py:104 Case.arguments: dict(weight=self.flat(weight, 'y') if flat else weight) -> block_weight=self.block_weight
+W-BLOCK tests/test_sampling_stacks.py:384 TestTheDtypeMatrix.outputs: sampling_variables(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_uniform.py:183 UniformCase.arguments: dict(weight=self.weight) -> block_weight=self.block_weight
+W-BLOCK tests/test_sampling_uniform.py:191 UniformCase.ragged_arguments: dict(weight=self.at_element(self.ragged_weight, c)) -> block_weight=self.block_weight
+W-BLOCK tests/test_sampling_variables.py:418 TestResultDtype.test_float32_anywhere_read_gives_float32: sampling_variables(weight=weight) -> block_weight=b
+W-BLOCK tests/test_sampling_variables.py:484 TestNoSafetyMode.test_the_same_numbers_under_jit: sampling_variables(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_variables.py:486 TestNoSafetyMode.test_the_same_numbers_under_jit: sampling_variables(weight=weight) -> block_weight=block
+W-BLOCK tests/test_sampling_variables.py:81 engine: dict(weight=weight) -> block_weight=block
+W-FULL  tests/test_contractions_sharding.py:277 TestTheEngineShardsOverW.test_g_and_Kp_shard_over_W: sampling_variables(weight=weight) -> full_weight=weight
+W-FULL  tests/test_contractions_sharding.py:283 TestTheEngineShardsOverW.test_g_and_Kp_shard_over_W: sampling_variables(weight=list(a[2 * d:])) -> full_weight=list(a[2 * d:])
+W-FULL  tests/test_dispatch.py:1117 TestDispatch.test_an_eager_uniform_call_twice_compiles_nothing_the_second_time: sampling_variables(weight=jnp.asarray(case.weight)) -> full_weight=jnp.asarray(case.weight)
+W-FULL  tests/test_engine_data_space.py:274 TestTheCheck.test_other_forms_raise: call(weight=weight) -> full_weight=value
+W-FULL  tests/test_engine_data_space.py:278 TestTheCheck.test_other_forms_raise: call(weight=good) -> full_weight=value
+W-FULL  tests/test_engine_data_space.py:406 TestAZeroWeightDeletesASample.test_f_g_and_the_gauss_newton_terms: sampling_variables(weight=of_kind(kind, zeroed)) -> full_weight=of_kind(kind, zeroed)
+W-FULL  tests/test_engine_data_space.py:408 TestAZeroWeightDeletesASample.test_f_g_and_the_gauss_newton_terms: sampling_variables(weight=weight_without) -> full_weight=weight_without
+W-FULL  tests/test_engine_data_space.py:411 TestAZeroWeightDeletesASample.test_f_g_and_the_gauss_newton_terms: sampling_variables(weight=of_kind(kind, per_sample)) -> full_weight=of_kind(kind, per_sample)
+W-FULL  tests/test_engine_data_space.py:476 TestStackedDataAreSeparateFits.test_element_by_element: sampling_variables(weight=at(weight)) -> full_weight=weight
+W-FULL  tests/test_engine_data_space.py:613 TestTheUniformEdgeOfOne.test_a_weight_whose_padding_would_overflow_when_squared: sampling_variables(weight=weight) -> full_weight=weight
+W-FULL  tests/test_engine_data_space.py:615 TestTheUniformEdgeOfOne.test_a_weight_whose_padding_would_overflow_when_squared: sampling_variables(weight=packed) -> full_weight=packed
+W-FULL  tests/test_engine_data_space.py:636 TestTheLaws.function: sampling_variables(weight=weight) -> full_weight=weight
+W-FULL  tests/test_least_squares_oracle.py:165 TestTheEngineAdditions.test_computed_names_is_what_the_engine_runs: dict(weight=b.weight) -> full_weight=b.weight
+W-FULL  tests/test_least_squares_oracle.py:219 TestTheEngineAdditions.test_the_oracle_holds_what_is_free: dict(weight=b.weight) -> full_weight=b.weight
+W-FULL  tests/test_least_squares_oracle.py:232 TestTheEngineAdditions.test_the_oracle_holds_what_is_free: computed_names(weight=b.weight) -> full_weight=b.weight
+W-FULL  tests/test_least_squares_oracle.py:283 TestQuery.test_each_output_against_the_engine: sampling_variables(weight=b.weight) -> full_weight=b.weight
+W-FULL  tests/test_least_squares_oracle.py:288 TestQuery.test_each_output_against_the_engine: computed_names(weight=b.weight) -> full_weight=b.weight
+W-FULL  tests/test_least_squares_oracle.py:367 TestTheCorewiseDirection.test_the_three_cases: sampling_variables(weight=b.weight) -> full_weight=b.weight
+W-FULL  tests/test_sampling_typed.py:403 TestTheEngineTypeColumn.run: sampling_variables(weight=weight) -> full_weight=weight
+W-GONE  tests/test_block_sums.py TestAgainstDenseSums.test_engine_and_oracle: sampling_variables(weight=weight): no weight keyword on that callee now (read: the subject moved?)
+W-GONE  tests/test_block_sums.py TestNoWeight.test_none_ones_and_blocks_of_ones_are_the_sum_of_squares: sampling_variables(weight=weight): no weight keyword on that callee now (read: the subject moved?)
+W-GONE  tests/test_engine_data_space.py TestAgainstTheReference.test_the_engine_is_the_reference: sampling_variables(weight=w_arg): no weight keyword on that callee now (read: the subject moved?)
+W-GONE  tests/test_engine_data_space.py TestTheCheck.test_other_forms_raise: call(weight=list(good)): no weight keyword on that callee now (read: the subject moved?)
+W-GONE  tests/test_engine_data_space.py TestTheUniformEdgeOfOne.test_mixed_edges: sampling_variables(weight=weight): no weight keyword on that callee now (read: the subject moved?)
+W-GONE  tests/test_engine_data_space.py TestTheUniformEdgeOfOne.test_mixed_edges: sampling_variables(weight=weight): no weight keyword on that callee now (read: the subject moved?)
+W-GONE  tests/test_engine_data_space.py TestTheUniformEdgeOfOne.test_modes_with_different_size_1_axes: sampling_variables(weight=weight): no weight keyword on that callee now (read: the subject moved?)
+W-GONE  tests/test_engine_data_space.py TestTheUniformEdgeOfOne.test_modes_with_different_size_1_axes: sampling_variables(weight=weight): no weight keyword on that callee now (read: the subject moved?)
+W-GONE  tests/test_engine_data_space.py TestTheUniformEdgeOfOne.test_y_and_the_weight_constant_over_the_edge: sampling_variables(weight=w_u): no weight keyword on that callee now (read: the subject moved?)
+W-GONE  tests/test_engine_data_space.py TestTheUniformEdgeOfOne.test_y_and_the_weight_constant_over_the_edge: sampling_variables(weight=weight): no weight keyword on that callee now (read: the subject moved?)

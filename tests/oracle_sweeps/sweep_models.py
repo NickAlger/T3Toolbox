@@ -7,11 +7,16 @@ import oracle as O
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.shared_geometry as sg
+import t3toolbox.uniform_tangent_vectors as ubv
+import t3toolbox.corewise_vectors as cv
 import t3toolbox.fitting as fitting
-import t3toolbox.corewise as cw
-from t3toolbox.backend.regularization import IdentityRegularizer
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.base.corewise as cw
+from t3toolbox.backend.optimization.regularization import IdentityRegularizer
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))   # tests/
+import _derivative_data as dd       # derivative data from the merged methods (P13b)
+import _fits as F                   # the 2026.5.0 vocabulary in the new form (P16)
 
 LAM = 0.3
 TOL = 1e-8
@@ -59,7 +64,7 @@ def make_sample(kind, shape, W, rng):
     ww = [rng.standard_normal(W + (N,)) for N in shape]
     ww = [w / np.linalg.norm(w, axis=-1, keepdims=True) for w in ww]
     pp = [rng.standard_normal(W + (N,)) for N in shape]
-    index = np.stack([rng.integers(0, N, size=W) for N in shape])
+    index = tuple(rng.integers(0, N, size=W) for N in shape)
     if kind == 'apply':
         return ww
     if kind == 'probe':
@@ -83,27 +88,20 @@ def make_weight(kind, d, order, wspec):
     raise ValueError(wspec)
 
 
-def build_model(geom, x, kind, sample, residual, order, weight, reg):
-    if kind == 'apply':
-        return fitting.apply_model(geom, x, sample, residual, regularizer=reg)
-    if kind == 'entries':
-        return fitting.entries_model(geom, x, sample, residual, regularizer=reg)
-    if kind == 'probe':
-        return fitting.probe_model(geom, x, sample, residual, weight=weight, regularizer=reg)
-    if kind == 'apply_derivatives':
-        return fitting.apply_derivatives_model(geom, x, sample[0], sample[1], order, residual, weight=weight, regularizer=reg)
-    if kind == 'entries_derivatives':
-        return fitting.entries_derivatives_model(geom, x, sample[0], sample[1], order, residual, weight=weight, regularizer=reg)
-    return fitting.probe_derivatives_model(geom, x, sample[0], sample[1], order, residual, weight=weight, regularizer=reg)
+def build_model(geom, x, kind, sample, y, order, weight, reg):
+    """The frontend local model of a fit stated in the 2026.5.0 vocabulary (the kind name, the data ``y``, a
+    derivative-convention weight), through ``tests/_fits.old_vocabulary`` and ``fitting.local_model``."""
+    oracle, batch = F.old_vocabulary(kind, sample, y, tuple(x.shape), order, weight)
+    return fitting.local_model(geom, oracle, F.frontend_batch(batch, x), x, regularizer=reg)
 
 
 def lib_S(x, kind, sample, order):
     if kind == 'apply': return x.apply(sample)
     if kind == 'entries': return x.entries(sample)
     if kind == 'probe': return x.probe(sample)
-    if kind == 'apply_derivatives': return x.apply_derivatives(sample[0], sample[1], order)
-    if kind == 'entries_derivatives': return x.entries_derivatives(sample[0], sample[1], order)
-    return x.probe_derivatives(sample[0], sample[1], order)
+    if kind == 'apply_derivatives': return dd.forward(x, 'apply', sample[0], sample[1], order)
+    if kind == 'entries_derivatives': return dd.forward(x, 'entries', sample[0], sample[1], order)
+    return dd.forward(x, 'probe', sample[0], sample[1], order)
 
 
 def reg_value(geom_kind, x_dense, cores):
@@ -120,7 +118,22 @@ def point_cores(pt):
 
 
 def tangent_ragged(v):
-    return v.to_t3tangent() if isinstance(v, ut3m.UT3Tangent) else v
+    return v.to_t3tangent() if isinstance(v, ubv.UT3Tangent) else v
+
+
+def coordinate_dot(a, b):
+    """The coordinate inner product of two tangents, or of a covector with a gauged tangent (its pairing), on either
+    layer (``coordinate_dot``; a covector first; a corewise covector's ``pair``)."""
+    if isinstance(a, (cv.T3CorewiseCotangent, cv.UT3CorewiseCotangent)):
+        return a.pair(b)
+    return a.coordinate_dot(b)
+
+
+def as_vector(geom, model, c):
+    """A model's covector as the vector that represents it (the geometry's Riesz map)."""
+    if isinstance(geom, t3m.SharedManifoldGeometry):
+        return geom.riesz(model.base_point, c, shared_data=model.backend.geom_aux)
+    return geom.riesz(c)
 
 
 def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
@@ -138,37 +151,43 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
                              tuple(rng.standard_normal(c.shape) for c in A0.data[1]))
     y = O.S(kind, A.to_dense(), sample, order)
     Sx = lib_S(x, kind, sample, order)
-    residual = [np.asarray(a) - np.asarray(b) for a, b in zip(Sx, y)] if kind.startswith('probe') else np.asarray(Sx) - y
 
     # the geometry + point in the requested representation
     if rep == 'ragged':
         base = t3m.MANIFOLD if geom_name == 'manifold' else t3m.COREWISE
         pt = x
     else:
-        base = ut3m.UNIFORM_MANIFOLD if geom_name == 'manifold' else ut3m.UNIFORM_COREWISE
+        base = t3m.MANIFOLD if geom_name == 'manifold' else t3m.COREWISE
         pt = ut3.UniformTuckerTensorTrain.from_t3(x)
-    geom = sg.shared(base, sharing) if shared else base
+    geom = t3m.shared(base, sharing) if shared else base
 
-    model = build_model(geom, pt, kind, sample, residual, order, weight, reg)
+    model = build_model(geom, pt, kind, sample, y, order, weight, reg)
     res = {}
     # 1. objective
     obj_hand = O.misfit(kind, X, sample, y, weight, order) + (reg_value(geom_name, X, x.data) if reg else 0.0)
     res['objective'] = rel(model.objective_value, obj_hand)
 
     # tangents at the model frame
-    p = geom.randn(model.frame)
-    q = geom.randn(model.frame)
-    Pp = geom.project(p) if geom_name == 'manifold' or shared else p
-    Pq = geom.project(q) if geom_name == 'manifold' or shared else q
+    junk = {} if rep == 'ragged' else {'zero_padding': False}   # uniform: the raw draw in the padding
+    ragged_manifold = geom_name == 'manifold'      # (either layer: the manifold's randn is gauged already)
+    at = geom.base_point(pt) if ragged_manifold and shared else (model.frame if ragged_manifold else model.base_point)   # the shared one at a point
+    p = geom.randn(at, **junk)
+    q = geom.randn(at, **junk)
+    Pp, Pq = p, q            # randn draws in the (tied, on the manifold gauged) space already
+    dense_v = (dense_of if geom_name == 'manifold' else          # the tensor of a vector: corewise, its pushforward
+               lambda v: np.asarray(pt.pushforward(v).to_dense()))
     # 2. jacobian vs S_lin(dense(Πp))
     Jp_lib = model.jacobian(p)
-    if kind.startswith('probe') and not isinstance(Jp_lib, (list, tuple)):   # uniform: packed (d,)+[o]+W+(N,)
-        Jp_lib = np.asarray(Jp_lib)
+    if kind.startswith('probe') and not isinstance(Jp_lib, (list, tuple)):   # uniform: a PackedVectors
+        Jp_lib = np.asarray(Jp_lib.array)                                         #   (d,)+[o]+W+(N,)
         res['packed_pad_zero'] = max(float(np.abs(Jp_lib[i][..., shape[i]:]).max()) if shape[i] < Jp_lib.shape[-1] else 0.0
                                      for i in range(d))
         Jp_lib = [Jp_lib[i][..., :shape[i]] for i in range(d)]
-    Jp_hand = O.S(kind, dense_of(Pp), sample, order)
-    Jq_hand = O.S(kind, dense_of(Pq), sample, order)
+    if kind.endswith('_derivatives'):        # the model's J p is in Taylor coefficients; the oracle's in derivatives
+        Jp_lib = {'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}[
+            'probe' if kind.startswith('probe') else 'apply']((order,), Jp_lib)
+    Jp_hand = O.S(kind, dense_v(Pp), sample, order)
+    Jq_hand = O.S(kind, dense_v(Pq), sample, order)
     res['jacobian'] = rel_list(Jp_lib, Jp_hand) if kind.startswith('probe') else rel(Jp_lib, Jp_hand)
     # 3. gn_quadratic
     zero = [np.zeros_like(np.asarray(a)) for a in Jp_hand] if kind.startswith('probe') else np.zeros_like(Jp_hand)
@@ -178,27 +197,27 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
         if isinstance(a, (list, tuple)):
             return float(sum(np.sum(np.asarray(u) * np.asarray(v)) for u, v in zip(a, b)))
         return float(np.sum(np.asarray(a) * np.asarray(b)))
-    reg_pp = LAM * float(Pp.corewise_inner(Pp)) if reg else 0.0
-    reg_pq = LAM * float(Pp.corewise_inner(Pq)) if reg else 0.0
+    reg_pp = LAM * float(coordinate_dot(Pp, Pp)) if reg else 0.0
+    reg_pq = LAM * float(coordinate_dot(Pp, Pq)) if reg else 0.0
     res['gn_quadratic'] = rel(model.gn_quadratic(p), pair(wJp, wJp) + reg_pp)
     # 4. <q, H p>
     Hp = model.gn_hessian(p)
-    res['gn_hessian'] = rel(float(q.corewise_inner(Hp)), pair(wJq, wJp) + reg_pq)
+    res['gn_hessian'] = rel(float(coordinate_dot(Hp, q)), pair(wJq, wJp) + reg_pq)
     # 5. gradient adjoint identity (unregularized part) : <g, v> = <ωr, ω J v> + reg pairing
     g = model.gradient
     wr = O.weighted_residual(kind, Sx, y, weight, order)
     if reg:
         if geom_name == 'manifold':
-            reg_gv = LAM * float(np.sum(X * dense_of(Pp)))
+            reg_gv = LAM * float(np.sum(X * dense_v(Pp)))
         else:
-            vr = tangent_ragged(Pp)
-            reg_gv = LAM * float(cw.corewise_dot(x.data, vr.variations.data))
+            vr = Pp.to_t3corewisetangent() if isinstance(Pp, cv.UT3CorewiseTangent) else Pp
+            reg_gv = LAM * float(cw.corewise_dot(x.data, vr.coordinates))
     else:
         reg_gv = 0.0
-    res['grad_adjoint'] = rel(float(g.corewise_inner(Pp)), pair(wr, wJp) + reg_gv)
+    res['grad_adjoint'] = rel(float(coordinate_dot(g, Pp)), pair(wr, wJp) + reg_gv)
     # 6. gradient vs finite difference of the hand objective along the retraction
     def f_along(t):
-        pt_t = geom.retract(Pp * t)
+        pt_t = model.retract(Pp * t)
         Xt = np.asarray(pt_t.to_dense())
         c = point_cores(pt_t)
         return O.misfit(kind, Xt, sample, y, weight, order) + (reg_value(geom_name, Xt, c) if reg else 0.0)
@@ -206,11 +225,12 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
     d1 = (f_along(h) - f_along(-h)) / (2 * h)
     d2 = (f_along(h / 2) - f_along(-h / 2)) / h
     fd = (4 * d2 - d1) / 3
-    res['grad_fd'] = abs(fd - float(g.corewise_inner(Pp))) / (abs(fd) + 1e-300)
-    res['_gnorm'] = float(g.corewise_norm())
-    res['_gdense'] = dense_of(g)
+    res['grad_fd'] = abs(fd - float(coordinate_dot(g, Pp))) / (abs(fd) + 1e-300)
+    gv = as_vector(geom, model, g)                    # the Riemannian gradient (corewise: g itself)
+    res['_gnorm'] = float(np.sqrt(coordinate_dot(gv, gv)))
+    res['_gdense'] = dense_v(gv)
     res['_obj'] = float(model.objective_value)
-    res['_gnq'] = float(model.gn_quadratic(g))
+    res['_gnq'] = float(model.gn_quadratic(gv))
     return res
 
 

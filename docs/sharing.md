@@ -111,8 +111,8 @@ The headline: wrap a geometry, and every optimizer works unchanged.
 
 ```python
 >>> sharing = (0, 0, 1)
->>> geom  = t3t.shared_manifold(sharing)      # = t3t.shared(t3t.MANIFOLD, sharing)
->>> geomc = t3t.shared_corewise(sharing)      # = t3t.shared(t3t.COREWISE, sharing)
+>>> geom  = t3t.shared(t3t.MANIFOLD, sharing)
+>>> geomc = t3t.shared(t3t.COREWISE, sharing)
 
 >>> A  = t3t.TuckerTensorTrain.randn((5, 5, 4), (2, 2, 2), (1, 2, 2, 1)).share(sharing)
 >>> ww = [np.random.randn(200, N) for N in A.shape]
@@ -120,7 +120,8 @@ The headline: wrap a geometry, and every optimizer works unchanged.
 >>> b  = A.apply(ww)
 >>> x0 = t3t.TuckerTensorTrain.zeros(A.shape, A.tucker_ranks, A.tt_ranks)
 
->>> x_fit, stats = t3t.newton_cg(geom, 'apply', ww, b, x0, max_newton=30)
+>>> oracle, batch = t3t.LeastSquaresOracle(), t3t.LeastSquaresBatch('apply', (), ww, b)
+>>> x_fit, stats = t3t.newton_cg(geom, oracle, batch, x0, max_newton=30)
 >>> print(bool(np.all(x_fit.has_shared_tucker_factors(sharing))))         # every iterate stays tied
 True
 >>> err = np.linalg.norm(x_fit.to_dense() - A.to_dense()) / np.linalg.norm(A.to_dense())
@@ -130,9 +131,9 @@ True
 ```
 
 Every iterate stays exactly tied (one factor array per group). At a shared point the tied tangent
-directions are: **TT variations unrestricted**, and per group **one common gauged ambient direction
-`Ḋ`** driving all the group's Tucker variations (`V_i = S_iᵀ Ḋ` in the frame's coordinates — the
-`S_i` factors are part of the orthogonal frame's own factorization). The wrapper's projection lands
+directions are: **TT coordinates unrestricted**, and per group **one common gauged ambient direction
+`Ḋ`** driving all the group's Tucker coordinates (`V_i = S_iᵀ Ḋ` in the frame's coordinates — the
+`S_i` factors are part of the orthogonal frame's own factorization). The geometry's projection lands
 on this subspace, and its retraction goes through a *tied* doubled-rank embedding truncated by the
 grouped T3-SVD, so tying is preserved by construction rather than repaired after the fact.
 
@@ -143,15 +144,15 @@ subspace in *its* metric on *its* coordinates — and the formulas genuinely dif
   tied projection is a *tilted* least-squares solve against the group's stacked-`S` SVD (solved at
   sensitivity `κ_g`, with a clipped pseudoinverse — well-defined even at rank-deficient points).
 - **`shared(COREWISE, …)`** works on raw core perturbations, where the tied subspace is simply
-  "the `Ḃ_i` are equal" and the projection is the per-group **arithmetic mean**.
+  "the `Ḃ_i` are equal" and the projection, its Riesz map, is the per-group **arithmetic mean**.
 
-Swapping the formulas would give wrong projections in both directions; the wrapper owns this so you
+Swapping the formulas would give wrong projections in both directions; each geometry owns its own so you
 never have to. Inner products are untouched (the tied subspace is linear — the restricted metric
 *is* the metric), and `IdentityRegularizer` and the residual weights compose unchanged.
 
 **The exact Hessian** (`newton_cg(..., hessian='exact')`, ragged and uniform) works on both shared geometries.
-On `shared_corewise` it is the plain Hessian of the objective in the tied cores, tied by the same
-per-group mean. On `shared_manifold` the curvature term needs the *tied lift*: the shared set is the
+On `shared(COREWISE, …)` it is the plain Hessian of the objective in the tied cores, tied by the same
+per-group mean. On `shared(MANIFOLD, …)` the curvature term needs the *tied lift*: the shared set is the
 tied parametrization (one factor per group, copied to the group's modes), so each group's tied
 coordinates lift to **one** raw factor direction, `Ḃ = M_g⁺ [V_{i₁}; …]` — the same stacked-`S` solve
 the projection uses, damped like the rest of the lift — and the normal part of the curvature is taken
@@ -159,7 +160,7 @@ against the *shared* gradient. A per-mode lift would represent the same tangent 
 direction, and its curvature would be wrong wherever a group's rank exceeds one of its modes' own
 ceilings. At a zero-padded warm start the new levels of `s_g` are zero and the solve filters them to
 exactly 0: the gated tied channel gets no curvature, just as it gets no first-order motion, while the
-TT variations carry the escape; the diagnostics' smallest lift singular value (`lift_sigma_min`)
+TT coordinates carry the escape; the diagnostics' smallest lift singular value (`lift_sigma_min`)
 reports `s_g` there. The shared retraction's second order, which makes the exact model's predicted
 decrease meaningful along it, is measured (finite differences converge at O(h²)) rather than proven. On
 measured zero-padded warm starts the exact Hessian's gain over Gauss-Newton was the same size shared or
@@ -202,7 +203,7 @@ is the shared reduction. `continuation_ranks(sharing=…)` pairs with `resize(�
 pads the group factor once (the same array at every mode) for the zero-padded warm start. A freshly
 padded shared point sits *on* the lower-rank stratum — the new levels of `s_g` are exactly zero and
 the tied Tucker channel is momentarily gated — but the escape runs through the unrestricted TT
-variations within the first optimization steps, which is why full shared rank is a **diagnostic,
+coordinates within the first optimization steps, which is why full shared rank is a **diagnostic,
 never a precondition** anywhere in the library. The loop needs no reference bookkeeping either: on the
 shared manifold, `newton_cg`'s default Newton reference is the gradient at the zero tensor of the level's
 **group** ranks, taken in the shared geometry at a canonical zero-point frame with one Haar factor per
@@ -213,7 +214,7 @@ group (so the zero point is exactly tied), not the deflated gradient of the zero
 
 The `sharing` spec is static structure (like masks): a stacked shared T3 is a `C`-stack of tied
 points with **one partition** for the whole stack, and the checkers give per-stack-element verdicts.
-The per-frame companion the manifold wrapper derives (the group centers and stacked-`S` SVD) carries
+The per-frame companion the shared manifold geometry derives (the group centers and stacked-`S` SVD) carries
 the frame stack `C` and broadcasts over a tangent stack `K` for free — the standard frame-inner
 `W + K + C` story of [`batching_and_stacking.md`](batching_and_stacking.md).
 
@@ -224,8 +225,8 @@ The optimization surface mirrors, under the usual contract
 `rank_adjustment_sweep(…, sharing=…)` on `UniformTuckerTensorTrain` (the backend function is
 `ut3svd`; mask-only truncation — one group rank mask at every group mode; no `rtol`/`atol`, as
 always on uniform),
-`has_shared_tucker_factors` on masked content, and `shared(UNIFORM_MANIFOLD, sharing)` /
-`shared(UNIFORM_COREWISE, sharing)` running the packed, compile-once fitting path (the sharing
+`has_shared_tucker_factors` on masked content, and `shared(MANIFOLD, sharing)` /
+`shared(COREWISE, sharing)` on uniform objects running the packed, compile-once fitting path (the sharing
 partition is a value-hashed *field* of the geometry beside the masks, so a rebuilt geometry is the same
 jit cache key; the per-frame companion flows as traced data, so a shared fit compiles once like an
 unshared one). Ragged vs uniform is inferred from `x0`,
@@ -233,7 +234,7 @@ as everywhere:
 
 ```python
 >>> ux0 = t3t.UniformTuckerTensorTrain.from_t3(x0)
->>> ux_fit, _ = t3t.newton_cg(t3t.shared(t3t.UNIFORM_MANIFOLD, sharing), 'apply', ww, b, ux0,
+>>> ux_fit, _ = t3t.newton_cg(t3t.shared(t3t.MANIFOLD, sharing), oracle, batch.pack(N=ux0.N), ux0,
 ...                           max_newton=30)
 >>> print(bool(np.all(ux_fit.has_shared_tucker_factors(sharing))))
 True
@@ -243,7 +244,7 @@ True
 
 ```
 
-One uniform-specific note: a shared uniform start is reduced to *shared*-minimal ranks
+One uniform-specific note: on `shared(MANIFOLD, …)` a uniform start is reduced to *shared*-minimal ranks
 transparently (`uniform_minimal(x0, sharing=…)`) — the per-mode reduction would silently untie it.
 
 ## Scope
@@ -271,7 +272,7 @@ transparently (`uniform_minimal(x0, sharing=…)`) — the per-mode reduction wo
 - **The partition is user-provided.** Automatic selection of what to share is permanently out of
   scope.
 - **Safe mode** checks tied factors at the shared entry points (`t3svd(sharing=…)`,
-  `rank_adjustment_sweep(…, sharing=…)`, the wrapper's `frame`/`retract`/`transport`,
+  `rank_adjustment_sweep(…, sharing=…)`, the shared geometries' `retract`/`transport`,
   `resize(…, sharing=…)`) and tied tangent *coordinates* at the
   manifold retraction; see [`numerical_contracts.md`](numerical_contracts.md). Full shared rank is
   never enforced (the continuation-restart argument above).

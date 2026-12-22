@@ -1,0 +1,14 @@
+# k5/battery.py, 2026-12-03 (numpy 2.4.6, py3.11). BEFORE = the tree at b7f54141 (library 614676f9); AFTER = proto_edit.py.
+# save on each tree, then compare:
+arrays: 1384; bytes 1320, signed zeros 48, rounding 16, DIFFER 0, missing 0; worst relative difference of the rounding class 3.81e-16
+# cases: 1264 (kind x order x call x C x K x every public name, plus the held-Jp route of JtJp); raised: 0 on either tree
+# signed zeros only: apply/entries nu_tilde, nu_L_tilde (padding slots); entries xi, xi_U_dot (C () and (2,), K () and (2,))
+# rounding: probe f and Jp_norm_sq (the packed reduction regrouped)
+# junk (0.0, 1e3, inf, nan in every padded slot of every input; real slots read off the ragged objects):
+AFTER:  junk matrix: 5056 runs, 0 not finite or not bitwise the clean run
+BEFORE: junk matrix: 5056 runs, 2544 not finite or not bitwise the clean run
+# cast.py (decision 43: a float32 frame, float64 y and full weight with 1e200 in their padding):
+AFTER:  f dtype float32 finite True equal to the clean True
+BEFORE: f dtype float32 finite False equal to the clean False
+# kp_slack.py (TestKpAtTTSlack per kind; same on BEFORE and on proto r1):
+# probe, apply: check passes; control 1 bites; control 2 bites. entries: check passes; control 1 bites; control 2 has no subject (the index has no edge)

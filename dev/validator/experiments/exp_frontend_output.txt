@@ -1,0 +1,26 @@
+[frontend] x.probe(ww) baseline
+   SILENT result_shape=[(3, 4), (3, 5), (3, 6)] | not wrong/unknown
+[frontend] construct TuckerTensorTrain from swapped (tt, tucker)
+   RAISES ValueError depth=4 innermost=t3toolbox/tucker_tensor_train.py:validate | innermost-in-t3toolbox=t3toolbox/tucker_tensor_train.py:validate | names-arg=True
+   msg: Inconsistent TuckerTensorTrain. | tt_cores[0] has less than 3 indices. shape=(2, 4)
+[frontend] construct with tt_cores[1] leading rank 3 != 2
+   RAISES ValueError depth=4 innermost=t3toolbox/tucker_tensor_train.py:validate | innermost-in-t3toolbox=t3toolbox/tucker_tensor_train.py:validate | names-arg=True
+   msg: Inconsistent TuckerTensorTrain. | (1, 3, 2, 1) = left_tt_ranks != right_tt_ranks = (1, 2, 2, 1)
+[frontend] construct with 2 tucker cores, 3 tt cores
+   RAISES ValueError depth=4 innermost=t3toolbox/tucker_tensor_train.py:validate | innermost-in-t3toolbox=t3toolbox/tucker_tensor_train.py:validate | names-arg=True
+   msg: Inconsistent TuckerTensorTrain. | 2 = len(tucker_cores) != len(tt_cores) = 3
+[frontend] x.probe with 2 input vectors
+   RAISES ValueError depth=4 innermost=t3toolbox/backend/packing.py:_require_input_jets | innermost-in-t3toolbox=t3toolbox/backend/packing.py:_require_input_jets | names-arg=True
+   msg: vectors must have one array per mode: expected 3, got 2
+[frontend] x.probe with ww[1] width 7
+   RAISES ValueError depth=4 innermost=t3toolbox/backend/packing.py:_require_input_jets | innermost-in-t3toolbox=t3toolbox/backend/packing.py:_require_input_jets | names-arg=True
+   msg: vectors[1] has the mode size 7; expected N_1 = 5
+[frontend] x + y with y of other mode sizes
+   RAISES ValueError depth=2 innermost=t3toolbox/tucker_tensor_train.py:__add__ | innermost-in-t3toolbox=t3toolbox/tucker_tensor_train.py:__add__ | names-arg=True
+   msg: Attempted to add TuckerTensorTrains self+other with inconsistent shapes.(4, 5, 6) = self.shape != other.shape = (4, 5, 7)
+[frontend] x + y with d=2
+   RAISES ValueError depth=2 innermost=t3toolbox/tucker_tensor_train.py:__add__ | innermost-in-t3toolbox=t3toolbox/tucker_tensor_train.py:__add__ | names-arg=True
+   msg: Attempted to add TuckerTensorTrains self+other with inconsistent shapes.(4, 5, 6) = self.shape != other.shape = (4, 5)
+[frontend] x(C=(3,)) + y(C=(2,))
+   RAISES ValueError depth=2 innermost=t3toolbox/tucker_tensor_train.py:__add__ | innermost-in-t3toolbox=t3toolbox/tucker_tensor_train.py:__add__ | names-arg=True
+   msg: Cannot add TuckerTensorTrains with different stack shapes. | (3,) = self.stack_shape != other.stack_shape = (2,)

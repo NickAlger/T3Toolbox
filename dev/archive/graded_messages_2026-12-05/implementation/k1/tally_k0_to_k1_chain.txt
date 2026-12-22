@@ -1,0 +1,159 @@
+planted chain: a rename of a renamed node, a deletion, an addition: as planted
+K0             1888 nodes  {'FAILED': 2, 'PASSED': 1881, 'SKIPPED': 5, 'SUBPASSED': 90361, 'XFAIL': 1}
+part 0         1893 nodes  {'PASSED': 1887, 'SKIPPED': 5, 'SUBPASSED': 90148, 'XFAIL': 1}
+part 1         1896 nodes  {'PASSED': 1890, 'SKIPPED': 5, 'SUBPASSED': 90398, 'XFAIL': 1}
+part 2         1900 nodes  {'FAILED': 198, 'PASSED': 1795, 'SKIPPED': 5, 'SUBFAILED': 1327, 'SUBPASSED': 89756, 'XFAIL': 1}
+part 3         1903 nodes  {'FAILED': 198, 'PASSED': 1798, 'SKIPPED': 5, 'SUBFAILED': 1327, 'SUBPASSED': 89772, 'XFAIL': 1}
+part 3 fixed   1908 nodes  {'FAILED': 198, 'PASSED': 1803, 'SKIPPED': 5, 'SUBFAILED': 1327, 'SUBPASSED': 89815, 'XFAIL': 1}
+part 4         1914 nodes  {'PASSED': 1908, 'SKIPPED': 5, 'SUBPASSED': 90809, 'XFAIL': 1}
+part 5         1904 nodes  {'PASSED': 1898, 'SKIPPED': 5, 'SUBPASSED': 90624, 'XFAIL': 1}
+
+K0 nodes: 1888; at the end of K1 kept under their name 1845, renamed 18, deleted 25; added in K1 42
+
+Renamed (K0 node -> its name at the end, with each step):
+  tests/test_data_metric.py::TestBatchMethod::test_a_batch_with_a_weight_per_block_raises_by_rank
+      renamed to TestBatchMethod::test_a_batch_with_a_block_weight_of_another_shape_raises at part 4
+  tests/test_data_metric.py::TestBatchMethod::test_it_is_data_metric_with_the_batch_s_weight_and_scale
+      renamed to TestBatchMethod::test_it_is_the_metric_of_its_kind_with_the_batch_s_two_weights_and_scale at part 4
+  tests/test_data_metric.py::TestBlocksToWeight::test_through_the_metric_it_is_the_old_block_weighting_bitwise
+      renamed to TestTheBlockWeighting::test_through_the_metric_it_is_the_old_block_weighting_bitwise at part 5
+  tests/test_data_metric.py::TestStructure::test_both_factors_are_required
+      renamed to TestTheThreeMetrics::test_every_argument_is_required at part 5
+  tests/test_dispatch.py::TestDispatch::test_jit_data_metric_and_blocks_to_weight
+      renamed to TestDispatch::test_jit_the_three_data_metrics at part 5
+  tests/test_engine_data_space.py::TestTheCheck::test_a_packed_object_has_an_edge_of_1_or_N
+      renamed to TestTheCheck::test_a_packed_object_has_the_edge_N at part 2
+  tests/test_jets.py::TestCheckers::test_check_weight_cannot_see_a_transposed_square_weight
+      renamed to TestCheckers::test_the_batch_check_cannot_see_a_transposed_square_full_weight at part 4
+  tests/test_jets.py::TestCheckers::test_check_weight_passes_the_full_form_and_none
+      renamed to TestCheckers::test_the_batch_check_passes_each_good_weight_and_none at part 4
+  tests/test_jets.py::TestCheckers::test_check_weight_raises_on_every_other_shape
+      renamed to TestCheckers::test_the_batch_check_raises_on_every_other_full_weight at part 4
+  tests/test_least_squares_oracle.py::TestTheBatch::test_check_batch
+      renamed to TestTheBatch::test_check at part 0
+  tests/test_least_squares_oracle.py::TestTheOracle::test_order_is_required_and_entries_has_no_jets
+      renamed to TestTheBatchConstructor::test_the_kind_and_the_order at part 0
+  tests/test_optimizers_frontend.py::TestFrontendOnlyAndUserOracles::test_a_user_oracle_without_a_draw
+      renamed to TestFrontendOnlyAndUserOracles::test_a_user_batch_without_a_draw at part 0
+  tests/test_sampling_definitions.py::TestTheWeightIsOfTheTypeOfZ::test_a_weight_of_another_form_raises
+      renamed to TestTheTwoWeights::test_a_weight_of_another_form_raises at part 1
+  tests/test_sampling_definitions.py::TestTheWeightIsOfTheTypeOfZ::test_against_brute_force
+      renamed to TestTheTwoWeights::test_against_brute_force at part 1
+  tests/test_sampling_definitions.py::TestTheWeightIsOfTheTypeOfZ::test_an_object_larger_than_z_where_z_has_a_size_of_one_raises
+      renamed to TestTheTwoWeights::test_an_object_larger_than_z_where_z_has_a_size_of_one_raises at part 1
+  tests/test_sampling_definitions.py::TestTheWeightIsOfTheTypeOfZ::test_data_of_another_form_raises
+      renamed to TestTheTwoWeights::test_data_of_another_form_raises at part 1
+  tests/test_sampling_typed.py::TestTheHelpers::test_the_weight_converter_and_prepare_derivative_data
+      renamed to TestTheHelpers::test_the_block_weight_converter_and_the_prepare_functions at part 5
+  tests/test_type_laws.py::TestDataMetric::test_blocks_to_weight_and_the_batch_method
+      renamed to TestDataMetric::test_the_batch_method at part 5
+
+Deleted (K0 node, with the part):
+  tests/test_data_metric.py::TestBlocksToWeight::test_the_placement_against_a_loop: deleted at part 5
+  tests/test_data_metric.py::TestBlocksToWeight::test_wrong_blocks_raise: deleted at part 5
+  tests/test_data_metric.py::TestStructure::test_a_packed_r_with_a_ragged_weight_raises: deleted at part 5
+  tests/test_data_metric.py::TestStructure::test_a_weight_never_grows_r: deleted at part 5
+  tests/test_data_metric.py::TestStructure::test_a_weight_of_another_rank_raises_and_no_weight_takes_any_r: deleted at part 5
+  tests/test_data_metric.py::TestStructure::test_the_mode_count_of_a_ragged_r_is_exact: deleted at part 5
+  tests/test_data_metric.py::TestStructure::test_the_result_has_r_s_shapes_and_structure: deleted at part 5
+  tests/test_data_metric.py::TestStructure::test_the_scale_is_a_scalar: deleted at part 5
+  tests/test_jets.py::TestCheckers::test_check_data_passes_size_1_axes_and_a_mode_leading_array: deleted at part 3
+  tests/test_jets.py::TestDerivativeData::test_a_given_weight_and_validation_data_are_converted: deleted at part 5
+  tests/test_jets.py::TestDerivativeData::test_the_objective_written_on_derivatives_is_reproduced: deleted at part 5
+  tests/test_jets.py::TestDerivativeData::test_the_weight_goes_the_opposite_way_on_its_jet_axes: deleted at part 5
+  tests/test_jets.py::TestDualJet::test_a_converter_refuses_a_weight_not_of_the_type_of_the_jet: deleted at part 3
+  tests/test_jets.py::TestDualJet::test_a_zero_dimensional_input_gives_an_array: deleted at part 3
+  tests/test_jets.py::TestDualJet::test_an_object_of_the_other_type_than_kind_says_is_not_guarded_against: deleted at part 3
+  tests/test_jets.py::TestDualJet::test_kind_decides_the_type_and_a_packed_probe_array_is_taken_mode_by_mode: deleted at part 3
+  tests/test_jets.py::TestDualJet::test_no_weight_is_ones: deleted at part 3
+  tests/test_jets.py::TestDualJet::test_the_backend_inverse_divides_by_a_zero_weight_and_raises_nothing: deleted at part 3
+  tests/test_jets.py::TestDualJet::test_the_four_functions_take_kind_then_order: deleted at part 3
+  tests/test_jets.py::TestDualJet::test_the_jet_shape_is_a_tuple_and_the_entries_kind_has_none: deleted at part 3
+  tests/test_jets.py::TestDualJet::test_the_pairing_identity: deleted at part 3
+  tests/test_jets.py::TestDualJet::test_the_result_has_the_lower_precision_of_the_jet_and_the_weight: deleted at part 3
+  tests/test_jets.py::TestDualJet::test_the_round_trip: deleted at part 3
+  tests/test_jets.py::TestDualJet::test_the_weight_enters_squared_and_every_jet_axis_is_turned: deleted at part 3
+  tests/test_least_squares_oracle.py::TestTheOracle::test_reachable_from_the_frontend: deleted at part 0
+
+Added in K1 (node, the part that added it; a node added and later renamed is listed under its last name only if it survives):
+  tests/backend/test_curvature.py::TestExactLocalModel::test_stacked_with_a_full_weight_equals_per_element: part 5 (present at the end)
+  tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_a_validation_batch_of_another_kind_or_order: part 0 (present at the end)
+  tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_a_validation_block_weight_of_another_shape_is_refused: part 4 (present at the end)
+  tests/test_data_metric.py::TestTheThreeMetrics::test_a_zero_block_deletes_the_block: part 3 (present at the end)
+  tests/test_data_metric.py::TestTheThreeMetrics::test_apply_and_entries_against_loops: part 3 (present at the end)
+  tests/test_data_metric.py::TestTheThreeMetrics::test_probe_ragged_and_packed_against_loops: part 3 (present at the end)
+  tests/test_data_metric.py::TestTheThreeMetrics::test_the_dtype_is_the_lowest_of_r_and_every_weight: part 3 (present at the end)
+  tests/test_data_metric.py::TestTheThreeMetrics::test_the_refusals: part 3 (present at the end)
+  tests/test_data_metric.py::TestTheThreeMetrics::test_with_nothing_to_apply_the_result_is_r_itself: part 3 fixed (present at the end)
+  tests/test_dense_oracle.py::TestTwoWeights::test_a_block_row_off_the_jet_box_is_refused: part 1 (present at the end)
+  tests/test_dense_oracle.py::TestTwoWeights::test_against_the_loop: part 1 (present at the end)
+  tests/test_dispatch.py::TestDispatch::test_the_block_weight_at_no_jets_is_a_new_floating_jax_array: part 3 fixed (present at the end)
+  tests/test_engine_data_space.py::TestAZeroBlockDeletesTheBlock::test_f_g_and_the_gauss_newton_terms: part 2 (present at the end)
+  tests/test_engine_data_space.py::TestTheCheck::test_the_block_weight_has_the_block_shape_exactly: part 2 (present at the end)
+  tests/test_engine_data_space.py::TestTheCheck::test_the_modes_of_a_probe_object_agree_in_everything_but_the_edge: part 2 (present at the end)
+  tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_finite_junk_in_the_padding_of_y_and_the_full_weight: part 2 (present at the end)
+  tests/test_jets.py::TestCheckers::test_check_data_passes_size_1_C_axes_and_refuses_every_other_size_1_axis: part 3 (present at the end)
+  tests/test_jets.py::TestDualJet::test_no_weight_is_the_turn_alone: part 3 (present at the end)
+  tests/test_jets.py::TestDualJet::test_the_dtype_is_the_metric_s_and_a_zero_dimensional_input_gives_an_array: part 3 (present at the end)
+  tests/test_jets.py::TestDualJet::test_the_inverse_divides_by_a_zero_weight_and_raises_nothing: part 3 (present at the end)
+  tests/test_jets.py::TestDualJet::test_the_pairing_and_the_round_trip: part 3 (present at the end)
+  tests/test_jets.py::TestDualJet::test_the_refusals: part 3 (present at the end)
+  tests/test_jets.py::TestDualJet::test_with_nothing_to_apply_the_result_is_a_view_of_the_jet: part 3 fixed (present at the end)
+  tests/test_jets.py::TestTheDerivativeBlockWeight::test_no_block_weight_returns_the_factorial_table_fresh_and_in_the_lowest_precision_of_y: part 3 (present at the end)
+  tests/test_jets.py::TestTheDerivativeBlockWeight::test_the_block_weight_returned_is_a_new_floating_array_also_with_no_jets: part 3 fixed (present at the end)
+  tests/test_jets.py::TestTheDerivativeBlockWeight::test_the_block_weight_times_the_factorials: part 3 (present at the end)
+  tests/test_jets.py::TestTheDerivativeBlockWeight::test_the_forms_and_the_validation_data: part 3 (present at the end)
+  tests/test_jets.py::TestTheDerivativeBlockWeight::test_the_objective_written_on_derivatives_is_reproduced: part 3 (present at the end)
+  tests/test_jets.py::TestTheDerivativeBlockWeight::test_the_refusals_of_the_block_weight: part 3 (present at the end)
+  tests/test_jets.py::TestTheDerivativeBlockWeight::test_with_no_jets_the_data_come_back_as_given: part 3 fixed (present at the end)
+  tests/test_least_squares_oracle.py::TestTheBatchConstructor::test_reachable_from_the_frontend: part 0 (gone before the end)
+  tests/test_least_squares_oracle.py::TestTheBatchConstructor::test_the_fields_after_y_are_keywords: part 0 (present at the end)
+  tests/test_least_squares_oracle.py::TestTheBatchConstructor::test_the_static_fields_are_aux_data: part 0 (present at the end)
+  tests/test_least_squares_oracle.py::TestTheOracle::test_reachable_from_the_frontend: part 1 (present at the end)
+  tests/test_optimizers_frontend.py::TestOneKindAndOrderPerFit::test_a_drawn_batch_of_another_kind_or_order: part 0 (present at the end)
+  tests/test_optimizers_frontend.py::TestOneKindAndOrderPerFit::test_a_validation_batch_of_another_kind_or_order: part 0 (present at the end)
+  tests/test_optimizers_frontend.py::TestTheTranslation::test_a_packed_old_probe_dataset_on_a_uniform_start_is_the_ragged_one: part 4 (present at the end)
+  tests/test_oracle_data_space.py::TestCheckBatch::test_each_part_wrong_with_both_weights: part 4 (present at the end)
+  tests/test_oracle_data_space.py::TestPacking::test_pack_batch_refuses_what_packing_would_hide: part 4 (present at the end)
+  tests/test_oracle_data_space.py::TestTheOraclesOwnSums::test_inf_and_nan_in_the_padding_of_a_packed_y_and_full_weight_are_read_by_nothing: part 4 (present at the end)
+  tests/test_oracle_data_space.py::TestTheOraclesOwnSums::test_the_engine_s_rule_when_the_engine_is_not_asked: part 4 (present at the end)
+  tests/test_sampling_definitions.py::TestTheTwoWeights::test_every_name_that_reads_the_seed_reads_both_weights: part 1 (present at the end)
+
+Kept or renamed nodes whose counts changed (K0 -> end): 35
+  tests/backend/test_optimizers.py::TestOracleSeam::test_optional_outputs_are_checked_where_needed: {'SUBPASSED': 4, 'PASSED': 1} -> {'SUBPASSED': 8, 'PASSED': 1}
+  tests/test_block_sums.py::TestSharedData::test_shared_by_the_stack_and_by_the_samples: {'SUBPASSED': 6, 'PASSED': 1} -> {'SUBPASSED': 9, 'PASSED': 1}
+  tests/test_contractions_sharding.py::TestInterpreterAnyAxisSharding::test_every_sub_axis_of_every_group_shards_free: {'SUBPASSED': 455, 'FAILED': 2} -> {'SUBPASSED': 228, 'PASSED': 1}
+  tests/test_data_metric.py::TestBatchMethod::test_it_is_the_metric_of_its_kind_with_the_batch_s_two_weights_and_scale: {'SUBPASSED': 2, 'PASSED': 1} -> {'SUBPASSED': 24, 'PASSED': 1}
+  tests/test_data_metric.py::TestTheThreeMetrics::test_every_argument_is_required: {'PASSED': 1} -> {'SUBPASSED': 3, 'PASSED': 1}
+  tests/test_data_metric.py::TestValues::test_apply_and_entries: {'SUBPASSED': 90, 'PASSED': 1} -> {'SUBPASSED': 72, 'PASSED': 1}
+  tests/test_data_metric.py::TestValues::test_probe_ragged_with_a_tuple_and_with_an_array_weight: {'SUBPASSED': 36, 'PASSED': 1} -> {'SUBPASSED': 30, 'PASSED': 1}
+  tests/test_dispatch.py::TestDispatch::test_jit_the_three_data_metrics: {'SUBPASSED': 98, 'PASSED': 1} -> {'SUBPASSED': 70, 'PASSED': 1}
+  tests/test_dispatch.py::TestDispatch::test_jit_jets_and_data_preparation: {'SUBPASSED': 274, 'PASSED': 1} -> {'SUBPASSED': 284, 'PASSED': 1}
+  tests/test_dispatch.py::TestDispatch::test_one_dispatch_over_all_the_inputs_of_a_call: {'SUBPASSED': 13, 'PASSED': 1} -> {'SUBPASSED': 20, 'PASSED': 1}
+  tests/test_engine_data_space.py::TestAgainstTheReference::test_the_engine_is_the_reference: {'SUBPASSED': 135, 'PASSED': 1} -> {'SUBPASSED': 252, 'PASSED': 1}
+  tests/test_engine_data_space.py::TestTheCheck::test_a_packed_object_has_the_edge_N: {'SUBPASSED': 3, 'PASSED': 1} -> {'SUBPASSED': 6, 'PASSED': 1}
+  tests/test_engine_data_space.py::TestTheCheck::test_other_forms_raise: {'SUBPASSED': 7, 'PASSED': 1} -> {'SUBPASSED': 50, 'PASSED': 1}
+  tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_mixed_edges: {'SUBPASSED': 2, 'PASSED': 1} -> {'SUBPASSED': 8, 'PASSED': 1}
+  tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_modes_with_different_size_1_axes: {'SUBPASSED': 3, 'PASSED': 1} -> {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_y_and_the_weight_constant_over_the_edge: {'SUBPASSED': 8, 'PASSED': 1} -> {'SUBPASSED': 12, 'PASSED': 1}
+  tests/test_jets.py::TestCheckers::test_the_batch_check_passes_each_good_weight_and_none: {'SUBPASSED': 76, 'PASSED': 1} -> {'SUBPASSED': 110, 'PASSED': 1}
+  tests/test_jets.py::TestCheckers::test_every_public_function_has_a_doctest: {'SUBPASSED': 13, 'PASSED': 1} -> {'SUBPASSED': 16, 'PASSED': 1}
+  tests/test_jets.py::TestCheckers::test_the_checkers_raise_on_an_unknown_kind_and_a_bad_jet_shape: {'SUBPASSED': 3, 'PASSED': 1} -> {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_jets.py::TestDualJet::test_the_dual_jet_is_the_weights_then_the_turn: {'SUBPASSED': 44, 'PASSED': 1} -> {'SUBPASSED': 16, 'PASSED': 1}
+  tests/test_jets.py::TestFrontendReach::test_the_names_of_t3toolbox_fitting: {'SUBPASSED': 13, 'PASSED': 1} -> {'SUBPASSED': 15, 'PASSED': 1}
+  tests/test_least_squares_oracle.py::TestTheBatch::test_check: {'SUBPASSED': 13, 'PASSED': 1} -> {'SUBPASSED': 16, 'PASSED': 1}
+  tests/test_optimizers_frontend.py::TestTheTranslation::test_each_old_form_is_the_new_form: {'SUBPASSED': 7, 'PASSED': 1} -> {'SUBPASSED': 9, 'PASSED': 1}
+  tests/test_optimizers_frontend.py::TestTheTranslation::test_newton_cg_weight_forms_and_kinds: {'SUBPASSED': 11, 'PASSED': 1} -> {'SUBPASSED': 13, 'PASSED': 1}
+  tests/test_oracle_data_space.py::TestAZeroWeightDeletesASample::test_f_g_and_JtJp_are_those_of_the_batch_without_it: {'SUBPASSED': 10, 'PASSED': 1} -> {'SUBPASSED': 20, 'PASSED': 1}
+  tests/test_oracle_data_space.py::TestFResolution::test_against_a_dense_sum_over_zs_shape: {'SUBPASSED': 120, 'PASSED': 1} -> {'SUBPASSED': 150, 'PASSED': 1}
+  tests/test_oracle_data_space.py::TestPacking::test_garbage_in_the_packed_padding_changes_nothing: {'SUBPASSED': 3, 'PASSED': 1} -> {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_oracle_data_space.py::TestPacking::test_pack_batch_packs_the_weight_by_the_rule_of_y: {'SUBPASSED': 5, 'PASSED': 1} -> {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_oracle_data_space.py::TestStackedDataAreSeparateFits::test_each_element_is_its_own_fit: {'SUBPASSED': 15, 'PASSED': 1} -> {'SUBPASSED': 30, 'PASSED': 1}
+  tests/test_oracle_data_space.py::TestUnbiasedOverEverySubset::test_with_a_partly_broadcast_weight: {'SUBPASSED': 10, 'PASSED': 1} -> {'SUBPASSED': 20, 'PASSED': 1}
+  tests/test_sampling_definitions.py::TestTheTwoWeights::test_a_weight_of_another_form_raises: {'SUBPASSED': 16, 'PASSED': 1} -> {'SUBPASSED': 30, 'PASSED': 1}
+  tests/test_sampling_definitions.py::TestTheTwoWeights::test_against_brute_force: {'SUBPASSED': 135, 'PASSED': 1} -> {'SUBPASSED': 216, 'PASSED': 1}
+  tests/test_sampling_definitions.py::TestTheTwoWeights::test_data_of_another_form_raises: {'SUBPASSED': 4, 'PASSED': 1} -> {'SUBPASSED': 10, 'PASSED': 1}
+  tests/test_sampling_variables.py::TestResultDtype::test_float32_anywhere_read_gives_float32: {'SUBPASSED': 4, 'PASSED': 1} -> {'SUBPASSED': 6, 'PASSED': 1}
+  tests/test_type_laws.py::TestDataMetric::test_the_batch_method: {'SUBPASSED': 12, 'PASSED': 1} -> {'SUBPASSED': 6, 'PASSED': 1}
+
+Not passing in the last log: 0 []

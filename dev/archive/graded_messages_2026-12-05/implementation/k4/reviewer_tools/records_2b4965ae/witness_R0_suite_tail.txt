@@ -1,0 +1,3 @@
+=========================== short test summary info ============================
+FAILED tests/test_packing.py::TestTheModule::test_the_re_exports_are_the_same_functions
+1 failed, 1945 passed, 5 skipped, 1 xfailed, 1 warning, 91809 subtests passed in 1987.68s (0:33:07)

@@ -1,0 +1,105 @@
+baseline: 1945 nodes {'PASSED': 1939, 'SKIPPED': 5, 'SUBPASSED': 91159, 'XFAIL': 1}
+new:      1952 nodes {'PASSED': 1946, 'SKIPPED': 5, 'SUBPASSED': 91809, 'XFAIL': 1}
+  tests/test_jets.py::TestCheckers::test_an_object_larger_than_z_where_z_has_a_size_of_one_raises
+      baseline {'SUBPASSED': 4, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestCheckers::test_check_data_passes_every_good_y
+      baseline {'SUBPASSED': 33, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestCheckers::test_check_data_passes_size_1_C_axes_and_refuses_every_other_size_1_axis
+      baseline {'SUBPASSED': 11, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestCheckers::test_check_data_raises_on_each_wrong_y
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestCheckers::test_check_sample_passes_every_good_sample
+      baseline {'SUBPASSED': 33, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestCheckers::test_check_sample_raises_on_each_wrong_form_of_the_index
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestCheckers::test_check_sample_raises_on_each_wrong_form_of_the_input_jets
+      baseline {'SUBPASSED': 2, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestCheckers::test_no_backend_module_calls_a_checker
+      baseline {'SUBPASSED': 48, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestCheckers::test_the_batch_check_cannot_see_a_transposed_square_full_weight
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestCheckers::test_the_batch_check_passes_each_good_weight_and_none
+      baseline {'SUBPASSED': 110, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestCheckers::test_the_batch_check_raises_on_every_other_full_weight
+      baseline {'SUBPASSED': 19, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestCheckers::test_the_checkers_raise_on_an_unknown_kind_and_a_bad_jet_shape
+      baseline {'SUBPASSED': 2, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestCheckers::test_the_trap_of_a_forgotten_jet_shape
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestTheModule::test_every_public_function_has_a_doctest
+      baseline {'SUBPASSED': 16, 'PASSED': 1}
+      new      {'SUBPASSED': 14, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestAFitOfAnIndexWithListMembers::test_newton_cg
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestEveryIndexPath::test_eagerly
+      baseline {}
+      new      {'SUBPASSED': 304, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestEveryIndexPath::test_numpy_s_indexing_is_the_loop
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_ragged_sequences.py::TestEveryIndexPath::test_under_jit_with_traced_members
+      baseline {}
+      new      {'SUBPASSED': 114, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestRaggedFacesRefuseAUniformObject::test_each_refuses_a_uniform_object_naming_its_twin
+      baseline {}
+      new      {'SUBPASSED': 18, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestRaggedFacesRefuseAUniformObject::test_each_see_also_names_its_twin
+      baseline {}
+      new      {'SUBPASSED': 18, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestRaggedFacesRefuseAUniformObject::test_the_faces_are_the_functions_of_the_three_modules_that_have_a_twin
+      baseline {}
+      new      {'SUBPASSED': 3, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestRaggedFacesRefuseAUniformObject::test_the_twin_takes_the_same_arguments
+      baseline {}
+      new      {'SUBPASSED': 18, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheBatchReadsAnIndexInItsForm::test_a_packed_index_is_read_along_its_samples
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheBatchReadsAnIndexInItsForm::test_pack_index_under_jit_with_list_members
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheBatchReadsAnIndexInItsForm::test_ragged_and_packed
+      baseline {}
+      new      {'SUBPASSED': 13, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheBatchReadsAnIndexInItsForm::test_take_under_jit
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheBatchReadsAnIndexInItsForm::test_the_oracle_s_own_sums_read_the_sample_by_the_engine_s_rule
+      baseline {}
+      new      {'SUBPASSED': 9, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheRefusals::test_the_ambient_transposes_read_the_form_first
+      baseline {}
+      new      {'SUBPASSED': 6, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheRefusals::test_the_fix_is_named
+      baseline {}
+      new      {'SUBPASSED': 6, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheRefusals::test_the_table
+      baseline {}
+      new      {'SUBPASSED': 376, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheReleasedCallForm::test_entries
+      baseline {}
+      new      {'SUBPASSED': 8, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheReleasedCallForm::test_entries_derivatives
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformLayer::test_a_dtype_that_is_not_an_integer_one_is_refused
+      baseline {}
+      new      {'SUBPASSED': 10, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformLayer::test_the_frontend_takes_either_form
+      baseline {}
+      new      {'SUBPASSED': 3, 'PASSED': 1}
+34 nodes differ

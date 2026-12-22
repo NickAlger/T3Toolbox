@@ -1,17 +1,17 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""Tests for the backend rank-policy helpers (``t3toolbox.backend.ranks``).
+"""Tests for the backend rank-policy helpers (``t3toolbox.backend.algebra.ranks``).
 
 Focus: the Section 5.4.1 rank-continuation update ``compute_continuation_ranks`` and the
 ``edge_condition_numbers`` it is built on. Expected new ranks are worked by hand against
-``compute_minimal_ranks`` (the paper's "useless-rank removal"). numpy-only: these are pure host
+``compute_minimal_ranks`` (removal of useless rank). numpy-only: these are pure host
 arithmetic on ranks (structure), never traced under jit."""
 import unittest
 
 import numpy as np
 
-import t3toolbox.backend.ranks as ranks
+import t3toolbox.backend.algebra.ranks as ranks
 
 
 class TestEdgeConditionNumbers(unittest.TestCase):
@@ -435,12 +435,12 @@ class TestSharedFrameHasMinimalRanks(unittest.TestCase):
         """The rank keywords that kept their spelling in 2026.5.0 (plan section 5.2), passed by keyword from the
         physical frames: down = the Tucker factors' rows, up = the TT-shaped cores' middle legs. A frame whose stores
         all differ is not minimal; a minimal one is. (The verdict is symmetric in down/up; the keywords are pinned.)"""
-        import t3toolbox.frame_variations_format as bvf
+        import t3toolbox.tangent_vectors as bvf
         import t3toolbox.tucker_tensor_train as t3
         np.random.seed(0)
         for structure, minimal in ((((5, 6, 7), (3, 6, 2), (1, 2, 5, 1)), False),
                                    (((5, 6, 7), (3, 5, 3), (1, 3, 3, 1)), True)):
-            F = bvf.T3Frame.from_t3(t3.TuckerTensorTrain.randn(*structure))
+            F = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(*structure)).frame
             stores = dict(down_ranks=tuple(c.shape[0] for c in F.data[0]),
                           up_ranks=tuple(c.shape[1] for c in F.data[1]),
                           left_ranks=tuple(c.shape[0] for c in F.data[2]) + (1,),
@@ -460,8 +460,8 @@ class TestOrthogonalRepresentationRanks(unittest.TestCase):
 
     @staticmethod
     def _actual(x):
-        import t3toolbox.frame_variations_format as fvf
-        fr = fvf.T3Frame.from_t3(x)
+        import t3toolbox.tangent_vectors as fvf
+        fr = fvf.t3_orthogonal_representations(x).frame
         down = tuple(D.shape[-2] for D in fr.down_tucker_cores)
         up = tuple(U.shape[-2] for U in fr.up_tt_cores)
         left = tuple(L.shape[-3] for L in fr.left_tt_cores) + (fr.left_tt_cores[-1].shape[-1],)

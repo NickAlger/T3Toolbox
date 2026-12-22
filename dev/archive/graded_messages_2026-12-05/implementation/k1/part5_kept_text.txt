@@ -1,0 +1,51 @@
+== t3toolbox/backend/apply.py: 11 unchanged, 4 changed, 0 added, 0 removed
+   changed t3_apply_ambient_transpose                         header same
+   changed tv_apply_transpose                                 header same
+   changed t3_apply_corewise_transpose                        header same
+   changed t3_apply_corewise_hessian                          header same
+== t3toolbox/backend/entries.py: 11 unchanged, 3 changed, 0 added, 0 removed
+   changed tv_entries_transpose                               header same
+   changed t3_entries_corewise_transpose                      header same
+   changed t3_entries_corewise_hessian                        header same
+== t3toolbox/backend/fitting.py: 48 unchanged, 1 changed, 0 added, 0 removed
+   changed _y_metric_y_terms                                  header same
+== t3toolbox/backend/jets.py: 38 unchanged, 10 changed, 0 added, 8 removed
+   changed <docstring>                                        header CHANGED
+   changed __all__                                            header CHANGED
+   changed _taylor_block_weight                               header CHANGED
+   changed _read_jet_axes                                     header CHANGED
+   changed _read_full_weight                                  header CHANGED
+   changed _probe_pairs                                       header CHANGED
+   changed _apply_pair                                        header CHANGED
+   changed _turned_back                                       header CHANGED
+   changed _prepare_derivative_data                           header CHANGED
+   changed _metric                                            header same
+   removed _check_pair
+   removed _mode_weights
+   removed _taylor_weight
+   removed _taylor_weights
+   removed blocks_to_weight
+   removed data_metric
+   removed derivative_weight_to_taylor_weight
+   removed prepare_derivative_data
+== t3toolbox/backend/probing.py: 15 unchanged, 3 changed, 0 added, 0 removed
+   changed tv_probe_transpose                                 header same
+   changed t3_probe_corewise_transpose                        header same
+   changed t3_probe_corewise_hessian                          header same
+== t3toolbox/backend/sampling_steps.py: 53 unchanged, 1 changed, 0 added, 0 removed
+   changed _modes                                             header CHANGED
+== t3toolbox/fitting.py: 68 unchanged, 2 changed, 1 added, 1 removed
+   changed <docstring>                                        header CHANGED
+   changed __all__                                            header CHANGED
+   added   import:from t3toolbox.backend.jets import derivatives_to_taylor, taylor_to_derivatives, derivative_block_weight_to_taylor, prepare_probe_derivative_data, prepare_apply_derivative_data, probe_data_metric, apply_data_metric, entries_data_metric, affine_jet, index_to_one_hot
+   removed import:from t3toolbox.backend.jets import derivatives_to_taylor, taylor_to_derivatives, derivative_block_weight_to_taylor, prepare_probe_derivative_data, prepare_apply_derivative_data, derivative_weight_to_taylor_weight, prepare_derivative_data, probe_data_metric, apply_data_metric, entries_data_metric, data_metric, blocks_to_weight, affine_jet, index_to_one_hot
+== t3toolbox/manifold.py: 120 unchanged, 3 changed, 0 added, 0 removed
+   changed T3Tangent                                          header CHANGED
+   changed T3Tangent.probe_transpose                          header same
+   changed T3Tangent.apply_transpose                          header same
+== t3toolbox/tucker_tensor_train.py: 152 unchanged, 5 changed, 0 added, 0 removed
+   changed TuckerTensorTrain                                  header CHANGED
+   changed TuckerTensorTrain.probe_corewise_transpose         header same
+   changed TuckerTensorTrain.apply_ambient_transpose          header same
+   changed TuckerTensorTrain.apply_corewise_transpose         header same
+   changed TuckerTensorTrain.probe_corewise_hessian           header same

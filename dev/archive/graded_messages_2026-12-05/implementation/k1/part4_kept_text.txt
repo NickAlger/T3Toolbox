@@ -1,0 +1,63 @@
+== t3toolbox/backend/fitting.py: 30 unchanged, 14 changed, 5 added, 5 removed
+   changed <docstring>                                        header CHANGED
+   changed LeastSquaresBatch                                  header CHANGED
+   changed LeastSquaresBatch.<docstring>                      header CHANGED
+   changed LeastSquaresBatch.__init__                         header CHANGED
+   changed LeastSquaresBatch.data_metric                      header CHANGED
+   changed LeastSquaresBatch.check                            header same
+   changed LeastSquaresBatch.take                             header same
+   changed _BATCH_LEAVES                                      header CHANGED
+   changed _stack_of_frame                                    header same
+   changed _take_W                                            header CHANGED
+   changed _take_data_space                                   header CHANGED
+   changed LeastSquaresOracle                                 header CHANGED
+   changed LeastSquaresOracle.<docstring>                     header CHANGED
+   changed LeastSquaresOracle.query                           header same
+   added   LeastSquaresBatch.block_weight
+   added   LeastSquaresBatch.full_weight
+   added   _check_data_space
+   added   _selected
+   added   _y_metric_y_terms
+   removed LeastSquaresBatch.weight
+   removed _arrays_of
+   removed _y_block_metric_y
+   removed _y_metric_y
+   removed _y_times_metric_y
+== t3toolbox/backend/jets.py: 48 unchanged, 7 changed, 1 added, 1 removed
+   changed <docstring>                                        header CHANGED
+   changed __all__                                            header CHANGED
+   changed _metric                                            header same
+   changed data_metric                                        header same
+   changed check_sample                                       header same
+   changed _check_of_type_of_z                                header CHANGED
+   changed check_data                                         header same
+   added   _check_against_z
+   removed check_weight
+== t3toolbox/backend/optimizer_display.py: 28 unchanged, 2 changed, 0 added, 0 removed
+   changed <docstring>                                        header CHANGED
+   changed make_newton_display                                header same
+== t3toolbox/backend/optimizers.py: 224 unchanged, 6 changed, 0 added, 0 removed
+   changed LocalModel                                         header CHANGED
+   changed LocalModel.<docstring>                             header CHANGED
+   changed _prepare_jit_inputs                                header same
+   changed _TR_RESOLUTION_FACTOR                              header CHANGED
+   changed _objective_resolution                              header same
+   changed newton_cg                                          header same
+== t3toolbox/backend/uniform_fitting.py: 9 unchanged, 3 changed, 0 added, 1 removed
+   changed <docstring>                                        header CHANGED
+   changed __all__                                            header CHANGED
+   changed pack_batch                                         header CHANGED
+   removed pack_data
+== t3toolbox/backend/ut3_operations.py: 30 unchanged, 0 changed, 0 added, 1 removed
+   removed _pack_data_space
+== t3toolbox/fitting.py: 67 unchanged, 3 changed, 1 added, 1 removed
+   changed <docstring>                                        header CHANGED
+   changed __all__                                            header CHANGED
+   changed prepare_batch                                      header same
+   added   import:from t3toolbox.backend.jets import derivatives_to_taylor, taylor_to_derivatives, derivative_block_weight_to_taylor, prepare_probe_derivative_data, prepare_apply_derivative_data, derivative_weight_to_taylor_weight, prepare_derivative_data, probe_data_metric, apply_data_metric, entries_data_metric, data_metric, blocks_to_weight, affine_jet, index_to_one_hot
+   removed import:from t3toolbox.backend.jets import derivatives_to_taylor, taylor_to_derivatives, derivative_weight_to_taylor_weight, prepare_derivative_data, data_metric, blocks_to_weight, affine_jet, index_to_one_hot
+== t3toolbox/optimizers.py: 44 unchanged, 3 changed, 1 added, 0 removed
+   changed _old_fit                                           header same
+   changed _old_draw                                          header same
+   changed newton_cg                                          header same
+   added   import:import t3toolbox.backend.ut3_operations as ut3_operations

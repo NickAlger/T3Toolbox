@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settling the target · The story of the refactor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="page">
+  <nav class="top"><a href="index.html">The story of the refactor</a><span>Chapter 2 of 9</span></nav>
+  <p class="kicker">Chapter 2 · 2026-11-15 and 16</p>
+  <h1>Settling the target</h1>
+  <p class="lede">Over two nights and a day the maintainer and Claude worked through an agenda of design questions
+  one at a time, fixed a notation, split the work in two, and approved a plan for the first part.</p>
+</header>
+<main>
+  <h2>An agenda without answers</h2>
+
+  <p>The list the maintainer asked for after his diagnosis became <code>TARGET_DECISIONS.md</code>: "This list
+  asks questions. It proposes no answers." Each row was one decision about the target, ordered by dependence, from
+  scope and jets to names and verification. Decisions of 2026-11-14 came back marked "To confirm", or "Reopened"
+  if their reason had been compatibility or "as the library does today".</p>
+
+  <p>The rows were settled in conversation with the <em>orchestrator</em>, the Claude session that put the
+  questions, ran checks, kept the records, and would later run the building work. It brought one row at a time with a
+  proposal and its evidence; the maintainer answered, often in a line; the answer went into the row and into a
+  log, <code>REVIEW_DECISIONS.md</code>, timed to the minute. The list grew as questions surfaced: 54 rows on the
+  afternoon of 2026-11-15, 56 the next morning, 57 at the end.</p>
+
+  <ol class="timeline">
+    <li><time>2026-11-15, early morning</time><p>The agenda begun; the jets settled first. At 05:53 he paused:
+    "Thanks for talking through this slowly; this has really clarified things for me. It's nice to see everything
+    come together in a coherent mathematical framework."</p></li>
+    <li><time>2026-11-15, 15:34 to 23:23</time><p>Resumed, the open rows sorted into seven groups at his request.
+    He reported 2026.5.0 out, and the work moved onto a branch. The notation was fixed at 23:23.</p></li>
+    <li><time>2026-11-16, 00:03 to 04:46</time><p>Three groups finished through the night; 41 rows decided at the
+    pause.</p></li>
+    <li><time>2026-11-16, 13:03 to 16:45</time><p>The fitting layer; then the split into two parts.</p></li>
+    <li><time>2026-11-16, 16:57 to 21:16</time><p>The plan for Part 1 written, reviewed, answered and
+    approved.</p></li>
+  </ol>
+
+  <h2>The ground rules</h2>
+
+  <p>The agenda opens with eight ground rules, recorded as the maintainer's and used as the criteria for every
+  row:</p>
+  <table>
+    <tr><th class="num">#</th><th>Rule, as the agenda records it</th></tr>
+    <tr><td class="num">0.1</td><td>Compatibility with today's behaviour is not a criterion. This is a breaking
+    change with a wide blast radius, and that is accepted.</td></tr>
+    <tr><td class="num">0.2</td><td>The target is decided before the sequencing.</td></tr>
+    <tr><td class="num">0.3</td><td>Design as if writing the library today, knowing what is known now.</td></tr>
+    <tr><td class="num">0.4</td><td>The end state must let a consumer (T3Polynomial first) use every addition
+    without rewriting the optimizers and without changing T3Toolbox.</td></tr>
+    <tr><td class="num">0.5</td><td>Code is readable statically: immutable data of basic types, no containers
+    whose contents must be inspected, each array its own argument.</td></tr>
+    <tr><td class="num">0.6</td><td>The framework gives users control of performance choices. The target scale is
+    very large problems sharded across many GPUs. Small-scale CPU timings do not decide anything.</td></tr>
+    <tr><td class="num">0.7</td><td>Keep it simple, and avoid state.</td></tr>
+    <tr><td class="num">0.8</td><td>Tolerance tests for numerical operations, exact tests for structural
+    things.</td></tr>
+  </table>
+
+  <p>On scope he gave principles rather than answers: "They are not hard answers but more principles to help
+  guide judgement." Everything downstream of sampling was open: "Redesign may be considered for all areas
+  downstream of sampling, including the optimization and fitting layer, and frontend and backend
+  <em>sampling</em> functions." The T3-SVD, orthogonalization, the main data structures, both layouts and both
+  array backends were fixed. And: "When criteria conflict, there is no hard rule that allows us to avoid
+  thoughtful consideration on a case-by-case basis."</p>
+
+  <p>That first evening, after Claude's context had been compacted, he had the impression it was reaching for the
+  prototypes to recall how things were done: "the prototype is just that; the way the code is written there may
+  be what we are going for, or it may be something that was done for expediency and not intended for the actual
+  refactor." The library's own contributor notes became the reference for the form of the code.</p>
+
+  <h2>Jets first</h2>
+
+  <p>The first rows decided were the ones his diagnosis had named. Taylor coefficients would replace derivatives
+  everywhere: "The user can ask for the old derivative mode if they like, and we make it happen by scaling and
+  weighting. Taylor coefficients becomes the default and is used for everything under the hood." A day later
+  derivative mode left the fitting layer altogether, served instead by standalone functions that convert
+  derivative data before a fit.</p>
+
+  <p>Order 0, the plain operation, would be the one-coefficient case of the same functions, on a condition: "If
+  we can make this work without sacrificing performance for order-0, then we should do it." He had tried it when
+  he first wrote the jets and got extra contractions. In Claude's assessment, on one small probe case, the order
+  was a group of axes that vanishes when empty; at order 0 the jetted functions then made the same 124
+  contractions as a jet-free program, and under JAX the two traced programs were identical. Larger problems and
+  the uniform layer were not assessed.</p>
+
+  <p>Then one function for both, an old goal of his: "One goal I had previously was to merge the sample and
+  jetted sample frontend functions so that they would dispatch to either jetted or unjetted versions based on the
+  input types." Claude prototyped
+  <code>probe(ww, pp=None, order=0)</code>, with the order declared rather than read off the arrays, and at 04:04
+  he approved it: "Perfect. This is good for a frontend method of the flagship classes, and a backend function
+  which uses the engine under the hood." The <code>*_derivatives</code> names would go. (The form changed again
+  two days later; see chapter 3.)</p>
+
+  <p>That evening, at 19:08, he decided that a product of two full jets would be taken by a scan over the orders. Six minutes
+  later: "Oh hold on. We need to think more about the scan. Performance is important." Asked how the library
+  already did it, Claude found that its own cost table had treated every contraction as equally expensive.
+  Counted properly, the library's scheme cost 6 percent more than a plain loop at order 4, and the alternative
+  Claude had recommended 2 to 7 times as much. At 19:32 the library's scan became the default, with a loop as the
+  other choice, to be made through the plan.</p>
+
+  <h2>The notation</h2>
+
+  <p>By 21:57 on 2026-11-15 six quantities still had no name. With his request for a list came a ruling: "Trying to keep consistency with the t4s paper's notation through this
+  refactor is an impossible task." At 22:11 a new letter filled one gap ("zeta is great!"). At 22:24 he widened
+  the question: "Let's allow ourselves the freedom to explore broader concepts for the naming scheme. This is all
+  still in the planning stage, so there is no precedent to worry about. What is the minimal amount of information
+  that is required to identify a variable?" He suggested naming a quantity by the core and leg it comes out of (μ
+  would be "L2"), or seeing it as a fully contracted subnetwork on one side of an edge.</p>
+
+  <p>Claude's analysis found three things that identify a quantity: which side of which edge is contracted; which
+  basis the cut edge is written in (the point's own stores L and D, or the frame's others, R and U); and what was
+  varied. Of 32 combinations, 22 occur. Two schemes followed: eight letters, one per side and basis, or four letters and a
+  basis. Counting from the first proposal, that made six naming schemes, four of them between 22:11 and 23:23
+  that night.</p>
+
+  <p>Of four letters and a basis he said at 23:02: "I think this is the best so far. However, there is still great
+  potential for confusion." His remedy was pictures: a table of tensor-network diagrams, one row per quantity,
+  each drawing the subnetwork it contracts beside its name and shape. Claude drew seven, he asked for Greek
+  letters with tildes and dots as in a formula, and then:</p>
+
+  <blockquote class="nick"><p>This is excellent and further confirms that this notation is the right one. I want
+  to lock in this new notation. We will have to make a lot of changes to this proposal and the dev/graded_messages
+  directory.</p><cite>Nick, 2026-11-15, 23:23</cite></blockquote>
+
+  <p>The rule: <code>mu</code>, <code>nu</code>, <code>xi</code> and <code>eta</code> name the four sides; each has
+  a usual basis, the store it travels away from (L, R, D, U); the other basis is written after the letter
+  (<code>nu_L</code>, <code>eta_D</code>, <code>mu_R</code>, <code>xi_U</code>); the grade comes last
+  (<code>_tilde</code>, <code>_dot</code>, <code>_tilde_dot</code>). The record gives the reasons: a name reads
+  without a table, a step function's name agrees with what it returns, and on a T3's own cores, with one basis per
+  edge, the four bare letters serve alone. Smaller dislikes surfaced later that night: of his paper notation
+  q = (V′, H′), "The primes probably not a good idea in the code" (it became <code>(D_dot, L_dot)</code>); and
+  "I do not like the name Jp_sumsq since the desired quantity is ||Jp||=&lt;Jp,Jp&gt; under weighted norm/inner
+  product" (it became <code>Jp_norm_sq</code>).</p>
+
+  <p>He set four steps to carry it through: a page defining every quantity; an agent that, given only that page,
+  draws the remaining diagrams; an agent that surveys the folder; and an editor and a reviewer iterating. The
+  diagram agent drew all 21 remaining rows correctly and listed 17 unclear places, all fixed. There was one
+  scare. At 00:03: "This is making me worried that
+  we somehow changed the probing algorithm in this proposal process". The arrays were checked against the
+  library's: nothing had changed, but the word "seed" had been used two ways. At 00:12: "Ok, understood. The
+  terminology and looking at the diagram confused me about the tildes."</p>
+
+  <h2>The engine, the frame and the oracle</h2>
+
+  <p>Through the rest of that night and the next afternoon the shape of the code was settled.</p>
+
+  <dl class="terms">
+    <dt>One engine, every variable public</dt>
+    <dd>The <em>engine</em> is one backend function, <code>sampling_variables</code>, that computes whatever
+    sampling variables a caller names, intermediates as well as outputs, and reuses those the caller already
+    holds. He saw no clear place to draw a line, "which suggests that we provide all of them". Of held variables:
+    "Check shapes, trust values."</dd>
+
+    <dt>The weight as an argument of the engine</dt>
+    <dd>When Claude suggested that the misfit need not be weighted inside: "There needs to be consistency between
+    f and its derivatives. Therefore, if g, JtJp, and Kp are weighted, then f must be weighted. … If the user
+    supplies the same weight to all these functions, then the results they get are derivatives of each other
+    without extra work." So the engine took one optional weight, ones by default, for all four.</dd>
+
+    <dt>The frame, with optional centers</dt>
+    <dd>Claude leaned towards adding the point's center cores to the frame. He asked instead for both routes: the
+    frame stays four stores, and the centers, <code>Vc</code> and <code>Hc</code>, travel beside it when
+    available, so that a probe's value needs no extra sweep. At 01:52: "Agree with proposal for 4.1 and first half
+    of 4.3. Also, agree that wrong centers should error in safe mode."</dd>
+
+    <dt>A kind closed, an oracle open</dt>
+    <dd>A <em>kind</em> became just the string <code>'probe'</code>, <code>'apply'</code> or
+    <code>'entries'</code>, closed inside the sampling layer. The point where users extend the library moved up to
+    the fitting layer, as a protocol for an objective. At 02:22: "Agree with split. I have been wanting to do
+    something like this for some time." At 02:52, on the name: "Oracle is ok, let's go with it. I see your point
+    about jargon, but I have not thought of anything better".</dd>
+
+    <dt>An oracle without data</dt>
+    <dd>The oracle's one operation (later named <code>query</code>) takes the names wanted and the variables
+    held, and returns values and what to hold next. He questioned it ("we are trying very hard to avoid state (a
+    worthy goal) for an operation that is fundamentally about state"), weighed alternatives, and at 13:51 came
+    back to it: "I have a greater appreciation for your original design with oracle.evaluate." At 15:26 he asked
+    to see the optimizer's signature, and seeing the data folded into the oracle: "I am concerned about how the
+    data is bundled with other things at such a high level and so early in the program." By 15:44 the oracle was
+    a description with no arrays and the data a batch beside it:
+    <code>newton_cg(geom, oracle, batch, x0, regularizer=None, ...)</code>.</dd>
+  </dl>
+
+  <h2>Held back, and two parts</h2>
+
+  <p>At his wish the rows about performance were held back for a later sitting, and by the afternoon of
+  2026-11-16 they were the only rows still open, seven of them: whether a step runs one site at a time or all at
+  once, the contraction order inside a term, the defaults, where a plan lives, padded samples for entries,
+  automatic sizing of chunks, and sharding.</p>
+
+  <blockquote class="nick"><p>The refactor has gotten big enough to the point where I am having trouble holding
+  all of it in my mind at once. Therefore, I would like to try to find way to cleanly split it into two parts. One
+  of which we can move forward on without much more planning, and the other which comes later.</p>
+  <cite>Nick, 2026-11-16, 16:35</cite></blockquote>
+
+  <p>Claude proposed the line, and at 16:45 he agreed: "Ok, let's do it." <strong>Part 1</strong> is what is
+  computed: the variables and their names, the conventions, how the layers talk, every computation carried out as
+  the library already did it. <strong>Part 2</strong> is how: the plan and every performance option, changing no
+  number. Part 2 would add optional arguments to Part 1's interface, never change it, and Part 1 would be the
+  reference every Part 2 option is tested against. The cost was named: Part 1 has no chunking of samples, so large
+  jetted fits on the uniform layer would use more memory until Part 2.</p>
+
+  <p>Would Part 1 be released alone? "No, both parts are needed for the release. Work remains on the separate
+  branch until both parts are complete." The old kernels were to be deleted as the last step of Part 1, at first
+  behind a benchmark of new against old; that evening the benchmark moved to Part 2, against the released
+  2026.5.0, and the deletion was left to the tests alone.</p>
+
+  <h2>The plan for Part 1</h2>
+
+  <p>He asked for "a focused implementation plan document for part 1, which includes not just what we want to do,
+  but also how we will do it". One agent wrote it and a second reviewed it. Their brief said: "A plan that
+  silently decides an open design question is wrong." Four rounds took the plan from its first draft at 17:14 to
+  the reviewer's agreement at 18:04, and all 35 findings were accepted. Among them: the planned port of
+  T3Polynomial could not have worked as written; the suite would have gone red between two slices; the only
+  end-to-end sharding test would have been deleted without notice.</p>
+
+  <p>The evening was his. At 18:13 he accepted the table of names but one, the form of the merged sampling
+  functions; his concern was "that it should be thought through and a first principles decision should be made",
+  and at 18:18 the rule was set: the object first, then the sample, then what is applied. Between 19:11 and 20:35
+  he answered the plan's 28 open points, some with rulings of his own ("There is no such thing as safe mode in the
+  backend"), some by accepting the proposal. At 20:59 seven more were closed, and at 21:16:</p>
+
+  <blockquote class="nick"><p>Plan approved. Go ahead.</p><cite>Nick, 2026-11-16, 21:16</cite></blockquote>
+
+  <p>The approved plan had 21 <em>slices</em>, each a unit of work reviewed and committed on its own:</p>
+  <table>
+    <tr><th>Slices</th><th>What each was to do</th></tr>
+    <tr><td>P0</td><td>A baseline, and an inventory of every use of the old names</td></tr>
+    <tr><td>P1 to P4</td><td><code>jet_contract</code>, the contraction function extended to multiply jets; a
+    reference module of slow dense definitions of every variable; helpers for jets and for preparing data; checks
+    of a frame that form no dense tensor</td></tr>
+    <tr><td>P5 to P11</td><td>The engine in seven steps: the plain probe, the tilde grade, the dots, the Hessian
+    term, apply and entries, the batch stacks, the uniform layer</td></tr>
+    <tr><td>P12, P13</td><td>The backend and frontend sampling functions rebuilt on the engine</td></tr>
+    <tr><td>P14, P15</td><td>The oracle and the batch, added alongside; the geometry's frame returning its
+    centers</td></tr>
+    <tr><td>P16, P17</td><td>The switch of the fitting layer and optimizers to the oracle, then of the examples and
+    pages</td></tr>
+    <tr><td>P18 to P20</td><td>A dry port of T3Polynomial's main fit; documentation; deletion of the old
+    kernels</td></tr>
+  </table>
+
+  <h2>How the work was to be carried out</h2>
+
+  <p>He set the process at 20:51. For each slice an implementer agent writes it and a reviewer agent critiques it
+  until the reviewer signs off (both Fable 5.2 at medium effort); the orchestrator then looks it over and commits
+  it, and only then does the next slice start. A slice hands over its code, its tests, a note of any departure
+  from the plan, and the results of its <em>gate</em>, a script that runs the tests, the doctests, the
+  documentation build and the examples. Major issues go to the maintainer: by the plan's definition, a departure
+  from a decided row, from a public name, or from the order of the slices. Minor issues the orchestrator decides
+  and records.</p>
+
+  <p>At 23:36, in a cloud workspace of two cores and 7 GB, the first slice, P0, was committed. The next chapter
+  begins there.</p>
+
+  <h2>How the answers were given</h2>
+
+  <p>One thing about these two days does not show on the face of the records. Much of the agenda was settled at
+  night, in exchanges minutes apart. Between 00:56 and 04:46 on 2026-11-16 the count of decided rows rose from 22
+  to 41; the seven rows of one group took thirty-four minutes, from 02:22 to 02:56, with answers such as
+  "Perfect. sketch looks good" (02:34) and "Confirmed." (02:56).</p>
+
+  <p>Some approvals covered a list in one line. At 04:26 on 2026-11-15: "Yes, all of these decisions are approved,
+  including the two ones which I did not say"; the two were points of Claude's that he had not answered. At
+  18:13 on 2026-11-16, of thirty names the writer agent had proposed: "I agree with all the proposals in the table
+  of names", with one held back. At 19:11 six of the plan's open points were answered as proposed, and at 20:59
+  seven more whose answers Claude had written: "Agree with all O-29 -- O-35. Names approved."</p>
+
+  <p>In the records these answers stand beside the rows he argued through, marked decided or settled in the same
+  words; the agenda's legend defines "Decided" as "The maintainer decided this on principle". The plan took them
+  as its authority, and the work that followed built on them as settled. Some he reversed himself within days; others
+  stood until a later arc renamed or reshaped them. Chapter 7 returns to this pattern.</p>
+
+  <h2>Where the records are</h2>
+
+  <p>The full facts are in <a href="../09_DECISIONS.md"><code>09_DECISIONS.md</code></a> (decisions in force,
+  and those marked for a second look), <a href="../03_DESIGN_sampling.md"><code>03_DESIGN_sampling.md</code></a>
+  (the design), <a href="../02_GLOSSARY.md"><code>02_GLOSSARY.md</code></a> (the notation),
+  <a href="../05_BUILT_part1.md"><code>05_BUILT_part1.md</code></a> (the slices as built) and
+  <a href="../10_PROCESS.md"><code>10_PROCESS.md</code></a> (how the work was run).</p>
+
+  <p>The original notes are archived under <code>dev/archive/graded_messages_2026-12-05/</code>:
+  <code>TARGET_DECISIONS.md</code> (rows not amended after 2026-11-19; the latest dated note wins),
+  <code>REVIEW_DECISIONS.md</code> (entries 12 to 110), <code>SAMPLE_VARIABLES.md</code>,
+  <code>NOTATION_HISTORY.md</code>, <code>reviews/notation_2026-11-15/</code>, <code>PART1_PLAN.md</code> (as
+  approved, commit <code>9d070e18</code>) and <code>reviews/part1_plan/</code>.</p>
+</main>
+<footer class="page">
+  <nav class="pager">
+    <a href="01_why.html"><span>Previous</span>Why the sampling layer had to change</a>
+    <a href="03_first_slices_and_the_jets.html"><span>Next</span>The first slices, and a detour through jets</a>
+  </nav>
+</footer>
+</body>
+</html>

@@ -1,0 +1,39 @@
+sanity rows (clean uniform against ragged, per element): 28, not ok/z: 0
+
+== engine: 444 rows, 420 clean (every output ok/z), 24 not
+  engine                         apply   corewise w                  1e3  | ok/NZ: w
+  engine                         apply   corewise w                  inf  | ok/NF: w
+  engine                         apply   corewise w                  nan  | ok/NF: w
+  engine                         apply   manifold w                  1e3  | ok/NZ: w
+  engine                         apply   manifold w                  inf  | ok/NF: w
+  engine                         apply   manifold w                  nan  | ok/NF: w
+  engine                         probe   corewise w                  1e3  | ok/NZ: w
+  engine                         probe   corewise w                  inf  | ok/NF: w
+  engine                         probe   corewise w                  nan  | ok/NF: w
+  engine                         probe   manifold w                  1e3  | ok/NZ: w
+  engine                         probe   manifold w                  inf  | ok/NF: w
+  engine                         probe   manifold w                  nan  | ok/NF: w
+
+== held: 444 rows, 444 clean (every output ok/z), 0 not
+
+== cast: 8 rows, 4 clean (every output ok/z), 4 not
+  engine                         apply   corewise w                  1e200(f64) | CHG/NZ: w
+  engine                         apply   manifold w                  1e200(f64) | CHG/NZ: w
+  engine                         probe   corewise w                  1e200(f64) | CHG/NZ: w
+  engine                         probe   manifold w                  1e200(f64) | CHG/NZ: w
+
+== twins: 822 rows, 822 clean (every output ok/z), 0 not
+
+== oracle: 84 rows, 84 clean (every output ok/z), 0 not
+
+== unscale: 27 rows, 3 clean (every output ok/z), 24 not
+  ut3_unscale_coordinates        -       point    B                  1e3  | ok/NZ: tucker
+  ut3_unscale_coordinates        -       point    B                  inf  | ok/NF: tucker
+  ut3_unscale_coordinates        -       point    B                  nan  | ok/NF: tucker
+  ut3_unscale_coordinates        -       point    G                  1e3  | ok/NZ: tt
+  ut3_unscale_coordinates        -       point    G                  inf  | ok/NF: tt
+  ut3_unscale_coordinates        -       point    G                  nan  | ok/NF: tt
+  ut3_unscale_coordinates        -       point    scales             inf  | ok/NF: tucker
+  ut3_unscale_coordinates        -       point    scales             nan  | ok/NF: tucker
+
+1857 rows, 60 s

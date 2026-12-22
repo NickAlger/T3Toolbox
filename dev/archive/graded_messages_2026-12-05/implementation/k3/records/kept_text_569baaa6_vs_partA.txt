@@ -1,0 +1,147 @@
+== t3toolbox/backend/apply.py: 6 unchanged, 9 changed, 0 added, 0 removed
+   changed <docstring>                                        header CHANGED
+   changed t3_apply                                           header same
+   changed t3_apply_ambient_transpose                         header same
+   changed tv_apply                                           header same
+   changed tv_apply_transpose                                 header same
+   changed t3_apply_corewise_tangent                          header same
+   changed t3_apply_corewise_transpose                        header same
+   changed t3_apply_corewise_hessian                          header same
+   changed dense_apply                                        header same
+== t3toolbox/backend/entries.py: 5 unchanged, 9 changed, 2 added, 0 removed
+   changed <docstring>                                        header CHANGED
+   changed t3_entries                                         header CHANGED
+   changed t3_entries_ambient_transpose                       header CHANGED
+   changed tv_entries                                         header CHANGED
+   changed tv_entries_transpose                               header CHANGED
+   changed t3_entries_corewise_tangent                        header CHANGED
+   changed t3_entries_corewise_transpose                      header CHANGED
+   changed t3_entries_corewise_hessian                        header CHANGED
+   changed dense_entries                                      header CHANGED
+   added   import:import numbers
+   added   import:import t3toolbox.backend.packing as packing
+== t3toolbox/backend/fitting.py: 32 unchanged, 17 changed, 1 added, 0 removed
+   changed LeastSquaresBatch                                  header CHANGED
+   changed LeastSquaresBatch.<docstring>                      header CHANGED
+   changed LeastSquaresBatch.kind                             header CHANGED
+   changed LeastSquaresBatch.order                            header CHANGED
+   changed LeastSquaresBatch.sample                           header CHANGED
+   changed LeastSquaresBatch.y                                header CHANGED
+   changed LeastSquaresBatch.full_weight                      header CHANGED
+   changed LeastSquaresBatch.__init__                         header CHANGED
+   changed LeastSquaresBatch.check                            header same
+   changed LeastSquaresBatch._w_axes                          header same
+   changed LeastSquaresBatch._W                               header same
+   changed LeastSquaresBatch.take                             header same
+   changed _y_metric_y_terms                                  header same
+   changed _take_data_space                                   header CHANGED
+   changed LeastSquaresOracle                                 header CHANGED
+   changed LeastSquaresOracle.<docstring>                     header CHANGED
+   changed LeastSquaresOracle.query                           header same
+   added   import:import numbers
+== t3toolbox/backend/jets.py: 41 unchanged, 3 changed, 1 added, 4 removed
+   changed <docstring>                                        header CHANGED
+   changed __all__                                            header CHANGED
+   changed index_to_one_hot                                   header CHANGED
+   added   import:import numbers
+   removed _check_of_type_of_z
+   removed _require_input_jets
+   removed check_data
+   removed check_sample
+== t3toolbox/backend/packing.py: 19 unchanged, 14 changed, 1 added, 0 removed
+   changed <docstring>                                        header CHANGED
+   changed _index_member                                      header CHANGED
+   changed _require_index_members                             header CHANGED
+   changed pack_index                                         header CHANGED
+   changed _require_input_jets                                header same
+   changed check_vectors                                      header same
+   changed check_index                                        header CHANGED
+   changed _check_data                                        header same
+   changed check_probe_data                                   header same
+   changed check_apply_data                                   header same
+   changed check_entries_data                                 header CHANGED
+   changed check_probe_full_weight                            header same
+   changed check_entries_full_weight                          header CHANGED
+   changed _check_against_z                                   header CHANGED
+   added   _UNPACK
+== t3toolbox/backend/probing.py: 9 unchanged, 9 changed, 2 added, 0 removed
+   changed <docstring>                                        header CHANGED
+   changed t3_probe                                           header same
+   changed tv_probe                                           header same
+   changed tv_probe_transpose                                 header same
+   changed t3_probe_ambient_transpose                         header same
+   changed t3_probe_corewise_tangent                          header same
+   changed t3_probe_corewise_transpose                        header same
+   changed t3_probe_corewise_hessian                          header same
+   changed dense_probe                                        header same
+   added   _require_per_mode
+   added   import:import t3toolbox.backend.packing as packing
+== t3toolbox/backend/sampling_definitions.py: 107 unchanged, 6 changed, 0 added, 0 removed
+   changed <docstring>                                        header CHANGED
+   changed _setting                                           header same
+   changed _modes_of_data                                     header CHANGED
+   changed w                                                  header same
+   changed z                                                  header same
+   changed f                                                  header same
+== t3toolbox/backend/sampling_steps.py: 53 unchanged, 1 changed, 1 added, 0 removed
+   changed w_one_hot_step                                     header CHANGED
+   added   import:import t3toolbox.backend.packing as packing
+== t3toolbox/backend/sampling_variables.py: 175 unchanged, 8 changed, 6 added, 0 removed
+   changed <docstring>                                        header CHANGED
+   changed _read_setting                                      header CHANGED
+   changed _check_stacks                                      header CHANGED
+   changed _data_space_arrays                                 header CHANGED
+   changed _check_form                                        header CHANGED
+   changed _check_held                                        header same
+   changed _uniform_index                                     header same
+   changed sampling_variables                                 header CHANGED
+   added   _PER
+   added   _per
+   added   _require_layout
+   added   _require_ragged_sample
+   added   import:import numbers
+   added   import:import t3toolbox.backend.packing as packing
+== t3toolbox/backend/uniform_fitting.py: 10 unchanged, 2 changed, 1 added, 0 removed
+   changed pack_sample                                        header CHANGED
+   changed pack_batch                                         header same
+   added   import:from t3toolbox.backend import packing
+== t3toolbox/fitting.py: 70 unchanged, 1 changed, 0 added, 0 removed
+   changed _is_packed                                         header same
+== t3toolbox/manifold.py: 115 unchanged, 7 changed, 2 added, 1 removed
+   changed T3Tangent                                          header CHANGED
+   changed T3Tangent.probe                                    header same
+   changed T3Tangent.probe_transpose                          header same
+   changed T3Tangent.apply                                    header same
+   changed T3Tangent.entries                                  header CHANGED
+   changed T3Tangent.apply_transpose                          header same
+   changed T3Tangent.entries_transpose                        header CHANGED
+   added   import:import numbers
+   added   import:import t3toolbox.backend.packing as packing
+   removed import:import t3toolbox.backend.jets as jets
+== t3toolbox/optimizers.py: 47 unchanged, 1 changed, 0 added, 0 removed
+   changed _old_fit                                           header same
+== t3toolbox/tucker_tensor_train.py: 139 unchanged, 17 changed, 2 added, 1 removed
+   changed _sample_shape                                      header CHANGED
+   changed TuckerTensorTrain                                  header CHANGED
+   changed TuckerTensorTrain.entries                          header CHANGED
+   changed TuckerTensorTrain.apply                            header same
+   changed TuckerTensorTrain.probe                            header same
+   changed TuckerTensorTrain.probe_ambient_transpose          header same
+   changed TuckerTensorTrain.probe_corewise_transpose         header same
+   changed TuckerTensorTrain.apply_ambient_transpose          header same
+   changed TuckerTensorTrain.entries_ambient_transpose        header CHANGED
+   changed TuckerTensorTrain.apply_corewise_transpose         header same
+   changed TuckerTensorTrain.entries_corewise_transpose       header CHANGED
+   changed TuckerTensorTrain.probe_corewise_tangent           header same
+   changed TuckerTensorTrain.apply_corewise_tangent           header same
+   changed TuckerTensorTrain.entries_corewise_tangent         header CHANGED
+   changed TuckerTensorTrain.probe_corewise_hessian           header same
+   changed TuckerTensorTrain.apply_corewise_hessian           header same
+   changed TuckerTensorTrain.entries_corewise_hessian         header CHANGED
+   added   import:import numbers
+   added   import:import t3toolbox.backend.packing as packing
+   removed import:import t3toolbox.backend.jets as jets
+== t3toolbox/uniform_tucker_tensor_train.py: 139 unchanged, 1 changed, 1 added, 1 removed
+   changed _check_sample                                      header CHANGED
+   added   import:import t3toolbox.backend.packing as packing
+   removed import:import t3toolbox.backend.jets as jets

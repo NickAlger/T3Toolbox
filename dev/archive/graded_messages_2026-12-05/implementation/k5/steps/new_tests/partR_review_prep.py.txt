@@ -1,0 +1,61 @@
+    def test_each_twin_refuses_each_of_its_per_mode_arguments(self):
+        """Through each twin, every argument it hands the engine besides its point or frame (``T1``) and its
+        sample (``E1``, ``E2``), given in the ragged form, each alone: a probe ``c`` (held as ``Jp`` by a transpose,
+        as ``r`` by the Hessian: ``E5``), an apply or entries ``c`` as a tuple (``E6``), the core directions (``E9``)
+        and the variations (``E8``): the engine's ``TypeError``, its words before the first ``;`` exactly. With
+        ``T1`` and ``E1``/``E2`` (``test_T1_...``, ``test_E1_E2_...``) every refusable argument of the 19 twins is
+        covered."""
+        ww, index = packing.pack_vectors(self.ww, N=7), packing.pack_index(self.index)
+        c_probe = [self.rng.standard_normal(self.W + (n,)) for n in self.SHAPE]
+        c_probe_K = [self.rng.standard_normal(self.W + (2, n)) for n in self.SHAPE]
+        c_apply, c_entries = self.rng.standard_normal(self.W), self.rng.standard_normal((6,))
+        c_apply_K, c_entries_K = self.rng.standard_normal(self.W + (2,)), self.rng.standard_normal((6, 2))
+        cd, rcd = self.ud.data[:2], tuple(tuple(cores) for cores in self.direction.data)
+        u, uf, uv, rv = self.u.data, self.uf.data, self.uv.data, tuple(tuple(cores) for cores in self.rv.data)
+        E5 = 'sampling_variables: on a uniform frame the held %s is one packed array, (d,)+F+W+[K]+C+(N,)'
+        E6 = r'^sampling_variables: the held %s is one array of shape \([0-9, ]*\); got a tuple of length 1$'
+        E8 = 'sampling_variables: on a uniform frame the direction V is one supercore, (d,)+K+C+(nU,N)'
+        E9 = 'sampling_variables: on a uniform frame the direction D_dot is one supercore, (d,)+K+C+(nD,N)'
+        rows = (   # twin, argument, the call, the words (E6: a pattern of the whole message)
+            ('ut3_probe_corewise_transpose', 'c', lambda: ut3_sampling.ut3_probe_corewise_transpose(u, ww, c_probe),
+             E5 % 'Jp'),
+            ('ut3_probe_corewise_hessian', 'c', lambda: ut3_sampling.ut3_probe_corewise_hessian(
+                u, ww, c_probe, cd), E5 % 'r'),
+            ('ut3_probe_corewise_hessian', 'core_directions', lambda: ut3_sampling.ut3_probe_corewise_hessian(
+                u, ww, packing.pack_vectors(c_probe, N=7), rcd), E9),
+            ('ut3_probe_corewise_tangent', 'core_directions',
+             lambda: ut3_sampling.ut3_probe_corewise_tangent(u, ww, rcd), E9),
+            ('ut3_apply_corewise_tangent', 'core_directions',
+             lambda: ut3_sampling.ut3_apply_corewise_tangent(u, ww, rcd), E9),
+            ('ut3_entries_corewise_tangent', 'core_directions',
+             lambda: ut3_sampling.ut3_entries_corewise_tangent(u, index, rcd), E9),
+            ('ut3_apply_corewise_transpose', 'c',
+             lambda: ut3_sampling.ut3_apply_corewise_transpose(u, ww, (c_apply,)), E6 % 'Jp'),
+            ('ut3_entries_corewise_transpose', 'c',
+             lambda: ut3_sampling.ut3_entries_corewise_transpose(u, index, (c_entries,)), E6 % 'Jp'),
+            ('ut3_apply_corewise_hessian', 'c',
+             lambda: ut3_sampling.ut3_apply_corewise_hessian(u, ww, (c_apply,), cd), E6 % 'r'),
+            ('ut3_apply_corewise_hessian', 'core_directions',
+             lambda: ut3_sampling.ut3_apply_corewise_hessian(u, ww, c_apply, rcd), E9),
+            ('ut3_entries_corewise_hessian', 'c',
+             lambda: ut3_sampling.ut3_entries_corewise_hessian(u, index, (c_entries,), cd), E6 % 'r'),
+            ('ut3_entries_corewise_hessian', 'core_directions',
+             lambda: ut3_sampling.ut3_entries_corewise_hessian(u, index, c_entries, rcd), E9),
+            ('utv_probe', 'variations', lambda: utv_sampling.utv_probe(uf, rv, ww), E8),
+            ('utv_apply', 'variations', lambda: utv_sampling.utv_apply(uf, rv, ww), E8),
+            ('utv_entries', 'variations', lambda: utv_sampling.utv_entries(uf, rv, index), E8),
+            ('utv_probe_transpose', 'c', lambda: utv_sampling.utv_probe_transpose(uf, ww, c_probe_K), E5 % 'Jp'),
+            ('utv_apply_transpose', 'c', lambda: utv_sampling.utv_apply_transpose(uf, ww, (c_apply_K,)), E6 % 'Jp'),
+            ('utv_entries_transpose', 'c',
+             lambda: utv_sampling.utv_entries_transpose(uf, index, (c_entries_K,)), E6 % 'Jp'),
+        )
+        for twin, argument, call, words in rows:
+            with self.subTest(twin=twin, argument=argument):
+                if words.startswith('^'):
+                    with self.assertRaisesRegex(TypeError, words):
+                        call()
+                else:
+                    self.refused(TypeError, words, None, call)
+        # the packed forms, run: the probe Hessian's c and directions, the variations of a tangent
+        ut3_sampling.ut3_probe_corewise_hessian(u, ww, packing.pack_vectors(c_probe, N=7), cd)
+        utv_sampling.utv_probe(uf, uv, ww)

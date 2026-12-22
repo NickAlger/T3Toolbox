@@ -100,7 +100,7 @@ vector with a **stack** of them. The distinction is `K` (tangent stack) vs `C` (
 
 - A single tangent vector — or a **tangent (`K`) stack**, a bundle of tangents sharing *one* frame — lives
   in **one** tangent space, so its rank is uniform. This is automatic (they share a frame) and is the *one*
-  genuine uniform-rank requirement. The bv-pair check enforces it structurally: the variation rank masks
+  genuine uniform-rank requirement. The bv-pair check enforces it structurally: the coordinate rank masks
   must be **constant along `K`** (= the frame's gauge-shifted masks broadcast over `K`).
 - A **frame (`C`) stack** is a batch of tangents at *different* bases. It is a tangent vector to the
   **product** manifold `M_{n_1,r_1} × … × M_{n_C,r_C}`, which is smooth even when the factors are different

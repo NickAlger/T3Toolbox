@@ -6,13 +6,12 @@ import numpy as np
 sys.path.insert(0, '.')
 import oracle as O
 import sweep_models as SM
+import _fits as F
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.shared_geometry as sg
 import t3toolbox.optimizers as topt
-from t3toolbox.backend.regularization import IdentityRegularizer
+from t3toolbox.backend.optimization.regularization import IdentityRegularizer
 
 LAM = 0.3
 failures = []
@@ -26,7 +25,7 @@ def hand_objective(pt, kind, sample, y, weight, order, geom_name, reg):
     return m, r
 
 
-import t3toolbox.backend.uniform_fitting as uf
+import t3toolbox.backend.optimization.uniform_fitting as uf
 def rewrap(x_cores, x0):
     if isinstance(x0, ut3.UniformTuckerTensorTrain):
         x0m = uf.uniform_minimal(x0)           # the frontend optimizes the minimal-reduced point
@@ -51,8 +50,8 @@ def geometry_for(rep, geom_name, shared, sharing):
     if rep == 'ragged':
         base = t3m.MANIFOLD if geom_name == 'manifold' else t3m.COREWISE
     else:
-        base = ut3m.UNIFORM_MANIFOLD if geom_name == 'manifold' else ut3m.UNIFORM_COREWISE
-    return sg.shared(base, sharing) if shared else base
+        base = t3m.MANIFOLD if geom_name == 'manifold' else t3m.COREWISE
+    return t3m.shared(base, sharing) if shared else base
 
 
 def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, seed=11):
@@ -61,13 +60,15 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, seed=11):
     reg = IdentityRegularizer(LAM) if regspec else None
     geom = geometry_for(rep, geom_name, shared, sharing)
     x0 = x if rep == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x)
-    kw = dict(order=order, weight=weight, regularizer=reg)
+    oracle, batch = F.old_vocabulary(kind, sample, y, x.shape, order, weight)
+    batch = F.frontend_batch(batch, x0, junk=False)       # packed to x0's N for a uniform point
+    kw = dict(regularizer=reg)
     res = {}
     # ---- newton_cg with a callback capturing x_cores
     recs = []
     def cb(info):
         recs.append(info)
-    x_nt, st = topt.newton_cg(geom, kind, sample, y, x0, max_newton=3, callback=cb, **kw)
+    x_nt, st = topt.newton_cg(geom, oracle, batch, x0, max_newton=3, callback=cb, **kw)
     errs = []
     for info, h in zip(recs, st['history']):
         pt = rewrap(info.x_cores, x0)
@@ -85,8 +86,8 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, seed=11):
     res['_newton_dense'] = np.asarray(x_nt.to_dense())
     res['newton_descends'] = 0.0 if st['losses'][-1] <= st['losses'][0] else 1.0
     # ---- gradient_descent: losses[k] == hand objective at the iterate the (k)-iteration run returns
-    x_g3, st3 = topt.gradient_descent(geom, kind, sample, y, x0, n_iter=3, **kw)
-    x_g4, st4 = topt.gradient_descent(geom, kind, sample, y, x0, n_iter=4, **kw)
+    x_g3, st3 = topt.gradient_descent(geom, oracle, batch, x0, n_iter=3, **kw)
+    x_g4, st4 = topt.gradient_descent(geom, oracle, batch, x0, n_iter=4, **kw)
     m0, r0 = hand_objective(x0, kind, sample, y, weight, order, geom_name, reg)
     m3, r3 = hand_objective(x_g3, kind, sample, y, weight, order, geom_name, reg)
     res['gd_obj'] = max(SM.rel(st3['losses'][0], m0 + r0), SM.rel(st4['losses'][3], m3 + r3))
@@ -94,12 +95,12 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, seed=11):
     res['_gd_dense'] = np.asarray(x_g4.to_dense())
     # ---- mc_sgd: one full-batch check at the end -> losses[0] == hand objective at the returned x
     rng = np.random.default_rng(3)
-    x_mc, stm = topt.mc_sgd(geom, kind, sample, y, x0, rng, 6, max_iter=6, check_every=6, **kw)
+    x_mc, stm = topt.mc_sgd(geom, oracle, batch, x0, rng, 6, max_iter=6, check_every=6, **kw)
     m, r = hand_objective(x_mc, kind, sample, y, weight, order, geom_name, reg)
     res['mc_obj'] = SM.rel(stm['losses'][0], m + r)
     # ---- adam: losses every 50 iterations -> losses[0] == hand objective at the returned cores
     rng = np.random.default_rng(3)
-    x_ad, sta = topt.adam(geom, kind, sample, y, x0, rng, 6, max_iter=50, lr=1e-2, **kw)
+    x_ad, sta = topt.adam(geom, oracle, batch, x0, rng, 6, max_iter=50, lr=1e-2, **kw)
     m, r = hand_objective(x_ad, kind, sample, y, weight, order, geom_name, reg)
     res['adam_obj'] = SM.rel(sta['losses'][0], m + r)
     return res

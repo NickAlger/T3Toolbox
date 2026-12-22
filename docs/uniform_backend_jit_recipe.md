@@ -21,8 +21,8 @@ Jit the **whole per-step kernel once**, closing over the loop-invariant masks; t
 >>> import numpy as np, jax
 >>> import t3toolbox.tucker_tensor_train as t3
 >>> import t3toolbox.uniform_tucker_tensor_train as ut3
->>> from t3toolbox.backend.ufv_conversions import ut3_orthogonal_representations
->>> from t3toolbox.backend.utv_operations import utv_retract
+>>> from t3toolbox.backend.algebra.ufv_conversions import ut3_orthogonal_representations
+>>> from t3toolbox.backend.algebra.utv_operations import utv_retract
 >>> np.random.seed(0)
 >>> x = ut3.UniformTuckerTensorTrain.from_t3(
 ...         t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)))
@@ -32,9 +32,9 @@ Jit the **whole per-step kernel once**, closing over the loop-invariant masks; t
 ... def step(supercores):
 ...     traces.append(1)                                             # runs at TRACE time only
 ...     data = (supercores[0], supercores[1], shape, masks)          # masks/shape CLOSED OVER (constants)
-...     frame_data, var_data = ut3_orthogonal_representations(data)  # re-orthogonalize INSIDE the trace
-...     var_data = (0.9 * var_data[0], 0.9 * var_data[1]) + var_data[2:]  # stand-in gradient step
-...     return utv_retract(frame_data, var_data)[:2]                 # retract -> new supercores
+...     frame_data, centers = ut3_orthogonal_representations(data)   # re-orthogonalize INSIDE the trace
+...     step_coordinates = (0.9 * centers[0], 0.9 * centers[1])      # stand-in gradient step, (V, H)
+...     return utv_retract(frame_data, centers, step_coordinates)[:2]  # retract -> new supercores
 >>> supercores = tuple(jax.numpy.asarray(s) for s in x.supercores)
 >>> for _ in range(3):                         # the supercores CHANGE every step
 ...     supercores = step(supercores)
@@ -44,7 +44,7 @@ Jit the **whole per-step kernel once**, closing over the loop-invariant masks; t
 ```
 
 - The frame masks are **closed over** → the kernel compiles once; no recompile.
-- `ut3_orthogonal_representations` re-derives the **frame/variation masks inside the trace** from the
+- `ut3_orthogonal_representations` re-derives the **frame masks inside the trace** from the
   *concrete* frame ranks → host-numpy constants, **constant-folded** into the compiled program. They are
   **not** part of the jit cache key (the key is the closure identity + the supercores' avals), so
   re-deriving them every step is free — it happens once, at trace time — and causes no recompile.

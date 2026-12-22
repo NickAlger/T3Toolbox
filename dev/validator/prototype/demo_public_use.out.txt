@@ -1,0 +1,4 @@
+True 2 (4, 5) (7,)
+match_shapes: ww[1] and x.tucker_cores[1] disagree on N[1].
+    ww[1]              has shape (7, 6)  so N[1] = 6   [len=d, elm_shape=W+(Ni,)]
+    x.tucker_cores[1]  has shape (3, 5)  so N[1] = 5   [len=d, elm_shape=C+(ni,Ni)]

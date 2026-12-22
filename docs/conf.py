@@ -60,6 +60,7 @@ autoapi_ignore = ['*OLD*']
 autoapi_options = [
     'members',
     'undoc-members',
+    'inherited-members',      # kept only from a private base class: see _inherited_from_a_public_class below
     'show-inheritance',
     'show-module-summary',
     'special-members',
@@ -124,7 +125,7 @@ def verbatim_signature(obj):
 
 
 # -- Duplicate-binding dedup -------------------------------------------------
-# backend/common.py deliberately rebinds several names under ``if jax_available:`` (numpy
+# backend/base/common.py deliberately rebinds several names under ``if jax_available:`` (numpy
 # fallback first, jax-aware rebinding second). astroid records every top-level binding, so
 # autoapi would document such names twice on the module page (duplicate object descriptions +
 # duplicated toctree entries). Keep the first binding, skip the rest -- the twins are
@@ -133,9 +134,22 @@ def verbatim_signature(obj):
 _seen_member_ids = set()
 
 
+# -- Inherited members --------------------------------------------------------
+# A public class whose members live on a private base class (T3Tangent and T3Cotangent on _CoordinatesAtFrame)
+# documents those members as its own: the base is not public, so its members have no page of their own. A member
+# inherited from a public class (ExplicitEquality, a library class) stays on that class's page.
+def _inherited_from_a_public_class(obj) -> bool:
+    if not getattr(obj, 'inherited', False):
+        return False
+    base = obj.obj.get('inherited_from') or {}
+    return not base.get('name', '').startswith('_')
+
+
 def _skip_duplicate_bindings(app, what, name, obj, skip, options):
     if skip:
         return skip
+    if _inherited_from_a_public_class(obj):
+        return True
     if name in _seen_member_ids:
         return True
     _seen_member_ids.add(name)
@@ -147,7 +161,7 @@ def _skip_duplicate_bindings(app, what, name, obj, skip, options):
 # the current module. The per-object pages (autoapi_own_page_level = 'method') set no module context, so
 # Sphinx resolves the type references (the signature's, and the "Return type" / parameter-type fields)
 # by a fuzzy search over every module: fine while the name is unique, ambiguous once two modules define
-# it (``fitting.LocalModel`` and ``backend.optimizers.LocalModel``, the frontend/backend twin pair). This
+# it (``fitting.LocalModel`` and ``backend.optimization.optimizers.LocalModel``, the frontend/backend twin pair). This
 # post-transform gives each such reference the module (and class) of the object it describes -- the scope
 # the source resolves the name in. Only the fuzzy-searched type references (those carrying
 # ``refspecific``) that have no module are touched; displayed text and object ids are unchanged.

@@ -91,12 +91,12 @@ left-orthogonal, so this is the common path:
 >>> x2, _, _ = x.t3svd(max_tt_ranks=2)        # left-orthogonal, possibly non-minimal
 >>> print(x2.tucker_ranks, x2.tt_ranks)       # n_0 = 3 orphaned by the capped bond r_1 = 2
 (3, 6, 2) (1, 2, 2, 1)
->>> print(x2.has_minimal_ranks)
+>>> print(x2.has_minimal_ranks())
 False
 >>> x3 = x2.rank_adjustment_sweep('right_to_left')   # minimal, right-orthogonal (lossless)
 >>> print(x3.tucker_ranks, x3.tt_ranks)
 (2, 4, 2) (1, 2, 2, 1)
->>> print(x3.has_minimal_ranks)
+>>> print(x3.has_minimal_ranks())
 True
 >>> print(np.allclose(x2.to_dense(), x3.to_dense()))   # lossless: the same tensor
 True
@@ -112,7 +112,7 @@ Cost: it is one extra sweep, paid only when you ask for it. Keep in mind the cos
 non-minimal ranks make every later operation more expensive (storage, contraction), and retraction on a
 non-minimal frame drops the redundant rank rather than preserving ranks strictly. (Minimal rank is **not**
 a correctness precondition for any operation — `inner`/`norm` Hilbert–Schmidt faithfulness needs only an
-orthogonal frame and gauged variations; the settled audit is
+orthogonal frame and gauged coordinates; the settled audit is
 [`numerical_contracts.md`](numerical_contracts.md).)
 
 ## This is not specific to the Tucker extension
@@ -128,8 +128,8 @@ one more flavor (a bond cap orphaning a Tucker rank).
 
 - [`contributor/t3svd_design_rationale.md`](contributor/t3svd_design_rationale.md) — *why* T3-SVD and minimization are split, and
   why `rank_adjustment_sweep` is a directional sweep rather than a `minimize()` method.
-- `backend/t3_svd.py` — `t3svd` (basic algorithm) and `rank_adjustment_sweep` (the minimization).
-- `backend/ranks.py` — `compute_minimal_ranks` (the structural minimal ranks), `compute_raw_sweep_ranks`
+- `backend/algebra/t3_svd.py` — `t3svd` (basic algorithm) and `rank_adjustment_sweep` (the minimization).
+- `backend/algebra/ranks.py` — `compute_minimal_ranks` (the structural minimal ranks), `compute_raw_sweep_ranks`
   (the ranks the sweep produces under caps).
 - Tests: `test_t3svd_is_left_orthogonal_not_necessarily_minimal`, `test_rank_adjustment_sweep`,
   `test_compute_minimal_ranks_matches_matricization`, `test_compute_minimal_ranks_inequalities`.

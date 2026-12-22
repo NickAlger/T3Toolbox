@@ -1,0 +1,10 @@
+optimizer, to 1.8e-16: opt/plain/probe/both/adam/dense
+optimizer, to 1.9e-14: opt/plain/probe/both/mc_sgd/dense
+optimizer, to 6.5e-16: opt/plain/probe/both/mc_sgd/stats/losses
+optimizer, to 8.9e-15: opt/plain/probe/both/newton/dense
+optimizer, to 1.7e-15: opt/plain/probe/both/newton/stats/history_gnorm
+optimizer, to 8.7e-16: opt/plain/probe/both/newton/stats/history_misfit
+optimizer, to 8.7e-16: opt/plain/probe/both/newton/stats/history_objective
+optimizer, to 8.7e-16: opt/plain/probe/both/newton/stats/losses
+compared 13246 keys: {'bitwise': 10565, 'rounding': 2673, 'optimizer-tol': 8}; worst {'rounding': 8.846412696953741e-16, 'optimizer-tol': 1.9394510365540002e-14}; notes 3896 vs 3896 (P4-5 rows ('fe/old/uniform/probe/packed', 'fe/old/uniform/probe_derivatives/packed') set aside: --pairs)
+RESULT: PASS

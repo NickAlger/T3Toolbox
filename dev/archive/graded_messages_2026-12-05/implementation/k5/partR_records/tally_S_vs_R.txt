@@ -1,0 +1,123 @@
+baseline: 2014 nodes {'PASSED': 2006, 'SKIPPED': 7, 'SUBPASSED': 95078, 'XFAIL': 1}
+new:      2041 nodes {'PASSED': 2033, 'SKIPPED': 7, 'SUBPASSED': 95183, 'XFAIL': 1}
+  tests/backend/test_uniform_fitting.py::TestPackBatchPacksARaggedBatchOnce::test_a_batch_with_no_per_mode_member
+      baseline {}
+      new      {'SUBPASSED': 3, 'PASSED': 1}
+  tests/backend/test_uniform_fitting.py::TestPackBatchPacksARaggedBatchOnce::test_each_member_packed_alone_is_refused
+      baseline {}
+      new      {'SUBPASSED': 3, 'PASSED': 1}
+  tests/backend/test_uniform_fitting.py::TestPackBatchPacksARaggedBatchOnce::test_the_width_and_the_packed_members
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_finite_junk_in_the_padding_of_y_and_the_full_weight
+      baseline {'SUBPASSED': 6, 'PASSED': 1}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_mixed_edges
+      baseline {'SUBPASSED': 8, 'PASSED': 1}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_modes_with_different_size_1_axes
+      baseline {'SUBPASSED': 4, 'PASSED': 1}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_import_graph.py::TestImportGraph::test_the_uniform_sampling_backend_does_not_import_ut3_operations
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_oracle_data_space.py::TestTheOraclesOwnSums::test_inf_and_nan_in_the_padding_reach_no_query
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_packing.py::TestABackendUsersWalk::test_check_pack_sample_unpack
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packing.py::TestABackendUsersWalk::test_it_imports_only_common_and_the_jet_shape_reader
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packing.py::TestABackendUsersWalk::test_no_backend_module_but_packing_names_its_checkers
+      baseline {}
+      new      {'SUBPASSED': 47, 'PASSED': 1}
+  tests/test_packing.py::TestTheModule::test_it_imports_only_common_and_the_jet_shape_reader
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_packing.py::TestTheModule::test_no_backend_module_but_packing_names_its_checkers
+      baseline {'SUBPASSED': 47, 'PASSED': 1}
+      new      {}
+  tests/test_packing.py::TestTheModule::test_the_packers_are_not_re_exported
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_packing.py::TestTheModule::test_the_re_exports_are_the_same_functions
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_B1_B2_pack_batch
+      baseline {}
+      new      {'SUBPASSED': 5, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_E11_E12_E13_the_supercores_whole
+      baseline {}
+      new      {'SUBPASSED': 5, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_E14_a_packed_sample_of_too_few_axes
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_E1_E2_each_twin_refuses_a_ragged_sample
+      baseline {}
+      new      {'SUBPASSED': 18, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_E1_E5_a_PackedVectors_through_the_twins
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_E1_the_input_jets
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_E2_the_entries_index
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_E3_E4_the_data_and_the_full_weight
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_E5_a_held_variable_of_the_type_of_z
+      baseline {}
+      new      {'SUBPASSED': 6, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_E6_E7_a_held_variable_due_as_one_array
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_E8_E9_E10_the_directions_and_Vc
+      baseline {}
+      new      {'SUBPASSED': 8, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_F1_frame_padded_width
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_O1_O2_W1_the_oracle_and_the_batch
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_S1_S2_S3_ut3_unscale_coordinates
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_S4_S5_the_parts_of_x
+      baseline {}
+      new      {'SUBPASSED': 5, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_T1_each_twin_refuses_a_ragged_point_or_frame
+      baseline {}
+      new      {'SUBPASSED': 19, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_a_number_as_the_sample_or_a_held_Jp
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_a_store_given_as_a_sequence_of_cores
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_the_deleted_names_are_gone
+      baseline {}
+      new      {'SUBPASSED': 5, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_the_twins_give_the_ragged_values_on_packed_input
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_sampling_functions.py::TestTheUniformTwins::test_the_point_twins
+      baseline {'SUBPASSED': 13, 'PASSED': 1}
+      new      {'SUBPASSED': 7, 'PASSED': 1}
+  tests/test_sampling_functions.py::TestTheUniformTwins::test_the_tangent_twins
+      baseline {'SUBPASSED': 13, 'PASSED': 1}
+      new      {'SUBPASSED': 7, 'PASSED': 1}
+  tests/test_sampling_typed.py::TestTheTwinsWithJunk::test_each_twin_against_its_ragged_twin
+      baseline {}
+      new      {'SUBPASSED': 18, 'PASSED': 1}
+  tests/test_sampling_uniform.py::TestPackedJets::test_a_ragged_sample_is_packed_by_the_engine
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_sampling_uniform.py::TestPackedJets::test_a_ragged_sample_is_refused_naming_the_packer
+      baseline {}
+      new      {'PASSED': 1}
+40 nodes differ

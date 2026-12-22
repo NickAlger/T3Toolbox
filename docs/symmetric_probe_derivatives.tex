@@ -327,7 +327,7 @@ the truncated jet algebra of Remark~\ref{rem:algebra}.
 \paragraph{Contractions.}
 The implementation (\texttt{t3toolbox/backend/sampling\_derivatives.py}) realises each step as a
 single grouped einsum, written as a subscript string in the dialect of
-\texttt{backend.contractions.contract} (lowercase $t,r,s$ for the order axes, capital $W$ for the
+\texttt{backend.base.contractions.contract} (lowercase $t,r,s$ for the order axes, capital $W$ for the
 sample stack and $C$ for the base stack --- each capital standing for a \emph{group} of zero or more
 axes, as in plain probing):
 \begin{center}

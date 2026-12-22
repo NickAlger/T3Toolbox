@@ -1,0 +1,41 @@
+# two runs, 2026-12-03 ~13:52 CT, machine shared (load 5-7)
+## run 1
+numpy 2.4.6 jax 0.10.2
+np.einsum 2 operands ab,bc->ac                              3.51 us
+np.einsum 3 operands, optimize=pairwise path               38.95 us
+contract 2 operands Cab,Cbc->Cac (C=(5,))                  11.30 us
+np.einsum same, expanded by hand                            4.29 us
+contract 3 operands Cab,Cbc,WCa->WCc                       62.94 us
+np.einsum same 3, expanded, pairwise path                  47.33 us
+jet_contract order () Cab,Cbc->Cac (lens check)            25.00 us
+hand structural check, 3 operands (exact tuples)            0.70 us
+hand structural check, 3 operands (groups solved)           1.11 us
+safety.checks_active(3 operands)                           30.84 us
+packing.check_vectors(ww d=3, (), shape)                    8.75 us
+sampling_variables probe z, d=3 (one engine call)        1577.08 us
+engine profile, 300 calls, total 1.181 s (profiler inflates; shares only):
+   einsum                           cumulative  35.7%   calls/engine-call   15.0
+   contract                         cumulative  56.0%   calls/engine-call   15.0
+   jet_contract                     cumulative  69.7%   calls/engine-call   15.0
+   _read_K                          cumulative   0.0%   calls/engine-call    1.0
+   _read_setting                    cumulative   2.3%   calls/engine-call    1.0
+   _check_stacks                    cumulative   1.6%   calls/engine-call    1.0
+   sampling_variables               cumulative 100.1%   calls/engine-call    1.0
+   _closure_facts                   cumulative   3.4%   calls/engine-call    1.0
+   frame_form                       cumulative   0.2%   calls/engine-call    1.0
+   _require_ragged_engine_sample    cumulative   0.1%   calls/engine-call    1.0
+## run 2
+numpy 2.4.6 jax 0.10.2
+np.einsum 2 operands ab,bc->ac                              3.15 us
+np.einsum 3 operands, optimize=pairwise path               41.10 us
+contract 2 operands Cab,Cbc->Cac (C=(5,))                  10.78 us
+np.einsum same, expanded by hand                            4.07 us
+contract 3 operands Cab,Cbc,WCa->WCc                       62.79 us
+np.einsum same 3, expanded, pairwise path                  47.90 us
+jet_contract order () Cab,Cbc->Cac (lens check)            26.34 us
+hand structural check, 3 operands (exact tuples)            0.61 us
+hand structural check, 3 operands (groups solved)           0.94 us
+safety.checks_active(3 operands)                           26.47 us
+packing.check_vectors(ww d=3, (), shape)                    8.70 us
+sampling_variables probe z, d=3 (one engine call)        1452.52 us
+## extra: safety._inside_jax_trace 27.2 us, is_tracing 27.6 us, current_safety 0.1 us, effective_rtol 4.5 us; engine probe ('f','g') 5.52 ms (57 jet_contract calls), z 15 calls

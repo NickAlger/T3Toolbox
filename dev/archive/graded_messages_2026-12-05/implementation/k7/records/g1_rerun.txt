@@ -1,0 +1,14 @@
+tests/test_fitting.py	29	0
+tests/test_packed_frontend.py	9	1
+tests/test_oracle_sweep.py	441	0
+DONE
+tests.test_packed_frontend.TestPackedVectors::test_allclose_is_the_norm_test_on_the_real_slots	1	AssertionError: False is not true
+tests.test_packed_frontend.TestPackedVectors::test_jax	1	AssertionError: False is not true
+tests.test_packed_frontend.TestPackedVectors::test_pack_against_hand_padding	2	AssertionError: False is not true
+tests.test_packed_frontend.TestPackedVectors::test_pack_jets_whose_sizes_differ_by_mode	1	AssertionError: False is not true
+tests.test_packed_frontend.TestPackedVectors::test_vmap_reads_the_structure_and_a_real_rebuild_is_checked	4	AssertionError: False is not true
+tests.test_packed_frontend.TestTheFrontendBatch::test_pack_against_hand_packing_and_unpack_round_trips	2	AssertionError: False is not true
+
+# failing nodes: 6
+#   tests.test_packed_frontend                                   6
+# seconds, all files: 479

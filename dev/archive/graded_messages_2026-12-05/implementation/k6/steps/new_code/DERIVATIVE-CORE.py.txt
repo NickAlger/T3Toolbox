@@ -1,0 +1,15 @@
+def _factorial_scaled(
+        jet_FX:  NDArray,                   # F+X: the jet axes lead (a number at order (): a 0-d array)
+        order:   typ.Tuple[int, ...],       # the jet shape, read
+        divide:  bool,                      # True: slot k divided by k_1! ... k_m!; False: multiplied
+        xnp,                                # numpy or jax.numpy, chosen once over all the inputs of the call
+) -> NDArray:                               # F+X: slot k divided (multiplied) by k_1! ... k_m!; no jets: as given
+    '''Slot ``k`` of the jet axes of one array divided or multiplied by ``k_1! ... k_m!``, in the array's floating
+    precision (the default float for an integer array): the array-level core of the four converters and of the
+    preparation of derivative data. Nothing with no jets.'''
+    jet_FX = xnp.asarray(jet_FX)
+    if order:
+        factors_F = xnp.asarray(_factorials(order), dtype=_lowest_precision_dtype(xnp, jet_FX))
+        factors_F = factors_F.reshape(factors_F.shape + (1,) * (jet_FX.ndim - len(order)))
+        jet_FX = xnp.asarray(jet_FX / factors_F if divide else jet_FX * factors_F)
+    return jet_FX

@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""Tests for ``backend.padded_frames``: the empty frame, the seeded padded frame (the start), and one alignment step.
+"""Tests for ``backend.algebra.padded_frames``: the empty frame, the seeded padded frame (the start), and one alignment step.
 
 The plan is ``dev/archive/aligned_padded_frame_impl_plan_2026-11-09_shipped.md``; T1-T3 (the step) and T4, T6 (the
 loop) follow T5.
@@ -15,8 +15,9 @@ platform-independently:
   against an independent numpy reference (unshared and shared, two seeds, a single-bond increase, d = 1); another
   seed moves every completion and leaves the old blocks bitwise; the Tucker completion is nested; a stack ``C``
   equals per-element calls; one Tucker array per sharing group.
-- **Validity at resized points.** Orthonormal, both base-point reconstructions ``X_old``, the old block present
-  bitwise with zeros beside it, the carriers zero on every new index.
+- **Validity at resized points.** Every core orthonormal, both chains ``X_old / ||X_old||`` (unit chains at the zero
+  tensor), the old block present bitwise with zeros beside it, the end cores zero on every new index unless the old
+  frame is empty.
 - **The empty frame** is the orthogonal representation of the rank-0 Tucker tensor train.
 - **Structural errors**, each isolated by its message.
 
@@ -26,8 +27,8 @@ T1-T3, the step ``tv_align_padded_frame``, against the dense per-edge reference 
 - **T1.** The new frames (largest principal-angle sine per directed edge) and the movement against the dense update,
   for d = 1, 2, 3, 5, uneven increments, non-minimal ranks, a tangent part 10x the normal part, truncating steps, the
   empty old frame, sharing groups, a stack C, and transported stores (``update`` subsets). Every output is a valid
-  padded frame: orthonormal, the old block bitwise, the carriers and both base-point reconstructions X_old.
-- **T2.** Ungauged variations give the same frames; the hint's scale (1e-14 ... 1e14) changes nothing; a float32 step
+  padded frame: orthonormal, the old block bitwise, the end cores and both chains ``X_old / ||X_old||``.
+- **T2.** Ungauged coordinates give the same frames; the hint's scale (1e-14 ... 1e14) changes nothing; a float32 step
   is within a small multiple of float32's unit roundoff of the float64 one.
 - **T3.** Degenerate hints (zero, rank one, an information-free increase) give valid frames; the structural
   rejections, each isolated by its message.
@@ -57,14 +58,14 @@ import unittest.mock
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.backend.fv_conversions as fvc
-import t3toolbox.backend.fv_operations as fvo
-import t3toolbox.backend.linalg as linalg
-import t3toolbox.backend.padded_frames as padded_frames
-import t3toolbox.backend.sharing as sharing_module
-import t3toolbox.backend.ranks as ranks
-import t3toolbox.backend.t3_conversions as t3c
-import t3toolbox.backend.tv_operations as tvo
+import t3toolbox.backend.algebra.fv_conversions as fvc
+import t3toolbox.backend.algebra.fv_operations as fvo
+import t3toolbox.backend.base.linalg as linalg
+import t3toolbox.backend.algebra.padded_frames as padded_frames
+import t3toolbox.backend.algebra.sharing as sharing_module
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.t3_conversions as t3c
+import t3toolbox.backend.algebra.tv_operations as tvo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _padded_frame_cycle_case as cycle_case
@@ -105,8 +106,8 @@ def seeded_qr(P, S):
 
 def convention_reference(old, tucker, tt, sharing=None, seed=0, pivots=None):
     """The hint-free start rebuilt from the convention's definition (unstacked): each store's new slots are the seeded
-    pinned QR of [the old block embedded | the stream's rows w .. w+k-1]; carriers the old content. ``pivots``, a
-    list, collects every seed pivot."""
+    pinned QR of [the old block embedded | the stream's rows w .. w+k-1]; the end cores the old content, or the
+    unit core from the zero tensor. ``pivots``, a list, collects every seed pivot."""
     down0, up0, left0, right0 = old
     d = len(down0)
     shape = tuple(D.shape[-1] for D in down0)
@@ -140,11 +141,29 @@ def convention_reference(old, tucker, tt, sharing=None, seed=0, pivots=None):
         down.append(np.concatenate([D0, new.T], axis=0))
     pad = lambda A, w: np.pad(A, [(0, t - a) for t, a in zip(w, A.shape)])
     up = [core(up0[i], (rL[i], nU[i], rR[i + 1]), -2, 'up', i) for i in range(d)]
+    def end(old_core, widths):                    # the old content; from the zero tensor, a one in the first entry
+        if old_core.size:
+            return pad(old_core, widths)
+        unit = np.zeros(widths)
+        unit[0, 0, 0] = 1.0
+        return unit
     left = [core(left0[i], (rL[i], nD[i], rL[i + 1]), -1, 'left', i) for i in range(d - 1)]
-    left.append(pad(left0[d - 1], (rL[d - 1], nD[d - 1], rL[d])))
-    right = [pad(right0[0], (rR[0], nD[0], rR[1]))] + [core(right0[i], (rR[i], nD[i], rR[i + 1]), -3, 'right', i)
+    left.append(end(left0[d - 1], (rL[d - 1], nD[d - 1], rL[d])))
+    right = [end(right0[0], (rR[0], nD[0], rR[1]))] + [core(right0[i], (rR[i], nD[i], rR[i + 1]), -3, 'right', i)
                                                        for i in range(1, d)]
     return tuple(down), tuple(up), tuple(left), tuple(right)
+
+
+def assert_chains(test, frame, X_old, tol):
+    """The frame's left and right chains, closed, are ``X_old / ||X_old||``; at ``X_old = 0``, unit tensors."""
+    down, _, left, right = frame
+    nX = np.linalg.norm(X_old)
+    for tt in (left, right):
+        chain = t3c.t3_to_dense((down, tt))
+        if nX > 0:
+            test.assertLessEqual(np.linalg.norm(chain - X_old / nX), tol)
+        else:
+            test.assertLessEqual(abs(float(np.linalg.norm(chain)) - 1.0), tol)
 
 
 def worst_difference(Fa, Fb):
@@ -194,15 +213,14 @@ def inside_count(old, new, axis):
 class PaddedFrameAsserts(unittest.TestCase):
 
     def assert_valid(self, padded, old, expected_shapes, X_old):
-        """A valid padded frame of X_old (unstacked): the target's shapes, orthonormal, both reconstructions
-        X_old, the old block bitwise with zeros beside it, the carriers zero on every new index."""
+        """A valid padded frame of X_old (unstacked): the target's shapes, every core orthonormal, both chains
+        X_old / ||X_old|| (of norm 1 at the zero tensor), the old block bitwise with zeros beside it, the end cores zero
+        on every new index unless the old frame is empty."""
         for got, want in zip(padded, expected_shapes):
             self.assertEqual([g.shape for g in got], [w.shape for w in want])
         self.assertLessEqual(float(fvo.fv_frame_orthogonality_residual(padded)), 1e-14)
         down, up, left, right = padded
-        nX = max(np.linalg.norm(X_old), 1.0)
-        for tt in (left, right):
-            self.assertLessEqual(np.linalg.norm(t3c.t3_to_dense((down, tt)) - X_old), 1e-13 * nX)
+        assert_chains(self, padded, X_old, 1e-13)
         D0, U0, L0, R0 = old
         for i in range(len(down)):                         # the old block, embedded as a copy (structural)
             self.assertTrue(np.array_equal(down[i][:D0[i].shape[0]], D0[i]))
@@ -215,11 +233,13 @@ class PaddedFrameAsserts(unittest.TestCase):
             self.assertTrue(np.all(right[i][:a, :, b:] == 0.0) and np.all(right[i][:a, n:, :b] == 0.0))
             a, m, b = U0[i].shape
             self.assertTrue(np.all(up[i][a:, :m] == 0.0) and np.all(up[i][:a, :m, b:] == 0.0))
-        d = len(down)                                      # the carriers: zero on every new index
-        a, n, b = L0[d - 1].shape
-        self.assertTrue(np.all(left[d - 1][a:] == 0.0) and np.all(left[d - 1][:, n:] == 0.0))
+        d = len(down)                                      # the end cores: zero on every new index, but from the
+        a, n, b = L0[d - 1].shape                          #   empty frame, whose end cores have no outer slot
+        if b:
+            self.assertTrue(np.all(left[d - 1][a:] == 0.0) and np.all(left[d - 1][:, n:] == 0.0))
         a, n, b = R0[0].shape
-        self.assertTrue(np.all(right[0][:, :, b:] == 0.0) and np.all(right[0][:, n:] == 0.0))
+        if a:
+            self.assertTrue(np.all(right[0][:, :, b:] == 0.0) and np.all(right[0][:, n:] == 0.0))
 
 
 class TestZeroTensor(unittest.TestCase):
@@ -498,23 +518,21 @@ class StepAsserts(unittest.TestCase):
 
     def assert_padded(self, F, old, X_old, stores, groups=()):
         """A valid padded frame (unstacked): the stores, orthonormal to 1e-12, the old block bitwise in the leading
-        slots, both base-point reconstructions X_old to 1e-12, one Tucker array per group."""
+        slots, both chains X_old / ||X_old|| to 1e-12 (of norm 1 at the zero tensor), one Tucker array per group."""
         self.assertEqual(stores_of(F), tuple(tuple(int(n) for n in st) for st in stores))
         self.assertLessEqual(float(fvo.fv_frame_orthogonality_residual(F)), 1e-12)
         for new, o in zip(F, old):
             for i in range(len(new)):
                 self.assertTrue(np.array_equal(new[i][tuple(slice(0, n) for n in o[i].shape)], o[i]))
         down, up, left, right = F
-        nX = max(np.linalg.norm(X_old), 1.0)
-        for tt in (left, right):
-            self.assertLessEqual(np.linalg.norm(t3c.t3_to_dense((down, tt)) - X_old), 1e-12 * nX)
+        assert_chains(self, F, X_old, 1e-12)
         for group in groups:
             self.assertTrue(all(down[i] is down[group[0]] for i in group))
 
-    def assert_matches_dense(self, start, variations, old, F, movement, stores, update=('D', 'U', 'L', 'R'), groups=(),
+    def assert_matches_dense(self, start, coordinates, old, F, movement, stores, update=('D', 'U', 'L', 'R'), groups=(),
                              tol=1e-9):
         """Frames and movement against the dense per-edge pass from the same start (unstacked)."""
-        Z = t3c.t3_to_dense(tvo.tv_to_t3(start, variations))
+        Z = t3c.t3_to_dense(tvo.tv_to_t3(start, coordinates))
         ref, ref_movement = oracles.dense_pass(oracles.dense_frames(old), oracles.dense_frames(start), Z, stores,
                                                update, groups)
         self.assertLessEqual(max(oracles.distances(oracles.dense_frames(F), ref).values()), tol)
@@ -551,14 +569,14 @@ class TestStepAgainstDense(StepAsserts):
         old, old_ranks, X_old, start, S = step_case(shape, old_ranks, work_ranks, sharing=sharing,
                                                     zero_old=options.get('zero_old', False),
                                                     tangent=options.get('tangent', 0.0))
-        variations = tvo.tv_project_dense_onto_tangent_space(start, S)
-        F, movement = padded_frames.tv_align_padded_frame(start, variations, *old_ranks,
+        coordinates = tvo.tv_project_dense_onto_tangent_space(start, S)
+        F, movement = padded_frames.tv_align_padded_frame(start, coordinates, *old_ranks,
                                                           *(out_ranks or (None, None)), sharing=sharing, update=update)
         stores = ranks.compute_orthogonal_representation_ranks(shape, *(out_ranks or work_ranks))
         groups = () if sharing is None else sharing_module.canonical_groups(sharing, shape)
         self.assertEqual(np.shape(movement), ())
         self.assert_padded(F, old, X_old, stores, groups)
-        self.assert_matches_dense(start, variations, old, F, movement, stores, update, groups)
+        self.assert_matches_dense(start, coordinates, old, F, movement, stores, update, groups)
 
     # The d = 1 note. At d = 1 the up store is one wide (nU = min(nD, rL rR) = 1), so a nonzero old point's up
     # frame spans the whole far side and the down store's edge's (l_i -> c_i) content vanishes: its completion
@@ -593,34 +611,34 @@ class TestStepAgainstDense(StepAsserts):
         for C in [(2,), (2, 3)]:
             with self.subTest(C=C):
                 old, _, X_old, start, S = step_case(shape, old_ranks, work_ranks, stack_shape=C)
-                variations = tvo.tv_project_dense_onto_tangent_space(start, S)
-                F, movement = padded_frames.tv_align_padded_frame(start, variations, *old_ranks, *out_ranks)
+                coordinates = tvo.tv_project_dense_onto_tangent_space(start, S)
+                F, movement = padded_frames.tv_align_padded_frame(start, coordinates, *old_ranks, *out_ranks)
                 self.assertEqual(movement.shape, C)
                 stores = ranks.compute_orthogonal_representation_ranks(shape, *out_ranks)
                 for idx in np.ndindex(*C):
-                    F_e, mv_e = padded_frames.tv_align_padded_frame(element(start, idx), element(variations, idx),
+                    F_e, mv_e = padded_frames.tv_align_padded_frame(element(start, idx), element(coordinates, idx),
                                                                     *old_ranks, *out_ranks)
                     self.assertLessEqual(worst(element(F, idx), F_e), 1e-12)
                     self.assertLessEqual(abs(float(movement[idx]) - float(mv_e)), 1e-12)
                     self.assert_padded(element(F, idx), element(old, idx), X_old[idx], stores)
-                    self.assert_matches_dense(element(start, idx), element(variations, idx), element(old, idx),
+                    self.assert_matches_dense(element(start, idx), element(coordinates, idx), element(old, idx),
                                               element(F, idx), movement[idx], stores)
 
 
 class TestStepInvariances(StepAsserts):
-    """T2: the gauge of the variations, the scale of the hint, and float32."""
+    """T2: the gauge of the coordinates, the scale of the hint, and float32."""
 
     def setUp(self):
         self.old, self.old_ranks, self.X_old, self.start, S = step_case(
             (5, 6, 5, 6), ((2, 3, 3, 2), (1, 2, 3, 2, 1)), ((3, 5, 5, 3), (1, 3, 5, 3, 1)), seed=3)
-        self.variations = tvo.tv_project_dense_onto_tangent_space(self.start, S)
-        self.F, self.movement = padded_frames.tv_align_padded_frame(self.start, self.variations, *self.old_ranks)
+        self.coordinates = tvo.tv_project_dense_onto_tangent_space(self.start, S)
+        self.F, self.movement = padded_frames.tv_align_padded_frame(self.start, self.coordinates, *self.old_ranks)
 
-    def test_ungauged_variations(self):
+    def test_ungauged_coordinates(self):
         """The same tangent vector with O(1) gauge terms moved across every bond and every leaf-core edge."""
         rng = np.random.default_rng(11)
         D, U, L, R = self.start
-        V, H = [np.array(v) for v in self.variations[0]], [np.array(h) for h in self.variations[1]]
+        V, H = [np.array(v) for v in self.coordinates[0]], [np.array(h) for h in self.coordinates[1]]
         d = len(D)
         for i in range(d - 1):                                           # across bond i+1
             Cm = rng.standard_normal((L[i].shape[2], R[i + 1].shape[0]))
@@ -631,9 +649,9 @@ class TestStepInvariances(StepAsserts):
             V[i] = V[i] + Mm @ D[i]
             H[i] = H[i] - np.einsum('amb,mn->anb', U[i], Mm)
         ungauged = (tuple(V), tuple(H))
-        Z, Zu = (t3c.t3_to_dense(tvo.tv_to_t3(self.start, v)) for v in (self.variations, ungauged))
+        Z, Zu = (t3c.t3_to_dense(tvo.tv_to_t3(self.start, v)) for v in (self.coordinates, ungauged))
         self.assertLessEqual(np.linalg.norm(Zu - Z), 1e-12 * np.linalg.norm(Z))        # the same tangent vector
-        self.assertGreater(min(np.linalg.norm(a - b) for a, b in zip(V, self.variations[0])), 1e-1)
+        self.assertGreater(min(np.linalg.norm(a - b) for a, b in zip(V, self.coordinates[0])), 1e-1)
         F, movement = padded_frames.tv_align_padded_frame(self.start, ungauged, *self.old_ranks)
         self.assertLessEqual(worst(F, self.F), 1e-9)
         self.assertLessEqual(abs(float(movement) - float(self.movement)), 1e-9)
@@ -641,7 +659,7 @@ class TestStepInvariances(StepAsserts):
     def test_the_hint_scale_changes_nothing(self):
         for c in (1e-14, 1e-7, 1e7, 1e14):
             with self.subTest(scale=c):
-                scaled = tuple(tuple(c * a for a in cores) for cores in self.variations)
+                scaled = tuple(tuple(c * a for a in cores) for cores in self.coordinates)
                 F, movement = padded_frames.tv_align_padded_frame(self.start, scaled, *self.old_ranks)
                 self.assertLessEqual(worst(F, self.F), 1e-9)
                 self.assertLessEqual(abs(float(movement) - float(self.movement)), 1e-9)
@@ -698,10 +716,10 @@ class TestStepDegenerateAndStructural(StepAsserts):
                     S = rng.standard_normal(shape[0])
                     for n in shape[1:]:
                         S = np.multiply.outer(S, rng.standard_normal(n))
-                variations = tvo.tv_project_dense_onto_tangent_space(start, S)
+                coordinates = tvo.tv_project_dense_onto_tangent_space(start, S)
                 if hint == 'zero':
-                    variations = tuple(tuple(np.zeros_like(a) for a in cores) for cores in variations)
-                F, movement = padded_frames.tv_align_padded_frame(start, variations, *old_ranks,
+                    coordinates = tuple(tuple(np.zeros_like(a) for a in cores) for cores in coordinates)
+                F, movement = padded_frames.tv_align_padded_frame(start, coordinates, *old_ranks,
                                                                   *(out_ranks or (None, None)))
                 stores = ranks.compute_orthogonal_representation_ranks(shape, *(out_ranks or work_ranks))
                 self.assert_padded(F, old, X_old, stores)
@@ -713,11 +731,11 @@ class TestStepDegenerateAndStructural(StepAsserts):
         self.work = ((4, 6, 5, 4), (1, 4, 6, 4, 1))
         self.target = ((3, 5, 5, 3), (1, 3, 5, 3, 1))
         self.old, _, _, self.start, S = step_case(self.shape, self.old_ranks, self.work)
-        self.variations = tvo.tv_project_dense_onto_tangent_space(self.start, S)
+        self.coordinates = tvo.tv_project_dense_onto_tangent_space(self.start, S)
 
-    def step(self, frame=None, variations=None, old_ranks=None, out=(None, None), **kw):
+    def step(self, frame=None, coordinates=None, old_ranks=None, out=(None, None), **kw):
         return padded_frames.tv_align_padded_frame(self.start if frame is None else frame,
-                                                   self.variations if variations is None else variations,
+                                                   self.coordinates if coordinates is None else coordinates,
                                                    *(old_ranks or self.old_ranks), *out, **kw)
 
     def test_the_good_inputs_pass(self):
@@ -791,24 +809,24 @@ class TestStepDegenerateAndStructural(StepAsserts):
         with self.assertRaisesRegex(ValueError, 'len\\(tucker_ranks\\)'):
             self.step(old_ranks=((2, 3, 3), (1, 2, 3, 2, 1)))
 
-    def test_frame_and_variation_shapes(self):
+    def test_frame_and_coordinate_shapes(self):
         down, up, left, right = self.start
         bad_frame = (down, up[:1] + (np.zeros((2, 3, 2)),) + up[2:], left, right)
         with self.assertRaisesRegex(ValueError, 'frame up\\[1\\]'):
             self.step(frame=bad_frame)
-        V, H = self.variations
-        with self.assertRaisesRegex(ValueError, 'tucker variations'):
-            self.step(variations=((np.zeros((1, 5)),) + V[1:], H))
-        with self.assertRaisesRegex(ValueError, 'tt variations'):
-            self.step(variations=(V, H[:3]))
+        V, H = self.coordinates
+        with self.assertRaisesRegex(ValueError, 'tucker coordinates'):
+            self.step(coordinates=((np.zeros((1, 5)),) + V[1:], H))
+        with self.assertRaisesRegex(ValueError, 'tt coordinates'):
+            self.step(coordinates=(V, H[:3]))
 
     def test_unequal_group_stores(self):
         """Sharing labels on stores unequal within a group: the old frame's, the output's, the frame's own."""
         shape = (6, 6, 6, 6)
         old, old_ranks, _, start, S = step_case(shape, ((2, 2, 2, 2), (1, 2, 2, 2, 1)),
                                                 ((4, 4, 4, 4), (1, 4, 5, 4, 1)), sharing=(0, 0, 1, 1))
-        variations = tvo.tv_project_dense_onto_tangent_space(start, S)
-        step = lambda **kw: padded_frames.tv_align_padded_frame(start, variations, **kw)
+        coordinates = tvo.tv_project_dense_onto_tangent_space(start, S)
+        step = lambda **kw: padded_frames.tv_align_padded_frame(start, coordinates, **kw)
         good = dict(old_tucker_ranks=old_ranks[0], old_tt_ranks=old_ranks[1], sharing=(0, 0, 1, 1))
         step(**good)
         with self.assertRaisesRegex(ValueError, 'unequal Tucker stores .* \\(old\\)'):
@@ -816,9 +834,9 @@ class TestStepDegenerateAndStructural(StepAsserts):
         with self.assertRaisesRegex(ValueError, 'unequal Tucker stores .* \\(output\\)'):
             step(**dict(good, tucker_ranks=(4, 3, 4, 4), tt_ranks=(1, 4, 5, 4, 1)))
         uneven = padded_frames.fv_padded_frame(old, (4, 4, 5, 4), (1, 4, 5, 4, 1))      # Tucker stores 5, 4 in (2, 3)
-        uneven_variations = tvo.tv_project_dense_onto_tangent_space(uneven, S)
+        uneven_coordinates = tvo.tv_project_dense_onto_tangent_space(uneven, S)
         with self.assertRaisesRegex(ValueError, 'unequal Tucker stores .* \\(frame\\)'):
-            padded_frames.tv_align_padded_frame(uneven, uneven_variations, *old_ranks, (4, 4, 4, 4), (1, 4, 5, 4, 1),
+            padded_frames.tv_align_padded_frame(uneven, uneven_coordinates, *old_ranks, (4, 4, 4, 4), (1, 4, 5, 4, 1),
                                                 sharing=(0, 0, 1, 1))
 
 
@@ -1010,7 +1028,7 @@ class TestLoopSchedule(unittest.TestCase):
     def stop_after(self, prescribed, **kw):
         """The number of passes the loop runs when the step returns the prescribed movements in turn."""
         moves = iter(prescribed)
-        fake = lambda frame, variations, *args, **kws: (frame, np.asarray(next(moves)))
+        fake = lambda frame, coordinates, *args, **kws: (frame, np.asarray(next(moves)))
         with unittest.mock.patch.object(padded_frames, 'tv_align_padded_frame', side_effect=fake):
             _, movements = padded_frames.fv_aligned_padded_frame(self.old, *self.target, None, lambda F, h: None,
                                                                  **kw)
@@ -1049,7 +1067,7 @@ class TestLoopSchedule(unittest.TestCase):
         moves = iter([0.9, 0.9, 0.9, 0.01, 0.01, 0.9])
         updates = []
 
-        def fake(frame, variations, *args):
+        def fake(frame, coordinates, *args):
             updates.append(args[5])
             return frame, np.asarray(next(moves))
         with unittest.mock.patch.object(padded_frames, 'tv_align_padded_frame', side_effect=fake):
@@ -1061,7 +1079,7 @@ class TestLoopSchedule(unittest.TestCase):
         """jax absent (simulated, as the optimizers' test does): use_jit=True warns once and runs eagerly on numpy,
         the result the eager run's; use_jit=False does not warn."""
         import warnings
-        import t3toolbox.backend.common as common
+        import t3toolbox.backend.base.common as common
         kw = dict(max_passes=4, tol=0.0)
         F, movements = padded_frames.fv_aligned_padded_frame(self.old, *self.target, self.S, self.project, **kw)
         saved = common.jax_available

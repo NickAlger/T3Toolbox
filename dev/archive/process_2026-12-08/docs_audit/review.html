@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Contributor pages: audit and plan</title><style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+blockquote { margin: 1rem 0; padding: .1rem 1rem; border-left: 4px solid #b9b9ae; color: #444; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+.note { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+</style></head><body><main><nav><a href="A_uniform_and_jit.html">Findings: uniform and jit</a><a href="B_style_and_testing.html">Findings: style and testing</a><a href="C_feature_internals.html">Findings: feature internals</a></nav><h1>Contributor pages: audit and plan</h1>
+<p><em>For Nick's review, 2026-12-07. Three agents read the 27 pages of <code>docs/contributor/</code> and <code>docs/naming_conventions.md</code> against the code and against <code>CLAUDE.md</code>. Nothing in the pages has been changed yet.</em></p>
+<p class="note">The six decisions at the end are what I need from you. Everything above them is background.</p>
+<h2>Verdict for each page</h2>
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>Verdict</th>
+<th>Size of the edit</th>
+<th>Main problem</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>howdoi_pages</code></td>
+<td>fine as is</td>
+<td>2 lines</td>
+<td>a stale pointer</td>
+</tr>
+<tr>
+<td><code>doctest_style</code></td>
+<td>light edit</td>
+<td>about 12 lines</td>
+<td></td>
+</tr>
+<tr>
+<td><code>naming_rules</code></td>
+<td>light edit</td>
+<td>about 6 lines</td>
+<td>the <code>x</code> / <code>data</code> rule (decision 4)</td>
+</tr>
+<tr>
+<td><code>refactoring_methodology</code></td>
+<td>light edit</td>
+<td>about 10 lines</td>
+<td>rule-like tone</td>
+</tr>
+<tr>
+<td><code>verification_records</code></td>
+<td>light edit</td>
+<td>about 10 lines</td>
+<td>measures kernels the engine replaced</td>
+</tr>
+<tr>
+<td><code>contractions_internals</code></td>
+<td>light edit</td>
+<td>about 15 lines</td>
+<td>two wrong counts</td>
+</tr>
+<tr>
+<td><code>t3svd_design_rationale</code></td>
+<td>light edit</td>
+<td>about 10 lines</td>
+<td></td>
+</tr>
+<tr>
+<td><code>t3svd_verification</code></td>
+<td>light edit</td>
+<td>about 10 lines</td>
+<td>states the wrong truncation rule</td>
+</tr>
+<tr>
+<td><code>uniform_svd_prefix_orthogonalization</code></td>
+<td>light edit</td>
+<td>about 8 lines</td>
+<td>disagrees with the padded-frame page</td>
+</tr>
+<tr>
+<td><code>uniform_rank_masks_rationale</code></td>
+<td>light edit</td>
+<td>about 12 lines</td>
+<td>calls checked preconditions &quot;non-enforced&quot;</td>
+</tr>
+<tr>
+<td><code>padded_frame_internals</code></td>
+<td>light edit</td>
+<td>about 15 lines</td>
+<td>names the fitting interface before the oracle</td>
+</tr>
+<tr>
+<td><code>signature_style</code></td>
+<td>moderate edit</td>
+<td>about 30 lines</td>
+<td>allows &quot;semantics&quot; and &quot;role notes&quot;; three self-contradictions</td>
+</tr>
+<tr>
+<td><code>scan_body_principles</code></td>
+<td>moderate edit</td>
+<td>about 35 lines</td>
+<td>&quot;sets no precedent&quot; and similar</td>
+</tr>
+<tr>
+<td><code>sharing_internals</code></td>
+<td>moderate edit</td>
+<td>about 40 lines</td>
+<td>history; one withdrawn padding rule</td>
+</tr>
+<tr>
+<td><code>weighted_internals</code></td>
+<td>moderate edit</td>
+<td>about 50 lines</td>
+<td>history; two false statements</td>
+</tr>
+<tr>
+<td><code>testing_strategy</code></td>
+<td>substantial</td>
+<td>about 50 lines</td>
+<td>&quot;assert bitwise&quot; on whole arrays; &quot;do not skip&quot;; lacks the gauge-invariant comparison the guide points to</td>
+</tr>
+<tr>
+<td><code>naming_conventions</code> (in <code>docs/</code>)</td>
+<td>substantial</td>
+<td>about 60 lines</td>
+<td>describes sampling before the engine</td>
+</tr>
+<tr>
+<td><code>deferred_and_rejected</code></td>
+<td>substantial</td>
+<td>about 120 lines</td>
+<td>lists as rejected a design the code now uses</td>
+</tr>
+<tr>
+<td><code>curvature_internals</code></td>
+<td>substantial</td>
+<td>about 120 lines</td>
+<td>one section describes removed kernels; withdrawn padding rules</td>
+</tr>
+<tr>
+<td><code>fitting_internals</code></td>
+<td>substantial</td>
+<td>about 70 lines</td>
+<td>describes fitting before the oracle; two false statements</td>
+</tr>
+<tr>
+<td><code>uniform_polymorphism</code></td>
+<td>substantial</td>
+<td>35 of 77 lines</td>
+<td>describes an older design (decision 5)</td>
+</tr>
+<tr>
+<td><code>uniform_internals</code></td>
+<td>substantial</td>
+<td>cut 40 of 90 lines</td>
+<td>a withdrawn padding promise; names removed functions</td>
+</tr>
+<tr>
+<td><code>uniform_pytree_composition</code></td>
+<td>substantial</td>
+<td>cut 85 of 209 lines</td>
+<td>history; a section whose premise is gone</td>
+</tr>
+<tr>
+<td><code>precompute_and_caching</code></td>
+<td>substantial</td>
+<td>cut 45 of 132 lines</td>
+<td>names the fitting interface before the oracle</td>
+</tr>
+<tr>
+<td><code>parameters_not_closures</code></td>
+<td>substantial</td>
+<td>225 lines to about 90</td>
+<td>states the hashing rule wrongly (decision 6)</td>
+</tr>
+<tr>
+<td><code>batching_internals</code></td>
+<td>largely stale</td>
+<td></td>
+<td>130 of 161 lines are history (decision 2)</td>
+</tr>
+<tr>
+<td><code>numerical_contract_catalog</code></td>
+<td>largely stale</td>
+<td></td>
+<td>a dated approval record (decision 1)</td>
+</tr>
+<tr>
+<td><code>ambient_derivative_transpose_note</code></td>
+<td>largely stale</td>
+<td></td>
+<td>written for removed functions (decision 3)</td>
+</tr>
+</tbody>
+</table>
+<h2>What is wrong, by cause</h2>
+<table>
+<thead>
+<tr>
+<th>Cause</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pages describe code the refactor replaced</td>
+<td>The sampling layer before the engine; the fitting layer before the oracle. The ledger lists &quot;<code>probe(..., order=)</code> instead of <code>*_derivatives</code>&quot; as a locked rejection, and that is what the code now does.</td>
+</tr>
+<tr>
+<td>False statements</td>
+<td><code>fitting_internals</code>: the regularizer is scaled in minibatch steps (the code scales the misfit). <code>t3svd_verification</code>: a per-value truncation rule (the code uses the tail norm). <code>parameters_not_closures</code>: a kind's weight is in the compilation key (weights are traced). <code>batching_internals</code>: tests share one global seed (they are seeded per test).</td>
+</tr>
+<tr>
+<td>Withdrawn padding rules still stated</td>
+<td>In <code>curvature_internals</code>, <code>uniform_internals</code>, <code>sharing_internals</code>, <code>testing_strategy</code>.</td>
+</tr>
+<tr>
+<td>Pages that disagree</td>
+<td>Two pages call orthogonality and gauge &quot;non-enforced&quot;; both are checked in safe mode. The numerical catalog puts checks in the backend; the guide says the frontend only.</td>
+</tr>
+<tr>
+<td>History and tone</td>
+<td>Dated audits, slice labels, links into <code>dev/archive/</code>; &quot;MUST be numpy&quot;, &quot;(directive)&quot;, &quot;sets no precedent&quot;.</td>
+</tr>
+<tr>
+<td>The same fact in several places</td>
+<td>The host-numpy mask rule four times; one jit story nearly word for word in two pages.</td>
+</tr>
+</tbody>
+</table>
+<h2>The plan</h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>What</th>
+<th>Who</th>
+<th>Checked by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Now</strong>: cut and correct</td>
+<td>Every light and moderate edit. In the pages needing rewrites: remove what is stale, false, withdrawn or history, and fix names. Reword rule-like passages as aims with reasons.</td>
+<td>three <code>implementer</code> agents, one per findings file</td>
+<td>one <code>reviewer</code> given the goal and the diff; the page doctests; one docs build</td>
+</tr>
+<tr>
+<td><strong>Later</strong>, in the documentation slice: write what is missing</td>
+<td>The oracle's design; an internals section for <code>jet_contract</code>; the sampling parts of the naming page.</td>
+<td>with you</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>The full findings, one entry per edit: <a href="A_uniform_and_jit.html">uniform and jit</a>, <a href="B_style_and_testing.html">style and testing</a>, <a href="C_feature_internals.html">feature internals</a>.</p>
+<h2>Decisions for you</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Question</th>
+<th>What I would do</th>
+<th>The alternative</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>numerical_contract_catalog.md</code> is a dated approval record, and <code>CLAUDE.md</code> points to it for &quot;add a numerical check&quot;.</td>
+<td>Cut it to a short current page: which property is a precondition and which a caveat. Drop the record.</td>
+<td>Archive it, and point the guide at the user page <code>numerical_contracts.md</code>.</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>batching_internals.md</code>: 130 of its 161 lines are the history of the old named-contraction functions.</td>
+<td>Fold what survives into <code>contractions_internals.md</code> and delete the page.</td>
+<td>Rewrite it in place as a short page.</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>ambient_derivative_transpose_note.md</code> is written for functions that no longer exist.</td>
+<td>Cut it to an entry in the deferred ledger.</td>
+<td>Rewrite it in terms of jets.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>The naming pages say ragged functions take <code>x</code> and uniform functions take <code>data</code>. In the code 27 of 42 uniform functions take <code>x</code>.</td>
+<td>Retire the rule.</td>
+<td>Rename the arguments in the code (a larger, separate change).</td>
+</tr>
+<tr>
+<td>5</td>
+<td>The pages say a function under the ragged name serves both layouts. The code does two things: older chain functions accept either layout; sampling functions are typed twins that refuse the other.</td>
+<td>Describe both as they are, and prescribe neither.</td>
+<td>State a direction for new code.</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>parameters_not_closures.md</code> states which values are in the compilation key.</td>
+<td>Adopt what the code does: structure (kind, jet shape, groups, masks) is in the key; array values are traced; solver options are keywords.</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Smaller calls I would make myself unless you object: the jit-boundary story lives once, in <code>scan_body_principles.md</code>; ledger entries about removed code are deleted; <code>verification_records.md</code> stays, with a light edit.</p>
+<h2>Found outside the pages</h2>
+<p>Not part of this pass; to be listed in the handoff.</p>
+<ul>
+<li>Three stale docstrings: <code>utv_to_ut3</code> says its boundary mask slots are ones (the code builds zeros); one in <code>ut3_linalg.py</code> says the uniform norm and inner functions do not exist; <code>geometry.py</code> says the uniform layer &quot;requires a minimal-rank start&quot;.</li>
+<li><code>_grouped_einsum</code> in <code>contractions.py</code> has no caller.</li>
+<li>The uniform <code>rank_adjustment_sweep</code> is lossy in the wrong direction and its orthogonality precondition is not checked.</li>
+</ul>
+</main></body></html>

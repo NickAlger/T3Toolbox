@@ -1,0 +1,121 @@
+t3toolbox/optimizers.py:230 DELETED return list(ut3_operations.unpack_vectors(a, shape))
+t3toolbox/optimizers.py:282 DELETED data = ut3_operations.unpack_vectors(data, shape)     # an old packed dataset, to its modes
+t3toolbox/optimizers.py:308 DELETED data = ut3_operations.unpack_vectors(data, shape)         # an old packed dataset, to its modes
+t3toolbox/uniform_manifold.py:560 FINITE ``N`` (its padding may hold any finite value; it does not reach a real entry); the result is a ``PackedVectors``
+t3toolbox/uniform_manifold.py:652 FINITE padding may hold any finite value; it does not reach a real entry. ``sum_over_samples=True`` (default) sums the
+t3toolbox/uniform_tucker_tensor_train.py:81 FINITE any finite value, which the uniform functions do not let reach a real entry (a non-finite value there is not
+t3toolbox/uniform_tucker_tensor_train.py:368 ECHO '''The entries index of a uniform frontend method: one integer array ``(d,) + W``, returned as given (its ``d``,
+t3toolbox/uniform_tucker_tensor_train.py:609 FINITE any finite value; it does not reach a real entry. The ranks and the masks stay. It calls
+t3toolbox/uniform_tucker_tensor_train.py:807 FINITE hold any finite value; it does not reach a real entry. Precondition-free (exact for any cores).
+t3toolbox/uniform_tucker_tensor_train.py:846 FINITE N=x.N)`` from the ragged input jets); its padding may hold any finite value; it does not reach a real entry. The
+t3toolbox/uniform_tucker_tensor_train.py:1504 FINITE every masked reduction downstream: masking multiplies, and ``0 * inf = nan``). It guards the padding
+t3toolbox/backend/common.py:81 EITHER '''A per-site object in either of its two forms, ragged or packed, the same form in and out.
+t3toolbox/backend/data_preparation.py:573 EITHER scales:  typ.Union[typ.Sequence[NDArray], NDArray],     # len=d, elm_shape=(Ni,); or packed, shape=(d,N)
+t3toolbox/backend/data_preparation.py:586 ECHO The ranks do not change, so the masks, the shape and the TT supercore are returned as given.
+t3toolbox/backend/data_preparation.py:641 DELETED scales_dN = ut3_operations.pack_if_ragged(scales, N)
+t3toolbox/backend/fitting.py:444 DELETED ragged ``y`` or full weight, once checked, is packed (``pack_if_ragged``, as the engine does), then both are masked
+t3toolbox/backend/fitting.py:484 DELETED y = _selected(ut3_operations.pack_if_ragged(y, N), mode_sizes, xnp)              # then mask, by selection
+t3toolbox/backend/fitting.py:485 DELETED full = None if full is None else _selected(ut3_operations.pack_if_ragged(full, N), mode_sizes, xnp)
+t3toolbox/backend/fitting.py:591 PRODUCT selection; what the engine computes (``f``, ``r_block_sumsq``, ...) the engine masks, by a product. On a ragged
+t3toolbox/backend/jets.py:898 PRODUCT weights; masking them is the caller's (the engine's, by a product; the oracle's, by selection).'''
+t3toolbox/backend/jets.py:919 EITHER r:                RaggedOrPacked,                   # Y*: len=d, elm_shape=F+W+[K]+C+(Ni,); or packed
+t3toolbox/backend/jets.py:1485 EITHER ww:             RaggedOrPacked,             # V_i, len=d, elm_shape=W+(Ni,); or packed (d,)+W+(N,)
+t3toolbox/backend/jets.py:1487 EITHER ) -> RaggedOrPacked:                                # P_in_i⊗V_i, len=d, elm_shape=(2,)*m+W+(Ni,); or packed
+t3toolbox/backend/jets.py:1508 EITHER The point. len=d, elm_shape=W+(Ni,); or packed, shape=(d,)+W+(N,)
+t3toolbox/backend/jets.py:1515 EITHER The input jet. len=d, elm_shape=(2,)*m+W+(Ni,); or packed, shape=(d,)+(2,)*m+W+(N,)
+t3toolbox/backend/packing.py:382 SEQINDEX ``where`` if it cannot be read as one array.'''
+t3toolbox/backend/sampling_variables.py:197 SEQINDEX there is read as one array). It
+t3toolbox/backend/sampling_variables.py:314 SEQINDEX site rows read ``index[i]``, and nothing stacks them. On the uniform layout the index is read as one array (a
+t3toolbox/backend/sampling_variables.py:328 DELETED bond only. The sample is packed (``pack_if_ragged`` with ``len_P=len(order)``: the modes' jet axes brought to their
+t3toolbox/backend/sampling_variables.py:333 ECHO exit every output but a ``'w'`` the caller passed (returned as given, its padding included) is masked by its table
+t3toolbox/backend/sampling_variables.py:1575 PRODUCT """``x`` times its masks, each a host array ``(lead,) + C + (size,)`` (``N``'s with no ``C``) placed on its axis,
+t3toolbox/backend/sampling_variables.py:1617 SEQINDEX A sequence is read as one array first, so a sequence mixing bools with integers reads as integers and its bools
+t3toolbox/backend/sampling_variables.py:1937 ECHO wanted reads does not count either. For probe and apply the sample ``w``, when wanted, is returned as given; for
+t3toolbox/backend/sampling_variables.py:1955 EITHER tuple or a list, never one array. On the uniform layout the input jets may come packed,
+t3toolbox/backend/sampling_variables.py:1956 AUTOPACK ``(d,)+F_in+W+(N,)``, or ragged (the engine packs them), and the index packed, ``(d,)+W``, or ragged (read
+t3toolbox/backend/sampling_variables.py:1968 EITHER Needed for ``r`` and what reads it. On the uniform layout probe data may come ragged (packed here) or packed,
+t3toolbox/backend/sampling_variables.py:1978 AUTOPACK engine places it against ``Jp``). For probe the forms of ``y`` (on the uniform layout ragged, packed here, or
+t3toolbox/backend/sampling_variables.py:2118 DELETED sample = ut3_operations.pack_if_ragged(sample, N, len_P=len(order))
+t3toolbox/backend/sampling_variables.py:2136 DELETED y = None if y is None else ut3_operations.pack_if_ragged(y, N)
+t3toolbox/backend/sampling_variables.py:2137 DELETED full_weight = None if full_weight is None else ut3_operations.pack_if_ragged(full_weight, N)
+t3toolbox/backend/uniform_fitting.py:7 DELETED :py:func:`pack_batch` (with :py:func:`pack_sample` and :py:func:`~t3toolbox.backend.packing.pack_vectors`) packs
+t3toolbox/backend/uniform_fitting.py:27 DELETED 'pack_sample',
+t3toolbox/backend/uniform_fitting.py:40 DELETED def pack_sample(
+t3toolbox/backend/uniform_fitting.py:48 DELETED :py:func:`~t3toolbox.backend.ut3_operations.pack_if_ragged` and ``len_P=len(order)`` (each jet axis brought to its
+t3toolbox/backend/uniform_fitting.py:55 DELETED >>> from t3toolbox.backend.uniform_fitting import pack_sample
+t3toolbox/backend/uniform_fitting.py:57 DELETED >>> print(pack_sample('apply', (1,), ww, 6).shape)
+t3toolbox/backend/uniform_fitting.py:62 DELETED return ut3_operations.pack_if_ragged(sample, N, len_P=len(order))
+t3toolbox/backend/uniform_fitting.py:70 DELETED jet shape: the input jets with ``pack_if_ragged(sample, N, len_P=len(order))``, which brings each jet axis to its
+t3toolbox/backend/uniform_fitting.py:113 DELETED return dc.replace(batch, sample=pack_sample(kind, order, batch.sample, N))
+t3toolbox/backend/uniform_fitting.py:144 DELETED sample = pack_sample(kind, order, batch.sample, N)
+t3toolbox/backend/uniform_fitting.py:147 DELETED y = None if batch.y is None else ut3_operations.pack_if_ragged(batch.y, N)
+t3toolbox/backend/uniform_fitting.py:148 DELETED full = None if batch.full_weight is None else ut3_operations.pack_if_ragged(batch.full_weight, N)
+t3toolbox/backend/ut3_conversions.py:196 PRODUCT The **zero** pad matters and is not a free choice: masking downstream works by multiplication, so the
+t3toolbox/backend/ut3_operations.py:8 DELETED (``is_packed``/``pack_if_ragged``) behind the
+t3toolbox/backend/ut3_operations.py:9 MIRROR packedness-mirror convention (user-facing ops mirror the input's packedness). ``pack_vectors`` and ``unpack_vectors``
+t3toolbox/backend/ut3_operations.py:35 DELETED 'is_packed',
+t3toolbox/backend/ut3_operations.py:36 DELETED 'pack_if_ragged',
+t3toolbox/backend/ut3_operations.py:130 DELETED def is_packed(
+t3toolbox/backend/ut3_operations.py:139 DELETED def pack_if_ragged(
+t3toolbox/backend/ut3_operations.py:145 DELETED The input side of the sampling-op packedness mirror (:py:func:`is_packed`). ``len_P`` as in
+t3toolbox/backend/ut3_operations.py:147 DELETED return vectors if is_packed(vectors) else pack_vectors(vectors, N, len_P=len_P)
+t3toolbox/backend/ut3_operations.py:309 PRODUCT Why the padding must end finite at all: masking downstream works by multiplication, and
+t3toolbox/backend/ut3_operations.py:310 FINITE ``0 * inf = nan`` would poison every masked reduction (``docs/uniform_equivalence_contract.md``).
+t3toolbox/backend/ut3_operations.py:332 FINITE poisons every masked reduction downstream (``0 * inf = nan``). That is the headline path, not a corner
+t3toolbox/backend/ut3_sampling.py:12 AUTOPACK (:py:func:`~t3toolbox.backend.sampling_variables.sampling_variables`), which packs a ragged sample, masks every
+t3toolbox/backend/ut3_sampling.py:13 MIRROR operand on entry and every output on exit. A probe output mirrors the sample's form: ragged in, ragged out;
+t3toolbox/backend/ut3_sampling.py:41 EITHER Vectors = typ.Union[typ.Sequence[NDArray], NDArray]   # one vector per mode: ragged, len=d; or packed, (d,)+...+(N,)
+t3toolbox/backend/ut3_sampling.py:56 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:61 EITHER :py:func:`~t3toolbox.backend.apply.t3_apply`, one call of the engine on ``x`` wanting ``z`` (ragged or packed
+t3toolbox/backend/ut3_sampling.py:69 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:72 MIRROR ) -> Vectors:                               # z: P⊗V_i*, MIRRORS ww: len=d, F+W+C+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:75 EITHER sample's form: a ragged ``ww`` gives a ``len=d`` tuple sliced to the real widths, a packed ``ww`` the packed
+t3toolbox/backend/ut3_sampling.py:76 AUTOPACK array (zero padding). The engine packs a ragged ``ww`` (``len_P=len(order)``) and masks on entry and exit."""
+t3toolbox/backend/ut3_sampling.py:77 DELETED ragged_in = not ut3_operations.is_packed(ww)
+t3toolbox/backend/ut3_sampling.py:79 DELETED return ut3_operations.unpack_vectors(z, x[2]) if ragged_in else z
+t3toolbox/backend/ut3_sampling.py:105 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:122 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:177 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:182 MIRROR ) -> Vectors:                               # J x_dot: P⊗V_i*, MIRRORS ww: len=d, F+W+K+C+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:187 DELETED ragged_in = not ut3_operations.is_packed(ww)
+t3toolbox/backend/ut3_sampling.py:190 DELETED return ut3_operations.unpack_vectors(Jp, x[2]) if ragged_in else Jp
+t3toolbox/backend/ut3_sampling.py:195 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:197 EITHER c:                 Vectors,                      # P*⊗V_i, len=d, F+W+[K]+C+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:207 AUTOPACK packed here); the output is masked by the point's masks."""
+t3toolbox/backend/ut3_sampling.py:208 DELETED held = sampling_variables.HeldVariables(Jp=ut3_operations.pack_if_ragged(c, x[0].shape[-1]))
+t3toolbox/backend/ut3_sampling.py:221 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:223 EITHER c:                 Vectors,                      # P*⊗V_i, len=d, F+W+C+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:265 DELETED held = sampling_variables.HeldVariables(r=ut3_operations.pack_if_ragged(c, x[0].shape[-1]))
+t3toolbox/backend/ut3_sampling.py:274 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/utv_operations.py:198 MIRROR ``rL+rR`` for every core with the **frame-inner ``[R, L]`` bond order** (mirroring the ragged build).
+t3toolbox/backend/utv_operations.py:458 MIRROR gauge loops (``P_tied = P_tied o P_gauge``, tied within gauged), mirroring the ragged threading."""
+t3toolbox/backend/utv_sampling.py:12 MIRROR mirrors the sample's form.
+t3toolbox/backend/utv_sampling.py:16 PRODUCT output** with them, so the padded slots come back as exact zeros (one multiply by a host mask; the real block is
+t3toolbox/backend/utv_sampling.py:26 EITHER Vectors = typ.Union[typ.Sequence[NDArray], NDArray]   # one vector per mode: ragged, len=d; or packed, (d,)+...+(N,)
+t3toolbox/backend/utv_sampling.py:42 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/utv_sampling.py:45 MIRROR ) -> Vectors:                               # Jp: P⊗V_i*, MIRRORS ww: len=d, F+W+K+C+(Ni,); or packed
+t3toolbox/backend/utv_sampling.py:49 EITHER sample's form: ragged ``ww`` in, ``len=d`` tuple out; packed in, packed out."""
+t3toolbox/backend/utv_sampling.py:50 DELETED ragged_in = not ut3_operations.is_packed(ww)
+t3toolbox/backend/utv_sampling.py:53 DELETED return ut3_operations.unpack_vectors(Jp, frame[4]) if ragged_in else Jp
+t3toolbox/backend/utv_sampling.py:60 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/utv_sampling.py:117 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/utv_sampling.py:119 EITHER c:                 Vectors,                      # P*⊗V_i, len=d, F+W+[K]+C+(Ni,); or packed
+t3toolbox/backend/utv_sampling.py:125 AUTOPACK ragged ``c`` packed here), then the result variation masks attached, the frame's gauge masks broadcast over the new
+t3toolbox/backend/utv_sampling.py:128 DELETED held = sampling_variables.HeldVariables(Jp=ut3_operations.pack_if_ragged(c, frame[0].shape[-1]))
+t3toolbox/backend/utv_sampling.py:137 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+docs/glossary.md:113 DELETED - **packed vectors** (`pack_vectors`, `unpack_vectors`, `pack_if_ragged`; also: packedness mirror). Mode vectors as one
+docs/glossary.md:143 FINITE must be finite (`0·NaN = NaN`). Not the new slots of a zero-padded point, which are real.
+docs/glossary.md:680 FINITE output masks against an independent derivation, and fill padding with large finite garbage and require the same
+docs/glossary.md:702 FINITE `0 × finite garbage = 0`; re-mask after a step that writes into padding.
+docs/naming_conventions.md:220 DELETED the `uniform_*_kind` seam builders, `pack_sample`/`pack_data`, and the packedness utilities
+docs/naming_conventions.md:221 DELETED (`is_packed`, `pack_if_ragged`) are fitting infrastructure, not family data ops.
+docs/uniform_equivalence_contract.md:95 MIRROR ## The vector I/O boundary — packedness mirror
+docs/uniform_equivalence_contract.md:117 DELETED `unpack_vectors` / `pack_if_ragged` helpers.
+docs/uniform_equivalence_contract.md:124 FINITE **The fill must be finite.** "Garbage don't-care" implicitly assumes finite garbage: masking works by
+docs/uniform_equivalence_contract.md:125 FINITE multiplication, and `0 × NaN = NaN` — padding filled with `NaN`/`inf` ("to be safe") poisons masked
+docs/uniform_masks_vs_ranks.md:89 MIRROR This mirrors the ragged layer exactly: tangent addition is a *corewise* add of equal-shaped cores,
+docs/contributor/fitting_internals.md:93 FINITE exact — `project` guarantees it. Tested with large-finite garbage padding (`1e6·(1−mask)`), not just
+docs/contributor/testing_strategy.md:77 FINITE - **"Garbage" means FINITE garbage.** The masks act by multiplication, so a NaN or inf in a padded slot
+docs/contributor/testing_strategy.md:78 FINITE survives as `0·NaN = NaN` (library-wide, pre-existing); the contract is "finite garbage is don't-care".
+docs/contributor/verification_records.md:44 FINITE | uniform two-holes vs ragged, per element (varying-rank stacks, forced padding, a TT-slack element) | 5.4e-16 (kernels), 1.4e-14 (model hvp); finite 
+docs/contributor/weighted_internals.md:133 PRODUCT A canonical weight's padding is **zero**, and `1/0 = inf`. Masking downstream works by multiplication,

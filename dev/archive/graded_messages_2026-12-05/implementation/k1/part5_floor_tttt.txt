@@ -1,0 +1,35 @@
+tests/test_block_sums.py | 4 s | 4 passed in 3.12s
+tests/test_contractions_sharding.py | 124 s | 4 passed in 120.78s (0:02:00)
+tests/test_data_metric.py | 2 s | 14 passed in 0.83s
+tests/test_data_preparation.py | 2 s | 29 passed in 0.86s
+tests/test_dense_oracle.py | 2 s | 9 passed in 0.09s
+tests/test_engine_data_space.py | 46 s | 16 passed in 44.70s
+tests/test_jax_absent.py | 4 s | 5 passed in 3.26s
+tests/test_jets.py | 3 s | 37 passed in 1.64s
+tests/test_least_squares_oracle.py | 10 s | 19 passed in 7.82s
+tests/test_manifold.py | 5 s | 57 passed in 4.24s
+tests/test_oracle_data_space.py | 6 s | 15 passed in 4.22s
+tests/test_sampling_apply.py | 35 s | 13 passed in 33.54s
+tests/test_sampling_corewise.py | 26 s | 8 passed in 24.60s
+tests/test_sampling_definitions.py | 229 s | 72 passed in 227.63s (0:03:47)
+tests/test_sampling_entries.py | 5 s | 12 passed in 3.03s
+tests/test_sampling_graph.py | 3 s | 26 passed in 1.34s
+tests/test_sampling_identities.py | 11 s | 9 passed in 9.83s
+tests/test_sampling_stacks.py | 45 s | 11 passed in 43.62s
+tests/test_sampling_typed.py | 7 s | 14 passed in 5.87s
+tests/test_sampling_uniform.py | 40 s | 15 passed in 38.26s
+tests/test_sampling_variables.py | 127 s | 15 passed in 125.13s (0:02:05)
+tests/test_transposes_typed.py | 5 s | 5 passed in 3.97s
+tests/test_type_laws.py | 2 s | 10 passed in 0.70s
+tests/backend/test_curvature.py | 92 s | 76 passed in 90.48s (0:01:30)
+tests/backend/test_optimizer_display.py | 17 s | 45 passed in 14.88s
+tests/backend/test_optimizers.py | 245 s | 76 passed, 1 skipped in 243.22s (0:04:03)
+tests/backend/test_uniform_curvature.py | 95 s | 43 passed, 2 skipped in 93.25s (0:01:33)
+tests/backend/test_uniform_fitting.py | 6 s | 19 passed in 4.87s
+tests/backend/test_zero_reference.py | 6 s | 17 passed in 4.96s
+tests/test_aligned_padded_frame_frontend.py | 5 s | 12 passed in 3.09s
+tests/test_dispatch.py | 1824 s | 107 passed, 1 skipped in 1819.06s (0:30:19)
+tests/test_fitting.py | 35 s | 43 passed in 33.24s
+tests/test_optimizers_frontend.py | 203 s | 67 passed in 200.68s (0:03:20)
+tests/test_sharing.py | 11 s | 78 passed in 9.44s
+DONE

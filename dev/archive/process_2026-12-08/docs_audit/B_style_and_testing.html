@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Docs audit B: style, testing and records pages</title><style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+blockquote { margin: 1rem 0; padding: .1rem 1rem; border-left: 4px solid #b9b9ae; color: #444; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+.note { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+</style></head><body><main><h1>Docs audit B: style, testing and records pages</h1>
+<p>Audited 2026-12-06 against <code>CLAUDE.md</code> (the aims rewrite, 53e3199e), the code on <code>graded-messages</code> (after the
+folder move 3249bc70 and the padding withdrawal ac54a282). Read-only; nothing else changed.</p>
+<p>Kinds: <strong>[1]</strong> internal contradiction (in the page, across this set, or with <code>CLAUDE.md</code>); <strong>[2s]</strong> doc vs code,
+stale name (the statement still holds); <strong>[2f]</strong> doc vs code, false statement; <strong>[3]</strong> cuts across an aim in
+<code>CLAUDE.md</code>; <strong>[4]</strong> tone (a rule where advice with a reason would serve); <strong>[H]</strong> history, dates, slice or decision
+labels, reviewer-facing argument, or a pointer into <code>dev/</code>.</p>
+<p>Verdicts: fine / light edit / substantial rewrite / largely stale.</p>
+<hr />
+<h2><code>docs/contributor/signature_style.md</code> (197 lines): light edit, about 30 lines</h2>
+<p>The grammar, the column rule and the &quot;annotate what Python can say&quot; section are sound. The guide now says a
+comment answers one question, &quot;what is this?&quot;, not what the argument is for, and that behaviour, defaults and
+reasons go in the docstring. The page grants comments more room than that in five places.</p>
+<table>
+<thead>
+<tr>
+<th>Line</th>
+<th>Quote</th>
+<th>Kind</th>
+<th>Remedy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>36</td>
+<td>&quot;cross-argument constraints (<code>1 &lt;= max_rank &lt;= min(N,M)</code>), and semantics (<code>requires unstacked</code>)&quot;</td>
+<td>3</td>
+<td>Drop &quot;and semantics (<code>requires unstacked</code>)&quot;. Keep ranges and cross-argument bounds, which the guide counts as type. <code>requires unstacked</code> is a precondition on <em>another</em> argument (what to know to call it), so it belongs in the docstring. This is a judgement call; see the decisions in the summary.</td>
+</tr>
+<tr>
+<td>78-80</td>
+<td>&quot;Non-array / scalar args: a short <strong>role or constraint</strong> note&quot;</td>
+<td>3</td>
+<td>Replace &quot;role or constraint note&quot; with &quot;a constraint (a range, an enumerated value set)&quot;. Delete the sentence on roles.</td>
+</tr>
+<tr>
+<td>79</td>
+<td>&quot;<code># 'left' | 'right'</code>&quot;</td>
+<td>1</td>
+<td>This contradicts the page's own lines 30-33 (&quot;whatever Python can express, put in the annotation&quot;), because <code>typ.Literal['left', 'right']</code> expresses it. Change the example to a range only, or show it as <code>typ.Literal</code>.</td>
+</tr>
+<tr>
+<td>59</td>
+<td>&quot;<code># mus. len=d, elm_shape=...</code>&quot;</td>
+<td>1, 2s</td>
+<td>The page's own example uses the period form, which line 89 tells you to avoid, and <code>compute_mu</code> no longer exists. Replace the whole block (54-62) with a real signature: the <code>t3_probe_corewise_transpose</code> excerpt at line 109 already serves, or <code>tt_operations.tt_zipper_left_to_right</code>, which the guide quotes.</td>
+</tr>
+<tr>
+<td>90-106</td>
+<td>the paragraph that starts &quot;<strong>Types, in the sampling signatures:</strong>&quot; (17 lines)</td>
+<td>3, H</td>
+<td>It is a run of rulings, one sentence each: role-and-no-type for the frame and <code>Vc</code>; &quot;the two weights take no type (a weight is not an element of <code>Y</code> or <code>Y*</code>: the diagonal of <code>M</code> is <code>gamma * block_weight**2 * full_weight**2</code>)&quot;; the transpose's container. The last two are an argument with a reviewer, not grammar. Cut it to 4-5 lines: the order (role name if any, then the algebraic type, then <code>len</code>, then the shape, then a tag), with one example, and a pointer to the glossary's <code>## Symbols</code> for the vocabulary. The per-object rulings go into the glossary entries for those objects.</td>
+</tr>
+<tr>
+<td>99-100</td>
+<td>&quot;A <strong>role name</strong>, where the comment gives one (a return, mostly), comes first&quot;</td>
+<td>3</td>
+<td>Narrow this to what the guide allows: &quot;which part of a plain tuple this is&quot; (return elements). Say that an argument's name is its role.</td>
+</tr>
+<tr>
+<td>113</td>
+<td>exemplar: <code>sum_over_samples: bool = True, # False: W joins the stack, W+K+C</code></td>
+<td>3</td>
+<td>The exemplar carries a behaviour note: what <code>False</code> does. The return comment's <code>[W]</code> already says it as a shape. Either drop the comment in the code and on the page, or say on the page that this is the borderline case and why it stays. The page should not present it as the model without comment.</td>
+</tr>
+<tr>
+<td>124, 144</td>
+<td>&quot;<strong>Names and types are <em>always</em> column-aligned</strong>&quot;, &quot;<strong>Don't use the staircase.</strong>&quot;</td>
+<td>4</td>
+<td>Plain statement is enough: &quot;Names and annotations sit in one column across the signature. Comments sit in one column per block.&quot; The staircase sentence already gives its reason (O(n) to find), so drop the bold imperative.</td>
+</tr>
+<tr>
+<td>148-149</td>
+<td>&quot;(<code>t3m</code>, frontend and backend, is the worked example …)&quot;</td>
+<td>2f</td>
+<td>The backend <code>t3m_form_then_round</code>, <code>t3m_inplace_fused</code> and <code>t3m_swap</code> (<code>backend/algebra/t3_linalg.py:297, 326, 515</code>) put <code>x</code>/<code>y</code> annotations in column 12, the rest in column 29. That breaks this page's &quot;names/types stay aligned across the whole signature&quot; (confirmed with <code>dev/process/check_signature_columns.py</code>). Name only <code>TuckerTensorTrain.t3m</code> (<code>tucker_tensor_train.py:2163</code>).</td>
+</tr>
+<tr>
+<td>155-160</td>
+<td>&quot;&gt; <strong>The iron imperative for every comment is that it be useful…</strong>&quot;</td>
+<td>4</td>
+<td>Keep the reason, drop the framing: &quot;A comment that repeats what the annotation or the name already says is a second copy that can drift; leave it out.&quot; Two lines.</td>
+</tr>
+<tr>
+<td>162-164</td>
+<td>&quot;<strong>These rules cannot anticipate every case … follow their spirit than their wording.</strong>&quot;</td>
+<td>(ok)</td>
+<td>Fine. It matches the guide's opening.</td>
+</tr>
+<tr>
+<td>174-181</td>
+<td>the <code>contract</code> call-site bullet</td>
+<td>3 (scope)</td>
+<td>This is about comments at <code>contract</code> call sites, not signatures. Keep one sentence (&quot;a <code>contract</code> string is already the shape contract; do not restate it in a comment&quot;) and drop the remark about where role prose belongs.</td>
+</tr>
+<tr>
+<td>183-186</td>
+<td>&quot;The two costs we accept knowingly … we pay it on purpose.&quot;</td>
+<td>H, 4</td>
+<td>Argument for the convention. Shorten to one line: &quot;The comments are unchecked and the columns are hand-kept, so update them when a shape changes.&quot;</td>
+</tr>
+<tr>
+<td>190-193</td>
+<td>&quot;(Whether docstrings should stop repeating shapes is a separate, undecided question — don't conflate it …)&quot;</td>
+<td>1, 3</td>
+<td>The guide's Documentation section (&quot;a signature comment says what an argument is; a docstring, what the function computes and what to know to call it&quot;; &quot;one home for each fact&quot;) now answers this: shapes live in the signature. Either state that, or leave it to the maintainer (decision list). Don't keep an open question in a durable page.</td>
+</tr>
+<tr>
+<td>missing</td>
+<td>the guide's &quot;One signature at a time. A change touches the signatures it needs to; restyling others is work of its own&quot;</td>
+<td>3</td>
+<td>Add this line to &quot;Within reason&quot;. It is the main defence against restyle creep.</td>
+</tr>
+<tr>
+<td>missing</td>
+<td>type aliases and <code>typ.Any</code></td>
+<td>3</td>
+<td>The guide says typing &quot;has drifted (<code>typ.Any</code>); an audit is planned&quot;. The page says nothing on aliases (<code>UT3Data</code>, <code>Point</code>) or on <code>typ.Any</code>. One line would help: an alias only where it says more than the inline type would.</td>
+</tr>
+</tbody>
+</table>
+<p>Line 86-88 (&quot;This keeps the old 'a bare <code>np.</code> is a backend-agnosticism tell' intuition usable&quot;) is history. Cut
+the clause.</p>
+<hr />
+<h2><code>docs/contributor/doctest_style.md</code> (180 lines): light edit, about 12 lines</h2>
+<p>A sound page. One stale philosophy and a few stale names.</p>
+<table>
+<thead>
+<tr>
+<th>Line</th>
+<th>Quote</th>
+<th>Kind</th>
+<th>Remedy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>86</td>
+<td>&quot;(and matches the house 'warn, don't enforce, but document the failure mode' philosophy)&quot;</td>
+<td>2f, 1</td>
+<td>Superseded. <code>CLAUDE.md</code> &quot;Errors and checks&quot; now says numerical preconditions are checked in safe mode and raise. Delete the parenthesis.</td>
+</tr>
+<tr>
+<td>96-98</td>
+<td>&quot;<strong>Numerical violation → it warns (returns a wrong value)</strong> → show the wrong value next to the right one … (<code># WRONG: frame not orthogonal, so this is not the HS inner product</code>)&quot;</td>
+<td>2f</td>
+<td>Split it in two. A numerical <strong>precondition</strong> raises in safe mode: show a traceback block, as for structural problems. A <strong>caveat</strong> returns a valid number that means something else: show it next to the right one with a <code># WRONG:</code> label. The current example label describes a caveat (<code>corewise_inner</code> vs HS), so it can stay under the caveat bullet.</td>
+</tr>
+<tr>
+<td>113-114</td>
+<td>&quot;e.g. <code>include_shift</code>, <code>sum_over_probes</code>&quot;</td>
+<td>2s</td>
+<td><code>sum_over_probes</code> is now <code>sum_over_samples</code> (<code>backend/sampling/probing.py:303</code>).</td>
+</tr>
+<tr>
+<td>146</td>
+<td>&quot;Filter the leftover debug prints when running (<code>… grep -vE &quot;^(RAGGED|NUMPY)&quot;</code>)&quot;</td>
+<td>2f</td>
+<td>No such prints remain in <code>t3toolbox/</code>. Delete the bullet.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>&quot;(and the reworked <code>TuckerTensorTrain.__mul__</code> / <code>inner</code>)&quot;</td>
+<td>H</td>
+<td>Drop &quot;reworked&quot;.</td>
+</tr>
+<tr>
+<td>17-19</td>
+<td>&quot;(a real case we hit: a doc claimed <code>xy.tt_ranks == (1, 6, 6, 1)</code> …)&quot;</td>
+<td>H</td>
+<td>Fine as an illustration. Optional: cut the anecdote and keep the point.</td>
+</tr>
+<tr>
+<td>50-52 vs 173-174</td>
+<td>&quot;Self-contained blocks are the norm&quot; vs &quot;Each file is its own namespace, shared across all its blocks. Put imports and setup in the first block and reuse the names later&quot;</td>
+<td>1 (mild)</td>
+<td>Both hold in their own context (docstrings vs pages). Say so in one clause at 173: &quot;Unlike a docstring, a page shares one namespace across its blocks.&quot;</td>
+</tr>
+<tr>
+<td>161-177</td>
+<td>&quot;CI runs <code>python -m doctest</code> over … every <code>docs/*.md</code> … Write page examples as <code>&gt;&gt;&gt;</code> sessions&quot;</td>
+<td>1 (with <code>howdoi_pages.md</code>)</td>
+<td>Read literally, this covers the how-do-I pages, which use a different format (no prompts, outputs in <code>text</code> blocks, their own guard) and are not in the CI doctest glob (<code>docs/howdoi/</code> is not matched). Add one line: &quot;How-do-I pages have their own format and guard: <a href="howdoi_pages.md"><code>howdoi_pages.md</code></a>.&quot;</td>
+</tr>
+<tr>
+<td>107-108, 141</td>
+<td>&quot;<strong>Never the cross-product.</strong>&quot;, &quot;<strong>Never hand-write outputs</strong>&quot;</td>
+<td>4 (light)</td>
+<td>Both have reasons beside them, so they are acceptable. Optional: &quot;Avoid the cross-product.&quot;</td>
+</tr>
+</tbody>
+</table>
+<p>Checked: the mechanics example (lines 36-47) reproduces exactly: <code>True</code>, <code>(8, 15, 24)</code>, <code>(3, 6, 6, 2)</code>. The CI
+claims (lines 12-13, 163-164, 179-180) match <code>.github/workflows/tests.yaml</code>. Note that the named exemplar
+<code>t3toolbox/manifold.py</code> has no <code># WRONG</code> or traceback-gotcha doctests (its <code>ValueError</code> lines are in <code>Raises</code>
+sections). <code>tucker_tensor_train.py:4769</code> (<code>rank_adjustment_sweep</code>) and <code>ut3_conversions.py:114</code> show those
+patterns; one could be named as the gotcha exemplar.</p>
+<hr />
+<h2><code>docs/contributor/testing_strategy.md</code> (180 lines): substantial rewrite, about 50 lines, mostly cuts</h2>
+<p>The guide now gives the aims of a test and the kinds of test, and says this page covers &quot;what to check beyond
+agreement with ragged&quot; for uniform code. Most of the page does exactly that (phantom rank, exact masks, finite
+junk, isolating a rejection check), and those parts are good. The rest overlaps the guide, carries history, or
+issues mandates.</p>
+<table>
+<thead>
+<tr>
+<th>Line</th>
+<th>Quote</th>
+<th>Kind</th>
+<th>Remedy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>&quot;# Testing strategy — correctness, and the clean-padding blind spot&quot;</td>
+<td>3</td>
+<td>Retitle to match the guide's pointer: &quot;Testing uniform code: what agreement with ragged cannot see&quot;.</td>
+</tr>
+<tr>
+<td>3-8</td>
+<td>&quot;The mechanics (unittest + <code>subTest</code>, …) are in <code>CLAUDE.md</code> …&quot;</td>
+<td>3</td>
+<td>Replace with two lines: the guide states the aims and kinds of test; this page adds what uniform code needs beyond them.</td>
+</tr>
+<tr>
+<td>10-22</td>
+<td>&quot;## The model: equivalence against ground truth&quot; (13 lines)</td>
+<td>3 (one home)</td>
+<td>This repeats the guide's table rows &quot;Dense ground truth&quot; and &quot;The other layer&quot;. Cut it to two sentences that link the guide and <code>uniform_equivalence_contract.md</code>.</td>
+</tr>
+<tr>
+<td>17-20</td>
+<td>&quot;<code>to_ragged(uniform_op(to_uniform(x))) == ragged_op(x)</code> on the real (masked) content … every uniform op is verified against it&quot;</td>
+<td>2f</td>
+<td>False for gauge-carrying operations (orthogonalization, <code>t3svd</code>, frames), which agree only up to gauge (<code>uniform_equivalence_contract.md</code> §&quot;Gauge-carrying operations&quot;). Add: &quot;for gauge-carrying operations, compare gauge-invariant quantities (dense tensors, norms, projectors), from a numerically full-rank start, never cores entrywise&quot;.</td>
+</tr>
+<tr>
+<td>missing</td>
+<td>the guide's &quot;When you work on&quot; row: &quot;compare ragged and uniform in a test → <code>testing_strategy.md</code> … compare gauge-invariant quantities from a nonzero start, not raw coordinates&quot;</td>
+<td>1</td>
+<td>The page does not contain this. <code>uniform_equivalence_contract.md:92</code> also sends the reader here for it (&quot;never compare gauge-carrying cores entrywise across representations (<code>contributor/testing_strategy.md</code>)&quot;). Add a short section, 4-5 lines, with the link to <code>fitting_and_optimization.md</code> §4.11. Otherwise point both referrers at the equivalence contract instead.</td>
+</tr>
+<tr>
+<td>33-34</td>
+<td>&quot;<strong>all our natural test inputs have clean (zeroed) padding</strong> — they come from <code>ut3_orthogonal_representations</code> / <code>from_t3</code>&quot;</td>
+<td>2f</td>
+<td>No longer true of the tests. <code>tests/_junk.py</code>: &quot;The helpers that build uniform objects … put finite junk in the padding by default&quot;. Reword: &quot;objects the library builds (<code>from_t3</code>, orthogonal representations) usually have zero padding, and on zero padding a phantom-rank mask is silent&quot;. Mention <code>tests/_junk.py</code> as the shared helper.</td>
+</tr>
+<tr>
+<td>39-42</td>
+<td>&quot;<code>utv_to_ut3</code> once built the doubled-rank tensor with <code>ones</code> boundary masks … the fix is the honest <code>zeros</code> boundaries&quot;</td>
+<td>(code bug, outside this page)</td>
+<td>The page is right: <code>utv_operations.py:323-325</code> builds <code>zeros</code>. The <strong>docstring</strong> of <code>utv_to_ut3</code> (<code>utv_operations.py:200-203</code>) still says &quot;the appended boundary slots are FULL <code>ones</code>&quot;. Report it as a code docstring fix. Here, &quot;once built&quot; is history. Keep it as the motivating example but drop &quot;once&quot;.</td>
+</tr>
+<tr>
+<td>63-64</td>
+<td>&quot;<strong>a correct op must give the identical result on a garbage-padded input as on a clean one</strong> (<code>tests/test_uniform_manifold.py</code>'s <code>_corrupt</code> helper …)&quot;</td>
+<td>3 (padding withdrawal)</td>
+<td>&quot;Identical result&quot; reads as whole arrays. After the withdrawal, nothing is promised about the output's padding. Say &quot;the same real entries&quot;. Name <code>tests/_junk.py</code> as the shared helper (<code>_corrupt</code> still exists, at <code>tests/test_uniform_manifold.py:86</code>).</td>
+</tr>
+<tr>
+<td>67</td>
+<td>&quot;ops that read raw padding instead of <strong>masking-once</strong> on entry&quot;</td>
+<td>3, 4</td>
+<td>This prescribes a masking method; the withdrawal says padding &quot;may be masked by any means&quot;. Reword: &quot;ops whose real entries depend on input padding&quot;.</td>
+</tr>
+<tr>
+<td>75</td>
+<td>&quot;Three precisions, all learned on the exact Hessian's uniform twins (2026.3.0):&quot;</td>
+<td>H</td>
+<td>Drop the provenance: &quot;Three precisions:&quot;.</td>
+</tr>
+<tr>
+<td>77-78</td>
+<td>&quot;the contract is 'finite garbage is don't-care'&quot;</td>
+<td>(ok)</td>
+<td>Consistent with the guide's &quot;known rough edges&quot; on nan/inf and with what ac54a282 kept. Optionally add &quot;nothing is promised for nan or inf&quot;.</td>
+</tr>
+<tr>
+<td>82-85</td>
+<td>&quot;<strong>'Bitwise invariant' holds for equal (C-contiguous) layouts.</strong> … Write the garbage into a copy of the clean array's own layout, and assert bitwise there.&quot;</td>
+<td>3 (padding withdrawal)</td>
+<td>Say what is compared bitwise: the real entries. A whole-array bitwise compare asserts something about output padding, which nobody promises.</td>
+</tr>
+<tr>
+<td>94-100</td>
+<td>&quot;Every op test is parametrized over a standard matrix (<code>_CONFIGS</code>) …&quot;</td>
+<td>2f (scope)</td>
+<td><code>_CONFIGS</code> lives in six uniform test files (e.g. <code>tests/test_uniform_manifold.py:139</code>), not every op test. Say &quot;the uniform tests are parametrized …&quot;. The guide's &quot;Able to fail&quot; already makes the general point.</td>
+</tr>
+<tr>
+<td>102-114</td>
+<td>&quot;## Why the masks earned their keep&quot;</td>
+<td>H, 3</td>
+<td>Rationale and a celebratory history (&quot;A striking outcome of the hardening pass … confirmed independently by an adversarial cold-read audit&quot;). It belongs in <code>uniform_rank_masks_rationale.md</code>, if anywhere. Cut it here, or keep one sentence.</td>
+</tr>
+<tr>
+<td>118-120</td>
+<td>&quot;the lesson of the weighted build (2026-07-15), where <strong>mutation testing caught a hole in the new tests twice</strong>&quot;</td>
+<td>H</td>
+<td>Keep the two examples (they teach), drop the date and the framing.</td>
+</tr>
+<tr>
+<td>135-140</td>
+<td>&quot;Two rules follow … 1. <strong>A rejection test must isolate the check under test.</strong> 2. <strong>Enumerate the families.</strong>&quot;</td>
+<td>4 (light)</td>
+<td>Good content. Call them advice: &quot;Two things follow&quot;.</td>
+</tr>
+<tr>
+<td>147-149</td>
+<td>&quot;It is worth doing routinely on any mask-carrying op&quot;</td>
+<td>3, 4</td>
+<td>The guide says checking is in proportion to the change. Reword: &quot;a quick way to check that a rejection test can fail; worth it when the check is new or subtle&quot;.</td>
+</tr>
+<tr>
+<td>151-158</td>
+<td>&quot;## The adversarial audit pattern&quot;</td>
+<td>3, H</td>
+<td>Agent process (&quot;a fresh agent … tries to construct a passing-but-wrong case&quot;), plus a history note (&quot;here: the garbage-in-padding coverage gap&quot;). The guide says there is no standing review process and the maintainer asks for a reviewer when a change calls for it. Cut it, or reduce it to one sentence under &quot;Able to fail&quot;.</td>
+</tr>
+<tr>
+<td>160-174</td>
+<td>&quot;## Checklist for a new uniform op … Numbers 2 and 3 … Do not skip them.&quot;</td>
+<td>4, 3</td>
+<td>A five-item mandate, including a mutation check, which reads as a gate on every uniform op. Recast it as &quot;What to consider for a new uniform op&quot;, with one reason per item. Replace &quot;Do not skip them&quot; with &quot;These two are what dense and ragged comparison cannot see.&quot;</td>
+</tr>
+<tr>
+<td>176-180</td>
+<td>&quot;For a <strong>fitting / Hessian</strong> op, also add it to the dense oracle sweeps&quot;</td>
+<td>4</td>
+<td>Same treatment: &quot;consider adding&quot;. The seeding advice is good. Keep it.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2><code>docs/contributor/naming_rules.md</code> (28 lines): light edit, about 6 lines; one item needs a decision</h2>
+<table>
+<thead>
+<tr>
+<th>Line</th>
+<th>Quote</th>
+<th>Kind</th>
+<th>Remedy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4</td>
+<td>&quot;<strong>Read it before naming anything new.</strong>&quot;</td>
+<td>1, 4</td>
+<td>The guide now sends the namer to <code>docs/glossary.md</code> first (&quot;search it for the idea before naming something&quot;), then to <code>naming_conventions.md</code>. Say: &quot;Search the glossary for the idea; the grammar and exceptions are in <code>naming_conventions.md</code>.&quot;</td>
+</tr>
+<tr>
+<td>8</td>
+<td>&quot;<strong>Governing principle (Nick):</strong>&quot;</td>
+<td>H</td>
+<td>Drop the attribution. The guide already states the principle. Cut the bullet, or keep it as one line without &quot;(Nick)&quot;.</td>
+</tr>
+<tr>
+<td>10-13</td>
+<td>&quot;<strong>rename-invariant</strong>: no rename may add or drop them&quot;</td>
+<td>4</td>
+<td>A true fact stated as a law. Better: &quot;These markers carry meaning: a rename that adds or drops one changes what the name claims.&quot;</td>
+</tr>
+<tr>
+<td>14-18</td>
+<td>&quot;<strong>Do not 'unify' the converter names</strong>&quot;, &quot;Do not add <code>utt_</code> members&quot;</td>
+<td>4 (light)</td>
+<td>Each has its reason, so they are acceptable. Optional softening: &quot;The converter names carry the operand types; unifying them would lose that.&quot; Checked: no <code>utt_</code> function exists.</td>
+</tr>
+<tr>
+<td>19-22</td>
+<td>&quot;(decisions log: <code>dev/archive/naming_review.md</code>; execution: <code>dev/archive/naming_pass_plan.md</code>). Do not 'normalize' them&quot;</td>
+<td>H, 4</td>
+<td><code>dev/</code> pointers in a rendered page. Drop the parenthesis. &quot;The catalog in the user doc is the registry&quot; is enough.</td>
+</tr>
+<tr>
+<td>23-24</td>
+<td>&quot;<strong>Parameter names encode representation</strong> (<code>x</code> ragged vs <code>data</code> uniform; <code>xx</code> vs <code>uxx</code>) — keep them&quot;</td>
+<td>2f</td>
+<td>The code no longer follows this. Of 42 <code>ut3_*</code> backend functions, 27 take <code>x</code> as their uniform data and 15 take <code>data</code>. All the uniform sampling twins take <code>x</code> on purpose (<code>ut3_sampling.py</code> docstring: &quot;take the ragged functions' signatures, with <code>x</code> the uniform point's <code>.data</code>&quot;). <code>ut3_operations.py:152</code> uses <code>xx</code> for uniform collections. No <code>uxx</code> parameter exists. <strong>Decision needed</strong> (summary): retire the rule, or rename the code.</td>
+</tr>
+<tr>
+<td>25-28</td>
+<td>&quot;gate discipline&quot;</td>
+<td>H</td>
+<td>&quot;gate&quot; is vocabulary of the retired review process. Write &quot;and running the tests&quot;.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2><code>docs/naming_conventions.md</code> (285 lines, user-facing): substantial rewrite, about 60 lines</h2>
+<p>The grammar, the folder table, the module map, converters, checkers, lift, capability-honest tails, &quot;frame not
+basis&quot; and the intended asymmetries all check out against the code. The parts that describe the sampling layer
+and the old fitting interface predate the sampling engine.</p>
+<table>
+<thead>
+<tr>
+<th>Line</th>
+<th>Quote</th>
+<th>Kind</th>
+<th>Remedy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>40-51</td>
+<td>blockquote &quot;<strong><code>weight=</code> on the optimizers is a different thing entirely.</strong> … <code>weight=</code> shipped in 2026.0.0, so it stays; …&quot;</td>
+<td>2f, H, format</td>
+<td>(a) The new optimizer form takes no <code>weight=</code>. The residual weights are <code>block_weight=</code>/<code>full_weight=</code> on <code>LeastSquaresBatch</code> (<code>fitting.py:186</code>). <code>weight=</code> survives only in the translated old call form (<code>optimizers.py:327</code>, which P17 deletes). Rewrite: &quot;the fitting batch's <code>block_weight</code>/<code>full_weight</code> scale the measurements; the plural <code>weights</code> and the <code>*Weights</code> classes mean edge weights&quot;. (b) &quot;shipped in 2026.0.0, so it stays&quot; is history. (c) Lines 45-51 (&quot;<strong>Shared Tucker factors</strong> work the same way …&quot; and &quot;The founding disambiguation example …&quot;) are lazy continuations inside the blockquote, so they render as part of the <code>weight=</code> aside. End the quote at line 45 and make 46-51 their own paragraphs.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>&quot;the old <code>wt3_*</code> prefix layer was retired&quot;</td>
+<td>H</td>
+<td>Cut the clause.</td>
+</tr>
+<tr>
+<td>59-60</td>
+<td>&quot;<code>t3_apply</code> and <code>t3_entries</code> likewise take either representation&quot;</td>
+<td>2f</td>
+<td>Both refuse a uniform point now (<code>apply.py</code>: <code>_require_layout(x, 'ragged', 't3_apply', 'ut3_sampling.ut3_apply')</code>). Delete the clause. The <code>tt_</code> family claim still holds (<code>tt_reverse</code> dispatches on <code>is_ndarray</code>).</td>
+</tr>
+<tr>
+<td>96-111</td>
+<td>&quot;<strong>Sampling is the deliberate exception</strong> … plus one <code>sampling_derivatives.py</code> for all the jet (derivative) machinery. Why: for one sampling type the t3 evaluation, the tangent 𝒥/𝒥ᵀ, and the sweeps form a single connected algorithm … The uniform sampling functions … each is a thin wrapper (mask once, pack, delegate to the shared polymorphic ragged machinery, re-mask) … the algorithm story lives in the ragged type files they delegate to.&quot;</td>
+<td>2f</td>
+<td><code>sampling_derivatives.py</code> no longer exists. Every public sampling function, ragged or uniform, is now &quot;one call of the engine&quot; (<code>sampling_variables</code>, <code>sampling_steps</code>). None delegates to the other layer. Rewrite to about 6 lines: the ragged named entries are grouped by kind (<code>probing</code>, <code>apply</code>, <code>entries</code>), the uniform ones by object (<code>ut3_sampling</code>, <code>utv_sampling</code>), and both are thin entries to one engine (link to the guide's <code>sampling</code> folder aim). Drop the mask-once and wrapper description.</td>
+</tr>
+<tr>
+<td>132</td>
+<td>&quot;<code>ww</code> — probe/apply vectors; <code>pp</code> — perturbation vectors&quot;</td>
+<td>2s</td>
+<td>No <code>pp</code> parameter remains: perturbations are input jets (<code>affine_jet</code>). Write &quot;<code>ww</code> — the input jets&quot;.</td>
+</tr>
+<tr>
+<td>129-130</td>
+<td>&quot;<code>x</code> — ragged T3 data; <code>data</code> — uniform UT3 data&quot;</td>
+<td>2f</td>
+<td>See <code>naming_rules.md</code> line 23. <strong>Decision needed.</strong></td>
+</tr>
+<tr>
+<td>157-160</td>
+<td>&quot;<strong>Backend: <code>&lt;family&gt;_&lt;subject&gt;_&lt;predicate&gt;</code></strong> … <code>ranks.frame_has_minimal_ranks</code>&quot;</td>
+<td>1 (mild)</td>
+<td><code>frame_has_minimal_ranks</code> fits neither the family-first nor the adjective-last pattern it illustrates. List it as an exception or drop it from the examples.</td>
+</tr>
+<tr>
+<td>163-169</td>
+<td>&quot;<strong><code>_trs</code> suffix</strong> … live only in the test suite (<code>tests/_jet_trs_twins.py</code>, …) … <code>compute_mu_jets</code> (shipped) vs the test twin <code>compute_mu_jets_trs</code>&quot;</td>
+<td>2f</td>
+<td>No <code>_trs</code> function exists in the package or the tests, <code>tests/_jet_trs_twins.py</code> is gone, and <code>compute_mu_jets</code> is gone. Delete the bullet.</td>
+</tr>
+<tr>
+<td>170-176</td>
+<td>&quot;<strong><code>_hessian</code></strong> (the exact Hessian's kernels, 2026.3.0) … <code>t3_&lt;kind&gt;_corewise_derivatives_hessian</code> of <code>t3_&lt;kind&gt;_corewise_derivatives_transpose</code> … a <code>_from_sweep</code> tail … <code>SamplingKind.corewise_hessian</code>&quot;</td>
+<td>2f, H</td>
+<td>The <code>*_corewise_derivatives_*</code> functions and <code>SamplingKind</code> no longer exist. <code>_from_sweep</code> survives only on <code>t3_inner_product_corewise_hessian_from_sweep</code> and its uniform twin. Keep the first rule (<code>t3_&lt;kind&gt;_corewise_hessian</code> is <code>d/dθ̂</code> of <code>t3_&lt;kind&gt;_corewise_transpose</code>) and the inner-product pair. Drop the date and the rest.</td>
+</tr>
+<tr>
+<td>177-181</td>
+<td>&quot;<strong><code>_tangent</code> stem</strong> … <code>compute_tau_tilde_tangent_jets</code> … <code>assemble_tt_tangent_variation_jets</code> … <code>compute_dxi_tilde_tangent</code>&quot;</td>
+<td>2s</td>
+<td>The rule still holds, but three of four examples are gone. Use <code>t3_probe_corewise_tangent</code> (the derivative of <code>t3_probe</code> along raw cores) and <code>tt_zipper_tangent_left_to_right</code>.</td>
+</tr>
+<tr>
+<td>202-209</td>
+<td>&quot;<strong>Derivative order has no letter …: the scalar is spelled <code>order</code>.</strong> The order/jet axis (length <code>order + 1</code>) is lowercase <strong><code>t</code></strong> … <code>K</code> means the tangent stack <em>only</em> -- a 2026-08-24 ruling … (This <code>t</code> is the order axis of the derivative kernels in <code>backend/sampling_derivatives.py</code>; …)&quot;</td>
+<td>2f, H</td>
+<td><code>order</code> is now a tuple, the jet shape (<code>order: typ.Tuple[int, ...] = ()  # the jet shape; F=tuple(n+1 for n in order)</code>). The kernels with a <code>t</code> axis are gone. Rewrite to 3 lines: <code>order</code> is the jet shape, its box is <code>F</code>, its axes are the group <code>P</code>, and <code>K</code> is the tangent stack only. Drop the ruling date. Lines 211-214 (the <code>.tex</code> note's letters) can stay if the note is still current.</td>
+</tr>
+<tr>
+<td>224</td>
+<td>&quot;(The T4S paper names the object neither way, so there is no paper conflict to worry about.)&quot;</td>
+<td>H</td>
+<td>Cut.</td>
+</tr>
+<tr>
+<td>235-237</td>
+<td>&quot;<code>uniform_minimal</code>, <code>uniform_least_squares_problem</code>, the <code>uniform_*_kind</code> seam builders, and <code>pack_batch</code>&quot;</td>
+<td>2f</td>
+<td><code>uniform_least_squares_problem</code> and <code>uniform_*_kind</code> are gone. <code>uniform_minimal</code> and <code>pack_batch</code> remain (<code>backend/optimization/uniform_fitting.py</code>).</td>
+</tr>
+<tr>
+<td>254-256</td>
+<td>&quot;the fitting pairs <code>fitting.LocalModel</code> / <code>backend.optimization.optimizers.LocalModel</code> and <code>optimizers.least_squares_problem</code> / <code>backend.optimization.optimizers.least_squares_problem</code>&quot;</td>
+<td>2f</td>
+<td><code>least_squares_problem</code> exists at neither level. Replace with the current pair: <code>fitting.LeastSquaresBatch</code> / <code>backend.optimization.fitting.LeastSquaresBatch</code>. The <code>LocalModel</code> pair is correct.</td>
+</tr>
+<tr>
+<td>259-261</td>
+<td>&quot;The weighted free functions were briefly unprefixed and hit exactly this; prefixing them was the fix (2026-07-15).&quot;</td>
+<td>H</td>
+<td>Cut. The preceding sentence carries the reason.</td>
+</tr>
+<tr>
+<td>271-272</td>
+<td>&quot;the gap is a design decision, not an unfinished port — do not read these as TODOs&quot;</td>
+<td>(ok)</td>
+<td>Fine. All four asymmetries checked true (<code>uniform_manifold.py</code> has no <code>save</code>/<code>load</code>/<code>to_vector</code>/<code>from_vector</code>; <code>UniformTuckerTensorTrain.sum_stack(self)</code>, <code>to_dense(self)</code>, <code>t3svd</code> without <code>rtol</code>/<code>atol</code>).</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2><code>docs/contributor/refactoring_methodology.md</code> (46 lines): light edit, about 10 lines</h2>
+<p>Useful mechanics, written as a checklist of laws, with provenance and two process sections.</p>
+<table>
+<thead>
+<tr>
+<th>Line</th>
+<th>Quote</th>
+<th>Kind</th>
+<th>Remedy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3-6</td>
+<td>&quot;distilled from the frame rename, the 2026-07 naming pass (<code>dev/archive/naming_pass_plan.md</code>), and the doctest sweep (<code>dev/archive/doctest_handoff.md</code>). Every item below cost a real incident or a real near-miss.&quot;</td>
+<td>H</td>
+<td>Replace with one line: &quot;Mechanics for renames and moves; each item comes from a real mistake.&quot;</td>
+</tr>
+<tr>
+<td>10-13</td>
+<td>&quot;For file moves this is non-negotiable&quot;</td>
+<td>4</td>
+<td>Give the reason instead: &quot;for a file move, plan the reference sweep from the inventory; build failures find only some of the references&quot;.</td>
+</tr>
+<tr>
+<td>8-40</td>
+<td><code>- [ ]</code> checkbox format throughout</td>
+<td>4</td>
+<td>Checkboxes turn advice into a gate. Use plain bullets.</td>
+</tr>
+<tr>
+<td>25-26</td>
+<td>&quot;(<code>orthogonalization.py</code> ⊂ <code>t3_orthogonalization.py</code>)&quot;</td>
+<td>2s</td>
+<td>No bare <code>orthogonalization.py</code> exists now. Use a live pair, e.g. <code>t3_svd</code> ⊂ <code>ut3_svd</code>.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>&quot;<code>compute_xis/mus/...</code>&quot;</td>
+<td>2s</td>
+<td>Illustrative, but the names are gone. Any slash-glob example will do.</td>
+</tr>
+<tr>
+<td>32-39</td>
+<td>&quot;## Gates … <strong>Never pipe the gate.</strong> … <strong>Never edit tracked files while a gate runs.</strong>&quot;</td>
+<td>4, H</td>
+<td>&quot;Gate&quot; is vocabulary of the retired review process. Rename the section &quot;Running the checks&quot;. Keep the pipe-status fact (&quot;<code>… | tail</code> reports the pipe's status; use <code>set -o pipefail</code>&quot;). Phrase the second as advice with its reason: a test run on a tree that is changing checks neither version.</td>
+</tr>
+<tr>
+<td>41-46</td>
+<td>&quot;## Delegating mechanical sweeps to agents … <strong>One agent per file.</strong> … <strong>Always re-verify by running</strong>&quot;</td>
+<td>3</td>
+<td>Agent process in a rendered contributor page. The guide's &quot;There is no standing review process&quot; puts this outside the guide's scope. Cut it, or keep one line: &quot;two editors on one file lose each other's edits&quot;.</td>
+</tr>
+<tr>
+<td>missing</td>
+<td>the folder move</td>
+<td>3</td>
+<td>For a module move, one useful line: <code>tests/test_import_graph.py</code> checks the folder strata (the guide's &quot;Where code lives&quot;).</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2><code>docs/contributor/howdoi_pages.md</code> (277 lines): fine as is, 2-line edit</h2>
+<p>This is the model page: a named reader, principles in priority order, an exemplar, judgement calls named as
+such, and a checklist that records what was done rather than gating it. All checked names resolve
+(<code>ManifoldGeometry</code>, <code>t3_linalg.t3_add</code>, <code>fv_variations_randn</code>, <code>examples/howdoi/</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Line</th>
+<th>Quote</th>
+<th>Kind</th>
+<th>Remedy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>251-252</td>
+<td>&quot;The 'Current state' section of the repository's <code>CLAUDE.md</code> says what is being reworked&quot;</td>
+<td>2f</td>
+<td>The guide's &quot;Current state&quot; now says only &quot;The work in progress …: <code>dev/HANDOFF.md</code>. This file … does not track status.&quot; Change to &quot;<code>dev/HANDOFF.md</code> says what is being reworked; ask a maintainer if unsure.&quot;</td>
+</tr>
+<tr>
+<td>1-3</td>
+<td><code>orphan: true</code></td>
+<td>3</td>
+<td>The guide lists this page with <code>doctest_style.md</code> and <code>signature_style.md</code> as the three documentation-kind pages, but it is absent from <code>docs/contributor_guide.rst</code>'s toctree. Add it under &quot;Conventions for new code&quot; and drop <code>orphan</code>.</td>
+</tr>
+<tr>
+<td>224</td>
+<td>&quot;Until the guard runs in CI, run both by hand before committing a page.&quot;</td>
+<td>(ok)</td>
+<td>True: <code>tests.yaml</code> does not run <code>check_howdoi.py</code>, and its doctest glob does not reach <code>docs/howdoi/</code>.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2><code>docs/contributor/numerical_contract_catalog.md</code> (200 lines): largely stale as a reference; needs a decision</h2>
+<p>The guide routes &quot;add a numerical check&quot; here and calls it &quot;the record of which property is a precondition and
+which a caveat&quot;. The page calls itself &quot;The decision record that designed safe mode, preserved as approved
+(2026-06-19)&quot;. Its tables are self-declared pre-experiment (lines 71-74: &quot;Read the <code>minimal</code> entries … as
+pre-experiment&quot;), with migration arrows from a code state long gone. The present-tense version of everything in
+it is the user page <code>docs/numerical_contracts.md</code>: the classification rule, the checkers, what each surface
+checks, the minimal-rank verdict with its evidence table, and the operand-scaled gauge check. So the page fails
+&quot;one home for each fact&quot; and &quot;describes the library as it is today&quot;.</p>
+<table>
+<thead>
+<tr>
+<th>Line</th>
+<th>Quote</th>
+<th>Kind</th>
+<th>Remedy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3-39</td>
+<td>approval banner, &quot;Superseded (same session, 2026-06-19)&quot;</td>
+<td>H</td>
+<td>Archive it as history if it is kept at all.</td>
+</tr>
+<tr>
+<td>55</td>
+<td>&quot;<em>new</em> <code>same_frame(b1,b2)</code>&quot;</td>
+<td>2f</td>
+<td>No <code>same_frame</code> exists. The check is inline: <code>a.frame is b.frame or safety.frames_equal_or_skip(...)</code> (<code>manifold.py:415</code>, <code>manifold.py:1064</code>, <code>fitting.py:712</code>; the pattern is in <code>safety.frames_equal_or_skip</code>'s docstring, <code>safety.py:246</code>).</td>
+</tr>
+<tr>
+<td>76, 79, 87, 108, 122-131</td>
+<td>&quot;(after the rename)&quot;, &quot;today an <code>is</code>-identity 'structural' guard → becomes <code>same_frame</code>&quot;, &quot;today <code>_require_at_frame</code> identity → <code>same_frame</code>&quot;, &quot;## The blurs this fixes (current code conflations)&quot;</td>
+<td>H, 2f</td>
+<td>All done. <code>fitting._require_at_frame</code> now uses <code>frames_equal_or_skip</code> (<code>fitting.py:686-714</code>). Delete.</td>
+</tr>
+<tr>
+<td>81-82, 94-102</td>
+<td>caveat &quot;= HS iff ORTH+GAUGE+minimal&quot;, &quot;minimal (for exact HS)&quot;, …</td>
+<td>1</td>
+<td>The page's own lines 143-149 disprove these. Delete.</td>
+</tr>
+<tr>
+<td>85</td>
+<td>&quot;<code>*_derivatives</code> (+transposes)&quot;</td>
+<td>2s</td>
+<td>The <code>*_derivatives</code> methods are gone (derivatives are <code>order=</code> on <code>probe</code>/<code>apply</code>).</td>
+</tr>
+<tr>
+<td>117</td>
+<td>&quot;<code>probing.*</code> (<code>*_from_sweep</code>, <code>precompute_*</code>, <code>*_tangent</code>/<code>*_transpose</code>)&quot;</td>
+<td>2f</td>
+<td><code>probing.py</code> has no <code>*_from_sweep</code> or <code>precompute_*</code> now (it holds <code>t3_probe</code>, <code>tv_probe</code>, the transposes, <code>*_corewise_tangent</code>, <code>*_corewise_hessian</code>, <code>dense_probe</code>).</td>
+</tr>
+<tr>
+<td>169-173</td>
+<td>&quot;<strong>Where checks live (razor):</strong> to serve raw-<code>.data</code> users, the ORTH/GAUGE checks belong at the <strong>backend</strong> functions that consume raw data (<code>tv_operations.*</code> …), with the frontend methods inheriting them.&quot;</td>
+<td>1</td>
+<td>Contradicts the page's own lines 17-18 and 197-198 (&quot;Frontend-only enforcement — the backend stays check-free&quot;) and the guide (&quot;The backend offers the checkers … and runs none of them itself; it does not import <code>safety</code>&quot;). Confirmed: no backend module imports <code>safety</code>. Delete.</td>
+</tr>
+<tr>
+<td>186-188</td>
+<td>&quot;<code>safety.is_tracing</code> detects the global trace state (<code>jax.core.trace_state_clean</code>, with a committed-array-probe fallback)&quot;</td>
+<td>2f</td>
+<td><code>safety.py:180</code> says <code>trace_state_clean</code> &quot;does not exist in jax 0.10&quot;. The committed-array probe is now the only global detector, and it detects jit only (<code>_inside_jax_trace</code>).</td>
+</tr>
+<tr>
+<td>190-200</td>
+<td>&quot;## Sign-off resolutions (Nick, 2026-06-19 …)&quot;</td>
+<td>H</td>
+<td>Archive.</td>
+</tr>
+</tbody>
+</table>
+<p>Remedy (decision): either (a) move the page whole to <code>dev/archive/</code> as the record it says it is, and point the
+guide's two references at <code>docs/numerical_contracts.md</code> plus a short contributor &quot;Adding a numerical check&quot;
+section. That section would be about 25 lines: <code>safety.checks_active(*operands)</code> → <code>safety.require(&lt;checker&gt;(atol=safety.effective_rtol(...)).all(), msg)</code>, cached residuals (<code>orthogonality_residual</code>, <code>gauge_residual</code>), frontend only, <code>.all()</code> over the stack, the operand-scaled gauge residual. Or (b) rewrite it in place as that section. Either way the user page keeps the tables.</p>
+<hr />
+<h2><code>docs/contributor/deferred_and_rejected.md</code> (286 lines): substantial rewrite, about 120 lines deleted or rewritten</h2>
+<p>A ledger is the right home for &quot;considered and rejected&quot; and &quot;deferred&quot;. About 40% of this one is now history
+(resolved or built entries kept with strikethrough or &quot;BUILT&quot;), or describes code the sampling engine and the
+oracle interface replaced. One rejected design is now what the code does.</p>
+<table>
+<thead>
+<tr>
+<th>Line</th>
+<th>Quote</th>
+<th>Kind</th>
+<th>Remedy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>20-26</td>
+<td>&quot;<strong>A kwarg-unified derivative interface</strong> (<code>probe(..., order=)</code> instead of separate <code>*_derivatives</code> methods). Rejected (locked decision)&quot;</td>
+<td>2f, 1</td>
+<td>The code now does exactly this: <code>TuckerTensorTrain.probe(ww, order=())</code>, <code>t3_probe(x, ww, order=())</code>, and no <code>*_derivatives</code> method remains. The &quot;return-rank polymorphism&quot; objection is answered by the jet group <code>F</code>/<code>P</code> in every shape. Delete the entry, or turn it into one line pointing at wherever the graded-messages design records the reversal (<strong>decision</strong>: where that reason lives).</td>
+</tr>
+<tr>
+<td>10-19</td>
+<td>&quot;The <code>'t3svd'</code> method is kept solely as an <strong>independent cross-check oracle</strong>&quot;</td>
+<td>2f</td>
+<td><code>tv_project_dense_onto_tangent_space</code> has no <code>method</code> argument, and no <code>'t3svd'</code> projection method was found in <code>t3toolbox/</code> or <code>tests/</code>. Drop the sentence, and keep the reason truncation kwargs were rejected.</td>
+</tr>
+<tr>
+<td>42-47</td>
+<td>&quot;<strong>A capability flag for the exact Hessian (<code>has_corewise_hessian</code>)</strong> … a <strong>required sixth operation</strong> … <code>Problem.local_model(hessian='exact')</code> … <code>has_block_sumsq</code>&quot;</td>
+<td>2f</td>
+<td><code>SamplingKind</code>, <code>Problem</code> (outside a test helper) and <code>has_block_sumsq</code> no longer exist; the optimizer speaks to an <code>Oracle</code> (<code>backend/optimization/optimizers.py:181</code>). Delete, or restate against the oracle protocol if the point still applies.</td>
+</tr>
+<tr>
+<td>48-50</td>
+<td>&quot;<strong>A <code>LocalContext</code> bundle of the kind-operation arguments</strong> … a later rethink of the kind protocol (Nick, 2026-10-26)&quot;</td>
+<td>2f, H</td>
+<td>The kind protocol is gone. Delete.</td>
+</tr>
+<tr>
+<td>74-78</td>
+<td>&quot;<strong>A guard that a sampling kind and a geometry were built at the same rank.</strong> … <code>Problem.__post_init__</code> could compare them&quot;</td>
+<td>2f</td>
+<td>The subject is gone. <strong>Decision</strong>: does the same hazard exist between a packed <code>LeastSquaresBatch</code> and a uniform geometry? If yes, restate it; if no, delete.</td>
+</tr>
+<tr>
+<td>80-85</td>
+<td>&quot;~~<strong><code>d = 1</code> on the uniform layer.</strong>~~ <strong>Resolved 2026-08-22.</strong>&quot;</td>
+<td>H</td>
+<td>Delete (release notes have it).</td>
+</tr>
+<tr>
+<td>116-140</td>
+<td>&quot;<strong>The bidiagonal-<code>trs</code> jet optimization — deferred, then BUILT; finished in 2026.3.0</strong> … <code>backend/sampling_derivatives.py</code> … <code>tests/_jet_trs_twins.py</code> … <code>tests/test_jet_recurrence.py</code>&quot;</td>
+<td>H, 2f</td>
+<td>Built, and its code since replaced. None of the three files exists. Delete.</td>
+</tr>
+<tr>
+<td>141-149</td>
+<td>&quot;<strong>Small-problem latency of the scanned jet kernels — recorded, accepted (2026.3.0).</strong>&quot;</td>
+<td>2f</td>
+<td>Those kernels are gone. The engine's latency is a new question. Delete, or reopen after measuring the engine.</td>
+</tr>
+<tr>
+<td>178-194</td>
+<td>&quot;~~<strong>Backend <code>ut3_norm</code> / <code>ut3_inner</code> twins</strong>~~ <strong>Built 2026-08-22</strong> … The original note, for the record&quot;</td>
+<td>H</td>
+<td>Delete.</td>
+</tr>
+<tr>
+<td>204-223</td>
+<td>&quot;<strong>The Newton schedule — an open, empirical question</strong> … <strong>Built now: the override hooks</strong> … <strong>Built in 2026.5.0: <code>hessian='switch'</code></strong>&quot;</td>
+<td>H</td>
+<td>Keep the open question (which mode a level should start in) in 3-4 lines with a link to <code>verification_records.md</code>. Cut the build narrative.</td>
+</tr>
+<tr>
+<td>224-238</td>
+<td>&quot;<strong>The Gauss-Newton-to-exact switch: what 2026.5.0 left out</strong> (the switch plan's §4 and §9 …; … <code>nicks-optimizers</code>' <code>dev/TODO.md</code>) … <em>G-4</em> … <em>G-6</em>&quot;</td>
+<td>H</td>
+<td>Decision labels (G-4, G-6) and pointers a reader cannot follow (another repo's <code>dev/TODO.md</code>). Keep the list of left-out items and drop the labels and pointers.</td>
+</tr>
+<tr>
+<td>239-252</td>
+<td>&quot;<strong>Exact-Newton refinements</strong> (2026.3.0 …)&quot;</td>
+<td>(mostly ok)</td>
+<td>The items remain plausible deferrals. Drop the date. &quot;routing the frontend exact <code>hessian(p)</code> through the backend <code>hvp</code>&quot; should be rechecked against the current <code>fitting.LocalModel</code>.</td>
+</tr>
+<tr>
+<td>253-261</td>
+<td>&quot;<strong>No W-chunked path for the apply / entries … transposes and two-holes</strong> … <code>chunk_size='auto'</code> … <code>_wchunked_sum</code>&quot;, &quot;<strong>Chunk-estimator edges</strong> … <code>max_chunk_size_within</code>&quot;</td>
+<td>2f</td>
+<td>Chunking is gone: <code>_wchunked_sum</code> and <code>max_chunk_size_within</code> do not exist, and <code>chunk_size</code> is &quot;accepted and dropped&quot; by the old-call translator (<code>optimizers.py:373</code>). Delete both. If W-chunking is wanted for the engine, add one fresh &quot;deferred&quot; line.</td>
+</tr>
+<tr>
+<td>262-269</td>
+<td>&quot;<strong>The uniform tied projection's clip</strong> (a follow-up slice) … not robust to garbage in a <em>hand-built</em> companion's padded levels&quot;</td>
+<td>H, 3 (padding)</td>
+<td>Drop &quot;(a follow-up slice)&quot;. The garbage-robustness clause is a padding statement: keep only the real-slot discrepancy (17% off ragged at a near-singular point).</td>
+</tr>
+<tr>
+<td>274-286</td>
+<td>&quot;<strong>Small dtype / dispatch leftovers</strong> … the plain <code>probe</code> / <code>apply</code> / <code>entries</code> scan inits …&quot;</td>
+<td>2f (partly)</td>
+<td>The sampling scan inits are engine code now. The float32→float64 claim was &quot;checked 2026-10-29&quot;, before the engine. Mark it &quot;to re-check on the engine&quot;, or re-measure.</td>
+</tr>
+<tr>
+<td>27-31, 33-41, 51-62, 66-72, 87-114, 150-177, 196-203, 270-273</td>
+<td>the remaining entries</td>
+<td>(ok, light H)</td>
+<td>These hold. Checked: <code>canonical_groups</code>, the uniform-geometry duplicates, <code>_grouped_einsum</code>'s &quot;already BLAS&quot; claim (<code>contractions.py:116</code>), <code>ut3_norm</code>/<code>ut3_inner</code>, <code>UT3Tangent</code> lacking <code>__truediv__</code>, <code>corewise_stack_norm</code>, <code>TestCurvatureJvpOracle</code> in <code>tests/test_dispatch.py</code>, and the stacked-optimization raise (<code>optimizers.py:696</code>). Strip &quot;(Nick, date)&quot; tags and <code>dev/archive/</code> &quot;Source:&quot; pointers, or keep a single &quot;sources are in <code>dev/archive/</code>&quot; line at the top.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2><code>docs/contributor/verification_records.md</code> (244 lines): light edit, about 10 lines; one decision</h2>
+<p>A lab notebook is history by nature. The page says so (&quot;lab-notebook entries … the automated tests are the living
+guarantee&quot;), and the tests it names all exist (<code>tests/backend/test_curvature.py</code>, <code>test_uniform_curvature.py</code>,
+<code>test_padded_frame.py</code>, <code>test_uniform_padded_frame.py</code>, <code>test_padded_start.py</code>, <code>test_optimizers.py</code>,
+<code>test_optimizer_display.py</code>, <code>tests/test_aligned_padded_frame_frontend.py</code>, <code>tests/oracle_sweeps/sweep_exact.py</code>).
+The issue is whether it belongs in the rendered contributor guide, given the guide's &quot;history in the release
+notes&quot; (<strong>decision</strong>).</p>
+<table>
+<thead>
+<tr>
+<th>Line</th>
+<th>Quote</th>
+<th>Kind</th>
+<th>Remedy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>12</td>
+<td>&quot;<code>op_transpose(r, …, sum_over_probes=True)</code>&quot;</td>
+<td>2s</td>
+<td><code>sum_over_samples</code>.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>&quot;the recurrence kernels vs the dense <code>_trs</code> twins (orders 0–4)&quot;</td>
+<td>2s, H</td>
+<td>Those kernels and twins are gone. Add a note at the section head (line 26): &quot;measured on the 2026.3.0 kernels; the sampling engine replaced them&quot;.</td>
+</tr>
+<tr>
+<td>83-89</td>
+<td>the &quot;Cost and memory&quot; table, incl. &quot;the chunked probe-derivative two-hole at <code>estimate_chunk_size(hessian='exact')</code>&quot;</td>
+<td>2f (as current)</td>
+<td><code>estimate_chunk_size</code> and the chunked path are gone, and the cost ratios describe replaced kernels. Mark the table as historical, or drop the chunked row.</td>
+</tr>
+<tr>
+<td>28-29, 137-139, 157, 171</td>
+<td>&quot;writer/critic verification scripts&quot;, &quot;each implementation slice's handoff and independent review&quot;, &quot;(slice records)&quot;, &quot;Acceptance (slice N10 …)&quot;, &quot;plan gate&quot;, &quot;plan bar&quot;</td>
+<td>H</td>
+<td>Process vocabulary. Replace with &quot;the implementation's verification runs&quot;.</td>
+</tr>
+<tr>
+<td>50-53</td>
+<td>&quot;<strong>The critic's first restart experiment was ONE unseeded draw.</strong> <code>check_restart_tr.py</code> …&quot;</td>
+<td>H</td>
+<td>This corrects an archived record, and a reader cannot look up the script. Cut, or reduce to &quot;cite the seeded rows below&quot;.</td>
+</tr>
+<tr>
+<td>116, 204</td>
+<td>&quot;(the records are archived under <code>dev/archive/</code>)&quot;, &quot;The benchmark's record (W3)&quot;</td>
+<td>H</td>
+<td><code>dev/</code> pointers and a slice label. Drop the label; one &quot;sources: <code>dev/archive/</code>&quot; line is enough.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Cross-page notes</h2>
+<ul>
+<li><strong><code>howdoi_pages.md</code> as the model.</strong> Measured against it, <code>signature_style.md</code> and <code>doctest_style.md</code> already
+have its structure (principle first, mechanics, &quot;within reason&quot;). What they lack is a named reader and a short
+priority list. <code>testing_strategy.md</code>, <code>refactoring_methodology.md</code> and <code>deferred_and_rejected.md</code> read as
+records of past work rather than advice to a reader. <code>numerical_contract_catalog.md</code> has no reader today.</li>
+<li><strong>Pointers that point at nothing.</strong> The guide's &quot;When you work on&quot; row and <code>uniform_equivalence_contract.md:92</code>
+both send readers to <code>testing_strategy.md</code> for gauge-invariant comparison. It is not there.</li>
+<li><strong>Outside these pages, found in passing.</strong> The <code>utv_to_ut3</code> docstring (<code>backend/algebra/utv_operations.py:200-203</code>) says the
+doubled boundary mask slots are &quot;FULL <code>ones</code>&quot;, but the code (lines 323-325) builds <code>zeros</code>. Several frontend
+signature comments show the description creep the guide names, e.g. <code>fitting.py:974</code>
+(<code># J p = J(Π p): Y*, of the type of z with p's stack K; a PackedVectors for the probe kind on a …</code>) and the
+<code>newton_cg</code> keyword comments (<code>optimizers.py:556-590</code>), which describe behaviour and defaults.</li>
+</ul>
+</main></body></html>

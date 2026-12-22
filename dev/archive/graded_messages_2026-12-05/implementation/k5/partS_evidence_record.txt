@@ -1,0 +1,100 @@
+# K5 part S: the evidence on the working tree (k5-wip + part S's steps), 2026-12-04; BEFORE = part T's tree (31bd509d)
+# py3.11, numpy 2.4, jax 0.10.2 (t3toolbox env) unless the floor is named
+
+## battery.py save on each, compare (BEFORE vs the working tree); rounding_keys.py
+arrays: 1384; bytes 1320, signed zeros 48, rounding 16, DIFFER 0, missing 0; worst relative difference of the rounding class 3.81e-16
+rounding keys: Counter({'f#0': 8, 'Jp_norm_sq#0': 8})  (the probe kind's; signed zeros asserted only where both values are 0)
+BEFORE equals the builder's base battery_base.npz (614676f9's library) bitwise
+
+## battery_oracle.py (the oracle's query and the six twins ut3_/utv_ probe, apply, entries)
+arrays: 380; bytes 355, signed zeros 0, rounding 25, DIFFER 0, missing 0; worst relative difference of the rounding class 3.74e-16
+moved by key: {'oracle:f|probe': 10, 'oracle:Jp_norm_sq|probe': 5, 'oracle:f_resolution|probe': 10}
+
+## battery.py junk; cast.py -W error::RuntimeWarning
+junk matrix: 5056 runs, 0 not finite or not bitwise the clean run
+f dtype float32 finite True equal to the clean True
+
+## jit_f32_grad.py (cd ROOT; hostile junk in every input; jit, float32, jax.grad of f) -- the working tree:
+probe    _manifold  jit: 40 outputs ['float32'] finite and bitwise the zero-padded call: True; grad of f: 13 leaves, finite and bitwise: True
+probe    _corewise  jit: 34 outputs ['float32'] finite and bitwise the zero-padded call: True; grad of f: 8 leaves, finite and bitwise: True
+apply    _manifold  jit: 36 outputs ['float32'] finite and bitwise the zero-padded call: True; grad of f: 10 leaves, finite and bitwise: True
+apply    _corewise  jit: 30 outputs ['float32'] finite and bitwise the zero-padded call: True; grad of f: 5 leaves, finite and bitwise: True
+entries  _manifold  jit: 36 outputs ['float32'] finite and bitwise the zero-padded call: True; grad of f: 9 leaves, finite and bitwise: True
+entries  _corewise  jit: 30 outputs ['float32'] finite and bitwise the zero-padded call: True; grad of f: 4 leaves, finite and bitwise: True
+cases not finite or not bitwise: 0
+-- on part T's library: 10 of 12 fail (outputs of every case; gradients of probe and apply)
+
+## gate_program_size.py --d 3 5 8 (compiled), then --jaxpr (traced, recursive)
+probe    xi                                                          [67, 67, 67]  SAME
+probe    z                                                           [420, 420, 420]  SAME
+probe    f                                                           [444, 444, 444]  SAME
+probe    f,g                                                         [1430, 1430, 1430]  SAME
+probe    r_block_sumsq                                               [442, 442, 442]  SAME
+probe    w_tilde                                                     [439, 439, 439]  SAME
+probe    Jp_norm_sq                                       variations [1071, 1071, 1071]  SAME
+probe    JtJp                                             variations [1817, 1817, 1817]  SAME
+probe    JtJp                                             heldJp     [1168, 1168, 1168]  SAME
+probe    w                                                           [9, 9, 9]  SAME
+apply    f,g                                                         [603, 603, 603]  SAME
+apply    Jp_norm_sq,JtJp                                  variations [829, 829, 829]  SAME
+entries  w                                                           [21, 21, 21]  SAME
+entries  f,g                                                         [456, 456, 456]  SAME
+probe    f,g,y_block_sumsq,f_resolution                   oracle     [1491, 1491, 1491]  SAME
+apply    f,y_block_sumsq                                  oracle     [204, 204, 204]  SAME
+cases growing with d: 0 of 16
+probe    xi                                                          [13, 13, 13]  SAME
+probe    z                                                           [95, 95, 95]  SAME
+probe    f                                                           [108, 108, 108]  SAME
+probe    f,g                                                         [351, 351, 351]  SAME
+probe    r_block_sumsq                                               [107, 107, 107]  SAME
+probe    w_tilde                                                     [110, 110, 110]  SAME
+probe    Jp_norm_sq                                       variations [293, 293, 293]  SAME
+probe    JtJp                                             variations [474, 474, 474]  SAME
+probe    JtJp                                             heldJp     [291, 291, 291]  SAME
+probe    w                                                           [4, 4, 4]  SAME
+apply    f,g                                                         [131, 131, 131]  SAME
+apply    Jp_norm_sq,JtJp                                  variations [195, 195, 195]  SAME
+entries  w                                                           [16, 16, 16]  SAME
+entries  f,g                                                         [88, 88, 88]  SAME
+probe    f,g,y_block_sumsq,f_resolution                   oracle     [395, 395, 395]  SAME
+apply    f,y_block_sumsq                                  oracle     [65, 65, 65]  SAME
+cases growing with d: 0 of 16
+
+## the floor's jax (tttt: Python 3.9.19, numpy 1.22.4, jax 0.4.30): compiled, then traced
+probe    xi                                                          [62, 62, 62]  SAME
+probe    z                                                           [407, 407, 407]  SAME
+probe    f                                                           [431, 431, 431]  SAME
+probe    f,g                                                         [1411, 1411, 1411]  SAME
+probe    r_block_sumsq                                               [429, 429, 429]  SAME
+probe    w_tilde                                                     [426, 426, 426]  SAME
+probe    Jp_norm_sq                                       variations [1052, 1052, 1052]  SAME
+probe    JtJp                                             variations [1792, 1792, 1792]  SAME
+probe    JtJp                                             heldJp     [1152, 1152, 1152]  SAME
+probe    w                                                           [8, 8, 8]  SAME
+apply    f,g                                                         [587, 587, 587]  SAME
+apply    Jp_norm_sq,JtJp                                  variations [809, 809, 809]  SAME
+entries  w                                                           [19, 19, 19]  SAME
+entries  f,g                                                         [478, 478, 478]  SAME
+probe    f,g,y_block_sumsq,f_resolution                   oracle     [1469, 1469, 1469]  SAME
+apply    f,y_block_sumsq                                  oracle     [196, 196, 196]  SAME
+cases growing with d: 0 of 16
+cases growing with d: 0 of 16
+
+## released_rows.py on BEFORE and on part S: identical (23 lines)
+
+## the slow tier, serially, each file alone (T3TOOLBOX_SLOW_TESTS=1 pytest FILE -v)
+tests/test_sampling_uniform.py: ============ 29 passed, 15719 subtests passed in 132.72s (0:02:12) =============
+tests/test_oracle_sweep.py: ====== 7 passed, 2 warnings, 12790 subtests passed in 1350.17s (0:22:30) =======
+tests/backend/test_uniform_curvature.py: ============== 45 passed, 286 subtests passed in 76.23s (0:01:16) ==============
+(part T's slow tier, the two files: 52 passed, 13,076 subtests: the same)
+
+## the floor (tttt), serially, each file alone (pytest FILE -q; no subtests plugin)
+tests/test_data_preparation.py exit=0 2s :: 30 passed in 0.79s
+tests/test_sampling_variables.py exit=0 135s :: 15 passed in 133.09s (0:02:13)
+tests/test_sampling_uniform.py exit=0 67s :: 27 passed, 2 skipped in 66.04s (0:01:06)
+tests/test_dispatch.py exit=0 1584s :: 110 passed, 1 skipped in 1580.93s (0:26:20)
+doctest sampling_variables: 6 passed in 0.80s
+doctest sampling_steps: no tests ran in 0.60s
+doctest data_preparation: 8 passed in 0.62s
+doctest jets: 15 passed in 0.64s
+doctest fitting: 5 passed in 0.65s

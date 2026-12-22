@@ -389,8 +389,8 @@ $R_k^{-1}$ \cite{PB20}, PB20's notation), so it is damped by the Tikhonov filter
   M^{+\eps}=V f_\eps(\Sigma)U^\T=(M^\T M+\eps^2I)^{-1}M^\T,
 \end{equation}
 with the absolute damping $\eps=\texttt{curvature\_damping}\cdot\|X\|_{HS}$
-(\code{filtered_reciprocal}, \code{damped_pseudo_inverse} in \code{backend/linalg.py};
-$\|X\|_{HS}=\|S_1^\T\|_F$; default \code{DEFAULT_CURVATURE_DAMPING} $=10^{-6}$ in \code{backend/geometry.py}).
+(\code{filtered_reciprocal}, \code{damped_pseudo_inverse} in \code{backend/base/linalg.py};
+$\|X\|_{HS}=\|S_1^\T\|_F$; default \code{DEFAULT_CURVATURE_DAMPING} $=10^{-6}$ in \code{backend/optimization/geometry.py}).
 $f_\eps\le1/(2\eps)$ (check C4a), $f_\eps\approx1/\sigma$ for $\sigma\gg\eps$, $\approx\sigma/\eps^2$ below; the
 relative clip (default dtype-$\eps$ times the larger dimension, \code{numpy.linalg.pinv}'s) maps roundoff
 singular values to exactly $0$, which is why a zero-padded rank-continuation restart (new singular values

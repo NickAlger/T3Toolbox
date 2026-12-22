@@ -1,0 +1,14 @@
+common 550; only in A 0; only in B 0
+{'BITWISE': 538, 'SIGNED_ZERO_ONLY': 12, 'ROUNDING': 0, 'DIFFER': 0, 'SHAPE_OR_DTYPE': 0} worst rounding rel 0.0e+00
+  SIGNED_ZERO_ONLY s0/engine/apply/corewise/nu_tilde
+  SIGNED_ZERO_ONLY s0/engine/apply/manifold/nu_L_tilde
+  SIGNED_ZERO_ONLY s0/engine/apply/manifold/nu_tilde
+  SIGNED_ZERO_ONLY s0/engine/entries/corewise/nu_tilde
+  SIGNED_ZERO_ONLY s0/engine/entries/manifold/nu_L_tilde
+  SIGNED_ZERO_ONLY s0/engine/entries/manifold/nu_tilde
+  SIGNED_ZERO_ONLY s1/engine/apply/corewise/nu_tilde
+  SIGNED_ZERO_ONLY s1/engine/apply/manifold/nu_L_tilde
+  SIGNED_ZERO_ONLY s1/engine/apply/manifold/nu_tilde
+  SIGNED_ZERO_ONLY s1/engine/entries/corewise/nu_tilde
+  SIGNED_ZERO_ONLY s1/engine/entries/manifold/nu_L_tilde
+  SIGNED_ZERO_ONLY s1/engine/entries/manifold/nu_tilde

@@ -11,14 +11,16 @@ Core design
 .. toctree::
    :maxdepth: 1
 
+   tiers_and_preconditions
    frame_variations
+   boundary_legs
    batching_and_stacking
    grouped_contractions
    entries_apply_probe
+   sampling_variables
    transposes
    t3m_methods
    fitting_and_optimization
-   chunking
    weighting
    sharing
    numerical_contracts

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Closing out the redesign: what is archived, what stays, what is carried out first</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; font-size: .88rem; line-height: 1.4; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Closing out the redesign: what is archived, what stays, what is carried out first</h1>
+<p class="meta">For Nick. 2026-12-14. A plan to react to. Nothing has been moved. Three survey agents read
+<code>dev/</code> (the redesign's notes; the other simplification candidates and both survey rounds; everything else
+in <code>dev/</code> with the archive's conventions). This page is their findings turned into a plan; it goes into the
+archive with the rest once the close-out is done.</p>
+
+<p class="ask"><strong>What I need from you:</strong> a yes, or changes, to <a href="#end">the end state</a>, and
+answers to the four questions in <a href="#decide">For you to decide</a>. With those I can carry it out in one
+sitting.</p>
+
+<nav>
+<a href="#end">The end state</a>
+<a href="#archive">What is archived</a>
+<a href="#carry">Carried out first</a>
+<a href="#decide">For you to decide</a>
+<a href="#found">What the survey found</a>
+<a href="#how">How it is done</a>
+</nav>
+
+<h2 id="end">The end state</h2>
+<pre>dev/
+  HANDOFF.md                      the arc's part rewritten: short, with pointers to the live places below
+  names_after_the_redesign.md     NEW  one table, old name to new name, for readers of the older live plans
+  simplification/                 the candidates not acted on
+    README.md                     rewritten: the aim, your rulings, T2 to T20 with their status now, the open
+                                  questions, the wrong answers still open, what the redesign left in the code
+    briefing.html                 the second report, as it is
+    readability_by_area.html      as it is
+    survey/  survey2/             both rounds whole, as evidence; the README says which reports are now records
+  graded_boundary_messages/       NEW  the planned arc ("tier 3")
+    README.md                     what is planned, what is open (the ten questions, the default environment),
+                                  what else belongs here (an open right leg on the uniform probe, PackedTensors,
+                                  fitting an open tensor, the small boundary leftovers)
+    SEGMENTS_AND_ENVIRONMENTS.md  brought up to date: slice 9 is built; no pointer into the archive it needs
+    SEGMENT_VIEW.html             the analysis you read
+    S3_check.py                   the check of two pieces in rounds, which still runs
+  refactor/                       two additions, for P19 and for Part 2
+    P19_owed_by_the_redesign.md   NEW  every changelog item of the ten slices, the upgrade note for custom
+                                  geometries and oracles, what a user with saved data will notice, the stale pages
+    IDEA_open_leg_leaves_for_part2.md   moved here; 08_ROADMAP.md, Part 2, gains a line for each Part 2 note
+  howdoi/LIBRARY_FINDINGS.md      gains a dated section: the wrong answers still open that the arc found
+  archive/
+    simplification_redesign_2026-12-14/    everything else of the arc, moved whole, with an ARCHIVED.md</pre>
+
+<h2 id="archive">What is archived</h2>
+<p>Moved by <code>git mv</code> into <code>dev/archive/simplification_redesign_2026-12-14/</code>, unchanged, as the
+earlier close-outs did. An <code>ARCHIVED.md</code> in the folder says what it is, that paths written
+<code>dev/simplification/…</code> in it now mean the archive, and where each live item went.</p>
+<table>
+<thead><tr><th>What</th><th>Files</th><th>Why it is a record</th></tr></thead>
+<tbody>
+<tr><td>The specification, the plan, the reports</td><td><code>design/SPEC.md</code>, <code>PLAN.html</code>, <code>build_notes.md</code>, <code>BUILD_REPORT.html</code>, <code>FINAL_REPORT.html</code>, <code>PRINCIPLES.html</code></td><td>the design is built and its conclusions are in <code>CLAUDE.md</code> and <code>docs/</code>. What they still hold that is not done is carried out first (next section).</td></tr>
+<tr><td>The decision record</td><td><code>design_point_frame_tangent.md</code></td><td>every decision is built or superseded</td></tr>
+<tr><td>The redesign proposal and its evidence</td><td><code>redesign/</code> (except <code>scout/S3_check.py</code>)</td><td>merged into the specification</td></tr>
+<tr><td>Maps of the code for a replaced layout</td><td><code>design/lanes/</code>, <code>design/engine_graph/</code></td><td>written for a layout that was not built; their scripts call names that no longer exist</td></tr>
+<tr><td>The docstring trial</td><td><code>docstring_trial/</code></td><td>its result is the guidelines, draft 7 (question 2 below)</td></tr>
+<tr><td>The first report</td><td><code>v1/</code></td><td>superseded by the second, and written against an aim you corrected</td></tr>
+<tr><td>The review page on sampling-variable types</td><td><code>sampling_variable_types.html</code></td><td>its three questions are answered and built (<code>docs/sampling_variables.md</code>)</td></tr>
+<tr><td>This page</td><td><code>CLOSEOUT_PLAN.html</code></td><td>once carried out</td></tr>
+</tbody>
+</table>
+<p>About 70 of the 133 tracked files of <code>dev/simplification/</code>; the 55 files of the two survey rounds stay. Nothing in the library, the tests, the docs or
+<code>CLAUDE.md</code> points at any of them; the only references are in <code>dev/HANDOFF.md</code> and one line of
+<code>dev/howdoi/LIBRARY_FINDINGS.md</code>, which I update.</p>
+
+<h2 id="carry">What is carried out of those files first</h2>
+<p>The survey found about fifty items in the files to be archived that are not done. Each goes to the document of the
+piece of work it belongs to, so that whoever picks that work up finds it there.</p>
+<table>
+<thead><tr><th>Items</th><th>From</th><th>To</th></tr></thead>
+<tbody>
+<tr><td><strong>For the CHANGELOG:</strong> the "for the changelog" list of each of the ten slices; the wrong answers fixed, as "Fixed" entries</td><td><code>build_notes.md</code>, <code>BUILD_REPORT.html</code></td><td><code>refactor/P19_owed_by_the_redesign.md</code>, linked from the P19 checklist (<code>07_REMAINING_PART1.md</code>, section 6)</td></tr>
+<tr><td><strong>The upgrade note</strong> for custom geometries and oracles (the renamed protocol members; the one that fails silently); what a user with saved data notices</td><td><code>build_notes.md</code>, <code>FINAL_REPORT.html</code></td><td>the same file</td></tr>
+<tr><td><strong>Stale pages:</strong> <code>docs/transposes.md</code>, the ambient column of <code>entries_apply_probe.md</code>, <code>fitting_and_optimization.md</code> section 3, <code>batching_and_stacking.md</code> (<code>sum_over_probes</code>), the cone note not rebuilt; about 700 names in single backticks; a dozen glossary entries from before the sampling refactor</td><td>the reports; my glossary check</td><td>the same file</td></tr>
+<tr><td><strong>The graded boundary messages:</strong> the ten open questions; an open right leg on the uniform probe; PackedTensors; fitting an open tensor; the default environment; eight small boundary leftovers (a scalar added to an open tensor, <code>concatenate</code> meaning two things, <code>has_minimal_ranks()</code> differing between tensor and frame, and others)</td><td><code>SEGMENTS…</code>, <code>build_notes.md</code>, <code>FINAL_REPORT.html</code>, the handoff</td><td><code>graded_boundary_messages/README.md</code></td></tr>
+<tr><td><strong>For Part 2:</strong> the leaves under an open leg; an open leg as extra sample axes against a leg letter in each step; the design choices that cost a step (the engine does not skip the end step; the probe value through the Tucker centers); "no cost conclusion is drawn from this build"</td><td><code>IDEA_open_leg_leaves…</code>, <code>build_notes.md</code></td><td>the note, moved to <code>refactor/</code> and extended; a line in the roadmap's Part 2 section. The roadmap also gains a line for vectorization over sites as a user option, which today is written only in my memory notes.</td></tr>
+<tr><td><strong>Wrong answers still open:</strong> a shared companion from another base point is accepted (7% wrong); <code>truncated_svd</code> floors the rank at 1; the alignment can stop after the truncating pass with <code>alternate=False</code>; <code>contract('XaY,XaY-&gt;', a, a)</code> raises as underdetermined; 14 comments on the SVD functions state the wrong cut; the dense reference calls the library's dense functions; and four more</td><td><code>README.md</code>, <code>FINAL_REPORT.html</code>, the docstring trial</td><td>a dated section of <code>howdoi/LIBRARY_FINDINGS.md</code>, the list the bug-fix block after Part 1 is built from</td></tr>
+<tr><td><strong>Left in the code by the redesign</strong>, not wrong: the prefixes <code>fv_</code>, <code>tv_</code> that no longer spell their words; <code>n_supercores</code> always 4; <code>ufv_padded_centers</code>' two paired arguments; the uniform geometry reading masks from two places; rank continuation reducing on a corewise geometry; no general preconditioner (your lean); and about ten more</td><td><code>build_notes.md</code>, <code>FINAL_REPORT.html</code></td><td>a table in <code>simplification/README.md</code>: they are simplification candidates of the same kind as T2 to T20</td></tr>
+<tr><td><strong>The <code>allclose</code> audit</strong> you asked for after the arc, with where its evidence is</td><td><code>FINAL_REPORT.html</code>; an equality audit inside <code>design/lanes/M6</code>; survey lanes A, B, C</td><td><code>simplification/README.md</code> and the handoff's "what is next"</td></tr>
+</tbody>
+</table>
+
+<h2 id="decide">For you to decide</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>The layout above.</strong> Two choices in it are mine: the planned boundary arc gets a folder of its own, <code>dev/graded_boundary_messages/</code>; and the two survey rounds stay whole under <code>dev/simplification/</code>, though about a fifth of their reports (the ones on frames, tangents and geometry) now describe code that is gone.</td><td>As drawn. The reports cite each other by path and by section, and the README can say which are records only.</td><td>Archive the reports on replaced code (round 1 lane B, round 2 R11, the usage census, the line counts) and keep the rest.</td><td>A <code>git mv</code> either way.</td></tr>
+<tr><td>2</td><td><strong>The docstring guidelines</strong> (<code>DOCSTRING_GUIDELINES.md</code>, draft 7). They were "a trial, scoped to this arc"; you said you were pleased with what they produced and would leave them alone for now.</td><td>Keep them live as an input to the documentation slice: move the file to <code>dev/refactor/</code> beside the P19 material, with the reviewers' five observations attached as a note, undecided.</td><td>Promote them to <code>docs/contributor/</code> now (they then bind every session); or archive them with the trial.</td><td>One file.</td></tr>
+<tr><td>3</td><td><strong>The other arcs' live plans are written in the old names.</strong> The P19 checklist, the roadmap, the decisions and the design pages in <code>dev/refactor/</code>, the matcher plan, the list of library findings, the paper's scope and one held how-do-I draft say "variations", <code>frame_variations_format</code>, <code>uniform_manifold</code>, <code>shared_geometry</code>, "carriers". None of them knows of the redesign.</td><td>Not rewrite them. One new page, <code>dev/names_after_the_redesign.md</code>, with the table of old and new names and the three structural changes (a frame holds no part of the point; one geometry for both layers; a transpose returns a cotangent), and one line at the top of each of those documents pointing to it.</td><td>Rewrite each plan now: more exact, but it is editing ten documents of arcs that are not open, and each will be revised anyway when its arc starts.</td><td>None: the rewrite can still be done later.</td></tr>
+<tr><td>4</td><td><strong>The handoff.</strong> Its entry for the arc is now sixteen bullets, most of them about finished work, and two other bullets are stale ("no building is under way"; the dry port listed as still to do).</td><td>Keep a copy as <code>archive/handoff_2026-12-14_pre-closeout.md</code>, as was done at the consolidation, and rewrite the arc's entry to a few lines with pointers; correct the two stale bullets; add a row for the arc's folders to "Where things are".</td><td>Edit in place without keeping a copy.</td><td>None.</td></tr>
+</tbody>
+</table>
+
+<h2 id="found">What the survey found that you may not expect</h2>
+<table>
+<thead><tr><th>Finding</th><th>What I would do with it</th></tr></thead>
+<tbody>
+<tr><td><strong>Three candidates of the first report were never carried into T1 to T20 and never withdrawn:</strong> the four gauge cases (S11), the one-line mirrors on frames and tangents (S22), and the two complete T3-SVD algorithms (S28).</td><td>List them in the README as open, so that they are ruled on or dropped on purpose.</td></tr>
+<tr><td><strong>The redesign settled more than T1.</strong> T2 (the boundary ranks of each result) and T6 (the <code>K</code> stack: kept) are done in effect, and parts of T13 and T15. But I found no place where you were asked T2 or T6 in their own terms.</td><td>Mark them "settled by the redesign" in the README, with what settled them, and say there that you did not rule on them as such.</td></tr>
+<tr><td><strong>Every rewrite sketch (T7 to T16) was checked against functions that have since changed names or arguments</strong>, and the survey's check scripts no longer run.</td><td>Say so at the head of the candidate table: a sketch is re-read against the code before it is built. I would not port the scripts now.</td></tr>
+<tr><td><strong>Nine of the fourteen wrong answers in the README are still open</strong>; its heading says none is fixed, and its row for T1 says "not built".</td><td>The rewritten README gives each its status; the open ones also go to the library findings.</td></tr>
+<tr><td><strong>Three of your eleven questions in the second report are not in the README's list of open questions</strong> (the engine's held values as a class or a checked dict; functions split by kind; <code>PackedVectors</code>).</td><td>One list, in the README.</td></tr>
+<tr><td><strong><code>dev/dry_port_t3polynomial/NOTES.md</code></strong> (P18, built before the redesign) says it relies on <code>UNIFORM_MANIFOLD</code> and <code>shared_geometry.shared</code>, which are gone. Its script was not rerun.</td><td>A line in the handoff: the dry port is to be rerun against the redesigned interface before it counts as a check.</td></tr>
+<tr><td><strong>The word "simplification" names two things in <code>dev/</code>:</strong> this arc, and an older item of the roadmap called "the simplification pass", whose scope is "not set".</td><td>A sentence in each place saying which is which. Whether they are one piece of work is yours to say; I would not merge them unasked.</td></tr>
+</tbody>
+</table>
+
+<h2 id="how">How it is done</h2>
+<table>
+<thead><tr><th>Step</th><th>What</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Write the new live documents and extend the existing ones, taking every item of the survey's lists. The statuses in the candidate table are the survey's, checked against the code where it says so; I check again the ones marked "not re-run" that a reader would act on.</td></tr>
+<tr><td>2</td><td>Move the kept files to their places and the rest to the archive with <code>git mv</code>; write <code>ARCHIVED.md</code>.</td></tr>
+<tr><td>3</td><td>Rewrite the handoff's entry; update <code>dev/README.md</code>, which does not mention the arc's folder today.</td></tr>
+<tr><td>4</td><td>Search all of <code>dev/</code> outside the archive, and the library, for any path that no longer exists.</td></tr>
+<tr><td>5</td><td>Two commits, as at the consolidation: the carried-out documents, then the moves. Nothing in the library changes, so no test run is needed; the docs are not touched.</td></tr>
+</tbody>
+</table>
+<p>My own memory notes point at files that move; I update them at the end. They are outside the repository.</p>
+
+</main>
+</body>
+</html>

@@ -10,10 +10,10 @@ import unittest
 
 import numpy as np
 
-import t3toolbox.backend.common as common
-import t3toolbox.backend.stacking as stacking
-import t3toolbox.backend.linalg as linalg
-import t3toolbox.backend.t3_linalg as t3_linalg
+import t3toolbox.backend.base.common as common
+import t3toolbox.backend.algebra.stacking as stacking
+import t3toolbox.backend.base.linalg as linalg
+import t3toolbox.backend.algebra.t3_linalg as t3_linalg
 import t3toolbox.tucker_tensor_train as t3
 
 
@@ -35,6 +35,18 @@ class TestTreeHelperGuards(unittest.TestCase):
             stacking.tree_zip((np.ones(2), np.ones(2)), (np.ones(2),))       # length mismatch
         with self.assertRaises(ValueError):
             stacking.tree_zip((np.ones(2), (np.ones(2),)), (np.ones(2), np.ones(2)))  # depth mismatch
+
+
+    def test_ragged_scan_and_map_reject_unequal_lengths(self):
+        """The ragged scan and map zip their sequences; unequal lengths raise, as jax's scan does, instead of
+        dropping the extra items."""
+        body = lambda carry, x: (carry, (x[0],))
+        for xs in (((1, 2, 3), (1, 2)), (np.zeros((3, 2)), (1, 2, 3, 4))):
+            with self.assertRaisesRegex(ValueError, 'different lengths'):
+                common.ragged_scan(body, 0, xs)
+            with self.assertRaisesRegex(ValueError, 'different lengths'):
+                common.ragged_map(lambda x: (x[0],), xs)
+        self.assertEqual(common.ragged_map(lambda x: (x[0] + x[1],), ((1, 2), (3, 4))), ((4, 6),))
 
 
 class TestLinalgCornerGuards(unittest.TestCase):

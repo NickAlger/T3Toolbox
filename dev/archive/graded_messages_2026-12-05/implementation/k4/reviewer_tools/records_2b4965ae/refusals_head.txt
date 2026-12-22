@@ -1,0 +1,214 @@
+N/A   UT3.probe ACCEPT PackedVectors
+FAIL  UT3.probe tuple                                                expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3.probe list                                                 expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3.probe bare array                                           expect TypeError ['PackedVectors']              got returned (accepted)
+N/A   UT3.probe widths (6,5,4) at N
+N/A   UT3.probe N+2
+N/A   UT3.probe d = 2
+N/A   UT3.apply ACCEPT PackedVectors
+FAIL  UT3.apply tuple                                                expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3.apply list                                                 expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3.apply bare array                                           expect TypeError ['PackedVectors']              got returned (accepted)
+N/A   UT3.apply widths (6,5,4) at N
+N/A   UT3.apply N+2
+N/A   UT3.apply d = 2
+N/A   UT3.probe_corewise_tangent ACCEPT PackedVectors
+FAIL  UT3.probe_corewise_tangent tuple                               expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3.probe_corewise_tangent list                                expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3.probe_corewise_tangent bare array                          expect TypeError ['PackedVectors']              got returned (accepted)
+N/A   UT3.probe_corewise_tangent widths (6,5,4) at N
+N/A   UT3.probe_corewise_tangent N+2
+N/A   UT3.probe_corewise_tangent d = 2
+N/A   UT3.apply_corewise_tangent ACCEPT PackedVectors
+FAIL  UT3.apply_corewise_tangent tuple                               expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3.apply_corewise_tangent list                                expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3.apply_corewise_tangent bare array                          expect TypeError ['PackedVectors']              got returned (accepted)
+N/A   UT3.apply_corewise_tangent widths (6,5,4) at N
+N/A   UT3.apply_corewise_tangent N+2
+N/A   UT3.apply_corewise_tangent d = 2
+N/A   UT3.apply_corewise_transpose ACCEPT PackedVectors
+FAIL  UT3.apply_corewise_transpose tuple                             expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3.apply_corewise_transpose list                              expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3.apply_corewise_transpose bare array                        expect TypeError ['PackedVectors']              got returned (accepted)
+N/A   UT3.apply_corewise_transpose widths (6,5,4) at N
+N/A   UT3.apply_corewise_transpose N+2
+N/A   UT3.apply_corewise_transpose d = 2
+N/A   UT3.apply_corewise_hessian ACCEPT PackedVectors
+FAIL  UT3.apply_corewise_hessian tuple                               expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3.apply_corewise_hessian list                                expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3.apply_corewise_hessian bare array                          expect TypeError ['PackedVectors']              got returned (accepted)
+N/A   UT3.apply_corewise_hessian widths (6,5,4) at N
+N/A   UT3.apply_corewise_hessian N+2
+N/A   UT3.apply_corewise_hessian d = 2
+N/A   UT3.probe_corewise_transpose ACCEPT PackedVectors
+N/A   UT3.probe_corewise_transpose tuple
+N/A   UT3.probe_corewise_transpose list
+N/A   UT3.probe_corewise_transpose bare array
+N/A   UT3.probe_corewise_transpose widths (6,5,4) at N
+N/A   UT3.probe_corewise_transpose N+2
+N/A   UT3.probe_corewise_transpose d = 2
+N/A   UT3.probe_corewise_hessian ACCEPT PackedVectors
+N/A   UT3.probe_corewise_hessian tuple
+N/A   UT3.probe_corewise_hessian list
+N/A   UT3.probe_corewise_hessian bare array
+N/A   UT3.probe_corewise_hessian widths (6,5,4) at N
+N/A   UT3.probe_corewise_hessian N+2
+N/A   UT3.probe_corewise_hessian d = 2
+N/A   UT3Tangent.probe ACCEPT PackedVectors
+FAIL  UT3Tangent.probe tuple                                         expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3Tangent.probe list                                          expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3Tangent.probe bare array                                    expect TypeError ['PackedVectors']              got returned (accepted)
+N/A   UT3Tangent.probe widths (6,5,4) at N
+N/A   UT3Tangent.probe N+2
+N/A   UT3Tangent.probe d = 2
+N/A   UT3Tangent.apply ACCEPT PackedVectors
+FAIL  UT3Tangent.apply tuple                                         expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3Tangent.apply list                                          expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3Tangent.apply bare array                                    expect TypeError ['PackedVectors']              got returned (accepted)
+N/A   UT3Tangent.apply widths (6,5,4) at N
+N/A   UT3Tangent.apply N+2
+N/A   UT3Tangent.apply d = 2
+N/A   UT3Tangent.probe_transpose ACCEPT PackedVectors
+N/A   UT3Tangent.probe_transpose tuple
+N/A   UT3Tangent.probe_transpose list
+N/A   UT3Tangent.probe_transpose bare array
+N/A   UT3Tangent.probe_transpose widths (6,5,4) at N
+N/A   UT3Tangent.probe_transpose N+2
+N/A   UT3Tangent.probe_transpose d = 2
+N/A   UT3Tangent.apply_transpose ACCEPT PackedVectors
+FAIL  UT3Tangent.apply_transpose tuple                               expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3Tangent.apply_transpose list                                expect TypeError ['PackedVectors.pack']         got returned (accepted)
+FAIL  UT3Tangent.apply_transpose bare array                          expect TypeError ['PackedVectors']              got returned (accepted)
+N/A   UT3Tangent.apply_transpose widths (6,5,4) at N
+N/A   UT3Tangent.apply_transpose N+2
+N/A   UT3Tangent.apply_transpose d = 2
+N/A   UT3.probe_corewise_transpose c tuple
+N/A   UT3.probe_corewise_transpose c bare array
+N/A   UT3.probe_corewise_transpose c widths (6,5,4)
+N/A   UT3.probe_corewise_transpose c N+2
+N/A   UT3.probe_corewise_hessian c tuple
+N/A   UT3.probe_corewise_hessian c bare array
+N/A   UT3.probe_corewise_hessian c widths (6,5,4)
+N/A   UT3.probe_corewise_hessian c N+2
+N/A   UT3Tangent.probe_transpose c tuple
+N/A   UT3Tangent.probe_transpose c bare array
+N/A   UT3Tangent.probe_transpose c widths (6,5,4)
+N/A   UT3Tangent.probe_transpose c N+2
+N/A   UT3.apply_corewise_transpose c PackedVectors
+N/A   UT3.probe on ux8 ACCEPT PackedVectors.pack(N=8)
+N/A   UT3.probe on ux8, PackedVectors at default N
+PASS  UT3.entries ACCEPT (d,)+W array                                expect accept                                   got returned
+FAIL  UT3.entries tuple of arrays                                    expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3.entries tuple of ints                                      expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3.entries list of lists                                      expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3.entries (True, 0, 1)                                       expect TypeError []                             got returned (accepted)
+PASS  UT3.entries bool array                                         expect ValueError ['bool']                      got ValueError: index[0] must be an integer array; got dtype bool
+PASS  UT3.entries float array                                        expect ValueError ['integer']                   got ValueError: index[0] must be an integer array; got dtype float64
+PASS  UT3.entries d = 2 rows                                         expect ValueError []                            got ValueError: index must have one integer array per mode: expected 3, got 2
+N/A   UT3.entries a PackedVectors
+PASS  UT3.entries_corewise_tangent ACCEPT (d,)+W array               expect accept                                   got returned
+FAIL  UT3.entries_corewise_tangent tuple of arrays                   expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3.entries_corewise_tangent tuple of ints                     expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3.entries_corewise_tangent list of lists                     expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3.entries_corewise_tangent (True, 0, 1)                      expect TypeError []                             got returned (accepted)
+PASS  UT3.entries_corewise_tangent bool array                        expect ValueError ['bool']                      got ValueError: index[0] must be an integer array; got dtype bool
+PASS  UT3.entries_corewise_tangent float array                       expect ValueError ['integer']                   got ValueError: index[0] must be an integer array; got dtype float64
+PASS  UT3.entries_corewise_tangent d = 2 rows                        expect ValueError []                            got ValueError: index must have one integer array per mode: expected 3, got 2
+N/A   UT3.entries_corewise_tangent a PackedVectors
+PASS  UT3.entries_corewise_transpose ACCEPT (d,)+W array             expect accept                                   got returned
+FAIL  UT3.entries_corewise_transpose tuple of arrays                 expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3.entries_corewise_transpose tuple of ints                   expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3.entries_corewise_transpose list of lists                   expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3.entries_corewise_transpose (True, 0, 1)                    expect TypeError []                             got returned (accepted)
+PASS  UT3.entries_corewise_transpose bool array                      expect ValueError ['bool']                      got ValueError: index[0] must be an integer array; got dtype bool
+PASS  UT3.entries_corewise_transpose float array                     expect ValueError ['integer']                   got ValueError: index[0] must be an integer array; got dtype float64
+PASS  UT3.entries_corewise_transpose d = 2 rows                      expect ValueError []                            got ValueError: index must have one integer array per mode: expected 3, got 2
+N/A   UT3.entries_corewise_transpose a PackedVectors
+PASS  UT3.entries_corewise_hessian ACCEPT (d,)+W array               expect accept                                   got returned
+FAIL  UT3.entries_corewise_hessian tuple of arrays                   expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3.entries_corewise_hessian tuple of ints                     expect TypeError ['pack_index']                 got ValueError: sampling_variables: the held r has shape (3,); expected ()
+FAIL  UT3.entries_corewise_hessian list of lists                     expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3.entries_corewise_hessian (True, 0, 1)                      expect TypeError []                             got ValueError: sampling_variables: the held r has shape (3,); expected ()
+PASS  UT3.entries_corewise_hessian bool array                        expect ValueError ['bool']                      got ValueError: index[0] must be an integer array; got dtype bool
+PASS  UT3.entries_corewise_hessian float array                       expect ValueError ['integer']                   got ValueError: index[0] must be an integer array; got dtype float64
+PASS  UT3.entries_corewise_hessian d = 2 rows                        expect ValueError []                            got ValueError: index must have one integer array per mode: expected 3, got 2
+N/A   UT3.entries_corewise_hessian a PackedVectors
+PASS  UT3Tangent.entries ACCEPT (d,)+W array                         expect accept                                   got returned
+FAIL  UT3Tangent.entries tuple of arrays                             expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3Tangent.entries tuple of ints                               expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3Tangent.entries list of lists                               expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3Tangent.entries (True, 0, 1)                                expect TypeError []                             got returned (accepted)
+PASS  UT3Tangent.entries bool array                                  expect ValueError ['bool']                      got ValueError: index[0] must be an integer array; got dtype bool
+PASS  UT3Tangent.entries float array                                 expect ValueError ['integer']                   got ValueError: index[0] must be an integer array; got dtype float64
+PASS  UT3Tangent.entries d = 2 rows                                  expect ValueError []                            got ValueError: index must have one integer array per mode: expected 3, got 2
+N/A   UT3Tangent.entries a PackedVectors
+PASS  UT3Tangent.entries_transpose ACCEPT (d,)+W array               expect accept                                   got returned
+FAIL  UT3Tangent.entries_transpose tuple of arrays                   expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3Tangent.entries_transpose tuple of ints                     expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3Tangent.entries_transpose list of lists                     expect TypeError ['pack_index']                 got returned (accepted)
+FAIL  UT3Tangent.entries_transpose (True, 0, 1)                      expect TypeError []                             got returned (accepted)
+PASS  UT3Tangent.entries_transpose bool array                        expect ValueError ['bool']                      got ValueError: index[0] must be an integer array; got dtype bool
+PASS  UT3Tangent.entries_transpose float array                       expect ValueError ['integer']                   got ValueError: index[0] must be an integer array; got dtype float64
+PASS  UT3Tangent.entries_transpose d = 2 rows                        expect ValueError []                            got ValueError: index must have one integer array per mode: expected 3, got 2
+N/A   UT3Tangent.entries_transpose a PackedVectors
+N/A   t3.probe PackedVectors
+N/A   t3.apply PackedVectors
+N/A   T3Tangent.probe PackedVectors
+N/A   t3.probe_corewise_transpose c PackedVectors
+N/A   T3Tangent.probe_transpose PackedVectors
+N/A   t3.probe_ambient_transpose PackedVectors
+N/A   t3.entries PackedVectors
+N/A   UT3.unscale_coordinates ACCEPT PackedVectors
+FAIL  UT3.unscale_coordinates tuple                                  expect TypeError ['PackedVectors']              got returned (accepted)
+N/A   UT3.unscale_coordinates widths
+N/A   UT3.unscale_coordinates a lead axis (d, 2, N)
+N/A   t3.unscale_coordinates PackedVectors
+PASS  batch ACCEPT probe ragged                                      expect accept                                   got returned
+N/A   batch ACCEPT probe packed
+N/A   batch ACCEPT apply packed
+PASS  batch ACCEPT entries packed                                    expect accept                                   got returned
+N/A   batch probe sample packed, y tuple
+N/A   batch probe sample tuple, y packed
+N/A   batch probe y of other mode sizes
+N/A   batch probe y of other N
+N/A   batch probe full weight of other mode sizes
+FAIL  batch apply sample bare array                                  expect TypeError ['PackedVectors']              got returned (accepted)
+FAIL  batch probe sample bare array                                  expect TypeError ['PackedVectors']              got returned (accepted)
+N/A   batch entries sample a PackedVectors
+N/A   batch apply y a PackedVectors
+PASS  batch unknown kind                                             expect ValueError []                            got ValueError: LeastSquaresBatch: unknown kind 'probes'; expected one of ('probe', 'apply', 'entries')
+N/A   batch pack() on a packed batch
+FAIL  batch pack() members disagree                                  expect ValueError []                            got AttributeError: 'LeastSquaresBatch' object has no attribute 'pack'
+FAIL  batch pack(N) below the widths                                 expect ValueError ['N']                         got AttributeError: 'LeastSquaresBatch' object has no attribute 'pack'
+FAIL  batch repr names the frontend module                           expect accept                                   got AssertionError: LeastSquaresBatch(kind='apply', order=(), sample=(array([[-0.36918184, -0.23937918,  1.0996596 ,  0.
+FAIL  backend batch repr names the backend module                    expect accept                                   got AssertionError: repr
+N/A   PackedVectors == raises
+N/A   PackedVectors.pack ACCEPT unpack round trip
+N/A   local_model ACCEPT uniform + packed batch
+FAIL  local_model uniform + ragged batch                             expect TypeError ['pack']                       got returned (accepted)
+N/A   local_model uniform + packed batch of other mode sizes
+N/A   local_model uniform + packed batch of other N
+N/A   local_model ragged + packed batch
+FAIL  local_model ragged + backend batch                             expect TypeError ['t3toolbox.fitting.LeastSquaresBatch'] got returned (accepted)
+FAIL  local_model uniform + backend packed batch                     expect TypeError ['t3toolbox.fitting.LeastSquaresBatch'] got returned (accepted)
+FAIL  gradient_descent backend batch                                 expect TypeError ['t3toolbox.fitting.LeastSquaresBatch'] got returned (accepted)
+FAIL  gradient_descent uniform + ragged batch                        expect TypeError ['pack']                       got returned (accepted)
+FAIL  newton_cg backend batch                                        expect TypeError ['t3toolbox.fitting.LeastSquaresBatch'] got returned (accepted)
+FAIL  newton_cg uniform + ragged batch                               expect TypeError ['pack']                       got returned (accepted)
+N/A   newton_cg val_batch of other mode sizes (uniform)
+FAIL  newton_cg val_batch a backend batch (ragged)                   expect TypeError ['t3toolbox.fitting.LeastSquaresBatch'] got returned (accepted)
+FAIL  mc_sgd draw returns a backend batch                            expect TypeError ['t3toolbox.fitting.LeastSquaresBatch'] got returned (accepted)
+N/A   mc_sgd draw returns a ragged batch (uniform)
+N/A   mc_sgd draw returns other mode sizes (uniform)  [my proposal]
+N/A   batch.data_metric ACCEPT PackedVectors
+N/A   batch.data_metric tuple on a packed batch
+N/A   batch.data_metric other mode sizes
+N/A   batch.take ACCEPT packed
+N/A   model.residual ACCEPT is a PackedVectors
+PASS  old newton_cg probe uniform ACCEPT ragged                      expect accept                                   got returned
+PASS  old newton_cg probe uniform ACCEPT packed sample               expect accept                                   got returned
+PASS  old newton_cg probe uniform ACCEPT packed data                 expect accept                                   got returned
+PASS  old newton_cg probe uniform ACCEPT packed both                 expect accept                                   got returned
+PASS  old newton_cg entries uniform ACCEPT (d,)+W array              expect accept                                   got returned
+PASS  old newton_cg probe uniform ACCEPT packed val_sample           expect accept                                   got returned
+rows: 219; {'PASS': 33, 'FAIL': 67, 'N/A': 119}; PackedVectors absent; frontend batch class the backend's

@@ -1,0 +1,30 @@
+engine rows: 2860 keys compared: {'bitwise': 2312, 'rounding': 548}; 1032 engine notes, equal: True
+other rows: 7323 keys the same, 1055 changed, in 27 cases:
+  CHANGED display -> differs (arrays)
+  CHANGED display_rows -> raises ValueError
+  CHANGED jit -> differs (arrays)
+  CHANGED jit_rows -> raises ValueError
+  CHANGED opt/gd_probe_block -> raises ValueError
+  CHANGED opt/mc_sgd_probe_block -> raises ValueError
+  CHANGED opt/mc_sgd_user_draw -> raises ValueError
+  CHANGED opt/mc_sgd_user_draw_uniform -> raises ValueError
+  CHANGED opt/newton_probe_block -> raises ValueError
+  CHANGED opt/newton_probe_val -> raises ValueError
+  CHANGED opt/old_form_probe -> raises ValueError
+  CHANGED opt/old_form_probe_derivatives -> raises ValueError
+  CHANGED oracle/probe()/corewise/C0/block -> raises ValueError
+  CHANGED oracle/probe()/corewise/C1/block -> raises ValueError
+  CHANGED oracle/probe()/manifold/C0/block -> raises ValueError
+  CHANGED oracle/probe()/manifold/C1/block -> raises ValueError
+  CHANGED oracle/probe()/uniform/C0/block -> raises ValueError
+  CHANGED oracle/probe(1,)/corewise/C0/block -> raises ValueError
+  CHANGED oracle/probe(1,)/corewise/C1/block -> raises ValueError
+  CHANGED oracle/probe(1,)/manifold/C0/block -> raises ValueError
+  CHANGED oracle/probe(1,)/manifold/C1/block -> raises ValueError
+  CHANGED oracle/probe(1,)/uniform/C0/block -> raises ValueError
+  CHANGED oracle/probe(2,)/corewise/C0/block -> raises ValueError
+  CHANGED oracle/probe(2,)/corewise/C1/block -> raises ValueError
+  CHANGED oracle/probe(2,)/manifold/C0/block -> raises ValueError
+  CHANGED oracle/probe(2,)/manifold/C1/block -> raises ValueError
+  CHANGED oracle/probe(2,)/uniform/C0/block -> raises ValueError
+RESULT (engine rows): PASS

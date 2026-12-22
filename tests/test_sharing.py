@@ -6,17 +6,19 @@ import unittest
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
-import t3toolbox.shared_geometry as sg
+import t3toolbox.corewise_vectors as cv
 import t3toolbox.fitting as fitting
 import t3toolbox.optimizers as optimizers
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.frame_variations_format as bvf
-import t3toolbox.backend.sharing as sharing
-import t3toolbox.backend.fv_conversions as fvc
-import t3toolbox.backend.t3_svd as bt3svd
-import t3toolbox.backend.ut3_svd as but3svd
-import t3toolbox.backend.uniform_fitting as uf
-import t3toolbox.backend.tv_operations as tvo
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.backend.algebra.sharing as sharing
+import t3toolbox.backend.algebra.fv_operations as fvo
+import t3toolbox.backend.algebra.ufv_operations as ufvo
+import t3toolbox.backend.algebra.fv_conversions as fvc
+import t3toolbox.backend.algebra.t3_svd as bt3svd
+import t3toolbox.backend.algebra.ut3_svd as but3svd
+import t3toolbox.backend.optimization.uniform_fitting as uf
+import t3toolbox.backend.algebra.tv_operations as tvo
 import t3toolbox.safety as safety
 
 np.random.seed(0)
@@ -43,6 +45,38 @@ def _tied_data(structure, stack_shape):
             tucker_cores[ii] = tucker_cores[group[0]]
     return (tuple(tucker_cores), tuple(tt_cores)), sharing_spec, groups
 
+
+
+def _is_manifold(geom):
+    return isinstance(geom, t3m.SharedManifoldGeometry)
+
+
+def _kind(geom):
+    return 'manifold' if _is_manifold(geom) else 'corewise'
+
+
+def _start(geom, x):
+    """Where a shared geometry's tangents live at ``x``: the manifold's base point; on the corewise geometry the
+    (tied) point itself."""
+    return geom.base_point(x)
+
+
+def _frame_of(start):
+    return start.frame if isinstance(start, bvf.T3BasePoint) else start
+
+
+def _retract(geom, start, v):
+    return geom.retract(start, v)
+
+
+def _zero(geom, start):
+    """The zero vector at ``start``."""
+    return bvf.T3Tangent.zeros(start.frame) if _is_manifold(geom) else cv.T3CorewiseTangent.zeros(start)
+
+
+def _dense(geom, start, v):
+    """The dense tensor of the vector ``v`` at ``start``: a manifold tangent's own, a core-space vector's pushforward."""
+    return v.to_dense() if _is_manifold(geom) else start.pushforward(v).to_dense()
 
 class TestValidateSharing(unittest.TestCase):
     def setUp(self):
@@ -484,9 +518,9 @@ class TestSharedFrameData(unittest.TestCase):
             for STACK_SHAPE in STACK_SHAPES:
                 with self.subTest(STRUCTURE=STRUCTURE, STACK_SHAPE=STACK_SHAPE):
                     x_data, sharing_spec, groups = _tied_data(STRUCTURE, STACK_SHAPE)
-                    frame_d, variations_d = fvc.t3_orthogonal_representations(x_data)
-                    sfd = sharing.fv_shared_frame_data(frame_d, groups)
-                    HH = variations_d[1]                     # the construction's center cores
+                    frame_d, centers_d = fvc.t3_orthogonal_representations(x_data)
+                    sfd = sharing.fv_shared_frame_data(frame_d, centers_d, groups)
+                    HH = centers_d[1]                     # the construction's center cores
                     for gi, group in enumerate(sharing.nontrivial_groups(groups)):
                         for jj, ii in enumerate(group):
                             self.assertTrue(np.allclose(np.asarray(sfd.centers[gi][jj]),
@@ -499,9 +533,9 @@ class TestSharedFrameData(unittest.TestCase):
             for STACK_SHAPE in STACK_SHAPES:
                 with self.subTest(STRUCTURE=STRUCTURE, STACK_SHAPE=STACK_SHAPE):
                     x_data, _, groups = _tied_data(STRUCTURE, STACK_SHAPE)
-                    frame_d, _ = fvc.t3_orthogonal_representations(x_data)
+                    frame_d, centers_d = fvc.t3_orthogonal_representations(x_data)
                     UU = frame_d[1]
-                    sfd = sharing.fv_shared_frame_data(frame_d, groups)
+                    sfd = sharing.fv_shared_frame_data(frame_d, centers_d, groups)
                     for gi, group in enumerate(sharing.nontrivial_groups(groups)):
                         M = self._svd_reconstruct(sfd, gi)
                         splits = sfd.row_splits[gi]
@@ -524,8 +558,8 @@ class TestSharedFrameData(unittest.TestCase):
         for STACK_SHAPE in [(), (2,)]:
             with self.subTest(STACK_SHAPE=STACK_SHAPE):
                 x_data, _, groups = _tied_data(STRUCTURE, STACK_SHAPE)
-                frame_d, _ = fvc.t3_orthogonal_representations(x_data)
-                sfd = sharing.fv_shared_frame_data(frame_d, groups)
+                frame_d, centers_d = fvc.t3_orthogonal_representations(x_data)
+                sfd = sharing.fv_shared_frame_data(frame_d, centers_d, groups)
                 group = sharing.nontrivial_groups(groups)[0]
                 n_g = x_data[0][group[0]].shape[-2]
                 dense = np.asarray(t3.TuckerTensorTrain(*x_data).to_dense())
@@ -544,9 +578,9 @@ class TestSharedFrameData(unittest.TestCase):
         x = t3.TuckerTensorTrain(*x_data)
         xp = x.resize(shape, (4, 4, 4, 2), r)                # group Tucker rank 3 -> 4
         self.assertTrue(np.allclose(np.asarray(xp.to_dense()), np.asarray(x.to_dense())))
-        frame_d, _ = fvc.t3_orthogonal_representations(xp.data)
+        frame_d, centers_d = fvc.t3_orthogonal_representations(xp.data)
         UU = frame_d[1]
-        sfd = sharing.fv_shared_frame_data(frame_d, groups)
+        sfd = sharing.fv_shared_frame_data(frame_d, centers_d, groups)
         group = sharing.nontrivial_groups(groups)[0]
         for gi, ii in enumerate(group):
             H = np.asarray(sfd.centers[0][gi])
@@ -557,27 +591,27 @@ class TestSharedFrameData(unittest.TestCase):
 
     def test_all_singleton_companion_is_empty(self):
         x = t3.TuckerTensorTrain.randn((4, 5), (2, 3), (1, 2, 1))
-        frame_d, _ = fvc.t3_orthogonal_representations(x.data)
+        frame_d, centers_d = fvc.t3_orthogonal_representations(x.data)
         groups = sharing.validate_sharing((0, 1), (4, 5))
-        sfd = sharing.fv_shared_frame_data(frame_d, groups)
+        sfd = sharing.fv_shared_frame_data(frame_d, centers_d, groups)
         self.assertEqual(sfd.centers, ())
         self.assertEqual(sfd.svd_s, ())
         self.assertEqual(sfd.groups, groups)
 
 
-def _dense_of_variations(frame_d, variations_d):
-    return np.asarray(tvo.tv_to_dense(frame_d, variations_d)).reshape(-1)
+def _dense_of_coordinates(frame_d, coordinates_d):
+    return np.asarray(tvo.tv_to_dense(frame_d, coordinates_d)).reshape(-1)
 
 
-def _dense_tied_projector(frame_d, groups, variation_shapes):
+def _dense_tied_projector(frame_d, groups, coordinate_shapes):
     """Dense orthogonal projector onto the TIED gauged tangent subspace: basis = every TT unit
     direction + every singleton-Tucker unit direction + per-group tied directions S_i^T E for a
     spanning set of gauged ambient E (built independently of the post-pass implementation)."""
     DD, UU = frame_d[0], frame_d[1]
     # centers via a fresh right sweep of the frame's left chain (independent route)
-    import t3toolbox.backend.tt_orthogonalization as tth
-    _, HH = tth.tt_right_orthogonalize(frame_d[2], return_variation_cores=True)
-    tkshapes, ttshapes = variation_shapes
+    import t3toolbox.backend.algebra.tt_orthogonalization as tth
+    _, HH = tth.tt_right_orthogonalize(frame_d[2], return_coordinate_cores=True)
+    tkshapes, ttshapes = coordinate_shapes
     d = len(tkshapes)
     singleton_modes = [g[0] for g in groups if len(g) == 1]
     basis = []
@@ -586,12 +620,12 @@ def _dense_tied_projector(frame_d, groups, variation_shapes):
         for kk in range(int(np.prod(ttshapes[ii]))):
             tkv, ttv = zero_vars()
             ttv[ii].flat[kk] = 1.0
-            basis.append(_dense_of_variations(frame_d, (tuple(tkv), tuple(ttv))))
+            basis.append(_dense_of_coordinates(frame_d, (tuple(tkv), tuple(ttv))))
     for ii in singleton_modes:
         for kk in range(int(np.prod(tkshapes[ii]))):
             tkv, ttv = zero_vars()
             tkv[ii].flat[kk] = 1.0
-            basis.append(_dense_of_variations(frame_d, (tuple(tkv), tuple(ttv))))
+            basis.append(_dense_of_coordinates(frame_d, (tuple(tkv), tuple(ttv))))
     for group in sharing.nontrivial_groups(groups):
         SS = {ii: np.einsum('...aub,...axb->...ux', np.asarray(HH[ii]), np.asarray(UU[ii]))
               for ii in group}
@@ -607,7 +641,7 @@ def _dense_tied_projector(frame_d, groups, variation_shapes):
                 tkv, ttv = zero_vars()
                 for ii in group:
                     tkv[ii] = SS[ii].T @ E
-                basis.append(_dense_of_variations(frame_d, (tuple(tkv), tuple(ttv))))
+                basis.append(_dense_of_coordinates(frame_d, (tuple(tkv), tuple(ttv))))
     B = np.stack(basis, axis=1)
     return B @ np.linalg.pinv(B, rcond=1e-10)
 
@@ -623,15 +657,15 @@ class TestSharedPostPass(unittest.TestCase):
         # the public projection entry point; compare against the dense orthogonal projector
         shape, n, r, spec = SHARED_STRUCTURES[2]
         x_data, _, groups = _tied_data((shape, n, r, spec), ())
-        frame_d, _ = fvc.t3_orthogonal_representations(x_data)
-        sfd = sharing.fv_shared_frame_data(frame_d, groups)
+        frame_d, centers_d = fvc.t3_orthogonal_representations(x_data)
+        sfd = sharing.fv_shared_frame_data(frame_d, centers_d, groups)
         tkshapes = tuple((U.shape[-2], D.shape[-1]) for U, D in zip(frame_d[1], frame_d[0]))
         ttshapes = tuple((L.shape[-3], D.shape[-2], R.shape[-1])
                          for L, D, R in zip(frame_d[2], frame_d[0], frame_d[3]))
         P = _dense_tied_projector(frame_d, groups, (tkshapes, ttshapes))
         Z = np.random.randn(*shape)
         var_tied = tvo.tv_project_dense_onto_tangent_space(frame_d, Z, shared_data=sfd)
-        lhs = _dense_of_variations(frame_d, var_tied)
+        lhs = _dense_of_coordinates(frame_d, var_tied)
         rhs = P @ Z.reshape(-1)
         self.assertLess(np.linalg.norm(lhs - rhs), 1e-9 * np.linalg.norm(rhs))
 
@@ -642,8 +676,8 @@ class TestSharedPostPass(unittest.TestCase):
             for STACK_SHAPE in [(), (2,)]:
                 with self.subTest(STRUCTURE=STRUCTURE, STACK_SHAPE=STACK_SHAPE):
                     x_data, spec, groups = _tied_data(STRUCTURE, STACK_SHAPE)
-                    frame_d, _ = fvc.t3_orthogonal_representations(x_data)
-                    sfd = sharing.fv_shared_frame_data(frame_d, groups)
+                    frame_d, centers_d = fvc.t3_orthogonal_representations(x_data)
+                    sfd = sharing.fv_shared_frame_data(frame_d, centers_d, groups)
                     raw = ([np.random.randn(*(STACK_SHAPE + (U.shape[-2], D.shape[-1])))
                             for U, D in zip(frame_d[1], frame_d[0])],
                            [np.random.randn(*(STACK_SHAPE + H.shape[-3:])) for H in frame_d[2]])
@@ -651,7 +685,7 @@ class TestSharedPostPass(unittest.TestCase):
                                                             shared_data=sfd)
                     gauge_res = np.asarray(tvo.tv_gauge_residual(frame_d, v1))
                     self.assertTrue(np.all(gauge_res <= 1e-9))
-                    v2 = sharing.fv_share_tucker_variations(v1, sfd)
+                    v2 = sharing.fv_share_tucker_coordinates(v1, sfd)
                     for A, B in zip(v2[0], v1[0]):
                         self.assertTrue(np.allclose(np.asarray(A), np.asarray(B), atol=1e-10))
 
@@ -661,14 +695,14 @@ class TestSharedPostPass(unittest.TestCase):
         shape, n, r, spec = SHARED_STRUCTURES[2]
         x_data, _, groups = _tied_data((shape, n, r, spec), ())
         xp = t3.TuckerTensorTrain(*x_data).resize(shape, (4, 4, 4, 2), r)
-        frame_d, _ = fvc.t3_orthogonal_representations(xp.data)
-        sfd = sharing.fv_shared_frame_data(frame_d, groups)
+        frame_d, centers_d = fvc.t3_orthogonal_representations(xp.data)
+        sfd = sharing.fv_shared_frame_data(frame_d, centers_d, groups)
         Z = np.random.randn(*shape)
         var_tied = tvo.tv_project_dense_onto_tangent_space(frame_d, Z, shared_data=sfd)
         group = sharing.nontrivial_groups(groups)[0]
         UU = frame_d[1]
-        import t3toolbox.backend.tt_orthogonalization as tth
-        _, HH = tth.tt_right_orthogonalize(frame_d[2], return_variation_cores=True)
+        import t3toolbox.backend.algebra.tt_orthogonalization as tth
+        _, HH = tth.tt_right_orthogonalize(frame_d[2], return_coordinate_cores=True)
         M = np.concatenate([np.einsum('axb,aub->xu', np.asarray(UU[ii]), np.asarray(HH[ii]))
                             for ii in group], axis=0)        # stacked S^T, (sum nU, 4)
         Vstack = np.concatenate([np.asarray(var_tied[0][ii]) for ii in group], axis=0)
@@ -682,24 +716,24 @@ class TestSharedPostPass(unittest.TestCase):
         # gauged input the mean and the Gram/SVD solve produce DIFFERENT projections -- each is
         # the right one in its own geometry only
         x_data, spec, groups = _tied_data(SHARED_STRUCTURES[2], ())
-        frame_d, _ = fvc.t3_orthogonal_representations(x_data)
-        sfd = sharing.fv_shared_frame_data(frame_d, groups)
+        frame_d, centers_d = fvc.t3_orthogonal_representations(x_data)
+        sfd = sharing.fv_shared_frame_data(frame_d, centers_d, groups)
         raw = ([np.random.randn(U.shape[-2], D.shape[-1])
                 for U, D in zip(frame_d[1], frame_d[0])],
                [np.random.randn(*H.shape[-3:]) for H in frame_d[2]])
         gauged = tvo.tv_orthogonal_gauge_projection(frame_d, (tuple(raw[0]), tuple(raw[1])))
-        tied_gram = sharing.fv_share_tucker_variations(gauged, sfd)
-        # mean: requires equal shapes within the group -- give the corewise-style variations
+        tied_gram = sharing.fv_share_tucker_coordinates(gauged, sfd)
+        # mean: requires equal shapes within the group -- give the corewise-style coordinates
         # (raw core perturbations at the (B,G,G,G) frame have full nD rows)
         corewise_vars = ([np.random.randn(B.shape[-2], B.shape[-1]) for B in x_data[0]],
                          [np.random.randn(*G.shape[-3:]) for G in x_data[1]])
-        tied_mean = sharing.fv_share_tucker_variations_corewise(
+        tied_mean = sharing.fv_share_tucker_coordinates_corewise(
             (tuple(corewise_vars[0]), tuple(corewise_vars[1])), groups)
         group = sharing.nontrivial_groups(groups)[0]
         self.assertIs(tied_mean[0][group[0]], tied_mean[0][group[1]])
         ref = sum(np.asarray(corewise_vars[0][ii]) for ii in group) / len(group)
         self.assertTrue(np.allclose(np.asarray(tied_mean[0][group[0]]), ref))
-        tied_twice = sharing.fv_share_tucker_variations_corewise(tied_mean, groups)
+        tied_twice = sharing.fv_share_tucker_coordinates_corewise(tied_mean, groups)
         self.assertTrue(np.array_equal(np.asarray(tied_twice[0][group[0]]),
                                        np.asarray(tied_mean[0][group[0]])))
         # geometry separation, strongest form: on THIS structure the gauged manifold
@@ -710,13 +744,13 @@ class TestSharedPostPass(unittest.TestCase):
         # ...and where shapes DO match (a symmetric-bond structure), the mean of the gauged
         # coordinates differs from the Gram/SVD-tied coordinates by a large factor
         y_data, spec_y, groups_y = _tied_data(SHARED_STRUCTURES[1], ())     # nU = (2, 2)
-        frame_y, _ = fvc.t3_orthogonal_representations(y_data)
-        sfd_y = sharing.fv_shared_frame_data(frame_y, groups_y)
+        frame_y, centers_y = fvc.t3_orthogonal_representations(y_data)
+        sfd_y = sharing.fv_shared_frame_data(frame_y, centers_y, groups_y)
         raw_y = ([np.random.randn(U.shape[-2], D.shape[-1])
                   for U, D in zip(frame_y[1], frame_y[0])],
                  [np.random.randn(*H.shape[-3:]) for H in frame_y[2]])
         gauged_y = tvo.tv_orthogonal_gauge_projection(frame_y, (tuple(raw_y[0]), tuple(raw_y[1])))
-        tied_y = sharing.fv_share_tucker_variations(gauged_y, sfd_y)
+        tied_y = sharing.fv_share_tucker_coordinates(gauged_y, sfd_y)
         group_y = sharing.nontrivial_groups(groups_y)[0]
         mean_of_gauged = sum(np.asarray(gauged_y[0][ii]) for ii in group_y) / len(group_y)
         rel_gap = (np.linalg.norm(np.asarray(tied_y[0][group_y[0]]) - mean_of_gauged)
@@ -726,40 +760,40 @@ class TestSharedPostPass(unittest.TestCase):
     def test_threading_composition(self):
         # tv_project_t3/dense with shared_data == (project without) then fv_share, exactly
         x_data, spec, groups = _tied_data(SHARED_STRUCTURES[1], ())
-        frame_d, _ = fvc.t3_orthogonal_representations(x_data)
-        sfd = sharing.fv_shared_frame_data(frame_d, groups)
+        frame_d, centers_d = fvc.t3_orthogonal_representations(x_data)
+        sfd = sharing.fv_shared_frame_data(frame_d, centers_d, groups)
         other = t3.TuckerTensorTrain.randn((6, 6), (2, 2), (1, 2, 1))
         a = tvo.tv_project_t3_onto_tangent_space(frame_d, other.data, shared_data=sfd)
-        b = sharing.fv_share_tucker_variations(
+        b = sharing.fv_share_tucker_coordinates(
             tvo.tv_project_t3_onto_tangent_space(frame_d, other.data), sfd)
         for fam_a, fam_b in zip(a, b):
             for A, B in zip(fam_a, fam_b):
                 self.assertTrue(np.array_equal(np.asarray(A), np.asarray(B)))
 
     def test_k_over_c_broadcast(self):
-        # matrix test 13 (post-pass slice): one frame (C=()) with a K-stack of variations --
-        # the companion (C axes) broadcasts against the K+C variations; per-K-element agreement
+        # matrix test 13 (post-pass slice): one frame (C=()) with a K-stack of coordinates --
+        # the companion (C axes) broadcasts against the K+C coordinates; per-K-element agreement
         x_data, spec, groups = _tied_data(SHARED_STRUCTURES[2], ())
-        frame_d, _ = fvc.t3_orthogonal_representations(x_data)
-        sfd = sharing.fv_shared_frame_data(frame_d, groups)
+        frame_d, centers_d = fvc.t3_orthogonal_representations(x_data)
+        sfd = sharing.fv_shared_frame_data(frame_d, centers_d, groups)
         K = 3
         tkv = tuple(np.random.randn(K, U.shape[-2], D.shape[-1])
                     for U, D in zip(frame_d[1], frame_d[0]))
         ttv = tuple(np.random.randn(K, *H.shape[-3:]) for H in frame_d[2])
-        stacked = sharing.fv_share_tucker_variations((tkv, ttv), sfd)
+        stacked = sharing.fv_share_tucker_coordinates((tkv, ttv), sfd)
         for kk in range(K):
-            single = sharing.fv_share_tucker_variations(
+            single = sharing.fv_share_tucker_coordinates(
                 (tuple(v[kk] for v in tkv), tuple(v[kk] for v in ttv)), sfd)
             for A, B in zip(stacked[0], single[0]):
                 self.assertTrue(np.allclose(np.asarray(A)[kk], np.asarray(B), atol=1e-12))
-        # and a C-stacked frame with K+C variations
+        # and a C-stacked frame with K+C coordinates
         xc_data, _, groups_c = _tied_data(SHARED_STRUCTURES[2], (2,))
-        frame_c, _ = fvc.t3_orthogonal_representations(xc_data)
-        sfd_c = sharing.fv_shared_frame_data(frame_c, groups_c)
+        frame_c, centers_c = fvc.t3_orthogonal_representations(xc_data)
+        sfd_c = sharing.fv_shared_frame_data(frame_c, centers_c, groups_c)
         tkv_c = tuple(np.random.randn(K, 2, U.shape[-2], D.shape[-1])
                       for U, D in zip(frame_c[1], frame_c[0]))
         ttv_c = tuple(np.random.randn(K, 2, *H.shape[-3:]) for H in frame_c[2])
-        out = sharing.fv_share_tucker_variations((tkv_c, ttv_c), sfd_c)
+        out = sharing.fv_share_tucker_coordinates((tkv_c, ttv_c), sfd_c)
         self.assertEqual(np.asarray(out[0][0]).shape[:2], (K, 2))
 
 
@@ -775,13 +809,15 @@ class TestSharedGeometry(unittest.TestCase):
         return t3.TuckerTensorTrain(*x_data), spec, groups
 
     def test_wrapper_identity_and_hash(self):
-        a, b = sg.shared_manifold((0, 0, 1)), sg.shared_manifold((0, 0, 1))
+        a, b = t3m.shared(t3m.MANIFOLD, (0, 0, 1)), t3m.shared(t3m.MANIFOLD, (0, 0, 1))
         self.assertEqual(a, b)
         self.assertEqual(hash(a), hash(b))
-        self.assertNotEqual(a, sg.shared_manifold((0, 1, 1)))
-        self.assertNotEqual(a, sg.shared_corewise((0, 0, 1)))
+        self.assertNotEqual(a, t3m.shared(t3m.MANIFOLD, (0, 1, 1)))
+        self.assertNotEqual(a, t3m.shared(t3m.COREWISE, (0, 0, 1)))
+        with self.assertRaises(TypeError):
+            t3m.shared('not a geometry', (0, 0))
         with self.assertRaises(ValueError):
-            sg.shared('not a geometry', (0, 0))
+            t3m.shared(t3m.shared(t3m.COREWISE, (0, 0, 1)), (0, 0, 1))
 
     def test_retraction_axioms(self):
         # matrix test 10: retract(0) == x; second-order agreement (manifold) / exactness
@@ -789,31 +825,32 @@ class TestSharedGeometry(unittest.TestCase):
         x, spec, groups = self._tied_point(SHARED_STRUCTURES[2])
         x_dense = np.asarray(x.to_dense())
         group = sharing.nontrivial_groups(groups)[0]
-        for geom in [sg.shared_manifold(spec), sg.shared_corewise(spec)]:
-            with self.subTest(base=geom.base_name):
-                frame = geom.frame(x)
-                y0 = geom.retract(t3m.T3Tangent.zeros(frame))
+        for geom in [t3m.shared(t3m.MANIFOLD, spec), t3m.shared(t3m.COREWISE, spec)]:
+            with self.subTest(base=_kind(geom)):
+                start = _start(geom, x)
+                frame = _frame_of(start)
+                y0 = _retract(geom, start, _zero(geom, start))
                 self.assertTrue(np.allclose(np.asarray(y0.to_dense()), x_dense))
                 self.assertIs(y0.data[0][group[0]], y0.data[0][group[1]])
-                v = geom.randn(frame)
+                v = geom.randn(start)
                 errs = []
                 for tval in (1e-2, 1e-3):
-                    yt = geom.retract(tval * v)
-                    target = x_dense + tval * np.asarray(v.to_dense())
+                    yt = _retract(geom, start, tval * v)
+                    target = x_dense + tval * np.asarray(_dense(geom, start, v))
                     errs.append(float(np.linalg.norm(np.asarray(yt.to_dense()) - target)))
                     self.assertIs(yt.data[0][group[0]], yt.data[0][group[1]])
                 # first-order retraction on BOTH geometries: the tensor is multilinear in the
                 # cores, so even the additive corewise chart agrees with x + t*v only to O(t^2)
                 self.assertLess(errs[1], errs[0] / 50.0)      # a decade of t -> ~100x
-                if geom.base_name == 'corewise':
-                    # ...but it is EXACT in parameter space: cores == x.cores + t * variations
+                if _kind(geom) == 'corewise':
+                    # ...but it is EXACT in parameter space: cores == x.cores + t * coordinates
                     tval = 1e-2
-                    yt = geom.retract(tval * v)
+                    yt = _retract(geom, start, tval * v)
                     for ii, (C, C0, dC) in enumerate(zip(yt.data[1], x.data[1],
-                                                         v.variations.tt_variations)):
+                                                         v.tt_coordinates)):
                         self.assertTrue(np.allclose(np.asarray(C),
                                                     np.asarray(C0) + tval * np.asarray(dC)))
-                if geom.base_name == 'manifold':
+                if _kind(geom) == 'manifold':
                     self.assertEqual(y0.tucker_ranks, x.tucker_ranks)
                     self.assertEqual(y0.tt_ranks, x.tt_ranks)
 
@@ -824,59 +861,59 @@ class TestSharedGeometry(unittest.TestCase):
         ww = [np.random.randn(40, N) for N in x.shape]
         ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
         b = np.random.randn(40)
-        for geom in [sg.shared_manifold(spec), sg.shared_corewise(spec)]:
-            with self.subTest(base=geom.base_name):
-                r = np.asarray(x.apply(ww)) - b
-                model = fitting.apply_model(geom, x, ww, r)
+        for geom in [t3m.shared(t3m.MANIFOLD, spec), t3m.shared(t3m.COREWISE, spec)]:
+            with self.subTest(base=_kind(geom)):
+                model = _apply_model(geom, x, ww, b)
                 g = model.gradient
-                xi = geom.randn(model.frame)
+                start = model.base_point
+                xi = geom.randn(start)
                 h = 1e-6
 
                 def f_of(t):
-                    y = geom.retract(t * xi) if t != 0.0 else x
+                    y = _retract(geom, start, t * xi) if t != 0.0 else x
                     return 0.5 * float(np.sum((np.asarray(y.apply(ww)) - b) ** 2))
 
                 fd = (f_of(h) - f_of(-h)) / (2 * h)
-                ip = float(g.corewise_inner(xi))
+                ip = float(g.pair(xi))
                 self.assertLess(abs(fd - ip), 1e-4 * max(1.0, abs(ip)))
 
     def test_fitting_model_gates_and_tied_pipeline(self):
-        # the model factories accept the wrapper; the gradient and Hessian actions are tied
-        # (fixed points of the post-pass); the companion rides the model once per frame
+        # the model factories accept the wrapper; the Riesz images of the gradient and of a Hessian action are
+        # tied (fixed points of the post-pass); the companion rides the model once per frame
         x, spec, groups = self._tied_point(SHARED_STRUCTURES[2])
         ww = [np.random.randn(60, N) for N in x.shape]
-        r = np.asarray(x.apply(ww)) - np.random.randn(60)
-        geom = sg.shared_manifold(spec)
-        model = fitting.apply_model(geom, x, ww, r)
-        self.assertIsInstance(model.geometry_aux, sharing.SharedFrameData)
-        g = model.gradient
-        tied_again = sharing.fv_share_tucker_variations(g.variations.data, model.geometry_aux)
-        for A, B in zip(tied_again[0], g.variations.tucker_variations):
+        y = np.random.randn(60)
+        geom = t3m.shared(t3m.MANIFOLD, spec)
+        model = _apply_model(geom, x, ww, y)
+        self.assertIsInstance(model.backend.geom_aux, sharing.SharedFrameData)
+        R = lambda c: geom.riesz(model.base_point, c, shared_data=model.backend.geom_aux)
+        g = R(model.gradient)
+        tied_again = sharing.fv_share_tucker_coordinates(g.coordinates, model.backend.geom_aux)
+        for A, B in zip(tied_again[0], g.tucker_coordinates):
             self.assertTrue(np.allclose(np.asarray(A), np.asarray(B), atol=1e-9))
-        Hp = model.gn_hessian(geom.randn(model.frame))
-        tied_H = sharing.fv_share_tucker_variations(Hp.variations.data, model.geometry_aux)
-        for A, B in zip(tied_H[0], Hp.variations.tucker_variations):
+        Hp = R(model.gn_hessian(geom.randn(model.base_point)))
+        tied_H = sharing.fv_share_tucker_coordinates(Hp.coordinates, model.backend.geom_aux)
+        for A, B in zip(tied_H[0], Hp.tucker_coordinates):
             self.assertTrue(np.allclose(np.asarray(A), np.asarray(B), atol=1e-9))
         # regularizer path composes (the backend GeometryOps mapping accepts the wrapper)
-        model_reg = fitting.apply_model(geom, x, ww, r,
-                                        regularizer=optimizers.IdentityRegularizer(1e-3))
+        model_reg = _apply_model(geom, x, ww, y, regularizer=optimizers.IdentityRegularizer(1e-3))
         self.assertGreater(float(model_reg.objective_value), float(model.objective_value))
         _ = model_reg.gradient
 
     def test_transport_and_project_ambient(self):
         x, spec, groups = self._tied_point(SHARED_STRUCTURES[1])
-        geom = sg.shared_manifold(spec)
-        frame = geom.frame(x)
-        v = geom.randn(frame)
+        geom = t3m.shared(t3m.MANIFOLD, spec)
+        p = geom.base_point(x)
+        v = geom.randn(p)
         y, spec2, _ = self._tied_point(SHARED_STRUCTURES[1])
-        new_frame = geom.frame(y)
-        w = geom.transport(v, new_frame)
-        sfd_new = geom.shared_frame_data(new_frame)
-        tied_w = sharing.fv_share_tucker_variations(w.variations.data, sfd_new)
-        for A, B in zip(tied_w[0], w.variations.tucker_variations):
+        new_p = geom.base_point(y)
+        w = geom.transport(v, new_p)
+        sfd_new = geom.shared_frame_data(new_p)
+        tied_w = sharing.fv_share_tucker_coordinates(w.coordinates, sfd_new)
+        for A, B in zip(tied_w[0], w.tucker_coordinates):
             self.assertTrue(np.allclose(np.asarray(A), np.asarray(B), atol=1e-9))
-        w2 = geom.project_ambient(new_frame, v.to_t3())
-        for A, B in zip(w2.variations.tucker_variations, w.variations.tucker_variations):
+        w2 = geom.project_ambient(new_p, v.to_t3())
+        for A, B in zip(w2.tucker_coordinates, w.tucker_coordinates):
             self.assertTrue(np.allclose(np.asarray(A), np.asarray(B)))
 
     def test_frame_ties_an_untied_point_silently(self):
@@ -884,57 +921,58 @@ class TestSharedGeometry(unittest.TestCase):
         # point ON the shared set, so an untied x is tied by the per-group mean first. This is what makes
         # an untied initial guess a non-event for the optimizers, and what absorbs low-precision drift.
         x_untied = t3.TuckerTensorTrain.randn((6, 6), (3, 3), (1, 2, 1))
-        geom = sg.shared_manifold((0, 0))
+        geom = t3m.shared(t3m.MANIFOLD, (0, 0))
         self.assertFalse(bool(np.all(x_untied.has_shared_tucker_factors((0, 0)))))
-        frame = geom.frame(x_untied)                          # no raise
+        p = geom.base_point(x_untied)                         # no raise
         tied_point = t3.TuckerTensorTrain(
             *sharing.t3_tie_tucker_factors(x_untied.data, (0, 0)))
-        self.assertTrue(np.allclose(np.asarray(frame.to_t3().to_dense()),
+        self.assertTrue(np.allclose(np.asarray(p.to_t3().to_dense()),
                                     np.asarray(tied_point.to_dense())))
         # an already-tied point is a bitwise fixed point -- the ordinary path is untouched
         x_tied = t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(x_untied.data, (0, 0)))
-        f2 = geom.frame(x_tied)
-        for A, B in zip(f2.data[0], geom.base.frame(x_tied).data[0]):
+        f2 = geom.base_point(x_tied).frame
+        for A, B in zip(f2.data[0], t3m.MANIFOLD.base_point(x_tied).frame.data[0]):
             self.assertTrue(np.array_equal(np.asarray(A), np.asarray(B)))
 
-    def test_tied_variations_residual_is_per_stack_element(self):
+    def test_tied_coordinates_residual_is_per_stack_element(self):
         # The TIED-tangent precondition must not let one untied stack element hide behind the others:
         # the residual keeps the C stack, and retract reduces with .all().
         spec = (0, 0, 1)
         x = t3.TuckerTensorTrain.randn((6, 6, 5), (2, 2, 2), (1, 2, 2, 1), stack_shape=(4,)).share(spec)
-        geom = sg.shared_manifold(spec)
-        frame = geom.frame(x)
-        companion = geom.shared_frame_data(frame)
+        geom = t3m.shared(t3m.MANIFOLD, spec)
+        p = geom.base_point(x)
+        frame = p.frame
+        companion = geom.shared_frame_data(p)
 
-        tied = geom.randn(frame)                              # in the tied subspace
+        tied = geom.randn(p)                                  # in the tied subspace
         raw = t3m.MANIFOLD.randn(frame)                       # gauged but NOT tied
-        r_tied = sharing.fv_tied_variations_residual(tied.variations.data, companion)
-        r_raw = sharing.fv_tied_variations_residual(raw.variations.data, companion)
+        r_tied = sharing.fv_tied_coordinates_residual(tied.coordinates, companion)
+        r_raw = sharing.fv_tied_coordinates_residual(raw.coordinates, companion)
         self.assertEqual(np.shape(r_tied), (4,))              # one verdict per stack element
         self.assertLess(float(np.max(r_tied)), 1e-10)
         self.assertGreater(float(np.min(r_raw)), 0.1)
 
         # untie ONE element of an otherwise tied tangent
-        tkv = [np.array(A) for A in tied.variations.tucker_variations]
+        tkv = [np.array(A) for A in tied.tucker_coordinates]
         for ii in range(len(tkv)):
-            tkv[ii][1] = np.asarray(raw.variations.tucker_variations[ii])[1]
-        mixed = t3m.T3Tangent(frame, bvf.T3Variations(tuple(tkv), tied.variations.tt_variations))
-        r_mixed = sharing.fv_tied_variations_residual(mixed.variations.data, companion)
+            tkv[ii][1] = np.asarray(raw.tucker_coordinates[ii])[1]
+        mixed = bvf.T3Tangent(frame, (tuple(tkv), tied.tt_coordinates))
+        r_mixed = sharing.fv_tied_coordinates_residual(mixed.coordinates, companion)
         self.assertGreater(float(r_mixed[1]), 0.1)                     # the bad element is flagged ...
         self.assertLess(float(np.max(np.delete(np.asarray(r_mixed), 1))), 1e-10)   # ... and only it
         self.assertAlmostEqual(float(r_mixed[1]), float(r_raw[1]), places=10)
         with self.assertRaises(ValueError):                            # .all() catches the one element
-            geom.retract(mixed)
+            geom.retract(p, mixed)
 
     def test_safe_mode_preconditions(self):
-        geom = sg.shared_manifold((0, 0))
+        geom = t3m.shared(t3m.MANIFOLD, (0, 0))
         x, spec, _ = self._tied_point(SHARED_STRUCTURES[1])
-        frame = geom.frame(x)
-        v_untied = t3m.MANIFOLD.randn(frame)                 # gauged but NOT tied
+        p = geom.base_point(x)
+        v_untied = t3m.MANIFOLD.randn(p.frame)               # gauged but NOT tied
         with self.assertRaises(ValueError):
-            geom.retract(v_untied)
+            geom.retract(p, v_untied)
         with safety.unsafe():
-            y = geom.retract(v_untied)                       # tied-projects and proceeds
+            y = geom.retract(p, v_untied)                    # tied-projects and proceeds
         self.assertIs(y.data[0][0], y.data[0][1])
 
     def test_end_to_end_recovery_iterates_stay_tied(self):
@@ -947,6 +985,7 @@ class TestSharedGeometry(unittest.TestCase):
         ww = [np.random.randn(150, N) for N in shape]
         ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
         b = A.apply(ww)
+        oracle, batch = fitting.LeastSquaresOracle(), fitting.LeastSquaresBatch('apply', (), ww, b)
         spec = (0, 0, 0)
         tied_per_iter = []
 
@@ -955,7 +994,7 @@ class TestSharedGeometry(unittest.TestCase):
                 sharing.t3_tucker_factors_shared(info.x_cores, spec)))))
 
         x0 = t3.TuckerTensorTrain.zeros(shape, n, r)
-        x_fit, stats = optimizers.newton_cg(sg.shared_manifold(spec), 'apply', ww, b, x0,
+        x_fit, stats = optimizers.newton_cg(t3m.shared(t3m.MANIFOLD, spec), oracle, batch, x0,
                                             max_newton=25, callback=cb)
         rel = float(np.linalg.norm(np.asarray(x_fit.to_dense()) - Ad) / np.linalg.norm(Ad))
         self.assertLess(rel, 1e-6)
@@ -966,8 +1005,8 @@ class TestSharedGeometry(unittest.TestCase):
         x0c0 = t3.TuckerTensorTrain.randn(shape, n, r)
         tkc, ttc = x0c0.data
         x0c = t3.TuckerTensorTrain((tkc[0],) * 3, tuple(0.3 * np.asarray(G) for G in ttc))
-        xc, _ = optimizers.adam(sg.shared_corewise(spec), 'apply', ww, b, x0c,
-                                np.random.default_rng(0), batch=64, lr=3e-2, max_iter=1500)
+        xc, _ = optimizers.adam(t3m.shared(t3m.COREWISE, spec), oracle, batch, x0c,
+                                np.random.default_rng(0), batch_size=64, lr=3e-2, max_iter=1500)
         relc = float(np.linalg.norm(np.asarray(xc.to_dense()) - Ad) / np.linalg.norm(Ad))
         self.assertLess(relc, 1e-4)
         self.assertIs(xc.data[0][0], xc.data[0][1])
@@ -1047,8 +1086,8 @@ class TestSharedContinuation(unittest.TestCase):
         self.assertEqual(np.asarray(s_pad[0]).size, 3)
         self.assertEqual(float(np.asarray(s_pad[0])[-1]), 0.0)          # exactly zero, not merely small
         # the companion sees the same gating: svd_s new level exactly zero
-        geom = sg.shared_manifold(spec)
-        sfd = geom.shared_frame_data(geom.frame(xp))
+        geom = t3m.shared(t3m.MANIFOLD, spec)
+        sfd = geom.shared_frame_data(geom.base_point(xp))
         self.assertEqual(float(np.asarray(sfd.svd_s[0])[-1]), 0.0)
         # untied input is rejected in safe mode (the padded factor would silently overwrite mode 1)
         x_untied = t3.TuckerTensorTrain.randn((6, 6, 5), (2, 2, 2), (1, 2, 2, 1))
@@ -1057,18 +1096,19 @@ class TestSharedContinuation(unittest.TestCase):
 
     def test_restart_escape_activates_new_directions(self):
         # 14g (rem:restart): from a zero-padded shared start the tied Tucker channel is gated, but the
-        # untied TT-variation channel activates the new group directions within two Newton steps --
+        # untied TT-coordinate channel activates the new group directions within two Newton steps --
         # s_g's fresh level goes from exactly 0 to O(1) mass
         shape, spec = (6, 6, 5), (0, 0, 1)
         A = self._tied_target(shape, (3, 3, 3), (1, 3, 3, 1), ((0, 1),))
         ww = [np.random.randn(150, N) for N in shape]
         ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
         b = A.apply(ww)
+        oracle, batch = fitting.LeastSquaresOracle(), fitting.LeastSquaresBatch('apply', (), ww, b)
         x_lo, _, _ = A.t3svd(max_tucker_ranks=2, max_tt_ranks=2, sharing=spec)
         xp = x_lo.resize(shape, (3, 3, 3), (1, 3, 3, 1), sharing=spec)
         _, s_pad, _ = xp.t3svd(sharing=spec)
         self.assertEqual(float(np.asarray(s_pad[0])[-1]), 0.0)
-        x2, _ = optimizers.newton_cg(sg.shared_manifold(spec), 'apply', ww, b, xp, max_newton=2)
+        x2, _ = optimizers.newton_cg(t3m.shared(t3m.MANIFOLD, spec), oracle, batch, xp, max_newton=2)
         _, s_2, _ = x2.t3svd(sharing=spec)
         self.assertGreater(float(np.asarray(s_2[0])[-1]), 1e-3 * float(np.asarray(s_2[0])[0]))
         self.assertTrue(bool(np.all(np.asarray(x2.has_shared_tucker_factors(spec)))))
@@ -1084,10 +1124,11 @@ class TestSharedContinuation(unittest.TestCase):
         ww = [np.random.randn(150, N) for N in shape]
         ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
         b = A.apply(ww)
+        oracle, batch = fitting.LeastSquaresOracle(), fitting.LeastSquaresBatch('apply', (), ww, b)
         X = t3.TuckerTensorTrain.zeros(shape, (1, 1, 1), (1, 1, 1, 1))
         rel = np.inf
         for level in range(6):
-            X, stats = optimizers.newton_cg(sg.shared_manifold(spec), 'apply', ww, b, X, max_newton=30)
+            X, stats = optimizers.newton_cg(t3m.shared(t3m.MANIFOLD, spec), oracle, batch, X, max_newton=30)
             self.assertEqual(stats['history'][0]['g0_reference'], 'zero')
             self.assertTrue(bool(np.all(np.asarray(X.has_shared_tucker_factors(spec)))))
             rel = float(np.linalg.norm(np.asarray(X.to_dense()) - Ad) / np.linalg.norm(Ad))
@@ -1120,21 +1161,22 @@ class TestUniformSharedTangent(unittest.TestCase):
 
     def setUp(self):
         np.random.seed(0)
-        import t3toolbox.backend.ranks as ranks
+        import t3toolbox.backend.algebra.ranks as ranks
         for shape, n, r, spec in self._CASES:
             assert ranks.compute_minimal_ranks(shape, n, r, sharing=spec) == (n, r)
 
     @staticmethod
     def _frames_and_companions(shape, n, r, spec):
-        import t3toolbox.backend.ufv_conversions as ufvc
+        import t3toolbox.backend.algebra.ufv_conversions as ufvc
         x = _tied_t3(shape, n, r, spec)
         groups = sharing.validate_sharing(spec, shape)
         u = ut3.UniformTuckerTensorTrain.from_t3(x)
-        frame_r, _ = fvc.t3_orthogonal_representations(x.data)
-        frame_u, _ = ufvc.ut3_orthogonal_representations(u.data)
-        sfd_r = sharing.fv_shared_frame_data(frame_r, groups)
-        sfd_u = sharing.ufv_shared_frame_data(frame_u, groups)
-        return x, u, frame_r, frame_u, sfd_r, sfd_u, groups
+        frame_r, centers_r = fvc.t3_orthogonal_representations(x.data)
+        frame_u, (Vc_u, Hc_u) = ufvc.ut3_orthogonal_representations(u.data)
+        centers_u = (Vc_u, Hc_u)
+        sfd_r = sharing.fv_shared_frame_data(frame_r, centers_r, groups)
+        sfd_u = sharing.ufv_shared_frame_data(frame_u, centers_u, groups)
+        return x, u, frame_r, frame_u, sfd_r, sfd_u, groups, centers_r, centers_u
 
     @staticmethod
     def _tvdense(frame_d, var_d):
@@ -1146,7 +1188,7 @@ class TestUniformSharedTangent(unittest.TestCase):
         # orthogonal to the centers' row space)
         for shape, n, r, spec in self._CASES:
             with self.subTest(shape=shape, sharing=spec):
-                x, _, _, _, sfd_r, sfd_u, groups = self._frames_and_companions(shape, n, r, spec)
+                x, _, _, _, sfd_r, sfd_u, groups, _, _ = self._frames_and_companions(shape, n, r, spec)
                 x_dense = np.asarray(x.to_dense())
                 for gi, group in enumerate(sharing.nontrivial_groups(groups)):
                     s_r, s_u = np.asarray(sfd_r.svd_s[gi]), np.asarray(sfd_u.svd_s[gi])
@@ -1161,21 +1203,23 @@ class TestUniformSharedTangent(unittest.TestCase):
         # project a fixed ambient T3 onto the tied tangent space in each layer; compare the
         # represented dense tangents. Also: the shared_data= threading through the gauge projection
         # equals the separate post-pass, and the post-pass is idempotent.
-        import t3toolbox.backend.ufv_conversions as ufvc
-        import t3toolbox.backend.utv_operations as utvo
+        import t3toolbox.backend.algebra.ufv_conversions as ufvc
+        import t3toolbox.backend.algebra.utv_operations as utvo
         for shape, n, r, spec in self._CASES:
             with self.subTest(shape=shape, sharing=spec):
-                x, u, frame_r, frame_u, sfd_r, sfd_u, groups = \
+                x, u, frame_r, frame_u, sfd_r, sfd_u, groups, _, _ = \
                     self._frames_and_companions(shape, n, r, spec)
                 z = t3.TuckerTensorTrain.randn(shape, n, r)
                 proj_r = tvo.tv_project_t3_onto_tangent_space(frame_r, z.data, shared_data=sfd_r)
                 zu = ut3.UniformTuckerTensorTrain.from_t3(
                     z, n=u.tucker_supercore.shape[-2], r=u.tt_supercore.shape[-1])
+                import t3toolbox.backend.algebra.ufv_masking as ufvm
+                shape_u, masks_u = frame_u[4], ufvm.ufv_coordinate_masks(frame_u[5])
                 raw_u = utvo.utv_project_ut3_onto_tangent_space(frame_u, zu.data)
-                proj_u = sharing.ufv_share_tucker_variations(raw_u, sfd_u)
+                proj_u = sharing.ufv_share_tucker_coordinates(raw_u, shape_u, masks_u, sfd_u)
                 d_r = self._tvdense(frame_r, proj_r)
                 d_u = self._tvdense(ufvc.ut3frame_to_t3frame(frame_u),
-                                    ufvc.ut3variations_to_t3variations(proj_u))
+                                    ufvc.ut3coordinates_to_t3coordinates(proj_u, shape_u, masks_u))
                 self.assertLess(float(np.linalg.norm(d_u - d_r)), 1e-9 * np.linalg.norm(d_r))
                 # threading: project with shared_data= == project then the post-pass (review R9-11:
                 # the raw-.data route must reach the tied projection in one call, like the ragged twin)
@@ -1186,31 +1230,33 @@ class TestUniformSharedTangent(unittest.TestCase):
                 # threading: gauge projection with shared_data == gauge then the post-pass
                 gauged_then_tied = utvo.utv_orthogonal_gauge_projection(frame_u, raw_u,
                                                                         shared_data=sfd_u)
-                separate = sharing.ufv_share_tucker_variations(
-                    utvo.utv_orthogonal_gauge_projection(frame_u, raw_u), sfd_u)
+                separate = sharing.ufv_share_tucker_coordinates(
+                    utvo.utv_orthogonal_gauge_projection(frame_u, raw_u), shape_u, masks_u, sfd_u)
                 self.assertTrue(np.allclose(np.asarray(gauged_then_tied[0]),
                                             np.asarray(separate[0])))
                 # idempotent
-                twice = sharing.ufv_share_tucker_variations(proj_u, sfd_u)
+                twice = sharing.ufv_share_tucker_coordinates(proj_u, shape_u, masks_u, sfd_u)
                 self.assertTrue(np.allclose(np.asarray(twice[0]), np.asarray(proj_u[0]),
                                             atol=1e-12 * float(np.linalg.norm(d_r))))
 
     def test_tied_retract_matches_ragged(self):
-        import t3toolbox.backend.ufv_conversions as ufvc
-        import t3toolbox.backend.utv_operations as utvo
+        import t3toolbox.backend.algebra.ufv_conversions as ufvc
+        import t3toolbox.backend.algebra.utv_operations as utvo
         from t3toolbox.uniform_tucker_tensor_train import _from_data
         for shape, n, r, spec in self._CASES:
             with self.subTest(shape=shape, sharing=spec):
-                x, u, frame_r, frame_u, sfd_r, sfd_u, groups = \
+                x, u, frame_r, frame_u, sfd_r, sfd_u, groups, centers_r, centers_u = \
                     self._frames_and_companions(shape, n, r, spec)
                 z = t3.TuckerTensorTrain.randn(shape, n, r)
                 proj_r = tvo.tv_project_t3_onto_tangent_space(frame_r, z.data, shared_data=sfd_r)
                 zu = ut3.UniformTuckerTensorTrain.from_t3(
                     z, n=u.tucker_supercore.shape[-2], r=u.tt_supercore.shape[-1])
-                proj_u = sharing.ufv_share_tucker_variations(
-                    utvo.utv_project_ut3_onto_tangent_space(frame_u, zu.data), sfd_u)
-                y_r = t3.TuckerTensorTrain(*tvo.tv_retract(frame_r, proj_r, shared_data=sfd_r))
-                y_u_data = utvo.utv_retract(frame_u, proj_u, shared_data=sfd_u)
+                import t3toolbox.backend.algebra.ufv_masking as ufvm
+                proj_u = sharing.ufv_share_tucker_coordinates(
+                    utvo.utv_project_ut3_onto_tangent_space(frame_u, zu.data), frame_u[4],
+                    ufvm.ufv_coordinate_masks(frame_u[5]), sfd_u)
+                y_r = t3.TuckerTensorTrain(*tvo.tv_retract(frame_r, centers_r, proj_r, shared_data=sfd_r))
+                y_u_data = utvo.utv_retract(frame_u, centers_u, proj_u, shared_data=sfd_u)
                 y_u = _from_data(y_u_data)
                 self.assertLess(
                     float(np.linalg.norm(np.asarray(y_u.to_dense()) - np.asarray(y_r.to_dense()))),
@@ -1222,45 +1268,45 @@ class TestUniformSharedTangent(unittest.TestCase):
     def test_mean_post_pass_matches_ragged_slices(self):
         # the corewise twin: the uniform drift-form mean == the ragged mean on the masked slices
         shape, n, r, spec = self._CASES[0]
-        _, u, _, frame_u, _, _, groups = self._frames_and_companions(shape, n, r, spec)
-        import t3toolbox.backend.ufv_conversions as ufvc
-        _, var_u = ufvc.ut3_orthogonal_representations(u.data)
+        _, u, _, frame_u, _, _, groups, _, _ = self._frames_and_companions(shape, n, r, spec)
+        import t3toolbox.backend.algebra.ufv_conversions as ufvc
+        f_u, var_u = ufvc.ut3_orthogonal_representations(u.data)
+        import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+        shape_u, masks_u = f_u[4], ufv_masking.ufv_coordinate_masks(f_u[5])
         tkv = np.random.randn(*np.asarray(var_u[0]).shape)
-        var_d = (tkv, var_u[1], var_u[2], var_u[3])
-        out = sharing.ufv_share_tucker_variations_corewise(var_d, groups)
-        import t3toolbox.backend.ufv_masking as ufv_masking
-        tkv_m, _ = ufv_masking.ufv_apply_variations_masks(var_d)
-        ref, _ = sharing.fv_share_tucker_variations_corewise((tkv_m, var_u[1]), groups)
+        var_d = (tkv, var_u[1])
+        out = sharing.ufv_share_tucker_coordinates_corewise(var_d, shape_u, masks_u, groups)
+        tkv_m, _ = ufv_masking.ufv_apply_coordinates_masks(var_d, shape_u, masks_u)
+        ref, _ = sharing.fv_share_tucker_coordinates_corewise((tkv_m, var_u[1]), groups)
         for ii in range(len(shape)):
             self.assertTrue(np.array_equal(np.asarray(out[0][ii]), np.asarray(ref[ii])))
 
     def test_garbage_robust_tangent_ops(self):
-        # garbage in the VARIATION padding must not change the tied projection or retraction
+        # garbage in the COORDINATE padding must not change the tied projection or retraction
         # (the frame is used as stored -- its padding is part of the construction, by design)
-        import t3toolbox.backend.ufv_masking as ufv_masking
-        import t3toolbox.backend.utv_operations as utvo
+        import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+        import t3toolbox.backend.algebra.utv_operations as utvo
         shape, n, r, spec = self._CASES[1]                       # unequal nU: real padding to corrupt
-        _, u, _, frame_u, _, sfd_u, groups = self._frames_and_companions(shape, n, r, spec)
+        _, u, _, frame_u, _, sfd_u, groups, _, centers_u = self._frames_and_companions(shape, n, r, spec)
         z = t3.TuckerTensorTrain.randn(shape, n, r)
         zu = ut3.UniformTuckerTensorTrain.from_t3(
             z, n=u.tucker_supercore.shape[-2], r=u.tt_supercore.shape[-1])
         proj = utvo.utv_project_ut3_onto_tangent_space(frame_u, zu.data)
-        ind = ufv_masking.ufv_apply_variations_masks(
-            (np.ones_like(np.asarray(proj[0])), np.ones_like(np.asarray(proj[1])),
-             proj[2], proj[3]))
-        dirty = (proj[0] + 1e3 * (1.0 - ind[0]), proj[1] + 1e3 * (1.0 - ind[1]),
-                 proj[2], proj[3])
-        clean_tied = sharing.ufv_share_tucker_variations(proj, sfd_u)
-        dirty_tied = sharing.ufv_share_tucker_variations(dirty, sfd_u)
+        shape_u, masks_u = frame_u[4], ufv_masking.ufv_coordinate_masks(frame_u[5])
+        ind = ufv_masking.ufv_apply_coordinates_masks(
+            (np.ones_like(np.asarray(proj[0])), np.ones_like(np.asarray(proj[1]))), shape_u, masks_u)
+        dirty = (proj[0] + 1e3 * (1.0 - ind[0]), proj[1] + 1e3 * (1.0 - ind[1]))
+        clean_tied = sharing.ufv_share_tucker_coordinates(proj, shape_u, masks_u, sfd_u)
+        dirty_tied = sharing.ufv_share_tucker_coordinates(dirty, shape_u, masks_u, sfd_u)
         self.assertTrue(np.allclose(np.asarray(clean_tied[0]), np.asarray(dirty_tied[0])))
-        y_clean = utvo.utv_retract(frame_u, clean_tied, shared_data=sfd_u)
-        y_dirty = utvo.utv_retract(frame_u, dirty_tied, shared_data=sfd_u)
+        y_clean = utvo.utv_retract(frame_u, centers_u, clean_tied, shared_data=sfd_u)
+        y_dirty = utvo.utv_retract(frame_u, centers_u, dirty_tied, shared_data=sfd_u)
         self.assertTrue(np.allclose(np.asarray(y_clean[0]), np.asarray(y_dirty[0])))
         self.assertTrue(np.allclose(np.asarray(y_clean[1]), np.asarray(y_dirty[1])))
 
 
 class TestUniformSharedGeometry(unittest.TestCase):
-    """Slice 11: the shared uniform geometry surface -- SharedGeometry over the uniform singletons,
+    """Slice 11: the shared uniform geometry surface -- the shared geometries on uniform objects,
     the geometry factories, and the fitting gates. Deterministic runs must MATCH the ragged shared
     runs (the equivalence contract on whole optimizer trajectories); recovery must stay tied."""
 
@@ -1275,9 +1321,10 @@ class TestUniformSharedGeometry(unittest.TestCase):
         return A, ww, A.apply(ww)
 
     def test_trajectories_match_ragged_and_recovery_stays_tied(self):
-        import t3toolbox.uniform_manifold as um
         shape, spec = (6, 6, 5), (0, 0, 1)
         A, ww, b = self._problem(shape, spec)
+        oracle, batch = fitting.LeastSquaresOracle(), fitting.LeastSquaresBatch('apply', (), ww, b)
+        ubatch = batch.pack()
         Ad = np.asarray(A.to_dense())
         # deterministic gradient descent from a tied NONZERO, SHARED-MINIMAL start (an exact-zero
         # start has an arbitrary orthogonal completion in its frame, and a non-minimal start is
@@ -1285,8 +1332,8 @@ class TestUniformSharedGeometry(unittest.TestCase):
         x00 = _tied_t3(shape, (3, 3, 2), (1, 3, 2, 1), spec)
         X0 = t3.TuckerTensorTrain(x00.tucker_cores, tuple(0.5 * np.asarray(G) for G in x00.tt_cores))
         uX0 = ut3.UniformTuckerTensorTrain.from_t3(X0)
-        xr, s_r = optimizers.gradient_descent(sg.shared_manifold(spec), 'apply', ww, b, X0, n_iter=8)
-        xu, s_u = optimizers.gradient_descent(sg.shared(um.UNIFORM_MANIFOLD, spec), 'apply', ww, b,
+        xr, s_r = optimizers.gradient_descent(t3m.shared(t3m.MANIFOLD, spec), oracle, batch, X0, n_iter=8)
+        xu, s_u = optimizers.gradient_descent(t3m.shared(t3m.MANIFOLD, spec), oracle, ubatch,
                                               uX0, n_iter=8)
         self.assertIsInstance(xu, ut3.UniformTuckerTensorTrain)
         self.assertTrue(np.allclose(s_r['losses'], s_u['losses']))
@@ -1295,15 +1342,15 @@ class TestUniformSharedGeometry(unittest.TestCase):
         # corewise: the additive geometry, tied start
         x0c = t3.TuckerTensorTrain(x00.tucker_cores, tuple(0.3 * np.asarray(G) for G in x00.tt_cores))
         ux0c = ut3.UniformTuckerTensorTrain.from_t3(x0c)
-        xr2, _ = optimizers.gradient_descent(sg.shared_corewise(spec), 'apply', ww, b, x0c, n_iter=8)
-        xu2, _ = optimizers.gradient_descent(sg.shared(um.UNIFORM_COREWISE, spec), 'apply', ww, b,
+        xr2, _ = optimizers.gradient_descent(t3m.shared(t3m.COREWISE, spec), oracle, batch, x0c, n_iter=8)
+        xu2, _ = optimizers.gradient_descent(t3m.shared(t3m.COREWISE, spec), oracle, ubatch,
                                              ux0c, n_iter=8)
         self.assertTrue(np.allclose(np.asarray(xu2.to_dense()), np.asarray(xr2.to_dense()), atol=1e-8))
         self.assertTrue(np.all(np.asarray(xu2.has_shared_tucker_factors(spec))))
         # newton_cg at the true shared ranks: recovers, every output tied
         uX03 = ut3.UniformTuckerTensorTrain.from_t3(
             t3.TuckerTensorTrain.zeros(shape, (3, 3, 3), (1, 3, 3, 1)))
-        xu3, _ = optimizers.newton_cg(sg.shared(um.UNIFORM_MANIFOLD, spec), 'apply', ww, b, uX03,
+        xu3, _ = optimizers.newton_cg(t3m.shared(t3m.MANIFOLD, spec), oracle, ubatch, uX03,
                                       max_newton=25)
         rel = float(np.linalg.norm(np.asarray(xu3.to_dense()) - Ad) / np.linalg.norm(Ad))
         self.assertLess(rel, 1e-8)
@@ -1311,28 +1358,24 @@ class TestUniformSharedGeometry(unittest.TestCase):
 
     def test_model_invariants_match_ragged(self):
         # the frontend fitting-model path: shared uniform GaussNewton model == shared ragged model on
-        # every gauge-invariant quantity; the companion rides as the model's geometry_aux leaf
-        import t3toolbox.uniform_manifold as um
-        from t3toolbox.backend.regularization import IdentityRegularizer
+        # every gauge-invariant quantity; the companion rides as the backend model's geom_aux leaf
+        from t3toolbox.backend.optimization.regularization import IdentityRegularizer
         shape, spec = (6, 6, 5), (0, 0, 1)
         x = _tied_t3(shape, (3, 3, 2), (1, 3, 2, 1), spec)
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         ww = [np.random.randn(15, N) for N in shape]
-        r = np.asarray(x.apply(ww)) - np.random.randn(15)
-        mr = fitting.apply_model(sg.shared_manifold(spec), x, ww, r)
-        mu = fitting.apply_model(sg.shared(um.UNIFORM_MANIFOLD, spec), ux, ww, r)
-        self.assertIsInstance(mu.geometry_aux, sharing.SharedFrameData)
+        y = np.random.randn(15)
+        mr = _apply_model(t3m.shared(t3m.MANIFOLD, spec), x, ww, y)
+        mu = _apply_model(t3m.shared(t3m.MANIFOLD, spec), ux, ww, y)
+        self.assertIsInstance(mu.backend.geom_aux, sharing.SharedFrameData)
         self.assertTrue(np.isclose(float(mr.objective_value), float(mu.objective_value)))
-        self.assertTrue(np.isclose(float(mr.gradient.corewise_inner(mr.gradient)),
-                                   float(mu.gradient.corewise_inner(mu.gradient))))
-        self.assertTrue(np.isclose(float(mr.gn_quadratic(mr.gradient)),
-                                   float(mu.gn_quadratic(mu.gradient))))
-        self.assertTrue(np.isclose(float(mr.gradient.corewise_inner(mr.gn_hessian(mr.gradient))),
-                                   float(mu.gradient.corewise_inner(mu.gn_hessian(mu.gradient)))))
-        mu_reg = fitting.apply_model(sg.shared(um.UNIFORM_MANIFOLD, spec), ux, ww, r,
-                                     regularizer=IdentityRegularizer(0.1))
-        mr_reg = fitting.apply_model(sg.shared_manifold(spec), x, ww, r,
-                                     regularizer=IdentityRegularizer(0.1))
+        grad = lambda m: m.geometry.riesz(m.base_point, m.gradient, shared_data=m.backend.geom_aux)   # a vector
+        gr, gu = grad(mr), grad(mu)
+        self.assertTrue(np.isclose(float(gr.coordinate_dot(gr)), float(gu.coordinate_dot(gu))))
+        self.assertTrue(np.isclose(float(mr.gn_quadratic(gr)), float(mu.gn_quadratic(gu))))
+        self.assertTrue(np.isclose(float(mr.gn_hessian(gr).pair(gr)), float(mu.gn_hessian(gu).pair(gu))))
+        mu_reg = _apply_model(t3m.shared(t3m.MANIFOLD, spec), ux, ww, y, regularizer=IdentityRegularizer(0.1))
+        mr_reg = _apply_model(t3m.shared(t3m.MANIFOLD, spec), x, ww, y, regularizer=IdentityRegularizer(0.1))
         self.assertTrue(np.isclose(float(mu_reg.objective_value), float(mr_reg.objective_value)))
 
     def test_regularizer_uses_the_precomputed_companion(self):
@@ -1340,15 +1383,15 @@ class TestUniformSharedGeometry(unittest.TestCase):
         # regularized shared matvec must NOT rebuild the SF-T3 companion per call -- previously the
         # one per-matvec leak (regularizer.hessian/quadratic called geom.project 2-arg)
         from unittest import mock
-        from t3toolbox.backend.regularization import IdentityRegularizer
+        from t3toolbox.backend.optimization.regularization import IdentityRegularizer
         spec = (0, 0, 1)
         x = _tied_t3((6, 6, 5), (3, 3, 2), (1, 3, 2, 1), spec)
         ww = [np.random.randn(15, N) for N in x.shape]
-        r = np.asarray(x.apply(ww)) - np.random.randn(15)
-        geom = sg.shared_manifold(spec)
-        m = fitting.apply_model(geom, x, ww, r, regularizer=IdentityRegularizer(0.1))
-        self.assertIsNotNone(m.geometry_aux)
-        p = geom.randn(m.frame)
+        y = np.random.randn(15)
+        geom = t3m.shared(t3m.MANIFOLD, spec)
+        m = _apply_model(geom, x, ww, y, regularizer=IdentityRegularizer(0.1))
+        self.assertIsNotNone(m.backend.geom_aux)
+        p = geom.randn(m.base_point)
         _ = m.gradient                                     # realize the cached property first
         with mock.patch.object(sharing, 'fv_shared_frame_data',
                                wraps=sharing.fv_shared_frame_data) as spy:
@@ -1358,23 +1401,21 @@ class TestUniformSharedGeometry(unittest.TestCase):
             self.assertEqual(spy.call_count, 0,
                              'a regularized shared matvec rebuilt the companion (aux not threaded)')
 
-    def test_layer_mismatch_gates(self):
-        # a SharedGeometry's base layer must match the point's layer, both directions
-        import t3toolbox.uniform_manifold as um
+    def test_one_layer_per_call(self):
+        # shared(COREWISE, ...) serves both layers, as shared(MANIFOLD, ...) does; one call mixing the layers raises a
+        # TypeError that names the way out
         shape, spec = (6, 6, 5), (0, 0, 1)
         x = _tied_t3(shape, (2, 2, 2), (1, 2, 2, 1), spec)
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         ww = [np.random.randn(10, N) for N in shape]
-        b = x.apply(ww)
-        with self.assertRaises(ValueError):
-            optimizers.gradient_descent(sg.shared(um.UNIFORM_MANIFOLD, spec), 'apply', ww, b, x,
-                                        n_iter=1)
-        with self.assertRaises(ValueError):
-            optimizers.gradient_descent(sg.shared_manifold(spec), 'apply', ww, b, ux, n_iter=1)
-        with self.assertRaises(ValueError):
-            fitting.apply_model(sg.shared(um.UNIFORM_MANIFOLD, spec), x, ww, np.zeros(10))
-        with self.assertRaises(ValueError):
-            fitting.apply_model(sg.shared_manifold(spec), ux, ww, np.zeros(10))
+        geom = t3m.shared(t3m.COREWISE, spec)
+        v, vu = geom.randn(x), geom.randn(ux)
+        for name, call in (('retract', lambda: geom.retract(x, vu)), ('retract', lambda: geom.retract(ux, v)),
+                           ('inner', lambda: geom.inner(v, vu)), ('randn', lambda: geom.randn(x, zero_padding=False))):
+            with self.subTest(call=name), self.assertRaises(TypeError):
+                call()
+        self.assertIsInstance(_apply_model(geom, x, ww, np.zeros(10)).gradient, cv.T3CorewiseCotangent)
+        self.assertIsInstance(_apply_model(geom, ux, ww, np.zeros(10)).gradient, cv.UT3CorewiseCotangent)
 
 
 class TestSharedMinimalRanksGroundTruth(unittest.TestCase):
@@ -1445,15 +1486,25 @@ class TestSharedManifoldDimGroundTruth(unittest.TestCase):
             with self.subTest(shape=shape, tucker=tucker, tt=tt, sharing=spec):
                 formula = t3m.manifold_dim((shape, tucker, tt), sharing=spec)
                 x_data, _, _ = _tied_data((shape, tucker, tt, spec), ())
-                geom = sg.shared_manifold(spec)
-                frame = geom.frame(t3.TuckerTensorTrain(*x_data))
+                geom = t3m.shared(t3m.MANIFOLD, spec)
+                p = geom.base_point(t3.TuckerTensorTrain(*x_data))
+                frame = p.frame
                 self.assertEqual((tuple(frame.down_ranks), tuple(frame.left_ranks)), (tucker, tt))
-                dense_vv = np.stack([np.asarray(geom.randn(frame).to_dense()).reshape(-1)
+                dense_vv = np.stack([np.asarray(geom.randn(p).to_dense()).reshape(-1)
                                      for _ in range(formula + 25)])
                 ss = np.linalg.svd(dense_vv, compute_uv=False)
                 dense_dim = int(np.sum(ss > 1e-9 * ss[0]))
                 self.assertEqual(dense_dim, formula)
                 self.assertLess(formula, t3m.manifold_dim((shape, tucker, tt)))   # tying removes params
+
+
+def _apply_model(geometry, x, ww, y, **kw):
+    '''The local model of the plain apply fit of the data ``y`` at ``x`` (``fitting.local_model``; the batch packed to
+    ``x.N`` for a uniform ``x``).'''
+    batch = fitting.LeastSquaresBatch('apply', (), ww, y)
+    if isinstance(x, ut3.UniformTuckerTensorTrain):
+        batch = batch.pack(N=x.N)
+    return fitting.local_model(geometry, fitting.LeastSquaresOracle(), batch, x, **kw)
 
 
 def _tied_t3(shape, tucker_ranks, tt_ranks, spec):
@@ -1721,26 +1772,25 @@ class TestCompanionAcrossLayers(unittest.TestCase):
 
 
     def test_tied_projection_through_a_converted_frame(self):
-        import t3toolbox.uniform_manifold as ut3m
         np.random.seed(61)
         shape, tr, ttr, spec = (5, 5, 4), (2, 2, 2), (1, 2, 2, 1), (0, 0, 1)
         x = t3.TuckerTensorTrain.randn(shape, tr, ttr).share(spec)
         z = t3.TuckerTensorTrain.randn(shape, tr, ttr)
-        GR = sg.shared_manifold(spec)
-        GU = sg.shared(ut3m.UNIFORM_MANIFOLD, spec)
-        truth = np.asarray(GR.project_ambient(GR.frame(x), z).to_dense())
+        G = t3m.shared(t3m.MANIFOLD, spec)                          # one geometry serves both layers
+        truth = np.asarray(G.project_ambient(G.base_point(x), z).to_dense())
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        uframe = GU.frame(ux)
-        via_uniform = np.asarray(GU.project_ambient(uframe, ut3.UniformTuckerTensorTrain.from_t3(z)).to_dense())
-        leaf = uframe.to_t3frame()                                  # the cross-layer route
-        via_leaf = np.asarray(GR.project_ambient(leaf, z).to_dense())
+        ubase = G.base_point(ux)
+        via_uniform = np.asarray(G.project_ambient(ubase, ut3.UniformTuckerTensorTrain.from_t3(z)).to_dense())
+        leaf = ubase.to_t3basepoint()                               # the cross-layer route: the uniform base point,
+        via_leaf = np.asarray(G.project_ambient(leaf, z).to_dense())  # ragged
         scale = np.linalg.norm(truth)
         self.assertLess(np.linalg.norm(via_uniform - truth) / scale, 1e-9)
         self.assertLess(np.linalg.norm(via_leaf - truth) / scale, 1e-9)
-        # and a frame packed FROM ragged into uniform works too (the former 'not guaranteed' direction)
-        import t3toolbox.uniform_frame_variations_format as ubvf
-        packed = ubvf.UT3Frame.from_t3frame(GR.frame(x))
-        via_packed = np.asarray(GU.project_ambient(packed, ut3.UniformTuckerTensorTrain.from_t3(z, N=packed.N)).to_dense())
+        # and a base point packed FROM ragged into uniform works too (the former 'not guaranteed' direction)
+        import t3toolbox.uniform_tangent_vectors as ubvf
+        packed = ubvf.UT3BasePoint.from_t3basepoint(G.base_point(x))
+        via_packed = np.asarray(G.project_ambient(
+            packed, ut3.UniformTuckerTensorTrain.from_t3(z, N=packed.frame.N)).to_dense())
         self.assertLess(np.linalg.norm(via_packed - truth) / scale, 1e-9)
 
 if __name__ == '__main__':
@@ -1748,30 +1798,32 @@ if __name__ == '__main__':
 
 
 class TestSharedGeometryLayerGuards(unittest.TestCase):
-    """Review R9-9: a wrong-LAYER point/frame to a SharedGeometry used to fail deep inside with an
+    """Review R9-9: a wrong-LAYER point/frame to a shared geometry used to fail deep inside with an
     obscure unpack error; now a TypeError naming the base's layer and the fix."""
     def setUp(self):
         np.random.seed(0)
 
 
     def test_wrong_layer_point_and_frame_raise(self):
-        import t3toolbox.shared_geometry as sgm
-        import t3toolbox.uniform_manifold as um
+        # shared(MANIFOLD) serves both layers, so a call that MIXES the layers is the error (TypeError); the shared
+        # corewise geometry is one layer, and names it
         np.random.seed(0)
         x = t3.TuckerTensorTrain.randn((5, 5, 7), (2, 2, 2), (1, 2, 2, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        ragged_geom = sgm.shared(t3m.MANIFOLD, (0, 0, 1))
-        uniform_geom = sgm.shared(um.UNIFORM_MANIFOLD, (0, 0, 1))
+        geom = t3m.shared(t3m.MANIFOLD, (0, 0, 1))
+        rbase, ubase = geom.base_point(x), geom.base_point(ux)           # right layers work ...
         with self.assertRaises(TypeError):
-            ragged_geom.frame(ux)
+            geom.project_ambient(rbase, ux)                              # ... a point of the other layer is named
         with self.assertRaises(TypeError):
-            uniform_geom.frame(x)
-        rf = ragged_geom.frame(x)                              # right layers still work ...
-        uf = uniform_geom.frame(ux)
+            geom.project_ambient(ubase, x)
         with self.assertRaises(TypeError):
-            ragged_geom.shared_frame_data(uf)                  # ... and wrong-layer FRAMES are named too
+            geom.transport(geom.randn(rbase), ubase)
+        cgeom = t3m.shared(t3m.COREWISE, (0, 0, 1))                      # the corewise geometry: both layers too
         with self.assertRaises(TypeError):
-            uniform_geom.shared_frame_data(rf)
+            cgeom.retract(cgeom.base_point(x), cgeom.randn(ux))
+        with self.assertRaises(TypeError):
+            cgeom.retract(cgeom.base_point(ux), cgeom.randn(x))
+        cgeom.base_point(x), cgeom.base_point(ux)                        # each layer on its own works
 
 
 class TestUniformSharedTangentStacked(unittest.TestCase):
@@ -1779,72 +1831,77 @@ class TestUniformSharedTangentStacked(unittest.TestCase):
     per element vs the ragged tied twin (Phase D of the 2026-08-22 review; the HANDOFF gap "uniform
     tied-tangent ops are tested unstacked only"; promoted from ``repros/R9/A_shared_stacked.py``).
     The companion carries ``C`` on every array, so the stacked path is real code, and ``K`` rides on
-    the variations only (broadcast over the shared companion)."""
+    the coordinates only (broadcast over the shared companion)."""
     _SHAPE, _N, _R, _SPEC = (5, 6, 5, 6), (2, 3, 2, 3), (1, 2, 3, 2, 1), ('a', 'b', 'a', 'b')
     _C, _K = (2,), (3,)
 
     def setUp(self):
         np.random.seed(0)
-        import t3toolbox.uniform_manifold as ut3m
-        import t3toolbox.backend.utv_operations as utvo
-        import t3toolbox.backend.ufv_conversions as ufvc
-        self.ut3m, self.utvo, self.ufvc = ut3m, utvo, ufvc
+        import t3toolbox.backend.algebra.utv_operations as utvo
+        import t3toolbox.backend.algebra.ufv_conversions as ufvc
+        self.utvo, self.ufvc = utvo, ufvc
         self.groups = sharing.validate_sharing(self._SPEC, self._SHAPE)
         leaves = tuple(_tied_t3(self._SHAPE, self._N, self._R, self._SPEC)
                        for _ in range(int(np.prod(self._C))))
         x = t3.TuckerTensorTrain.stack(leaves)
         self.u = ut3.UniformTuckerTensorTrain.from_t3(x)
-        frame_data, _ = ufvc.ut3_orthogonal_representations(self.u.data)
-        import t3toolbox.uniform_frame_variations_format as ubv
+        frame_data, uniform_centers = ufvc.ut3_orthogonal_representations(self.u.data)
+        self.centers_u = uniform_centers
+        import t3toolbox.backend.algebra.ufv_masking as ufvm
+        self.centers_r = ufvc.ut3coordinates_to_t3coordinates(           # tuple over C, same gauge
+            uniform_centers, frame_data[4], ufvm.ufv_coordinate_masks(frame_data[5]))
+        import t3toolbox.uniform_tangent_vectors as ubv
         self.ubv = ubv
         self.frame_u = ubv.UT3Frame(*frame_data[:4], frame_data[4], ubv.UT3FrameMasks(*frame_data[5]))
-        self.sfd_u = sharing.ufv_shared_frame_data(self.frame_u.data, self.groups)
+        self.sfd_u = sharing.ufv_shared_frame_data(self.frame_u.data, self.centers_u, self.groups)
         self.frames_r = self.frame_u.to_t3frame()               # tuple over C, same gauge (sliced content)
-        self.sfd_r = [sharing.fv_shared_frame_data(fr.data, self.groups) for fr in self.frames_r]
-        self.v_raw = ut3m.UNIFORM_COREWISE.randn(self.frame_u, stack_shape=self._K)   # K+C variations
+        self.sfd_r = [sharing.fv_shared_frame_data(fr.data, self.centers_r[c], self.groups)
+                      for c, fr in enumerate(self.frames_r)]
+        self.base_u = ubv.UT3BasePoint(self.frame_u, tuple(self.centers_u))
+        self.v_raw = t3m.MANIFOLD.randn(self.frame_u, tangent_stack_shape=self._K, entrywise=True)   # K+C coordinates
 
-    def _ragged_leaves(self, vu):    # UT3Tangent (K+C) -> dict[(k, c)] -> T3Variations
+    def _ragged_leaves(self, vu):    # UT3Tangent (K+C) -> dict[(k, c)] -> ragged coordinates (V, H)
         out = {}
         for k, tk_ in enumerate(vu.unstack_tangents()):
             for c, leaf in enumerate(tk_.unstack_frame()):
-                out[(k, c)] = leaf.variations.to_t3variations()
+                out[(k, c)] = leaf.to_t3tangent().coordinates
         return out
 
     def _tangent(self, var_data):
-        return self.ut3m.UT3Tangent(self.frame_u, self.ut3m._ut3variations_from_data(var_data))
+        return self.ubv.UT3Tangent(self.frame_u, tuple(var_data[:2]))
 
     def _tied_projection(self):
         return self.utvo.utv_orthogonal_gauge_projection(
-            self.frame_u.data, self.v_raw.variations.data, shared_data=self.sfd_u)
+            self.frame_u.data, self.v_raw.coordinates, shared_data=self.sfd_u)
 
     def test_tied_projection_stacked_matches_ragged(self):
         proj_u = self._tied_projection()
         tu = self._tangent(proj_u)
         dense_u = np.asarray(tu.to_dense())                     # (K+C)+shape
         for (k, c), vr in self._ragged_leaves(self.v_raw).items():
-            pr = tvo.tv_orthogonal_gauge_projection(self.frames_r[c].data, vr.data,
+            pr = tvo.tv_orthogonal_gauge_projection(self.frames_r[c].data, vr,
                                                     shared_data=self.sfd_r[c])
-            dr = np.asarray(t3m.T3Tangent(self.frames_r[c], bvf.T3Variations(*pr)).to_dense())
+            dr = np.asarray(bvf.T3Tangent(self.frames_r[c], tuple(pr)).to_dense())
             with self.subTest(k=k, c=c):
                 self.assertLess(float(np.linalg.norm(dense_u[k, c] - dr)), 1e-10 * np.linalg.norm(dr))
-        res = np.asarray(sharing.ufv_tied_variations_residual(proj_u, self.sfd_u))
+        shape, masks = self.v_raw.shape, self.v_raw._coordinate_masks
+        res = np.asarray(sharing.ufv_tied_coordinates_residual(proj_u, shape, masks, self.sfd_u))
         self.assertEqual(res.shape, self._K + self._C)          # per (k, c) element
         self.assertLess(float(res.max()), 1e-10)
-        res_raw = np.asarray(sharing.ufv_tied_variations_residual(self.v_raw.variations.data, self.sfd_u))
-        self.assertGreater(float(res_raw.min()), 1e-3)          # sanity: raw variations are untied
-        self.assertTrue(all(np.array_equal(a, b)
-                            for a, b in zip(proj_u[3], self.v_raw.variations.masks.data)))
+        res_raw = np.asarray(sharing.ufv_tied_coordinates_residual(self.v_raw.coordinates, shape, masks, self.sfd_u))
+        self.assertGreater(float(res_raw.min()), 1e-3)          # sanity: raw coordinates are untied
+        self.assertEqual([np.shape(a) for a in proj_u], [np.shape(a) for a in self.v_raw.coordinates])
         self.assertLess(float(np.asarray(self.utvo.utv_gauge_residual(self.frame_u.data, proj_u)).max()),
                         1e-10)
 
     def test_tied_retract_stacked_matches_ragged(self):
         from t3toolbox.uniform_tucker_tensor_train import _from_data
         proj_u = self._tied_projection()
-        ret_u = self.utvo.utv_retract(self.frame_u.data, proj_u, shared_data=self.sfd_u)
+        ret_u = self.utvo.utv_retract(self.frame_u.data, self.centers_u, proj_u, shared_data=self.sfd_u)
         ru = _from_data(ret_u)
         rd = np.asarray(ru.to_dense())
         for (k, c), vr in self._ragged_leaves(self._tangent(proj_u)).items():
-            cores = tvo.tv_retract(self.frames_r[c].data, vr.data, shared_data=self.sfd_r[c])
+            cores = tvo.tv_retract(self.frames_r[c].data, self.centers_r[c], vr, shared_data=self.sfd_r[c])
             dr = np.asarray(t3.TuckerTensorTrain(*cores).to_dense())
             with self.subTest(k=k, c=c):
                 self.assertLess(float(np.linalg.norm(rd[k, c] - dr)), 1e-9 * np.linalg.norm(dr))
@@ -1862,79 +1919,115 @@ class TestUniformSharedTangentStacked(unittest.TestCase):
     def test_tied_embedding_stacked_matches_ragged(self):
         proj_u = self._tied_projection()
         tied_leaves = self._ragged_leaves(self._tangent(proj_u))
-        for shift in (False, True):
-            emb = self.utvo.utv_to_ut3(self.frame_u.data, proj_u, include_shift=shift,
-                                       shared_data=self.sfd_u)
-            de = np.asarray(self.ut3m._ut3_from_data(emb).to_dense())
+        for shift in (False, True):   # shift: x + v, the point's coordinates (Hc[d-1] in the last TT slot) added
+            shifted_u = (self.utvo._add_point_coordinates(self.centers_u, proj_u)
+                         if shift else proj_u)
+            emb = self.utvo.utv_to_ut3(self.frame_u.data, shifted_u, shared_data=self.sfd_u)
+            import t3toolbox.uniform_tangent_vectors as ubv
+            de = np.asarray(ubv._ut3_from_data(emb).to_dense())
             for (k, c), vr in tied_leaves.items():
+                fr = self.frames_r[c].data
+                vr_shifted = (tvo._add_point_coordinates(self.centers_r[c], vr)
+                              if shift else vr)
                 dr = np.asarray(t3.TuckerTensorTrain(*tvo.tv_to_t3(
-                    self.frames_r[c].data, vr.data, include_shift=shift,
-                    shared_data=self.sfd_r[c])).to_dense())
+                    fr, vr_shifted, shared_data=self.sfd_r[c])).to_dense())
                 with self.subTest(shift=shift, k=k, c=c):
                     self.assertLess(float(np.linalg.norm(de[k, c] - dr)), 1e-10 * np.linalg.norm(dr))
 
     def test_corewise_tied_post_pass_stacked_matches_ragged(self):
-        cf = self.ut3m.UNIFORM_COREWISE.frame(self.u)
-        vc = self.ut3m.UNIFORM_COREWISE.randn(cf, stack_shape=self._K)
-        tied = sharing.ufv_share_tucker_variations_corewise(vc.variations.data, self.groups)
-        uv_tree = self.ut3m._ut3variations_from_data(tied).to_t3variations()
-        for (k, c), vr in self._ragged_leaves(vc).items():
-            ref = sharing.fv_share_tucker_variations_corewise(vr.data, self.groups)
-            with self.subTest(k=k, c=c):
-                for a, b in zip(uv_tree[k][c].tucker_variations, ref[0]):
-                    self.assertLess(float(np.linalg.norm(np.asarray(a) - np.asarray(b))), 1e-12)
+        # the shared corewise Riesz map (the group mean) on a K+C stack == the ragged post-pass per element
+        geom = t3m.shared(t3m.COREWISE, self._SPEC)
+        vc = t3m.COREWISE.randn(self.u, self._K, zero_padding=False)            # junk in the padding
+        tied = geom.riesz(cv.UT3CorewiseCotangent(vc.coordinates, vc.shape, vc.masks))
+        uv_tree, rv_tree = tied.to_t3corewisetangent(), vc.to_t3corewisetangent()     # nested over K + C, real entries
+        for k in range(self._K[0]):
+            for c in range(self._C[0]):
+                ref = sharing.fv_share_tucker_coordinates_corewise(rv_tree[k][c].coordinates, self.groups)
+                with self.subTest(k=k, c=c):
+                    for a, b in zip(uv_tree[k][c].tucker_coordinates, ref[0]):
+                        self.assertLess(float(np.linalg.norm(np.asarray(a) - np.asarray(b))), 1e-12)
 
     def test_garbage_robust_stacked(self):
-        # garbage in the K+C VARIATION padding must not change the tied projection / retract / residual
-        v, ubv = self.v_raw.variations, self.ubv
-        ind = ubv.UT3Variations(*[np.ones_like(s) for s in v.supercores], v.shape,
-                                v.masks).apply_masks().supercores
-        dirty = ubv.UT3Variations(*[sc + 1e3 * (1.0 - i) for sc, i in zip(v.supercores, ind)],
-                                  v.shape, v.masks)
+        # garbage in the K+C COORDINATE padding must not change the tied projection / retract / residual
+        import t3toolbox.backend.base.common as common
+        import t3toolbox.backend.algebra.ufv_masking as masking
+        v = self.v_raw
+        shape, masks = v.shape, v._coordinate_masks
+        ind = common._supercore_real_slots(lambda c: masking.ufv_apply_coordinates_masks(c, shape, masks),
+                                           v.coordinates)
+        dirty = tuple(sc + 1e3 * (1.0 - i) for sc, i in zip(v.coordinates, ind))
         pc = self._tied_projection()
-        pg = self.utvo.utv_orthogonal_gauge_projection(self.frame_u.data, dirty.data,
+        pg = self.utvo.utv_orthogonal_gauge_projection(self.frame_u.data, dirty,
                                                        shared_data=self.sfd_u)
         dc, dg = np.asarray(self._tangent(pc).to_dense()), np.asarray(self._tangent(pg).to_dense())
         self.assertTrue(np.allclose(dg, dc, atol=1e-9))
-        rc = self.utvo.utv_retract(self.frame_u.data, pc, shared_data=self.sfd_u)
-        rg = self.utvo.utv_retract(self.frame_u.data, pg, shared_data=self.sfd_u)
+        rc = self.utvo.utv_retract(self.frame_u.data, self.centers_u, pc, shared_data=self.sfd_u)
+        rg = self.utvo.utv_retract(self.frame_u.data, self.centers_u, pg, shared_data=self.sfd_u)
         self.assertTrue(np.allclose(np.asarray(rg[0]), np.asarray(rc[0]), atol=1e-8))
         self.assertTrue(np.allclose(np.asarray(rg[1]), np.asarray(rc[1]), atol=1e-8))
-        resg = np.asarray(sharing.ufv_tied_variations_residual(
-            ubv.UT3Variations(*[sc + 1e3 * (1.0 - i) for sc, i in
-                                zip(self._tangent(pc).variations.supercores, ind)],
-                              v.shape, v.masks).data, self.sfd_u))
+        resg = np.asarray(sharing.ufv_tied_coordinates_residual(
+            tuple(sc + 1e3 * (1.0 - i) for sc, i in zip(self._tangent(pc).coordinates, ind)), shape, masks,
+            self.sfd_u))
         self.assertLess(float(resg.max()), 1e-9)
 
     def test_frontend_shared_geometry_stacked(self):
-        G = sg.shared(self.ut3m.UNIFORM_MANIFOLD, self._SPEC)   # the UNIFORM base (R9-9 guard)
+        G = t3m.shared(t3m.MANIFOLD, self._SPEC)
         z = ut3.UniformTuckerTensorTrain.from_t3(
             t3.TuckerTensorTrain.randn(self._SHAPE, self._N, self._R, stack_shape=self._C),
             n=self.u.tucker_supercore.shape[-2], r=self.u.tt_supercore.shape[-1])
-        pa = G.project_ambient(self.frame_u, z)                  # C-stacked dense gradient route
-        res_pa = np.asarray(sharing.ufv_tied_variations_residual(pa.variations.data, self.sfd_u))
+        pa = G.project_ambient(self.base_u, z)                  # C-stacked dense gradient route
+        res_pa = np.asarray(sharing.ufv_tied_coordinates_residual(pa.coordinates, pa.shape, pa._coordinate_masks,
+                                                                  self.sfd_u))
         self.assertLess(float(res_pa.max()), 1e-10)              # output is TIED
         pa_d = np.asarray(pa.to_dense())
         zr = z.to_t3()
         for c in range(self._C[0]):
             vr = tvo.tv_project_t3_onto_tangent_space(self.frames_r[c].data, zr[c].data,
                                                       shared_data=self.sfd_r[c])
-            dr = np.asarray(t3m.T3Tangent(self.frames_r[c], bvf.T3Variations(*vr)).to_dense())
+            dr = np.asarray(bvf.T3Tangent(self.frames_r[c], tuple(vr)).to_dense())
             with self.subTest(c=c):
                 self.assertLess(float(np.linalg.norm(pa_d[c] - dr)), 1e-9 * np.linalg.norm(dr))
         # transport of a tied K+C tangent to a second tied base stays tied (per element)
         tu = self._tangent(self._tied_projection())
         x2 = t3.TuckerTensorTrain.stack(tuple(_tied_t3(self._SHAPE, self._N, self._R, self._SPEC)
                                               for _ in range(self._C[0])))
-        frame2 = G.frame(ut3.UniformTuckerTensorTrain.from_t3(x2))
-        tr = G.transport(tu, frame2)
-        sfd2 = sharing.ufv_shared_frame_data(frame2.data, self.groups)
-        res_tr = np.asarray(sharing.ufv_tied_variations_residual(tr.variations.data, sfd2))
+        ux2 = ut3.UniformTuckerTensorTrain.from_t3(x2)
+        base2 = G.base_point(ux2)
+        tr = G.transport(tu, base2)
+        sfd2 = sharing.ufv_shared_frame_data(base2.frame.data, base2.centers, self.groups)
+        res_tr = np.asarray(sharing.ufv_tied_coordinates_residual(tr.coordinates, tr.shape, tr._coordinate_masks, sfd2))
         self.assertEqual(res_tr.shape, self._K + self._C)
         self.assertLess(float(res_tr.max()), 1e-10)
         # frontend retract at K+C == the backend tied retract
-        rr = G.retract(tu)
-        ret_u = self.utvo.utv_retract(self.frame_u.data, tu.variations.data, shared_data=self.sfd_u)
+        rr = G.retract(self.base_u, tu)
+        ret_u = self.utvo.utv_retract(self.frame_u.data, self.centers_u, tu.coordinates, shared_data=self.sfd_u)
         from t3toolbox.uniform_tucker_tensor_train import _from_data
         self.assertTrue(np.allclose(np.asarray(rr.to_dense()),
                                     np.asarray(_from_data(ret_u).to_dense())))
+
+
+class TestSharedLocalModelTakesTiedVectors(unittest.TestCase):
+    '''The frontend local model on a shared manifold reads a step as a tangent of the shared manifold: an untied
+    vector is refused in safe mode (its Hessian would be that of a vector outside the shared tangent space); unsafe
+    mode skips the check. Both layers, both Hessians.'''
+
+    def test_untied_vector_raises_in_safe_mode_only(self):
+        import t3toolbox.safety as safety
+        np.random.seed(3)
+        spec = (0, 0, 1)
+        x = _tied_t3((6, 6, 5), (3, 3, 2), (1, 3, 2, 1), spec)
+        ww = [np.random.randn(15, N) for N in x.shape]
+        y = np.random.randn(15)
+        for xx in (x, ut3.UniformTuckerTensorTrain.from_t3(x)):
+            for hessian in ('gauss_newton', 'exact'):
+                with self.subTest(layer=type(xx).__name__, hessian=hessian):
+                    geom = t3m.shared(t3m.MANIFOLD, spec)
+                    m = _apply_model(geom, xx, ww, y, hessian=hessian)
+                    tied = geom.randn(m.base_point)
+                    untied = t3m.MANIFOLD.randn(m.frame)                 # gauged, not tied
+                    m.hessian(tied), m.quadratic(tied), m.evaluate(tied)   # a tied vector passes
+                    for member in (m.hessian, m.gn_hessian, m.quadratic, m.gn_quadratic, m.evaluate, m.jacobian):
+                        with self.assertRaisesRegex(ValueError, 'requires a tied vector'):
+                            member(untied)
+                    with safety.unsafe():
+                        m.hessian(untied)

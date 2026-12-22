@@ -1,0 +1,31 @@
+--- the broadcast contract for the variations (what tv_to_dense really accepts)
+frame C=(3,), variations C=(2,) (wrong), broadcast             -> ValueError: tv_to_dense: variations.V[0], of shape (2, 2, 4), does not broadcast to (3, 2, 4)  [contract: len=d, elm_shape=C+(nU_i,N_i), broadcast]
+frame C=(3,), variations C=(3,) (right), broadcast             -> OK Bindings(C=(3,), N_i=(4, 5, 6), d=3, nD_i=(2, 3, 2), nU_i=(2, 3, 2), rL_i=(1, 2, 2, 1), rR_i=(1, 2, 2, 1))
+variations of another base point (nU 2->3?), broadcast         -> ValueError: tv_to_dense: variations.V[1], of shape (2, 5), does not broadcast to (3, 5)  [contract: len=d, elm_shape=C+(nU_i,N_i), broadcast]
+tangent stack K=(4,) on frame C=(), broadcast contract         -> ValueError: tv_probe: variations.V[0], of shape (4, 2, 4), does not broadcast to (2, 4)  [contract: len=d, elm_shape=C+(nU_i,N_i), broadcast]
+tangent stack K=(4,) on frame C=(), strict contract            -> OK Bindings(C=(), F_in_i=((), (), ()), K=(4,), N_i=(4, 5, 6), W=(3,), d=3, nD_i=(2, 3, 2), nU_i=(2, 3, 2), rL_i=(1, 2, 2, 1), rR_i=(1, 2, 2, 1))
+K=(4,), frame C=(3,), strict (right)                           -> OK Bindings(C=(3,), F_in_i=((), (), ()), K=(4,), N_i=(4, 5, 6), W=(3,), d=3, nD_i=(2, 3, 2), nU_i=(2, 3, 2), rL_i=(1, 2, 2, 1), rR_i=(1, 2, 2, 1))
+--- the entries index: what the signature accepts (arrays, integers, nested lists)
+index = 3 integer arrays W=(2,)                                -> OK Bindings(C=(), N_i=(4, 5, 6), W=(2,), d=3, n_i=(2, 3, 2), r_i=(1, 2, 2, 1))
+index = 3 python ints (W=())                                   -> OK Bindings(C=(), N_i=(4, 5, 6), W=(), d=3, n_i=(2, 3, 2), r_i=(1, 2, 2, 1))
+index = 3 nested lists [[0,1],[1,0]] (W=(2,2))                 -> TypeError: t3_entries: index[0] must be one array; got a list of 2  [contract: len=d, elm_shape=W, int]
+index = 3 float arrays                                         -> ValueError: t3_entries: index[0] must have a int dtype; got float64  [contract: len=d, elm_shape=W, int]
+index = 3 bool arrays                                          -> ValueError: t3_entries: index[0] must have a int dtype; got bool  [contract: len=d, elm_shape=W, int]
+index = one (3,2) array instead of 3 members                   -> TypeError: t3_entries: index must be a tuple or a list of arrays; got one array of shape (3, 2)  [contract: len=d, elm_shape=W, int]
+--- stores of one frame with different stacks
+frame: D unstacked, U/L/R stacked C=(3,)                       -> ValueError: f: frame.U[0] has shape (3, 1, 2, 2), 4 axes: the wrong number for its contract, where C has 0 (from the arguments before it)  [contract: len=d, elm_shape=C+(rL_i,nU_i,rR_(i+1))]
+frame: L[0] has nD = 1 where D[0] says 2                       -> ValueError: f: frame.L[0], of shape (1, 1, 2), has axis 1 = 1, but nD[0] = 2 (from frame.D[0], shape (2, 4))  [contract: len=d, elm_shape=C+(rL_i,nD_i,rL_(i+1))]
+--- jax and list inputs
+T3 of jax arrays                                               -> OK Bindings(C=(), N_i=(4, 5, 6), d=3, n_i=(2, 3, 2), r_i=(1, 2, 2, 1))
+T3 with lists of cores                                         -> OK Bindings(C=(), N_i=(4, 5, 6), d=3, n_i=(2, 3, 2), r_i=(1, 2, 2, 1))
+T3 passed as a dataclass-like object (not a tuple)             -> TypeError: f: x must be a tuple (tucker_cores, tt_cores); got a O
+uniform point, shape tuple with numpy ints                     -> OK Bindings(C=(), N=6, d=3, n=2, r=2)
+--- awkward messages
+len=d+1 too short (tt_weights len d)                           -> ValueError: f: weights.tt_weights has len-1 = 2, but d = 3 (from x0.tucker_cores)  [contract: len=d+1, elm_shape=C+(r_i,)]
+swapped T3 with C=(2,)                                         -> ValueError: f: x.tt_cores[0] has shape (2, 2, 4), 3 axes: the wrong number for its contract, where C has 2 (from the arguments before it)  [contract: len=d, elm_shape=C+(r_i,n_i,r_(i+1))]
+uniform point with N=6 < max(shape)=9 (not expressible)        -> OK Bindings(C=(), N=6, d=3, n=2, r=2)
+uniform point with a mask of a different rank width than the supercore -> ValueError: f: x.masks.tucker_mask, of shape (3, 3), has axis 1 = 3, but n = 2 (from x.tucker_supercore, shape (3, 2, 6))  [contract: HOST bool, shape=(d,)+C+(n,)]
+uniform point with n inconsistent between the two supercores   -> ValueError: f: x.tt_supercore, of shape (3, 2, 2, 5), has axis 3 = 5, but r = 2 (from x.tt_supercore, shape (3, 2, 2, 5))  [contract: shape=(d,)+C+(r,n,r)]
+two args with the same d symbol but different d                -> ValueError: f: b.tucker_cores has len = 2, but d = 3 (from a.tucker_cores)  [contract: len=d, elm_shape=C+(n_i,N_i)]
+negative control: wrong mode order (4,6,5) for y               -> ValueError: t3_add: y.tucker_cores[1], of shape (3, 6), has axis 1 = 6, but N[1] = 5 (from x.tucker_cores[1], shape (3, 5))  [contract: len=d, elm_shape=C+(ny_i,N_i)]
+equal mode sizes in the wrong ORDER (5,5,5) vs (5,5,5)? n/a: nominal swap of modes 1<->2 of a (5,5,5) -> OK Bindings(C=(), N_i=(5, 5, 5), d=3, n_i=(2, 3, 2), ny_i=(2, 3, 2), r_i=(1, 2, 2, 1), ry_i=(1, 2, 2, 1))

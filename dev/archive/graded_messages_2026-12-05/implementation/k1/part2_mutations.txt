@@ -1,0 +1,12 @@
+UNMUTATED: exit 0, 11 passed, 379 subtests passed in 28.92s
+CAUGHT   _metric applies the block weight unsquared -- 108 failed, 1 passed, 144 subtests passed in 23.64s
+CAUGHT   the block row right-aligned (on the coinciding problem, every size 3, it runs and is wrong by value) -- 71 failed, 1 passed, 181 subtests passed in 27.75s
+CAUGHT   _with_K skipped for the full weight -- 144 failed, 1 passed, 108 subtests passed in 29.08s
+CAUGHT   y allowed a size-1 W -- 6 failed, 1 passed, 44 subtests passed in 1.05s
+CAUGHT   a full weight's size-1 W read as exact -- 6 failed, 1 passed, 44 subtests passed in 1.40s
+CAUGHT   the full weight not masked on the uniform layer -- 2 failed, 1 passed, 4 warnings in 0.98s
+CAUGHT   the block weight applied after the flip in w_tilde_step -- 48 failed, 1 passed, 204 subtests passed in 25.82s
+CAUGHT   the modes of a probe full weight not compared -- 2 failed, 1 passed, 4 subtests passed in 0.96s
+CAUGHT   the block weight's shape not checked -- 8 failed, 1 passed, 13 subtests passed in 1.09s
+CAUGHT   the block weight not counted for the dtype (nor cast by the engine) -- 1 failed in 0.95s
+CAUGHT   every mode reads the block row of mode 0 -- 6 failed, 1 passed, 8 subtests passed in 1.49s

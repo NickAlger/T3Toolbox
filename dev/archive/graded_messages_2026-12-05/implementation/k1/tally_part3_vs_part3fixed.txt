@@ -1,0 +1,18 @@
+baseline: 1903 nodes {'FAILED': 198, 'PASSED': 1798, 'SKIPPED': 5, 'SUBFAILED': 1327, 'SUBPASSED': 89772, 'XFAIL': 1}
+new:      1908 nodes {'FAILED': 198, 'PASSED': 1803, 'SKIPPED': 5, 'SUBFAILED': 1327, 'SUBPASSED': 89815, 'XFAIL': 1}
+  tests/test_data_metric.py::TestTheThreeMetrics::test_with_nothing_to_apply_the_result_is_r_itself
+      baseline {}
+      new      {'SUBPASSED': 8, 'PASSED': 1}
+  tests/test_dispatch.py::TestDispatch::test_the_block_weight_at_no_jets_is_a_new_floating_jax_array
+      baseline {}
+      new      {'SUBPASSED': 3, 'PASSED': 1}
+  tests/test_jets.py::TestDualJet::test_with_nothing_to_apply_the_result_is_a_view_of_the_jet
+      baseline {}
+      new      {'SUBPASSED': 8, 'PASSED': 1}
+  tests/test_jets.py::TestTheDerivativeBlockWeight::test_the_block_weight_returned_is_a_new_floating_array_also_with_no_jets
+      baseline {}
+      new      {'SUBPASSED': 24, 'PASSED': 1}
+  tests/test_jets.py::TestTheDerivativeBlockWeight::test_with_no_jets_the_data_come_back_as_given
+      baseline {}
+      new      {'PASSED': 1}
+5 nodes differ

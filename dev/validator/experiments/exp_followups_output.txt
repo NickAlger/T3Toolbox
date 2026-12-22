@@ -1,0 +1,45 @@
+[t3_add d mismatch] result vs dense
+   SILENT result_shape=[(), ()] | returned a T3 with 2 tucker cores and 2 tt cores (inputs had 3 and 2): d is silently truncated by zip
+[tv_to_dense] frame C=(3,), variations unstacked: result vs per-c reference
+   SILENT result_shape=(3, 4, 5, 6) | not wrong/unknown
+[tv_to_dense] frame C=(3,), variations C=(1,): result vs per-c reference
+   SILENT result_shape=(3, 4, 5, 6) | not wrong/unknown
+[t3_inner_product] C=(1,) vs C=(3,)
+   RAISES ValueError depth=2 innermost=t3toolbox/backend/t3_linalg.py:t3_inner_product | innermost-in-t3toolbox=t3toolbox/backend/t3_linalg.py:t3_inner_product | names-arg=True
+   msg: stack_shape mismatch: (1,) vs (3,)
+[t3_inner_product] C=(2,) vs C=(3,)
+   RAISES ValueError depth=2 innermost=t3toolbox/backend/t3_linalg.py:t3_inner_product | innermost-in-t3toolbox=t3toolbox/backend/t3_linalg.py:t3_inner_product | names-arg=True
+   msg: stack_shape mismatch: (2,) vs (3,)
+[t3_inner_product] d=3 vs d=2
+   SILENT result_shape=() | returned a value of shape () for tensors of orders 3 and 2
+[t3_mult] C=(1,) vs C=(3,)
+   RAISES ValueError depth=2 innermost=t3toolbox/backend/t3_linalg.py:t3_mult | innermost-in-t3toolbox=t3toolbox/backend/t3_linalg.py:t3_mult | names-arg=True
+   msg: stack_shape mismatch: (1,) vs (3,)
+[t3_to_dense] tucker_cores has 2 cores, tt_cores 3
+   SILENT result_shape=(4, 5) | returned shape (4, 5): the extra TT core is silently dropped
+[tv_probe] baseline
+   SILENT result_shape=[(3, 4), (3, 5), (3, 6)] | not wrong/unknown
+[tv_probe] frame C=(3,), variations C=(1,)
+   RAISES ValueError depth=5 innermost=t3toolbox/backend/sampling_variables.py:_read_K | innermost-in-t3toolbox=t3toolbox/backend/sampling_variables.py:_read_K | names-arg=True
+   msg: sampling_variables: the directions must share one stack of directions K and the frame's stack C: V[0] has shape (1, 2, 4), where V[0] gives K = () and the frame C = (3,), so K + C + (the 2 axes of the core) is expected
+[tv_probe] frame C=(3,), variations unstacked
+   RAISES ValueError depth=5 innermost=t3toolbox/backend/sampling_variables.py:_read_K | innermost-in-t3toolbox=t3toolbox/backend/sampling_variables.py:_read_K | names-arg=True
+   msg: sampling_variables: the directions must share one stack of directions K and the frame's stack C: V[0] has shape (2, 4), where V[0] gives K = () and the frame C = (3,), so K + C + (the 2 axes of the core) is expected
+[tv_probe] frame, variations swapped
+   RAISES ValueError depth=4 innermost=t3toolbox/backend/sampling_variables.py:_closure_facts | innermost-in-t3toolbox=t3toolbox/backend/sampling_variables.py:_closure_facts | names-arg=True
+   msg: sampling_variables: a corewise point has one form of a direction, the raw one: pass it as core_directions, not variations
+[ut3_apply] ragged point (tucker_cores, tt_cores) passed as UT3Data: result vs t3_apply
+   SILENT result_shape=(3,) | not wrong/unknown
+[ut3_apply] garbage in the padding, correct masks (should be masked out)
+   SILENT result_shape=(3,) | not wrong/unknown
+[ut3_apply] garbage in the padding + all-True masks (phantom rank)
+   SILENT result_shape=(3,) | wrong: differs from t3_apply by 3.35e+04 (masks claim padding is real)
+[ut3_apply] masks of wrong shape (d-1 rows)
+   RAISES ValueError depth=4 innermost=t3toolbox/backend/sampling_variables.py:_masked | innermost-in-t3toolbox=t3toolbox/backend/sampling_variables.py:_masked | names-arg=False
+   msg: operands could not be broadcast together with shapes (2,3,1) (3,1,6) 
+[t3_apply] tt_cores has 2 cores, tucker_cores 3: result vs correct t3_apply
+   SILENT result_shape=(3,) | WRONG: differs from correct t3_apply by 1.01e+02
+[ut3_apply] float all-ones tucker mask (not bool) on clean padding: result vs baseline
+   SILENT result_shape=(3,) | not wrong/unknown
+[ut3_apply] jax-array masks (documented HOST-only), eager call: result vs baseline
+   SILENT result_shape=(3,) | not wrong/unknown

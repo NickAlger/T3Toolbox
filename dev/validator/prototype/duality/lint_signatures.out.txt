@@ -1,0 +1,81 @@
+# lint_signatures.py: the algebraic types of the signature comments, against each other (tree as it is)
+
+functions with a comment: 1864; typed comments (params + returns, "of the type of z" read as Y*): 409
+return types read off a closing "):  # -> T" line (not where the extractor looks): _gauge_masks_over_Knew, _remasked_transpose_output, utv_probe_transpose, utv_apply_transpose, utv_entries_transpose
+
+## 1. transpose pairs: 44 found by name
+  ok                tangent  tv_probe -> tv_probe_transpose
+  ok                tangent  utv_probe -> utv_probe_transpose
+  ok                tangent  T3Tangent.probe -> T3Tangent.probe_transpose
+  ok                tangent  UT3Tangent.probe -> UT3Tangent.probe_transpose
+  ok                corewise t3_probe_corewise_tangent -> t3_probe_corewise_transpose
+  ok                two-hole t3_probe_corewise_tangent -> t3_probe_corewise_hessian
+  ok                corewise ut3_probe_corewise_tangent -> ut3_probe_corewise_transpose
+  ok                two-hole ut3_probe_corewise_tangent -> ut3_probe_corewise_hessian
+  ok                corewise TuckerTensorTrain.probe_corewise_tangent -> TuckerTensorTrain.probe_corewise_transpose
+  ok                two-hole TuckerTensorTrain.probe_corewise_tangent -> TuckerTensorTrain.probe_corewise_hessian
+  ok                corewise UniformTuckerTensorTrain.probe_corewise_tangent -> UniformTuckerTensorTrain.probe_corewise_transpose
+  ok                two-hole UniformTuckerTensorTrain.probe_corewise_tangent -> UniformTuckerTensorTrain.probe_corewise_hessian
+  ok                ambient  dense_probe -> t3_probe_ambient_transpose
+  ok                ambient  TuckerTensorTrain.probe -> TuckerTensorTrain.probe_ambient_transpose
+  ok                inverse  probe_jet_to_dual_jet -> probe_dual_jet_to_jet
+  ok                tangent  tv_apply -> tv_apply_transpose
+  ok                tangent  utv_apply -> utv_apply_transpose
+  ok                tangent  T3Tangent.apply -> T3Tangent.apply_transpose
+  ok                tangent  UT3Tangent.apply -> UT3Tangent.apply_transpose
+  ok                corewise t3_apply_corewise_tangent -> t3_apply_corewise_transpose
+  ok                two-hole t3_apply_corewise_tangent -> t3_apply_corewise_hessian
+  ok                corewise ut3_apply_corewise_tangent -> ut3_apply_corewise_transpose
+  ok                two-hole ut3_apply_corewise_tangent -> ut3_apply_corewise_hessian
+  ok                corewise TuckerTensorTrain.apply_corewise_tangent -> TuckerTensorTrain.apply_corewise_transpose
+  ok                two-hole TuckerTensorTrain.apply_corewise_tangent -> TuckerTensorTrain.apply_corewise_hessian
+  ok                corewise UniformTuckerTensorTrain.apply_corewise_tangent -> UniformTuckerTensorTrain.apply_corewise_transpose
+  ok                two-hole UniformTuckerTensorTrain.apply_corewise_tangent -> UniformTuckerTensorTrain.apply_corewise_hessian
+  ok                ambient  dense_apply -> t3_apply_ambient_transpose
+  ok                ambient  TuckerTensorTrain.apply -> TuckerTensorTrain.apply_ambient_transpose
+  ok                inverse  apply_jet_to_dual_jet -> apply_dual_jet_to_jet
+  ok                tangent  tv_entries -> tv_entries_transpose
+  ok                tangent  utv_entries -> utv_entries_transpose
+  ok                tangent  T3Tangent.entries -> T3Tangent.entries_transpose
+  ok                tangent  UT3Tangent.entries -> UT3Tangent.entries_transpose
+  ok                corewise t3_entries_corewise_tangent -> t3_entries_corewise_transpose
+  ok                two-hole t3_entries_corewise_tangent -> t3_entries_corewise_hessian
+  ok                corewise ut3_entries_corewise_tangent -> ut3_entries_corewise_transpose
+  ok                two-hole ut3_entries_corewise_tangent -> ut3_entries_corewise_hessian
+  ok                corewise TuckerTensorTrain.entries_corewise_tangent -> TuckerTensorTrain.entries_corewise_transpose
+  ok                two-hole TuckerTensorTrain.entries_corewise_tangent -> TuckerTensorTrain.entries_corewise_hessian
+  ok                corewise UniformTuckerTensorTrain.entries_corewise_tangent -> UniformTuckerTensorTrain.entries_corewise_transpose
+  ok                two-hole UniformTuckerTensorTrain.entries_corewise_tangent -> UniformTuckerTensorTrain.entries_corewise_hessian
+  ok                ambient  dense_entries -> t3_entries_ambient_transpose
+  ok                ambient  TuckerTensorTrain.entries -> TuckerTensorTrain.entries_ambient_transpose
+  pairs with one side missing (a forward with no transpose of that name, or the reverse): 0
+
+## the data metric: r: Y* -> Y
+  ok   LeastSquaresBatch.data_metric            r: Y* -> Y
+  ok   probe_data_metric                        r: Y* -> Y
+  ok   apply_data_metric                        r: Y* -> Y
+  ok   entries_data_metric                      r: Y* -> Y
+
+## 2. arguments handed to engine slots (slot types: the engine's table)
+  {'ok': 21, 'MISMATCH': 12}
+  c held in a Y* slot where the kind's Y = Y* = ℝ hides it (entries): 6: entries.py:231 tv_entries_transpose, entries.py:332 t3_entries_corewise_transpose, entries.py:386 t3_entries_corewise_hessian, utv_sampling.py:164 utv_entries_transpose, ut3_sampling.py:169 ut3_entries_corewise_transpose, ut3_sampling.py:307 ut3_entries_corewise_hessian
+  MISMATCH  probing.py:171 tv_probe_transpose: c (P*⊗V_i) into the Jp slot (Y*)
+  MISMATCH  probing.py:355 t3_probe_corewise_transpose: c (P*⊗V_i) into the Jp slot (Y*)
+  MISMATCH  probing.py:410 t3_probe_corewise_hessian: c (P*⊗V_i) into the r slot (Y*)
+  MISMATCH  apply.py:216 tv_apply_transpose: c (P*) into the Jp slot (Y*)
+  MISMATCH  apply.py:313 t3_apply_corewise_transpose: c (P*) into the Jp slot (Y*)
+  MISMATCH  apply.py:365 t3_apply_corewise_hessian: c (P*) into the r slot (Y*)
+  MISMATCH  utv_sampling.py:128 utv_probe_transpose: c (P*⊗V_i) into the Jp slot (Y*)
+  MISMATCH  utv_sampling.py:147 utv_apply_transpose: c (P*) into the Jp slot (Y*)
+  MISMATCH  ut3_sampling.py:135 ut3_apply_corewise_transpose: c (P*) into the Jp slot (Y*)
+  MISMATCH  ut3_sampling.py:208 ut3_probe_corewise_transpose: c (P*⊗V_i) into the Jp slot (Y*)
+  MISMATCH  ut3_sampling.py:265 ut3_probe_corewise_hessian: c (P*⊗V_i) into the r slot (Y*)
+  MISMATCH  ut3_sampling.py:287 ut3_apply_corewise_hessian: c (P*) into the r slot (Y*)
+
+## 3. seeded mistakes (copies of the declarations)
+  caught  tv_probe_transpose declares c: P⊗V_i* (the type of z)      c is P⊗V_i*, but the forward returns P⊗V_i*, so c must be P*⊗V_i
+  caught  t3_apply_corewise_transpose declares c: P (not P*)         c is P, but the forward returns P, so c must be P*
+  caught  tv_probe_transpose declares its ww without jets            shared argument ww: V_i here, P_in_i⊗V_i in tv_probe
+  caught  t3_probe_corewise_hessian declares c: Y*                   c is P⊗V_i*, but the forward returns P⊗V_i*, so c must be P*⊗V_i
+  caught  the transpose returns X, not X*                            returns X, but the linear argument is X, so the result must be X*
+seeded: 5 of 5 caught

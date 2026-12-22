@@ -1,0 +1,42 @@
+== roles whose target ends in pack_vectors or unpack_vectors (t3toolbox/, docs/ but autoapi and builds)
+t3toolbox/backend/ut3_operations.py:146::py:func:`~t3toolbox.backend.packing.pack_vectors`
+t3toolbox/backend/packing.py:20::py:func:`unpack_vectors`
+t3toolbox/backend/packing.py:34::py:func:`unpack_vectors`
+t3toolbox/backend/packing.py:41::py:func:`pack_vectors`
+t3toolbox/backend/packing.py:42::py:func:`unpack_vectors`
+t3toolbox/backend/packing.py:317::py:func:`pack_vectors`
+t3toolbox/backend/uniform_fitting.py:7::py:func:`~t3toolbox.backend.packing.pack_vectors`
+t3toolbox/backend/uniform_fitting.py:69::py:func:`~t3toolbox.backend.packing.pack_vectors`
+t3toolbox/backend/jets.py:22::py:func:`~t3toolbox.backend.packing.unpack_vectors`
+t3toolbox/backend/jets.py:582::py:func:`~t3toolbox.backend.packing.unpack_vectors`
+t3toolbox/backend/jets.py:764::py:func:`~t3toolbox.backend.packing.unpack_vectors`
+t3toolbox/backend/jets.py:1341::py:func:`~t3toolbox.backend.packing.unpack_vectors`
+== every line naming the two in t3toolbox/ and docs/ (for a role split across lines)
+t3toolbox/backend/utv_sampling.py:53:    return ut3_operations.unpack_vectors(Jp, frame[4]) if ragged_in else Jp
+t3toolbox/backend/ut3_operations.py:9:packedness-mirror convention (user-facing ops mirror the input's packedness). ``pack_vectors`` and ``unpack_vectors``
+t3toolbox/backend/ut3_operations.py:26:from t3toolbox.backend.packing import pack_vectors, unpack_vectors        # re-exported (__all__)
+t3toolbox/backend/ut3_operations.py:33:    'pack_vectors',
+t3toolbox/backend/ut3_operations.py:34:    'unpack_vectors',
+t3toolbox/backend/ut3_operations.py:146:    :py:func:`~t3toolbox.backend.packing.pack_vectors`."""
+t3toolbox/backend/ut3_operations.py:147:    return vectors if is_packed(vectors) else pack_vectors(vectors, N, len_P=len_P)
+t3toolbox/backend/uniform_fitting.py:7::py:func:`pack_batch` (with :py:func:`pack_sample` and :py:func:`~t3toolbox.backend.packing.pack_vectors`) packs
+t3toolbox/backend/uniform_fitting.py:69:    slots, O-45), and a probe ``y`` and full weight with :py:func:`~t3toolbox.backend.packing.pack_vectors`,
+t3toolbox/optimizers.py:222:            data = ut3_operations.unpack_vectors(data, shape)     # an old packed dataset, to its modes
+t3toolbox/optimizers.py:243:        data = ut3_operations.unpack_vectors(data, shape)         # an old packed dataset, to its modes
+t3toolbox/backend/jets.py:22::py:func:`~t3toolbox.backend.packing.unpack_vectors`, except in :py:func:`probe_data_metric`, which also takes
+t3toolbox/backend/jets.py:405:        ragged_only:    bool,                 # True: a single array is refused (a TypeError naming unpack_vectors)
+t3toolbox/backend/jets.py:418:              'packing.unpack_vectors(packed, mode_sizes)')
+t3toolbox/backend/jets.py:521:                                'uniform layout) is refused: unpack it with packing.unpack_vectors(packed, '
+t3toolbox/backend/jets.py:582:    :py:func:`~t3toolbox.backend.packing.unpack_vectors`: the converters work on the ragged form, and packing
+t3toolbox/backend/jets.py:648:    >>> from t3toolbox.backend.packing import pack_vectors
+t3toolbox/backend/jets.py:649:    >>> jets.probe_jet_to_dual_jet((2,), pack_vectors(r), block, None)   # doctest: +IGNORE_EXCEPTION_DETAIL
+t3toolbox/backend/jets.py:764:    mode, and a single array raises a ``TypeError`` naming :py:func:`~t3toolbox.backend.packing.unpack_vectors`
+t3toolbox/backend/jets.py:997:    >>> from t3toolbox.backend.packing import pack_vectors
+t3toolbox/backend/jets.py:998:    >>> packed = pack_vectors(r)                                      # (d,) + F + W + (N,), N = 6, zero padding
+t3toolbox/backend/jets.py:1341:    ``TypeError`` naming :py:func:`~t3toolbox.backend.packing.unpack_vectors`: prepare the data ragged, then
+t3toolbox/backend/ut3_sampling.py:79:    return ut3_operations.unpack_vectors(z, x[2]) if ragged_in else z
+t3toolbox/backend/ut3_sampling.py:190:    return ut3_operations.unpack_vectors(Jp, x[2]) if ragged_in else Jp
+docs/glossary.md:113:- **packed vectors** (`pack_vectors`, `unpack_vectors`, `pack_if_ragged`; also: packedness mirror). Mode vectors as one
+docs/contributor/uniform_polymorphism.md:45:(`pack_vectors`/`unpack_vectors`), never inside the op, and a sampling op is **strict** about
+docs/uniform_equivalence_contract.md:113:mode). A backend user gets full parity via the mirroring ops plus the exposed `pack_vectors` /
+docs/uniform_equivalence_contract.md:114:`unpack_vectors` / `pack_if_ragged` helpers.

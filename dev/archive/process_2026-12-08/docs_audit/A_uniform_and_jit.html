@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Audit A: the uniform-layer and jit contributor pages</title><style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+blockquote { margin: 1rem 0; padding: .1rem 1rem; border-left: 4px solid #b9b9ae; color: #444; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+.note { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+</style></head><body><main><h1>Audit A: the uniform-layer and jit contributor pages</h1>
+<p>Audited 2026-12-06 on <code>graded-messages</code> (after <code>f684a052</code>), against <code>CLAUDE.md</code> as rewritten that day and the code
+under <code>t3toolbox/</code>. Kinds: <strong>[C]</strong> contradiction (in the page, or with another page or <code>CLAUDE.md</code>); <strong>[D]</strong> doc
+against code (<strong>stale</strong> = the thing moved or was renamed and the statement still holds; <strong>false</strong> = the statement no
+longer holds); <strong>[A]</strong> cuts across an aim of <code>CLAUDE.md</code>; <strong>[T]</strong> tone (a rule where advice with a reason would
+serve). <strong>[H]</strong> marks history, dates, slice labels, reviewer-facing argument, or a reference a reader cannot follow.</p>
+<p>Some of these are already listed in <code>dev/refactor/07_REMAINING_PART1.md</code>: item 101 (precompute), 104 (scan exemplar),
+105 (parameters), 106 (polymorphism), 107 (uniform_internals &quot;kinds&quot;, padded_frame <code>Problem</code>). Each entry below
+says so where it applies.</p>
+<hr />
+<h2><code>uniform_polymorphism.md</code> (77 lines): substantial rewrite, about 35 lines</h2>
+<p>The tone is right (&quot;lenses, not hard rules&quot;, L6). What is wrong is the content. Lens 1 and the norm section describe
+a design that the code no longer follows. Since the graded-messages refactor, shared code sits <strong>below</strong> the public
+name: the <code>tt_*</code> chain ops, <code>t3_absorb_tucker_into_tt</code>, <code>fv_conversions.t3_orthogonal_representations</code>, and the
+engine's step functions. Every public read-out has a typed <code>ut3_</code>/<code>utv_</code> twin.</p>
+<ul>
+<li><strong>L6-8 [H]</strong> &quot;(Promoted from the uniform-rebuild plan during the docs split; the executed placements all follow
+it.)&quot; Remedy: delete the parenthetical.</li>
+<li><strong>L10-16 [D false]</strong> Lens 1: &quot;Returns a <strong>read-out</strong> ... → <strong>polymorphic</strong> ... Canonical case: <code>inner</code>/<code>norm</code> ... →
+polymorphic.&quot; In the code, norm and inner are twins: <code>ut3_linalg.ut3_norm</code>, <code>ut3_inner</code> and <code>ut3_inner_product</code>.
+The sampling read-outs are typed twins too (<code>t3_probe</code> / <code>ut3_probe</code>, ...). Each refuses the other layer with a
+<code>TypeError</code> that names its twin (<code>sampling_variables._require_layout</code>, sampling_variables.py:1889). The refactor
+recorded this as firm (one set of steps for both layouts, <code>dev/refactor/03_DESIGN_sampling.md</code> §2.5). Remedy:
+rewrite Lens 1 as the rule the code follows. A function that takes or returns a uniform <em>object</em> (it holds masks)
+gets a <code>ut3_</code>/<code>utv_</code> twin, which masks on entry. The mask-free kernel underneath is shared and keeps the ragged
+name (<code>tt_*</code>, the engine's steps). Keep &quot;acts-on vs acts-to&quot; only if it still predicts the placement. About 8
+lines. <em>(See &quot;for the maintainer&quot;, item 1.)</em></li>
+<li><strong>L33-35 [D false]</strong> &quot;the polymorphic sampling cores (<code>probing</code>/<code>apply</code>/<code>entries</code>) contain no mask logic at all:
+the <code>ut3_sampling</code>/<code>utv_sampling</code> wrappers mask once, pack, and delegate.&quot; In the code, each <code>ut3_*</code> function is a
+single engine call. It takes input that is already packed (it does not pack), and the <strong>engine</strong> masks every input
+on entry and every output on exit (sampling_variables.py:336-346, 1514). Remedy: &quot;The sampling engine masks every
+input on entry and every output on exit; its step functions see no mask, so one set of steps serves both layouts.&quot;</li>
+<li><strong>L39-40 and L55 [A]</strong> &quot;zeroed padding is inert in contractions (<code>0 × garbage = 0</code>)&quot; and &quot;the padded-slot garbage
+<strong>provably contracts to zero</strong>&quot;. Both hold only for finite junk: masking is a product (<code>ut3_apply_masks</code>), so nan or
+inf in the padding survives it. <code>CLAUDE.md</code> calls this a known rough edge. Remedy: add &quot;for finite junk&quot; once, at
+L40.</li>
+<li><strong>L49-68 [D false]</strong> The exactness section says the norm path is &quot;a shape-preserving exact orthogonalization,
+<strong>distinct from the mask-recomputing sweeps</strong> (<code>left_orthogonalize_tt_cores</code> and friends ...) ... no mask is
+recomputed anywhere on the path.&quot; What the code does: the frontend <code>norm</code> calls <code>ut3_linalg.ut3_norm</code>, which calls
+<code>_ut3_left_orthogonalized</code> (that is, <code>ut3_down_orthogonalize_tucker_cores</code> followed by
+<code>ut3_left_orthogonalize_tt_cores</code>, which recomputes the TT masks, ut3_orthogonalization.py:235-245), then
+<code>ut3_norm_orthogonalized</code>. Also, <code>left_orthogonalize_tt_cores</code> is the frontend method's name; the backend function
+is <code>ut3_left_orthogonalize_tt_cores</code>. Remedy: replace the section (20 lines) with about 3: &quot;<code>ut3_norm</code> and
+<code>ut3_inner</code> orthogonalize with the ordinary uniform sweeps, then read the norm off the last core. Their jax
+derivative is a custom rule (the comment block in <code>ut3_linalg.py</code>) because the SVD's derivative is nan at the
+padded zero singular values.&quot; Deleting the section also removes the capitalised &quot;<strong>The load-bearing caveat:
+exactness requires NO truncation</strong>&quot; at L59 [T].</li>
+<li><strong>L57 [C]</strong> &quot;preserving the library's SVD-only convention&quot;. <code>uniform_svd_prefix_orthogonalization.md</code> L81-92 says
+one QR is used (the pinned completion), and that <code>pad_safe_svd</code> uses a Householder QR inside. Remedy: if the
+sentence survives, write &quot;orthogonalizations are SVD-based&quot;.</li>
+<li><strong>L44-47</strong>: true after K5 (07 item 106: keep it). Optional: name the module, <code>backend.sampling.packing</code>.</li>
+</ul>
+<h2><code>uniform_internals.md</code> (90 lines): substantial rewrite, cut about 40 lines</h2>
+<ul>
+<li><strong>L3-5 [H] [D false]</strong> &quot;(Started during the docs user/dev split; later extractions and the polymorphism-lenses
+section land here too.)&quot; The lenses are on <code>uniform_polymorphism.md</code>, not here. Remedy: delete.</li>
+<li><strong>L7-20 [A one home] [C]</strong> &quot;The equivalence contract as test strategy&quot; restates <code>testing_strategy.md</code> (its own
+L9-10 say so: &quot;(Excised from ...; the fuller treatment is testing_strategy.md)&quot; [H]). L17-19 &quot;gets the same
+one-line test against its ragged twin: exhaustive and uniform across the layer&quot; overclaims:
+<code>testing_strategy.md</code> says agreement with ragged is &quot;necessary ... <strong>not sufficient</strong>&quot; (the phantom-rank blind
+spot). L12 &quot;The verified layers&quot; is old jargon. Remedy: delete the section and put one link to
+<code>testing_strategy.md</code> at the top of the page.</li>
+<li><strong>L32-38 [A] [D false]</strong> The third bullet: &quot;re-mask the output of every transpose wrapper ... (2026.3.0) ... every
+consumer (the CG state included) sees clean padding by construction&quot;. This promises something about output
+padding, and every such promise was withdrawn (<code>CLAUDE.md</code>, Ragged and uniform). Its names are also gone: &quot;the
+uniform kinds' <code>transpose</code>&quot; (there are no kinds now; there is the oracle and the engine) and &quot;<code>utv_*_transpose_from_sweep</code>
+seam halves&quot; (deleted in K0; only <code>ut3_inner_product_corewise_hessian_from_sweep</code> remains). &quot;measured up to ~3e12&quot;
+is [H]. 07 item 107 lists &quot;the kinds re-mask&quot;. Remedy: delete the bullet.</li>
+<li><strong>L25-27, L40-41, L48-49 [C]</strong> &quot;Any masking schedule whose real parts match ragged is correct, and the round-trip
+test certifies it&quot;, &quot;decided by the round-trip test, not by hand&quot;, &quot;verified by the round trip&quot;. Each contradicts
+<code>testing_strategy.md</code>, where a mask that is too permissive passes the round trip. Remedy: add &quot;and the exact
+output masks (<code>testing_strategy.md</code>)&quot; once, at L27, and drop the other two clauses.</li>
+<li><strong>L40 [C]</strong> &quot;Between those points the data stays put (no compaction — ...)&quot;. <code>ufv_compact_frame</code>
+(uniform_padded_frames.py:720) does compact: a static gather to prefix masks, used by the aligned frame. Remedy:
+&quot;(arithmetic does no compaction; the aligned frame's <code>ufv_compact_frame</code> is the one compaction,
+<code>padded_frame_internals.md</code>)&quot;.</li>
+<li><strong>L43-49 [A today]</strong> The not-minimal-ranks case is written as a method still to be worked out (&quot;determined by
+reading/running the ragged path&quot;). The code now has an answer: the uniform sweeps' rank recurrences
+(<code>_left_orthogonalized_tt_ranks</code> and friends) mirror the ragged ranks, and <code>pad_safe_svd</code> completes at the zero-σ
+slots. Remedy: two sentences stating that, linked to <code>uniform_svd_prefix_orthogonalization.md</code>.</li>
+<li><strong>L53 [H]</strong> &quot;(Excised from the user-facing ...)&quot;. Delete. The rest of L51-66 is good rationale; keep it.</li>
+<li><strong>L68-75 [T] [D false] [H]</strong> The heading says &quot;(directive)&quot;; the text says &quot;add a <strong>narrow non-enforced precondition
+there</strong> (the orthogonal / gauged pattern), never a blanket construction-time restriction&quot;; and &quot;<em>(Decided
+2026-06-30, ...)</em>&quot;. Orthogonality and gauge are <strong>enforced</strong> in safe mode (<code>CLAUDE.md</code>, Errors and checks), so
+&quot;non-enforced ... the orthogonal / gauged pattern&quot; contradicts itself. Remedy: write it as advice and drop the
+date: &quot;If an operation turns out to need the same rank across <code>C</code>, check that as a numerical precondition at the
+operation (safe mode, frontend), not at construction: shapes stay the only structural error.&quot; It may belong in
+<code>numerical_contract_catalog.md</code> instead. <em>(Maintainer, item 4.)</em></li>
+<li><strong>L77-90 [H] [D false]</strong> &quot;executed in the U1–U6 uniform-optimizers build&quot; (slice labels). &quot;the backend gets it by
+<strong>object reuse</strong>&quot; is false: the backend uniform geometry holds <code>shape</code>, <code>masks</code> and <code>var_masks</code> as value-hashed
+fields (<code>UniformManifoldGeometryOps</code>, geometry.py:779-800), so the backend gets cache stability by value, the
+same way the frontend does. The parenthetical at L86-90 (&quot;If the finest separation is ever wanted ... optional&quot;)
+is speculation. Remedy: replace the section with 3 lines: &quot;The masks are loop-invariant state, held on the uniform
+geometry as value-hashed fields. They change only when the ranks change, where a recompile is right. The user
+recipe is <code>uniform_backend_jit_recipe.md</code>.&quot;</li>
+</ul>
+<h2><code>uniform_svd_prefix_orthogonalization.md</code> (92 lines): light edit, about 8 lines</h2>
+<p>The argument is sound and current, and &quot;must be SVD-based&quot; is a true invariant given with its reason.</p>
+<ul>
+<li><strong>L59, L69-70 [H]</strong> The heading &quot;(pad-safe since 2026-08)&quot;, &quot;(it hit every zero-padded <code>resize</code> warm start)&quot; and
+&quot;Since 2026-08&quot;. Remedy: the heading becomes &quot;The completion at zero-σ slots&quot;; drop the two clauses.</li>
+<li><strong>L78-80 [D stale]</strong> &quot;the functions are named <code>down_svd_*</code> / <code>left_svd_*</code> / <code>right_svd_*</code>&quot;. The names are
+<code>t3_down_svd_tucker_core</code>, <code>t3_left_svd_tt_core</code>, <code>t3_right_svd_tt_core</code>, <code>t3_down_svd_tt_core</code> and
+<code>t3_up_svd_tt_core</code> (t3_orthogonalization.py:23-27), over <code>linalg.{left,right,up,down}_svd_pair</code>; the list
+leaves out <code>up</code>. Remedy: &quot;the step functions are <code>t3_{down,up,left,right}_svd_*</code>, over <code>linalg.*_svd_pair</code>&quot;.</li>
+<li><strong>L89-90 [C]</strong> &quot;The ragged twin uses the same sign-fixed Householder completion (<code>pinned_completion</code>), so the
+layers' starts agree to rounding&quot;. <code>padded_frame_internals.md</code> L103-106 says the layers' starts &quot;differ
+(generically by about 1.0 in span)&quot;. Both are true, under different premises: the completions agree when both
+layers start from the same old frame, but each layer starts from its own orthogonalization. Remedy: &quot;given the same
+old frame, the two layers' completions agree to rounding&quot;. L86-92 also repeats <code>padded_frame_internals.md</code> L87-101
+[A one home]: cut it to one sentence and a link.</li>
+<li><strong>L8</strong> Trivial: the path styles are mixed (<code>docs/...</code> and <code>../...</code>).</li>
+</ul>
+<h2><code>uniform_rank_masks_rationale.md</code> (143 lines): light edit, about 12 lines</h2>
+<ul>
+<li><strong>L11-13</strong> Structure: &quot;## Part I&quot; is followed directly by &quot;## What the masks do&quot;, at the same level. Remedy: make
+the subsections <code>###</code>.</li>
+<li><strong>L18-19, L48-50 [A]</strong> &quot;the masks <strong>zero the variation in the padded slots</strong>, so a gradient step cannot put content
+beyond the real rank&quot; and &quot;The masks are exactly what zero that content&quot;. This states the rank constraint as zeros
+sitting in the padding. Under <code>CLAUDE.md</code>, only the real entries mean anything. Remedy: &quot;the masks name the real
+slots; whatever lies in a variation's padded slots is not part of the tangent, so a step stays within the real
+rank&quot;. The argument of Part I does not change.</li>
+<li><strong>L107-108 [D false]</strong> &quot;the same non-enforced status as orthogonal/minimal/gauged&quot;. Orthogonality and gauge are
+checked preconditions in safe mode; only minimal rank is unchecked. Remedy: &quot;like minimal rank, <code>validate</code> does
+not check it&quot;.</li>
+<li><strong>L109 [C]</strong> &quot;Masks do <strong>not</strong> save you from rank growth&quot; contradicts Part I, which calls the masks &quot;a
+<strong>functional rank constraint</strong>&quot; that stops rank growth. The intended meaning is growth under arithmetic. Remedy:
+&quot;Masks do not prevent rank growth under arithmetic (<code>+</code> adds ranks).&quot;</li>
+<li><strong>L88-91, L114 [D stale]</strong> &quot;every <code>+</code> and <code>×</code> breaks the prefix invariant&quot;. The uniform layer has no T3×T3 product;
+<code>×</code> exists only as a weights' <code>kronecker</code> (<code>docs/uniform_masks_vs_ranks.md</code> L45). Remedy: &quot;every <code>+</code> (and a
+weights' <code>kronecker</code>)&quot;.</li>
+<li><strong>L125 [D false]</strong> &quot;compaction is ragged data movement <em>and</em> data-dependent shapes ⇒ not jittable&quot;. The library
+jits a per-element compaction: <code>ufv_compact_frame</code> gathers with static host indices to fixed widths, one compile
+per structure. What still holds is the cost of a gather on every operation. Remedy: replace &quot;<em>and</em> data-dependent
+shapes ⇒ not jittable&quot; with &quot;on every operation&quot;.</li>
+<li><strong>L15-16</strong> Light: &quot;marks slots <code>[0, rank)</code> real with a prefix mask&quot;. Add &quot;(canonically; gappy after <code>+</code>, Part
+II)&quot;.</li>
+<li><strong>L73-74 [H]</strong> &quot;<em>(Excised from the pre-split ... preserves the decision ledger.)</em>&quot; Delete.</li>
+<li><strong>L137-143 [T] [A one home]</strong> &quot;Maintainer guard ... <strong>The <code>np.*</code> in mask code is intentional — do not 'fix' it to
+<code>xnp</code>.</strong>&quot; The fact and its one-line reason are in <code>CLAUDE.md</code>; the full why is in <code>uniform_pytree_composition.md</code>.
+Remedy: one sentence (&quot;Masks are host numpy because their values are read on the host under <code>jit</code>&quot;) and a link.</li>
+</ul>
+<h2><code>uniform_pytree_composition.md</code> (209 lines): substantial rewrite, cut about 85 lines</h2>
+<p>The core (L13-67 and L87-123) is good, current rationale. Around it sit history, a how-to that has a user-facing
+home, a section whose premise is gone, and a shouted rule that the page states three times.</p>
+<ul>
+<li><strong>L25-27 [H]</strong> &quot;(An early UT3 draft put a bare tuple of three mask arrays in <code>aux_data</code>; it did not survive
+<code>jit</code>.)&quot; Delete.</li>
+<li><strong>L38 [D stale]</strong> In the sketch, <code>@dataclass(frozen=True)</code> on <code>UniformTuckerTensorTrain</code>. The code has
+<code>@dataclass(frozen=True, eq=False)</code> with the <code>common.ExplicitEquality</code> mixin (<code>==</code> raises). Remedy: correct the
+decorator line.</li>
+<li><strong>L65-66</strong> Reads against L42: &quot;(two rank masks; <code>shape</code> and the sizes are not stored redundantly)&quot;, while L42 shows
+<code>shape</code> as a field. Remedy: &quot;the holder stores only the two masks; <code>shape</code> is a field of the train&quot;.</li>
+<li><strong>L75-79 [A one home] [H]</strong> The <code>vmap</code> bullet, &quot;(verified 2026-08-24)&quot;. <code>batching_and_stacking.md</code> §7 says the same
+thing. Remedy: one sentence and a link.</li>
+<li><strong>L89-92 [H] dev ref</strong> &quot;(it cost a debugging session — see <code>dev/archive/uniform_slice_handoff.md</code>)&quot;. Delete.</li>
+<li><strong>L97-98 [D stale]</strong> The <code>int(mask.sum())</code> examples: &quot;<code>ut3_to_dense</code>'s static prefix-slice, <code>t3svd</code>, the <code>.shape</code>
+property&quot;. <code>ut3_to_dense</code> slices by the static <code>shape</code> ints (<code>x[2]</code>), and <code>.shape</code> is a field. Current mask reads
+are the <code>tucker_ranks</code>/<code>tt_ranks</code> properties, the orthogonalization rank recurrences (<code>ttm.sum(axis=-1)</code>) and
+<code>ufv_compact_frame</code>'s counts. Remedy: swap in those examples. L101 &quot;the <code>+</code>/<code>×</code> concat/Kronecker&quot;: as above, there
+is no uniform T3 <code>×</code>.</li>
+<li><strong>L125-128 [T] [A]</strong> &quot;<strong>Deferred future option (do NOT build speculatively):</strong>&quot;. A deferred item belongs in
+<code>deferred_and_rejected.md</code>. Remedy: one line (&quot;a cached device copy of the masks would remove the eager transfer;
+not built, since <code>jit</code> removes it anyway&quot;) or move it there.</li>
+<li><strong>L130-155 [A one home]</strong> &quot;How to jit a uniform op&quot; repeats <code>docs/uniform_backend_jit_recipe.md</code> (the user page,
+which covers closing over the masks and the guard's message) and the doctest in <code>ut3_conversions.ut3_to_dense</code>.
+Remedy: replace it with a link.</li>
+<li><strong>L157-178 [A today] [H]</strong> &quot;Why <code>T3Frame</code> (jax arrays) is fine as aux, but masks aren't&quot;. The premise is history:
+the frame is a pytree <strong>leaf</strong> (manifold.py:1555), as the section concedes at L159-160. Remedy: delete it, or keep 2
+lines: &quot;a frame's arrays are only used as data, so it is a traced leaf; the masks' values are read on the host, so
+they are aux&quot;.</li>
+<li><strong>L180-186 [T]</strong> &quot;<strong>⚠️ Maintainers (human or AI): the <code>np.*</code> ... is INTENTIONAL</strong> ... MUST be numpy. Do <strong>not</strong>
+'fix'&quot;. The same fact is at L71-74 and L105-107, and in <code>CLAUDE.md</code>. Remedy: delete the box. L105-107 already says
+it, with its reason. Keep the useful last sentence (mask builders emit numpy; <code>to_jax</code>/<code>to_numpy</code> convert only the
+supercores) if no other text has it.</li>
+<li><strong>L199-202 [H]</strong> &quot;<em>(Optional further optimization: ... gravy, not required for correctness.)</em> This <strong>retires</strong> the
+earlier identity-hashing caveat (the original design deferred value hashing; ...)&quot;. Delete.</li>
+<li><strong>L204-209 [H]</strong> &quot;Scope note&quot;: meta and history. Delete.</li>
+</ul>
+<h2><code>padded_frame_internals.md</code> (172 lines): light edit, about 15 lines</h2>
+<p>Factual, current in its algorithm and jit sections (the names, statics <code>(2, …, 7)</code> and <code>(2, 3, 4, 5)</code>, <code>clock</code>,
+<code>_jitted</code> and the transport-truncate guard all check out). The optimizer-seam section names the pre-oracle API.</p>
+<ul>
+<li><strong>L151-154 [D false]</strong> &quot;The optimizers pass <code>_misfit_gradient_at</code> as <code>project</code> and <code>(problem, residual)</code> as the
+hint&quot;. <code>_misfit_gradient_at</code> does not exist. The projector is <code>_alignment_projector(geom, oracle)</code>
+(optimizers.py:941): one oracle query wanting <code>g</code> per pass, projected by <code>geom.with_frame(frame)</code>. The hint is the
+batch. Remedy: replace the sentence with that.</li>
+<li><strong>L156-157 [D stale]</strong> &quot;<code>_cone_reference</code> calls the member at the zero tensor (<code>x_old=None</code>) with the zero point's
+residual&quot;. It passes the batch; each pass's query reads the residual. Remedy: &quot;with the batch&quot;.</li>
+<li><strong>L159-162 [D false]</strong> &quot;Build the problem (<code>least_squares_problem</code>, the public constructor) and call
+<code>...padded_start(problem, x0, x_old, ...)</code>. It returns the member's frame and movements; <code>Problem.local_model(x0, frame=F)</code>&quot;. <code>Problem</code> and <code>least_squares_problem</code> are gone (tests/backend/test_optimizers.py:1310 asserts it). The
+call is now <code>padded_start(geom, oracle, batch, x0, x_old, ...)</code> and returns <code>(frame, centers, movements)</code>; then
+<code>local_model(geom, oracle, batch, x0, frame=frame, centers=centers)</code>. (07 item 107.) Remedy: rewrite the paragraph,
+4 lines.</li>
+<li><strong>L89-92 [H]</strong> &quot;the integers of 2026.4.0's same physical stores, so seeded streams are unchanged&quot;. Keep the tags
+and drop the clause; it belongs in the release notes.</li>
+<li><strong>L103-108 [H] dev ref</strong> &quot;This was accepted&quot; is reviewer's voice. &quot;Representation-level canonical bases are a
+separate audit item&quot; cannot be looked up. Also, <code>TestStartChains</code> is in <code>tests/backend/test_uniform_padded_frame.py</code>
+(L256), not <code>test_padded_frame.py</code>. Remedy: &quot;The aligned output is representation-independent to <code>tol</code>, so this
+does not matter downstream&quot;. Drop the audit-item sentence, and fix the file name.</li>
+<li><strong>L130-131 [T] [C]</strong> &quot;This is accepted in this instance only and sets no precedent&quot;. By
+<code>scan_body_principles.md</code>'s own reasoning (L185-187: inside a <code>jit</code> a body is traced once, whatever its
+identity), a <code>partial</code> bound inside the one jit is not an exception at all. Remedy: &quot;The loop bodies are bound with
+<code>functools.partial</code>; inside the one jit this is harmless (a body inside a jit is traced once per compile).&quot;</li>
+<li><strong>L101</strong> Light [A]: &quot;and the result is bitwise zero there&quot; reads as a promise about output padding. Remedy: &quot;so no
+reflector mixes junk into the real rows&quot;.</li>
+</ul>
+<h2><code>scan_body_principles.md</code> (251 lines): light-to-moderate edit, about 35 lines</h2>
+<p>The principles are sound and the tone is the target one (&quot;within reason&quot;, L5-6 and L242-251). The problems are a
+stale exemplar, history, and a section repeated in <code>parameters_not_closures.md</code>.</p>
+<ul>
+<li><strong>L221-240 [D false]</strong> The exemplar: &quot;<code>_mu_jets_step</code> and its caller <code>compute_mu_jets</code> in
+<code>backend/sampling_derivatives.py</code>&quot;. None of the three exists (07 item 104). Today's equivalent is the engine's
+<code>_site_body</code> / <code>_sweep_body</code> in <code>backend/sampling/sampling_variables.py</code> (L1411-1434): factories memoized on
+hashable statics (principle 4), whose <code>sampling_steps</code> functions dispatch on their own operands (principle 3).
+Remedy: swap the exemplar and its code block. Then fix L63-64 (principle 2's <code>order = mu_jet.shape[0] - 1</code>) and
+L246-247 (&quot;The <code>order</code>-from-the-carry recovery in the exemplar&quot;), which refer to the deleted carry. L238-240 (&quot;In a
+downstream consumer ... removed 6 of the 19&quot;) is [H]: delete it.</li>
+<li><strong>L135-143 [A one home] [T]</strong> The <code>_ufv_aligned_loop_kernel</code> paragraph: &quot;accepted in this instance only and sets no
+precedent ... It must never reach a jitted body ... is the guard&quot;. This is padded-frame implementation detail,
+and it is not an exception (see padded_frame L130). Remedy: delete it. Optionally add one sentence after principle
+4: &quot;Binding statics with <code>partial</code> inside a single <code>jit</code> is harmless (see 'Why not simply jit the callers').&quot;</li>
+<li><strong>L196-219 [A one home]</strong> The <code>_cg_solve</code> story and its blockquote (&quot;When the values a body reads are awkward to
+defunctionalize ...&quot;) are nearly word for word in <code>parameters_not_closures.md</code> L119-145, and the &quot;1 → 0 compiles&quot;
+figure is in both. Keep them here (<code>CLAUDE.md</code> routes loop bodies to this page) and cut the other copy. The code
+claims check out (optimizers.py:1428 state tuple; 1432 signature). L198 &quot;(since the trust region, 2026.3.0)&quot; is
+[H].</li>
+<li><strong>L213-214 [D stale]</strong> &quot;the geometry and the sampling kind are frozen dataclasses&quot;. There are no kinds now: say
+&quot;the geometry and the oracle&quot; (<code>LeastSquaresOracle</code>; the batch's <code>kind</code>/<code>order</code> ride as static aux).</li>
+<li><strong>L189-191 [D stale]</strong> &quot;<code>apply</code>, <code>probe</code>, <code>probe_derivatives</code> or <code>t3svd</code>&quot;. <code>probe_derivatives</code> is no longer a
+function or a kind (optimizers.py:156 treats it as an old name). Remedy: &quot;<code>probe</code>, <code>apply</code>, <code>entries</code> or <code>t3svd</code>&quot;.</li>
+<li><strong>L185-187 [H] unfindable</strong> &quot;tracked separately as the full-jit question&quot;. Drop the clause.</li>
+<li><strong>L3-6 [H]</strong> &quot;Written after the eager-jax recompilation problem found 2026-08-20&quot;. Drop the dated clause. <strong>L21-22</strong>
+&quot;before any of this was addressed&quot;: the measurement is a good reason, so keep the numbers and drop the clause.</li>
+<li><strong>L127 [T]</strong> Light: &quot;&gt; <strong>A cached factory may close over hashable scalars and modules only — never arrays.</strong>&quot; The
+reason follows at once, so this is acceptable. Optionally soften it to &quot;Close over hashable scalars and modules,
+not arrays:&quot; so that it reads as advice.</li>
+</ul>
+<h2><code>precompute_and_caching.md</code> (132 lines): substantial rewrite, cut about 45 lines, fix about 10</h2>
+<p>The three mechanisms, the scope ladder and the checklist are the useful core. The page also carries a dated audit
+report, reviewer argument, and the pre-oracle names.</p>
+<ul>
+<li><strong>L11 [D false]</strong> &quot;the carrying cost is <strong>not memory</strong>&quot;. The local model now holds <code>held</code> (a <code>HeldVariables</code> from
+the build's query, which can scale with the sample, optimizers.py:329). Already 07 item 101. Remedy: &quot;usually small
+(frames, companions, masks); a held sweep over a large sample is not, so weigh memory there&quot;.</li>
+<li><strong>L22-27, L73, L80, L126 [D stale]</strong> &quot;the sampling <code>sweep</code>&quot; and &quot;a leaf beside <code>sweep</code>&quot;. The per-frame channel is
+<code>held</code> (optimizers.py:1481: &quot;in place of sweep and residual&quot;). L24 &quot;the frontend <code>fitting.LocalModel.geometry_aux</code>&quot;:
+no such field exists; the frontend model wraps a backend one (<code>model.backend.geom_aux</code>, fitting.py:1012). Remedy:
+rename.</li>
+<li><strong>L71 [D false]</strong> The ladder row &quot;per-problem | new data/sample | <code>Problem</code> fields | packed sample/data, ω,
+canonical <code>groups</code>, <code>row_splits</code>&quot;. <code>Problem</code> is gone. Sample, data and weights are fields of <code>LeastSquaresBatch</code>
+(traced leaves); <code>groups</code> is a geometry field; <code>row_splits</code> is per-frame, in the shared companion <code>SharedFrameData</code>
+(sharing.py:478). Remedy: &quot;per-fit | new data | the batch, the geometry's fields | sample, <code>y</code>, weights; <code>groups</code>&quot;.
+Move <code>row_splits</code> to the per-frame row.</li>
+<li><strong>L30-35 [C] [H]</strong> &quot;<strong>mechanism 2 is the only cache that is correct by construction here</strong>&quot; sits against
+mechanism 1, which L19-21 call &quot;Safe&quot; (invalidation is impossible). &quot;We re-derived this from first principles
+during the audit (deliberately setting the house convention aside) and landed in the same place&quot; is a reviewer
+being persuaded. Remedy: &quot;mechanism 2 is the only correct one for data not derivable from one object&quot;; delete the
+re-derivation sentence.</li>
+<li><strong>L76-80 [T] [C]</strong> The blockquote ends &quot;<strong>Never hide state in pytree data objects.</strong>&quot;, but L37-55 has just
+described the one place the library does exactly that (<code>_gauge_scale</code>). Remedy: &quot;Hidden state on a pytree data
+object is lost by a round trip and poisoned by a trace; <code>_gauge_scale</code> is the one exception, admissible for the
+three reasons above.&quot;</li>
+<li><strong>L37, L52-55, L57-62 [H]</strong> &quot;(2026-10-27)&quot; and &quot;measured 2026-10-27&quot;. &quot;The alternatives were weighed and rejected:
+... (the honest roundoff bound, but not the ruling; ...)&quot; is reviewer argument, and &quot;the ruling&quot; cannot be looked
+up. Remedy: drop the dates; move the alternatives to <code>deferred_and_rejected.md</code>, or delete them.</li>
+<li><strong>L82-121 [H] [A]</strong> &quot;The audit's findings (2026-08-20)&quot;. &quot;Fixed — the regularizer leak&quot; is history: its lesson is
+already checklist item 4, so delete the paragraph. &quot;Recorded, not built — retract→frame fusion&quot; is a deferred idea
+that has no entry in <code>deferred_and_rejected.md</code>, so move it there. L99 &quot;<code>t3_orthogonal_representations</code> even has an
+<strong>unused</strong> <code>already_left_orthogonal=True</code> fast path&quot; is <strong>[D false]</strong>: it is used (frame_variations_format.py:1637,
+uniform_frame_variations_format.py:1446). &quot;Examined and left alone&quot;: cut it to 2 or 3 bullets, or move it.</li>
+<li><strong>L128-129</strong> Confusing: &quot;(the shared-geometry pattern — now the geometry's <code>groups</code> field)&quot;. The fallback is
+<code>aux=None</code>, which recomputes the companion; <code>groups</code> has nothing to do with it. Remedy: &quot;(as the shared geometry's
+<code>project(..., aux=None)</code> does)&quot;.</li>
+<li><strong>L19-20</strong> Optional: add <code>T3Frame.consistency_residual</code> to the mechanism-1 examples (07 item 101).</li>
+</ul>
+<h2><code>parameters_not_closures.md</code> (225 lines): substantial rewrite, to about 90 lines</h2>
+<p><code>CLAUDE.md</code> routes &quot;add an object that is a compilation key&quot; here. That reader wants the rule, its reason and its
+limits. Most of the page is instead the story of the 2026-08-21 change, told with names the oracle refactor has since
+removed. The rule (L60-66, L79-80) and &quot;Honest limits&quot; (L160-194) are current; the limits were checked
+(<code>require_parameters_are_fields</code> runs from <code>_fields_key</code>, common.py:694-700; <code>__eq__</code> compares types, L706-710).</p>
+<ul>
+<li><strong>L3-5 [H]</strong> &quot;<em>Decision record for the optimization-layer restructuring (2026-08-21) ...</em>&quot; Remedy: open with the
+rule and its reason. Then &quot;Options are not parameters&quot;, then &quot;Honest limits&quot;, then a short &quot;Rejected&quot;.</li>
+<li><strong>L9 [D imprecise]</strong> &quot;Every jax cache — <code>jit</code>, <code>scan</code>, <code>while_loop</code> — is keyed on <strong>identity</strong>.&quot; <code>jit</code> keys on the
+function's identity plus the treedef (aux compared by hash/eq) and the avals. The problem was that objects built
+from closures hash by identity. Remedy: reword to that, since the page itself relies on the value-hashed treedef at
+L134.</li>
+<li><strong>L17-56 [H] [D stale names]</strong> The before-measurements table (<code>MANIFOLD_OPS</code>, <code>uniform_geometry_ops</code>,
+<code>shared_geometry_ops</code>, <code>probe_derivatives_kind</code>), &quot;The tell&quot; (<code>SamplingKind.identity</code>, <code>UniformGaussNewtonModel</code>)
+and the <code>dc.replace(APPLY, ...)</code> miscompile: all history, with names that no longer exist (07 item 105). Remedy:
+keep at most 3 lines of the miscompile as the reason a hand-kept identity fails. L55-56 &quot;<code>dc.replace</code> on a kind
+raises ... a variant is a <strong>subclass</strong>&quot;: still true, of the geometry and oracle classes; rename.</li>
+<li><strong>L88-95 [H]</strong> The table of the four duplications removed. Delete it. (<code>t3_corewise_frame</code> /
+<code>ut3_corewise_frame</code> are due for a use check after P19, 07 §7.1 item 1.)</li>
+<li><strong>L99-105 [D false]</strong> &quot;the measurement operator (a kind's <code>order</code>, <code>weight</code>, <code>chunk_size</code>). Those are fields, and
+they hash.&quot; There are no kinds. In <code>LeastSquaresBatch</code>, <code>kind</code> and <code>order</code> are static aux, but <code>block_weight</code> and
+<code>full_weight</code> are <strong>traced leaves</strong> (fitting.py:95-110), and <code>chunk_size</code> is accepted and dropped (optimizers.py:373).
+<code>ValueHashedFields._value_key</code> refuses a device array as a field (common.py:656-664). So a weight changes <em>what</em> is
+computed and is still a leaf. The code draws the line differently from the page: (1) structure that changes the
+compiled program (kind, jet shape, <code>groups</code>, masks) is a hashed field or aux; (2) array values (data, weights, the
+damping) are traced leaves; (3) solver choices are keywords. Remedy: restate the section that way. <em>(Maintainer,
+item 2.)</em></li>
+<li><strong>L107-117 [D stale] [H]</strong> &quot;<code>Problem.local_model(x, hessian, curvature_damping)</code>&quot;. The call is now
+<code>local_model(geom, oracle, batch, x_cores, ..., hessian=, curvature_damping=)</code> (optimizers.py:454). The rest
+checks out: <code>curvature_precompute</code>, <code>DEFAULT_CURVATURE_DAMPING</code>, <code>LiftFactors.eps</code>, and the raise under
+Gauss-Newton. &quot;(2026.3.0)&quot; is [H].</li>
+<li><strong>L119-145 [A one home]</strong> &quot;Where to put a jit boundary&quot; repeats <code>scan_body_principles.md</code> L183-219 almost word for
+word, blockquote included. Remedy: keep the paragraph on <code>partition_static</code> (L139-145, current) plus one sentence,
+&quot;a jit boundary is only as good as the value hashing of what crosses it&quot;, and link to the scan page for the
+<code>_cg_solve</code> story.</li>
+<li><strong>L147-158 [H]</strong> &quot;What it bought&quot; and the deletions list. Delete them; they belong in the release notes.</li>
+<li><strong>L187 [D stale]</strong> <code>unittest.mock.patch.object(ApplyKind, 'forward', ...)</code>. Use an oracle class in the example.</li>
+<li><strong>L196-211 [H]</strong> &quot;Rejected&quot;: the <code>identity</code> field on <code>GeometryOps</code> and &quot;Aliasing <code>UniformGaussNewtonModel</code>&quot; concern
+removed names. Their home is <code>deferred_and_rejected.md</code>. &quot;Design B&quot; (structured backend data) is worth keeping
+there.</li>
+<li><strong>L213-225 [A one home]</strong> &quot;A verification note&quot;. Both lessons (sizes that differ; compare invariants) are already
+<code>CLAUDE.md</code> testing aims and in <code>testing_strategy.md</code>. Delete.</li>
+</ul>
+<hr />
+<h2>Noticed in passing (outside these pages)</h2>
+<ul>
+<li><code>t3toolbox/backend/algebra/ut3_linalg.py</code>, <code>_ut3_left_orthogonalized</code> docstring (L186): &quot;there is no
+<code>ut3_norm</code>/<code>ut3_inner</code> twin to delegate to here&quot;. Both exist, a few lines below.</li>
+<li><code>t3toolbox/backend/optimization/geometry.py:791</code>, <code>UniformManifoldGeometryOps</code> docstring: &quot;The uniform layer
+requires a <strong>minimal-rank</strong> start&quot;. Worth checking against <code>CLAUDE.md</code>'s &quot;Minimal rank is a precondition of
+nothing&quot;. It may be the documented <code>retract</code> caveat, worded as a requirement.</li>
+</ul>
+<h2>For the maintainer</h2>
+<ol>
+<li><strong>Polymorphism (<code>uniform_polymorphism.md</code> Lens 1).</strong> The page says a read-out is one polymorphic function under the
+ragged name. The code's typed twins over one engine, and <code>ut3_norm</code>/<code>ut3_inner</code>, say: share the mask-free kernel,
+and twin the public function. Confirm that this is the guidance now. <code>docs/naming_conventions.md</code> §Polymorphism
+may need the same change.</li>
+<li><strong>What hashes (<code>parameters_not_closures.md</code> L99-105).</strong> The page says a value that changes <em>what</em> is computed is a
+hashed field. The code makes weights traced leaves and keeps only structure in the key. Confirm the three-way line
+(structure / arrays / solver options) as the rule.</li>
+<li><strong>Memory (<code>precompute_and_caching.md</code> L11, 07 item 101).</strong> Held variables make memory a real carrying cost. Say
+how much the page should weigh it.</li>
+<li><strong>The varying-<code>C</code> &quot;directive&quot; (<code>uniform_internals.md</code> L68-75).</strong> Keep it as advice, move it to the numerical
+catalog, or drop it.</li>
+<li><strong>One home for the jit-boundary story.</strong> It is in both <code>scan_body_principles.md</code> and <code>parameters_not_closures.md</code>.
+I recommend the scan page.</li>
+</ol>
+</main></body></html>

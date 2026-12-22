@@ -1,0 +1,2 @@
+shape (10, 12, 9, 11) ranks (4, 5, 4, 3) W 50: engine call 0.0180 s, door adaptation 0.0014 s (7.9%)
+shape (20, 20, 20, 20, 20) ranks (6, 6, 6, 6, 6) W 200: engine call 0.0328 s, door adaptation 0.0009 s (2.8%)

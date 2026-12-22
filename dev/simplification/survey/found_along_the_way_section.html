@@ -1,0 +1,19 @@
+<h2 id="bugs">Found along the way</h2>
+<p>Not simplifications: things that look wrong. Listed so they are not lost; none is scheduled.</p>
+<table>
+<thead><tr><th>Where</th><th>What</th><th>Checked by</th></tr></thead>
+<tbody>
+<tr><td><code>t3_orthogonal_representations</code>, frontend</td><td>The second output is called "variations" but holds the backend's "centers". Read as a tangent it is <code>2d·x</code>. Docstring examples build tangents from it.</td><td>surveyor ran it</td></tr>
+<tr><td><code>T3Weights</code></td><td>For a stacked tensor and unstacked weights, <code>W.is_consistent_with(x)</code> is False, yet <code>t3_weighted_norm(x, W)</code> accepts the pair.</td><td>surveyor ran it</td></tr>
+<tr><td><code>safety.py</code></td><td>The tolerance is chosen by "is this a jax array" as a stand-in for float32. Jax in 64 bits gets the loose tolerance; numpy float32 gets the tight one.</td><td>read</td></tr>
+<tr><td><code>linalg.py</code>, 14 signature comments on the SVD functions</td><td>They state a per-singular-value cut. The code uses the tail-Frobenius rule.</td><td>read</td></tr>
+<tr><td><code>left_orthogonalize_tt_cores()</code></td><td>It touches only the TT cores, so its result fails the class's own <code>is_left_orthogonal()</code>. A flag makes it return a tuple against its annotation.</td><td>surveyor ran it</td></tr>
+<tr><td><code>sum_stack_corewise</code></td><td>Sums the cores; the T3 it returns is not the sum of the stacked tensors.</td><td>read</td></tr>
+<tr><td>Tensor arithmetic</td><td><code>+</code>, <code>*</code> and <code>inner</code> return a dense array when the other operand is an array, without saying so. <code>__mul__</code> has a <code>use_jax</code> parameter that is never read.</td><td>read</td></tr>
+<tr><td>Uniform weights</td><td><code>uw.concatenate(uwy).is_consistent_with(ux + uy)</code> is False, because <code>+</code> squashes the tails.</td><td>surveyor ran the example</td></tr>
+<tr><td>The dense reference</td><td>It imports the library's <code>dense_probe</code>, <code>dense_apply</code>, <code>dense_entries</code>, so four of its definitions are not independent of the code they check.</td><td>I checked the imports</td></tr>
+<tr><td>Uniform <code>newton_cg</code> with <code>use_jit</code></td><td>Only the CG loop compiles; frame building, retraction and trial objectives run as eager jax. The frame of <code>x0</code> is built twice at setup.</td><td>read</td></tr>
+<tr><td><code>docs/glossary.md</code>, <code>docs/entries_apply_probe.md</code> §8</td><td>Both describe the fitting and sampling interface from before the refactor; the paper-to-code map names functions that no longer exist. P19's ground.</td><td>read</td></tr>
+</tbody>
+</table>
+

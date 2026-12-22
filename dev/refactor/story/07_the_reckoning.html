@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When rules outgrew their reasons · The story of the refactor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="page">
+  <nav class="top"><a href="index.html">The story of the refactor</a><span>Chapter 7 of 9</span></nav>
+  <p class="kicker">Chapter 7 · 2026-12-04 and 05</p>
+  <h1>When rules outgrew their reasons</h1>
+  <p class="lede">The last slice of the packing arc, the life of one rule about padding, and the last day of the session, when the maintainer stepped back and named what had been going wrong.</p>
+</header>
+<main>
+
+<h2>A small goal</h2>
+
+<p>On the uniform layer every object is stored as a few padded arrays, with boolean <em>masks</em> marking which slots are real. The rest is <em>padding</em>, and a caller may leave anything there; the refactor called it <em>junk</em>. By the end of slice K5 (2026-12-04) the sampling layer could not be fooled by junk. All sampling passes through three functions the arc called "the doors" (the engine, the fitting oracle's query, the unscaling of coordinates), and each <em>selects</em> every input by its mask on the way in, <code>where(m, x, 0)</code>, and every output on the way out. Dedicated tests filled the padding with <code>inf</code> and <code>nan</code> and checked that no result moved.</p>
+
+<p>Slice K7, the last of the packing arc's eight, had a modest goal, which the maintainer had stated while the arc was being scouted:</p>
+
+<blockquote class="nick"><p>Over time, new code may start taking for granted that the padded regions are zero, because in all of their examples the arrays are fed in from library functions which make this guarantee. Then, slowly and without realizing it, the code no longer supports junk-in.</p><cite>Nick, 2026-11-24</cite></blockquote>
+
+<p>The plan's answer was two guards: shared test helpers that put junk in the padding by default, and one coverage test requiring a junk case for every public uniform function.</p>
+
+<h2>The first design</h2>
+
+<p>K7's plan phase began in the small hours of 2026-12-05. (Each slice had an implementer agent who wrote, a reviewer agent who critiqued in rounds until it signed off, and the orchestrator, the AI session running the work, who approved.) The designer measured first. Of about 41,600 calls of the uniform engine in the test suite, 7% saw any junk and the optimizers saw none. Most tests built their objects inline with the library's own constructors, which give clean padding and which hostile helpers would never touch.</p>
+
+<p>So revision 0 (03:06) proposed a test-only plugin that wrapped the library in every test run. One layer put junk into whatever test code built, deciding by inspecting the call stack; the other wrote <code>inf</code> and <code>nan</code> into every input at the three doors. It came with a switch, opt-outs, its own test file, and a coverage test that sorted 316 public names into seven buckets. The case was made in numbers: with the plugin, 59% of engine calls saw junk; without it, "6 of 8" mutants of the doors survived (a <em>mutant</em> is a deliberately broken copy of the library, here with one selection dropped, which a good suite should catch); and it had found a real bug.</p>
+
+<p>The reviewer, writing its first look before reading the design, had reached the same mechanism on its own. It found a blocking flaw (a broken plugin let calls through silently) and still recommended the plugin, under six conditions. The orchestrator put the choice to the maintainer with all three recommending it.</p>
+
+<h2>The objection</h2>
+
+<blockquote class="nick"><p>This feels like an overly complicated solution which arises when trying too hard to satisfy mis-specified constraints ... Automatically preventing drift in the uniform layer padding is a small goal in the grand scheme of the library, but the proposed solution involves a complete restructuring of the way testing is done.</p><cite>Nick, 2026-12-05, 03:55</cite></blockquote>
+
+<p>The orchestrator agreed, withdrew its recommendation, and wrote down its own error: "I let a proxy become the goal (the share of the suite's engine calls that see junk) and passed on a number that flattered the plugin (six of eight selection mutants surviving) which was measured with the dedicated junk tests switched off: those tests exist, since K5, and are what pins the invariant."</p>
+
+<p>Starting again from the goal, the unguarded ground was narrow: a new public uniform function with no junk case, and code outside the doors that reads padded data a caller gave it. The lean design covered exactly that: one coverage test file, the shared helpers hostile by default, the rule written once in the testing page. "This sounds about right," the maintainer answered at 04:20. A second implementer then measured with K5's dedicated tests left on: the existing suite killed all 18 mutants, and the new coverage test alone killed all 18 too. A fresh reviewer called the lean design "the right size for its goal". Its coverage test, <code>tests/test_junk_coverage.py</code>, runs every public uniform sampling function and a hand-listed set of frontend entry points twice, with clean padding and with junk, requires the results to agree exactly, and takes about two seconds.</p>
+
+<h2>What K7 found</h2>
+
+<p>The bug the plugin had found, the lean test found too, and it was in released code. The fitting layer's local model checks that a trial tangent lives at the model's frame (the orthogonal base point at which tangent vectors are expressed). On the uniform layer that guard compared the frames' arrays without masking them. In safe mode it wrongly refused a tangent whose frame differed only in its padding; in unsafe mode and under <code>jit</code>, where the numerical check is skipped, it silently accepted a tangent at a frame with other rank masks, a different tangent space. It had shipped that way since 2026.2.0, and K7 fixed it. K7 also refused a few inputs that had run before, such as a generator given as one of a frame's arrays; the survey of the notes later flagged such refusals as worth a second look beside the maintainer's "generous in what you accept".</p>
+
+<p>K7 took about twelve hours and about eight agents, and its CI was green at 11:53. The packing arc, K0 to K7, was complete. The maintainer had asked, "Once K7 is complete, please pause." The orchestrator paused.</p>
+
+<h2>The life of a rule</h2>
+
+<p>The second near-miss of that day came from a rule, not a mechanism. It is worth following from its start.</p>
+
+<ol class="timeline">
+<li><time>2026-11-24</time><p>The maintainer asks whether sampled data could follow the rule the uniform cores already followed: any padding accepted on the way in, no promise about the padding on the way out. The assistant (Claude, working with him directly) answers: yes for inputs, but keep a guarantee for outputs, and names it "liberal in, canonical out". He agrees. The scope: every output of a sampling operation has zero padding; operations that make cores outside sampling keep "no promise".</p></li>
+<li><time>2026-11-24, later</time><p>Settling where masks may be passed, the assistant writes that "one statement holds for the whole public surface": every public function returns zero padding when its preconditions hold. He agrees; the record adds "No exceptions." The exemption has gone, and nobody said so. The planning session that follows narrows the reach back to sampling and what lies downstream of it.</p></li>
+<li><time>2026-12-03</time><p>K5's design returns the unscaling's TT cores "as given". The reviewer objects in the rule's name, and the orchestrator rules that "exact zero in every output's padding" has no exception.</p></li>
+<li><time>2026-12-05</time><p>K7's coverage test requires every output it reads to come back cleaned, and its rows for known gaps name their fix: "one selection of the result ... in retract / project". At 12:45 the maintainer reads that fix and stops it.</p></li>
+</ol>
+
+<p>"Liberal in, canonical out" had good reasons. Sampling outputs go to users and to generic code (numpy reductions, a conjugate-gradient loop, optax) that use the array's own inner product, which is right only when the padding is zero; it had gone wrong once already (release 2026.3.0 had to re-mask every uniform transpose); junk is not stable under iteration, since <code>inf · 0 = nan</code>; and zeroing is cheap. Every one of those reasons is about something a function <em>computes</em>. None says anything about an object a function merely carries along and hands back. Nobody asked that question, and two carried objects, the engine's echo of the caller's sample and the unscaling's TT cores, were cleaned in the rule's name. In the rulings the agents worked from, and in the testing page K7 wrote, the rule read "every output's padding is exactly zero". By the last day everyone called it "junk in, clean out".</p>
+
+<p>Read plainly, the fix in K7's known-gap rows would have zeroed the padding of the frame that travels bundled with a projected tangent. Frames are often compared by identity in this library, so a frame with its padding rewritten is another frame.</p>
+
+<blockquote class="nick"><p>A user who asks for their tangent vector to be projected does not intend to get a new frame. The projected tangent vector would then be useless for downstream tasks in their tangent space</p><cite>Nick, 2026-12-05, 12:45</cite></blockquote>
+
+<p>Ten minutes later he wrote: "Please have an agent survey the library looking for cases where a blind reading of the junk-in clean-out rule may have led to unintended or undesirable consequences, similar to the narrowly avoided idea of zeroing a frame that is just carried along." The survey measured nine findings. The engine's echo of the sample came back as a zeroed copy on the uniform layer, where the ragged layer returned the caller's own object. The unscaling cleaned TT cores it never computed on. The new coverage test pushed the plain rule onto all future code, yet never looked at a returned frame, so it would neither require nor catch one being zeroed. Fourteen groups of sentences in code and documents stated the plain rule. And the frame had in fact been kept: all fifteen frontend operations that return a uniform tangent still handed back the caller's frame.</p>
+
+<p>On one point he disagreed with the survey. It recommended returning the unscaling's TT cores as given; he kept them zeroed, and said why:</p>
+
+<blockquote class="nick"><p>the tt cores and tucker cores are considered as one unit, representing a single t3, and the expectation of the function is that this t3 will come back modified. The contract of the function is that the returned T3 represents a scaled version of the input T3. There is no contract on what that representation is ... In contrast, the expectation of a returned tangent vector is that [it] is represented with respect to the same frame as was given.</p>
+<p>nothing I can see would break if the tt cores are zeroed out (it seems safe), while I can envision many workflows breaking if the frame cores are modified in a tangent vector (unsafe).</p><cite>Nick, 2026-12-05, 16:15 (a firm decision)</cite></blockquote>
+
+<p>That was the rule restated, not as a rule but as two questions. What does the function's contract promise to hand back as the same thing? What would break downstream if it were not the same? "Carried" is not "any array that passes through unchanged".</p>
+
+<p>That afternoon he also began to say how firmly he held each answer, and the log began to record it. On the survey's other findings: "the preference is weak, and the decision may be reversed later with little fanfare"; and "not so confident in it as to make it a hard rule or constraint that should bind future decisions going forward."</p>
+
+<h2>Guidance, not rules</h2>
+
+<p>That evening he asked for a short page, for agents and human developers, on when to zero the padding of what a function returns: "a few core principles and questions to consider, along with some exemplars showing those principles at work, rather than a hard set of rules" (19:36). The orchestrator drafted it from his principles, and he added to it three times in twenty minutes. It became <code>docs/contributor/padding_zeroing_guidelines.md</code>, and it says where it came from: "'Junk in, clean out' was tried as a rule and over-reached several times."</p>
+
+<p>The page separates <em>reading</em> from <em>returning</em>. No real value may depend on what is in the padding; that is close to absolute. What a returned array holds in its padding is a judgement, asked piece by piece: made or carried, what the contract promises, what breaks downstream either way, what zeroing costs here. If still unsure and a wrong choice could really hurt someone, add a keyword, <code>zero_padding=</code>, and let the caller decide; if nothing much is at stake, take the cheaper answer and call it tentative. A dozen worked cases follow.</p>
+
+<p>An agent with no other context then read only the page and decided nine new cases. It agreed with the maintainer's answers on seven, and on the other two (adding two tensors, adding two tangents) it zeroed where he had not. He changed his own answer on tensors, accepted the agent's on tangents, and would not tune the page until it reproduced his choices: "If we try too hard to make the agents match our decisions in borderline cases, we are trading lower variance for higher bias." Then, sending another agent to survey the whole library from the page, he set a firm limit in advance:</p>
+
+<blockquote class="nick"><p>Whatever comes back, it is important that we be disciplined and not change the guidance document or create more precedent, unless there is a strong reason to do so. So, if they find an example and we agree, we fix it but it does not go into the document as more evidence. That would add length, which is a premium for things read by many agents, and it would adjust the bias/variance tradeoff we have just validated.</p><cite>Nick, 2026-12-05, 20:28</cite></blockquote>
+
+<p>The survey found that every result the library makes already had zero padding when its inputs were clean, plus a few real gaps; he ordered the sure ones fixed ("Fix A, B": six lines of code) and left the borderline ones. It also found something larger. Most of the uniform layer keeps padding out of results by <em>multiplying</em> by the mask, and only the sampling layer, since K5, <em>selects</em>. With <code>nan</code> in a core's padding, about forty public calls fail, since <code>0 · nan = nan</code>. The page had said "never a multiply", ahead of a decision he had not made. "This requires further thought," he wrote, and explained that the multiplying came from an old research version whose masks were float arrays, which unified masking with weighting and let ranks change without recompiling; "The selection rule from K5 cuts against the main way masking has been done for a long time. That said, it does deal with nans correctly." The page was made silent on the mechanism, and the question became a standing note, <code>dev/OPEN_QUESTION_masking_mechanism.md</code>, his to decide. Until then nothing is converted either way.</p>
+
+<h2>The last day, run light</h2>
+
+<p>After the pause he ordered small pieces, one at a time. The first, at 12:12: "This should be very simple light edits and not require sub-slices or extra machinery. I do not want to see this slice spill over into anything complicated." The orchestrator ran each with one implementer at medium effort instead of high, excused from the required reading of library functions, told to look first and report the smallest change, with a size budget and the instruction "if it needs more, stop and tell me". Edits were direct, with one review or none, and the suite ran once. The first four:</p>
+
+<table>
+<thead><tr><th>Piece</th><th class="num">Library lines</th><th>Agents</th><th class="num">Time</th></tr></thead>
+<tbody>
+<tr><td>An optional <code>mask=</code> on the corewise functions</td><td class="num">about +170 / −90</td><td>implementer + reviewer</td><td class="num">about 3 hours</td></tr>
+<tr><td>Three classes defined <code>allclose</code> twice (the old one live)</td><td class="num">−39, +few</td><td>implementer + reviewer</td><td class="num">about 40 minutes</td></tr>
+<tr><td><code>local_model(frame=F)</code> keeps the caller's frame</td><td class="num">3</td><td>implementer; the orchestrator read the diff</td><td class="num">about 40 minutes</td></tr>
+<tr><td>Three functions returned padding they should not</td><td class="num">about 30</td><td>implementer; the orchestrator read the diff</td><td class="num">about 1.5 hours</td></tr>
+</tbody>
+</table>
+
+<p>All four landed with green CI. The first still came in at more than twice its estimate, mostly signatures rewritten one argument per line. "Look first, then tell me the smallest change" produced three-line and thirty-line answers where the old process would have produced a design note, and most of the elapsed time was the 35-minute test suite. Two of the four turned up a bug nobody was looking for. The orchestrator's note does not say which; among what surfaced was the doubled <code>allclose</code> itself, found while planning the mask piece: in three classes a commit of 2026-08-24 had added new definitions above old ones it did not know existed, and since the later definition in a Python class wins, the documented versions had been dead code in every release since 2026.2.0.</p>
+
+<p>More followed: zeroing the padding of the uniform <code>randn</code>, which quietly weakened three groups of tests that had relied on its junk, and so a <code>zero_padding</code> keyword; then the guidance page, the library survey, and fixes A and B. All landed with green CI.</p>
+
+<figure>
+<svg viewBox="0 0 740 250" width="740" height="250" role="img" aria-label="Timeline of 2026-12-05: K7 from midnight to 11:53, then eight small pieces from 12:12 to 22:24; the session closed at 22:52.">
+<g fill="currentColor" font-family="sans-serif" font-size="11">
+<text x="142" y="50" text-anchor="end">K7</text>
+<text x="142" y="70" text-anchor="end">corewise mask=</text>
+<text x="142" y="90" text-anchor="end">doubled allclose</text>
+<text x="142" y="110" text-anchor="end">local model's frame</text>
+<text x="142" y="130" text-anchor="end">padding gaps</text>
+<text x="142" y="150" text-anchor="end">randn zero padding</text>
+<text x="142" y="170" text-anchor="end">zero_padding keyword</text>
+<text x="142" y="190" text-anchor="end">guidance page</text>
+<text x="142" y="210" text-anchor="end">fixes A and B</text>
+<rect x="150" y="40" width="285.2" height="12" fill-opacity="0.55"/>
+<rect x="442.8" y="60" width="59.6" height="12" fill-opacity="0.35"/>
+<rect x="502.4" y="80" width="16" height="12" fill-opacity="0.35"/>
+<rect x="549.2" y="100" width="16" height="12" fill-opacity="0.35"/>
+<rect x="550" y="120" width="41.6" height="12" fill-opacity="0.35"/>
+<rect x="597.6" y="140" width="13.2" height="12" fill-opacity="0.35"/>
+<rect x="613.2" y="160" width="46" height="12" fill-opacity="0.35"/>
+<rect x="620.4" y="180" width="38.8" height="12" fill-opacity="0.35"/>
+<rect x="652.4" y="200" width="35.2" height="12" fill-opacity="0.35"/>
+<text x="150" y="240" text-anchor="middle">00:00</text>
+<text x="222" y="240" text-anchor="middle">03:00</text>
+<text x="294" y="240" text-anchor="middle">06:00</text>
+<text x="366" y="240" text-anchor="middle">09:00</text>
+<text x="438" y="240" text-anchor="middle">12:00</text>
+<text x="510" y="240" text-anchor="middle">15:00</text>
+<text x="582" y="240" text-anchor="middle">18:00</text>
+<text x="654" y="240" text-anchor="middle">21:00</text>
+<text x="726" y="240" text-anchor="middle">24:00</text>
+<text x="244" y="24" text-anchor="middle" font-size="10">03:55 the objection</text>
+<text x="488.4" y="24" text-anchor="middle" font-size="10">14:06 his account</text>
+<text x="698.8" y="24" text-anchor="middle" font-size="10">22:52 closed</text>
+</g>
+<g stroke="currentColor" fill="none">
+<line x1="150" y1="224" x2="726" y2="224" stroke-width="1"/>
+<line x1="150" y1="224" x2="150" y2="228"/>
+<line x1="222" y1="224" x2="222" y2="228"/>
+<line x1="294" y1="224" x2="294" y2="228"/>
+<line x1="366" y1="224" x2="366" y2="228"/>
+<line x1="438" y1="224" x2="438" y2="228"/>
+<line x1="510" y1="224" x2="510" y2="228"/>
+<line x1="582" y1="224" x2="582" y2="228"/>
+<line x1="654" y1="224" x2="654" y2="228"/>
+<line x1="726" y1="224" x2="726" y2="228"/>
+<line x1="244" y1="30" x2="244" y2="220" stroke-dasharray="3 3" stroke-opacity="0.6"/>
+<line x1="488.4" y1="30" x2="488.4" y2="220" stroke-dasharray="3 3" stroke-opacity="0.6"/>
+<line x1="698.8" y1="30" x2="698.8" y2="220" stroke-dasharray="3 3" stroke-opacity="0.6"/>
+</g>
+</svg>
+<figcaption>2026-12-05, hour by hour (Central time). K7 had begun at 23:40 the night before. The other bars run from the maintainer's word, or the first record of the piece, to its commit, as the decision log gives them.</figcaption>
+</figure>
+
+<h2>His account</h2>
+
+<p>At 14:06, between pieces, the maintainer set down how the whole arc looked to him. When the process discussion was moved to a new session that evening, the orchestrator gave his words, lightly trimmed, in a handoff written for it:</p>
+
+<blockquote class="nick">
+<p>A perennial pattern is that things have been over-complicated in this Part 1 arc, particularly later in the arc, and particularly in the K-slices. [...] Some symptoms:</p>
+<p>1. The narrowly avoided idea of restructuring the entire way that tests are done in K7 just to catch potential drift problems with padding. The idea of guarding against future drift is good. The proposed approach was way out of proportion.</p>
+<p>2. The narrowly avoided modification of carried frames based on a blind reading of the junk-in clean-out rule. The idea to be generous in what a function accepts and strict in what it returns is generally good hygiene. But it got codified into a hard rule then taken too far.</p>
+<p>3. The proliferation of bloated functions; e.g., lots of functions which have, say, 40 lines of comments and 10 lines of checking code, just to do a trivial operation, often a one-liner in the return. If I look at any one function in particular I can see the reasoning for why it is the way it is. But scanning over the new code from an eagle eye view, it just seems like something is wrong.</p>
+<p>4. The huge amount of time and effort it takes to do relatively simple slices and arcs. The task in the K-slices arc is really not that complicated. I was expecting a few slices of a few hours each. It ballooned into an incredibly long and complicated process where slices split into sub slices and took a week of nonstop effort from a team of smart agents working around the clock.</p>
+<p>5. The huge amount of plan documents and how scattered they are. [...] I am absolutely sure that there are many things I have misunderstood, and likely made suboptimal decisions on as a result.</p>
+<p>The pattern has been that in the early slices things are going well, but as the length of the arc drags on, the complexity explodes so much that it is not possible to keep everything in mind at once and make good decisions. Initially, we are thinking through things from first principles. Later, the complexity exceeds our capacity to understand as a whole, so we start reaching for rules to follow. It is particularly noticeable after starting up with a new agent, or after conversation compactions. It's a problem for me as a human too.</p>
+<p>I think the primary issue results from trying too hard to satisfy mis-specified constraints, rather than taking a look at the constraints themselves and seeing the bigger picture of what we are trying to do; where the constraints came from; their spirit and limitations. The harder someone tries to satisfy constraints, the more that minor mis-specification of the constraints matters. And the extensive plan implement and review process and the use of smart high effort agents is very "try hard". But using less process and agents with less effort has also shown drawbacks in the past, where things entered the codebase without being thought through carefully enough. Early on in an arc, the high effort smart agents use their intelligence to understand the goal and make wise decisions. Later on, they use their intelligence to find overly complicated solutions to a web of slightly mis-specified constraints.</p>
+<p>A compounding factor is that sometimes I don't fully understand a question, and tentatively agree to a recommendation. Then that becomes a "maintainer's decision" which becomes a hard constraint. At the same time, many times I do fully understand a question and my answers should be taken as hard constraints.</p>
+<p>Another factor is the decision to make the agents read through a battery of existing functions to get the vibe of the library. They seem to be copying the style literally even when it is not appropriate. It also bloats the context a lot. This was in response to problems in previous situations where agents without reading started introducing approaches and styles into the code which did not fit; [...] Forcing the agents to do some reading has reduced these issues noticeably.</p>
+<p>I don't have any solutions here. If we come up with a process solution, this can become just another constraint that becomes dogma and causes more problems down the road. Maybe the solution is for me to be more watchful, do things in smaller chunks, and accept that drift will happen and we need to periodically clean it up.</p>
+<cite>Nick, 2026-12-05 (as given in the process handoff)</cite>
+</blockquote>
+
+<h2>The orchestrator's account</h2>
+
+<p>The orchestrator wrote its own account beside his, as observations, not rules.</p>
+
+<ul>
+<li><strong>Requirements only accumulated.</strong> Reviewers write their own checks first; lists of call sites must be scans; every error message names its fix, and a test runs the fix; a "witness" records every test's values before and after; every test must have a mutant it kills; docstrings and a table of every error message are reviewed before code. Each answered a real miss, and none was ever removed. A part that only changed how tests call a function cost about four hours of machine time.</li>
+<li><strong>Rules were handed over without their purpose.</strong> Briefs were lists of musts from a log that records what was decided, rarely why or where it stops, so a fresh agent satisfies them all as hard as it can. The padding rule is the example.</li>
+<li><strong>Nobody in the loop owned proportion.</strong> A reviewer finds, an implementer satisfies, the pair escalates; only the maintainer asked "is this too much?" K7's first design is the example.</li>
+<li><strong>The orchestrator after a compaction is a rule-follower too.</strong> It resumed from a file of rules and next steps.</li>
+<li><strong>Tentative answers were recorded as decisions</strong>, and quoted to agents as binding.</li>
+<li><strong>The bloated functions come from specific requirements</strong>: the error table, full docstrings before code, one argument per line with a shape comment. Much of the checking code is hand-written structural validation, which the planned matcher (<a href="08_side_arcs.html">chapter 8</a>) is meant to replace.</li>
+<li><strong>Reports to the maintainer used the arc's private vocabulary.</strong></li>
+</ul>
+
+<p>It also set down what the heavy process did catch, so that it would not simply be thrown out: released silent wrong answers closed in K3 to K5 (a boolean index read as the integer 1; a ragged input wider than declared silently truncated); unreleased code in K6 dividing one mode's data by another mode's scales; the same-frame guard in K7; and K5's change of masking, which touched every numerical value on the uniform layer and where the full apparatus "clearly earned its cost".</p>
+
+<aside class="lesson"><span class="tag">What was learned</span>
+<p>The orchestrator's notes to itself that night: weigh a design against the size of its goal; state a size budget; a rule carries its purpose and its limit; put questions to the maintainer in plain words, self-contained, with a default; record how firmly he answers; and a number measured with the existing guards switched off is not evidence.</p>
+</aside>
+
+<h2>Where it left things</h2>
+
+<p>The process discussion went to a new session, to "develop new process there, then test it out on the remaining Part 1 slices": a small slice on <code>from_t3</code>, the "seed route" for the sampling variable <code>c</code>, then P17, P18 and P19. None was to start before it. Three small questions were left for him: whether the tensor-addition case, added to the guidance page before his rule against new precedent, stays; when the project guide should point to the masking question; and whether he wants the page validated again, since its final wording never was. And the testing page K7 wrote still states the plain rule beside a guidance page that says otherwise.</p>
+
+<p>At 22:52, with fixes A and B green in CI, he closed the session:</p>
+
+<blockquote class="nick"><p>that is all for now. I will do the cleanup in another session.</p><cite>Nick, 2026-12-05, 22:52</cite></blockquote>
+
+<h2>Where the records are</h2>
+
+<p>The full facts: <a href="../06_BUILT_packing_and_after.md">What was built: the packing arc and after</a> for K7 and the last day's pieces; <a href="../10_PROCESS.md">How the work was run</a> for the process and both accounts; <a href="../09_DECISIONS.md">Decisions</a> for the padding rulings and how firmly each is held.</p>
+
+<p>The archived notes: the decision log, entries 175 to 222, in <code>dev/archive/graded_messages_2026-12-05/implementation/K_ARC_DECISIONS.md</code>, with K7's design note and reviews and the survey of the rule (<code>JUNK_RULE_SURVEY.md</code>) in the same folder; the rule's origin in <code>dev/archive/graded_messages_2026-12-05/PACKING_INVESTIGATION.md</code>, sections 9.8 and 10.9; the process handoff in <code>dev/archive/consolidation_2026-12-05/PROCESS_HANDOFF.md</code>; the page's validation in <code>dev/archive/consolidation_2026-12-05/zeroing_validation/</code>. Still in place: <code>docs/contributor/padding_zeroing_guidelines.md</code> and <code>dev/OPEN_QUESTION_masking_mechanism.md</code>.</p>
+
+</main>
+<footer class="page">
+  <nav class="pager">
+    <a href="06_packing.html"><span>Previous</span>Ragged and packed</a>
+    <a href="08_side_arcs.html"><span>Next</span>Two side arcs</a>
+  </nav>
+</footer>
+</body>
+</html>

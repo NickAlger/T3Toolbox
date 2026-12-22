@@ -1,0 +1,16 @@
+typ.Any in the signatures K1 touched (k1/any_table.py, base 13439805): 13
+| module | signature | new/changed | parameter | annotation |
+|---|---|---|---|---|
+| `backend/packing.py` | `_ragged_refusal_end` | new | `value` | `typ.Any` |
+| `fitting.py` | `_member_form` | new | `value` | `typ.Any` |
+| `fitting.py` | `LocalModel.jacobian` | changed | `return` | `typ.Any` |
+| `optimizers.py` | `_Setup.<fields>` | changed | `geom` | `typ.Any` |
+| `optimizers.py` | `_Setup.<fields>` | changed | `x0_cores` | `typ.Any` |
+| `optimizers.py` | `_Setup.<fields>` | changed | `batch` | `typ.Any` |
+| `optimizers.py` | `_old_given` | new | `value` | `typ.Any` |
+| `optimizers.py` | `_old_sample_ragged` | new | `sample` | `typ.Any` |
+| `optimizers.py` | `_old_sample_ragged` | new | `return` | `typ.Any` |
+| `optimizers.py` | `_old_fit` | changed | `sample` | `typ.Any` |
+| `optimizers.py` | `_old_fit` | changed | `data` | `typ.Any` |
+| `optimizers.py` | `_old_fit` | changed | `weight` | `typ.Any` |
+| `uniform_tucker_tensor_train.py` | `_given_where_packed` | new | `value` | `typ.Any` |

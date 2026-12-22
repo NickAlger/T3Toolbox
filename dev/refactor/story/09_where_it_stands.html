@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where it stands · The story of the refactor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="page">
+  <nav class="top"><a href="index.html">The story of the refactor</a><span>Chapter 9 of 9</span></nav>
+  <p class="kicker">Chapter 9 · 2026-12-05 and 06</p>
+  <h1>Where it stands</h1>
+  <p class="lede">What the branch held on the evening of 2026-12-05 and what it still lacked, what putting the notes in order turned up that night, and the road from here to a release.</p>
+</header>
+<main>
+
+<h2>What exists</h2>
+
+<p>On the evening of 2026-12-05 all the work stood on one branch, <code>graded-messages</code>, at commit <code>8530f679</code>. That was 372 commits past <code>main</code>, which had not moved since release 2026.5.0.</p>
+
+<p>The sampling layer on that branch fits in a paragraph. To sample a Tucker tensor train is to contract it against vectors without forming the dense tensor. <code>entries</code> uses one-hot vectors, <code>apply</code> one vector per mode, and <code>probe</code> vectors on every mode but one. One function, the <em>engine</em> (<code>sampling_variables</code>), now computes every sampling quantity from one declared graph: the partial contractions (the <em>messages</em>), the outputs, the tangent products, the transposes, and the second-order term of the exact Hessian. It computes each one once, and only what is asked for. It serves the three kinds, both layers, a manifold frame or a point's raw cores, and <em>jets</em>, the Taylor coefficients of an output along several directions at once. A slow, dense reference, <code>sampling_definitions</code>, defines every variable independently, so the engine can be tested against it. The data space is typed. Outputs, residuals <code>r = z − y</code> and forward derivatives <code>Jp</code> live in <code>Y*</code>, and a transpose's argument <code>c</code> lives in <code>Y</code>. A data metric <code>M = γ · block_weight² · full_weight²</code> maps <code>Y* → Y</code>, so the misfit is <code>½⟨r, M r⟩</code> with two residual weights. The seam between the layers is clean: the ragged layer takes tuples of arrays, and the uniform layer takes only packed objects and masks by selection, so the padding of data may hold anything. Fitting reaches all of it through an <em>oracle</em> (<code>LeastSquaresOracle</code>), the object the optimizers query.</p>
+
+<aside class="numbers"><span class="tag">In numbers</span>
+<table>
+<thead><tr><th></th><th>2026.5.0</th><th>The branch</th></tr></thead>
+<tbody>
+<tr><td>Library</td><td>55 modules, 45,935 lines</td><td>60 modules, 53,276 lines</td></tr>
+<tr><td>Tests</td><td>55 files, 39,360 lines</td><td>87 files, 61,580 lines</td></tr>
+<tr><td>Suite</td><td>1,407 tests, 49,058 subtests</td><td>2,097 tests, 96,330 subtests</td></tr>
+</tbody>
+</table>
+<p>In the library, 18,914 lines were inserted and 11,573 deleted. Six modules were added, and one deleted (the old jet kernels). In <code>dev/</code>, 1,589 files and 252,390 lines of notes were added. Measured at <code>ae7db51d</code>; the two merges after it touch no library code.</p>
+</aside>
+
+<p>Several bugs that had shipped in releases were found and closed along the way:</p>
+
+<ul>
+<li>a same-frame guard on uniform tangents, wrong both ways since 2026.2.0;</li>
+<li>three <code>allclose</code> methods whose documented versions had been dead code since that release;</li>
+<li>an entries index that read <code>True</code> as 1;</li>
+<li>a ragged input wider than declared, which was silently cut;</li>
+<li>a stack sum that let padding into a real slot.</li>
+</ul>
+
+<p>CI was green on both test legs and on the documentation build at <code>ae7db51d</code>. It had not yet run on the two merges.</p>
+
+<h2>What does not exist yet</h2>
+
+<p>The branch computes the new things but does not yet explain them. The pages, examples and README were edited only enough to stay green. 148 references to removed names remain in the top-level docs and README, 53 in the contributor guide and 27 in the examples. The old optimizer call, <code>newton_cg(geometry, 'apply', ww, b, x0)</code>, still works, but only through a translation layer in <code>t3toolbox/optimizers.py</code>, and slice P17 deletes that layer. The CHANGELOG and release notes are untouched, though released behaviour has changed in many places.</p>
+
+<p>There is no sample chunking on the branch. In 2026.5.0 a large fit could split its samples into chunks to bound memory. That is gone, knowingly, until Part 2 rebuilds it, and in the meantime a large jetted uniform fit uses more memory. Part 1 is also slower on small problems: one example went from 5.8 s to about 11 s. The cause is the order of contraction inside a step. With the cheapest pair contracted first, the engine measured 2 to 3 times faster than the old kernels at scale. That fix also waits for Part 2.</p>
+
+<p>Nothing is released. The rule on record is that Part 1 is not released alone.</p>
+
+<h2>Putting the notes in order</h2>
+
+<p>At 22:52 the maintainer closed the building session: "I will do the cleanup in another session." The cleanup began that night. Survey agents read every working note, about 2,500 files, and wrote 27 reports. From those reports came ten reference documents in <code>dev/refactor/</code> and this story, and the old notes went to <code>dev/archive/</code>. At 23:13 the two side branches with real content, the how-do-I pages and the matcher plan, were merged into <code>graded-messages</code>. The fifteen side branches of finished slices were kept as local tags, <code>archive/&lt;name&gt;</code>.</p>
+
+<p>Reading everything at once showed what no single slice could. The decisions document had to sort more than 500 numbered decisions in five logs, and most of them did not say who made them or how firmly. It opens with the maintainer's complaint:</p>
+
+<blockquote class="nick"><p>a number of things which I agreed to tentatively or mistakenly have been written as if they are immutable law and followed dogmatically, causing problems when these 'decisions' conflicted with themselves, library principles, or basic common sense.</p><cite>Nick, 2026-12-05</cite></blockquote>
+
+<p>The survey bore that out, in four ways.</p>
+
+<ul>
+<li><strong>Tentative words recorded as rulings.</strong> On 2026-12-01 he wrote: "I lean towards option C. For the union, we can spell out the exact type in the function signature." The record turned this into "Ruled by the maintainer, no alias", then into "the maintainer's rule: the type written is exactly true". The result was long annotations such as <code>typ.Union[NDArray, numbers.Number]</code> on public checkers.</li>
+<li><strong>Rulings he never saw.</strong> The packing arc's decisions were to be logged and reviewed with him when the arc ended. He approved entries 1 to 41 ("The decisions are fine") and ruled in his own words on about 35 more. The rest, up to entry 188, never reached him, because the end-of-arc review became the discussion of process.</li>
+<li><strong>Behaviour changed on an agent's judgement.</strong> Thirteen changes to what a 2026.5.0 user sees were made without him, on the orchestrator's or an agent's judgement. In one, a minibatch step used to scale the regularizer by <code>batch/n</code>; the branch scales the misfit by <code>n/batch</code> instead. The minimizer is the same, but gradients and reported objective values change. The orchestrator settled this to reconcile two plan texts, and told him rather than asked.</li>
+<li><strong>Loose ends on no list.</strong> With the default <code>order=()</code>, an input jet passed without <code>order</code> is silently read as an axis of samples. The trap is documented but not caught, and it was on no list of silent wrong answers. In another case, a fusion of the Gauss–Newton product for probes was proved in the first design and then mentioned in no later plan.</li>
+</ul>
+
+<p>The document's answer is a label on every entry, saying who decided and how firmly, and one sentence of policy: "A decision not labelled firm is guidance with reasons. It can be revisited without ceremony when it starts to cost more than it gives."</p>
+
+<h2>The road ahead</h2>
+
+<p>The maintainer set the order of what remains step by step; after Part 2 it is less fixed.</p>
+
+<figure>
+<svg viewBox="0 0 724 215" width="724" height="215" role="img" aria-label="The road ahead as twelve stages in two rows: built; process session; from_t3 and seed route; P17 and P18; P19; bug fixes; matcher arc; Part 2; Part 3 if made; simplification pass; full review; release.">
+<g fill="none" stroke="currentColor" stroke-width="1.2">
+<rect x="2" y="20" width="105" height="50" rx="4" fill="currentColor" fill-opacity="0.22"/>
+<rect x="125" y="20" width="105" height="50" rx="4"/>
+<rect x="248" y="20" width="105" height="50" rx="4"/>
+<rect x="371" y="20" width="105" height="50" rx="4"/>
+<rect x="494" y="20" width="105" height="50" rx="4"/>
+<rect x="617" y="20" width="105" height="50" rx="4" stroke-dasharray="5 3"/>
+<rect x="2" y="120" width="105" height="50" rx="4" stroke-dasharray="5 3"/>
+<rect x="125" y="120" width="105" height="50" rx="4" stroke-dasharray="5 3"/>
+<rect x="248" y="120" width="105" height="50" rx="4" stroke-dasharray="1.5 3"/>
+<rect x="371" y="120" width="105" height="50" rx="4" stroke-dasharray="5 3"/>
+<rect x="494" y="120" width="105" height="50" rx="4" stroke-dasharray="5 3"/>
+<rect x="617" y="120" width="105" height="50" rx="4" stroke-dasharray="5 3"/>
+<line x1="108" y1="45" x2="119" y2="45"/>
+<line x1="231" y1="45" x2="242" y2="45"/>
+<line x1="354" y1="45" x2="365" y2="45"/>
+<line x1="477" y1="45" x2="488" y2="45"/>
+<line x1="600" y1="45" x2="611" y2="45"/>
+<path d="M669.5,71 V95 H54.5 V113"/>
+<line x1="108" y1="145" x2="119" y2="145"/>
+<line x1="231" y1="145" x2="242" y2="145"/>
+<line x1="354" y1="145" x2="365" y2="145"/>
+<line x1="477" y1="145" x2="488" y2="145"/>
+<line x1="600" y1="145" x2="611" y2="145"/>
+<rect x="2" y="195" width="14" height="10" fill="currentColor" fill-opacity="0.22"/>
+<rect x="72" y="195" width="14" height="10"/>
+<rect x="140" y="195" width="14" height="10" stroke-dasharray="3 2"/>
+<rect x="210" y="195" width="14" height="10" stroke-dasharray="1.5 2"/>
+</g>
+<g fill="currentColor">
+<polygon points="118,41.5 124,45 118,48.5"/>
+<polygon points="241,41.5 247,45 241,48.5"/>
+<polygon points="364,41.5 370,45 364,48.5"/>
+<polygon points="487,41.5 493,45 487,48.5"/>
+<polygon points="610,41.5 616,45 610,48.5"/>
+<polygon points="51,113 54.5,119 58,113"/>
+<polygon points="118,141.5 124,145 118,148.5"/>
+<polygon points="241,141.5 247,145 241,148.5"/>
+<polygon points="364,141.5 370,145 364,148.5"/>
+<polygon points="487,141.5 493,145 487,148.5"/>
+<polygon points="610,141.5 616,145 610,148.5"/>
+</g>
+<g fill="currentColor" font-family="sans-serif" font-size="11" text-anchor="middle">
+<text x="54.5" y="41">Built</text><text x="54.5" y="56">P0–P16, M, K</text>
+<text x="177.5" y="41">Process</text><text x="177.5" y="56">session</text>
+<text x="300.5" y="41">from_t3,</text><text x="300.5" y="56">seed route</text>
+<text x="423.5" y="41">P17, P18</text><text x="423.5" y="56">call form, port</text>
+<text x="546.5" y="41">P19</text><text x="546.5" y="56">documentation</text>
+<text x="669.5" y="41">Bug fixes</text><text x="669.5" y="56">20 findings</text>
+<text x="54.5" y="141">Matcher arc</text><text x="54.5" y="156">typ.Any first</text>
+<text x="177.5" y="141">Part 2</text><text x="177.5" y="156">performance</text>
+<text x="300.5" y="141">Part 3</text><text x="300.5" y="156">backlog, if made</text>
+<text x="423.5" y="141">Simplification</text><text x="423.5" y="156">pass</text>
+<text x="546.5" y="141">Full review</text><text x="546.5" y="156">code and docs</text>
+<text x="669.5" y="141">Release</text><text x="669.5" y="156">gates, tag</text>
+</g>
+<g fill="currentColor" font-family="sans-serif" font-size="10">
+<text x="21" y="204">done</text>
+<text x="91" y="204">next</text>
+<text x="159" y="204">later</text>
+<text x="229" y="204">possible</text>
+</g>
+</svg>
+<figcaption>The order as of 2026-12-05. "Next" is the process session and the rest of Part 1. Part 3 is possible, not planned. Where the simplification pass falls is not fixed.</figcaption>
+</figure>
+
+<ol>
+<li><p><strong>A session on process, before any more building</strong>, "to develop new process there, then test it out on the remaining Part 1 slices" (Nick, 2026-12-05). Among its questions: What decides how much process a change gets, and who decides? How does a rule carry its purpose and its limit to an agent that was not there? How are his answers recorded so that a tentative one stays revisable?</p></li>
+<li><p><strong>The rest of Part 1.</strong> First come two small corrective slices. <code>from_t3</code> is to refuse a padded size below a rank instead of silently truncating. The <em>seed route</em> fixes 18 backend wrappers that hand a transpose's <code>c</code>, an element of <code>Y</code>, to the engine in a slot typed <code>Y*</code>; this works today only because no weight is passed. Then P17 moves every example, page and the README to the new call form and deletes the translation layer. P18 runs the main fit of T3Polynomial, the main downstream consumer, through the new interface, so that Part 2 has something real to benchmark. P19, the documentation slice, writes the CHANGELOG, the upgrade notes and a page on the sampling variables, and corrects every stale page. Its checklist has 113 items.</p></li>
+<li><p><strong>Bug fixes</strong>: the twenty findings promoted from the how-do-I pages, sixteen of them silent wrong answers. The two worst shipped in 2026.5.0. A uniform tangent's <code>to_ut3().norm()</code> returns zero, and <code>ut3_norm</code> is wrong on an unsquashed sum. Thirteen of the findings were re-run during the cleanup, and all thirteen still reproduce.</p></li>
+<li><p><strong>The matcher arc</strong> (<a href="08_side_arcs.html">chapter 8</a>) replaces hand-written structural checks, about 19% of the lines in function bodies. It begins with an audit of <code>typ.Any</code>, the annotations that still say "any type". By his firm ruling it comes before Part 2, so that the performance work is written against checked signatures.</p></li>
+<li><p><strong>Part 2: performance.</strong> This was half of the original intent, and it has not begun. His aim was "a framework that gives users control over performance options". That means fine-grained hooks, good defaults, simple policies (least memory, least flops) and tuning by timing. Chunking is to be rebuilt as a scan inside the compiled program, and there is to be a benchmark against 2026.5.0 on CPU and GPU. Part 2 also carries the idea from chapter 8: masks as traced data, so that ranks can change without recompiling.</p></li>
+<li><p><strong>Part 3</strong>, the backlog, if he makes one: "We may make another Part 3 from the backlog before release" (Nick, 2026-11-20, tentative).</p></li>
+<li><p><strong>A simplification pass</strong>: smaller code that does the same thing. It targets the bloated functions, repeated docstring text and stale documents.</p></li>
+<li><p><strong>A full review</strong> of code and documentation, like the 19-lane review of 2026-08-22 that came before 2026.2.0.</p></li>
+<li><p><strong>A release</strong>: the merge into <code>main</code>, the gates, a tag. No note says when.</p></li>
+</ol>
+
+<h2>The questions that shape it</h2>
+
+<p>The decisions document holds 24 questions waiting for the maintainer. Each can be answered from the page alone, and each names a default if it goes unanswered: mostly, things stay as built. Apart from process, five bear most on what comes next.</p>
+
+<ul>
+<li><strong>Where the corewise operations live.</strong> "Corewise" treats a tensor's cores as plain Euclidean coordinates. Do the corewise forward derivative, transpose and second-order transpose stay methods that take a pair of core tuples, as he ruled on 2026-11-20, or become operations on tangent vectors of the corewise geometry? The advice is to answer before P17, so that the examples are rewritten only once.</li>
+<li><strong>The name "Hessian".</strong> The <code>*_corewise_hessian</code> functions compute <code>d(J(x)ᵀc)[ẋ]</code>, the second derivative of <code>φ<sub>c</sub>(x) = ⟨c, z(x)⟩</code>, and depend on no objective. Keep the name, or rename them?</li>
+<li><strong>The thirteen changes made without him.</strong> Each is to be confirmed or reversed before P19 writes the upgrade notes.</li>
+<li><strong>Multiply or select.</strong> Most of the uniform layer keeps padding out of results by multiplying by the mask, while the sampling layer selects with it. With <code>nan</code> in a core's padding, about forty public calls fail, since <code>0 · nan = nan</code>. Selection does not need host masks, so the answer also bears on traced masks. His words: "This requires further thought."</li>
+<li><strong>How far the matcher reaches.</strong> He ruled that every public backend function calls the matcher, about 440 of them; the plan first recommended about 70. Text written during the packing arc says "The checkers are checkers, not guarantees". Confirm the full scale, or narrow it?</li>
+</ul>
+
+<h2>Three weeks</h2>
+
+<p>In three weeks a design was settled from first principles and built: one engine where 188 hand-written contraction calls stood, checked against a dense definition of every variable, and 690 more tests. The way it was built became a subject of its own. Complexity grew late in the long arcs, rules were followed past their purpose, tentative words were read as law, and the notes grew past anyone's grasp. The lesson the maintainer drew, at the end of his statement of 2026-12-05, was not a new rule:</p>
+
+<blockquote class="nick"><p>If we come up with a process solution, this can become just another constraint that becomes dogma and causes more problems down the road. Maybe the solution is for me to be more watchful, do things in smaller chunks, and accept that drift will happen and we need to periodically clean it up.</p><cite>Nick, 2026-12-05, 14:06</cite></blockquote>
+
+<p>The night's reorganization of the notes was one such clean-up. The simplification pass applies the same idea to the code.</p>
+
+<h2>Where the records are</h2>
+
+<p>Start at <a href="../README.md">README</a> and <a href="../01_OVERVIEW.md">01 · Overview</a> for the state, the sizes and the timeline. For the road ahead in full, read <a href="../07_REMAINING_PART1.md">07 · The work left in Part 1</a> and <a href="../08_ROADMAP.md">08 · Roadmap</a>. <a href="../09_DECISIONS.md">09 · Decisions</a> holds the open questions (Part A) and the decisions to revisit (Part B), and <a href="../10_PROCESS.md">10 · How the refactor was run</a> holds the process questions. The rest: <a href="../02_GLOSSARY.md">02 · Glossary</a>; <a href="../03_DESIGN_sampling.md">03</a> and <a href="../04_DESIGN_data_space_and_packing.md">04</a> for the design; <a href="../05_BUILT_part1.md">05</a> and <a href="../06_BUILT_packing_and_after.md">06</a> for what was built.</p>
+
+<p>The archived notes are in <code>dev/archive/graded_messages_2026-12-05/</code>. The cleanup's working files and the survey reports (report 27 for the sizes and commits) are in <code>dev/archive/consolidation_2026-12-05/</code>. Still live: <code>dev/howdoi/</code>, <code>dev/validator/</code>, <code>dev/OPEN_QUESTION_masking_mechanism.md</code>.</p>
+
+</main>
+<footer class="page">
+  <nav class="pager">
+    <a href="08_side_arcs.html"><span>Previous</span>Two side arcs</a>
+    <a href="index.html"><span>Next</span>Contents</a>
+  </nav>
+</footer>
+</body>
+</html>

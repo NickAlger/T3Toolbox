@@ -1,0 +1,71 @@
+== t3toolbox
+  ~ SIG     LeastSquaresBatch
+      before (kind: str, order: Tuple[int, ...], sample: Any, y: Any = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Any = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+      after  (kind: str, order: Tuple[int, ...], sample: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], numpy.ndarray, jax.jaxlib._jax.Array], y: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+  ~ MEMBER  LeastSquaresBatch.__init__
+      before function (self, kind: str, order: Tuple[int, ...], sample: Any, y: Any = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Any = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+      after  function (self, kind: str, order: Tuple[int, ...], sample: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], numpy.ndarray, jax.jaxlib._jax.Array], y: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+  ~ MEMBER  T3Tangent.entries
+      before function (self, index: 'NDArray') -> 'NDArray'
+      after  function (self, index: 'typ.Sequence[typ.Union[NDArray, numbers.Integral, typ.Sequence]]') -> 'NDArray'
+  ~ MEMBER  T3Tangent.entries_transpose
+      before staticmethod (frame: 'bvf.T3Frame', index: 'NDArray', c: 'NDArray', sum_over_samples: 'bool' = True) -> "'T3Tangent'"
+      after  staticmethod (frame: 'bvf.T3Frame', index: 'typ.Sequence[typ.Union[NDArray, numbers.Integral, typ.Sequence]]', c: 'NDArray', sum_over_samples: 'bool' = True) -> "'T3Tangent'"
+  ~ MEMBER  TuckerTensorTrain.entries
+      before function (self, index: Union[numpy.ndarray, jax.jaxlib._jax.Array]) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+      after  function (self, index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]]) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+  ~ MEMBER  TuckerTensorTrain.entries_ambient_transpose
+      before staticmethod (index: Union[numpy.ndarray, jax.jaxlib._jax.Array], shape: collections.abc.Sequence[int], c: Union[numpy.ndarray, jax.jaxlib._jax.Array], sum_over_samples: bool = False) -> collections.abc.Sequence[typing.Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+      after  staticmethod (index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], shape: collections.abc.Sequence[int], c: Union[numpy.ndarray, jax.jaxlib._jax.Array], sum_over_samples: bool = False) -> collections.abc.Sequence[typing.Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+  ~ MEMBER  TuckerTensorTrain.entries_corewise_hessian
+      before function (self, index: Union[numpy.ndarray, jax.jaxlib._jax.Array], c: Union[numpy.ndarray, jax.jaxlib._jax.Array], core_directions: Tuple, sum_over_samples: bool = True) -> Tuple[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...], Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  function (self, index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], c: Union[numpy.ndarray, jax.jaxlib._jax.Array], core_directions: Tuple, sum_over_samples: bool = True) -> Tuple[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...], Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ MEMBER  TuckerTensorTrain.entries_corewise_tangent
+      before function (self, index: Union[numpy.ndarray, jax.jaxlib._jax.Array], core_directions: Tuple) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+      after  function (self, index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], core_directions: Tuple) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+  ~ MEMBER  TuckerTensorTrain.entries_corewise_transpose
+      before function (self, index: Union[numpy.ndarray, jax.jaxlib._jax.Array], c: Union[numpy.ndarray, jax.jaxlib._jax.Array], sum_over_samples: bool = True) -> Tuple[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...], Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  function (self, index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], c: Union[numpy.ndarray, jax.jaxlib._jax.Array], sum_over_samples: bool = True) -> Tuple[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...], Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     index_to_one_hot
+      before (index: Union[numpy.ndarray, jax.jaxlib._jax.Array], shape: Sequence[int]) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]
+      after  (index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], shape: Sequence[int]) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]
+== t3toolbox.fitting
+  ~ SIG     LeastSquaresBatch
+      before (kind: str, order: Tuple[int, ...], sample: Any, y: Any = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Any = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+      after  (kind: str, order: Tuple[int, ...], sample: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], numpy.ndarray, jax.jaxlib._jax.Array], y: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+  ~ MEMBER  LeastSquaresBatch.__init__
+      before function (self, kind: str, order: Tuple[int, ...], sample: Any, y: Any = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Any = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+      after  function (self, kind: str, order: Tuple[int, ...], sample: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], numpy.ndarray, jax.jaxlib._jax.Array], y: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+  ~ SIG     index_to_one_hot
+      before (index: Union[numpy.ndarray, jax.jaxlib._jax.Array], shape: Sequence[int]) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]
+      after  (index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], shape: Sequence[int]) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]
+== t3toolbox.backend.jets
+  - REMOVED check_data  (kind: str, order: Tuple[int, ...], sample: Any, y: Any, stack_shape: Tuple[int, ...] = ()) -> None
+  - REMOVED check_sample  (kind: str, order: Tuple[int, ...], sample: Any, shape: Sequence[int]) -> None
+  ~ SIG     index_to_one_hot
+      before (index: Union[numpy.ndarray, jax.jaxlib._jax.Array], shape: Sequence[int]) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]
+      after  (index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], shape: Sequence[int]) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]
+== t3toolbox.backend.fitting
+  ~ SIG     LeastSquaresBatch
+      before (kind: str, order: Tuple[int, ...], sample: Any, y: Any = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Any = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+      after  (kind: str, order: Tuple[int, ...], sample: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], numpy.ndarray, jax.jaxlib._jax.Array], y: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+  ~ MEMBER  LeastSquaresBatch.__init__
+      before function (self, kind: str, order: Tuple[int, ...], sample: Any, y: Any = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Any = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+      after  function (self, kind: str, order: Tuple[int, ...], sample: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], numpy.ndarray, jax.jaxlib._jax.Array], y: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+== t3toolbox.backend.sampling_variables
+  ~ SIG     sampling_variables
+      before (kind: str, frame: Tuple, sample: Any, want: Sequence[str], order: Tuple[int, ...] = (), y: Optional[Any] = None, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Optional[Any] = None, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, Vc: Optional[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]] = None, sum_over_samples: bool = True, held: Optional[t3toolbox.backend.sampling_variables.HeldVariables] = None) -> Tuple[Any, ...]
+      after  (kind: str, frame: Tuple, sample: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], numpy.ndarray, jax.jaxlib._jax.Array], want: Sequence[str], order: Tuple[int, ...] = (), y: Optional[Any] = None, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Optional[Any] = None, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, Vc: Optional[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]] = None, sum_over_samples: bool = True, held: Optional[t3toolbox.backend.sampling_variables.HeldVariables] = None) -> Tuple[Any, ...]
+== t3toolbox.backend.packing
+  ~ SIG     check_entries_data
+      before (y: Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number], index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], stack_shape: Tuple[int, ...] = ()) -> None
+      after  (y: Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number], index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], stack_shape: Tuple[int, ...] = ()) -> None
+  ~ SIG     check_entries_full_weight
+      before (full_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number], index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], stack_shape: Tuple[int, ...] = ()) -> None
+      after  (full_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number], index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], stack_shape: Tuple[int, ...] = ()) -> None
+  ~ SIG     check_index
+      before (index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], shape: Sequence[int]) -> None
+      after  (index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], shape: Sequence[int]) -> None
+  ~ SIG     pack_index
+      before (index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+      after  (index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]]) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]

@@ -1,0 +1,61 @@
+functions scanned: 1873; with >=1 check line: 470; check lines overall: 2615 of 13537 body lines (19.3%)
+
+TOP 20 BY CHECK LINES (nested defs counted separately; outer includes inner raise-ifs only via its own statements)
+chk   total ratio  file:line function
+69    81    0.85   t3toolbox/frame_variations_format.py:471 T3Frame.validate
+43    48    0.90   t3toolbox/tucker_tensor_train.py:891 TuckerTensorTrain.validate
+33    53    0.62   t3toolbox/backend/sampling_definitions.py:252 _setting
+30    78    0.38   t3toolbox/backend/uniform_padded_frames.py:615 utv_align_padded_frame
+26    30    0.87   t3toolbox/tucker_tensor_train.py:2403 TuckerTensorTrain.inner
+26    30    0.87   t3toolbox/frame_variations_format.py:939 T3Variations.validate
+26    30    0.87   t3toolbox/frame_variations_format.py:1204 check_fv_pair
+25    277   0.09   t3toolbox/backend/optimizers.py:2005 newton_cg
+25    55    0.45   t3toolbox/backend/sampling_variables.py:1122 _check_stacks
+24    36    0.67   t3toolbox/backend/packing.py:204 pack_vectors
+24    27    0.89   t3toolbox/backend/packing.py:487 _require_input_jets
+24    93    0.26   t3toolbox/backend/sampling_variables.py:1885 sampling_variables
+24    32    0.75   t3toolbox/backend/jets.py:395 _probe_pairs
+23    39    0.59   t3toolbox/backend/packing.py:629 _check_data
+21    30    0.70   t3toolbox/backend/jets.py:1484 affine_jet
+20    34    0.59   t3toolbox/backend/t3_svd.py:288 t3_rank_adjustment_sweep
+20    26    0.77   t3toolbox/backend/geometry.py:1021 UniformManifoldGeometryOps.require_frame_structure
+19    22    0.86   t3toolbox/fitting.py:124 _member_form
+19    23    0.83   t3toolbox/uniform_frame_variations_format.py:1454 check_ufw_pair
+19    31    0.61   t3toolbox/uniform_tucker_tensor_train.py:509 UniformTuckerTensorTrain.validate
+
+TOP 20 BY RATIO (total >= 10)
+18    18    1.00   t3toolbox/backend/t3_operations.py:145 t3_concatenate
+16    16    1.00   t3toolbox/uniform_manifold.py:246 UT3Tangent._check_same_tangent_space
+16    16    1.00   t3toolbox/fitting.py:902 _require_layer
+10    10    1.00   t3toolbox/backend/sampling_variables.py:1857 _require_ragged_engine_sample
+17    18    0.94   t3toolbox/uniform_tucker_tensor_train.py:330 _require_packed
+12    13    0.92   t3toolbox/uniform_frame_variations_format.py:1295 UT3FrameWeights.validate
+11    12    0.92   t3toolbox/backend/data_preparation.py:649 check_coordinate_scales
+11    12    0.92   t3toolbox/backend/linalg.py:836 _check_pinned_operands
+10    11    0.91   t3toolbox/uniform_tucker_tensor_train.py:701 UniformTuckerTensorTrain.__add__
+10    11    0.91   t3toolbox/backend/fitting.py:71 _read_kind_and_order
+10    11    0.91   t3toolbox/backend/jets.py:372 _read_full_weight
+9     10    0.90   t3toolbox/frame_variations_format.py:1557 T3FrameWeights.validate
+9     10    0.90   t3toolbox/backend/padded_frames.py:59 _update_stores
+43    48    0.90   t3toolbox/tucker_tensor_train.py:891 TuckerTensorTrain.validate
+24    27    0.89   t3toolbox/backend/packing.py:487 _require_input_jets
+16    18    0.89   t3toolbox/manifold.py:401 T3Tangent._check_same_tangent_space
+26    30    0.87   t3toolbox/tucker_tensor_train.py:2403 TuckerTensorTrain.inner
+26    30    0.87   t3toolbox/frame_variations_format.py:939 T3Variations.validate
+26    30    0.87   t3toolbox/frame_variations_format.py:1204 check_fv_pair
+13    15    0.87   t3toolbox/backend/sampling_variables.py:1373 _check_form
+
+FUNCTIONS WITH ratio >= 0.5 and total >= 10: 95
+PER-FILE check lines:
+  t3toolbox/tucker_tensor_train.py                        217
+  t3toolbox/uniform_tucker_tensor_train.py                197
+  t3toolbox/backend/sampling_variables.py                 190
+  t3toolbox/backend/packing.py                            172
+  t3toolbox/frame_variations_format.py                    165
+  t3toolbox/fitting.py                                    136
+  t3toolbox/backend/optimizers.py                         131
+  t3toolbox/backend/jets.py                               127
+  t3toolbox/uniform_frame_variations_format.py            97
+  t3toolbox/manifold.py                                   92
+  t3toolbox/backend/contractions.py                       90
+  t3toolbox/uniform_manifold.py                           80

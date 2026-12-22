@@ -1,0 +1,99 @@
+# Boundaries: a chain is a segment in an environment
+
+For someone changing a function that touches the boundary legs of a T3, a frame or a tangent, the end cores of a
+frame, or the place where the sampling engine's sweeps start. The user page is
+[`../boundary_legs.md`](../boundary_legs.md): what the legs are, the two arguments, and what each function does with
+them. This page gives the view behind that page, what the code offers today and what it does not, and what is true of
+today's callers without being something the code relies on.
+
+## The view
+
+A T3, a frame, a tangent: each is one segment of a larger network. The caller of a function knows the rest of that
+network, the **environment**, and supplies what the function needs of it, as arguments. With nothing supplied, the
+function uses what follows from the chain being closed with vectors of ones.
+
+Boundary legs of size 1 are the common case. They are not assumed: the layouts allow legs of any size, and a function
+that needs something of a leg says so itself
+([`../tiers_and_preconditions.md`](../tiers_and_preconditions.md)).
+
+## What an environment contributes
+
+There is no single thing that is "the boundary vector". What the environment contributes at a boundary bond is
+whatever the rest of the network contracts to, and its type depends on the function:
+
+| Kind of function | What the environment contributes at a boundary bond | Closed with ones | Open (`None`) |
+|---|---|---|---|
+| linear in the tensor (`to_dense`, a full sum) | a vector on the leg | ones | the identity: its index is the new axis |
+| sampling a value (`apply`, `entries`, `probe`) | a vector **per sample**: the engine's `mu` at the cut on the left, `nu` on the right | ones for every sample | the identity |
+| a tangent's value `J p` | a **pair**, plain and dot: the environment, and the environment with one of its own cores varied. At a frame the two are in the two bases, of sizes `rL` and `rR` at that end | `[1, 0]` on the left, `[0, 1]` on the right | the identity on the tangent's own leg, zero on the far one |
+| a transpose `Jᵀ c` | the plain vectors and the seed; for the probe kind also a **tilde** partner (the environment with the seed at one of its own modes) | ones; a zero tilde | the seed carries the legs |
+| second order (the curvature rows of the exact Hessian) | also a **tilde-dot** partner | zero | |
+| bilinear (`inner`, `norm`, the coordinate metric) | a **matrix** on the pair of legs: the environment's Gram matrix | `1 1ᵀ` | the identity matrix |
+| truncation, orthogonalization | the same Gram matrix: a truncation is optimal in the environment's metric | `1 1ᵀ`, contracted in first | the identity |
+
+Four things follow, and each explains something in the code:
+
+- **Open means the environment is an isometry.** If the rest of a chain is orthogonalized towards the segment, its
+  Gram matrix is the identity, and the segment's norm with open legs is the norm of the whole. A wide leg closed with
+  a vector `b` is an environment with Gram matrix `b bᵀ`, of rank one. This is why the metric and the gauge of a frame
+  need each leg open or of size 1: they are right for an isometric environment and for no other.
+- **A frame has two sizes at each end.** The far legs (`rR[0]`, `rL[d]`) are the legs on which a dot partner would
+  arrive, and the two end cores (`R[0]`, `L[d-1]`) carry it through the segment. On a closed chain the partner is zero.
+- **`mu[d]` and `nu[0]` are what a sampled chain contributes to a neighbour's environment.**
+- **The open form is universal.** Every function above is multilinear in what the environment contributes, so the
+  answer for any environment is a contraction of the open result with that environment's data. `apply` with both legs
+  open is the segment's transfer matrix `T(w)`, one per sample.
+
+## What is offered today
+
+| | The caller supplies | Where |
+|---|---|---|
+| open legs | `None`, and for a transpose a seed that carries the legs | every function with the two arguments |
+| a vector for each closed leg | a vector with stack `C`; in the sampling functions also `W + C`, one per sample | the same |
+
+In the sampling engine a boundary vector is the start value of the plain sweeps: `b_left` and `b_right` are arguments
+of the graph, and a rule's start is `'zeros'` or a product of named arguments. It is not contracted into the end cores
+first, because a vector that differs per sample has an axis the cores do not have. An open leg runs as extra sample
+axes.
+
+**Not offered:** the partners of the table (dot, tilde, tilde-dot) as inputs. Their sweeps start from zero, which is
+the value for a chain closed with vectors. So a tangent that also varies outside the piece, a probe-kind transpose
+across a cut, and the exact Hessian across a cut can be had today only from the open form.
+
+The engine's interface takes what the environment contributes and derives every sweep's start from it; it does not let
+a caller set the start of one sweep variable. The reason is that the starts are not independent: in the apply kind,
+`nu_tilde` at bond `d` is the seed times `nu`'s start, and a caller who set the two starts and the seed separately
+could ask for the adjoint of no function. Whatever is passed as environment data is the data of some environment.
+
+## True of today's callers, and not relied on
+
+Each line below holds for every call the library itself makes today. None of them is something the layouts or the
+engine promise, and code that leaned on one would be wrong for a caller that is already allowed. They are listed
+because each has, at some time, been built in by accident or proposed as a simplification.
+
+| What holds for today's callers | What the code does instead of relying on it | A test that fails if it is relied on |
+|---|---|---|
+| a boundary vector has the stack `C` only, so it could be contracted into the end cores | the vector is the start of the plain sweeps, and may carry `W` | `tests/test_sampling_boundary.py`, vectors that differ per sample |
+| the dot, tilde and tilde-dot sweeps start from zero, so the terms through the two end cores, and the last step of each sweep, could be skipped | the engine computes them | `TestAcrossACut` in the same file, which reads the far entries and both end cores at a cut |
+| a piece contains the last site | not yet avoided: the engine's store `G` is `(L[0..d-2], Hc[d-1])`, and the apply kind's `z` closes through `Hc[d-1]`. A piece of a T3 is sampled as a T3; a piece of a base point's point is a piece of `x.to_t3()` | |
+| what the environment contributes is one vector | at the engine's entry it is the plain member of the table above; in text for contributors, "vector" names that member only | |
+| each end has one size | frames of open tensors have two sizes at each end | `tests/test_genuine_end_cores.py`, `tests/test_boundary_rule_frames.py` |
+| held variables (`mu`, `nu`, `eta` kept across queries) do not depend on the boundary | they do; with an open leg the engine accepts held variables only for values and sums | `TestRaises` in `tests/test_sampling_boundary.py` |
+| the apply kind's seed enters at the right end | open legs put the legs on the seed | `TestTransposes` in the same file |
+| boundary legs have size 1 | legs of any size are part of the layouts. A leg is closed where a caller asks for it, or where a function's own mathematics needs it and the function says so | `tests/test_boundary_arguments_t3.py`, `tests/test_boundary_arguments_ut3.py` |
+| a property that held before a cut, a join or a squash holds after it | shapes survive; gauge, orthonormality and consistent centers do not, and the functions that need them say so | |
+
+## Testing a function that reads boundaries
+
+Because the open form is universal, anything a function computes for some environment can also be computed, slowly,
+from open results, and a test written that way states what the function means:
+
+| What is computed | The same from open results |
+|---|---|
+| a value across a cut | `a(w)ᵀ T_1(w) T_2(w) b(w)`, with `T_i(w)` the open `apply` of each piece |
+| a tangent's value across a cut, the tangent varying in both pieces | the top right block of the product of the pieces' block transfer matrices `[[T_L, Ṫ], [0, T_R]]`: `T_L`, `T_R` from the open `apply` of the T3s `(D, L)` and `(D, R)`, `Ṫ` from the tangent's open `apply` |
+| a gradient block of one piece, with seeds anywhere | the open transpose of that piece, with the seed with legs that the other piece's open results give |
+
+Two pieces reproduce the whole only in rounds that follow the engine's graph: the plain chains across the cut, then
+the values and the seed, then the tilde chains across, then the blocks. One call cannot do it, since a piece's adjoint
+chains need the other piece's forward chains first. `TestAcrossACut` runs the rounds for the blocks of `g`.

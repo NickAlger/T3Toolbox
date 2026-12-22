@@ -1,0 +1,94 @@
+    def test_S4_S5_the_parts_of_x(self):
+        """``ut3_unscale_coordinates`` reads the parts of ``x`` against the shapes its Tucker supercore gives before
+        anything is selected: each part alone wrong, every other part good, a ``TypeError`` for a TT supercore that is
+        not one array and a ``ValueError`` naming the part, the shape found and the shape due (numpy's broadcast error
+        from the selection before)."""
+        import t3toolbox.backend.data_preparation as prep
+        packed = packing.pack_vectors([1.0 + self.rng.random(n) for n in self.SHAPE], N=7)
+        B, G, shape, (down, left) = self.u.data                 # (3, 3, 7), (3, 2, 3, 2): d = 3, n = 3, N = 7, r = 2
+        self.refused(TypeError, 'ut3_unscale_coordinates: x[1] (the TT supercore) is one array, (d,)+C+(r,n,r)',
+                     'got a tuple (ragged)',
+                     lambda: prep.ut3_unscale_coordinates((B, tuple(G), shape, (down, left)), packed))
+        self.refused(ValueError, 'ut3_unscale_coordinates: x[0] (the Tucker supercore) has shape (3, 7)',
+                     '(d,)+C+(n,N), at least 3 axes, is expected',
+                     lambda: prep.ut3_unscale_coordinates((B[:, 0], G, shape, (down, left)), packed))
+        rows = (
+            ('x[1] (the TT supercore)', (3, 2, 3), '(d,)+C+(r,n,r) = (3, 3, 3, 3)',
+             (B, G[..., 0], shape, (down, left))),
+            ('x[1] (the TT supercore)', (3, 2, 3, 1), '(d,)+C+(r,n,r) = (3, 1, 3, 1)',
+             (B, G[..., :1], shape, (down, left))),
+            ('x[2] (the mode sizes)', (2,), '(d,) = (3,)', (B, G, shape[:2], (down, left))),
+            ('x[3][0] (the Tucker edge mask)', (3, 1), '(d,)+C+(n,) = (3, 3)', (B, G, shape, (down[:, :1], left))),
+            ('x[3][1] (the TT edge mask)', (3, 2), '(d+1,)+C+(r,) = (4, 2)', (B, G, shape, (down, left[:3]))),
+        )
+        for part, got, wanted, x in rows:
+            with self.subTest(part=part, shape=got):
+                self.refused(ValueError, 'ut3_unscale_coordinates: %s has shape %s' % (part, got),
+                             '; %s is expected (d, C and n read off the Tucker supercore x[0], of shape (3, 3, 7); r '
+                             "off the TT supercore's last axis)" % wanted,
+                             lambda: prep.ut3_unscale_coordinates(x, packed))
+        prep.ut3_unscale_coordinates((B, G, shape, (down, left)), packed)                      # the good parts: run
+
+    def test_E1_E5_a_PackedVectors_through_the_twins(self):
+        """A frontend ``PackedVectors`` handed to a twin as its sample, or as the ``c`` a transpose holds as ``Jp``, is
+        told its ``.array`` (before, the engine's ``ValueError`` on a 0-d shape, and Python's ``TypeError`` before
+        that); its ``.array`` passed gives the ragged twin's values."""
+        ww = ut3.PackedVectors.pack(self.ww, N=7)
+        c_ragged = [self.rng.standard_normal(self.W + (n,)) for n in self.SHAPE]
+        c = ut3.PackedVectors.pack(c_ragged, N=7)
+        end = 'got a PackedVectors (its .array is the packed array)'
+        self.refused(TypeError, 'sampling_variables: on a uniform frame the input jets are one packed array, '
+                                '(d,)+F_in+W+(N,)', end, lambda: ut3_sampling.ut3_probe(self.u.data, ww))
+        self.refused(TypeError, 'sampling_variables: on a uniform frame the held Jp is one packed array, '
+                                '(d,)+F+W+[K]+C+(N,)', end,
+                     lambda: ut3_sampling.ut3_probe_corewise_transpose(self.u.data, ww.array, c))
+        self.assert_probe_close(ut3_sampling.ut3_probe(self.u.data, ww.array), probing.t3_probe(self.x.data, self.ww))
+        got = ut3_sampling.ut3_probe_corewise_transpose(self.u.data, ww.array, c.array)
+        want = probing.t3_probe_corewise_transpose(self.x.data, self.ww, c_ragged)
+        for G, ref in zip(got[1], want[1]):                                          # the TT blocks, the real slots
+            self.assertLess(_rel(G[:ref.shape[0], :ref.shape[1], :ref.shape[2]], ref), 1e-12)
+
+    def test_a_number_as_the_sample_or_a_held_Jp(self):
+        """A number where a packed array is due: a 0-d array is one array of the wrong shape, a ``ValueError`` in the
+        engine's words (Python's ``TypeError`` or numpy's ``IndexError`` before the shapes were read whole); a Python
+        float is not an array, the reader's ``TypeError``, as for anything else that is not one array."""
+        for kind in ('probe', 'apply'):
+            with self.subTest(kind=kind):
+                self.refused(ValueError, 'sampling_variables: the packed sample must have the mode axis, the 0 jet '
+                                         'axes of the jet shape and the edge: it has shape (), so (d,) + F_in + W + '
+                                         '(N,) with at least 2 axes is expected', None,
+                             lambda: sv.sampling_variables(kind, self.u.data, np.array(1.0), ('z',)))
+                self.refused(TypeError, 'sampling_variables: on a uniform frame the input jets are one packed array, '
+                                        '(d,)+F_in+W+(N,)', 'got a float; pack them once with packing.pack_vectors(',
+                             lambda: sv.sampling_variables(kind, self.u.data, 1.0, ('z',)))
+        self.refused(ValueError, "sampling_variables: the entries kind's index has one row per mode, shape (d,) + W "
+                                 'with d = 3', 'got shape ()',
+                     lambda: sv.sampling_variables('entries', self.u.data, np.array(1), ('z',)))
+        self.refused(TypeError, 'sampling_variables: on a uniform frame the entries index is one integer array, '
+                                '(d,)+W', 'got a float; pack', lambda: sv.sampling_variables('entries', self.u.data,
+                                                                                             1.0, ('z',)))
+        packed_ww = packing.pack_vectors(self.ww, N=7)
+        self.refused(ValueError, 'sampling_variables: the held Jp has shape ()', 'expected (3, 2, 7)',
+                     lambda: sv.sampling_variables('probe', self.u.data, packed_ww, ('JtJp',),
+                                                   held=sv.HeldVariables(Jp=np.array(1.0))))
+        self.refused(TypeError, 'sampling_variables: on a uniform frame the held Jp is one packed array, '
+                                '(d,)+F+W+[K]+C+(N,)', 'got a float; pack it with packing.pack_vectors(c, N=7)',
+                     lambda: sv.sampling_variables('probe', self.u.data, packed_ww, ('JtJp',),
+                                                   held=sv.HeldVariables(Jp=1.0)))
+
+    def test_a_store_given_as_a_sequence_of_cores(self):
+        """Today's behaviour, pinned: a uniform frame's store given as a list of cores is not yet refused by the
+        library for its container (K7's refusal of a store by its container will make the error the library's own).
+        The engine reads each supercore whole: a list of the padded slices runs, bitwise the call with the supercore
+        (numpy stacks equal slices); a list of the ragged cores errors in the reading of the shapes, as before part
+        R, with numpy's exception, which varies by numpy generation: numpy 1.24 and later raise a ``ValueError``
+        ("inhomogeneous shape"), numpy 1.22 builds an object array and the engine's reader raises an ``IndexError``.
+        The test pins that it errors, not numpy's choice of type."""
+        packed_ww = packing.pack_vectors(self.ww, N=7)
+        D, U, L, R = self.uf.data[:4]
+        rest = tuple(self.uf.data[4:])
+        (want,) = sv.sampling_variables('probe', self.uf.data, packed_ww, ('z',))
+        (got,) = sv.sampling_variables('probe', (D, list(U), L, R) + rest, packed_ww, ('z',))
+        self.assertTrue(np.array_equal(got, want))
+        with self.assertRaises((ValueError, IndexError)):
+            sv.sampling_variables('probe', (D, list(self.rf.data[1]), L, R) + rest, packed_ww, ('z',))

@@ -1,0 +1,20 @@
+................................................                         [100%]
+=============================== warnings summary ===============================
+tests/test_ragged_sequences.py: 27 warnings
+  /home/nick/repos/T3Toolbox/t3toolbox/backend/sampling_definitions.py:313: UserWarning: Explicitly requested dtype float64 requested in eye is not available, and will be truncated to dtype float32. To enable more dtypes, set the jax_enable_x64 configuration option or the JAX_ENABLE_X64 shell environment variable. See https://github.com/google/jax#current-gotchas for more.
+    ww = [xnp.eye(D[i].shape[-1], dtype=D[i].dtype)[index[i]] for i in range(d)]    # the unit vectors e_index
+
+tests/test_ragged_sequences.py: 27 warnings
+  /home/nick/miniconda3/envs/tttt/lib/python3.9/site-packages/jax/_src/numpy/array_methods.py:68: UserWarning: Explicitly requested dtype float64 requested in astype is not available, and will be truncated to dtype float32. To enable more dtypes, set the jax_enable_x64 configuration option or the JAX_ENABLE_X64 shell environment variable. See https://github.com/google/jax#current-gotchas for more.
+    return lax_numpy.astype(arr, dtype, copy=copy, device=device)
+
+tests/test_ragged_sequences.py::TestTheRefusals::test_the_table
+  /home/nick/repos/T3Toolbox/t3toolbox/backend/packing.py:399: VisibleDeprecationWarning: Creating an ndarray from ragged nested sequences (which is a list-or-tuple of lists-or-tuples-or ndarrays with different lengths or shapes) is deprecated. If you meant to do this, you must specify 'dtype=object' when creating the ndarray.
+    return xnp.asarray(member)
+
+tests/test_ragged_sequences.py::TestTheRefusals::test_the_table
+  /home/nick/repos/T3Toolbox/t3toolbox/backend/sampling_definitions.py:302: VisibleDeprecationWarning: Creating an ndarray from ragged nested sequences (which is a list-or-tuple of lists-or-tuples-or ndarrays with different lengths or shapes) is deprecated. If you meant to do this, you must specify 'dtype=object' when creating the ndarray.
+    index.append(xnp.asarray(given))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+48 passed, 56 warnings in 33.85s

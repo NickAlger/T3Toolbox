@@ -1,0 +1,10 @@
+compared 9594 keys: {'bitwise': 9594, 'rounding': 0, 'jax': 0}; 3117 notes equal: True
+  bitwise                                                      batch        39
+  bitwise                                                      display      14
+  bitwise                                                      engine       2808
+  bitwise                                                      engine_dtype 52
+  bitwise                                                      harness      88
+  bitwise                                                      jit          7
+  bitwise                                                      opt          64
+  bitwise                                                      oracle       6522
+RESULT: PASS

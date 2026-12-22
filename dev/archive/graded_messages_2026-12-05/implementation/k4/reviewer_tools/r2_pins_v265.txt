@@ -1,0 +1,34 @@
+probe tuple / y list                                           OK    norm 54.055863219264
+probe list / y packed                                          OK    norm 54.055863219264
+probe packed / y list                                          OK    norm 54.055863219264
+probe packed / y packed                                        OK    norm 54.055863219264
+probe packed N+2 / y packed N+2                                RAISE ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (3,2,6)->(3,newaxis,2,6) (3,40,8)->(3,40,newaxis,8) 
+probe x0 N=8: packed 8 / y packed 8                            OK    norm 54.055863219264
+probe x0 N=8: packed 6 / y list                                RAISE ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (3,2,8)->(3,newaxis,2,8) (3,40,6)->(3,40,newaxis,6) 
+probe x0 N=8: list / y list                                    OK    norm 54.055863219264
+probe packed / y list, weight per mode                         OK    norm 56.219069026311
+probe packed, val packed / val_data packed                     OK    norm 54.055863219264
+probe list, val packed / val_data list                         OK    norm 54.055863219264
+apply list                                                     OK    norm 68.183689619563
+apply packed                                                   OK    norm 68.183689619563
+apply packed, val packed                                       OK    norm 68.183689619563
+apply packed N+2                                               RAISE ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (3,2,6)->(3,newaxis,2,6) (3,40,8)->(3,40,newaxis,8) 
+entries array                                                  OK    norm 39.478163105556
+entries tuple of arrays                                        RAISE AttributeError: 'tuple' object has no attribute 'shape'
+probe_derivatives (packed, packed) / y list                    OK    norm 51.351918269191
+probe_derivatives (list, list) / y list                        OK    norm 51.351918269191
+probe_derivatives (packed, packed) / y packed                  OK    norm 51.351918269191
+probe_derivatives (packed, list) mixed                         OK    norm 51.351918269191
+apply_derivatives (packed, packed)                             OK    norm 39.262555622874
+apply_derivatives (list, list)                                 OK    norm 39.262555622874
+stacked C=(2,) probe packed (expected refused: stacked optimization) RAISE NotImplementedError: newton_cg: optimizing a STACKED point (stack C = (2,)) is not supported. The objective is an array of shape C -- one value per stack element -- and the optimize
+RAGGED x0, probe packed                                        RAISE ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (2,4)->(2,4) (40,6)->(40,newaxis,6) 
+RAGGED x0, probe list                                          OK    norm 54.055863219264
+gradient_descent apply packed                                  OK    norm 63.265063915410
+gradient_descent probe packed / y packed                       OK    norm 55.820297574447
+mc_sgd probe packed, old draw packed                           OK    norm 47.798022494600
+mc_sgd probe list, old draw ragged                             OK    norm 47.798022494600
+mc_sgd probe packed, default draw                              OK    norm 47.798022494600
+adam probe packed, old draw packed                             OK    norm 71.082792213644
+adam probe list, old draw ragged                               OK    norm 71.082792213644
+adam probe packed, default draw                                OK    norm 71.082792213644

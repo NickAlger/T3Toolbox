@@ -1,0 +1,10 @@
+FAIL  UT3.apply_corewise_transpose c PackedVectors                   expect TypeError []                             got ValueError: sampling_variables: the held Jp has shape (); expected (3,)
+FAIL  t3.probe_corewise_transpose c PackedVectors                    expect TypeError ['unpack']                     got TypeError: 'PackedVectors' object is not subscriptable
+FAIL  t3.entries PackedVectors                                       expect TypeError []                             got ValueError: PackedVectors: mode size 0 is 4, outside [0, N] with N = 3 the width of the array
+FAIL  t3.unscale_coordinates PackedVectors                           expect TypeError []                             got ValueError: scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a PackedVectors
+FAIL  backend batch repr names the backend module                    expect accept                                   got AssertionError: repr
+FAIL  PackedVectors ACCEPT mode_sizes normalized to ints             expect accept                                   got TypeError: PackedVectors: mode_sizes is a tuple or a list of integers, (N_0, ..., N_(d-1)); got a ndarray
+FAIL  old newton_cg probe uniform ACCEPT packed sample               expect accept                                   got TypeError: t3toolbox.fitting.LeastSquaresBatch: the sample of the probe kind is a tuple or a list of d arrays (
+FAIL  old newton_cg probe uniform ACCEPT packed both                 expect accept                                   got TypeError: t3toolbox.fitting.LeastSquaresBatch: the sample of the probe kind is a tuple or a list of d arrays (
+FAIL  old newton_cg probe uniform ACCEPT packed val_sample           expect accept                                   got TypeError: t3toolbox.fitting.LeastSquaresBatch: the sample of the probe kind is a tuple or a list of d arrays (
+rows: 219; {'PASS': 210, 'FAIL': 9, 'N/A': 0}; PackedVectors present; frontend batch class separate

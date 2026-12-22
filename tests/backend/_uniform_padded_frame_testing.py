@@ -5,12 +5,12 @@
 GARBAGE in every junk entry, read the real parts back, and check that a uniform frame's junk is exactly zero.
 
 Ported from the research prototype ``uniform_testing.py`` (maintainer-local research repo). The garbage is written
-into arrays of the clean layout's own shape and order (``testing_strategy.md``: bitwise invariance needs equal
-layouts).
+into arrays of the clean layout's own shape and order (numpy orders a reduction's sums by stride, so equal layouts
+keep the real entries comparable).
 """
 import numpy as np
 
-import t3toolbox.backend.ufv_conversions as ufc
+import t3toolbox.backend.algebra.ufv_conversions as ufc
 
 
 def _pick(rng, width, count, gappy):
@@ -75,11 +75,11 @@ def scatter_frame(rng, F, widths, old_stores=None, groups=(), gappy=True, garbag
     return (Du, Uu, Lu, Ru, Nsh, (mD, mU, mL, mR)), (pD, pU, pL, pR)
 
 
-def scatter_variations(rng, variations, frame, positions, garbage=True):
-    """Scatter unstacked ragged variations ``(V, H)`` into the uniform layout of ``frame`` (a scattered frame's ``.data``)
+def scatter_coordinates(rng, coordinates, frame, positions, garbage=True):
+    """Scatter unstacked ragged coordinates ``(V, H)`` into the uniform layout of ``frame`` (a scattered frame's ``.data``)
     at that scatter's ``positions``: V on the up slots and the shape prefix, H on (left, down, right); finite garbage in
-    every junk entry (or zeros). Returns the variations ``.data`` (V, H, shape, the frame's variation masks)."""
-    V, H = variations
+    every junk entry (or zeros). Returns the coordinates (V, H), read through the frame's coordinate masks."""
+    V, H = coordinates
     pD, pU, pL, pR = positions
     d = len(V)
     wD, N, wL, wR = frame[0].shape[-2], frame[0].shape[-1], frame[2].shape[-1], frame[3].shape[-1]
@@ -88,8 +88,7 @@ def scatter_variations(rng, variations, frame, positions, garbage=True):
     for i in range(d):
         Vu[i][np.ix_(pU[i], np.arange(V[i].shape[-1]))] = V[i]
         Hu[i][np.ix_(pL[i], pD[i], pR[i + 1])] = H[i]
-    mD, mU, mL, mR = frame[5]
-    return Vu, Hu, frame[4], (mD, mU, mL[:-1], mR[1:])
+    return Vu, Hu
 
 
 def stack_frames(items):

@@ -1,0 +1,20 @@
+EXPECTED CHANGE opt/old_form_probe_packed_uniform (P4-5: the branch refused a packed probe dataset on a uniform x0 from P16 (282b46a9 included; 2026.5.0 ran it); the translation unpacks it first (its run must be the ragged one, opt/old_form_probe_ragged_uniform, bitwise: checked below)): /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/implementer10/battery/rec_old: ['raises ValueError']; /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/implementer10/battery/rec_new: 7 keys
+compared 9588 keys: {'bitwise': 7968, 'rounding': 1620, 'jax': 0}; 3116 notes equal: True
+  bitwise                                                      batch        39
+  bitwise                                                      display      14
+  bitwise                                                      engine       2106
+  bitwise                                                      engine_dtype 39
+  bitwise                                                      harness      70
+  bitwise                                                      jit          7
+  bitwise                                                      opt          58
+  bitwise                                                      oracle       4824
+  bitwise, in a rounding class                                 engine       163
+  bitwise, in a rounding class                                 engine_dtype 4
+  bitwise, in a rounding class                                 harness      6
+  bitwise, in a rounding class                                 oracle       638
+  rounding: both weights, in float32: the product re (float32) engine_dtype 9
+  rounding: both weights: the product of the two wei           engine       539
+  rounding: both weights: the product of the two wei           harness      12
+  rounding: both weights: the product of the two wei           oracle       1041
+  rounding: the oracle's own sums on the uniform lay           oracle       19
+RESULT: PASS

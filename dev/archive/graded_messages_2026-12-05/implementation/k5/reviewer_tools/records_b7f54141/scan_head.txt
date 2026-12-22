@@ -1,0 +1,166 @@
+== A. the names K5 deletes, and the re-export, by area (code / doctest / page)
+  import pack_sample                   {'doctest:library': 1}
+  import pack_vectors                  {'code:tests': 7}
+  is_packed                            {'code:library': 4, 'code:tests': 2}
+  pack_if_ragged                       {'code:library': 12, 'code:tests': 5}
+  pack_sample                          {'code:library': 2, 'doctest:library': 1, 'code:tests': 3}
+  ut3_operations.pack_vectors          {'code:tests': 7}
+  ut3_operations.unpack_vectors        {'code:library': 6, 'code:tests': 1}
+
+== B. container-type reads in the sampling and fitting backend: 27 keys, 92 sites
+  t3toolbox/backend/data_preparation.py | isinstance(_, (tuple, list))        3
+  t3toolbox/backend/fitting.py | _form                                        3
+  t3toolbox/backend/fitting.py | is_jax_ndarray                               2
+  t3toolbox/backend/fitting.py | isinstance(_, (tuple, list))                 8
+  t3toolbox/backend/jets.py | _form                                           1
+  t3toolbox/backend/jets.py | is_ndarray                                      5
+  t3toolbox/backend/jets.py | isinstance(_, (tuple, list))                    8
+  t3toolbox/backend/optimizers.py | is_jax_ndarray                            2
+  t3toolbox/backend/optimizers.py | is_ndarray                                3
+  t3toolbox/backend/optimizers.py | isinstance(_, (tuple, list))              1
+  t3toolbox/backend/optimizers.py | isinstance(_, tuple)                      1
+  t3toolbox/backend/packing.py | _form                                        11
+  t3toolbox/backend/packing.py | is_ndarray                                   3
+  t3toolbox/backend/packing.py | isinstance(_, (tuple, list))                 7
+  t3toolbox/backend/sampling_steps.py | is_ndarray                            4
+  t3toolbox/backend/sampling_steps.py | isinstance(_, (tuple, list))          2
+  t3toolbox/backend/sampling_variables.py | _form                             3
+  t3toolbox/backend/sampling_variables.py | is_jax_ndarray                    1
+  t3toolbox/backend/sampling_variables.py | is_ndarray                        3
+  t3toolbox/backend/sampling_variables.py | isinstance(_, (tuple, list))      12
+  t3toolbox/backend/sampling_variables.py | isinstance(_, tuple)              1
+  t3toolbox/backend/uniform_fitting.py | isinstance(_, (tuple, list))         2
+  t3toolbox/backend/ut3_operations.py | is_ndarray                            1
+  t3toolbox/backend/ut3_operations.py | is_packed                             1
+  t3toolbox/backend/ut3_operations.py | isinstance(_, (list, tuple))          1
+  t3toolbox/backend/ut3_sampling.py | is_packed                               2
+  t3toolbox/backend/utv_sampling.py | is_packed                               1
+
+== C. packing and unpacking inside the backend: 12 keys, 20 sites
+  t3toolbox/backend/data_preparation.py | pack_if_ragged                      1
+  t3toolbox/backend/fitting.py | pack_if_ragged                               2
+  t3toolbox/backend/sampling_steps.py | unpack_index                          1
+  t3toolbox/backend/sampling_variables.py | pack_if_ragged                    3
+  t3toolbox/backend/uniform_fitting.py | pack_if_ragged                       3
+  t3toolbox/backend/uniform_fitting.py | pack_index                           1
+  t3toolbox/backend/uniform_fitting.py | pack_sample                          2
+  t3toolbox/backend/ut3_operations.py | pack_vectors                          1
+  t3toolbox/backend/ut3_sampling.py | pack_if_ragged                          2
+  t3toolbox/backend/ut3_sampling.py | unpack_vectors                          2
+  t3toolbox/backend/utv_sampling.py | pack_if_ragged                          1
+  t3toolbox/backend/utv_sampling.py | unpack_vectors                          1
+
+== D. masking and reductions (where junk can reach): 27 keys, 56 sites
+  t3toolbox/backend/data_preparation.py | multiply-by-mask                    1
+  t3toolbox/backend/data_preparation.py | reduce:sum                          1
+  t3toolbox/backend/fitting.py | mask:_selected                               2
+  t3toolbox/backend/fitting.py | mask:prefix_mask                             1
+  t3toolbox/backend/fitting.py | mask:where                                   1
+  t3toolbox/backend/fitting.py | reduce:sum                                   2
+  t3toolbox/backend/geometry.py | mask:prefix_mask                            1
+  t3toolbox/backend/geometry.py | mask:ufv_apply_variations_masks             1
+  t3toolbox/backend/geometry.py | mask:ut3_apply_masks                        1
+  t3toolbox/backend/geometry.py | mask:where                                  1
+  t3toolbox/backend/geometry.py | reduce:sum                                  9
+  t3toolbox/backend/jets.py | mask:where                                      1
+  t3toolbox/backend/jets.py | reduce:sum                                      2
+  t3toolbox/backend/optimizers.py | mask:where                                6
+  t3toolbox/backend/optimizers.py | reduce:sum                                5
+  t3toolbox/backend/sampling_steps.py | reduce:add                            1
+  t3toolbox/backend/sampling_steps.py | reduce:sum                            3
+  t3toolbox/backend/sampling_variables.py | mask:_mask_variable               3
+  t3toolbox/backend/sampling_variables.py | mask:_masked                      2
+  t3toolbox/backend/sampling_variables.py | mask:prefix_mask                  1
+  t3toolbox/backend/sampling_variables.py | mask:where                        2
+  t3toolbox/backend/sampling_variables.py | multiply-by-mask                  1
+  t3toolbox/backend/ut3_operations.py | mask:prefix_mask                      1
+  t3toolbox/backend/ut3_operations.py | mask:ut3_apply_masks                  1
+  t3toolbox/backend/ut3_operations.py | mask:where                            2
+  t3toolbox/backend/ut3_operations.py | reduce:einsum                         3
+  t3toolbox/backend/utv_sampling.py | mask:ufv_apply_variations_masks         1
+
+== E. per-mode loops (section 6): 84 keys, 126 sites
+  t3toolbox/backend/data_preparation.py | loop enumerate(zip(scales, shape))  1
+  t3toolbox/backend/data_preparation.py | loop zip(sample, scales)            1
+  t3toolbox/backend/data_preparation.py | loop zip(tucker_cores, scales)      1
+  t3toolbox/backend/data_preparation.py | loop zip(y, scales)                 1
+  t3toolbox/backend/fitting.py | loop _BATCH_LEAVES                           1
+  t3toolbox/backend/fitting.py | loop _HOLD_LIST                              2
+  t3toolbox/backend/fitting.py | loop forms                                   1
+  t3toolbox/backend/fitting.py | loop members                                 1
+  t3toolbox/backend/fitting.py | loop mode_sizes                              1
+  t3toolbox/backend/fitting.py | loop order                                   1
+  t3toolbox/backend/fitting.py | loop range(d)                                1
+  t3toolbox/backend/fitting.py | loop self.order                              1
+  t3toolbox/backend/fitting.py | loop self.sample                             1
+  t3toolbox/backend/fitting.py | loop terms                                   2
+  t3toolbox/backend/fitting.py | loop value                                   2
+  t3toolbox/backend/fitting.py | loop want                                    2
+  t3toolbox/backend/fitting.py | loop zip(a, b)                               1
+  t3toolbox/backend/fitting.py | loop zip(shape[w_start:w_start + n_w], W)    1
+  t3toolbox/backend/geometry.py | loop zip(('down', 'up', 'left', 'right'), frame, expected) 1
+  t3toolbox/backend/geometry.py | loop zip(names, ufv_masking.ufv_variation_masks(masks), self.var_ 1
+  t3toolbox/backend/geometry.py | loop zip(names, widths)                     1
+  t3toolbox/backend/geometry.py | loop zip(point_sc, var_sc)                  1
+  t3toolbox/backend/geometry.py | loop zip(shapes[0][-2:], V.shape[-2:])      1
+  t3toolbox/backend/geometry.py | loop zip(shapes[1][-3:], H.shape[-3:])      1
+  t3toolbox/backend/jets.py | helper _arrays                                  2
+  t3toolbox/backend/jets.py | loop enumerate(zip(full_shape, r_shape))        1
+  t3toolbox/backend/jets.py | loop enumerate(zip(ww, p))                      1
+  t3toolbox/backend/jets.py | loop range(d)                                   3
+  t3toolbox/backend/jets.py | loop range(len(value))                          1
+  t3toolbox/backend/packing.py | loop enumerate(zip(got, shape))              1
+  t3toolbox/backend/packing.py | loop range(d)                                1
+  t3toolbox/backend/packing.py | loop zip(F_in, v.shape[:len_P])              1
+  t3toolbox/backend/sampling_steps.py | helper _modes                         3
+  t3toolbox/backend/sampling_steps.py | loop D                                1
+  t3toolbox/backend/sampling_steps.py | loop enumerate(W)                     1
+  t3toolbox/backend/sampling_steps.py | loop full_weight                      1
+  t3toolbox/backend/sampling_steps.py | loop range(len(value))                1
+  t3toolbox/backend/sampling_steps.py | loop range(len(z))                    1
+  t3toolbox/backend/sampling_steps.py | loop vectors                          2
+  t3toolbox/backend/sampling_steps.py | loop zip(np.shape(w_PWo)[:len(order)], order) 1
+  t3toolbox/backend/sampling_steps.py | loop zip(order, a, j)                 5
+  t3toolbox/backend/sampling_steps.py | loop zip(z, (y[i] for i in range(len(z)))) 1
+  t3toolbox/backend/sampling_variables.py | loop D                            2
+  t3toolbox/backend/sampling_variables.py | loop U                            1
+  t3toolbox/backend/sampling_variables.py | loop _ROWS                        1
+  t3toolbox/backend/sampling_variables.py | loop arrays                       4
+  t3toolbox/backend/sampling_variables.py | loop blocks                       1
+  t3toolbox/backend/sampling_variables.py | loop counted                      1
+  t3toolbox/backend/sampling_variables.py | loop directions                   1
+  t3toolbox/backend/sampling_variables.py | loop enumerate(cores)             3
+  t3toolbox/backend/sampling_variables.py | loop enumerate(patterns)          2
+  t3toolbox/backend/sampling_variables.py | loop enumerate(rows)              3
+  t3toolbox/backend/sampling_variables.py | loop enumerate(sample)            1
+  t3toolbox/backend/sampling_variables.py | loop enumerate(spec)              1
+  t3toolbox/backend/sampling_variables.py | loop enumerate(zip(got, shape))   2
+  t3toolbox/backend/sampling_variables.py | loop enumerate(zip(value, expected)) 1
+  t3toolbox/backend/sampling_variables.py | loop expected                     1
+  t3toolbox/backend/sampling_variables.py | loop floating                     2
+  t3toolbox/backend/sampling_variables.py | loop frame[0]                     1
+  t3toolbox/backend/sampling_variables.py | loop graph                        4
+  t3toolbox/backend/sampling_variables.py | loop held_counted                 2
+  t3toolbox/backend/sampling_variables.py | loop held_names                   1
+  t3toolbox/backend/sampling_variables.py | loop kept                         3
+  t3toolbox/backend/sampling_variables.py | loop loose                        2
+  t3toolbox/backend/sampling_variables.py | loop operands                     2
+  t3toolbox/backend/sampling_variables.py | loop order                        1
+  t3toolbox/backend/sampling_variables.py | loop out                          1
+  t3toolbox/backend/sampling_variables.py | loop per_site                     1
+  t3toolbox/backend/sampling_variables.py | loop range(setting.d)             1
+  t3toolbox/backend/sampling_variables.py | loop reads                        1
+  t3toolbox/backend/sampling_variables.py | loop renamed                      1
+  t3toolbox/backend/sampling_variables.py | loop rows                         3
+  t3toolbox/backend/sampling_variables.py | loop rule.reads                   2
+  t3toolbox/backend/sampling_variables.py | loop rules                        3
+  t3toolbox/backend/sampling_variables.py | loop sample                       1
+  t3toolbox/backend/sampling_variables.py | loop tt                           1
+  t3toolbox/backend/sampling_variables.py | loop unknown                      1
+  t3toolbox/backend/sampling_variables.py | loop value                        2
+  t3toolbox/backend/sampling_variables.py | loop want                         4
+  t3toolbox/backend/sampling_variables.py | loop zip(blocks, value)           1
+  t3toolbox/backend/sampling_variables.py | loop zip(rule.reads, args)        1
+  t3toolbox/backend/sampling_variables.py | loop zip(setting.F_in[i], setting.box) 1
+  t3toolbox/backend/sampling_variables.py | loop zip(want, out)               1
+  t3toolbox/backend/uniform_fitting.py | loop enumerate(zip(sizes[name], reference)) 1

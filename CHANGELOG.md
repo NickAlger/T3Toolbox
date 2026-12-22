@@ -3,6 +3,17 @@
 All notable changes to T3Toolbox are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/); versions are `YYYY.MINOR.PATCH`.
 
+## Unreleased
+
+### Fixed
+
+- **Converting to the uniform layout no longer truncates.** `UniformTuckerTensorTrain.from_t3(x, n=, r=)` (and the
+  backend `t3_to_ut3`, which also took `N=`) sliced the cores when a padded size was below the ranks, silently
+  returning another tensor. Every ragged-to-uniform converter that takes padded sizes (`from_t3`, `from_t3weights`,
+  `from_t3frame`, `from_t3variations`, `from_t3frameweights`, `from_t3tangent` and their backend functions) now
+  raises `ValueError` naming the size, its value and its minimum. To lower ranks on purpose, use
+  `TuckerTensorTrain.resize` or `t3svd` first.
+
 ## [2026.5.0] — 2026-11-15
 
 Three headlines. **The store rename** (breaking): the frame stores `up` and `down` swap names, so that a store is

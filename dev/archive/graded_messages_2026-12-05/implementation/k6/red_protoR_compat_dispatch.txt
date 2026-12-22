@@ -1,0 +1,6 @@
+FAILED tests/test_dispatch.py::TestDispatch::test_jit_jets_and_data_preparation
+SUBFAILED(layer="'ragged'") tests/test_dispatch.py::TestAlignmentTiming::test_timing_adds_no_program
+SUBFAILED(layer="'uniform'") tests/test_dispatch.py::TestAlignmentTiming::test_timing_adds_no_program
+SUBFAILED(layer="'ragged'") tests/test_dispatch.py::TestPaddedStartSeam::test_members_and_padded_start
+SUBFAILED(layer="'uniform'") tests/test_dispatch.py::TestPaddedStartSeam::test_members_and_padded_start
+5 failed, 17 passed, 193 subtests passed in 335.01s (0:05:35)

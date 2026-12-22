@@ -31,10 +31,10 @@ import sweep_models as SM
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.shared_geometry as sg
+import t3toolbox.uniform_tangent_vectors as ubv
+import t3toolbox.corewise_vectors as cv
 import t3toolbox.fitting as fitting
-from t3toolbox.backend.regularization import IdentityRegularizer
+from t3toolbox.backend.optimization.regularization import IdentityRegularizer
 
 LAM = 0.3
 TOL = 1e-9          # observed <= ~1e-12 (the oracle's pinv conditions the error, not the library)
@@ -152,28 +152,22 @@ def sampling_matrix(kind, shape, sample, order, weight):
 
 
 # ---- one case ----------------------------------------------------------------------------------------------
-def build_exact_model(geom, x, kind, sample, residual, order, weight, reg, damping):
-    kw = dict(regularizer=reg, hessian='exact', curvature_damping=damping)
-    if kind == 'apply':
-        return fitting.apply_model(geom, x, sample, residual, **kw)
-    if kind == 'entries':
-        return fitting.entries_model(geom, x, sample, residual, **kw)
-    if kind == 'probe':
-        return fitting.probe_model(geom, x, sample, residual, weight=weight, **kw)
-    if kind == 'apply_derivatives':
-        return fitting.apply_derivatives_model(geom, x, sample[0], sample[1], order, residual, weight=weight, **kw)
-    if kind == 'entries_derivatives':
-        return fitting.entries_derivatives_model(geom, x, sample[0], sample[1], order, residual, weight=weight, **kw)
-    return fitting.probe_derivatives_model(geom, x, sample[0], sample[1], order, residual, weight=weight, **kw)
+def build_exact_model(geom, x, kind, sample, y, order, weight, reg, damping):
+    """The exact frontend local model of a fit stated in the 2026.5.0 vocabulary (``sweep_models.build_model``)."""
+    oracle, batch = SM.F.old_vocabulary(kind, sample, y, tuple(x.shape), order, weight)
+    return fitting.local_model(geom, oracle, SM.F.frontend_batch(batch, x), x, regularizer=reg, hessian='exact',
+                               curvature_damping=damping)
 
 
 def _ragged_tangent(v):
-    return v.to_t3tangent() if isinstance(v, ut3m.UT3Tangent) else v
+    if isinstance(v, ubv.UT3Tangent):
+        return v.to_t3tangent()
+    return v.to_t3corewisetangent() if isinstance(v, cv.UT3CorewiseTangent) else v
 
 
 def _coords(v):
     v = _ragged_tangent(v)
-    return np.concatenate([np.ravel(np.asarray(a)) for a in v.variations.data[0] + v.variations.data[1]])
+    return np.concatenate([np.ravel(np.asarray(a)) for a in v.coordinates[0] + v.coordinates[1]])
 
 
 def rel(a, b):
@@ -205,20 +199,20 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, seed=13, W=
     A = t3.TuckerTensorTrain(tuple(rng.standard_normal(c.shape) for c in A0.data[0]),
                              tuple(rng.standard_normal(c.shape) for c in A0.data[1]))
     y = O.S(kind, A.to_dense(), sample, order)
-    Sx = SM.lib_S(x, kind, sample, order)
-    residual = ([np.asarray(a) - np.asarray(b) for a, b in zip(Sx, y)] if kind.startswith('probe')
-                else np.asarray(Sx) - np.asarray(y))
 
     if rep == 'ragged':
         base, pt = (t3m.MANIFOLD if geom_name == 'manifold' else t3m.COREWISE), x
     else:
-        base = ut3m.UNIFORM_MANIFOLD if geom_name == 'manifold' else ut3m.UNIFORM_COREWISE
+        base = t3m.MANIFOLD if geom_name == 'manifold' else t3m.COREWISE
         pt = ut3.UniformTuckerTensorTrain.from_t3(x)
-    geom = sg.shared(base, sharing) if shared else base
-    model = build_exact_model(geom, pt, kind, sample, residual, order, weight, reg,
+    geom = t3m.shared(base, sharing) if shared else base
+    model = build_exact_model(geom, pt, kind, sample, y, order, weight, reg,
                               0.0 if geom_name == 'manifold' else None)
-    p = geom.project(geom.randn(model.frame))
-    q = geom.project(geom.randn(model.frame))
+    if geom_name == 'manifold':   # its randn draws in the (tied) gauged space already
+        at = geom.base_point(pt) if shared else model.frame
+        p, q = geom.randn(at), geom.randn(at)
+    else:                         # the corewise geometry's randn: Gaussian arrays (tied when shared) at the point
+        p, q = geom.randn(model.base_point), geom.randn(model.base_point)
 
     # the dense objective at X
     slots = list(x.data[0]) + list(x.data[1])
@@ -249,8 +243,9 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, seed=13, W=
 
         Hp_or, Wp, xp = oracle_hess(p)
         Hq_or, _, xq = oracle_hess(q)
-        Hp_lib = np.ravel(np.asarray(_ragged_tangent(model.hessian(p)).to_dense()))
-        Hq_lib = np.ravel(np.asarray(_ragged_tangent(model.hessian(q)).to_dense()))
+        H_vec = lambda v: SM.as_vector(geom, model, model.hessian(v))   # the covector H v, as its Riesz image
+        Hp_lib = np.ravel(np.asarray(_ragged_tangent(H_vec(p)).to_dense()))
+        Hq_lib = np.ravel(np.asarray(_ragged_tangent(H_vec(q)).to_dense()))
         res['hvp'] = rel(Hp_lib, Hp_or)
         res['quadratic'] = abs(float(model.quadratic(p)) - float(xp @ Hp_or)) / (np.linalg.norm(xp) *
                                                                                  np.linalg.norm(Hp_or))
@@ -273,7 +268,7 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, seed=13, W=
 
         Hp_or, Cp, pv = oracle_hess(p)
         Hq_or, _, qv = oracle_hess(q)
-        Hp_lib, Hq_lib = _coords(model.hessian(p)), _coords(model.hessian(q))
+        Hp_lib, Hq_lib = _coords(geom.riesz(model.hessian(p))), _coords(geom.riesz(model.hessian(q)))   # vectors
         res['hvp'] = rel(Hp_lib, Hp_or)
         res['quadratic'] = abs(float(model.quadratic(p)) - float(pv @ Hp_or)) / (np.linalg.norm(pv) *
                                                                                  np.linalg.norm(Hp_or))

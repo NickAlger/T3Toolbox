@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simplification arc: what the survey found</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+td.id { white-space: nowrap; font-weight: 600; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.two pre { margin: 0; font-size: .86rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Simplification arc: what the survey found</h1>
+<p class="meta">For Nick. 2026-12-08. Step 2 of your plan: a categorization of what is overcomplicated in T3Toolbox, with a recommendation, the reasons and the costs for each candidate.</p>
+
+<p class="ask"><strong>What I need from you:</strong> no decisions on this page. Read it, then pick where our one-at-a-time discussion starts (section 6 proposes an order), and tell me where the diagnosis in section 2 looks wrong to you. Sections 2 and 6 are the fifteen-minute version; section 3 is the reference for each candidate when we reach it.</p>
+
+<nav>
+<a href="#numbers">1 Numbers</a>
+<a href="#diagnosis">2 Diagnosis</a>
+<a href="#candidates">3 Candidates</a>
+<a href="#tests">4 Tests</a>
+<a href="#stay">5 What stays</a>
+<a href="#questions">6 Questions</a>
+<a href="#trust">7 How far to trust this</a>
+<a href="findings_by_area.html">Second page: findings by area</a>
+</nav>
+
+<h2>Summary</h2>
+<p>Fifteen agents each read one area of the library in depth and reported; I checked the claims this page leans on against the code. The library's code is small (13,000 lines inside 53,000 lines of files), so the weight you feel is not mainly in algorithms. It is in five things: one mathematical object appearing as several code objects; guarantees the mathematics does not ask for; research apparatus inside library functions; a public surface that mirrors the backend function by function; and machinery built for generality that one caller, or none, uses. The numerical kernels themselves (the T3-SVD loop, the zipper, the engine's step functions, the contraction interpreters) came out well and should stay as they are.</p>
+<p>There are 29 candidates below, S1 to S29. About a quarter are mine to do without bothering you, a quarter need one principle from you that settles several at once, and half are real design questions. Detail behind any row is on the <a href="findings_by_area.html">second page</a> under the ids in the last column.</p>
+
+<h2 id="numbers">1. The numbers, as a baseline</h2>
+<table>
+<thead><tr><th>Measure</th><th>Today</th><th>What it says</th></tr></thead>
+<tbody>
+<tr><td>Library lines</td><td>53,300: 13,300 code, 19,200 docstring, 9,100 signature, the rest comments and blanks</td><td>"Lines of code" will move little in this arc. Docstrings are a later unit of work, by your scoping.</td></tr>
+<tr><td>Public functions and methods</td><td>1,298; 706 of them have three or fewer lines of code</td><td>The surface is the mass. This is the number to watch.</td></tr>
+<tr><td>Since 2026.5.0</td><td>code +1,200 lines; docstrings +4,100; <code>raise</code> sites 387 → 605; tests 39,400 → 60,800 lines</td><td>The refactor did not add much code. It added checks, refusals, text, and tests of those.</td></tr>
+<tr><td><code>newton_cg</code></td><td>42 parameters; the examples set at most 8</td><td>See S14.</td></tr>
+<tr><td>Layers under one Newton step</td><td>11 stages from the user's call to the linear algebra, with 9 functions on the path that only forward or re-wrap</td><td>Your "abstraction levels" signpost, measured on one path.</td></tr>
+<tr><td>Padding</td><td>177 sites treat padding, by a mechanical census. Read carefully, about 20 in the uniform algebra and a handful in the engine and the frontend exist only to clean an output.</td><td>See S8.</td></tr>
+<tr><td>Bitwise</td><td>about 5 lines of library code; about 120 sentences that promise it; about 400 exact comparisons of floats in tests</td><td>The bitwise rule lives in tests and promises, hardly in code. See S10.</td></tr>
+<tr><td>Glossary</td><td>249 entries: 62 standard mathematics, 72 a user must learn, 55 developer-only, 33 that exist only because of an implementation choice, 11 research vocabulary, 16 historical or synonyms</td><td>Nearly half the page names internals, history or research. See section 3, cause G.</td></tr>
+<tr><td>Tests</td><td>60,800 lines, 2,090 tests, 14 minutes</td><td>See section 4.</td></tr>
+</tbody>
+</table>
+
+<h2 id="diagnosis">2. The diagnosis: seven causes</h2>
+<p>Your four categories describe what the complication looks like. Sorting the findings by <em>why</em> each exists gave seven causes, and each cause has one principle that would settle most of its cases. That is the form you asked questions to come in.</p>
+<table>
+<thead><tr><th></th><th>Cause</th><th>What it looks like in the code</th><th>The principle that would settle it</th><th>Your category</th></tr></thead>
+<tbody>
+<tr><td class="id">A</td><td>One mathematical object, several code objects</td><td>Nine geometry classes for two geometries. Two classes each for the batch, the local model and <code>newton_cg</code>. Two forms of the corewise frame. Three forms of a sharing partition. The same sweep written three times.</td><td>One object in the mathematics is one object in the code. A layer over it adds only what that layer is for.</td><td>1</td></tr>
+<tr><td class="id">B</td><td>Guarantees beyond the mathematics</td><td>Clean output padding; bitwise agreement with an old version, another layer or another path; identical random draws across layers; a particular gauge; survival of nan input; old call forms refused by name.</td><td>The contract is the represented object, on the real entries, to tolerance, for finite input. Code and tests that serve more than that go.</td><td>2</td></tr>
+<tr><td class="id">C</td><td>Research apparatus inside library functions</td><td><code>newton_cg</code> carries an alignment tuner, a phase profiler, a switching heuristic and a reference-norm policy.</td><td>A library function takes the mathematical inputs of its algorithm. Policies and instruments are composed around it.</td><td>1, 3</td></tr>
+<tr><td class="id">D</td><td>A surface sized by the backend, not by the user</td><td>A frontend method for every backend function; a uniform twin for every method; features with no consumer.</td><td>A public name earns its place by naming a mathematical operation its user performs, or by hiding a gotcha.</td><td>3</td></tr>
+<tr><td class="id">E</td><td>Generality nothing uses</td><td>An engine call that can compute any subset at once (one caller). A linear-algebra solver inside <code>contract</code> for strings nobody writes. A three-output dispatch where 266 of 307 callers discard two.</td><td>Machinery is sized to its callers.</td><td>1</td></tr>
+<tr><td class="id">F</td><td>Checks and refusals</td><td>About 17% of tests assert what raises, with 381 pinned message patterns.</td><td>Already has its own arc (the matcher). The question here is only the order of the arcs.</td><td>(planned)</td></tr>
+<tr><td class="id">G</td><td>Vocabulary</td><td>Mostly a consequence: the padding rules named 30 terms, the research options 11. A few direct cases.</td><td>A name in the code is for something someone operates.</td><td>4</td></tr>
+</tbody>
+</table>
+
+<p>Cause A in one picture. The mathematics has two geometries. The fit path joins the frontend's classes to the backend's by object identity (<code>fitting.py:738</code>):</p>
+<pre><code>if geometry is t3m.MANIFOLD:
+    return bgeo.ManifoldGeometryOps()
+if geometry is t3m.COREWISE:
+    return bgeo.CorewiseGeometryOps()
+if isinstance(geometry, sg.SharedGeometry) and not geometry.is_uniform and shape is not None:
+    base = bgeo.ManifoldGeometryOps() if geometry.base is t3m.MANIFOLD else bgeo.CorewiseGeometryOps()
+    return base.with_sharing(geometry.sharing, shape)</code></pre>
+<p>The frontend <code>MANIFOLD</code> is not a layer over <code>ManifoldGeometryOps</code>: both call the algebra directly, in parallel. Sharing is a field in the backend and a wrapper class in the frontend. <code>UNIFORM_MANIFOLD</code> is a further pair.</p>
+
+<p>Cause B in one picture: the coordinate inner product of two uniform tangents, today and under "padding is don't-care, input is finite".</p>
+<div class="two">
+<pre><code># today (utv_operations.py:438)
+def masked(v):
+    real = _supercore_real_slots(
+        ufv_masking.ufv_apply_variations_masks,
+        v[:2], v[2:])
+    return tuple(
+        xnp.where(m, sc, xnp.zeros((), dtype=sc.dtype))
+        for sc, m in zip(v[:2], real))
+masked_a, masked_b = masked(a), masked(b)
+total = 0.0
+for sa, sb in zip(masked_a, masked_b):
+    total = total + xnp.sum(sa * sb, axis=...)</code></pre>
+<pre><code># one operand masked: its padding is 0,
+# so the other's padding never enters the sum
+tkv, ttv = ufv_masking.ufv_apply_variations_masks(a)
+return ((tkv * b[0]).sum(axis=...)
+        + (ttv * b[1]).sum(axis=...))</code></pre>
+</div>
+<p>The left version builds boolean masks and selects with <code>where</code> on both operands. The only inputs for which the two differ are nan and inf in the padding.</p>
+
+<h2 id="candidates">3. The candidates</h2>
+<p>"Whose call" is my reading of your working preferences: <strong>mine</strong> means a small or medium software decision I would make and report; <strong>principle</strong> means one answer from you settles the row and its siblings; <strong>design</strong> means we should talk it through from the mathematics.</p>
+
+<h3>A. One mathematical object, several code objects</h3>
+<table>
+<thead><tr><th></th><th>Candidate</th><th>What I would do</th><th>For</th><th>Against, or the risk</th><th>Whose call</th><th>Detail</th></tr></thead>
+<tbody>
+<tr><td class="id">S1</td><td>Nine geometry classes for two geometries</td><td>One object per geometry. The frontend geometry is the backend one plus the safe-mode checks; ragged or uniform is read from the data, as numpy or jax already is; sharing is a field.</td><td>Removes the identity lookup, the "uniform point needs a uniform geometry" rule and its errors, and the four-way dispatch in <code>SharedGeometry</code>.</td><td>A real refactor of <code>fitting.py</code> and both <code>optimizers.py</code>. The objects are jit compilation keys, so equality must stay right.</td><td>design</td><td>B2, C1, F13, J7</td></tr>
+<tr><td class="id">S2</td><td>The geometry protocol has 18 members; the mathematics names four (frame, projection, retraction, metric)</td><td>Keep the mathematical members and what the exact Hessian needs. The continuation and reference-norm members leave with S14.</td><td>A geometry reads as a geometry.</td><td>Depends on S14.</td><td>follows S14</td><td>J6</td></tr>
+<tr><td class="id">S3</td><td>The corewise frame is <code>(B, G, G, G)</code> in the frontend and <code>(B, G)</code> in the backend, with translation between them and a <code>retract</code> that guesses which it was given</td><td>Decide the form from the mathematics, once. This is the "check-in on <code>t3_corewise_frame</code>" already on your list.</td><td>Removes a translation layer and a guess that can fail.</td><td>Each form has a mathematical reading; I do not yet have a firm view which is right.</td><td>design</td><td>B3, J9</td></tr>
+<tr><td class="id">S4</td><td><code>T3Variations</code> is a class of its own, but the library only ever builds one to wrap it in a <code>T3Tangent</code></td><td>A tangent holds its frame and its variation arrays. No separate class.</td><td>About 350 lines in the ragged layer, and the uniform twin; removes arithmetic on variations that skips the same-frame check.</td><td>Variations without a frame are what an optimizer's inner loop works on; the backend already uses raw tuples there, so I think nothing is lost.</td><td>design</td><td>B1</td></tr>
+<tr><td class="id">S5</td><td><code>LeastSquaresBatch</code>, <code>LocalModel</code> and <code>newton_cg</code> each exist twice, frontend and backend, under the same name</td><td>The frontend functions unwrap and call. One batch class (see S23).</td><td>One thing to read per concept.</td><td>The frontend batch exists for <code>PackedVectors</code>; settled by S23.</td><td>follows S23</td><td>J8</td></tr>
+<tr><td class="id">S6</td><td>Functions split into <code>probe_</code> / <code>apply_</code> / <code>entries_</code> versions where the formula is the same (22 functions; the derivative-to-Taylor conversion is one table of factorials behind seven public functions)</td><td>One function where the computation is one; separate functions only where the computation differs.</td><td>About 14 fewer names. This is your own criterion for the split; the code follows a wider one that agents added ("or the check of its arguments differs").</td><td>The per-kind functions give more specific error messages.</td><td>principle</td><td>I2, I3, I10; O-R7</td></tr>
+<tr><td class="id">S7</td><td>The same computation written two or three times: the inner-product sweep (3), reduce-to-minimal-ranks (3), the rank recurrences (2), the tied-residual loop (3), five uniform padded-frame helpers that are copies of the ragged ones, seven converters between three forms of a sharing partition</td><td>Write each once.</td><td>About 300 lines; fewer places for the copies to drift.</td><td>Low. Each is checked by existing tests.</td><td>mine</td><td>D1, D2, D4, A7, E7, E10, F3, F11, F12</td></tr>
+</tbody>
+</table>
+
+<h3>B. Guarantees beyond the mathematics</h3>
+<table>
+<thead><tr><th></th><th>Candidate</th><th>What I would do</th><th>For</th><th>Against, or the risk</th><th>Whose call</th><th>Detail</th></tr></thead>
+<tbody>
+<tr><td class="id">S8</td><td>Padding (2ii). Code that only cleans an output's padding or only matters for non-finite junk: about 20 sites in the uniform algebra, the engine's masking of every output, a second masking in the uniform transposes, <code>zero_padding=</code> on six constructors, a public <code>apply_masks()</code></td><td>Delete it. Keep masking where a sum runs over a padded axis, since that is what keeps the real entries right. A function that needs zero padding in its input (<code>pad_safe_svd</code>) masks its own input.</td><td>150 to 250 library lines, about 45 test assertions, and some of the 30 glossary terms about masks.</td><td>One case needs your ruling: the padding of a <em>gradient</em> with respect to raw supercores. Its mathematical value is zero, and a corewise optimizer adds it back into the point, so junk there could grow step by step. I would keep that one zero, as mathematics and not as cleaning.</td><td>principle (given), one case to rule</td><td>E2–E6, E16, H4, C5, C7, I8</td></tr>
+<tr><td class="id">S9</td><td>The pad-safe SVD (an SVD of a padded matrix that keeps the real block's singular vectors orthonormal even when the real block is rank-deficient) is used in every uniform T3-SVD and norm, not only where a frame is built</td><td>Use it only to build frames. Elsewhere a plain SVD gives the same tensor.</td><td>About 165 lines; <code>ut3_svd.py</code> is three times its ragged twin because of this. Each retraction should get faster (two QRs and two sorts fewer per SVD).</td><td>At a rank-deficient point the uniform <code>t3svd</code> would return cores that are not orthonormal on their real blocks: the same tensor in a different gauge. The speed gain is an estimate, not a measurement.</td><td>design (a 2iv case)</td><td>E1, E7</td></tr>
+<tr><td class="id">S10</td><td>Bitwise (2i). Six tests keep frozen copies of old implementations and require today's code to match them bit for bit ("Do not modernize"). About 50 tests run a computation twice to show "frontend equals backend, bit for bit". The uniform padded-frame start is built to reproduce the ragged start's random draw exactly. Tied Tucker factors are kept as one array object, not just equal values. <code>corewise_equal</code> on 13 classes.</td><td>Delete; a tolerance where a mathematical claim remains. Keep seeded reproducibility within a layer, and exact equality for masks, ranks and data that was only moved.</td><td>The frozen-copy tests block exactly the refactors this arc wants. About 1,500 test lines and 150 library lines.</td><td>Low.</td><td>principle (given)</td><td>F4, F9, F10, A13, B9, C9, I4; lane K</td></tr>
+<tr><td class="id">S11</td><td>Gauge (2iv), four cases: (a) <code>MANIFOLD.inner</code> and <code>norm</code> demand gauged operands, with machinery that records an operand's scale inside a frozen dataclass so the check does not misfire; (b) <code>T3Tangent.allclose</code> compares coordinates, so a tangent is "not close" to its own oblique projection; (c) the default reference gradient norm in <code>newton_cg</code> depends on an arbitrary seeded frame at the zero tensor; (d) ten gauge-moving methods on the tensor class, where two state the mathematics</td><td>Case by case, as you said. My leans: (a) return the gauge-invariant value; (b) compare as tangents; (c) see S14; (d) keep "orthogonalize relative to core <em>i</em>" and drop the single-sweep steps.</td><td>(a) removes about 45 library and 300 test lines.</td><td>(a) costs one projection per user-level inner product (the optimizer's inner loop does not use this method).</td><td>design</td><td>B4, B5, A2, J4</td></tr>
+<tr><td class="id">S12</td><td>Compatibility (2iii). Refusals and messages that name the 2026.4.0 and 2026.5.0 call forms; a display layout kept as "the 2026.5.0 table" and one line kept byte for byte from 2026.2.0; a <code>use_jax</code> argument accepted and ignored; and in the tests a translation layer that lets about 150 call sites keep using the 2026.5.0 interface</td><td>Delete from the library. Port the tests to the current interface.</td><td>The tests then read as the library reads.</td><td>Porting 150 call sites is work, though mechanical.</td><td>mine</td><td>J11, J12, F17, D8; lane K</td></tr>
+<tr><td class="id">S13</td><td>The frame-consistency checkers carry guards for nan, inf, a failed SVD and overflow: about 50 code lines and 230 test lines</td><td>Remove, if "the caller supplies finite input" covers the checkers too.</td><td>Consistent with 2ii.</td><td>A checker is where a user with a nan would first look for help; a bare <code>LinAlgError</code> is less friendly.</td><td>principle</td><td>D5</td></tr>
+</tbody>
+</table>
+
+<h3>C. Research apparatus inside library functions</h3>
+<table>
+<thead><tr><th></th><th>Candidate</th><th>What I would do</th><th>For</th><th>Against, or the risk</th><th>Whose call</th><th>Detail</th></tr></thead>
+<tbody>
+<tr><td class="id">S14</td><td><code>newton_cg</code> has 42 parameters. Twelve tune the padded-frame alignment, in two mirrored families; six of those are set nowhere in tests, examples or docs. <code>timing=</code> is a phase profiler threaded through the local model, the alignment and the geometry protocol (280 code lines, 700 test lines). <code>hessian='switch'</code> is a heuristic change from Gauss-Newton to the exact Hessian (4 knobs, 650 test lines). The reference gradient norm has three modes and two overrides. The result record has 42 fields; the display module is 687 lines.</td><td><code>newton_cg</code> takes the inputs of the algorithm: a start point or a start frame, the Hessian, the tolerances, one reference number, a callback. The alignment is a function the user calls first and passes in. Switching is two calls. Timing is a profiler's job.</td><td>The largest single reduction in what a reader must hold. The surveyor's figures add to roughly 800 code lines and 2,500 test lines. <code>examples/fit_hilbert_tensor_newton_cg.py</code> already writes Newton-CG in about 50 lines over <code>local_model</code>, which says the seams are in the right place.</td><td>These features were moved into the library from T3Polynomial's scripts in 2026.4.0, on purpose. One call is convenient. If they leave <code>newton_cg</code>, each needs a home: a library function, or the research repository.</td><td>design</td><td>J1–J5, J10, J11, F1, F5</td></tr>
+<tr><td class="id">S15</td><td>The alignment's schedule has six knobs; only <code>max_passes</code> and the seed are ever set</td><td>Expose those two. The two-colour schedule stays as it is: it is what makes the iteration converge.</td><td>Four fewer parameters on seven signatures.</td><td>Someone tuning the alignment edits the function instead of passing a keyword.</td><td>mine, after S14</td><td>F1, F2</td></tr>
+<tr><td class="id">S16</td><td><code>continuation_ranks</code>: a rank-growth rule with four tuning knobs and no library caller</td><td>Ask you whether it is the paper's rule (stays) or an experiment (research repository).</td><td></td><td></td><td>design, small</td><td>A14, D16</td></tr>
+</tbody>
+</table>
+
+<h3>D. A surface sized by the backend, not by the user</h3>
+<p>Your guide says the backend should let raw-tuple users do everything the frontend does. The code has grown the converse as well: the frontend offers everything the backend does. Nothing in the guide asks for that.</p>
+<table>
+<thead><tr><th></th><th>Candidate</th><th>What I would do</th><th>For</th><th>Against, or the risk</th><th>Whose call</th><th>Detail</th></tr></thead>
+<tbody>
+<tr><td class="id">S17</td><td>The tensor class has 15 sampling methods; 12 are derivatives of the sampling maps (ambient and corewise transposes, corewise tangents, corewise Hessians), with 12 uniform twins. No library code or example calls them: fitting calls the backend.</td><td>The tensor keeps <code>entries</code>, <code>apply</code>, <code>probe</code>. The derivatives are backend functions, for people writing optimizers.</td><td>24 members; about 600 lines of file.</td><td>A user differentiating by hand with a frontend object must unwrap <code>.data</code>.</td><td>principle</td><td>A1, C8, H12</td></tr>
+<tr><td class="id">S18</td><td>The uniform frontend is a complete second interface: 299 public members, 102 of them a single backend call. Fitting and the optimizers use a small core of it.</td><td>Size it by what uniform is for (fitting under jit): the containers, conversion both ways, T3-SVD, sampling, the tangent operations the optimizers need. For the rest, <code>to_ragged()</code>.</td><td>The largest surface question: up to 200 members.</td><td>A user with a jitted pipeline of uniform arithmetic loses it. 51 of the 145 how-do-I example files exercise the uniform layer. I do not know how much of that your colleagues use.</td><td>design</td><td>C15</td></tr>
+<tr><td class="id">S19</td><td>Edge weights: <code>T3Weights</code>, <code>T3FrameWeights</code>, their uniform twins, weighted norms. About 600 code lines, 1,800 lines of file, 1,360 test lines. No optimizer, geometry or example consumes them. <code>t3_weighted_norm(x, W)</code> is absorb followed by <code>norm</code>.</td><td>Ask: is a consumer coming (a preconditioned optimizer)? If not soon, keep <code>absorb</code> and move the rest to the research repository.</td><td>A whole feature's worth of surface.</td><td>If the preconditioner is next, removing and re-adding is waste.</td><td>design</td><td>A3, A4, B14, C13, E10</td></tr>
+<tr><td class="id">S20</td><td>37 named sampling entries of 2 to 7 lines, each with one caller. 18 are uniform twins that differ from the ragged one only in a layout check; the engine serves both layouts already.</td><td>One function per operation for both layouts. Whether the named entries stay at all, or callers ask the engine for a variable by name, is worth discussing.</td><td>18 functions for certain; 37 at most.</td><td>Named entries are how a backend user finds an operation without learning the engine's variable names.</td><td>principle</td><td>H5, H6</td></tr>
+<tr><td class="id">S21</td><td>Public functions nothing in the library calls: six dual-jet converters left over from before the engine built its own seed, eleven data-preparation one-liners, six packing checkers, five corewise operations, dead code in <code>stacking</code>, two dense SVDs used only by their own doctests</td><td>Remove what is dead or left over. For the data-preparation recipes, keep the two with a real gotcha.</td><td>About 40 names.</td><td>Low.</td><td>mine</td><td>I1, I6, I9, G5, G6, D6, D11, H7, H9</td></tr>
+<tr><td class="id">S22</td><td>One-liners and mirrors on frames and tangents: six spellings of one coordinate dot, about 16 constructors, predicates on a tangent that forward to its frame, 13 to 15 descriptions of an object's sizes per class</td><td>Keep the member that names the mathematics; the rest are the user's one-liner.</td><td>About 40 members.</td><td>Each removal is a small judgement; I would show you a sample before doing the rest (your step 4).</td><td>principle, then mine</td><td>B6–B8, A8, A9, C10, C12</td></tr>
+<tr><td class="id">S23</td><td><code>PackedVectors</code> and the second <code>LeastSquaresBatch</code>: a wrapper type that carries the mode sizes through the uniform frontend, to catch a packed array built for other mode sizes. About 250 code lines and 1,100 test lines; the backend recognizes the class by its name to word messages.</td><td>The uniform layer takes a plain packed array. Entries beyond a mode's size are padding, hence don't-care. The width is checked once, where ragged becomes packed.</td><td>Removes a type, a second batch class, and the layer rule's refusals.</td><td>This is the packing arc's central ruling. A hand-built packed array of the wrong sizes is then truncated silently, as any other junk would be.</td><td>design</td><td>C3, I7; lane O §3.1</td></tr>
+</tbody>
+</table>
+
+<h3>E. Generality nothing uses</h3>
+<table>
+<thead><tr><th></th><th>Candidate</th><th>What I would do</th><th>For</th><th>Against, or the risk</th><th>Whose call</th><th>Detail</th></tr></thead>
+<tbody>
+<tr><td class="id">S24</td><td>The sampling engine lets one call carry two directions and two adjoints at once. About 15 of the 58 rows of the probe graph, a copy of the adjoint path under private names, the held seed and its bookkeeping exist for that. One library call uses it (the exact Hessian-vector product).</td><td>One direction and one seed per call; the transposes pass <code>c</code> as an argument. The mathematics has one adjoint, <code>g(seed)</code>: the gradient is <code>g(M r)</code>, a transpose is <code>g(c)</code>, the Gauss-Newton product is <code>g(M J p)</code>.</td><td>The graph becomes the paper's recurrences with nothing beside them. About 125 lines and several engine concepts.</td><td>Medium confidence. The surveyor expects no sweep to be repeated; that is unmeasured. It reworks the seed route built on 12-07. I would prototype and time it before asking you.</td><td>design</td><td>H1, H2, H3</td></tr>
+<tr><td class="id">S25</td><td><code>contract</code> works out the sizes of its axis groups by exact rational row reduction (110 lines). A 20-line propagation gives the same answer on all 118 strings the library writes.</td><td>Replace it.</td><td>85 lines out of the foundation.</td><td>A future string that needs the general solver raises and asks for <code>len_X=</code>.</td><td>mine</td><td>G4</td></tr>
+<tr><td class="id">S26</td><td><code>get_backend</code> returns three things; 266 of 307 call sites keep one, mostly after a separate line that works out <code>use_jax</code></td><td>A one-line <code>xnp_of(*arrays)</code> for those sites. Merge the two value-hashing mixins into one.</td><td>100 to 290 lines across 49 files; one fewer idiom to learn.</td><td>Wide but mechanical.</td><td>mine</td><td>G1, G2</td></tr>
+<tr><td class="id">S27</td><td>Boundary TT ranks above 1 ("tails") are allowed everywhere so that <code>+</code> can concatenate every core. Cost: <code>tt_squash_tails</code> at 29 sites, flags, a uniform twin.</td><td>Discuss. Building the sum's end cores directly, as in standard TT addition, would let boundary ranks be 1 always.</td><td>Removes a concept and a glossary entry.</td><td>A long-standing design. Who relies on tails is not established.</td><td>design</td><td>D14</td></tr>
+<tr><td class="id">S28</td><td>Two complete T3-SVD algorithms (the interlaced sweep, and the two-phase one used with sharing), with rank prediction and the uniform twin doubled to match</td><td>Discuss, after measuring the two-phase one's cost and accuracy without sharing.</td><td>One algorithm, if the general one is as good.</td><td>Unknown until measured.</td><td>design, later</td><td>D3</td></tr>
+<tr><td class="id">S29</td><td>Stacking is a general tree-walker; most callers stack a list along leading axes. The uniform side has 90 lines to stop the walker descending into the integer <code>shape</code> tuple.</td><td>Size it to its callers.</td><td>About 130 lines.</td><td>Low.</td><td>mine</td><td>D7, E9</td></tr>
+</tbody>
+</table>
+
+<h3>F. Checks and refusals (the matcher arc's ground)</h3>
+<p>Not for this arc, with one consequence for it. The matcher plan has every public backend function call the matcher: about 440 functions today. Causes A, D and E remove public functions, so the matcher arc gets smaller if it comes after. Two things could be decided now because they are cheap: whether tests go on pinning the wording and order of error messages (381 patterns), and whether inputs that used to run correctly should still be refused (lane O, rule R4).</p>
+
+<h3>G. Vocabulary</h3>
+<table>
+<thead><tr><th>Group</th><th>Terms</th><th>What removes them</th></tr></thead>
+<tbody>
+<tr><td>Names for rules about padding and masks (30 of the 33 "implementation" terms)</td><td>gappy mask, prefix mask, same-mask precondition, pad-safe, mask holder, ...</td><td>S8, S9. Many of the words go when the rules go.</td></tr>
+<tr><td>Research vocabulary that reached the code through option names</td><td>cone merit, captured hint energy, countable step, rounding gate, ...</td><td>S14, S15.</td></tr>
+<tr><td>One word, several things</td><td><code>stack_shape</code> is <code>C</code> on a tensor and <code>K + C</code> on a tangent; three unrelated "weights"; ragged/uniform called layer, layout and form about equally often; padding called junk, garbage and don't-care</td><td>Direct renames. Worth a short session of the propose-and-react kind.</td></tr>
+<tr><td>The <code>fv_</code> / <code>tv_</code> prefixes</td><td>73 backend functions</td><td>The two prefixes draw a distinction the <code>corewise</code> marker already draws. Merging is about 1,800 edits and helps backend readers only. I lean against doing it in this arc.</td></tr>
+<tr><td>Process labels in code</td><td>About 60 comments and one error message cite slice and decision ids (P16, O-21, D9)</td><td>Mine: remove.</td></tr>
+</tbody>
+</table>
+
+<h2 id="tests">4. The test suite</h2>
+<p>The surveyor's estimate, uncertain by five to ten points per row. Most of what can go, goes as a consequence of the candidates above.</p>
+<table>
+<thead><tr><th>Bucket</th><th>Share of tests</th><th>Share of lines</th><th>What happens to it</th></tr></thead>
+<tbody>
+<tr><td>Essential</td><td>55–65%</td><td>55–60%</td><td>Stays.</td></tr>
+<tr><td>What raises, and with what words</td><td>about 17%</td><td>about 12%</td><td>The matcher arc.</td></tr>
+<tr><td>The same property at several levels, or near-copies</td><td>8–12%</td><td>10–15%</td><td>Shrinks with the surface (S17, S18, S20). Where a method only forwards, one small test says so.</td></tr>
+<tr><td>Plumbing: mocks, signature order, removed names, object identity</td><td>5–7%</td><td>5–6%</td><td>S10, S12.</td></tr>
+<tr><td>Don't-care behaviour as the subject</td><td>3–5%</td><td>4–6%</td><td>S8, S10. A further 10% of tests carry one such assertion, a one-line edit each.</td></tr>
+</tbody>
+</table>
+<p>Two points beyond the buckets. The 94 tests that put junk into <em>input</em> padding and check the real entries are right under your principle and stay; the 45 that assert zero in <em>output</em> padding are the ones that go. And <code>test_dispatch.py</code> (4,500 lines) takes about half the suite's time, most of it compiling under eager jax to re-test one dispatch helper per function; running each case once under <code>jit</code> proves the same claim. The surveyor's estimate, at medium confidence, is that a fifth or more of the suite's time could be saved there.</p>
+
+<h2 id="stay">5. What came out well and should stay</h2>
+<p>I asked every surveyor for this, as a guard against finding complication everywhere.</p>
+<table>
+<thead><tr><th>What</th><th>Why it earns its place</th></tr></thead>
+<tbody>
+<tr><td>The engine's step functions and its graph as plain rows</td><td>Each step is one product-rule line of the paper. The long signatures are one array per line, not hidden complexity.</td></tr>
+<tr><td><code>contract</code> and <code>jet_contract</code></td><td><code>jet_contract</code> is the library's only implementation of jet arithmetic. 198 scattered contractions became 92 calls in one module.</td></tr>
+<tr><td>The T3-SVD's 15-line loop, the zipper scan, <code>t3_orthogonal_representations</code>, the matricization SVDs in <code>linalg</code></td><td>They read as the algorithms in the paper.</td></tr>
+<tr><td>The four-store frame and the numerical same-frame check</td><td>The check guards a real precondition: a sign-flipped frame of the same point gives a wrong answer without it.</td></tr>
+<tr><td>The backend local model's reuse of the frame sweep; the oracle as the one seam between optimizer and objective; the branch-free Steihaug CG</td><td>Memory (your stated preference) and a clean separation.</td></tr>
+<tr><td>The pad-safe SVD where frames are built; prefix masks computed on the host from rank recurrences</td><td>Without the first, a frame at a rank-deficient padded point is not orthonormal (checked by running it). The second avoids recompiling.</td></tr>
+<tr><td>Value-hashed frozen classes as jit keys</td><td>Sound and small (150 to 200 lines). It can be trimmed (S26), not replaced.</td></tr>
+<tr><td>The alignment's two-colour schedule; sharing's mathematics (the per-group thin SVD, the tied projection, group ceilings)</td><td>The first is what converges. The second is stable and correct; sharing's bulk is in its representation layer (S7), not here.</td></tr>
+<tr><td>The dense reference and the tests built on it; the tests that poison input padding</td><td>They state what the operations mean.</td></tr>
+</tbody>
+</table>
+
+<h2 id="questions">6. Questions for our discussion, in a proposed order</h2>
+<p>Each will get its own full treatment when we reach it. The order runs from what settles the most to what settles the least, and puts one you have largely answered first, so we can calibrate on easy ground. "Cost to reverse" assumes the candidates it settles were carried out.</p>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Settles</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Is the contract of every function "the represented object, on the real entries, to tolerance, for finite input", so that nothing is promised about representation unless the function's name is about representation?</td><td>Yes, with two named exceptions: a gradient's padding is zero, and a function documented to return a frame returns an orthonormal one.</td><td>Keep gauge and padding promises function by function.</td><td>S8, S9, S10, S11, S13</td><td>Low per site; each deleted mask or check is a line to put back.</td></tr>
+<tr><td>2</td><td>Who is a frontend class for: the user of that mathematical object, or everyone who might call the backend?</td><td>The user of the object. Tools for writing optimizers live in the backend.</td><td>Keep the mirror.</td><td>S17, S21, S22</td><td>Low: a removed method is a two-line forwarder.</td></tr>
+<tr><td>3</td><td>What goes inside <code>newton_cg</code>, and where do the alignment, the switching rule, the timing and the reference norm live if not there?</td><td>The algorithm's inputs only. Alignment as a library function called first; switching as two calls; timing out; the reference as a number.</td><td>Keep one call that does all of it.</td><td>S14, S15, S2, S16</td><td>High: this is the largest change, and T3Polynomial's scripts would change with it.</td></tr>
+<tr><td>4</td><td>Should one mathematical object be one code object across frontend and backend, ragged and uniform?</td><td>Yes for the geometry and the tangent. For the corewise frame, decide the form first.</td><td>Keep parallel hierarchies and translate between them.</td><td>S1, S3, S4, S5</td><td>Medium: a refactor of the fitting path each way.</td></tr>
+<tr><td>5</td><td>What is the uniform frontend for?</td><td>Fitting under jit, plus containers and conversion.</td><td>A complete mirror of the ragged frontend.</td><td>S18, part of S20</td><td>Medium: removed twins are short, but there are many, with their how-do-I pages.</td></tr>
+<tr><td>6</td><td>Is a packed array's content beyond a mode's size padding like any other, or a user error worth a wrapper type?</td><td>Padding like any other.</td><td>Keep <code>PackedVectors</code>.</td><td>S23, S5</td><td>Medium.</td></tr>
+<tr><td>7</td><td>When do <code>probe</code>, <code>apply</code> and <code>entries</code> get separate functions?</td><td>When the computation differs. Not when only the check of the arguments differs.</td><td>The wider rule the code follows now.</td><td>S6, S20</td><td>Low.</td></tr>
+<tr><td>8</td><td>Edge weights: is a consumer coming?</td><td>You tell me.</td><td></td><td>S19</td><td>Medium: 1,800 lines to restore from git.</td></tr>
+<tr><td>9</td><td>Should one engine call compute any subset of quantities, or one direction and one adjoint?</td><td>The second, after a prototype shows no sweep is repeated.</td><td>Keep the any-subset call.</td><td>S24</td><td>Medium.</td></tr>
+<tr><td>10</td><td>Two old designs: boundary ranks above 1, and two T3-SVD algorithms.</td><td>Talk them through; I have leans, not recommendations.</td><td></td><td>S27, S28</td><td>High for tails (it reaches <code>+</code>).</td></tr>
+<tr><td>11</td><td>Order of arcs: this one before the matcher and before P19?</td><td>Yes: both get smaller.</td><td>P19 first, as planned.</td><td>F</td><td>None.</td></tr>
+</tbody>
+</table>
+<p>The "mine" rows (S7, S12, S21, S25, S26, S29, the process labels) need no discussion; they would be the first slices of the plan, and good material for your step 4, where you look at concrete changes I propose unprompted.</p>
+
+<h2 id="trust">7. How far to trust this</h2>
+<table>
+<thead><tr><th>Kind of claim</th><th>Standing</th></tr></thead>
+<tbody>
+<tr><td>The line and function counts in section 1</td><td>Measured by a script I wrote (<code>survey/metrics.py</code>).</td></tr>
+<tr><td>What the code does at a cited place</td><td>Read by a surveyor. I re-read the ones this page quotes: the geometry lookup, the corewise frame translation, the 42 parameters, the 266 of 307 dispatch sites, the absence of any weights consumer, the frozen CG test, the reference's imports.</td></tr>
+<tr><td>"No library caller"</td><td>Counted by search. Exact for distinctive names; an upper bound where a method name is shared by several classes. The engine's step functions are named in strings and look unused to a search; they are not.</td></tr>
+<tr><td>Sizes ("about 350 lines")</td><td>Surveyors' estimates, unverified. Treat as order of magnitude.</td></tr>
+<tr><td>Performance (S9 is faster; S24 repeats no sweep; the uniform alignment's whole-loop jit pays or does not)</td><td>Reasoned, not measured. Each would be measured before it is proposed for building.</td></tr>
+<tr><td>The buckets in section 4</td><td>One surveyor's sampling of a 61,000-line suite.</td></tr>
+</tbody>
+</table>
+<p>A rough tally of the surveyors' estimates, if most candidates were taken: a quarter to two fifths of the public surface, depending mostly on the uniform frontend (S18); perhaps a fifth of the code lines; perhaps a quarter of the tests. These are barometer readings, not targets, and I have not verified them.</p>
+<p>The surveyors also found eleven things that look wrong and are not simplifications (a misnamed output, two checks that disagree, a tolerance chosen by the wrong test, stale signature comments). They are listed at the end of the <a href="findings_by_area.html#bugs">second page</a> so they are not lost; none is scheduled.</p>
+<p>The surveyors' full reports, with the place, an excerpt, the options and what would be lost for every finding, are the markdown files in <code>dev/simplification/survey/</code>; the common brief they worked from is <code>BRIEF_COMMON.md</code> there. Nothing in the library or the tests was changed.</p>
+
+</main>
+</body>
+</html>

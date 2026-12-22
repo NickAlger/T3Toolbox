@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docstring guidelines: second run, draft 6 against draft 4</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 96rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; font-weight: normal; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; max-width: 72rem; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; font-size: .8rem; line-height: 1.4; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.two > div { min-width: 0; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Docstring guidelines: second run, draft 6 against draft 4</h1>
+<p class="meta">For Nick. 2026-12-09. Three new agents wrote the same three docstrings under draft 6
+(<a href="GUIDELINES_draft6.md">GUIDELINES_draft6.md</a>), the version written as aims and ideas. This page puts
+each beside the first run's. The first run's page is <a href="trial_report.html">trial_report.html</a>.</p>
+
+<p class="ask"><strong>What I need from you:</strong> your reading of the pairs, and the four questions in the
+<a href="#decisions">last table</a>. One sample of each is a small experiment: two writers given the same page differ
+by about as much as these two runs do, so read the differences as hints.</p>
+
+<h2>Summary</h2>
+<table>
+<thead><tr><th>Function</th><th>Today (lines)</th><th>First run, draft 4</th><th>Second run, draft 6</th></tr></thead>
+<tbody>
+<tr><td><code>T3Tangent.probe_transpose</code></td><td>70</td><td>42 lines, 1 links, longest paragraph 52 words</td><td>40 lines, 6 links, longest paragraph 84 words</td></tr>
+<tr><td><code>tv_orthogonal_gauge_projection</code></td><td>12</td><td>37 lines, 3 links, longest paragraph 86 words</td><td>49 lines, 5 links, longest paragraph 79 words</td></tr>
+<tr><td><code>probe_rescale_coordinates</code></td><td>85</td><td>35 lines, 5 links, longest paragraph 100 words</td><td>44 lines, 6 links, longest paragraph 103 words</td></tr>
+
+</tbody>
+</table>
+<p>Your two complaints about the first run were the linking and the dense paragraphs. <strong>The linking improved:
+the paragraphs did not.</strong> Every docstring has more links, and they are real role links. But the longest
+paragraph is as long as before in two docstrings and longer in the third, and nobody used a list. All examples pass
+under doctest; I re-ran them.</p>
+
+<h2>Side by side</h2>
+<h3><code>T3Tangent.probe_transpose</code></h3>
+<div class="two"><div><p class="meta">First run, draft 4: 42 lines</p><pre><code>The transpose ``J^T c`` of the probe map ``J = v.probe(ww)``, as a ``T3Tangent`` at ``frame``.
+
+Defined by ``&lt;c, J v&gt; = &lt;J^T c, v&gt;`` for every tangent ``v`` at ``frame``, where ``&lt;c, J v&gt;`` sums the
+products of the entries of ``c`` and of ``v.probe(ww, order)``, and ``&lt;., .&gt;`` on tangents is
+:py:meth:`corewise_inner`, the coordinate dot product of the variations. ``c`` has the shape of
+``probe``&#x27;s output.
+
+&gt;&gt;&gt; import numpy as np
+&gt;&gt;&gt; import t3toolbox.tucker_tensor_train as t3
+&gt;&gt;&gt; import t3toolbox.frame_variations_format as bvf
+&gt;&gt;&gt; import t3toolbox.manifold as t3m
+&gt;&gt;&gt; np.random.seed(0)
+&gt;&gt;&gt; x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
+&gt;&gt;&gt; frame, _ = bvf.t3_orthogonal_representations(x)
+&gt;&gt;&gt; v = t3m.MANIFOLD.randn(frame)
+&gt;&gt;&gt; ww = tuple(np.random.randn(2, N) for N in (10, 11, 12))         # W = (2,)
+&gt;&gt;&gt; c  = tuple(np.random.randn(2, N) for N in (10, 11, 12))
+&gt;&gt;&gt; JTc = t3m.T3Tangent.probe_transpose(frame, ww, c)
+&gt;&gt;&gt; lhs = sum(np.sum(ci * zi) for ci, zi in zip(c, v.probe(ww)))    # &lt;c, J v&gt;
+&gt;&gt;&gt; print(bool(np.isclose(lhs, JTc.corewise_inner(v))))             # &lt;J^T c, v&gt;
+True
+
+With ``sum_over_samples=False`` the samples ``W`` are not summed but become the tangent stack
+(``W + K``), one ``J^T c`` per sample; the default sums over ``W``:
+
+&gt;&gt;&gt; JTc_each = t3m.T3Tangent.probe_transpose(frame, ww, c, sum_over_samples=False)
+&gt;&gt;&gt; print(JTc.tangent_stack_shape, JTc_each.tangent_stack_shape)
+() (2,)
+
+A stack ``K`` of tangent vectors, as in ``c`` of shape ``W + K + C + (Ni,)``, is carried to the result&#x27;s
+tangent stack (``K``, or ``W + K``).
+
+``c`` carries no metric; for a weighted least-squares gradient pass ``batch.data_metric(r)`` as ``c``.
+The result is the raw transpose, not gauged (``is_gauged()`` is generally False): apply the
+geometry&#x27;s ``project`` to get an element of the gauged tangent space.
+
+Raises ``TypeError`` or ``ValueError`` if ``ww`` is not a tuple or list of ``d`` arrays consistent
+with the frame, or if ``c`` does not match ``ww``.
+
+See Also
+--------
+probe : the map transposed here.</code></pre></div><div><p class="meta">Second run, draft 6: 40 lines</p><pre><code>Transpose of :py:meth:`probe` with respect to the tangent&#x27;s coordinates: ``J^T c``, as a :py:class:`T3Tangent` at ``frame``.
+
+``probe`` maps a tangent ``v`` at ``frame`` to ``z = J v``, one vector per mode. Here ``c`` has the shape of ``z``, and the
+result ``J^T c`` is defined by ``&lt;c, J v&gt; = &lt;J^T c, v&gt;`` for every ``v``, where the left pairing is the sum over all
+entries and slots, and the right is :py:meth:`corewise_inner` (the plain sum over the coordinates). No metric is applied
+to ``c``; for the gradient of a weighted least-squares fit pass ``batch.data_metric(r)``, which is ``r`` itself.
+
+&gt;&gt;&gt; import numpy as np
+&gt;&gt;&gt; import t3toolbox.tucker_tensor_train as t3
+&gt;&gt;&gt; import t3toolbox.frame_variations_format as bvf
+&gt;&gt;&gt; import t3toolbox.manifold as t3m
+&gt;&gt;&gt; np.random.seed(0)
+&gt;&gt;&gt; x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
+&gt;&gt;&gt; frame, _ = bvf.t3_orthogonal_representations(x)
+&gt;&gt;&gt; v = t3m.MANIFOLD.randn(frame)
+&gt;&gt;&gt; ww = tuple(np.random.randn(2, n) for n in (10, 11, 12))   # 2 probe samples
+&gt;&gt;&gt; c = tuple(np.random.randn(2, n) for n in (10, 11, 12))
+&gt;&gt;&gt; JTc = t3m.T3Tangent.probe_transpose(frame, ww, c)
+&gt;&gt;&gt; lhs = sum(np.sum(a * b) for a, b in zip(c, v.probe(ww)))
+&gt;&gt;&gt; print(np.allclose(lhs, JTc.corewise_inner(v)))
+True
+
+The result is not gauged, and it is the bare ``J^T``: apply a projection (for example
+:py:meth:`ManifoldGeometry.project`) to get a gradient on the manifold.
+
+By default the probe stack ``W`` is summed. With ``sum_over_samples=False`` each sample gives its own tangent
+(tangent stack ``W + K``), and the default result is their sum:
+
+&gt;&gt;&gt; JTc_each = t3m.T3Tangent.probe_transpose(frame, ww, c, sum_over_samples=False)
+&gt;&gt;&gt; print(JTc.tangent_stack_shape, JTc_each.tangent_stack_shape)
+() (2,)
+&gt;&gt;&gt; V = tuple(a.sum(axis=0) for a in JTc_each.variations.tucker_variations)
+&gt;&gt;&gt; print(all(np.allclose(a, b) for a, b in zip(V, JTc.variations.tucker_variations)))
+True
+
+An optional tangent stack ``K`` in ``c`` (``W + K + C``) passes through to the result.
+
+Raises ``ValueError`` if ``ww`` is inconsistent with ``frame`` (:py:func:`~t3toolbox.backend.sampling.packing.check_vectors`),
+or if ``c`` does not match the shape of ``probe(ww, order)``. For repeated calls at one frame in a solver, see
+:py:func:`~t3toolbox.backend.sampling.probing.tv_probe_transpose`.</code></pre></div></div>
+<h3><code>tv_orthogonal_gauge_projection</code></h3>
+<div class="two"><div><p class="meta">First run, draft 4: 37 lines</p><pre><code>Orthogonal projection of variations onto the gauged subspace, in coordinates.
+
+Each Tucker variation loses its component along the rows of its down core,
+``V_i - (V_i D_i^T) D_i``. Each TT variation except the last loses its component along its
+left core, ``H_i - L_i (L_i^T H_i)``, where ``L_i^T H_i`` contracts the first two axes. The last
+TT variation is unchanged. The result satisfies the gauge conditions ``D_i V_i^T = 0`` and
+``L_i^T H_i = 0``, and is the nearest gauged variations in the Euclidean norm of the arrays.
+The up and right cores are not used.
+
+&gt;&gt;&gt; import numpy as np
+&gt;&gt;&gt; import t3toolbox.tucker_tensor_train as t3
+&gt;&gt;&gt; import t3toolbox.backend.algebra.fv_conversions as fvc
+&gt;&gt;&gt; import t3toolbox.backend.algebra.fv_operations as fvo
+&gt;&gt;&gt; import t3toolbox.backend.algebra.tv_operations as tvo
+&gt;&gt;&gt; np.random.seed(0)
+&gt;&gt;&gt; x = t3.TuckerTensorTrain.randn((6, 7, 5), (3, 4, 3), (1, 2, 3, 1))
+&gt;&gt;&gt; frame, _ = fvc.t3_orthogonal_representations(x.data)
+&gt;&gt;&gt; v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))     # raw: not gauged
+&gt;&gt;&gt; print(bool(tvo.tv_gauge_residual(frame, v) &lt; 1e-8))
+False
+&gt;&gt;&gt; pv = tvo.tv_orthogonal_gauge_projection(frame, v)
+&gt;&gt;&gt; print(bool(tvo.tv_gauge_residual(frame, pv) &lt; 1e-12))
+True
+&gt;&gt;&gt; dot = lambda a, b: sum(np.sum(p * q) for p, q in zip(a[0] + a[1], b[0] + b[1]))
+&gt;&gt;&gt; r = (tuple(a - b for a, b in zip(v[0], pv[0])), tuple(a - b for a, b in zip(v[1], pv[1])))
+&gt;&gt;&gt; print(bool(abs(dot(r, pv)) &lt; 1e-10))                  # v - pv is orthogonal to pv
+True
+
+The frame must be orthonormal (``D_i D_i^T = I``, ``L_i^T L_i = I``). This is not checked here,
+and for any other frame the result is not gauged. The projection changes the tangent vector
+``tv_to_dense(frame, variations)``. To enforce the gauge and keep the tangent vector, use
+:py:func:`tv_oblique_gauge_projection`. It is idempotent, and leaves gauged variations unchanged.
+
+With ``shared_data`` (:py:func:`~t3toolbox.backend.algebra.sharing.fv_shared_frame_data`), the
+result is then tied across each sharing group, giving the orthogonal projection onto the tied
+gauged subspace. Uniform twin:
+:py:func:`~t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection`.</code></pre></div><div><p class="meta">Second run, draft 6: 49 lines</p><pre><code>Nearest gauged variations: remove from each variation core its component along the frame&#x27;s core.
+
+Each Tucker variation ``V_i`` loses its part along the rows of ``D_i``, and each TT variation ``H_i``
+(all but the last) loses its part along ``L_i``. The result satisfies the gauge conditions
+``D_i V_i^T = 0`` and ``L_i^T H_i = 0`` (``L_i`` contracted over its left rank and Tucker axes), and it is
+the closest such variations to the input in the Euclidean norm on the core entries. Gauged variations are
+unchanged, and the last ``H`` is passed through.
+
+The represented tangent vector changes. To gauge without changing it, use
+:py:func:`tv_oblique_gauge_projection`. Applied to a raw adjoint, this projection gives the Riemannian
+gradient (see :doc:`/frame_variations` for the gauge conditions).
+
+The frame must be orthogonal (``D_i`` orthonormal rows, ``L_i`` left-orthogonal); otherwise the result is
+not gauged and not a projection. This is checked by the frontend (``ManifoldGeometry.project``), not here.
+Only ``D`` and ``L`` are read. ``frame`` has stack ``C`` and ``variations`` have ``K + C``.
+
+With ``shared_data`` (from :py:func:`~t3toolbox.backend.algebra.sharing.fv_shared_frame_data`), the
+result is then tied by :py:func:`~t3toolbox.backend.algebra.sharing.fv_share_tucker_variations`, giving the
+nearest variations that are both gauged and tied across the groups of shared Tucker factors.
+
+Uniform twin: :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection`.
+
+&gt;&gt;&gt; import numpy as np
+&gt;&gt;&gt; import t3toolbox.frame_variations_format as fvf
+&gt;&gt;&gt; import t3toolbox.backend.algebra.tv_operations as tvo
+&gt;&gt;&gt; np.random.seed(0)
+&gt;&gt;&gt; frame = fvf.T3Frame.random_orthogonal((6, 7, 8), (3, 4, 3), (1, 2, 3, 1))
+&gt;&gt;&gt; raw = fvf.T3Variations.randn(frame.variation_shapes)      # arbitrary, not gauged
+&gt;&gt;&gt; gauged = tvo.tv_orthogonal_gauge_projection(frame.data, raw.data)
+&gt;&gt;&gt; print(float(tvo.tv_gauge_residual(frame.data, raw.data)) &gt; 1e-3)
+True
+&gt;&gt;&gt; print(float(tvo.tv_gauge_residual(frame.data, gauged)) &lt; 1e-12)
+True
+
+It is idempotent, and the dense tangent vector changes:
+
+&gt;&gt;&gt; again = tvo.tv_orthogonal_gauge_projection(frame.data, gauged)
+&gt;&gt;&gt; print(all(np.allclose(a, b) for a, b in zip(gauged[0] + gauged[1], again[0] + again[1])))
+True
+&gt;&gt;&gt; print(np.allclose(tvo.tv_to_dense(frame.data, raw.data), tvo.tv_to_dense(frame.data, gauged)))
+False
+
+The removed part is orthogonal to every gauged variation (here a second, random one), which is what makes
+this the orthogonal projection:
+
+&gt;&gt;&gt; other = tvo.tv_orthogonal_gauge_projection(frame.data, fvf.T3Variations.randn(frame.variation_shapes).data)
+&gt;&gt;&gt; removed = [r - g for r, g in zip(raw.data[0] + raw.data[1], gauged[0] + gauged[1])]
+&gt;&gt;&gt; print(bool(abs(sum(np.sum(x * o) for x, o in zip(removed, other[0] + other[1]))) &lt; 1e-10))
+True</code></pre></div></div>
+<h3><code>probe_rescale_coordinates</code></h3>
+<div class="two"><div><p class="meta">First run, draft 4: 35 lines</p><pre><code>Rescale the coordinates of each mode of a probe sample: inputs times ``scales``, data divided by them.
+
+Coordinate ``j`` of mode ``i`` of every slot of every input jet is multiplied by ``scales[i][j]``, and
+``y[i][..., j]`` is divided by it. A tensor ``x&#x27;`` fitted to the rescaled sample is the wanted tensor ``x`` in the new
+coordinates: ``x&#x27;`` probed at the rescaled inputs gives the rescaled data. So this **changes the unknowns**, and
+:py:func:`t3_unscale_coordinates` (or ``ut3_unscale_coordinates``, or the tensor&#x27;s ``unscale_coordinates`` method),
+called with the same ``scales``, turns the fitted ``x&#x27;`` back into ``x``. It also reweighs the loss, since each mode&#x27;s
+residual is divided by its scales.
+
+&gt;&gt;&gt; import numpy as np
+&gt;&gt;&gt; import t3toolbox.backend.sampling.data_preparation as prep
+&gt;&gt;&gt; import t3toolbox.backend.sampling.probing as probing
+&gt;&gt;&gt; import t3toolbox.backend.algebra.t3_constructors as t3_constructors
+&gt;&gt;&gt; import t3toolbox.backend.algebra.t3_conversions as t3_conversions
+&gt;&gt;&gt; np.random.seed(0)
+&gt;&gt;&gt; shape = (4, 5, 6)
+&gt;&gt;&gt; x = t3_constructors.t3_corewise_randn(shape, (2, 3, 2), (1, 2, 2, 1))
+&gt;&gt;&gt; ww = [np.random.randn(7, N) for N in shape]
+&gt;&gt;&gt; y = probing.dense_probe(t3_conversions.t3_to_dense(x), ww)
+&gt;&gt;&gt; scales = [10.0 ** np.random.randn(N) for N in shape]
+&gt;&gt;&gt; ww2, y2 = prep.probe_rescale_coordinates((), ww, y, scales)
+&gt;&gt;&gt; x2 = (tuple(B / s for B, s in zip(x[0], scales)), x[1])     # x in the new coordinates
+&gt;&gt;&gt; y_of_x2 = probing.dense_probe(t3_conversions.t3_to_dense(x2), ww2)
+&gt;&gt;&gt; print(all(bool(np.allclose(a, b)) for a, b in zip(y2, y_of_x2)))
+True
+
+``sample``, ``y`` and ``scales`` are tuples or lists with one array per mode, of the same length (``ValueError``
+otherwise); ``y`` must lead with the jet axes ``F`` exactly. A single packed array raises a ``TypeError`` naming
+:py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`: prepare the data ragged, then pack. **The widths and
+values of ``scales`` are not checked:** a scale of length 1 is broadcast over its mode and a zero scale divides the data
+by zero. Call :py:func:`check_coordinate_scales` first for the error (the frontend&#x27;s
+:py:func:`t3toolbox.fitting.probe_rescale_coordinates` does). The result is in the lower precision of the arrays given,
+and on jax if any of them is.
+
+For the apply kind, whose data do not change, see :py:func:`apply_rescale_coordinates`.</code></pre></div><div><p class="meta">Second run, draft 6: 44 lines</p><pre><code>Change the coordinates of a probe sample: the inputs are multiplied by ``scales``, the data divided by them.
+
+Coordinate ``j`` of mode ``i`` of every slot of every input jet in ``sample`` is multiplied by ``scales[i][j]``.
+The data ``y[i]``, a vector in mode ``i``&#x27;s coordinates, is divided by ``scales[i]``. Fit to the result and you
+recover the tensor in the new coordinates: if ``x`` has the data ``y`` at the sample, then ``x&#x27;`` has the data
+returned at the returned sample, where ``x&#x27;(scales * w) = x(w)``. Map the fitted ``x&#x27;`` back with
+:py:func:`t3_unscale_coordinates` (or :py:func:`ut3_unscale_coordinates`, or the tensor&#x27;s ``unscale_coordinates``
+method), with the same ``scales``. Rescaling is not neutral for a least-squares fit: it reweighs the components
+of each mode&#x27;s residual.
+
+``sample``, ``y`` and ``scales`` are tuples or lists of ``d`` arrays, paired mode by mode (a ``ValueError`` if the
+counts differ). ``y`` must lead with the jet axes ``F`` exactly; ``order`` is read only to check that, since the
+change of coordinates acts on the mode axis whatever the jets. Packed (uniform) arrays raise a ``TypeError``: rescale
+ragged, then pack. Each result is in the lower floating precision of the arrays it meets, and on jax if any input is.
+
+The widths of ``scales`` are not checked here. A scale of length 1 is broadcast over its mode, and a zero scale
+divides the data by zero. Call :py:func:`check_coordinate_scales` first to get an error instead (the frontend&#x27;s
+:py:func:`t3toolbox.fitting.probe_rescale_coordinates` does).
+
+For the apply kind, whose data do not change, use :py:func:`apply_rescale_coordinates`. To rescale the jet
+variables (the lengths of the probed lines) instead of the mode coordinates, use :py:func:`probe_rescale_direction`.
+
+&gt;&gt;&gt; import numpy as np
+&gt;&gt;&gt; import t3toolbox.backend.sampling.data_preparation as prep
+&gt;&gt;&gt; import t3toolbox.backend.sampling.probing as probing
+&gt;&gt;&gt; import t3toolbox.backend.algebra.t3_constructors as t3_constructors
+&gt;&gt;&gt; import t3toolbox.backend.algebra.t3_conversions as t3_conversions
+&gt;&gt;&gt; np.random.seed(0)
+&gt;&gt;&gt; shape = (4, 5, 6)
+&gt;&gt;&gt; x = t3_constructors.t3_corewise_randn(shape, (2, 3, 2), (1, 2, 2, 1))
+&gt;&gt;&gt; ww = [np.random.randn(7, N) for N in shape]
+&gt;&gt;&gt; y = probing.dense_probe(t3_conversions.t3_to_dense(x), ww)
+&gt;&gt;&gt; scales = [10.0 ** np.random.randn(N) for N in shape]
+&gt;&gt;&gt; ww2, y2 = prep.probe_rescale_coordinates((), ww, y, scales)
+&gt;&gt;&gt; x2 = (tuple(B / s for B, s in zip(x[0], scales)), x[1])     # x in the new coordinates
+&gt;&gt;&gt; y_of_x2 = probing.dense_probe(t3_conversions.t3_to_dense(x2), ww2)
+&gt;&gt;&gt; print(all(bool(np.allclose(a, b)) for a, b in zip(y2, y_of_x2)))
+True
+
+Mapping back with the same ``scales`` recovers ``x``:
+
+&gt;&gt;&gt; x_back = prep.t3_unscale_coordinates(x2, scales)
+&gt;&gt;&gt; print(all(bool(np.allclose(a, b)) for a, b in zip(x_back[0], x[0])))
+True</code></pre></div></div>
+
+
+<h2>What changed between the runs</h2>
+<table>
+<thead><tr><th>Observation</th><th>Where</th><th>Reading</th></tr></thead>
+<tbody>
+<tr><td><strong>More links, of the right kind.</strong> The recommended neighbour is linked in all three, and one links the docs page on gauge conditions.</td><td>all three</td><td>The line on mechanics ("backticks alone do not link") worked. It is a fact, stated as one.</td></tr>
+<tr><td><strong>Two fixes are still not linked.</strong> <code>ManifoldGeometry.project</code> appears once as a link and once in plain code font; <code>batch.data_metric(r)</code> is still only code font.</td><td>1, 2</td><td>An expression cannot be a link, and the writers did not add the method beside it.</td></tr>
+<tr><td><strong>Paragraphs are as dense as before.</strong> The preconditions of <code>probe_rescale_coordinates</code> are again one paragraph of five facts. No docstring uses a list.</td><td>all three</td><td>The idea "brevity is saying fewer things" was read and not acted on. Describing the trap did not keep writers out of it.</td></tr>
+<tr><td><strong>They got longer</strong>, by keeping more: a round-trip example, a second neighbour, idempotence.</td><td>2, 3</td><td>"A longer docstring with a good reason is fine" was taken up; "choosing what to leave out" was not.</td></tr>
+<tr><td><strong>The example moved to the end in two of three.</strong></td><td>2, 3</td><td>My doing: draft 6 lost the line on the order of parts. A reader now meets up to twenty lines of prose before any example.</td></tr>
+<tr><td><strong>A sentence became false by shortening.</strong> The old text says <code>batch.data_metric(r)</code> "is <code>r</code> itself with no weight and no scale". The new one says "which is <code>r</code> itself". With weights it is not.</td><td>1</td><td>Compression can cost truth, and "True" as an aim did not catch it. I found it by checking the claim.</td></tr>
+<tr><td><strong><code>order</code> is explained in one and still absent in the other.</strong></td><td>3 yes, 1 no</td><td>"Deserves a sentence" was taken as optional by one writer.</td></tr>
+<tr><td><strong>No signature was fixed.</strong> Two writers saw a comment that describes behaviour and not type (<code>shared_data</code>, <code>scales</code>), noted it, and left it.</td><td>2, 3</td><td>"This is a good moment to fix it" did not produce a fix. Neither did the brief's offer.</td></tr>
+<tr><td><strong>One claim was written although the writer could not confirm it</strong> ("gives the Riemannian gradient"), with the doubt recorded only in the notes.</td><td>2</td><td>The same as in the first run.</td></tr>
+</tbody>
+</table>
+
+<h2>Found along the way, in the library</h2>
+<table>
+<thead><tr><th>What</th><th>Where</th><th>Checked</th></tr></thead>
+<tbody>
+<tr><td>The docs page describes a flag <code>sum_over_probes</code> with default <code>False</code>. The library's flag is <code>sum_over_samples</code>, default <code>True</code>; <code>sum_over_probes</code> occurs nowhere in the code.</td><td><code>docs/batching_and_stacking.md</code> lines 86, 158 and section 11</td><td>yes, by search</td></tr>
+<tr><td>A <code>c</code> of the wrong shape raises from deep in the engine with a message that names an internal variable.</td><td><code>T3Tangent.probe_transpose</code></td><td>the agent ran it; I did not</td></tr>
+<tr><td>The existing docstring demands positive scales; the code accepts a zero scale and divides by it.</td><td><code>probe_rescale_coordinates</code></td><td>the agent read it; I did not</td></tr>
+</tbody>
+</table>
+
+<h2 id="decisions">Questions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>The dense paragraphs survived both a rule (draft 4) and an explanation (draft 6). What next?</td><td>Show it. Add two docstrings you have approved beside the guidelines: one of about thirty lines with a list for its conditions, and one of a single line. A writer imitates an example far more reliably than it follows a description.</td><td>A reviewing step that checks only for density and missing links. It catches the problem after the fact, at the cost of a second agent on every docstring.</td><td>None: remove the examples.</td></tr>
+<tr><td>2</td><td>Where does the example go?</td><td>Restore one line: the definition first, then the example, then the rest. It is the order a reader scans in.</td><td>Leave it to the writer.</td><td>None.</td></tr>
+<tr><td>3</td><td>Fixing a signature comment was offered twice and taken up by no one.</td><td>Take it out of the guidelines and put it in the task: a slice's brief says "the signatures of the functions you document are part of the work". It is an action on code, and an action is better asked for than suggested.</td><td>Keep it as an idea and accept that it will mostly be noted and not done.</td><td>None.</td></tr>
+<tr><td>4</td><td>Draft 4 or draft 6 as the base?</td><td>Draft 6, with the two lines above restored and the examples added. Its links are better and its tone leaves room for judgement. Its failures are the ones an example fixes.</td><td>Draft 4: firmer, and its results were a little shorter. It produced fewer links.</td><td>None.</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

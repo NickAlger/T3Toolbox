@@ -1,0 +1,10 @@
+none	0	10 passed, 113 subtests passed in 1.39s
+product	65	65 failed, 10 passed, 48 subtests passed in 3.27s
+product_finite	51	51 failed, 10 passed, 62 subtests passed in 3.16s
+dirty_noop	34	34 failed, 10 passed, 79 subtests passed in 2.09s
+V	7	7 failed, 10 passed, 106 subtests passed in 1.48s
+D	45	45 failed, 10 passed, 68 subtests passed in 2.20s
+y	12	12 failed, 10 passed, 101 subtests passed in 2.20s
+w	51	51 failed, 10 passed, 62 subtests passed in 3.02s
+product_D	43	43 failed, 10 passed, 70 subtests passed in 2.30s
+product_D_finite	0	10 passed, 113 subtests passed in 1.41s

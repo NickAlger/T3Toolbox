@@ -1,0 +1,24 @@
+# lint_flow.py: Y* into Y (and every other declared-type mismatch) along intra-function dataflow
+
+callees with a declared parameter or return type: 158 names
+
+## library: fitting and optimization: 5 files, 0 typed argument flows checked, 0 mismatches
+
+## examples/: 14 files, 32 typed argument flows checked, 2 mismatches
+  examples/fit_hilbert_from_apply_derivatives.py:145  T3Tangent.apply_transpose(c=...): Y* given, P* declared   [taylor_to_derivatives('apply', (order,), np.asarray(r) / sv)]
+  examples/fit_hilbert_from_apply_derivatives_flat.py:140  T3Tangent.apply_transpose(c=...): Y* given, P* declared   [taylor_to_derivatives('apply', (order,), np.asarray(r) / sv)]
+
+## doctest examples (each docstring one snippet)
+13 modules, 33 typed argument flows checked, 6 mismatches
+  probing.py:tv_probe_transpose(doc@128):10  tv_probe_transpose(c=...): P⊗V_i* given, P*⊗V_i declared   [Jp]
+  probing.py:t3_probe_corewise_transpose(doc@298):10  t3_probe_corewise_transpose(c=...): P⊗V_i* given, P*⊗V_i declared   [c]
+  probing.py:t3_probe_corewise_hessian(doc@365):10  t3_probe_corewise_hessian(c=...): P⊗V_i* given, P*⊗V_i declared   [c]
+  apply.py:tv_apply_transpose(doc@173):10  tv_apply_transpose(c=...): P given, P* declared   [Jp]
+  apply.py:t3_apply_corewise_transpose(doc@269):10  t3_apply_corewise_transpose(c=...): P given, P* declared   [c]
+  apply.py:t3_apply_corewise_hessian(doc@319):10  t3_apply_corewise_hessian(c=...): P given, P* declared   [c]
+
+## seeded snippets (written here, never in the library)
+5 typed argument flows checked, 3 mismatches:
+  seeded:6  t3_probe_corewise_transpose(c=...): P⊗V_i* given, P*⊗V_i declared   [r]
+  seeded:10  tv_probe_transpose(c=...): P⊗V_i* given, P*⊗V_i declared   [Jp]
+  seeded:11  tv_probe_transpose(ww=...): Y given, P_in_i⊗V_i declared   [m]

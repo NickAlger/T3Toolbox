@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two side arcs · The story of the refactor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="page">
+  <nav class="top"><a href="index.html">The story of the refactor</a><span>Chapter 8 of 9</span></nav>
+  <p class="kicker">Chapter 8 · 2026-12-03 to 05</p>
+  <h1>Two side arcs</h1>
+  <p class="lede">Two pieces of work ran beside the refactor in its last days: twenty pages of documentation organized by what a user wants to do, and a plan to turn the library's shape comments into something a machine can check.</p>
+</header>
+<main>
+
+<h2>Documentation by task</h2>
+
+<p>Most of the library's documentation is organized the way the library is: a page per design idea, an API reference per module. On 2026-12-04 a separate session began pages of another kind, each answering one question a user brings. "How do I do arithmetic with Tucker tensor trains?" "How do I check a result against the dense tensor, and compare two objects?" "How do I fix a shape or rank error?" It worked on its own branch from the released <code>main</code> and wrote new files only; no library code changed.</p>
+
+<p>Each page shows its task in every cell of the library's layer grid: ragged and uniform, Tucker tensor trains and tangent vectors, frontend objects and backend functions on raw arrays. Where a task does not exist in a cell, the table says "none". Every code block belongs to a complete program, generated from the page into <code>examples/howdoi/</code>, and the output shown under a block is written only by running it. A drift guard, <code>docs/howdoi/check_howdoi.py</code>, runs every program as a user would and checks that it prints exactly what the page shows and that every link resolves. Every page passed it against two copies of the library, the released 2026.5.0 and the refactor's head, each under the oldest and the newest supported Python, numpy and jax.</p>
+
+<h2>Three of the pages</h2>
+
+<p><strong>Arithmetic</strong> was the model for the rest. It opens with the answer: Python's operators act on the tensor a T3 represents, exactly, and exactness costs rank, so round with <code>t3svd</code> when the ranks grow. Then two tables give every operation in every layer, each cell linked to the API reference. Three of its rows:</p>
+
+<table>
+<thead><tr><th>To compute</th><th>Frontend</th><th>Ragged backend</th><th>Uniform backend</th></tr></thead>
+<tbody>
+<tr><td>Sum (ranks add)</td><td><code>x + y</code></td><td><code>t3_add(x, y)</code></td><td><code>ut3_add(x, y)</code>, then squash</td></tr>
+<tr><td>Shift by a number (each rank + 1)</td><td><code>x + 1.5</code>, ragged only</td><td><code>t3_plus_scalar(x, 1.5)</code></td><td>none</td></tr>
+<tr><td>Elementwise product (ranks multiply)</td><td><code>x * y</code>, ragged only</td><td><code>t3_mult(x, y)</code></td><td>none</td></tr>
+</tbody>
+</table>
+
+<p>The gaps are information too: a uniform user sees at a glance that there is no elementwise product, and a backend user that a uniform sum must be squashed (its boundary ranks summed back to one) before its norm can be trusted. That last cell works around a library bug the pages themselves turned up.</p>
+
+<p><strong>Checking</strong> teaches how to check a result: against a dense oracle you write yourself, by relative error, and, when the tensor is too large to form, by <code>(x - y).norm()</code>. It shows by running code why one should not expand that distance into <code>‖w‖² − 2⟨w, x⟩ + ‖x‖²</code>: near <code>x</code> the terms cancel, and the answer came out wrong by more than a factor of two. And it shows a wart where a user will meet it. For a uniform tangent vector <code>u</code> whose dense tensor is <code>U</code>:</p>
+
+<pre><code>t = u.to_ut3()
+print(t.masks.tt_edge_mask[0])                                 # the leading boundary mask
+print(np.allclose(t.to_dense(), U))
+print(np.isclose(t.norm(), np.linalg.norm(U)), t.allclose(t))  # wrong
+t = t.squash_tails()
+print(t.masks.tt_edge_mask[0])
+print(np.isclose(t.norm(), np.linalg.norm(U)), t.allclose(t))  # right</code></pre>
+
+<pre><code>[False False False  True False False]
+True
+False False
+[ True False False False False False]
+True True</code></pre>
+
+<p>When the library is fixed, the guard will fail at exactly this block, and the failure is the reminder to update the page.</p>
+
+<p><strong>Errors</strong> is a lookup table keyed by the text of the error: find your message, read its cause, follow the link to the fix. A typical row: <code>tucker_cores[0].shape[-2] != tt_cores[0].shape[-2]</code> means a Tucker core stored as <code>(N, n)</code>; transpose it to <code>(n, N)</code>. Where old and new numpy word a message differently, it quotes both, and it also lists mistakes that raise nothing at all.</p>
+
+<h2>How they were made</h2>
+
+<p>Four pages came first, with the guard and a contributor page on how to write one (<code>docs/contributor/howdoi_pages.md</code>), which was tested by giving it, and nothing else, to two fresh agents. The maintainer judged it at the right balance: adding more, he said, would reduce variance at the cost of bias. Then came three waves of writer and critic pairs (three pairs, then six, then seven). Each critic re-ran every claim against both libraries and both environments until it signed off, and the maintainer signed off each wave. A last pass read all twenty pages against each other. It took about eighteen hours, from the morning of 2026-12-04 to 02:19 the next morning, and by one count about 43 agents: twenty pages, 15,143 lines, 145 programs.</p>
+
+<p>The pages stay off the parts the refactor was rewriting: sampling (<code>probe</code>, <code>apply</code>, <code>entries</code>, their transposes and jets), fitting, packing, and <code>jax.grad</code>. Their interface differed between the release and the branch and was still moving, so a page that passed against one would fail against the other.</p>
+
+<h2>What writing them turned up</h2>
+
+<p>A writer who runs every sentence finds things. The pages produced a list of about 125 library behaviours (<code>dev/howdoi/LIBRARY_FINDINGS.md</code>), each seen by running code, none yet confirmed as a bug or as intended. The two worst are on the uniform layer of the released 2026.5.0 and give wrong numbers with no error or warning; the writer of the checking page found both, its critic reproduced them, and they were reproduced a third time by hand:</p>
+
+<ul>
+<li>A uniform tangent vector converted with <code>to_ut3()</code> keeps the one real slot of its boundary TT rank in the middle of the padding, so the resulting T3's default <code>norm()</code> is zero and it is not <code>allclose</code> to itself (the block above).</li>
+<li>The backend <code>ut3_norm</code> and <code>ut3_inner</code> are wrong on a sum from <code>ut3_add</code> that has not been squashed: the norm of <code>ut3_add(x, -x)</code> comes out as 662.7.</li>
+</ul>
+
+<p>The maintainer ruled on 2026-12-04 that the silent wrong answers and four high-priority fixes, twenty findings in all, come after Part 1 of the refactor and before the matcher arc; everything else after Part 2, possibly as a Part 3. When the notes were surveyed for this history, thirteen of the twenty were re-run on the branch, and all thirteen still reproduced.</p>
+
+<p>Other finds changed the writing itself. The rounding page's first draft repeated a false sentence from the library's own documentation, and the contributor page gained a line: "Do not trust a docstring, an existing docs page, or your own expectation without running it." Two rulings cut material instead of fixing it: a method for compressing an array too large for memory, whose error bound a critic showed to be false ("a little much for a documentation page ... more like a new feature", Nick, 2026-12-04), and weights built from singular values, an area he had not thought through. A page documents what the library does; a new algorithm goes to a list of feature ideas.</p>
+
+<p>And one find became an idea for Part 2. A scout sent to learn when <code>jit</code> recompiles found a page claiming that padding keeps a jitted program from recompiling. The truth is the opposite: the rank masks are host arrays in the key under which <code>jax</code> caches a compiled program, so new ranks always recompile, even at fixed padded sizes. The maintainer's idea: make the masks traced data, at least somewhere, so that the padded size grows rarely and in big steps while the ranks grow often, with no recompile in between. Look for a clean way that does not re-architect the uniform layer; perhaps only what fitting needs, starting with the sampling functions, which mask only on entry and exit, so that Newton-CG's inner loop would not recompile when ranks change. It is a note, not a plan, filed for when Part 2 is planned.</p>
+
+<p>What waits: the pages on sampling and fitting (sample a T3, fit one, the gradient and Hessian products of a fit, tuning a fit, sampling derivatives) until the end of Part 1; a theme on differentiation and four more ideas until after Part 2; a page on upgrading until the end of the refactor. The pages are not yet part of the site: they carry "orphan" marks so the documentation builds without listing them, and the guard runs by hand, not in CI. He wants them as a top-level category of the documentation, linked from the README. The branch was merged into the refactor's branch at 23:13 on 2026-12-05; the guard has not run since K7 and the last day's fixes landed.</p>
+
+<h2>The matcher plan</h2>
+
+<p>The library writes the shape of every argument in a trailing comment: <code>len=d, elm_shape=C+(ri,ni,r(i+1))</code> says an argument is a sequence of <code>d</code> arrays whose <code>i</code>-th has shape <code>C + (r[i], n[i], r[i+1])</code>. A survey counted 4,915 such comments on 1,885 functions, in a small informal language. The same library checks shapes by hand: 590 places raise an error, and checking is 19% of the lines in function bodies.</p>
+
+<p>On 2026-12-03 a planning session, separate from the packing arc and read-only on the library, made one observation the centre of a plan: a shape comment is already a tuple expression with free variables. Checking a call is solving for the variables, each of which must have one value across the call. So the tool is a <em>matcher</em> that returns what it solved, because the body needs those values anyway: "parse, don't validate".</p>
+
+<pre><code>def t3_inner_product(x, y):
+    s = match_shapes('t3_inner_product', x=(x, T3), y=(y, T3.renamed(n='ny', r='ry')))
+    ...                                    # s.d, s.C, s.N_i are there to use</code></pre>
+
+<p>One public function of about 500 lines, reading only containers, shapes and dtypes (so under <code>jit</code> it runs once, at trace time), and lints that keep each call in step with its comment. Three patterns of the language:</p>
+
+<table>
+<thead><tr><th>Pattern</th><th>Means</th></tr></thead>
+<tbody>
+<tr><td><code>len=d, elm_shape=C+(ri,ni,r(i+1))</code></td><td><code>d</code> TT cores; neighbouring ranks chain</td></tr>
+<tr><td><code>len=d, elm_shape=F+W+~C+(Ni,)</code></td><td>probe data: per mode, jet axes, sample stack, frame stack, mode size; each frame-stack axis may be 1 (the <code>~</code>), since data may be shared across base points</td></tr>
+<tr><td><code>HOST bool, shape=(d,)+C+(n,)</code></td><td>the uniform Tucker masks: one host numpy boolean array</td></tr>
+</tbody>
+</table>
+
+<p>A size of 1 is refused unless the pattern says <code>~</code>, because <code>einsum</code> broadcasts a size-1 axis silently. A prototype showed the idea working: <code>TuckerTensorTrain.validate</code>'s 43 lines of checks became one pattern and one line; of 56 recorded mistakes on raw backend data, 50 were refused with a message naming the argument, among them four of five that return a silently wrong number today.</p>
+
+<h3>Five rounds of rulings</h3>
+
+<p>The maintainer made eighteen rulings in five rounds, the same day. The widest came first: the plan had recommended checks at about seventy functions of the backend's algebra, and he chose every public backend function, with exceptions case by case, revising a ruling of his own from the start of the refactor.</p>
+
+<blockquote class="nick"><p>We make no checking guarantees about backend functions (some functions have them, others don't, that's fine). However, we must provide the <em>tools</em> to the backend user to do checks themselves if they so desire.</p><cite>Nick, 2026-11-16</cite></blockquote>
+
+<blockquote class="nick"><p>this checker obviates the main reasons against backend checking</p><cite>Nick, 2026-12-03</cite></blockquote>
+
+<p>The revision covers structural checks only; the backend still guarantees nothing numerical. Other rulings settled words and edges: comments keep their shapes spelled out ("having to remember definitions or jump between files to find the definition adds considerable friction"); "contract" was retired as too close to "contraction"; "The iron imperative is to make the messages helpful to the user who encounters them."</p>
+
+<p>Round 4 turned up a real hazard. In the refactor's typing, measurements such as a residual live in a space <code>Y*</code>, and a transpose's argument <code>c</code> in its predual <code>Y</code>; the data metric, built from the weights, maps one to the other. Eighteen backend wrappers handed a transpose's <code>c</code> to the engine in a slot typed <code>Y*</code>. The planning session's assistant proposed tolerating it as "a recognized identification". The maintainer: "passing a <code>c</code> in <code>Y</code> into a slot typed <code>Y*</code> seems like a bug or oversight; exactly the kind of oversight that we are trying to catch." It turned out to be a contract chosen in slice P12, and a latent hazard: right only because no weight is passed; with a full weight of 2 the same call returns <code>4 Jᵀc</code>. His ruling: "enter at the right type", with <code>c</code> going in as the engine's seed, which is of type <code>Y</code>.</p>
+
+<h3>What it asks of the refactor, and what it is</h3>
+
+<p>Two things. A new Part 1 slice, the "seed route", moves those eighteen wrappers ("Let's plan it as a slice after K7 and before P17, as recommended.", Nick, 2026-12-03); no released result is wrong today. And the audit of <code>typ.Any</code>, the annotations that still say "any type", planned for the end of the packing arc, moved to the start of the matcher arc, which is a pass over the same signatures.</p>
+
+<p>Nothing of the matcher is in the library. There is a plan (with eight proposed slices, left to the arc's own design note), the rulings, a working prototype and prototype lints, all under <code>dev/validator/</code>, merged into the refactor's branch at 23:13 on 2026-12-05. The arc sits between Part 1 and Part 2, so that the performance work is written against checked signatures. Its counts describe the tree of 2026-12-03, so the first step on resuming is to regenerate them.</p>
+
+<p>The survey of these notes found loose ends. The plan as written adds no automatic check of the gauge: that stays with the frontend's safe-mode checks, and the duality lint leaves the gauge code out until a rule for it exists; if the arc is expected to bring a gauge check, the plan does not say so. Checking every backend function sits against text the packing arc wrote into <code>backend/packing.py</code> ("checkers, not guarantees"). And the plan is large, about 1,500 comments to rewrite and some 440 functions to call it, beside the maintainer's warnings two days later about work out of proportion to its goal; the survey flagged that for the arc's design note and left it there.</p>
+
+<h2>Where the records are</h2>
+
+<p>The full facts: <a href="../06_BUILT_packing_and_after.md">What was built: the packing arc and after</a> (its section on the side arcs) and <a href="../08_ROADMAP.md">the roadmap</a> for the promoted fixes, the waiting pages and the matcher arc.</p>
+
+<p>The notes, which stay where they are: <code>dev/howdoi/README.md</code> (what is owed, by milestone), <code>dev/howdoi/PAGE_IDEAS.md</code>, <code>dev/howdoi/LIBRARY_FINDINGS.md</code>, <code>dev/howdoi/IDEA_traced_masks_for_part2.md</code>; the pages in <code>docs/howdoi/</code>; for the matcher, <code>dev/validator/PLAN.md</code>, <code>dev/validator/DECISIONS.md</code> and <code>dev/validator/FOR_THE_REFACTOR.md</code>. The survey reports: <code>dev/archive/consolidation_2026-12-05/survey/24_howdoi_docs.md</code> and <code>25_validator_matcher.md</code>.</p>
+
+</main>
+<footer class="page">
+  <nav class="pager">
+    <a href="07_the_reckoning.html"><span>Previous</span>When rules outgrew their reasons</a>
+    <a href="09_where_it_stands.html"><span>Next</span>Where it stands</a>
+  </nav>
+</footer>
+</body>
+</html>

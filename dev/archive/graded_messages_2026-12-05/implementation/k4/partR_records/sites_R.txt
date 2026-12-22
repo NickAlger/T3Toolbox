@@ -1,0 +1,322 @@
+# K4 site scan of /home/nick/repos/T3Toolbox
+# counts by family: {'BATCH': 199, 'CONSUMER': 847, 'REMOVED': 76, 'UMETHOD': 20, 'UNPARSED': 2, 'XREF': 35}
+
+## REMOVED (76)
+     1  t3toolbox  class LeastSquaresBatch  BACK pack_batch
+     2  t3toolbox  code  ? _frontend_draw
+     1  t3toolbox  code  ? prepare_batch
+     3  t3toolbox  code  FRONT prepare_batch
+     3  t3toolbox  doctest  ? unscale_coordinates
+     3  t3toolbox/backend  doctest  BACK pack_batch
+     1  t3toolbox/backend  doctest  import pack_batch from t3toolbox.backend.uniform_fitting
+     3  tests  class TestAZeroWeightDeletesASample  BACK pack_batch
+     1  tests  class TestAgainstDenseSums  BACK pack_batch
+     3  tests  class TestDispatch  ? unscale_coordinates
+     1  tests  class TestDispatch  BACK pack_batch
+     1  tests  class TestDispatch  import pack_batch from t3toolbox.backend.uniform_fitting
+     3  tests  class TestEveryUniformMethod  ? unscale_coordinates
+     1  tests  class TestFResolution  BACK pack_batch
+     1  tests  class TestMakeNewtonDisplay  BACK pack_batch
+     2  tests  class TestPackSampleAndData  BACK pack_batch
+     2  tests  class TestPackedJets  BACK pack_if_ragged
+     5  tests  class TestPacking  BACK pack_batch
+     1  tests  class TestQuery  BACK is_packed
+     1  tests  class TestQuery  BACK pack_batch
+     7  tests  class TestRescaleCoordinates  ? unscale_coordinates
+     3  tests  class TestReview4aChecks  FRONT prepare_batch
+     1  tests  class TestStackedDataAreSeparateFits  BACK pack_batch
+     3  tests  class TestTheBatch  BACK pack_batch
+     3  tests  class TestTheBatchReadsAnIndexInItsForm  BACK pack_batch
+     3  tests  class TestTheOraclesOwnSums  BACK pack_batch
+     1  tests  class TestTheRefusals  ? unscale_coordinates
+     1  tests  class TestTwinsAreTheirBackendCalls  BACK pack_batch
+     1  tests  class TestUniformPlainKindsTwoHole  BACK pack_if_ragged
+     1  tests  class TestUniformSharedExactModel  BACK pack_batch
+     2  tests  class TestUniformUnscaleCoordinates  ? unscale_coordinates
+     2  tests  class UniformCase  BACK pack_if_ragged
+     1  tests  code  BACK is_packed
+     4  tests  code  BACK pack_batch
+     4  tests  code  import pack_batch from t3toolbox.backend.uniform_fitting
+
+## BATCH (199)
+     5  docs  page  FRONT
+     5  examples  code  FRONT
+     1  t3toolbox  class LeastSquaresBatch  ?
+     1  t3toolbox  class LeastSquaresBatch  BACK
+     2  t3toolbox  code  FRONT
+    12  t3toolbox  doctest  FRONT
+     1  t3toolbox/backend  class LeastSquaresBatch  ?
+     1  t3toolbox/backend  code  ?
+    23  t3toolbox/backend  doctest  BACK
+     1  tests  class Fixture  BACK
+     1  tests  class TestAFitAtAPaddedWidth  FRONT
+     1  tests  class TestAFitOfAnIndexWithListMembers  FRONT
+     1  tests  class TestARaggedMethodGivenAPackedVectors  BACK
+     1  tests  class TestAUniformFitNamesNoBackendModule  FRONT
+     3  tests  class TestAZeroWeightDeletesASample  BACK
+     1  tests  class TestAgainstDenseSums  BACK
+     4  tests  class TestBatchMethod  BACK
+    11  tests  class TestCheckBatch  BACK
+     1  tests  class TestDataMetric  BACK
+     1  tests  class TestDerivativeData  BACK
+     2  tests  class TestDispatch  BACK
+     1  tests  class TestEqualizing  BACK
+     1  tests  class TestExactLocalModel  BACK
+     2  tests  class TestFResolution  BACK
+     1  tests  class TestFactoryValidation  FRONT
+     2  tests  class TestFrontendHeadsAndKeywords  FRONT
+     2  tests  class TestFrontendOnlyAndUserOracles  FRONT
+     3  tests  class TestFrontendOptimizers  FRONT
+     2  tests  class TestFrontendUniformOptimizers  FRONT
+     1  tests  class TestLocalModel  FRONT
+     1  tests  class TestMakeNewtonDisplay  BACK
+     1  tests  class TestNoWeight  BACK
+     3  tests  class TestOneKindAndOrderPerFit  FRONT
+     2  tests  class TestPackSampleAndData  BACK
+     2  tests  class TestPackedVectors  FRONT
+     7  tests  class TestPacking  BACK
+     3  tests  class TestPerModeWeightRowCount  FRONT
+     1  tests  class TestProblemContracts  BACK
+     1  tests  class TestRequiredSixthOperation  BACK
+     2  tests  class TestResidualWeighting  FRONT
+     1  tests  class TestReview4aChecks  FRONT
+     3  tests  class TestSharedData  BACK
+     4  tests  class TestStackedDataAreSeparateFits  BACK
+     1  tests  class TestStructuralTangentMismatch  FRONT
+     3  tests  class TestTake  BACK
+     2  tests  class TestTheBatch  BACK
+    17  tests  class TestTheBatchConstructor  BACK
+     5  tests  class TestTheBatchReadsAnIndexInItsForm  BACK
+    15  tests  class TestTheFrontendBatch  FRONT
+     1  tests  class TestTheGradientOfAWeightedFit  BACK
+     2  tests  class TestTheLocalModel  FRONT
+     1  tests  class TestTheOracle  BACK
+     1  tests  class TestTheOracle  FRONT
+     2  tests  class TestTheOraclesOwnSums  BACK
+     1  tests  class TestTheResolutionDtype  BACK
+     1  tests  class TestTheScale  BACK
+     1  tests  class TestTheUniformLayer  BACK
+     1  tests  class TestTheUniformLayer  FRONT
+     1  tests  class TestTwinsAreTheirBackendCalls  FRONT
+     1  tests  class TestUnbiasedOverEverySubset  BACK
+     1  tests  class TestUniformBackendGeometryFromFrame  FRONT
+     2  tests  class TestUniformLayerLocalModel  FRONT
+     1  tests  class TestWhereABatchEnters  BACK
+     2  tests  class TestWhereABatchEnters  FRONT
+     1  tests  class _NoDrawBatch  BACK
+     8  tests  code  BACK
+     3  tests  code  FRONT
+
+## CONSUMER (847)
+    26  docs  page  FRONT
+     1  examples  code  ?
+    14  examples  code  FRONT
+     1  t3toolbox  class LeastSquaresBatch  BACK
+     6  t3toolbox  code  BACK
+    18  t3toolbox  doctest  FRONT
+     7  t3toolbox/backend  class LocalModel  BACK
+     3  t3toolbox/backend  code  ?
+    13  t3toolbox/backend  code  BACK
+    15  t3toolbox/backend  doctest  BACK
+     5  tests  class Fit  BACK
+     1  tests  class HalfOracle  BACK
+     2  tests  class TestAFitAtAPaddedWidth  FRONT
+     1  tests  class TestAFitOfAnIndexWithListMembers  FRONT
+    10  tests  class TestARaggedMethodGivenAPackedVectors  FRONT
+     2  tests  class TestAUniformFitNamesNoBackendModule  FRONT
+     7  tests  class TestAZeroWeightDeletesASample  BACK
+     2  tests  class TestAgainstDenseSums  BACK
+     1  tests  class TestAlignedPaddedFrameFrontend  FRONT
+    35  tests  class TestBackendOptimizers  ?
+     6  tests  class TestBackendOptimizers  BACK
+     7  tests  class TestCorewiseExact  ?
+    11  tests  class TestDerivativeKindsExactLocalModel  ?
+    27  tests  class TestDispatch  ?
+     7  tests  class TestDispatch  BACK
+     4  tests  class TestDispatch  FRONT
+    28  tests  class TestExactLocalModel  ?
+     2  tests  class TestExactNewtonFromNonMinimalPoints  ?
+     2  tests  class TestExactNewtonRate  ?
+     2  tests  class TestExactNewtonRestart  ?
+     5  tests  class TestFResolution  BACK
+     1  tests  class TestFactoryValidation  FRONT
+     5  tests  class TestFlatSlotsModel  ?
+     8  tests  class TestFrameStructure  ?
+     4  tests  class TestFrontendExactNewton  BACK
+     8  tests  class TestFrontendExactNewton  FRONT
+     2  tests  class TestFrontendExactNewtonDerivativeKinds  BACK
+     3  tests  class TestFrontendExactNewtonDerivativeKinds  FRONT
+     2  tests  class TestFrontendExactNewtonPlainKinds  BACK
+     3  tests  class TestFrontendExactNewtonPlainKinds  FRONT
+     2  tests  class TestFrontendHeadsAndKeywords  BACK
+    14  tests  class TestFrontendHeadsAndKeywords  FRONT
+     1  tests  class TestFrontendOnlyAndUserOracles  BACK
+     5  tests  class TestFrontendOnlyAndUserOracles  FRONT
+    21  tests  class TestFrontendOptimizers  FRONT
+     1  tests  class TestFrontendSwitchNewton  BACK
+     5  tests  class TestFrontendSwitchNewton  FRONT
+    16  tests  class TestFrontendUniformOptimizers  FRONT
+     4  tests  class TestLayerIndependence  ?
+     3  tests  class TestLocalModel  FRONT
+    20  tests  class TestMakeNewtonDisplay  BACK
+    20  tests  class TestNewtonKeywords  ?
+    13  tests  class TestNewtonTiming  ?
+     9  tests  class TestNewtonTimingAtTheSeam  ?
+     1  tests  class TestNewtonValidation  FRONT
+     1  tests  class TestNoWeight  BACK
+     2  tests  class TestNonCollapse  ?
+     4  tests  class TestOneKindAndOrderPerFit  FRONT
+    16  tests  class TestOracleSeam  ?
+     3  tests  class TestOracleSeam  BACK
+     2  tests  class TestPackSampleAndData  BACK
+     7  tests  class TestPacking  BACK
+     1  tests  class TestPaddedStartSeam  ?
+     3  tests  class TestPerModeWeightRowCount  FRONT
+     8  tests  class TestPlainKindsExactLocalModel  ?
+     3  tests  class TestProblemContracts  ?
+     1  tests  class TestProblemContracts  BACK
+     5  tests  class TestQuery  BACK
+    23  tests  class TestReferenceResolution  ?
+    12  tests  class TestRequiredSixthOperation  ?
+     2  tests  class TestResidualWeighting  FRONT
+     6  tests  class TestReview20260822Frontend  FRONT
+     9  tests  class TestReview4aChecks  FRONT
+     3  tests  class TestSeamNumerics  ?
+     2  tests  class TestSharedContinuation  FRONT
+     2  tests  class TestSharedData  BACK
+    10  tests  class TestSharedExactLocalModel  ?
+     2  tests  class TestSharedExactNewtonRestart  ?
+     2  tests  class TestSharedGeometry  FRONT
+     3  tests  class TestSlackPaddedStart  ?
+     6  tests  class TestStackedDataAreSeparateFits  BACK
+     9  tests  class TestStackedPointIsRejected  ?
+     2  tests  class TestSteihaugCG  ?
+     1  tests  class TestStructuralTangentMismatch  FRONT
+     3  tests  class TestSwitchDisplay  ?
+     2  tests  class TestSwitchDisplay  BACK
+    37  tests  class TestSwitchNewton  ?
+     3  tests  class TestTheBatch  BACK
+     5  tests  class TestTheBatchReadsAnIndexInItsForm  BACK
+     6  tests  class TestTheCorewiseDirection  BACK
+     2  tests  class TestTheEngineAdditions  BACK
+     7  tests  class TestTheFrontendBatch  FRONT
+     2  tests  class TestTheLocalModel  FRONT
+     4  tests  class TestTheMinibatchScale  BACK
+     3  tests  class TestTheOracle  BACK
+     9  tests  class TestTheOraclesOwnSums  BACK
+     2  tests  class TestTheReleasedCallForm  FRONT
+    11  tests  class TestTheReleasedFormOnAUniformStart  FRONT
+     1  tests  class TestTheResolutionDtype  BACK
+     1  tests  class TestTheScale  BACK
+    13  tests  class TestTheTranslation  FRONT
+     1  tests  class TestTheUniformLayer  BACK
+     1  tests  class TestTheUniformLayer  FRONT
+     6  tests  class TestTimingDisplay  ?
+     5  tests  class TestTimingDisplay  BACK
+    17  tests  class TestTrustRegionNewton  ?
+     2  tests  class TestTwinsAreTheirBackendCalls  BACK
+     2  tests  class TestTwinsAreTheirBackendCalls  FRONT
+     2  tests  class TestUnbiasedOverEverySubset  BACK
+     2  tests  class TestUniformBackendGeometryFromFrame  FRONT
+     6  tests  class TestUniformExactLocalModel  ?
+     4  tests  class TestUniformExactNewton  ?
+     3  tests  class TestUniformLayerLocalModel  FRONT
+     3  tests  class TestUniformMinimalRank  ?
+     7  tests  class TestUniformOptimizers  ?
+     2  tests  class TestUniformProblem  ?
+     5  tests  class TestUniformSharedExactModel  ?
+     1  tests  class TestUniformSharedExactModel  BACK
+     6  tests  class TestUniformSharedExactNewton  ?
+     7  tests  class TestUniformSharedGeometry  FRONT
+     2  tests  class TestWeightCombinations  ?
+    17  tests  class TestWhereABatchEnters  FRONT
+     1  tests  class TestZeroOldPoint  FRONT
+     3  tests  class _BlockSumApplyOracle  BACK
+     1  tests  class _OffsetOracle  BACK
+     1  tests  class _RecordingOracle  BACK
+     9  tests  code  ?
+    14  tests  code  BACK
+    14  tests  code  FRONT
+
+## XREF (35)
+     9  t3toolbox    QUALIFIED
+     7  t3toolbox    SHORT
+    15  t3toolbox/backend    QUALIFIED
+     4  t3toolbox/backend    SHORT
+
+## UMETHOD (20)
+     1  t3toolbox  class UT3Tangent  apply(ww)
+     1  t3toolbox  class UT3Tangent  apply_transpose(ww,
+     1  t3toolbox  class UT3Tangent  entries(index)
+     1  t3toolbox  class UT3Tangent  entries_transpose(index,
+     1  t3toolbox  class UT3Tangent  probe(ww)
+     1  t3toolbox  class UT3Tangent  probe_transpose(ww,
+     1  t3toolbox  class UT3Tangent  unit(index)
+     1  t3toolbox  class UniformTuckerTensorTrain  apply(ww)
+     1  t3toolbox  class UniformTuckerTensorTrain  apply_corewise_hessian(ww,
+     1  t3toolbox  class UniformTuckerTensorTrain  apply_corewise_tangent(ww)
+     1  t3toolbox  class UniformTuckerTensorTrain  apply_corewise_transpose(ww,
+     1  t3toolbox  class UniformTuckerTensorTrain  entries(index)
+     1  t3toolbox  class UniformTuckerTensorTrain  entries_corewise_hessian(index,
+     1  t3toolbox  class UniformTuckerTensorTrain  entries_corewise_tangent(index)
+     1  t3toolbox  class UniformTuckerTensorTrain  entries_corewise_transpose(index,
+     1  t3toolbox  class UniformTuckerTensorTrain  probe(ww)
+     1  t3toolbox  class UniformTuckerTensorTrain  probe_corewise_hessian(ww,
+     1  t3toolbox  class UniformTuckerTensorTrain  probe_corewise_tangent(ww)
+     1  t3toolbox  class UniformTuckerTensorTrain  probe_corewise_transpose(ww,
+     1  t3toolbox  class UniformTuckerTensorTrain  unscale_coordinates(scales)
+
+## MIX (per file: batch names by tier / consumers by tier)
+  docs/entries_apply_probe.md                                  batch FRONT   1 BACK   0 ?   0 | consumer FRONT   0 BACK   0  
+  docs/fitting_and_optimization.md                             batch FRONT   3 BACK   0 ?   0 | consumer FRONT  21 BACK   0  
+  docs/getting_started.rst                                     batch FRONT   0 BACK   0 ?   0 | consumer FRONT   2 BACK   0  
+  docs/numerical_contracts.md                                  batch FRONT   1 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  docs/sharing.md                                              batch FRONT   0 BACK   0 ?   0 | consumer FRONT   2 BACK   0  
+  examples/fit_hilbert_from_apply_derivatives_topt.py          batch FRONT   0 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_hilbert_from_entries_lbfgs.py                   batch FRONT   1 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_hilbert_from_probes_adam.py                     batch FRONT   1 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_hilbert_from_probes_optax.py                    batch FRONT   1 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_hilbert_regularized.py                          batch FRONT   0 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_hilbert_tensor_newton_cg.py                     batch FRONT   1 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_hilbert_uniform_newton_cg.py                    batch FRONT   0 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_hilbert_uniform_probe_derivatives_newton_cg.py  batch FRONT   0 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_per_mode_weight_probes.py                       batch FRONT   0 BACK   0 ?   0 | consumer FRONT   2 BACK   0  
+  examples/fit_probe_display.py                                batch FRONT   0 BACK   0 ?   0 | consumer FRONT   2 BACK   0  
+  examples/fit_shared_factors_jetted_probes.py                 batch FRONT   0 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_varied_rank_tensor_newton_cg.py                 batch FRONT   1 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  t3toolbox/backend/fitting.py                                 batch FRONT   0 BACK  14 ?   2 | consumer FRONT   0 BACK   4  
+  t3toolbox/backend/optimizer_display.py                       batch FRONT   0 BACK   2 ?   0 | consumer FRONT   0 BACK   7  
+  t3toolbox/backend/optimizers.py                              batch FRONT   0 BACK   4 ?   0 | consumer FRONT   0 BACK  21  
+  t3toolbox/backend/uniform_fitting.py                         batch FRONT   0 BACK   3 ?   0 | consumer FRONT   0 BACK   3  
+  t3toolbox/fitting.py                                         batch FRONT   7 BACK   1 ?   1 | consumer FRONT   5 BACK   2  FRONT-name+BACK-consumer BACK-name+FRONT-consumer
+  t3toolbox/optimizers.py                                      batch FRONT   7 BACK   0 ?   0 | consumer FRONT  13 BACK   5  FRONT-name+BACK-consumer
+  tests/_fits.py                                               batch FRONT   1 BACK   2 ?   0 | consumer FRONT   1 BACK   6  FRONT-name+BACK-consumer BACK-name+FRONT-consumer
+  tests/backend/test_curvature.py                              batch FRONT   0 BACK   2 ?   0 | consumer FRONT   0 BACK   4  
+  tests/backend/test_optimizer_display.py                      batch FRONT   0 BACK   3 ?   0 | consumer FRONT   0 BACK  27  
+  tests/backend/test_optimizers.py                             batch FRONT   0 BACK   1 ?   0 | consumer FRONT   0 BACK  11  
+  tests/backend/test_padded_start.py                           batch FRONT   0 BACK   0 ?   0 | consumer FRONT   0 BACK   0  
+  tests/backend/test_uniform_curvature.py                      batch FRONT   0 BACK   0 ?   0 | consumer FRONT   0 BACK   8  
+  tests/backend/test_uniform_fitting.py                        batch FRONT   0 BACK   2 ?   0 | consumer FRONT   0 BACK   2  
+  tests/backend/test_zero_reference.py                         batch FRONT   0 BACK   0 ?   0 | consumer FRONT   0 BACK   0  
+  tests/oracle_sweeps/sweep_exact.py                           batch FRONT   0 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  tests/oracle_sweeps/sweep_models.py                          batch FRONT   0 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  tests/oracle_sweeps/sweep_optimizers.py                      batch FRONT   0 BACK   0 ?   0 | consumer FRONT   5 BACK   0  
+  tests/test_aligned_padded_frame_frontend.py                  batch FRONT   1 BACK   0 ?   0 | consumer FRONT   4 BACK   2  FRONT-name+BACK-consumer
+  tests/test_block_sums.py                                     batch FRONT   0 BACK   6 ?   0 | consumer FRONT   0 BACK   6  
+  tests/test_data_metric.py                                    batch FRONT   0 BACK   4 ?   0 | consumer FRONT   0 BACK   0  
+  tests/test_data_preparation.py                               batch FRONT   0 BACK   1 ?   0 | consumer FRONT   0 BACK   0  
+  tests/test_dispatch.py                                       batch FRONT   0 BACK   2 ?   0 | consumer FRONT   6 BACK   8  BACK-name+FRONT-consumer
+  tests/test_fitting.py                                        batch FRONT  11 BACK   0 ?   0 | consumer FRONT  17 BACK   2  FRONT-name+BACK-consumer
+  tests/test_jets.py                                           batch FRONT   0 BACK   1 ?   0 | consumer FRONT   0 BACK   0  
+  tests/test_least_squares_oracle.py                           batch FRONT   1 BACK  21 ?   0 | consumer FRONT   0 BACK  21  FRONT-name+BACK-consumer
+  tests/test_manifold.py                                       batch FRONT   1 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  tests/test_optimizers_frontend.py                            batch FRONT  13 BACK   1 ?   0 | consumer FRONT 108 BACK  15  FRONT-name+BACK-consumer BACK-name+FRONT-consumer
+  tests/test_oracle_data_space.py                              batch FRONT   0 BACK  33 ?   0 | consumer FRONT   0 BACK  36  
+  tests/test_packed_frontend.py                                batch FRONT  23 BACK   2 ?   0 | consumer FRONT  51 BACK   1  FRONT-name+BACK-consumer BACK-name+FRONT-consumer
+  tests/test_ragged_sequences.py                               batch FRONT   2 BACK  10 ?   0 | consumer FRONT   4 BACK   6  FRONT-name+BACK-consumer BACK-name+FRONT-consumer
+  tests/test_sampling_typed.py                                 batch FRONT   0 BACK   1 ?   0 | consumer FRONT   0 BACK   3  
+  tests/test_sharing.py                                        batch FRONT   1 BACK   0 ?   0 | consumer FRONT  12 BACK   0  
+  tests/test_transposes_typed.py                               batch FRONT   0 BACK   1 ?   0 | consumer FRONT   0 BACK   0  
+  tests/test_type_laws.py                                      batch FRONT   0 BACK   1 ?   0 | consumer FRONT   0 BACK   0  
+
+# FRONT-name + BACK-consumer: 9 files; BACK-name + FRONT-consumer: 6 files

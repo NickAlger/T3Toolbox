@@ -1,0 +1,33 @@
+CAUGHT   form_of reads a list as packed                          1 failed, 3 passed, 15 subtests passed in 0.93s
+CAUGHT   pack_vectors pads with ones                             8 failed, 2 passed, 3 subtests passed in 0.95s
+CAUGHT   pack_vectors pads the jet axes on the left              2 failed, 2 passed, 9 subtests passed in 0.80s
+CAUGHT   pack_vectors takes N = min(N_i)                         6 failed, 2 passed, 5 subtests passed in 0.99s
+CAUGHT   pack_vectors skips the lead check                       1 failed, 5 passed, 23 subtests passed in 1.19s
+CAUGHT   pack_vectors returns a view for d = 1                   1 failed, 1 passed, 1 subtests passed in 0.79s
+CAUGHT   unpack_vectors slices :N                                3 failed, 1 passed in 0.81s
+CAUGHT   unpack_vectors drops the length check                   1 failed, 4 passed, 10 subtests passed in 1.13s
+CAUGHT   unpack_vectors accepts no mode                          1 failed, 4 passed, 10 subtests passed in 1.13s
+CAUGHT   pack_index broadcasts its members                       FAILED tests/test_packing.py::TestPackIndex::test_jax_and_jit - jax.errors.Tr...
+CAUGHT   pack_index skips the dtype check                        2 failed, 4 passed, 12 subtests passed in 1.12s
+CAUGHT   pack_index leaks numpy's message for an uneven list     1 failed, 4 passed, 13 subtests passed in 1.08s
+CAUGHT   check_vectors accepts a packed array                    1 failed, 1 passed, 11 subtests passed in 0.79s
+CAUGHT   the sample reader reads W before the jet axes           FAILED tests/test_packing.py::TestCheckVectors::test_every_good_sample_passes
+CAUGHT   _check_data puts W into loose for y                     24 failed, 1 passed, 148 subtests passed in 1.70s
+CAUGHT   the core drops the modes' pattern check                 1 failed, 2 passed, 36 subtests passed in 0.79s
+CAUGHT   _check_data reads the count off y                       1 failed, 2 passed, 36 subtests passed in 0.78s
+CAUGHT   frame_stack_shape slices [1:-1] on uniform              6 failed, 2 passed, 9 subtests passed in 0.93s
+CAUGHT   xcat returns y on an empty x                            1 failed, 3 passed, 14 subtests passed in 0.87s
+CAUGHT   affine_jet returns ww at m = 0                          1 failed, 3 passed, 14 subtests passed in 0.91s
+CAUGHT   affine_jet's mixed form back to a ValueError            1 failed, 2 passed, 7 subtests passed in 0.92s
+CAUGHT   affine_jet's member check dropped                       2 failed, 2 passed, 6 subtests passed in 0.88s
+CAUGHT   the member check dropped in the sample reader           2 failed, 1 passed, 10 subtests passed in 0.88s
+CAUGHT   the member check dropped for a probe mode               2 failed, 2 passed, 35 subtests passed in 0.83s
+CAUGHT   the member check dropped for an apply or entries y      2 failed, 2 passed, 35 subtests passed in 0.84s
+CAUGHT   the member check dropped in pack_vectors                2 failed, 5 passed, 22 subtests passed in 1.23s
+CAUGHT   the member test dropped (any object a member)           2 failed, 1 passed, 6 subtests passed in 0.79s
+CAUGHT   numbers refused (arrays only)                           2 failed, 1 passed, 6 subtests passed in 0.85s
+CAUGHT   np.str_ a number (np.generic)                           FAILED tests/test_packing.py::TestCheckData::test_the_library_z_at_one_sample_passes_its_checker
+CAUGHT   a caller lets form_of raise (B1)                        5 failed, 1 passed, 58 subtests passed in 0.92s
+CAUGHT   check_vectors accepts a shape of no mode                FAILED tests/test_packing.py::TestCheckVectors::test_shape_and_order - IndexE...
+CAUGHT   a data checker reads W off its sample unchecked (F2)    6 failed, 1 passed, 2 subtests passed in 0.97s
+32 mutants, 0 survived

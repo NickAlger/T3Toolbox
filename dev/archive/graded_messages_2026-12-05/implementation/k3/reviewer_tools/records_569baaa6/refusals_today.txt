@@ -1,0 +1,146 @@
+CHANGE refuse  x.entries(one array (d,)+W)                                                    owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  x.entries(a (d,) array, one point)                                             owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  x.entries(a PackedVectors stand-in)                                            owed TypeError  ValueError: index must have shape (d,)+W with d=3; got shape ()
+CHANGE refuse  x.entries(a generator)                                                         owed TypeError  ValueError: index must have shape (d,)+W with d=3; got shape ()
+CHANGE refuse  x.entries(None)                                                                owed TypeError  ValueError: index must have shape (d,)+W with d=3; got shape ()
+CHANGE refuse  x.entries(Python bools (True, 0, 1))                                           owed ValueError ACCEPTED
+OPEN   refuse  x.entries(a slice member)                                                      owed ValueError ValueError: index must be an integer array; got dtype object
+CHANGE refuse  x.entries_corewise_tangent(one array (d,)+W)                                   owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  x.entries_corewise_tangent(a (d,) array, one point)                            owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  x.entries_corewise_tangent(a PackedVectors stand-in)                           owed TypeError  ValueError: index must have shape (d,)+W with d=3; got shape ()
+CHANGE refuse  x.entries_corewise_tangent(a generator)                                        owed TypeError  ValueError: index must have shape (d,)+W with d=3; got shape ()
+CHANGE refuse  x.entries_corewise_tangent(None)                                               owed TypeError  ValueError: index must have shape (d,)+W with d=3; got shape ()
+CHANGE refuse  x.entries_corewise_tangent(Python bools (True, 0, 1))                          owed ValueError ACCEPTED
+OPEN   refuse  x.entries_corewise_tangent(a slice member)                                     owed ValueError ValueError: index must be an integer array; got dtype object
+CHANGE refuse  x.entries_corewise_transpose(one array (d,)+W)                                 owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  x.entries_corewise_transpose(a (d,) array, one point)                          owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  x.entries_corewise_transpose(no member)                                        owed ValueError IndexError: tuple index out of range
+CHANGE refuse  x.entries_corewise_transpose(Python bools (True, 0, 1))                        owed ValueError ACCEPTED
+OPEN   refuse  x.entries_corewise_transpose(a slice member)                                   owed ValueError ValueError: index must be an integer array; got dtype object
+CHANGE refuse  x.entries_corewise_hessian(one array (d,)+W)                                   owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  x.entries_corewise_hessian(a (d,) array, one point)                            owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  x.entries_corewise_hessian(no member)                                          owed ValueError IndexError: tuple index out of range
+CHANGE refuse  x.entries_corewise_hessian(Python bools (True, 0, 1))                          owed ValueError ACCEPTED
+OPEN   refuse  x.entries_corewise_hessian(a slice member)                                     owed ValueError ValueError: index must be an integer array; got dtype object
+CHANGE refuse  TuckerTensorTrain.entries_ambient_transpose(one array (d,)+W)                  owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  TuckerTensorTrain.entries_ambient_transpose(a (d,) array, one point)           owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  TuckerTensorTrain.entries_ambient_transpose(no member)                         owed ValueError IndexError: tuple index out of range
+CHANGE refuse  TuckerTensorTrain.entries_ambient_transpose(Python bools (True, 0, 1))         owed ValueError ACCEPTED
+OPEN   refuse  TuckerTensorTrain.entries_ambient_transpose(a slice member)                    owed ValueError ValueError: index must be an integer array; got dtype object
+CHANGE refuse  v.entries(one array (d,)+W)                                                    owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  v.entries(a (d,) array, one point)                                             owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  v.entries(a PackedVectors stand-in)                                            owed TypeError  ValueError: index must have shape (d,)+W with d=3; got shape ()
+CHANGE refuse  v.entries(a generator)                                                         owed TypeError  ValueError: index must have shape (d,)+W with d=3; got shape ()
+CHANGE refuse  v.entries(None)                                                                owed TypeError  ValueError: index must have shape (d,)+W with d=3; got shape ()
+CHANGE refuse  v.entries(Python bools (True, 0, 1))                                           owed ValueError ACCEPTED
+OPEN   refuse  v.entries(a slice member)                                                      owed ValueError ValueError: index must be an integer array; got dtype object
+CHANGE refuse  T3Tangent.entries_transpose(one array (d,)+W)                                  owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  T3Tangent.entries_transpose(a (d,) array, one point)                           owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  T3Tangent.entries_transpose(no member)                                         owed ValueError IndexError: tuple index out of range
+CHANGE refuse  T3Tangent.entries_transpose(Python bools (True, 0, 1))                         owed ValueError ACCEPTED
+OPEN   refuse  T3Tangent.entries_transpose(a slice member)                                    owed ValueError ValueError: index must be an integer array; got dtype object
+CHANGE refuse  x.probe(packed sample)                                                         owed TypeError/unpack_vectors ValueError: ww must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,); got a ndarray
+CHANGE refuse  x.probe(PackedVectors stand-in)                                                owed TypeError  ValueError: ww must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,); got a PackedStandIn
+CHANGE refuse  x.probe(a generator)                                                           owed TypeError  ValueError: ww must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,); got a generator
+CHANGE refuse  x.probe(list members)                                                          owed TypeError  ValueError: ww[0] must be one array of shape W+(Ni,); got a list
+CHANGE refuse  x.apply(packed sample)                                                         owed TypeError/unpack_vectors ValueError: ww must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,); got a ndarray
+CHANGE refuse  x.apply(PackedVectors stand-in)                                                owed TypeError  ValueError: ww must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,); got a PackedStandIn
+CHANGE refuse  x.apply(a generator)                                                           owed TypeError  ValueError: ww must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,); got a generator
+CHANGE refuse  x.apply(list members)                                                          owed TypeError  ValueError: ww[0] must be one array of shape W+(Ni,); got a list
+CHANGE refuse  v.probe(packed sample)                                                         owed TypeError/unpack_vectors ValueError: ww must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,); got a ndarray
+CHANGE refuse  v.probe(PackedVectors stand-in)                                                owed TypeError  ValueError: ww must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,); got a PackedStandIn
+CHANGE refuse  v.probe(a generator)                                                           owed TypeError  ValueError: ww must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,); got a generator
+CHANGE refuse  v.probe(list members)                                                          owed TypeError  ValueError: ww[0] must be one array of shape W+(Ni,); got a list
+CHANGE refuse  v.apply(packed sample)                                                         owed TypeError/unpack_vectors ValueError: ww must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,); got a ndarray
+CHANGE refuse  v.apply(PackedVectors stand-in)                                                owed TypeError  ValueError: ww must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,); got a PackedStandIn
+CHANGE refuse  v.apply(a generator)                                                           owed TypeError  ValueError: ww must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,); got a generator
+CHANGE refuse  v.apply(list members)                                                          owed TypeError  ValueError: ww[0] must be one array of shape W+(Ni,); got a list
+CHANGE refuse  x.probe_corewise_transpose(packed sample)                                      owed TypeError/unpack_vectors ValueError: ww must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,); got a ndarray
+CHANGE refuse  x.probe_corewise_transpose(PackedVectors stand-in)                             owed TypeError  ValueError: ww must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,); got a PackedStandIn
+CHANGE refuse  x.probe_corewise_transpose(a generator)                                        owed TypeError  ValueError: ww must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,); got a generator
+CHANGE refuse  x.probe_corewise_transpose(list members)                                       owed TypeError  ValueError: ww[0] must be one array of shape W+(Ni,); got a list
+CHANGE refuse  TuckerTensorTrain.probe_ambient_transpose(packed sample)                       owed TypeError/unpack_vectors ValueError: ww must be a tuple or a list of 0 arrays, one per mode, the i-th of shape W+(Ni,); got a ndarray
+CHANGE refuse  TuckerTensorTrain.probe_ambient_transpose(PackedVectors stand-in)              owed TypeError  ValueError: ww must be a tuple or a list of 0 arrays, one per mode, the i-th of shape W+(Ni,); got a PackedStandIn
+CHANGE refuse  TuckerTensorTrain.probe_ambient_transpose(a generator)                         owed TypeError  ValueError: ww must be a tuple or a list of 0 arrays, one per mode, the i-th of shape W+(Ni,); got a generator
+CHANGE refuse  TuckerTensorTrain.probe_ambient_transpose(list members)                        owed TypeError  ValueError: ww[0] must be one array of shape W+(Ni,); got a list
+CHANGE refuse  TuckerTensorTrain.apply_ambient_transpose(packed sample)                       owed TypeError/unpack_vectors ValueError: ww must be a tuple or a list of 0 arrays, one per mode, the i-th of shape W+(Ni,); got a ndarray
+CHANGE refuse  TuckerTensorTrain.apply_ambient_transpose(PackedVectors stand-in)              owed TypeError  ValueError: ww must be a tuple or a list of 0 arrays, one per mode, the i-th of shape W+(Ni,); got a PackedStandIn
+CHANGE refuse  TuckerTensorTrain.apply_ambient_transpose(a generator)                         owed TypeError  ValueError: ww must be a tuple or a list of 0 arrays, one per mode, the i-th of shape W+(Ni,); got a generator
+CHANGE refuse  TuckerTensorTrain.apply_ambient_transpose(list members)                        owed TypeError  ValueError: ww[0] must be one array of shape W+(Ni,); got a list
+CHANGE refuse  x.probe_corewise_transpose(ww, packed c)                                       owed TypeError/unpack_vectors ValueError: sampling_variables: the held Jp must be a tuple of 3; got ndarray
+CHANGE refuse  v.probe_transpose-like: T3Tangent.probe_transpose(frame, ww, packed c)         owed TypeError/unpack_vectors ValueError: sampling_variables: the held Jp must be a tuple of 3; got ndarray
+CHANGE refuse  sdef.z(probe) (the dense reference)(packed sample)                             owed TypeError/unpack_vectors ValueError: dense_probe: ww[0] has length 6, expected N_0 = 4
+CHANGE refuse  LeastSquaresBatch(probe, ragged sample, packed y).check                        owed TypeError/unpack_vectors ValueError: the data y of the probe kind (mode 0) has shape (7, 6); it is of the type of z, whose array there has shape F+
+CHANGE refuse  entries.t3_entries(one array (d,)+W)                                           owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  entries.t3_entries(Python bools)                                               owed ValueError ACCEPTED
+CHANGE refuse  entries.t3_entries(bool array members)                                         owed ValueError IndexError: boolean index did not match indexed array along axis 1; size of axis is 4 but size of corresponding boolean ax
+CHANGE refuse  entries.t3_entries(float members)                                              owed ValueError IndexError: arrays used as indices must be of integer (or boolean) type
+CHANGE refuse  entries.tv_entries(one array (d,)+W)                                           owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  entries.tv_entries(Python bools)                                               owed ValueError ACCEPTED
+CHANGE refuse  entries.tv_entries(bool array members)                                         owed ValueError IndexError: boolean index did not match indexed array along axis 1; size of axis is 4 but size of corresponding boolean ax
+CHANGE refuse  entries.tv_entries(float members)                                              owed ValueError IndexError: arrays used as indices must be of integer (or boolean) type
+CHANGE refuse  entries.tv_entries_transpose(one array (d,)+W)                                 owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  entries.tv_entries_transpose(Python bools)                                     owed ValueError ACCEPTED
+CHANGE refuse  entries.tv_entries_transpose(bool array members)                               owed ValueError IndexError: boolean index did not match indexed array along axis 1; size of axis is 4 but size of corresponding boolean ax
+CHANGE refuse  entries.tv_entries_transpose(float members)                                    owed ValueError IndexError: arrays used as indices must be of integer (or boolean) type
+CHANGE refuse  entries.t3_entries_corewise_transpose(one array (d,)+W)                        owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  entries.t3_entries_corewise_transpose(Python bools)                            owed ValueError ACCEPTED
+CHANGE refuse  entries.t3_entries_corewise_transpose(bool array members)                      owed ValueError IndexError: boolean index did not match indexed array along axis 1; size of axis is 4 but size of corresponding boolean ax
+CHANGE refuse  entries.t3_entries_corewise_transpose(float members)                           owed ValueError IndexError: arrays used as indices must be of integer (or boolean) type
+CHANGE refuse  entries.t3_entries_corewise_tangent(one array (d,)+W)                          owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  entries.t3_entries_corewise_tangent(Python bools)                              owed ValueError ACCEPTED
+CHANGE refuse  entries.t3_entries_corewise_tangent(bool array members)                        owed ValueError IndexError: boolean index did not match indexed array along axis 1; size of axis is 4 but size of corresponding boolean ax
+CHANGE refuse  entries.t3_entries_corewise_tangent(float members)                             owed ValueError IndexError: arrays used as indices must be of integer (or boolean) type
+CHANGE refuse  entries.t3_entries_ambient_transpose(one array (d,)+W)                         owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  entries.t3_entries_ambient_transpose(Python bools)                             owed ValueError ACCEPTED
+CHANGE refuse  entries.t3_entries_ambient_transpose(bool array members)                       owed ValueError IndexError: boolean index did not match indexed array along axis 0; size of axis is 4 but size of corresponding boolean ax
+CHANGE refuse  entries.t3_entries_ambient_transpose(float members)                            owed ValueError IndexError: arrays used as indices must be of integer (or boolean) type
+CHANGE refuse  jets.index_to_one_hot(one array (d,)+W)                                        owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  jets.index_to_one_hot(Python bools)                                            owed ValueError ACCEPTED
+CHANGE refuse  sampling_variables(entries, ragged)(one array (d,)+W)                          owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  sampling_variables(entries, ragged)(Python bools)                              owed ValueError ACCEPTED
+CHANGE refuse  sampling_variables(entries, ragged)(bool array members)                        owed ValueError IndexError: boolean index did not match indexed array along axis 1; size of axis is 4 but size of corresponding boolean ax
+CHANGE refuse  sampling_variables(entries, ragged)(float members)                             owed ValueError IndexError: arrays used as indices must be of integer (or boolean) type
+CHANGE refuse  sdef.z(entries) (the dense reference)(one array (d,)+W)                        owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  sdef.z(entries) (the dense reference)(Python bools)                            owed ValueError ACCEPTED
+CHANGE refuse  sdef.z(entries) (the dense reference)(bool array members)                      owed ValueError IndexError: boolean index did not match indexed array along axis 0; size of axis is 4 but size of corresponding boolean ax
+CHANGE refuse  sdef.z(entries) (the dense reference)(float members)                           owed ValueError IndexError: arrays used as indices must be of integer (or boolean) type
+OPEN   refuse  entries.dense_entries(T, one array)                                            owed TypeError/tuple(index) ACCEPTED
+OPEN   accept  entries.dense_entries(T, tuple)                                                owed ACCEPT     
+CHANGE refuse  probing.t3_probe(a uniform object)                                             owed TypeError/ut3_probe ACCEPTED
+CHANGE refuse  apply.t3_apply(a uniform object)                                               owed TypeError/ut3_apply ACCEPTED
+CHANGE refuse  entries.t3_entries(a uniform object)                                           owed TypeError/ut3_entries ACCEPTED
+CHANGE refuse  entries.t3_entries (array index)(a uniform object)                             owed TypeError/ut3_entries ACCEPTED
+CHANGE refuse  probing.tv_probe(a uniform object)                                             owed TypeError/utv_probe ValueError: too many values to unpack (expected 2)
+CHANGE refuse  entries.tv_entries(a uniform object)                                           owed TypeError/utv_entries ValueError: too many values to unpack (expected 2)
+CHANGE refuse  probing.t3_probe_corewise_transpose(a uniform object)                          owed TypeError/ut3_probe_corewise_transpose ValueError: sampling_variables: the held Jp has shape list; expected (3, 7, 6)
+CHANGE refuse  entries.t3_entries_corewise_transpose(a uniform object)                        owed TypeError/ut3_entries_corewise_transpose ACCEPTED
+CHANGE refuse  probing.t3_probe(packed sample)                                                owed TypeError/unpack_vectors ValueError: sampling_variables: every input must have its mode size N_i, read off D[0]: w[0] has shape (7, 6), where N_0 =
+CHANGE refuse  probing.t3_probe(packed sample, every N_i equal)                               owed TypeError/unpack_vectors ValueError: sampling_variables: every input must have its mode size N_i, read off D[1]: w[1] has shape (7, 4), where N_1 =
+CHANGE refuse  apply.t3_apply(packed sample)                                                  owed TypeError/unpack_vectors ValueError: sampling_variables: every input must have its mode size N_i, read off D[0]: w[0] has shape (7, 6), where N_0 =
+CHANGE refuse  apply.t3_apply(packed sample, every N_i equal)                                 owed TypeError/unpack_vectors ValueError: sampling_variables: every input must have its mode size N_i, read off D[1]: w[1] has shape (7, 4), where N_1 =
+CHANGE refuse  sampling_variables(probe, ragged)(packed sample)                               owed TypeError/unpack_vectors ValueError: sampling_variables: every input must have its mode size N_i, read off D[0]: w[0] has shape (7, 6), where N_0 =
+CHANGE refuse  sampling_variables(probe, ragged)(packed sample, every N_i equal)              owed TypeError/unpack_vectors ValueError: sampling_variables: every input must have its mode size N_i, read off D[1]: w[1] has shape (7, 4), where N_1 =
+CHANGE refuse  sampling_variables(probe, ragged frame, packed y)                              owed TypeError/unpack_vectors ValueError: sampling_variables: y (mode 0) has shape (7, 6), where z has shape (7, 4) there (F + W + C and the mode edge):
+CHANGE refuse  sampling_variables(probe, ragged frame, y mode-leading, all N_i equal)         owed TypeError/unpack_vectors ACCEPTED
+CHANGE gone    jets.check_sample deleted                                                      owed AttributeError still present
+CHANGE gone    jets.check_data deleted                                                        owed AttributeError still present
+CHANGE gone    jets._check_of_type_of_z deleted                                               owed AttributeError still present
+CHANGE refuse  LeastSquaresBatch(entries, one array).check                                    owed TypeError/tuple(index) ACCEPTED
+CHANGE accept  LeastSquaresBatch(entries, tuple).check                                        owed ACCEPT     ValueError: index must be one integer array of shape (d,)+W with d=3; got a tuple
+CHANGE accept  LeastSquaresBatch(entries, tuple).take keeps the form, each member drawn       owed ACCEPT     AttributeError: 'tuple' object has no attribute 'shape'
+CHANGE accept  LeastSquaresBatch(entries, list of lists W=(2,)).take                          owed ACCEPT     AttributeError: 'list' object has no attribute 'shape'
+OPEN   refuse  pack_batch(entries, already an array) [K3 to K5: refuse or keep?]              owed TypeError  ACCEPTED
+CHANGE accept  packed entries batch: take keeps one array                                     owed ACCEPT     AttributeError: 'tuple' object has no attribute 'shape'
+CHANGE refuse  LeastSquaresBatch(probe, packed).check                                         owed TypeError/unpack_vectors ValueError: ww must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,); got a ndarray
+OPEN   accept  gradient_descent(old form, entries, one array)                                 owed ACCEPT     
+OPEN   accept  gradient_descent(old form, entries, tuple)                                     owed ACCEPT     ValueError: index must be one integer array of shape (d,)+W with d=3; got a tuple
+CHANGE accept  jax: jit(x.entries)(tuple of traced arrays)                                    owed ACCEPT     TracerArrayConversionError: The numpy.ndarray conversion method __array__() was called on traced array with shape int32[7]
+The e
+CHANGE accept  jax: jit(t3_entries)(tuple of traced arrays)                                   owed ACCEPT     TracerArrayConversionError: The numpy.ndarray conversion method __array__() was called on traced array with shape int32[7]
+The e
+CHANGE accept  jax: jit(batch.take) on a tuple index                                          owed ACCEPT     TracerArrayConversionError: The numpy.ndarray conversion method __array__() was called on traced array with shape int32[7]
+The e
+CHANGE refuse  jax: x.entries(one jax array)                                                  owed TypeError/tuple(index) ACCEPTED
+CHANGE refuse  jax: jit(x.entries)(one traced array)                                          owed TypeError/tuple(index) ACCEPTED
+rows 300: {'OWED': 158, 'CHANGE': 130, 'OPEN': 12}

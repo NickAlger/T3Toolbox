@@ -1,0 +1,5 @@
+jets.py                                       new      _is_packed_vectors           base 0 -> new 1   value:  typ.Any,                    # anything a caller passed
+jets.py                                       new      _require_one_array           base 0 -> new 1   value:  typ.Any,                    # an apply or entries object of the type of z, as given
+jets.py                                       new      _require_probe_data          base 0 -> new 1   value:  typ.Any,                    # a probe object of the type of z, as given
+jets.py                                       new      _require_ragged              base 0 -> new 1   value:  typ.Any,                    # a per-mode argument, as given
+typ.Any: 0 removed, 4 added (over the headers K6 writes, changes or deletes)

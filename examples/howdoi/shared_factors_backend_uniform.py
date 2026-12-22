@@ -1,0 +1,44 @@
+"""How do I use shared Tucker factors?
+
+A complete program from the documentation page
+https://nickalger.github.io/T3Toolbox/howdoi/shared_factors.html
+(source: docs/howdoi/shared_factors.md). GENERATED from that page; edit the page, not this file.
+"""
+
+# --- Uniform supercores and frames ---
+
+import numpy as np
+import t3toolbox as t3t
+from t3toolbox.backend.algebra import (sharing, ufv_conversions, ufv_masking, ufv_operations, ut3_operations, ut3_svd,
+                                       utv_operations)
+from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense
+
+np.random.seed(0)
+labels = (0, 0, 1)
+x = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1))
+ux = t3_to_ut3(x.share(labels, max_tucker_ranks=3).data)
+groups = sharing.validate_sharing(labels, ux[2])
+print(sharing.ut3_tucker_factors_shared(ux, labels), sharing.ut3_tucker_factors_shared(t3_to_ut3(x.data), labels))
+print(sharing.ut3_tucker_factors_shared(sharing.ut3_tie_tucker_factors(t3_to_ut3(x.data), labels), labels))
+
+uy, ss_tucker, ss_tt = ut3_svd.ut3svd(ux, sharing=labels, max_tucker_ranks=2)
+print(uy[3][0].sum(axis=-1), np.array_equal(ss_tucker[0], ss_tucker[1]))
+uz = ut3_svd.ut3_rank_adjustment_sweep(ux, 'right_to_left', sharing=labels)
+print(uz[3][0].sum(axis=-1), np.allclose(ut3_to_dense(uz), ut3_to_dense(ux)))
+
+frame, centers = ufv_conversions.ut3_orthogonal_representations(ux)  # the frame and the point's centers (Vc, Hc)
+masks = ufv_masking.ufv_coordinate_masks(frame[5])                   # what the coordinates are read through
+sd = sharing.ufv_shared_frame_data(frame, centers, groups)
+g = tuple(np.random.randn(*shape) for shape in ufv_operations.ufv_coordinate_shapes(frame))  # untied, not gauged
+u = utv_operations.utv_orthogonal_gauge_projection(frame, g, shared_data=sd)
+print(sharing.ufv_tied_coordinates_residual(u, frame[4], masks, sd) < 1e-12)
+
+ux_new = utv_operations.utv_retract(frame, centers, (0.1 * u[0], 0.1 * u[1]), shared_data=sd)
+print(sharing.ut3_tucker_factors_shared(ux_new, labels))
+
+gc = (np.random.randn(*ux[0].shape), np.random.randn(*ux[1].shape))
+c = sharing.ufv_share_tucker_coordinates_corewise(gc, ux[2], ufv_masking.ufv_corewise_coordinate_masks(ux[3]), groups)
+print(np.allclose(c[0][0], c[0][1]))
+
+ux_c = ut3_operations.ut3_corewise_add(ux, c)
+print(sharing.ut3_tucker_factors_shared(ux_c, labels))

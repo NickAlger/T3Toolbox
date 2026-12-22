@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Objects, layers and preconditions: proposed guidance</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+.text { border: 1px solid #b9c7d8; background: #f4f8fc; padding: .4rem 1.1rem .6rem; border-radius: 4px; margin: 1rem 0; }
+.text h4 { margin: .9rem 0 .3rem; font-size: 1rem; }
+.text table { background: #fff; }
+.was { border: 1px solid #d8c9b9; background: #fbf6f0; padding: .4rem 1.1rem .6rem; border-radius: 4px; margin: 1rem 0; }
+.label { font-size: .82rem; color: #555; text-transform: uppercase; letter-spacing: .04em; margin: .2rem 0 0; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Objects, layers and preconditions: proposed guidance</h1>
+<p class="meta">For Nick. 2026-12-14, second version, after your reactions to the first. The closer of the build
+reported in <a href="FINAL_REPORT.html">FINAL_REPORT.html</a>. Nothing here is written into <code>CLAUDE.md</code> or
+the docs yet. Text in a blue box is proposed wording, shown as it would read.</p>
+
+<p class="ask"><strong>Status, 2026-12-14:</strong> read and approved, and written into <code>CLAUDE.md</code> and the docs, with two changes: the row in <code>CLAUDE.md</code> points to <code>docs/contributor/boundary_internals.md</code>, not into <code>dev/</code>; and the two working habits of the last section were declined and are in no document. The page is kept as the record of the proposal.</p>
+
+<p class="ask"><strong>What was asked, when it was written:</strong> your reaction to the wording in the blue boxes, above all
+<a href="#claude">the new subsection of <code>CLAUDE.md</code></a> and within it the paragraph on judgement. Two
+smaller choices: <a href="#page">whether the two tables get a short page of their own</a>, and
+<a href="#habits">the two working habits</a>, which you have not yet said yes or no to.</p>
+
+<nav>
+<a href="#changed">What changed</a>
+<a href="#claude">CLAUDE.md</a>
+<a href="#page">The docs page</a>
+<a href="#examples">The examples</a>
+<a href="#homes">Other homes</a>
+<a href="#habits">Working habits</a>
+</nav>
+
+<h2 id="changed">What changed from the first version</h2>
+<table>
+<thead><tr><th>Then</th><th>Now, and why</th></tr></thead>
+<tbody>
+<tr><td>"Algebraic" and "analytic" left out of the durable text</td><td>Brought back, as the way to think: they name the <em>reason</em> a function needs something, and the layers of the library. "Structural" and "numerical" keep naming how a thing is <em>checked</em>.</td></tr>
+<tr><td>A principle, "a function does not change what its input means", with a line to decide the cases</td><td>No rule. The text says plainly that it is a judgement, lists what has been worth weighing, and points to examples on both sides. Your reason: a rule we cannot state sharply would be followed where it does not apply.</td></tr>
+<tr><td>"A property belongs to the function"</td><td>Your sentence: an object has few properties; a function has preconditions. "Precondition" is kept as the word.</td></tr>
+<tr><td>No new page</td><td>One short page proposed: the two tables have no home a reader would look in.</td></tr>
+</tbody>
+</table>
+
+<h2 id="claude">Proposed for <code>CLAUDE.md</code></h2>
+
+<h3>1. A new subsection of "Architecture", after "Aims"</h3>
+<div class="text">
+<h4>Objects, layers and preconditions</h4>
+<p><strong>An object has few properties; a function has preconditions.</strong> A class holds arrays and checks that
+they fit together. Whatever else may be true of them (an orthonormal frame, gauged coordinates, tied factors, minimal
+ranks, a boundary leg of size 1) is a precondition of the functions that would be wrong without it, and is stated at
+the first function that strictly needs it. The aim is generality: a property built into an object is imposed on
+every function that takes the object, including those that never needed it, and is hard to take out again.</p>
+<p>The library is layered. Each layer adds mathematical structure, and its functions state the preconditions that
+structure needs:</p>
+<table>
+<thead><tr><th>Layer</th><th>Structure added</th><th>What its functions ask for</th><th>Examples</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>a network of arrays</td><td>shapes that fit</td><td><code>to_dense</code>, <code>+</code>, <code>*</code>, sampling and its transposes, cut and join</td></tr>
+<tr><td>1</td><td>linear spaces and their duals</td><td>the same frame; a vector or a covector</td><td>sums of tangents, the tensor of a tangent, the bare coordinate dot, corewise vectors</td></tr>
+<tr><td>2</td><td>the metric</td><td>an orthonormal frame; each boundary leg open or of size 1</td><td><code>inner</code>, <code>riesz</code>, <code>gauged</code>, <code>pair</code>, the projections</td></tr>
+<tr><td>3</td><td>the manifold</td><td>minimal ranks, as a caveat</td><td>the tangent space's dimension, a retraction that keeps the ranks, curvature</td></tr>
+<tr><td>4</td><td>optimization</td><td>a tied start, conditioning, tolerances</td><td>the optimizers, fitting</td></tr>
+</tbody>
+</table>
+<p>Layers 0 and 1 are algebraic: what they do would make sense over any field. From layer 2 outward the reasons are
+analytic: an inner product, then smoothness, then convergence. This sorts preconditions by why a function needs
+them. How one is checked is a separate question ("Errors and checks"): the precondition on boundary legs has an
+analytic reason and is checked from shapes; "the same frame" has an algebraic reason and is checked from numbers.
+When placing new code, it helps to ask which layer it belongs to, and to let it ask for no more than that layer
+needs.</p>
+<p><strong>A chain is a segment in an environment.</strong> A T3, a frame or a tangent may have boundary legs of any
+size. The caller knows the rest of the network and supplies what a function needs of it
+(<code>left_boundary=</code>, <code>right_boundary=</code>); with nothing supplied the chain is closed with ones.
+Legs of size 1 are the common case, not something the library assumes
+(<code>docs/boundary_legs.md</code>).</p>
+<p><strong>What a function does with an input that does not meet a precondition is a judgement.</strong> Sometimes
+it does the work itself: the manifold's <code>inner</code> gauges its operands, and a T3's <code>norm</code>
+orthogonalizes a copy. Sometimes it raises: the same <code>inner</code> on a non-orthonormal frame, on tangents at
+two frames, or on a wide leg closed by default. We have not found a rule that separates the two, so none is given
+here. What has been worth weighing:</p>
+<ul>
+<li>whether the input has one meaning as an argument of this function, or a choice would be made on the caller's
+behalf (which frame, which closing vector, a vector or a covector);</li>
+<li>whether the work stays within the function's own operand, or changes something the caller shares with other
+objects (a frame, a point, the legs);</li>
+<li>whether a general function already serves the unprepared input (<code>TuckerTensorTrain.inner</code> beside
+<code>MANIFOLD.inner</code>);</li>
+<li>whether the state is an ordinary one, or more likely a mistake the caller would want to hear about.</li>
+</ul>
+<p>Closing a leg, truncating ranks or tying factors inside a function, so that it can proceed, changes the object
+it was given. Several silent wrong answers in the library's history came from that, so a wish to do it is worth
+raising first. Cases on both sides, with what decided each:
+<code>docs/contributor/numerical_contract_catalog.md</code>.</p>
+<p><strong>A limitation is not a precondition.</strong> Some restrictions come from the implementation and not from
+the mathematics: a container that keeps the mode axis last, a case not yet written, the fitting layer working at
+boundary size 1 for now. Calling one a limitation where it is stated keeps it from being read later as part of the
+design.</p>
+</div>
+<p>About thirty lines and one table. If that is more than you want in a file every session loads, the four bullets
+are the part I would move to the contributor page first, though they are also the part most likely to help at the
+moment of writing a function.</p>
+
+<h3>2. "Aims", first paragraph: one clause added</h3>
+<div class="was"><p class="label">Now</p>
+<p>Each piece of code corresponds to something mathematical: a function to a mathematical function, an
+interpreter's strings or tables to a notation, a geometry to a manifold with its operations, an oracle to an
+objective.</p></div>
+<div class="text"><p class="label">Proposed</p>
+<p>Each piece of code corresponds to something mathematical: <strong>a class to a kind of object (a point, a frame,
+a tangent vector, a covector), so that a signature says which spaces a function maps between;</strong> a function
+to a mathematical function, an interpreter's strings or tables to a notation, a geometry to a manifold with its
+operations, an oracle to an objective.</p></div>
+
+<h3>3. "Errors and checks": the two kinds said by how they are detected</h3>
+<div class="was"><p class="label">Now</p>
+<p>Problems come in two kinds, treated differently.</p>
+<ul>
+<li><strong>Structural</strong>: a wrong shape, inconsistent ranks or lengths, mismatched stacks. These raise, in
+every mode. The frontend classes validate when they are built.</li>
+<li><strong>Numerical</strong>: a frame that is not orthogonal, variations that are not gauged, two tangents at
+different frames. These are checked only where the result would be wrong without the property (a
+<strong>precondition</strong>), only in safe mode (the default), and only in the frontend. …</li>
+</ul></div>
+<div class="text"><p class="label">Proposed</p>
+<p>Problems come in two kinds by how they are detected, and are treated differently.</p>
+<ul>
+<li><strong>Structural</strong>, read from shapes: a wrong shape, inconsistent ranks or lengths, mismatched stacks,
+a boundary leg that a function needs open or of size 1. These raise, in every mode. A frontend class checks that
+its arrays fit together when it is built; a structural precondition of particular functions is checked by those
+functions.</li>
+<li><strong>Numerical</strong>, read from the numbers: a frame that is not orthonormal, coordinates that are not
+gauged, two tangents at different frames. These are checked only where the result would be wrong without the
+property (a <strong>precondition</strong>), only in safe mode (the default), and only in the frontend. …
+<em>(the rest of the section unchanged)</em></li>
+</ul>
+<p><em>Added after the paragraph on caveats:</em> A default that would give a wrong answer raises and names the
+choices, as the manifold's metric does on a wide boundary leg.</p></div>
+
+<h3>4. Names, and one row (you approved these)</h3>
+<table>
+<thead><tr><th>Where</th><th>Proposed</th></tr></thead>
+<tbody>
+<tr><td>"Where code lives", first paragraph</td><td>Frontend, <code>t3toolbox/*.py</code>: <code>tucker_tensor_train</code> (<code>TuckerTensorTrain</code>), <code>tangent_vectors</code> (<code>T3Frame</code>, <code>T3BasePoint</code>, <code>T3Tangent</code>, <code>T3Cotangent</code>), and their uniform twins <code>uniform_tucker_tensor_train</code>, <code>uniform_tangent_vectors</code>; <code>corewise_vectors</code> (the corewise tangents and cotangents of both layers); <code>manifold</code> (the geometries <code>MANIFOLD</code>, <code>COREWISE</code>, <code>shared(...)</code>, each serving both layers); <code>fitting</code>, <code>optimizers</code>.</td></tr>
+<tr><td>"Batch axes", <code>K</code></td><td>on the coordinates only.</td></tr>
+<tr><td>"Tuple orders"</td><td>coordinates are <code>(tucker_coordinates, tt_coordinates)</code>, written <code>(V, H)</code>, and a base point's centers <code>(Vc, Hc)</code> likewise; a tangent is <code>(frame, coordinates)</code>, a base point <code>(frame, centers)</code>. On the uniform layer coordinates and centers are bare pairs of supercores, read through the frame's masks.</td></tr>
+<tr><td>"When you work on", weights row</td><td>a weight batches with the frame, not the coordinates</td></tr>
+<tr><td>"When you work on", new row</td><td><em>touch boundary legs, a frame's end cores, or where the engine's sweeps start</em> | <code>docs/boundary_legs.md</code>; <code>dev/simplification/design/SEGMENTS_AND_ENVIRONMENTS.md</code> | more general boundary data is intended and not built yet; the second page lists what is true of every caller today and is not meant to be built in</td></tr>
+</tbody>
+</table>
+
+<h2 id="page">A short page for the two tables</h2>
+<p>You said the two tables would make the design clear to a human reader at once. Today no page is the place such a
+reader would look: <code>docs/numerical_contracts.md</code> is an operation-by-operation reference to what safe
+mode checks, and <code>docs/boundary_legs.md</code> is about legs. So I propose one new page of about a screen,
+<code>docs/layers_and_preconditions.md</code>, listed among the design notes and linked from the user guide's "Safe
+and unsafe mode", from <code>numerical_contracts.md</code> and from the glossary.</p>
+<div class="text">
+<h4>How the library is layered</h4>
+<p>An object in this library has few properties: a Tucker tensor train, a frame or a tangent vector is a set of
+arrays whose shapes fit together. A function has preconditions: what else must be true of its inputs for its result
+to be right. Each precondition is stated by the functions that need it, so that everything else works on the most
+general input.</p>
+<p><em>(the layer table, as in the <code>CLAUDE.md</code> box above, with a link on each example)</em></p>
+<p>The first two layers are algebraic: they need no inner product, and their functions are exact on any cores. The
+outer layers are analytic. A precondition has a reason, which is its layer, and a way of being checked, which is a
+separate matter:</p>
+<table>
+<thead><tr><th></th><th>Checked from shapes: raises in every mode</th><th>Checked from numbers: in safe mode only</th></tr></thead>
+<tbody>
+<tr><td><strong>Algebraic reason</strong></td><td>shapes fit; stacks are equal; a vector where a vector is needed, a covector where a covector is</td><td>two tangents are at the same frame; a vector on a shared geometry is tied</td></tr>
+<tr><td><strong>Analytic reason</strong></td><td>each boundary leg is open or of size 1, for the metric and the gauge</td><td>the frame is orthonormal</td></tr>
+</tbody>
+</table>
+<p>A property that only governs what a result means is a caveat, and is not checked: gauged coordinates under the
+bare coordinate dot, minimal ranks everywhere. Which operation checks what: <em>numerical contracts</em>. Boundary
+legs, and what each kind of function does with them: <em>boundary legs</em>.</p>
+<p>Some restrictions are limitations of the implementation and not preconditions of the mathematics, and are said
+to be so where they occur: for example, fitting works at boundary size 1 today.</p>
+</div>
+<table>
+<thead><tr><th>Option</th><th>For</th><th>Against</th></tr></thead>
+<tbody>
+<tr><td>A page of its own (what I would do)</td><td>one home for the two tables; short enough to be read; everything else links to it</td><td>one more page in the docs</td></tr>
+<tr><td>A section of the user guide, before "Safe and unsafe mode"</td><td>no new page; every reader of the guide meets it</td><td>the guide is long already, and other pages cannot link to it as cleanly</td></tr>
+<tr><td>The top of <code>numerical_contracts.md</code></td><td>no new page</td><td>that page's reader came to look up one operation, and its title is about safe mode</td></tr>
+</tbody>
+</table>
+
+<h2 id="examples">The examples on both sides: for the contributor page</h2>
+<p>A new section of <code>docs/contributor/numerical_contract_catalog.md</code>, "When an input does not meet a
+precondition". It says what the <code>CLAUDE.md</code> paragraph says, that this is a judgement and no rule is
+known, and then gives the cases, each with what was weighed. All were run at the head. I would write the section so
+that it reads as cases to learn from, with the last column saying "what weighed" and not "the rule applied".</p>
+<table>
+<thead><tr><th>The function does the work itself</th><th>What it does</th><th>What weighed</th></tr></thead>
+<tbody>
+<tr><td><code>MANIFOLD.inner(u, v)</code>, ungauged coordinates</td><td>gauges both</td><td>ungauged coordinates still mean one tangent vector; gauging touches only the operand; ungauged is an ordinary state</td></tr>
+<tr><td><code>x.norm()</code>, <code>x.inner(y)</code>, any cores</td><td>orthogonalizes a copy</td><td>the tensor is the same; a stabler route to the same number</td></tr>
+<tr><td><code>x.norm()</code>, a leg of size 2, default</td><td>closes with ones</td><td>it is what a T3 means by default, and the zipper is exact at any boundary</td></tr>
+</tbody>
+</table>
+<table>
+<thead><tr><th>The function raises</th><th>What weighed</th></tr></thead>
+<tbody>
+<tr><td><code>u + v</code> at different frames</td><td>the result is a tangent at a frame, and which frame is the caller's choice</td></tr>
+<tr><td><code>x + corewise_vector</code>; <code>x == y</code>; a uniform point with a ragged tangent</td><td>two readings each; the message names them</td></tr>
+<tr><td><code>t3svd(assume_orthogonal=True)</code> on a wide closed right leg</td><td>the caller claimed a property that closing makes false</td></tr>
+<tr><td><code>gauged</code>, <code>riesz</code> at a non-orthonormal frame</td><td>the result is coordinates at the caller's frame; orthonormalizing would hand back another frame</td></tr>
+<tr><td><code>MANIFOLD.inner(u, v)</code> at different frames; at a non-orthonormal frame; on a wide leg by default; with a cotangent</td><td>The hard ones: each has one meaning as tensors and a number as its result, so it could have been computed. What weighed: the fix would leave or change the frame the caller's other objects are written in; the other members of the metric family cannot do it, and one rule for the family is easier to hold; <code>TuckerTensorTrain.inner</code> serves the general case; and each state more often means a mistake.</td></tr>
+<tr><td>A local model, given an untied step on a shared geometry</td><td>the step is outside the tied tangent space; projecting it is a choice. (The optimizers do tie an untied <em>start</em>: the fitting layer is less consistent here than the rest.)</td></tr>
+</tbody>
+</table>
+<p>The page's title would become "Contracts: precondition or caveat, and why", since it now covers structural
+preconditions; the file keeps its name.</p>
+
+<h2 id="homes">Other homes</h2>
+<table>
+<thead><tr><th>Text</th><th>What changes</th></tr></thead>
+<tbody>
+<tr><td><code>docs/numerical_contracts.md</code></td><td>One sentence and a link under "The classification rule": some preconditions are read from shapes and raise in every mode, the boundary-leg one among them.</td></tr>
+<tr><td><code>docs/glossary.md</code></td><td>"precondition / caveat" gains the structural case; new entries "algebraic, analytic" (the reason a function needs a property; the layers), "layer", "limitation".</td></tr>
+<tr><td><code>docs/boundary_legs.md</code></td><td>None, beyond checking that it says "a segment in an environment" near its top.</td></tr>
+<tr><td><code>dev/simplification/design/SEGMENTS_AND_ENVIRONMENTS.md</code></td><td>Stays in <code>dev/</code> until graded boundary messages are built; its durable part then moves to <code>docs/contributor/</code>.</td></tr>
+<tr><td><code>docs/transposes.md</code>, <code>docs/frame_variations.md</code></td><td>Which function returns which type, in a user's terms: the documentation slice (P19).</td></tr>
+</tbody>
+</table>
+
+<h2 id="habits">Two working habits, for "How work is done": still awaiting your yes or no</h2>
+<table>
+<thead><tr><th>Proposed wording</th><th>Where it comes from</th></tr></thead>
+<tbody>
+<tr><td><em>When only part of an intended design is built, it helps to record the whole intention and what the built part assumes. An assumption that is true of every caller today tends to get built in, and then proposed as a rule.</em></td><td>Your observation about boundary size 1, minimal ranks and orthogonality. <code>SEGMENTS_AND_ENVIRONMENTS.md</code>, section 5, is the first such record.</td></tr>
+<tr><td><em>A question of cost is better settled by counting operations and memory, and for the regimes that matter by measuring at scale under jax, than by a small timing on a CPU, which is an observation to record. Numerical stability outranks a saved operation.</em></td><td>Twice in this arc: the one-projection CG lost precision, and the engine's structure was changed on a small timing.</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

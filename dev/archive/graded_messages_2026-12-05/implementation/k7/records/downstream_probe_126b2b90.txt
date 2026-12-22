@@ -1,0 +1,72 @@
+probe    manifold 1000.0 data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    manifold 1000.0 data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    manifold 1000.0 data and start junk  gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    manifold 1000.0 data and start junk  newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    manifold inf    data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    manifold inf    data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    manifold inf    data and start junk  gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    manifold inf    data and start junk  newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    manifold nan    data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    manifold nan    data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    manifold nan    data and start junk  gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    manifold nan    data and start junk  newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    corewise 1000.0 data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    corewise 1000.0 data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    corewise 1000.0 data and start junk  gradient_descent  whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+probe    corewise 1000.0 data and start junk  newton_cg         whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+probe    corewise inf    data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    corewise inf    data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    corewise inf    data and start junk  gradient_descent  whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+probe    corewise inf    data and start junk  newton_cg         whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+probe    corewise nan    data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    corewise nan    data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+probe    corewise nan    data and start junk  gradient_descent  whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+probe    corewise nan    data and start junk  newton_cg         whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+apply    manifold 1000.0 data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    manifold 1000.0 data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    manifold 1000.0 data and start junk  gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    manifold 1000.0 data and start junk  newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    manifold inf    data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    manifold inf    data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    manifold inf    data and start junk  gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    manifold inf    data and start junk  newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    manifold nan    data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    manifold nan    data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    manifold nan    data and start junk  gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    manifold nan    data and start junk  newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    corewise 1000.0 data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    corewise 1000.0 data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    corewise 1000.0 data and start junk  gradient_descent  whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+apply    corewise 1000.0 data and start junk  newton_cg         whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+apply    corewise inf    data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    corewise inf    data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    corewise inf    data and start junk  gradient_descent  whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+apply    corewise inf    data and start junk  newton_cg         whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+apply    corewise nan    data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    corewise nan    data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+apply    corewise nan    data and start junk  gradient_descent  whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+apply    corewise nan    data and start junk  newton_cg         whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+entries  manifold 1000.0 data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  manifold 1000.0 data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  manifold 1000.0 data and start junk  gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  manifold 1000.0 data and start junk  newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  manifold inf    data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  manifold inf    data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  manifold inf    data and start junk  gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  manifold inf    data and start junk  newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  manifold nan    data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  manifold nan    data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  manifold nan    data and start junk  gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  manifold nan    data and start junk  newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  corewise 1000.0 data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  corewise 1000.0 data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  corewise 1000.0 data and start junk  gradient_descent  whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+entries  corewise 1000.0 data and start junk  newton_cg         whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+entries  corewise inf    data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  corewise inf    data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  corewise inf    data and start junk  gradient_descent  whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+entries  corewise inf    data and start junk  newton_cg         whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+entries  corewise nan    data junk only       gradient_descent  whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  corewise nan    data junk only       newton_cg         whole=True real=True stats=eq pad(clean)=0 pad(dirty)=0
+entries  corewise nan    data and start junk  gradient_descent  whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03
+entries  corewise nan    data and start junk  newton_cg         whole=False real=True stats=eq pad(clean)=0 pad(dirty)=1e+03

@@ -1,0 +1,2 @@
+# battery compare: 5620 cases (5408 numpy, 212 jax)
+5620 cases compared, 0 differ

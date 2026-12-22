@@ -1,0 +1,65 @@
+ADDED   ('t3toolbox/backend/packing.py', '_packed_refusal_end') ('value', 'fix')
+REMOVED ('t3toolbox/backend/sampling_variables.py', '_check_block_weight') ('setting', 'block_weight')
+ADDED   ('t3toolbox/backend/sampling_variables.py', '_check_data_space') ('setting', 'value', 'size_one', 'what')
+REMOVED ('t3toolbox/backend/sampling_variables.py', '_check_full_weight') ('setting', 'value', 'edges')
+REMOVED ('t3toolbox/backend/sampling_variables.py', '_check_y') ('setting', 'value', 'edges')
+REMOVED ('t3toolbox/backend/sampling_variables.py', '_data_space_arrays') ('setting', 'name', 'value', 'edges')
+ADDED   ('t3toolbox/backend/sampling_variables.py', '_require_uniform_engine_arguments') ('kind', 'frame', 'sample', 'order', 'y', 'full_weight', 'Vc', 'variations', 'core_directions', 'held')
+ADDED   ('t3toolbox/backend/sampling_variables.py', 'frame_padded_width') ('frame',)
+REMOVED ('t3toolbox/backend/uniform_fitting.py', 'pack_sample') ('kind', 'order', 'sample', 'N')
+REMOVED ('t3toolbox/backend/ut3_operations.py', 'is_packed') ('vectors',)
+REMOVED ('t3toolbox/backend/ut3_operations.py', 'pack_if_ragged') ('vectors', 'N', 'len_P')
+
+names scanned: ['_check_block_weight', '_check_data_space', '_check_full_weight', '_check_y', '_data_space_arrays', '_packed_refusal_end', '_require_uniform_engine_arguments', 'frame_padded_width', 'is_packed', 'pack_if_ragged', 'pack_sample']
+
+== references in AFTER (t3toolbox, tests, examples: ast) ==
+t3toolbox/backend/data_preparation.py:678 _packed_refusal_end
+   CALL t3toolbox/backend/data_preparation.py:678 _packed_refusal_end(2 positional; keywords [])
+t3toolbox/backend/fitting.py:480 frame_padded_width
+t3toolbox/backend/fitting.py:487 _check_data_space
+t3toolbox/backend/fitting.py:465 _check_data_space
+t3toolbox/backend/fitting.py:473 _check_data_space
+t3toolbox/backend/fitting.py:704 _require_uniform_engine_arguments
+t3toolbox/backend/fitting.py:485 _packed_refusal_end
+   CALL t3toolbox/backend/fitting.py:480 frame_padded_width(1 positional; keywords [])
+   CALL t3toolbox/backend/fitting.py:487 _check_data_space(9 positional; keywords [])
+   CALL t3toolbox/backend/fitting.py:465 _check_data_space(9 positional; keywords [])
+   CALL t3toolbox/backend/fitting.py:473 _check_data_space(9 positional; keywords [])
+   CALL t3toolbox/backend/fitting.py:704 _require_uniform_engine_arguments(4 positional; keywords [])
+   CALL t3toolbox/backend/fitting.py:485 _packed_refusal_end(2 positional; keywords [])
+t3toolbox/backend/sampling_definitions.py:691 _check_data_space
+t3toolbox/backend/sampling_definitions.py:775 _check_block_weight
+t3toolbox/backend/sampling_definitions.py:781 _check_data_space
+   CALL t3toolbox/backend/sampling_definitions.py:691 _check_data_space(5 positional; keywords [])
+   CALL t3toolbox/backend/sampling_definitions.py:775 _check_block_weight(2 positional; keywords [])
+   CALL t3toolbox/backend/sampling_definitions.py:781 _check_data_space(5 positional; keywords [])
+t3toolbox/backend/sampling_variables.py:382 STR:frame_padded_width
+t3toolbox/backend/sampling_variables.py:1946 _packed_refusal_end
+t3toolbox/backend/sampling_variables.py:1764 STR:frame_padded_width: a ragged frame or point has no padded width (its per-mode ob
+t3toolbox/backend/sampling_variables.py:1946 frame_padded_width
+t3toolbox/backend/sampling_variables.py:2221 _require_uniform_engine_arguments
+t3toolbox/backend/sampling_variables.py:2239 _check_data_space
+   CALL t3toolbox/backend/sampling_variables.py:1946 frame_padded_width(1 positional; keywords [])
+   CALL t3toolbox/backend/sampling_variables.py:2221 _require_uniform_engine_arguments(10 positional; keywords [])
+   CALL t3toolbox/backend/sampling_variables.py:2239 _check_data_space(4 positional; keywords [])
+tests/test_packing.py:767 STR:is_packed
+tests/test_packing.py:767 STR:pack_if_ragged
+tests/test_packing.py:798 frame_padded_width
+tests/test_packing.py:799 frame_padded_width
+   CALL tests/test_packing.py:798 frame_padded_width(1 positional; keywords [])
+   CALL tests/test_packing.py:799 frame_padded_width(1 positional; keywords [])
+tests/test_ragged_sequences.py:1281 frame_padded_width
+tests/test_ragged_sequences.py:1282 frame_padded_width
+tests/test_ragged_sequences.py:1289 frame_padded_width
+tests/test_ragged_sequences.py:1296 STR:is_packed
+tests/test_ragged_sequences.py:1296 STR:pack_if_ragged
+tests/test_ragged_sequences.py:1297 STR:pack_sample
+tests/test_ragged_sequences.py:1285 STR:frame_padded_width: a ragged frame or point has no padded width (its per-mode ob
+tests/test_ragged_sequences.py:1287 frame_padded_width
+   CALL tests/test_ragged_sequences.py:1281 frame_padded_width(1 positional; keywords [])
+   CALL tests/test_ragged_sequences.py:1282 frame_padded_width(1 positional; keywords [])
+   CALL tests/test_ragged_sequences.py:1289 frame_padded_width(1 positional; keywords [])
+   CALL tests/test_ragged_sequences.py:1287 frame_padded_width(1 positional; keywords [])
+
+== text references in docs/ and doctest strings (grep) ==
+docs/uniform_equivalence_contract.md:110 with `packing.pack_vectors` / `pack_index` (the width `sampling_variables.frame_padded_width`) and unpacks a
