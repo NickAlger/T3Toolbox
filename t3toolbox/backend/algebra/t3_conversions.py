@@ -198,7 +198,7 @@ def t3_from_canonical(
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(k, N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(k, k, k)')],  # superdiagonal
-]:
+]:  # with both boundary legs, of size k, closed with ones
     """Constructs Tucker tensor train from Canonical decomposition.
     """
     s = match_types(t3_from_canonical, locals())

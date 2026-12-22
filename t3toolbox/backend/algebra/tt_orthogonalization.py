@@ -24,9 +24,15 @@ __all__ = [
 
 
 def _tt_left_step(
-        H0:  Annotated[NDArray, Spec(shape='stack+(a, n, b)')],  # the carry, the running right factor
-        x:   Tuple[NDArray],                                     # the next TT core, alone in a tuple
-) -> Tuple[NDArray, Tuple[NDArray, NDArray]]:  # the next carry, and the orthogonal core with the carry
+        H0:  Annotated[NDArray, Spec(shape='stack+(a, n, b)')],                    # the carry, the running right factor
+        x:   Tuple[Annotated[NDArray, Spec(name='G1', shape='stack+(b, m, c)')]],  # the next TT core, alone in a tuple
+) -> Tuple[
+    Annotated[NDArray, Spec(name='H1', shape='stack+(k, m, c)')],  # the next carry
+    Tuple[
+        Annotated[NDArray, Spec(name='L0', shape='stack+(a, n, k)')],  # left-orthogonal, k = min(a n, b)
+        Annotated[NDArray, Spec(name='H0', shape='stack+(a, n, b)')],  # the carry
+    ],
+]:
     '''One core of the left-orthogonalizing sweep of :py:func:`tt_left_orthogonalize`. Closure-free
     scan body -- ``docs/contributor/scan_body_principles.md``.'''
     G1 = x[0]
@@ -35,9 +41,20 @@ def _tt_left_step(
 
 
 def _tt_left_step_pad_safe(
-        H0:  Annotated[NDArray, Spec(shape='stack+(a, n, b)')],  # the carry, the running right factor
-        x:   Tuple[NDArray, NDArray, NDArray, NDArray],          # the next TT core, then its row, column and output masks
-) -> Tuple[NDArray, Tuple[NDArray, NDArray]]:  # the next carry, and the orthogonal core with the carry
+        H0: Annotated[NDArray, Spec(shape='stack+(r, n, r)')],  # the carry, the running right factor
+        x: Tuple[
+            Annotated[NDArray, Spec(name='G1',       shape='stack+(r, n, r)')],
+            Annotated[NDArray, Spec(name='row_mask', tags='bool', shape='stack+(rn,)')],
+            Annotated[NDArray, Spec(name='col_mask', tags='bool', shape='stack+(r,)')],
+            Annotated[NDArray, Spec(name='out_mask', tags='bool', shape='stack+(r,)')],
+        ],  # the next TT core and the masks of this step, rn = r n
+) -> Tuple[
+    Annotated[NDArray, Spec(name='H1', shape='stack+(r, n, r)')],  # the next carry
+    Tuple[
+        Annotated[NDArray, Spec(name='L0', shape='stack+(r, n, r)')],  # left-orthogonal on the real slots
+        Annotated[NDArray, Spec(name='H0', shape='stack+(r, n, r)')],  # the carry
+    ],
+]:
     """Pad-safe twin of :py:func:`_tt_left_step` for the uniform representation: the
     left unfolding's SVD goes through :py:func:`~t3toolbox.backend.base.linalg.pad_safe_svd`, so at a
     numerically rank-deficient point the sigma~0 completion columns stay OFF the padded slots (a

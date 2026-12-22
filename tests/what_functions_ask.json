@@ -17,6 +17,11 @@
     "tied if sharing"
    ]
   },
+  "backend.algebra.fv_conversions:t3_orthogonal_representations": {
+   "x": [
+    "orthogonal(tt[d-1]) if already_left_orthogonal"
+   ]
+  },
   "backend.algebra.fv_operations:fv_center_factors": {
    "frame": [
     "orthonormal frame"
@@ -40,6 +45,22 @@
   "backend.algebra.sharing:ufv_shared_frame_data": {
    "frame_data": [
     "orthonormal frame"
+   ]
+  },
+  "backend.algebra.t3_svd:_t3svd_shared": {
+   "x": [
+    "tied"
+   ]
+  },
+  "backend.algebra.t3_svd:t3_rank_adjustment_sweep": {
+   "x": [
+    "tied if sharing"
+   ]
+  },
+  "backend.algebra.t3_svd:t3svd": {
+   "x": [
+    "tied if sharing",
+    "orthogonal(tt[0]) if assume_orthogonal"
    ]
   },
   "backend.algebra.tv_operations:_orthogonal_gauge_projection": {
@@ -94,6 +115,11 @@
     "tied if shared_data"
    ]
   },
+  "backend.algebra.ufv_conversions:ut3_orthogonal_representations": {
+   "data": [
+    "orthogonal(tt[d-1]) if already_left_orthogonal"
+   ]
+  },
   "backend.algebra.ufv_operations:ufv_lift_factors": {
    "frame_data": [
     "orthonormal frame"
@@ -124,6 +150,33 @@
   "backend.algebra.ut3_linalg:ut3_norm_orthogonalized": {
    "x": [
     "orthogonal(tt[d-1])"
+   ]
+  },
+  "backend.algebra.ut3_svd:_reduce_left_to_right": {
+   "data": [
+    "tied if sharing"
+   ]
+  },
+  "backend.algebra.ut3_svd:_ut3svd_shared_supercores": {
+   "cores": [
+    "tied",
+    "orthogonal(tt[0]) if skip_orthogonalization"
+   ]
+  },
+  "backend.algebra.ut3_svd:ut3_rank_adjustment_sweep": {
+   "data": [
+    "tied if sharing"
+   ]
+  },
+  "backend.algebra.ut3_svd:ut3svd": {
+   "data": [
+    "tied if sharing",
+    "orthogonal(tt[0]) if assume_orthogonal"
+   ]
+  },
+  "backend.algebra.ut3_svd:ut3svd_supercores": {
+   "cores": [
+    "orthogonal(tt[0]) if skip_orthogonalization"
    ]
   },
   "backend.algebra.utv_operations:_orthogonal_gauge_projection": {

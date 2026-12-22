@@ -37,11 +37,14 @@ def t3_corewise_frame(
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],
-) -> Tuple[
-    Annotated[RaggedOrUniform, Spec(name='down',  len='d', elm_shape='C+(n[i], N[i])')],
-    Annotated[RaggedOrUniform, Spec(name='up',    len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-    Annotated[RaggedOrUniform, Spec(name='left',  len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-    Annotated[RaggedOrUniform, Spec(name='right', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+) -> Annotated[
+    Tuple[
+        Annotated[RaggedOrUniform, Spec(name='down',  len='d', elm_shape='C+(n[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='up',    len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        Annotated[RaggedOrUniform, Spec(name='left',  len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        Annotated[RaggedOrUniform, Spec(name='right', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    ],
+    Spec(properties='squashed if x_cores, minimal ranks if x_cores')
 ]:
     '''The **corewise** frame of a T3: the Section 6.3 substitution ``(U, L, R) -> G``, so ``(D, U, L, R) = (B, G, G, G)``.
 
@@ -67,9 +70,12 @@ def fv_to_t3(
             Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
-) -> Tuple[
-    Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='K+C+(n[i], N[i])')],
-    Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+) -> Annotated[
+    Tuple[
+        Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='K+C+(n[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+    ],
+    Spec(properties='squashed if frame')
 ]:
     '''The T3 of one term of a tangent: the coordinate in one slot, the frame's cores in the others.
 
@@ -112,11 +118,14 @@ def fv_to_t3(
 
 
 def _end_core(
-        X:          Annotated[NDArray, Spec(shape='C+(a, n, b)')],  # the remainder of a left sweep, the last TT center
-                                                                    #   Hc[d-1]
-        pad_masks:  Optional[Tuple[NDArray, NDArray, NDArray]] = None,
-                    # uniform only, HOST bool: (rows, cols, out), C+(a*n,), C+(b,), C+(b,): the real rows of X's left
-                    # unfolding, its real columns, the real columns of the result (a prefix)
+        X: Annotated[NDArray, Spec(shape='C+(a, n, b)')],  # the remainder of a left sweep, the last TT center Hc[d-1]
+        pad_masks: Optional[
+            Tuple[
+                Annotated[NDArray, Spec(name='rows', tags='HOST bool', shape='C+(an,)')],  # X's real rows, left unfolding, an = a n
+                Annotated[NDArray, Spec(name='cols', tags='HOST bool', shape='C+(b,)')],   # X's real columns
+                Annotated[NDArray, Spec(name='out',  tags='HOST bool', shape='C+(b,)')],   # the result's real columns, a prefix
+            ]
+        ] = None,  # uniform only
 ) -> Annotated[NDArray, Spec(shape='C+(a, n, k)')]:  # an isometry from X's left and mode legs to its right leg; ragged
                                                      #   k = min(a*n, b), uniform k = b
     """The last step of a left sweep: the left-orthonormal factor of the remainder ``X``, on its left unfolding.
@@ -157,8 +166,9 @@ def _end_core(
 
 
 def require_left_orthogonality_kept(
-        left_boundary:  Union[NDArray, None, Literal['ones']],  # the left boundary argument
-        left_size:      int,                                    # the left leg's size (uniform: most real slots)
+        left_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='stack+(a,)')]],  # the left boundary argument
+        left_size:      int,                                                                         # the left leg's size
+                                                                                                     #   (uniform: most real slots)
 ) -> None:
     """``ValueError`` unless closing the left leg keeps a left-orthogonal first core so: the leg is open, or it has
     size 1 and is closed with ones. A closing array is contracted into the core and scales it."""
@@ -172,9 +182,12 @@ def require_left_orthogonality_kept(
 
 
 def t3_orthogonal_representations(
-        x: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        x: Annotated[
+            Tuple[
+                Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            ],
+            Spec(properties='orthogonal(tt[d-1]) if already_left_orthogonal')
         ],
         already_left_orthogonal: bool = False,
 
@@ -186,11 +199,14 @@ def t3_orthogonal_representations(
                                   # bool rank masks of the input .data. Given -> every SVD in the sweep is
                                   # PAD-SAFE (linalg.pad_safe_svd) with the mask recurrences threaded per step.
 ) -> Tuple[
-    Tuple[
-        Annotated[RaggedOrUniform, Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-        Annotated[RaggedOrUniform, Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-        Annotated[RaggedOrUniform, Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-        Annotated[RaggedOrUniform, Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+    Annotated[
+        Tuple[
+            Annotated[RaggedOrUniform, Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+        Spec(properties='orthonormal frame, squashed if x')
     ],
     Tuple[
         Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
