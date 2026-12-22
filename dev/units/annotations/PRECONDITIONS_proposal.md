@@ -45,8 +45,15 @@ in the open; an agent that wants a new one has to change the function's type; an
   hoisted into the function bodies, as in the matcher arc.
 - Work a function does itself is not a precondition: `MANIFOLD.inner` gauges its operands, so gauged coordinates are not one.
 
+- **State everything that is known.** "The general idea is to include as much implicit type information as possible. If the system is
+  blocking us from providing known type information because of other type information that is unknown, that is a problem" (the
+  maintainer, on the return of `retract`).
+
 ## Proposed
 
+- **Facts about sizes that are not given exactly**, `Spec(sizes='m[i] <= nD[i], q[0] = rL[0], q[d] = rR[d]')`. Comments beside signatures
+  state such facts about 200 times (a rough search: about 68 bounds, 82 end ranks, 75 sizes given by others), and nothing reads them.
+  Begin with `=` and `<=` between sizes; what does not fit stays a comment.
 - **Words from a closed list**, from what the code checks today: orthogonal, orthonormal frame, tied, minimal ranks, gauged.
 - **Conditions on single values** (an index within its mode, a weight that is not zero, an entry that is finite): not properties in
   this sense; they stay checks in the body or caveats.
