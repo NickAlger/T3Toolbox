@@ -116,8 +116,8 @@ What to expect in float64: an exact operation (sums, products, lossless `t3svd`,
 agrees with its dense oracle to a relative error of about `1e-15` to `1e-13`. In float32 expect
 about `1e-7` to `1e-5`; see [Float32 and jax](#float32-and-jax). The `allclose` of T3s and tangent
 vectors defaults to a relative tolerance of `1e-9` for float64 arrays and `1e-5` for float32 arrays
-([`comparison_rtol`](#t3toolbox.safety.comparison_rtol)); the `is_*` checkers default to
-`atol=1e-9` whatever the arrays.
+([`comparison_rtol`](#t3toolbox.safety.comparison_rtol)); the `is_*` checkers use the same
+numbers.
 
 ### When the dense tensor is too large
 
