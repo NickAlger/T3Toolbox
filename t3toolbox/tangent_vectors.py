@@ -2734,8 +2734,8 @@ def fv_aligned_extended_frame(
 
     **Parameters.**
 
-    - ``old_frame``: the frame of the old point, whatever its ranks (``MANIFOLD.base_point(x_old).frame`` of a
-      minimal ``x_old``; the empty frame ``fv_empty_frame`` for the zero tensor). No stack: the loop stops on a
+    - ``old_frame``: the frame of the old point, whatever its ranks (``MANIFOLD.base_point(x_old).frame``;
+      the empty frame ``fv_empty_frame`` for the zero tensor). No stack: the loop stops on a
       tolerance, so each element needs its own number of passes; align the elements one at a time.
     - ``hint`` and ``project``: each pass calls ``project(frame, hint)`` at its frame, a :py:class:`T3Frame`, for a
       :py:class:`T3Tangent` there: ONE fixed tensor projected at each frame. For a ``TuckerTensorTrain`` or a dense
