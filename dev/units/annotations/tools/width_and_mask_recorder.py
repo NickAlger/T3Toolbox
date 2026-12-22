@@ -1,5 +1,5 @@
 """A pytest plugin, used on 2026-12-21 for the measurements of plan_uniform_notation_2026-12-21.html: with test mode on, for each
-call that returned, compare the padded widths and the masks that its letters stand for.
+call that returned, compare the padded widths and the masks that its letters stand for."""
 import collections, json, os, re
 import numpy as np
 import t3toolbox.backend.base.type_patterns as tp
