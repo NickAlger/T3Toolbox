@@ -2,6 +2,7 @@
 of different shapes, an axis outside the tangents' stack, an array for a scalar, part of an index. Found by the signature audit
 (2026-12-22)."""
 import unittest
+import warnings
 
 import numpy as np
 
@@ -9,6 +10,7 @@ import t3toolbox as t3t
 import t3toolbox.manifold as t3m
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.uniform_tangent_vectors as ubv
+from t3toolbox.backend.algebra.ranks import compute_minimal_ranks
 from t3toolbox.backend.algebra import fv_operations as fvo, ufv_operations as ufvo
 
 T3, UT3, M = t3t.TuckerTensorTrain, t3t.UniformTuckerTensorTrain, t3m.MANIFOLD
@@ -130,6 +132,84 @@ class TestStacksAndIndices(unittest.TestCase):
         for piece in (f[:4] + (SHAPE + (4,), f[5]), (f[0], f[1][..., :-1, :, :]) + f[2:]):
             with self.assertRaisesRegex(ValueError, r'^ufv_concatenate: frames\[0\]'):
                 ufvo.ufv_concatenate([piece])
+
+
+
+class TestAPointAtHigherRanks(unittest.TestCase):
+    """The same tensor as a degenerate point of a larger manifold: the point's own frame in the leading slots, whatever its ranks."""
+    SHAPE = (6, 7, 8, 5)
+
+    def points(self, uniform):
+        """(a point whose ranks are not minimal, target ranks some manifold has, at least the point's)."""
+        rng, found = np.random.default_rng(0), 0
+        for k in range(200):
+            np.random.seed(k)
+            n, r = tuple(int(v) for v in rng.integers(1, 4, 4)), (1,) + tuple(int(v) for v in rng.integers(1, 6, 3)) + (1,)
+            low = compute_minimal_ranks(self.SHAPE, n, r)
+            target = compute_minimal_ranks(self.SHAPE, tuple(a + 2 for a in n), (1,) + tuple(a + 2 for a in r[1:-1]) + (1,))
+            if low != (n, r) and all(a >= b for a, b in zip(target[0] + target[1], n + r)):
+                found += 1
+                x = T3.randn(self.SHAPE, n, r)
+                yield (UT3.from_t3(x) if uniform else x), target
+            if found == 12:
+                return
+
+    def test_it_is_the_point_at_its_own_frame(self):
+        for x, target in self.points(uniform=False):
+            p, q = bvf.T3BasePoint.padded(x, *target), M.base_point(x)
+            with self.subTest(ranks=x.ranks, target=target):
+                self.assertTrue(p.frame.is_orthogonal())
+                self.assertEqual(p.to_t3().ranks, target)
+                np.testing.assert_allclose(p.to_t3().to_dense(), x.to_dense(), atol=1e-10)
+                for wide, own in zip(p.frame.data, q.frame.data):
+                    for a, b in zip(wide, own):
+                        np.testing.assert_array_equal(a[tuple(slice(k) for k in b.shape)], b)
+
+    def test_a_step_given_the_points_own_ranks_is_right(self):
+        """It was silently wrong where the point's ranks were not minimal: the point had been reduced on the way."""
+        for uniform in (False, True):
+            for x, target in self.points(uniform):
+                hint = T3.randn(self.SHAPE, (3,) * 4, (1, 3, 3, 3, 1))
+                if uniform:
+                    p, split = ubv.UT3BasePoint.padded(x, *target)
+                    f, _ = M.project_ambient(p.frame, UT3.from_t3(hint, N=x.N)).align_padded(split)
+                else:
+                    f, _ = M.project_ambient(bvf.T3BasePoint.padded(x, *target).frame, hint).align_padded(x.tucker_ranks, x.tt_ranks)
+                with self.subTest(uniform=uniform, target=target):
+                    self.assertTrue(f.is_orthogonal())
+                    self.assertTrue(f.has_minimal_ranks())
+                    np.testing.assert_allclose(M.project_ambient(f, x).to_dense(), x.to_dense(), atol=1e-9)
+
+    def test_the_whole_alignment_takes_a_frame_of_any_ranks(self):
+        for x, target in self.points(uniform=False):
+            f, _ = bvf.fv_aligned_padded_frame(M.base_point(x).frame, *target, T3.randn(self.SHAPE, (3,) * 4, (1, 3, 3, 3, 1)),
+                                               M.project_ambient)
+            with self.subTest(target=target):
+                self.assertTrue(f.is_orthogonal() and f.has_minimal_ranks())
+                np.testing.assert_allclose(M.project_ambient(f, x).to_dense(), x.to_dense(), atol=1e-9)
+
+    def test_ranks_that_no_manifold_has_are_lowered_with_a_warning(self):
+        x = T3.randn((3, 6, 7), (2, 2, 2), (1, 2, 2, 1))
+        asked, used = ((5, 5, 5), (1, 5, 5, 1)), ((3, 5, 5), (1, 3, 5, 1))
+        says = r'no manifold .* TT ranks \(1, 5, 5, 1\); using \(3, 5, 5\) and \(1, 3, 5, 1\)'
+        frame, hint = M.base_point(x).frame, T3.randn((3, 6, 7), (3, 3, 3), (1, 3, 3, 1))
+        with self.assertWarnsRegex(RuntimeWarning, 'T3BasePoint.padded: ' + says):
+            self.assertEqual(bvf.T3BasePoint.padded(x, *asked).to_t3().ranks, used)
+        with self.assertWarnsRegex(RuntimeWarning, 'UT3BasePoint.padded: ' + says):
+            y = ubv.UT3BasePoint.padded(UT3.from_t3(x), *asked)[0].to_ut3()
+        self.assertEqual((tuple(y.tucker_ranks), tuple(y.tt_ranks)), used)
+        with self.assertWarnsRegex(RuntimeWarning, 'fv_aligned_padded_frame: ' + says):
+            f, _ = bvf.fv_aligned_padded_frame(frame, *asked, hint, M.project_ambient)
+        self.assertEqual((f.down_ranks, f.left_ranks), used)
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            bvf.T3BasePoint.padded(x, *used)
+
+    def test_lower_ranks_are_refused(self):
+        x = T3.randn((6, 7, 8), (2, 3, 2), (1, 2, 4, 1))                # more rank than its tensor needs: 4, where 2 do
+        with self.assertRaisesRegex(ValueError, 'reduced with t3svd first'):
+            bvf.T3BasePoint.padded(x, (3, 3, 3), (1, 3, 3, 1))
+        bvf.T3BasePoint.padded(x.t3svd()[0], (3, 3, 3), (1, 3, 3, 1))
 
 
 if __name__ == '__main__':

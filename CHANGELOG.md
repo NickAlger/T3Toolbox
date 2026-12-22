@@ -14,6 +14,10 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **Refused, where the answer was wrong or meaningless**: `UT3Frame.stack` and `UT3BasePoint.stack` of different mode sizes; stacking
   anything but base points with `T3BasePoint.stack`; an axis of `T3Tangent.sum_tangents` outside the tangents' stack; `v * s` with an array `s`
   (also of shape `(1,)`); part of an index, or one in the padding, in `T3Tangent.unit`; pieces of `ufv_concatenate` that are not frames.
+- **`T3BasePoint.padded` keeps the point's ranks.** It reduced a point of more rank than its tensor needs, without saying so, and a step of the alignment given
+  the point's own ranks then returned a frame that was not orthonormal. The point's own frame now stands in the leading slots, whatever its
+  ranks; target ranks below them are refused. The alignment takes a frame of any ranks. Target ranks that no manifold has are lowered to the
+  nearest, with a warning (`ranks.manifold_ranks`): there are none such for a rank at a short end of the chain.
 - **`fv_kronecker_weights` takes two weights with one stack.** One with no stack beside one with a stack is refused; the uniform function gave wrong
   numbers for it.
 

@@ -18,6 +18,7 @@
   "t3toolbox.backend.algebra.ranks:compute_minimal_ranks": "intended: new ranks, the minimal ones for the shape; the language has no min",
   "t3toolbox.backend.algebra.ranks:compute_orthogonal_representation_ranks": "intended: the frame's four rank stores, a recurrence on n and r that the docstring states",
   "t3toolbox.backend.algebra.ranks:compute_raw_sweep_ranks": "intended: new ranks, those the sweep gives under the caps; the language has no min",
+  "t3toolbox.backend.algebra.ranks:manifold_ranks": "intended: the ranks some manifold has within those given; m[i] <= n[i], q[i] <= r[i]",
   "t3toolbox.backend.algebra.ranks:oversampled_ranks": "intended: new ranks, n + p and r + p reduced, never below the input; the language has no arithmetic",
   "t3toolbox.backend.algebra.sharing:fv_tied_ambient_directions": "intended: one direction per nontrivial sharing group, at the group's rank and mode size; the groups are values, which the language does not read",
   "t3toolbox.backend.algebra.t3_linalg:t3_sum_stack": "intended: the ranks multiply by the number of elements summed; the language has no arithmetic, so the note says it",

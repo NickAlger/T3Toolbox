@@ -365,8 +365,18 @@
     "squashed"
    ]
   },
+  "tangent_vectors:T3Tangent.align_padded": {
+   "self": [
+    "squashed"
+   ]
+  },
   "uniform_tangent_vectors:UT3BasePoint.padded": {
    "x_old": [
+    "squashed"
+   ]
+  },
+  "uniform_tangent_vectors:UT3Tangent.align_padded": {
+   "self": [
     "squashed"
    ]
   }

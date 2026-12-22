@@ -31,7 +31,6 @@ import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.utv_sampling as utv_sampling
-import t3toolbox.backend.optimization.fitting as backend_fitting
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
 from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
                                              ALIGN_TOL, ALIGN_ALTERNATE)
@@ -1265,7 +1264,7 @@ class UT3BasePoint(common.ExplicitEquality):
             x_old: Annotated[
                 'ut3.UniformTuckerTensorTrain',
                 Spec(point='X', properties='tied if sharing', limitations='squashed')
-            ],  # reduced to minimal ranks here; rank 0: zero
+            ],  # rank 0: the zero tensor
 
             tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # target: per mode, or HOST int (d,)+C
             tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # target: per bond, or HOST int (d+1,)+C
@@ -1275,7 +1274,7 @@ class UT3BasePoint(common.ExplicitEquality):
     ) -> Tuple[
         Annotated[
             'UT3BasePoint',
-            Spec(point='X', properties='orthonormal frame, tied if sharing')
+            Spec(point='X', properties='orthonormal frame, minimal ranks, tied if sharing')
         ],  # x_old at the hint-free padded frame, in block layout, at the target ranks
         Tuple[int, int],  # split (Na, Rb), for UT3Tangent.align_padded
     ]:
@@ -1285,8 +1284,9 @@ class UT3BasePoint(common.ExplicitEquality):
         Every rank slot is ``[old block | new block]``: ``x_old``'s own frame as its orthogonal representation gives
         it, then the completion, each with its own mask (gappy patterns are fine). The centers are ``x_old``'s in the
         old blocks, zero elsewhere. The split ``(Na, Rb)`` -- the old block's Tucker and bond widths -- is what
-        :py:meth:`UT3Tangent.align_padded` needs. Target ranks may vary per stack element. ``x_old`` is reduced to
-        minimal ranks first; a structurally zero ``x_old`` is the zero tensor (empty frame).
+        :py:meth:`UT3Tangent.align_padded` needs. Target ranks may vary per stack element. ``x_old`` keeps
+        its ranks, minimal or not; one that is structurally zero is the zero tensor (empty frame). Ranks that no manifold has are
+        lowered to the nearest, with a warning.
 
         The completions use the same Gaussian, slot-indexed seeds as the ragged twin, so a start is a function of the
         old frame's representation, slot signs included. The uniform and ragged representations of one point can
@@ -1307,6 +1307,7 @@ class UT3BasePoint(common.ExplicitEquality):
         """
         match_types(UT3BasePoint.padded, locals(), notes=_X_OLD_NOTES)
         old_frame, old_centers = _old_base_point_data(x_old, sharing, 'UT3BasePoint.padded')
+        tucker_ranks, tt_ranks = _manifold_ranks(x_old.shape, tucker_ranks, tt_ranks, x_old.stack_shape, sharing, 'UT3BasePoint.padded')
         frame, split = uniform_padded_frames.ufv_padded_frame(old_frame, tucker_ranks, tt_ranks, sharing=sharing,
                                                               seed=seed)
         old_masks = None if old_centers is None else masking.ufv_coordinate_masks(old_frame[5])
@@ -2202,7 +2203,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
 
     # ---- padded frames --------------------------------------------------------------------------------------------
     def align_padded(
-            self,
+            self: Annotated['UT3Tangent', Spec(limitations='squashed')],
             split: Tuple[int, int],  # the pair Na, Rb that UT3BasePoint.padded returns
 
             tucker_ranks: Optional[
@@ -2252,6 +2253,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         (True, True)
         """
         match_types(UT3Tangent.align_padded, locals())
+        if tucker_ranks is not None and tt_ranks is not None:
+            tucker_ranks, tt_ranks = _manifold_ranks(self.shape, tucker_ranks, tt_ranks, self.frame_stack_shape, sharing, 'UT3Tangent.align_padded')
         frame, movement = uniform_padded_frames.utv_align_padded_frame(
             self.frame.data, self.coordinates, split, tucker_ranks, tt_ranks, sharing=sharing, update=update)
         return _frame_of(frame), movement
@@ -2914,6 +2917,22 @@ _X_OLD_NOTES = {'x_old': 'A TuckerTensorTrain becomes a UniformTuckerTensorTrain
                          'UniformTuckerTensorTrain.from_t3(x_old, N=...).'}
 
 
+def _manifold_ranks(
+        shape:         Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # per mode, or HOST int (d,)+C
+        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # per bond, or HOST int (d+1,)+C
+        stack_shape:   Annotated[Tuple[int, ...], Spec(value='C')],
+        sharing:       Optional[Annotated[Sequence, Spec(len='d')]],               # a hashable group label per mode
+        who:           str,
+) -> Tuple[Union[Sequence[int], NDArray], Union[Sequence[int], NDArray]]:          # in the forms given, if a manifold has them
+    """:py:func:`~t3toolbox.backend.algebra.ranks.manifold_ranks` of ranks each given per mode or per mode and stack element."""
+    n, r = np.asarray(tucker_ranks), np.asarray(tt_ranks)
+    if n.ndim == 1 and r.ndim == 1:
+        return ranks.manifold_ranks(shape, tuple(tucker_ranks), tuple(tt_ranks), sharing, who)
+    full = lambda a: np.broadcast_to(a.reshape(a.shape + (1,) * (1 + len(stack_shape) - a.ndim)), a.shape[:1] + tuple(stack_shape))
+    return ranks.manifold_ranks(shape, full(n), full(r), sharing, who)
+
+
 def _old_base_point_data(
         x_old:    'ut3.UniformTuckerTensorTrain',
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]],
@@ -2942,7 +2961,7 @@ def _old_base_point_data(
         ]
     ],  # the centers; None for a structurally zero x_old
 ]:
-    """The old point at its frame: checked, reduced to minimal ranks (sharing-aware), orthogonalized."""
+    """The old point at its frame, at its own ranks: checked, orthogonalized."""
     if not isinstance(x_old, ut3.UniformTuckerTensorTrain):
         hint = (' (convert a TuckerTensorTrain with UniformTuckerTensorTrain.from_t3(x_old, N=...))'
                 if hasattr(x_old, 'tucker_cores') else '')
@@ -2959,7 +2978,7 @@ def _old_base_point_data(
         safety_mod.require(bool(np.all(x_old.has_shared_tucker_factors(sharing))),
                            '%s: x_old does not have tied Tucker factors under sharing=%r (share it first)'
                            % (who, tuple(sharing)))
-    return ufv_conversions.ut3_orthogonal_representations(backend_fitting.uniform_minimal(x_old.data, sharing))
+    return ufv_conversions.ut3_orthogonal_representations(x_old.data)
 
 
 @ft.lru_cache(maxsize=None)     # one function per projection: the whole-loop jit keys on it
@@ -2982,7 +3001,7 @@ def ufv_aligned_padded_frame(
             Spec(name='masks.up_mask',          tags='HOST bool', shape='(d,)+(old_nU,)',   value='mold_nU'),
             Spec(name='masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+(old_rL,)', value='mold_rL'),
             Spec(name='masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+(old_rR,)', value='mold_rR')
-        ],  # of the old point at its minimal ranks
+        ],  # of the old point, whatever its ranks
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
         hint:          Any,                                                        # opaque: handed to `project` unread
@@ -3084,6 +3103,7 @@ def ufv_aligned_padded_frame(
     (True, True, True)
     """
     match_types(ufv_aligned_padded_frame, locals())
+    tucker_ranks, tt_ranks = _manifold_ranks(old_frame.shape, tucker_ranks, tt_ranks, (), sharing, 'ufv_aligned_padded_frame')
     frame, movements = uniform_padded_frames.ufv_aligned_padded_frame(
         old_frame.data, tucker_ranks, tt_ranks, hint, _projection_on_data(project), level_widths, sharing=sharing,
         oversampling=oversampling, oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol,

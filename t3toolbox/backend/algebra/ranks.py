@@ -10,6 +10,8 @@ operations -- plus edge condition-number diagnostics.
 
 ``normalize_max_ranks`` is internal to the library.
 """
+import warnings
+
 import numpy as np
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
@@ -21,6 +23,7 @@ from t3toolbox.backend.base.type_patterns import Spec, match_types
 __all__ = [
     'compute_minimal_ranks',
     'compute_continuation_ranks',
+    'manifold_ranks',
     'oversampled_ranks',
     'edge_condition_numbers',
     'compute_raw_sweep_ranks',
@@ -195,6 +198,56 @@ def compute_minimal_ranks(
         new_tt_ranks = xnp.array(new_tt_ranks)
 
     return new_tucker_ranks, new_tt_ranks
+
+
+def manifold_ranks(
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
+            Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]
+        ],
+        tt_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
+            Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]
+        ],  # the boundary ranks are kept
+        sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+        who:      Optional[str] = None,                                 # the caller named in the warning; None: this function
+) -> Tuple[
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='tucker ranks', value='(m[0],...,m[d-1])')],
+        Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]
+    ],
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='tt ranks', value='(q[0],...,q[d])')],
+        Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]
+    ],
+]:  # the ranks given if some manifold has them, else the largest within them that one has
+    '''The ranks of the manifold that a point is taken to when these ranks are asked for: the ranks themselves where they are minimal,
+    and otherwise :py:func:`compute_minimal_ranks` of them, with a ``RuntimeWarning`` that names both. Rank continuation raises
+    every rank by the same amount, and near the ends of the chain that asks for more than the modes allow.
+
+    Examples
+    --------
+    >>> from t3toolbox.backend.algebra.ranks import manifold_ranks
+    >>> manifold_ranks((5, 6, 7), (3, 4, 3), (1, 3, 3, 1))
+    ((3, 4, 3), (1, 3, 3, 1))
+    >>> import warnings
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter('always')
+    ...     print(manifold_ranks((3, 6, 7), (5, 5, 5), (1, 5, 5, 1)))
+    ((3, 5, 5), (1, 3, 5, 1))
+    >>> print(caught[0].message)
+    manifold_ranks: no manifold of tensors of shape (3, 6, 7) has the Tucker ranks (5, 5, 5) and TT ranks (1, 5, 5, 1); using (3, 5, 5) and (1, 3, 5, 1), the largest within them.
+    '''
+    match_types(manifold_ranks, locals())
+    tucker, tt = compute_minimal_ranks(shape, tucker_ranks, tt_ranks, sharing=sharing, left_boundary=None, right_boundary=None)
+    if np.array_equal(np.asarray(tucker), np.asarray(tucker_ranks)) and np.array_equal(np.asarray(tt), np.asarray(tt_ranks)):
+        return tucker_ranks, tt_ranks
+    show = lambda r: np.asarray(r).tolist() if np.ndim(r) > 1 else tuple(int(k) for k in r)
+    warnings.warn('%s: no manifold of tensors of shape %s has the Tucker ranks %s and TT ranks %s; using %s and %s, the largest '
+                  'within them.' % (who or 'manifold_ranks', tuple(shape), show(tucker_ranks), show(tt_ranks), show(tucker), show(tt)),
+                  RuntimeWarning, stacklevel=3)
+    return tucker, tt
 
 
 def oversampled_ranks(

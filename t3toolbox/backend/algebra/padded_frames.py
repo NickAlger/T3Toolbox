@@ -153,8 +153,9 @@ def _require_contains(
     for name, old, new in zip(_STORE_NAMES, old_stores, target_stores):
         for i, (a, b) in enumerate(zip(old, new)):
             if b < a:
-                raise ValueError('the target %s store %d is %d, below the old frame\'s %d: the target ranks must '
-                                 'contain the old structure' % (name, i, b, a))
+                raise ValueError('the target %s store %d is %d, below the old frame\'s %d: the target ranks must contain the '
+                                 'old structure. A point with more rank than its tensor needs is reduced with t3svd first.'
+                                 % (name, i, b, a))
 
 
 _SEED_TAGS = {'down': 0, 'up': 1, 'left': 2, 'right': 3}   # the store-kind part of a seed stream's key

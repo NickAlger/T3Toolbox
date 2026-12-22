@@ -19,7 +19,6 @@ from dataclasses import dataclass
 
 import t3toolbox.backend.algebra.t3_conversions as t3_conversions
 import t3toolbox.backend.algebra.tt_operations as tt_operations
-import t3toolbox.backend.optimization.fitting as backend_fitting
 import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.tucker_tensor_train as t3
@@ -1183,7 +1182,7 @@ class T3BasePoint(common.ExplicitEquality):
             x_old: Annotated[
                 't3.TuckerTensorTrain',
                 Spec(point='X', properties='tied if sharing', limitations='squashed')
-            ],  # reduced to minimal ranks here; rank 0: the zero tensor
+            ],  # rank 0: the zero tensor
 
             tucker_ranks:  Annotated[Sequence[int], Spec(value='(new_n[0],...,new_n[d-1])')],  # the target's
             tt_ranks:      Annotated[Sequence[int], Spec(value='(new_r[0],...,new_r[d])')],    # the target's; 1 at both ends
@@ -1192,7 +1191,7 @@ class T3BasePoint(common.ExplicitEquality):
             seed:     int = ZERO_FRAME_SEED,                                # the keyed seed streams of the completions
     ) -> Annotated[
         'T3BasePoint',
-        Spec(point='X', properties='orthonormal frame, tied if sharing')
+        Spec(point='X', properties='orthonormal frame, minimal ranks, tied if sharing')
     ]:  # x_old at the hint-free padded frame
         """``x_old`` at larger ranks, at its hint-free padded frame: the start of an alignment.
 
@@ -1203,9 +1202,11 @@ class T3BasePoint(common.ExplicitEquality):
         :py:func:`fv_aligned_padded_frame` then aligns the new slots with a tangent hint; this is its start, and its
         ``max_passes=0`` result.
 
-        ``x_old`` is first reduced to minimal ranks (the same tensor). A structurally zero ``x_old`` -- any Tucker rank
+        ``x_old`` keeps its ranks, minimal or not. Ranks that no manifold has are lowered to the nearest, with a warning
+        (:py:func:`~t3toolbox.backend.algebra.ranks.manifold_ranks`). A structurally zero ``x_old`` -- any Tucker rank
         or interior TT rank 0, e.g. ``TuckerTensorTrain.zeros(shape, (0,)*d, (1,)+(0,)*(d-1)+(1,))`` -- is the zero
-        tensor, whose frame is empty. The target ranks must contain ``x_old``'s structure. In safe mode, a shared
+        tensor, whose frame is empty. The target ranks must contain ``x_old``'s
+        structure; one with more rank than its tensor needs may have to be reduced first (``t3svd``). In safe mode, a shared
         ``x_old`` must have tied factors.
 
         The start is a function of ``x_old``'s frame as represented, slot signs included: another basis of the same
@@ -1226,6 +1227,7 @@ class T3BasePoint(common.ExplicitEquality):
         """
         match_types(T3BasePoint.padded, locals(), notes=_X_OLD_NOTES)
         old_frame, old_centers = _old_base_point_data(x_old, sharing, 'T3BasePoint.padded')
+        tucker_ranks, tt_ranks = ranks.manifold_ranks(x_old.shape, tucker_ranks, tt_ranks, sharing, 'T3BasePoint.padded')
         frame = padded_frames.fv_padded_frame(old_frame, tucker_ranks, tt_ranks, sharing=sharing, seed=seed)
         return T3BasePoint(T3Frame(*frame), padded_frames.fv_padded_centers(old_centers, frame))
 
@@ -2064,7 +2066,7 @@ class T3Tangent(_CoordinatesAtFrame):
 
     # ---- padded frames --------------------------------------------------------------------------------------------
     def align_padded(
-            self,
+            self: Annotated['T3Tangent', Spec(limitations='squashed')],
             old_tucker_ranks:  Annotated[Sequence[int], Spec(value='(old_n[0],...,old_n[d-1])')],  # the zero tensor: (0,)*d
             old_tt_ranks:      Annotated[Sequence[int], Spec(value='(old_r[0],...,old_r[d])')],    # the zero tensor: (1, 0, ..., 0, 1)
 
@@ -2114,6 +2116,8 @@ class T3Tangent(_CoordinatesAtFrame):
         ((3, 4, 3), True, True)
         """
         match_types(T3Tangent.align_padded, locals())
+        if tucker_ranks is not None and tt_ranks is not None:
+            tucker_ranks, tt_ranks = ranks.manifold_ranks(self.shape, tucker_ranks, tt_ranks, sharing, 'T3Tangent.align_padded')
         frame, movement = padded_frames.tv_align_padded_frame(
             self.frame.data, self.coordinates, old_tucker_ranks, old_tt_ranks, tucker_ranks, tt_ranks,
             sharing=sharing, update=update)
@@ -2632,7 +2636,7 @@ def _old_base_point_data(
         ]
     ],  # the centers; None for a structurally zero x_old
 ]:
-    """The old point at its frame: checked, reduced to minimal ranks (sharing-aware), orthogonalized."""
+    """The old point at its frame, at its own ranks: checked, orthogonalized."""
     if not isinstance(x_old, t3.TuckerTensorTrain):
         hint = ' (convert a UniformTuckerTensorTrain with .to_t3())' if hasattr(x_old, 'to_t3') else ''
         raise TypeError('%s: x_old must be a TuckerTensorTrain, got %s%s' % (who, type(x_old).__name__, hint))
@@ -2643,7 +2647,6 @@ def _old_base_point_data(
         safety.require(bool(np.all(x_old.has_shared_tucker_factors(sharing))),
                        '%s: x_old does not have tied Tucker factors under sharing=%r (share it first: '
                        'x_old.share(sharing))' % (who, tuple(sharing)))
-    x_old = t3.TuckerTensorTrain(*backend_fitting.ragged_minimal(x_old.data, sharing))
     return t3_orthogonal_representations(x_old).data
 
 
@@ -2654,7 +2657,7 @@ def fv_aligned_padded_frame(
             Spec(name='up_tt_cores',       len='d', elm_shape='(old_rL[i], old_nU[i], old_rR[i+1])'),
             Spec(name='left_tt_cores',     len='d', elm_shape='(old_rL[i], old_nD[i], old_rL[i+1])'),
             Spec(name='right_tt_cores',    len='d', elm_shape='(old_rR[i], old_nD[i], old_rR[i+1])')
-        ],  # of the old point at its minimal ranks
+        ],  # of the old point, whatever its ranks
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
         hint:          Any,                                                        # opaque: handed to `project` unread
@@ -2807,6 +2810,7 @@ def fv_aligned_padded_frame(
     True
     """
     match_types(fv_aligned_padded_frame, locals())
+    tucker_ranks, tt_ranks = ranks.manifold_ranks(old_frame.shape, tucker_ranks, tt_ranks, sharing, 'fv_aligned_padded_frame')
     frame, movements = padded_frames.fv_aligned_padded_frame(
         old_frame.data, tucker_ranks, tt_ranks, hint, lambda F, z: project(T3Frame(*F), z).coordinates,
         sharing=sharing, oversampling=oversampling, oversampled_passes=oversampled_passes, max_passes=max_passes,

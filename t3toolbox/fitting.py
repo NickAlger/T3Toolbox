@@ -83,6 +83,7 @@ import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.tv_operations as tv_operations
 import t3toolbox.backend.algebra.utv_operations as utv_operations
+import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
 from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
@@ -1276,6 +1277,7 @@ def padded_start(
     if not (np.any(tucker == 0) or np.any(tt[1:-1] == 0)):          # the zero tensor as it is (a reduction breaks at
         safety.check_numerical_properties(padded_start, locals(), sharing=sharing)            #   rank 0)
         x_old = _minimal(x_old, sharing)
+    tucker_ranks, tt_ranks = ranks.manifold_ranks(x_old.shape, tuple(tucker_ranks), tuple(tt_ranks), sharing, 'padded_start')
     (frame, centers), movements, seconds = fb.padded_start(
         bbatch, x_old.data, tucker_ranks, tt_ranks, sharing=sharing, oversampling=oversampling,
         oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, alternate=alternate, seed=seed,
