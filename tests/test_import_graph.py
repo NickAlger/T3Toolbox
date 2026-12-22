@@ -161,12 +161,12 @@ class TestImportGraph(unittest.TestCase):
         self.assertIn('t3toolbox.backend.optimization.fitting', GRAPH[optimizers])
         self.assertNotIn(optimizers, GRAPH['t3toolbox.backend.optimization.fitting'])
 
-    def test_the_extended_frame_modules_import_downward(self):
+    def test_the_augmented_frame_modules_import_downward(self):
         base = {'t3toolbox.backend.base.' + n for n in ('common', 'contractions', 'linalg', 'type_patterns')}
         allowed = {
-            'extended_frames': ('ranks', 'sharing', 'fv_operations', 'algebra_types'),
-            'uniform_extended_frames': ('ranks', 'sharing', 'ufv_masking', 'ufv_operations', 'fv_operations',
-                                      'extended_frames'),
+            'augmented_frames': ('ranks', 'sharing', 'fv_operations', 'algebra_types'),
+            'uniform_augmented_frames': ('ranks', 'sharing', 'ufv_masking', 'ufv_operations', 'fv_operations',
+                                      'augmented_frames'),
         }
         for module, names in allowed.items():
             with self.subTest(module=module):

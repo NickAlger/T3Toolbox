@@ -14,7 +14,7 @@ section bears on.
 
 _From `dev/refactor/07_REMAINING_PART1.md`, lines 553 to 1045; now at `dev/archive/refactor_notes_2026-12-20/07_REMAINING_PART1.md`._
 
-**Note, 2026-12-20:** Census numbers are of 2026-12-05 and are to be redone; several items were done by later arcs (the comment-form docs are gone, the matcher arc and the extended start have CHANGELOG lines).
+**Note, 2026-12-20:** Census numbers are of 2026-12-05 and are to be redone; several items were done by later arcs (the comment-form docs are gone, the matcher arc and the augmented start have CHANGELOG lines).
 
 ##### 6. P19: the documentation slice
 
@@ -131,7 +131,7 @@ index as one array, a uniform call given a ragged sample, or a single `weight=`.
     `frame_form`'s `ValueError`; the messages on `y` and the weights change on the ragged layer too (old and new words
     in `IMPL/k5/prose_edits.md` §0). Skip `UniformTuckerTensorTrain.unscale_coordinates`: it is new on the branch
     (S20 #2).
-20. Custom geometries: the protocol's `frame` returns `(frame, centers)` (P15); its member `aligned_extended_frame`
+20. Custom geometries: the protocol's `frame` returns `(frame, centers)` (P15); its member `aligned_augmented_frame`
     takes `timing=` and returns `(frame, centers, movements, seconds)`. A 2026.5.0 member (two elements) has been
     broken since P16; another arity is refused in the optimizers' words; a member without `timing` meets Python's
     `TypeError`. This withdraws a released promise (S21 #1; S22 #10; S02 #31).
@@ -327,7 +327,7 @@ index as one array, a uniform call given a ragged sample, or a single `weight=`.
 
 61. `docs/weighting.md:15-16`, made false by K1's weights (S18 #13).
 62. `docs/frame_variations.md`: the centers (S06 C).
-63. `docs/sharing.md`, `docs/rank_continuation.md`, `docs/aligned_extended_frame.md`: the prose around the optimizer
+63. `docs/sharing.md`, `docs/rank_continuation.md`, `docs/aligned_augmented_frame.md`: the prose around the optimizer
     calls P17 moved (S06 C).
 64. `docs/user_guide.rst` (five matches: the factories, `Problem`), `docs/getting_started.rst`,
     `docs/design_notes.rst`: names (S06 C; S12 #8; S27 §4).
@@ -461,7 +461,7 @@ index as one array, a uniform call given a ragged sample, or a single `weight=`.
 106. `docs/contributor/uniform_polymorphism.md`: the loop table cites `compute_mu`, `compute_eta_jets`; its strict
      wording at 44-47 ("never a silent auto-pack") contradicted the mirror; after K5 it is true — keep it, fix the
      packers' names (S16 #10; S15 #20; S06 C).
-107. `docs/contributor/uniform_internals.md` ("the kinds re-mask"); `extended_frame_internals.md`
+107. `docs/contributor/uniform_internals.md` ("the kinds re-mask"); `augmented_frame_internals.md`
      (`least_squares_problem`, `Problem.local_model`); `sharing_internals.md` (`Problem.local_model`);
      `ambient_derivative_transpose_note.md` (13 and more); `batching_internals.md` (66); `verification_records.md`
      (87; product masking); `weighted_internals.md` (product masking); `refactoring_methodology.md` (one old name)
@@ -691,7 +691,7 @@ drawn minibatch, so the library offers the value and gradient through the geomet
    start, refused from P16 to K1 part 3) went unseen [checked] (S01 #2; S12 #14; KAD 73, 118, 121).
 4. Convert the tests that call the optimizers in the old form. By grep: `tests/test_optimizers_frontend.py`
    (`TestFrontendOptimizers`, `TestFrontendUniformOptimizers`), `test_dispatch.py`, `test_jax_absent.py` (its
-   script), `test_aligned_extended_frame_frontend.py`, `test_packed_frontend.py`, `test_ragged_sequences.py` [checked];
+   script), `test_aligned_augmented_frame_frontend.py`, `test_packed_frontend.py`, `test_ragged_sequences.py` [checked];
    named by the notes, not found by that grep: `tests/test_sharing.py`, `tests/oracle_sweeps/sweep_optimizers.py`
    [not checked] (S12 #12; S02 #5).
 5. Convert or rename the test-only 2026.5.0 vocabulary, which the search for the old form will not find:
@@ -831,7 +831,7 @@ before P17 rewrites the examples.
 | What 2026.5.0 did | What the branch does | Decided by | Source |
 |---|---|---|---|
 | Minibatch steps: the minibatch misfit as is, the regularizer scaled by `batch/n` | The minibatch misfit scaled by `n/batch`, the regularizer unscaled. The two objectives differ by the factor `n/batch` (same minimizer, gradients `n/batch` times larger); reported objective values change. `CLAUDE.md` still describes the old rule | orchestrator, settling a conflict between two plan texts; "the maintainer told", not asked | LOG 1133-1136; survey 12 §4 |
-| A user-written geometry's `aligned_extended_frame` member returned two elements | It is expected to return four elements and take `timing`. You agreed the four-element design (INV §10.8 C5), but that user-written members break was only "told" to you ("unless he says otherwise"), with no answer recorded; they were already broken on the branch since P16 | plan; the break by orchestrator | KD 160, 161 |
+| A user-written geometry's `aligned_augmented_frame` member returned two elements | It is expected to return four elements and take `timing`. You agreed the four-element design (INV §10.8 C5), but that user-written members break was only "told" to you ("unless he says otherwise"), with no answer recorded; they were already broken on the branch since P16 | plan; the break by orchestrator | KD 160, 161 |
 | `flat_draw(problem, batch)` | `flat_draw(batch, batch_size)` | orchestrator (covered only by "The decisions are fine") | KD 22 |
 | The same-frame guard of uniform tangents was documented as numerical, skipped under `unsafe()` and under a jax trace | A difference of rank masks, shape or mode size is now structural: refused in every mode. It also fixes the guard, which was wrong both ways since 2026.2.0. `docs/numerical_contracts.md` still states the old behaviour | reviewer's judgement, accepted by the orchestrator | KD 179, 180, 185 |
 | An untied frame given to a shared geometry was used as is | Refused in safe mode, also by `newton_cg(start_frame=)` | orchestrator ("ruled in scope"; the reviewer had offered "backlog instead") | survey 12 §4 (P16 part 4a) |

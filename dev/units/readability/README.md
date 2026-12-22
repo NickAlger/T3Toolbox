@@ -10,7 +10,7 @@ themselves; "nothing calls it" is not a reason to cut; private helpers count as 
 rulings of that arc, which bear on every unit, are in `carried_over.md`.
 
 **Kind of session.** A short planning session (sketches shown), then independent work through the list. **Size:**
-large, as a list. **Depends on:** nothing (U1, for the extended frames of item 1, is done).
+large, as a list. **Depends on:** nothing (U1, for the augmented frames of item 1, is done).
 
 ## Items
 
@@ -22,8 +22,8 @@ before building it.
 
 | # | What | Came from | Checked | Kind |
 |---|---|---|---|---|
-| 1 | T9: padded and aligned frames: a pass as loops in the math note's order; six duplicate helpers; one schedule for both layers. Recount after the 2026-12-20 rebuild of the extended start | SR T9; `S2/R5_extended_frames.md` | no | B |
-| 2 | `ufv_extended_centers` takes two arguments that must be `None` together (`uniform_extended_frames.py:306`); the maintainer's idea of a helper for new centers from old centers and the new frame | SR "What the redesign left" | read | D then B |
+| 1 | T9: padded and aligned frames: a pass as loops in the math note's order; six duplicate helpers; one schedule for both layers. Recount after the 2026-12-20 rebuild of the augmented start | SR T9; `S2/R5_augmented_frames.md` | no | B |
+| 2 | `ufv_augmented_centers` takes two arguments that must be `None` together (`uniform_augmented_frames.py:306`); the maintainer's idea of a helper for new centers from old centers and the new frame | SR "What the redesign left" | read | D then B |
 | 3 | With `alternate=False` the alignment can stop right after the truncating pass, which the docs say never happens (LF S3) | LF | not re-read after 2026-12-20 | F/Doc |
 | 4 | The uniform aligned frame compacts to the grown point's widths; the `level_widths` order comment (LF #62, #63) | LF | no | Doc |
 | 5 | T10, S28: the uniform T3-SVD written once, pad-safe always, one rank recurrence; two complete T3-SVD algorithms (interlaced; two-phase with sharing). The sketch `S2/checks_r7/sketch_ut3svd.py` needs porting | SR | no | B / D |

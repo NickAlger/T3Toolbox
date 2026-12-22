@@ -166,11 +166,11 @@ Work-list rows (`glossary_naming_decisions.md`, by line):
 
 Work-list rows (`glossary_naming_decisions.md`, by line):
 
-- line 1146: | 96 | § Frames of a T3, and extended frames | M/U | "the tensor unfolded with $x$'s side as rows" | "the tensor reshaped with $x$'s side as rows (a matricization at a Tucker edge, an unfolding at a TT edge)" |
-- line 1147: | 120 | § Frames of a T3, and extended frames | N5 | "A-block" | "old block" |
-- line 1148: | 121 | § Frames of a T3, and extended frames | N5 | "A-block" | "old block" |
-- line 1149: | 121 | § Frames of a T3, and extended frames | N5 | "P-block" | "new block" |
-- line 1150: | 129 | § Frames of a T3, and extended frames | N5 | "A-block" | "old block" |
+- line 1146: | 96 | § Frames of a T3, and augmented frames | M/U | "the tensor unfolded with $x$'s side as rows" | "the tensor reshaped with $x$'s side as rows (a matricization at a Tucker edge, an unfolding at a TT edge)" |
+- line 1147: | 120 | § Frames of a T3, and augmented frames | N5 | "A-block" | "old block" |
+- line 1148: | 121 | § Frames of a T3, and augmented frames | N5 | "A-block" | "old block" |
+- line 1149: | 121 | § Frames of a T3, and augmented frames | N5 | "P-block" | "new block" |
+- line 1150: | 129 | § Frames of a T3, and augmented frames | N5 | "A-block" | "old block" |
 - line 1151: | 275 | § One step on cores | N5 | "A-block" | "old block" |
 - line 1152: | 302 | § One step on cores | N5 | "A-block" | "old block" |
 - line 1153: | 330 | § One step on cores | N5 | "A-block" | "old block" |

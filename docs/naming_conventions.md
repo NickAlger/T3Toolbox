@@ -73,7 +73,7 @@ folders before it in this table:
 | Folder | Holds |
 |---|---|
 | `base` | supporting utilities: `common`, `contractions`, `linalg`, `corewise` |
-| `algebra` | the tensor algebra: every module of the matrix in the next section, and `ranks`, `stacking`, `sharing`, `extended_frames`, `uniform_extended_frames` |
+| `algebra` | the tensor algebra: every module of the matrix in the next section, and `ranks`, `stacking`, `sharing`, `augmented_frames`, `uniform_augmented_frames` |
 | `sampling` | sampling: `probing`, `apply`, `entries`, `ut3_sampling`, `utv_sampling`, their engine (`sampling_variables`, `sampling_steps`), and `jets`, `packing`, `data_preparation` |
 | `optimization` | fitting and optimization: `geometry`, `optimizers`, `fitting`, `uniform_fitting`, `regularization`, `optimizer_display` |
 | `reference` | dense definitions used as test oracles: `sampling_definitions` |

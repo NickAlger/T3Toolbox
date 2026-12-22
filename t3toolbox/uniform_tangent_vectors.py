@@ -27,12 +27,12 @@ import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.tv_operations as tv_operations
 import t3toolbox.backend.algebra.ufv_masking as masking
-import t3toolbox.backend.algebra.uniform_extended_frames as uniform_extended_frames
+import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.utv_sampling as utv_sampling
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
-from t3toolbox.backend.algebra.extended_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
+from t3toolbox.backend.algebra.augmented_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
                                              ALIGN_TOL, ALIGN_ALTERNATE)
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.common import *
@@ -47,7 +47,7 @@ __all__ = [
     'ut3_orthogonal_representations',
     'ut3svd_orthogonal_representations',
     'UT3FrameWeights',
-    'ufv_aligned_extended_frame',
+    'ufv_aligned_augmented_frame',
 ]
 
 
@@ -55,7 +55,7 @@ __all__ = [
 class UT3FrameMasks(common.ValueHashedMasks):
     """The static rank structure of a :py:class:`UT3Frame`: its four boolean edge masks.
 
-    Slot ``j`` of an edge is real iff its mask is ``True`` there. The real slots are often a prefix, but need not be: in an extended
+    Slot ``j`` of an edge is real iff its mask is ``True`` there. The real slots are often a prefix, but need not be: in an augmented
     frame's block layout they are gappy. Held as a separate object so it can ride as jax ``aux_data``; hash/eq are **value-based** (the
     :py:class:`~t3toolbox.backend.base.common.ValueHashedMasks` mixin) so a rebuilt-but-identical frame is the *same*
     jit cache key (no per-iteration recompile when the orthogonal frame is rebuilt in an optimization loop). The
@@ -921,7 +921,7 @@ class UT3BasePoint(common.ExplicitEquality):
     :py:attr:`~UT3Frame.coordinate_shapes` with the stack ``C`` exactly. Their padding is don't-care. That the
     centers describe one point is not checked at construction: :py:meth:`consistency_residual` measures it. Made by
     :py:func:`ut3_orthogonal_representations`, ``MANIFOLD.base_point(x)``, :py:meth:`padded` and
-    :py:func:`ufv_aligned_extended_frame`.
+    :py:func:`ufv_aligned_augmented_frame`.
 
     Examples
     --------
@@ -1260,7 +1260,7 @@ class UT3BasePoint(common.ExplicitEquality):
         return bvf.T3BasePoint(self.frame.to_t3frame(), _ragged_coordinates(self.frame, self.centers))
 
     @staticmethod
-    def extended(
+    def augmented(
             x_old: Annotated[
                 'ut3.UniformTuckerTensorTrain',
                 Spec(point='X', properties='tied if sharing', limitations='squashed')
@@ -1275,23 +1275,23 @@ class UT3BasePoint(common.ExplicitEquality):
         Annotated[
             'UT3BasePoint',
             Spec(point='X', properties='orthonormal frame, minimal ranks, tied if sharing')
-        ],  # x_old at the hint-free extended frame, in block layout, at the target ranks
-        Tuple[int, int],  # split (Na, Rb), for UT3Tangent.align_extended
+        ],  # x_old at the hint-free augmented frame, in block layout, at the target ranks
+        Tuple[int, int],  # split (Na, Rb), for UT3Tangent.align_augmented
     ]:
-        """``x_old`` at larger ranks, at its hint-free extended frame in block layout: the uniform twin of
-        :py:meth:`T3BasePoint.extended <t3toolbox.tangent_vectors.T3BasePoint.extended>`.
+        """``x_old`` at larger ranks, at its hint-free augmented frame in block layout: the uniform twin of
+        :py:meth:`T3BasePoint.augmented <t3toolbox.tangent_vectors.T3BasePoint.augmented>`.
 
         Every rank slot is ``[old block | new block]``: ``x_old``'s own frame as its orthogonal representation gives
         it, then the completion, each with its own mask (gappy patterns are fine). The centers are ``x_old``'s in the
         old blocks, zero elsewhere. The split ``(Na, Rb)`` -- the old block's Tucker and bond widths -- is what
-        :py:meth:`UT3Tangent.align_extended` needs. Target ranks may vary per stack element. ``x_old`` keeps
+        :py:meth:`UT3Tangent.align_augmented` needs. Target ranks may vary per stack element. ``x_old`` keeps
         its ranks, minimal or not; one that is structurally zero is the zero tensor (empty frame). Ranks that no manifold has are
         lowered to the nearest, with a warning.
 
         The completions use the same Gaussian, slot-indexed seeds as the ragged twin, so a start is a function of the
         old frame's representation, slot signs included. The uniform and ragged representations of one point can
         pick different signs, so their starts can differ, while the aligned loop's output agrees to its tolerance.
-        See :doc:`/aligned_extended_frame`.
+        See :doc:`/aligned_augmented_frame`.
 
         Examples
         --------
@@ -1301,20 +1301,20 @@ class UT3BasePoint(common.ExplicitEquality):
         >>> import t3toolbox.uniform_tangent_vectors as ubv
         >>> np.random.seed(0)
         >>> x_old = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 6, 5), (2, 2, 2), (1, 2, 2, 1)))
-        >>> p, split = ubv.UT3BasePoint.extended(x_old, (3, 4, 3), (1, 3, 3, 1))
+        >>> p, split = ubv.UT3BasePoint.augmented(x_old, (3, 4, 3), (1, 3, 3, 1))
         >>> split, p.frame.down_ranks.tolist(), bool(p.frame.is_orthogonal()), bool(p.to_ut3().allclose(x_old))
         ((2, 2), [3, 4, 3], True, True)
         """
-        match_types(UT3BasePoint.extended, locals(), notes=_X_OLD_NOTES)
-        old_frame, old_centers = _old_base_point_data(x_old, sharing, 'UT3BasePoint.extended')
-        tucker_ranks, tt_ranks = _manifold_ranks(x_old.shape, tucker_ranks, tt_ranks, x_old.stack_shape, sharing, 'UT3BasePoint.extended')
-        frame, split = uniform_extended_frames.ufv_extended_frame(old_frame, tucker_ranks, tt_ranks, sharing=sharing,
+        match_types(UT3BasePoint.augmented, locals(), notes=_X_OLD_NOTES)
+        old_frame, old_centers = _old_base_point_data(x_old, sharing, 'UT3BasePoint.augmented')
+        tucker_ranks, tt_ranks = _manifold_ranks(x_old.shape, tucker_ranks, tt_ranks, x_old.stack_shape, sharing, 'UT3BasePoint.augmented')
+        frame, split = uniform_augmented_frames.ufv_augmented_frame(old_frame, tucker_ranks, tt_ranks, sharing=sharing,
                                                               seed=seed)
         old_masks = None if old_centers is None else masking.ufv_coordinate_masks(old_frame[5])
-        return UT3BasePoint(_frame_of(frame), uniform_extended_frames.ufv_extended_centers(old_centers, old_masks,
+        return UT3BasePoint(_frame_of(frame), uniform_augmented_frames.ufv_augmented_centers(old_centers, old_masks,
                                                                                        frame)), split
 
-    def at_extended_frame(
+    def at_augmented_frame(
             self: Annotated['UT3BasePoint', Spec(point='X')],
             frame: Annotated[
                 UT3Frame,
@@ -1344,12 +1344,12 @@ class UT3BasePoint(common.ExplicitEquality):
         Spec(name='centers.Vc',                   shape='(d,)+C+(new_nU, new_N)',          real='(mnew_nU[i], N[i])'),
         Spec(name='centers.Hc',                   shape='(d,)+C+(new_rL, new_nD, new_rR)', real='(mnew_rL[i], mnew_nD[i], mnew_rR[i+1])')
     ]:  # the same point at frame
-        """This point at an extended frame of its own: the uniform twin of
-        :py:meth:`T3BasePoint.at_extended_frame <t3toolbox.tangent_vectors.T3BasePoint.at_extended_frame>`, the centers
-        by :py:func:`~t3toolbox.backend.algebra.uniform_extended_frames.ufv_extended_centers`.
+        """This point at an augmented frame of its own: the uniform twin of
+        :py:meth:`T3BasePoint.at_augmented_frame <t3toolbox.tangent_vectors.T3BasePoint.at_augmented_frame>`, the centers
+        by :py:func:`~t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augmented_centers`.
 
         ``frame`` holds this point's frame in its leading real slots of every store, as :py:meth:`padded` (block
-        layout) and :py:func:`ufv_aligned_extended_frame` (compacted) give it. What the structure says is checked: the
+        layout) and :py:func:`ufv_aligned_augmented_frame` (compacted) give it. What the structure says is checked: the
         stack and the mode sizes, and a store with fewer real slots than this frame's raises ``ValueError``.
 
         Examples
@@ -1364,14 +1364,14 @@ class UT3BasePoint(common.ExplicitEquality):
         >>> x_old = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 6, 5), (2, 2, 2), (1, 2, 2, 1)))
         >>> old = t3m.MANIFOLD.base_point(x_old)
         >>> hint = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 6, 5), (5, 6, 5), (1, 5, 5, 1)))
-        >>> frame, _ = ubv.ufv_aligned_extended_frame(old.frame, (3, 4, 3), (1, 3, 3, 1), hint, t3m.MANIFOLD.project_ambient,
+        >>> frame, _ = ubv.ufv_aligned_augmented_frame(old.frame, (3, 4, 3), (1, 3, 3, 1), hint, t3m.MANIFOLD.project_ambient,
         ...                                         ufv_frame_widths(x_old.N, 4, 3))
-        >>> start = old.at_extended_frame(frame)
+        >>> start = old.at_augmented_frame(frame)
         >>> bool(start.is_consistent()), bool(start.to_ut3().allclose(x_old))
         (True, True)
         """
-        match_types(UT3BasePoint.at_extended_frame, locals())
-        return UT3BasePoint(frame, uniform_extended_frames.ufv_extended_centers(
+        match_types(UT3BasePoint.at_augmented_frame, locals())
+        return UT3BasePoint(frame, uniform_augmented_frames.ufv_augmented_centers(
             self.centers, masking.ufv_coordinate_masks(self.frame.data[5]), frame.data))
 
 
@@ -2201,10 +2201,10 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         return utv_sampling.utv_entries(self.frame.data, self.coordinates, index,
                                         left_boundary=left_boundary, right_boundary=right_boundary)
 
-    # ---- extended frames --------------------------------------------------------------------------------------------
-    def align_extended(
+    # ---- augmented frames --------------------------------------------------------------------------------------------
+    def align_augmented(
             self: Annotated['UT3Tangent', Spec(limitations='squashed')],
-            split: Tuple[int, int],  # the pair Na, Rb that UT3BasePoint.extended returns
+            split: Tuple[int, int],  # the pair Na, Rb that UT3BasePoint.augmented returns
 
             tucker_ranks: Optional[
                 Annotated[Union[Sequence[int], NDArray], Spec(len='d')]
@@ -2214,7 +2214,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             ] = None,  # output: one per bond, or HOST int (d+1,)+C; None = the frame's own
 
             sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
-            update:   Collection[str] = ('D', 'U', 'L', 'R'),               # as T3Tangent.align_extended
+            update:   Collection[str] = ('D', 'U', 'L', 'R'),               # as T3Tangent.align_augmented
     ) -> Tuple[
         Annotated[
             'UT3Frame',
@@ -2231,11 +2231,11 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         ],  # the aligned frame, block layout, new blocks real-first, at the output ranks and the same padded widths
         Annotated[NDArray, Spec(name='movement', shape='C')],
     ]:
-        """One alignment step of this tangent's block-layout extended frame: the uniform twin of
-        :py:meth:`T3Tangent.align_extended <t3toolbox.tangent_vectors.T3Tangent.align_extended>`. The old blocks
-        are the leading ``split = (Na, Rb)`` slots (:py:meth:`UT3BasePoint.extended` returns it); the new blocks come out
+        """One alignment step of this tangent's block-layout augmented frame: the uniform twin of
+        :py:meth:`T3Tangent.align_augmented <t3toolbox.tangent_vectors.T3Tangent.align_augmented>`. The old blocks
+        are the leading ``split = (Na, Rb)`` slots (:py:meth:`UT3BasePoint.augmented` returns it); the new blocks come out
         real-first at the output counts' widths. It works on block-layout frames only; a compacted frame (the loop
-        twin's output) has no split. See :doc:`/aligned_extended_frame`.
+        twin's output) has no split. See :doc:`/aligned_augmented_frame`.
 
         Examples
         --------
@@ -2246,16 +2246,16 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         >>> import t3toolbox.manifold as t3m
         >>> np.random.seed(0)
         >>> x_old = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 6, 5), (2, 2, 2), (1, 2, 2, 1)))
-        >>> p, split = ubv.UT3BasePoint.extended(x_old, (3, 4, 3), (1, 3, 3, 1))
+        >>> p, split = ubv.UT3BasePoint.augmented(x_old, (3, 4, 3), (1, 3, 3, 1))
         >>> hint = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 6, 5), (5, 6, 5), (1, 5, 5, 1)))
-        >>> F1, movement = t3m.MANIFOLD.project_ambient(p.frame, hint).align_extended(split)
+        >>> F1, movement = t3m.MANIFOLD.project_ambient(p.frame, hint).align_augmented(split)
         >>> bool(F1.is_orthogonal()), float(movement) > 0
         (True, True)
         """
-        match_types(UT3Tangent.align_extended, locals())
+        match_types(UT3Tangent.align_augmented, locals())
         if tucker_ranks is not None and tt_ranks is not None:
-            tucker_ranks, tt_ranks = _manifold_ranks(self.shape, tucker_ranks, tt_ranks, self.frame_stack_shape, sharing, 'UT3Tangent.align_extended')
-        frame, movement = uniform_extended_frames.utv_align_extended_frame(
+            tucker_ranks, tt_ranks = _manifold_ranks(self.shape, tucker_ranks, tt_ranks, self.frame_stack_shape, sharing, 'UT3Tangent.align_augmented')
+        frame, movement = uniform_augmented_frames.utv_align_augmented_frame(
             self.frame.data, self.coordinates, split, tucker_ranks, tt_ranks, sharing=sharing, update=update)
         return _frame_of(frame), movement
 
@@ -2909,7 +2909,7 @@ if common.jax_available:
 
 
 # --------------------------------------------------------------------------------------------------
-# The aligned extended frame (frontend twins of backend.algebra.uniform_extended_frames)
+# The aligned augmented frame (frontend twins of backend.algebra.uniform_augmented_frames)
 # --------------------------------------------------------------------------------------------------
 
 # A ragged old point: the way out, beside its refusal.
@@ -2972,7 +2972,7 @@ def _old_base_point_data(
         if not np.all(zero):
             raise ValueError('%s: the stack mixes structurally zero and nonzero old points; align the elements '
                              'separately' % who)
-        return uniform_extended_frames.ufv_empty_frame(x_old.shape, x_old.N, x_old.stack_shape,
+        return uniform_augmented_frames.ufv_empty_frame(x_old.shape, x_old.N, x_old.stack_shape,
                                                      use_jax=common.tree_contains_jax(x_old.supercores)), None
     if sharing is not None and safety_mod.checks_active(*x_old.supercores):
         safety_mod.require(bool(np.all(x_old.has_shared_tucker_factors(sharing))),
@@ -2989,7 +2989,7 @@ def _projection_on_data(
     return lambda frame, hint: project(_frame_of(frame), hint).coordinates
 
 
-def ufv_aligned_extended_frame(
+def ufv_aligned_augmented_frame(
         old_frame: Annotated[
             UT3Frame,
             Spec(name='down_tucker_supercore',  shape='(d,)+(old_nD, N)',              real='(mold_nD[i], N[i])'),
@@ -3035,12 +3035,12 @@ def ufv_aligned_extended_frame(
     ],  # the aligned frame at level_widths
     Annotated[NDArray, Spec(name='movements', shape='(passes,)')],  # the movement of each pass
 ]:
-    """The uniform twin of :py:func:`~t3toolbox.tangent_vectors.fv_aligned_extended_frame`, and the frontend twin of
-    :py:func:`~t3toolbox.backend.algebra.uniform_extended_frames.ufv_aligned_extended_frame`: an extended frame of the old
+    """The uniform twin of :py:func:`~t3toolbox.tangent_vectors.fv_aligned_augmented_frame`, and the frontend twin of
+    :py:func:`~t3toolbox.backend.algebra.uniform_augmented_frames.ufv_aligned_augmented_frame`: an augmented frame of the old
     point whose new directions are aligned with a hint, returned at a level's padded widths.
 
     **Purpose, method, fixed point, properties** are those of the ragged twin, whose docstring explains them; the user
-    guide is :doc:`/aligned_extended_frame`. In short, it biases the new directions of every rank store toward the hint's tangent
+    guide is :doc:`/aligned_augmented_frame`. In short, it biases the new directions of every rank store toward the hint's tangent
     projection. It does so by a fixed-point iteration (oversampled passes, a truncating pass, then two-colour
     ``(('D', 'L'), ('U', 'R'))`` pairs).
 
@@ -3055,7 +3055,7 @@ def ufv_aligned_extended_frame(
     **What is uniform about it.**
 
     - Internally every rank slot is ``[old block | new block]`` (block layout): the old frame as its masks give it
-      (gappy patterns are fine), then the completions. :py:meth:`UT3BasePoint.extended` returns that layout and its
+      (gappy patterns are fine), then the completions. :py:meth:`UT3BasePoint.augmented` returns that layout and its
       split.
       This function returns the frame COMPACTED to ``level_widths``: real slots first, prefix masks. That is the
       structure of the frame ``ut3_orthogonal_representations`` gives a point padded to that level, so Newton can
@@ -3065,7 +3065,7 @@ def ufv_aligned_extended_frame(
     - ``project(frame, hint)`` receives a :py:class:`UT3Frame` and returns a :py:class:`UT3Tangent` there; for a
       ``UniformTuckerTensorTrain`` hint, ``MANIFOLD.project_ambient``.
     - Returns ``(frame, movements)``: the aligned frame and one movement per pass run. The old point at the new frame
-      has its centers zero-padded (:py:func:`~t3toolbox.backend.algebra.uniform_extended_frames.ufv_extended_centers`).
+      has its centers zero-padded (:py:func:`~t3toolbox.backend.algebra.uniform_augmented_frames.ufv_augmented_centers`).
 
     **Jit.** ``use_jit=True`` runs the WHOLE loop -- the start, every pass, the projections and the compaction -- as one
     ``jax.jit`` program. It compiles once per structure (about 9 s at d = 6 and d = 24); ``tol`` and the hint's
@@ -3093,18 +3093,18 @@ def ufv_aligned_extended_frame(
     >>> hint = t3.TuckerTensorTrain.randn(shape, (5, 6, 5, 6), (1, 5, 25, 6, 1))
     >>> ux_old, uhint = ut3.UniformTuckerTensorTrain.from_t3(x_old), ut3.UniformTuckerTensorTrain.from_t3(hint)
     >>> project = t3m.MANIFOLD.project_ambient
-    >>> uF, movements = ubv.ufv_aligned_extended_frame(t3m.MANIFOLD.base_point(ux_old).frame, *target, uhint, project,
+    >>> uF, movements = ubv.ufv_aligned_augmented_frame(t3m.MANIFOLD.base_point(ux_old).frame, *target, uhint, project,
     ...                                              ufv_frame_widths(ux_old.N, 4, 4), tol=1e-10, max_passes=300)
-    >>> F, _ = bvf.fv_aligned_extended_frame(t3m.MANIFOLD.base_point(x_old).frame, *target, hint, project,
+    >>> F, _ = bvf.fv_aligned_augmented_frame(t3m.MANIFOLD.base_point(x_old).frame, *target, hint, project,
     ...                                    tol=1e-10, max_passes=300)
     >>> uniform = float(t3m.MANIFOLD.norm(project(uF, uhint)))
     >>> ragged = float(t3m.MANIFOLD.norm(project(F, hint)))
     >>> bool(abs(uniform - ragged) < 1e-8 * ragged), len(movements) < 300, bool(np.all(movements[-2:] < 1e-10))
     (True, True, True)
     """
-    match_types(ufv_aligned_extended_frame, locals())
-    tucker_ranks, tt_ranks = _manifold_ranks(old_frame.shape, tucker_ranks, tt_ranks, (), sharing, 'ufv_aligned_extended_frame')
-    frame, movements = uniform_extended_frames.ufv_aligned_extended_frame(
+    match_types(ufv_aligned_augmented_frame, locals())
+    tucker_ranks, tt_ranks = _manifold_ranks(old_frame.shape, tucker_ranks, tt_ranks, (), sharing, 'ufv_aligned_augmented_frame')
+    frame, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
         old_frame.data, tucker_ranks, tt_ranks, hint, _projection_on_data(project), level_widths, sharing=sharing,
         oversampling=oversampling, oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol,
         alternate=alternate, seed=seed, use_jit=use_jit)

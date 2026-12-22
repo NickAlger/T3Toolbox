@@ -127,14 +127,14 @@ verification runs, on the 2026.3.0 kernels; the sampling engine has since replac
   shrinks 6–9 dimensions per tied factor, capping the top eigenvalue while the residual raises the average.
 - Both are thin: one setup each, numpy eager, a contended CPU, seed spreads (~0.3) larger than any effect.
 
-## The aligned extended frame (2026.4.0)
+## The aligned augmented frame (2026.4.0)
 
-(The user doc is [`../aligned_extended_frame.md`](../aligned_extended_frame.md); the internals are
-[`extended_frame_internals.md`](extended_frame_internals.md).) The measurements below come from the implementation plan's
+(The user doc is [`../aligned_augmented_frame.md`](../aligned_augmented_frame.md); the internals are
+[`augmented_frame_internals.md`](augmented_frame_internals.md).) The measurements below come from the implementation plan's
 prototype scripts (a separate research repo, maintainer-local) and from the implementation's verification runs.
-The automated guarantees are `tests/backend/test_extended_frame.py`,
-`tests/backend/test_uniform_extended_frame.py`, `tests/backend/test_extended_start.py`,
-`tests/test_aligned_extended_frame_frontend.py` and the dispatch tests.
+The automated guarantees are `tests/backend/test_augmented_frame.py`,
+`tests/backend/test_uniform_augmented_frame.py`, `tests/backend/test_augmented_start.py`,
+`tests/test_aligned_augmented_frame_frontend.py` and the dispatch tests.
 
 ### The step and the loop (prototype facts)
 
@@ -166,12 +166,12 @@ The automated guarantees are `tests/backend/test_extended_frame.py`,
 
 ### Acceptance (with the GPU runs)
 
-The shipped `extended_start` on the Darcy o01 checkpoints (ragged numpy, seeds 0 / 1). The capture fraction is
+The shipped `augmented_start` on the Darcy o01 checkpoints (ragged numpy, seeds 0 / 1). The capture fraction is
 `‖P_F ∇f‖ / ‖∇f‖`:
 
 | start | 1 → 6 | 6 → 11 | 11 → 16 |
 |---|---|---|---|
-| the library's extended frame | .189 | .117 | .106 |
+| the library's augmented frame | .189 | .117 | .106 |
 | hint-free (Gaussian, slot-indexed) | .055 / .071 | .091 / .092 | .094 / .093 |
 | aligned, the default schedule (stopped at the 10-pass cap; equal to 10 fixed passes) | .451 / .464 | .353 / .347 | .262 / .260 |
 

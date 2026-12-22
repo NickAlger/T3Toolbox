@@ -30,8 +30,8 @@ import t3toolbox.manifold as t3m
 import t3toolbox.corewise_vectors as cv
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.ufv_operations as ufvo_
-import t3toolbox.backend.algebra.extended_frames as extended_frames
-import t3toolbox.backend.algebra.uniform_extended_frames as uniform_extended_frames
+import t3toolbox.backend.algebra.augmented_frames as augmented_frames
+import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.base.corewise as _cw
 import t3toolbox.backend.optimization.geometry as bgeo
@@ -179,7 +179,7 @@ class TestDispatch(unittest.TestCase):
 
     # ---------------------------------------------------- jit bucket: pinned completions (linalg)
     def test_pinned_primitives_dispatch(self):
-        """The extended frame's primitives: numpy in -> numpy out, jax in -> jax out, and both jit (k static)
+        """The augmented frame's primitives: numpy in -> numpy out, jax in -> jax out, and both jit (k static)
         to pure jax that agrees with the numpy path (x64 on in this module)."""
         r = np.random.default_rng(0)
         P = np.linalg.qr(r.standard_normal((2, 7, 2)))[0]                # C = (2,), n = 7, s = 2
@@ -195,7 +195,7 @@ class TestDispatch(unittest.TestCase):
                 self._leaves_all_jax(out)
                 self.assertLessEqual(norm(np.asarray(out) - out_np), 1e-12)
                 self.assertEqual(f(jnp.asarray(P), jnp.asarray(A), 0).shape, (2, 7, 0))
-        # "valid for any seeds" on jax's own QR (the extended start's in-block completion runs this path under jit: its
+        # "valid for any seeds" on jax's own QR (the augmented start's in-block completion runs this path under jit: its
         # coordinate seeds can lie in span(P)): degenerate seeds give an orthonormal completion orthogonal to P under
         # jit -- validity only, no numpy comparison
         degenerate = {'all zero': np.zeros((2, 7, 3)), 'too few': A[..., :1],
@@ -3110,17 +3110,17 @@ class TestDispatch(unittest.TestCase):
         and it jits (all arguments static) to jax leaves."""
         for C in ((), (2,)):
             with self.subTest(C=C):
-                out_np = extended_frames.fv_empty_frame(STRUCT[0], C)
+                out_np = augmented_frames.fv_empty_frame(STRUCT[0], C)
                 self.assertTrue(all(common.is_numpy_ndarray(c) for c in jax.tree_util.tree_leaves(out_np)))
-                self._leaves_all_jax(extended_frames.fv_empty_frame(STRUCT[0], C, use_jax=True))
-                f = jax.jit(extended_frames.fv_empty_frame, static_argnums=(0, 1, 2))
+                self._leaves_all_jax(augmented_frames.fv_empty_frame(STRUCT[0], C, use_jax=True))
+                f = jax.jit(augmented_frames.fv_empty_frame, static_argnums=(0, 1, 2))
                 out = f(STRUCT[0], C, True)
                 self._leaves_all_jax(out)
                 self.assertEqual([c.shape for c in jax.tree_util.tree_leaves(out)],
                                  [c.shape for c in jax.tree_util.tree_leaves(out_np)])
 
-    def test_extended_frame_dispatch(self):
-        """The seeded extended frame: numpy in -> numpy out, jax in -> jax out, and it jits (ranks, sharing and seed
+    def test_augmented_frame_dispatch(self):
+        """The seeded augmented frame: numpy in -> numpy out, jax in -> jax out, and it jits (ranks, sharing and seed
         static) to pure jax equal to the eager numpy result (x64 on in this module): the zero tensor's empty frame
         shared, a nonzero old frame with an in-block completion, and a stack C = (2,)."""
         np.random.seed(1)
@@ -3128,21 +3128,21 @@ class TestDispatch(unittest.TestCase):
         x_old = t3.TuckerTensorTrain.randn(shape, *old_ranks)                  # -> L_1 in-block; D_3 Haar-completed
         x_old_C = t3.TuckerTensorTrain.randn(shape, *old_ranks, stack_shape=(2,))
         to_jax = lambda f: jax.tree_util.tree_map(jnp.asarray, f)
-        f = jax.jit(extended_frames.fv_extended_frame, static_argnames=('tucker_ranks', 'tt_ranks', 'sharing', 'seed'))
-        cases = {'zero, shared': (extended_frames.fv_empty_frame(shape), (0, 1, 0, 2)),
+        f = jax.jit(augmented_frames.fv_augmented_frame, static_argnames=('tucker_ranks', 'tt_ranks', 'sharing', 'seed'))
+        cases = {'zero, shared': (augmented_frames.fv_empty_frame(shape), (0, 1, 0, 2)),
                  'old, unshared': (bvf.t3_orthogonal_representations(x_old).frame.data, None),
                  'old, C = (2,)': (bvf.t3_orthogonal_representations(x_old_C).frame.data, None)}
         for name, (old_frame, sharing) in cases.items():
             with self.subTest(case=name):
-                out_np = extended_frames.fv_extended_frame(old_frame, *new_ranks, sharing=sharing, seed=3)
+                out_np = augmented_frames.fv_augmented_frame(old_frame, *new_ranks, sharing=sharing, seed=3)
                 self.assertTrue(all(common.is_numpy_ndarray(c) for c in jax.tree_util.tree_leaves(out_np)))
-                self.assert_eager_jax(extended_frames.fv_extended_frame, to_jax(old_frame), *new_ranks)
+                self.assert_eager_jax(augmented_frames.fv_augmented_frame, to_jax(old_frame), *new_ranks)
                 out = f(to_jax(old_frame), tucker_ranks=new_ranks[0], tt_ranks=new_ranks[1], sharing=sharing, seed=3)
                 self._leaves_all_jax(out)
                 for a, b in zip(jax.tree_util.tree_leaves(out), jax.tree_util.tree_leaves(out_np)):
                     self.assertLessEqual(norm(np.asarray(a) - b), 1e-12)
 
-    def test_align_extended_frame_dispatch(self):
+    def test_align_augmented_frame_dispatch(self):
         """One alignment step: numpy in -> numpy out, and jax in jits (ranks, sharing and update static) to pure jax
         that agrees with numpy (x64 on in this module): the movement directly, the frames gauge-invariantly
         through the dense tangent projection P_{T_F} Y of a fixed Y (a new column's sign follows its SVD's, which is
@@ -3161,7 +3161,7 @@ class TestDispatch(unittest.TestCase):
                            ((3, 4, 4, 3), (1, 3, 4, 3, 1)), ((3, 3, 3, 3), (1, 3, 3, 3, 1)), None, ('D', 'U', 'L', 'R')),
             'shared, DL': (bvf.t3_orthogonal_representations(x_tied).frame.data, ((2, 2, 2, 2), (1, 2, 2, 2, 1)),
                            ((3, 3, 3, 3), (1, 3, 4, 3, 1)), (None, None), (0, 1, 0, 1), ('D', 'L')),
-            'empty':      (extended_frames.fv_empty_frame((4, 5, 6, 3)), ((0, 0, 0, 0), (1, 0, 0, 0, 1)),
+            'empty':      (augmented_frames.fv_empty_frame((4, 5, 6, 3)), ((0, 0, 0, 0), (1, 0, 0, 0, 1)),
                            ((2, 3, 3, 2), (1, 2, 3, 2, 1)), (None, None), None, ('D', 'U', 'L', 'R')),
             'C = (2,)':   (bvf.t3_orthogonal_representations(x_stacked).frame.data, ((2, 2, 2, 2), (1, 2, 2, 2, 1)),
                            ((3, 4, 4, 3), (1, 3, 4, 3, 1)), ((3, 3, 3, 3), (1, 3, 3, 3, 1)), None, ('D', 'U', 'L', 'R')),
@@ -3172,16 +3172,16 @@ class TestDispatch(unittest.TestCase):
             frame = jax.tree_util.tree_map(lambda a: np.asarray(a, dtype=float), frame)
             return t3c.t3_to_dense(tops.tv_to_t3(frame, tops.tv_project_dense_onto_tangent_space(frame, Y)))
 
-        f = jax.jit(extended_frames.tv_align_extended_frame,
+        f = jax.jit(augmented_frames.tv_align_augmented_frame,
                     static_argnames=('old_tucker_ranks', 'old_tt_ranks', 'tucker_ranks', 'tt_ranks', 'sharing', 'update'))
         for name, (old, old_ranks, work, out_ranks, sharing, update) in cases.items():
             with self.subTest(case=name):
                 shape, C = tuple(u.shape[-1] for u in old[0]), tuple(old[0][0].shape[:-2])
-                start = extended_frames.fv_extended_frame(old, *work, sharing=sharing)
+                start = augmented_frames.fv_augmented_frame(old, *work, sharing=sharing)
                 coordinates = tops.tv_project_dense_onto_tangent_space(start, r.standard_normal(C + shape))
                 kw = dict(old_tucker_ranks=old_ranks[0], old_tt_ranks=old_ranks[1], tucker_ranks=out_ranks[0],
                           tt_ranks=out_ranks[1], sharing=sharing, update=update)
-                F_np, mv_np = extended_frames.tv_align_extended_frame(start, coordinates, **kw)
+                F_np, mv_np = augmented_frames.tv_align_augmented_frame(start, coordinates, **kw)
                 self.assertTrue(all(common.is_numpy_ndarray(c) for c in jax.tree_util.tree_leaves(F_np)))
                 self.assertIsInstance(mv_np, (np.ndarray, np.generic))          # C = (): numpy's scalar
                 F, mv = f(to_jax(start), to_jax(coordinates), **kw)             # (no eager row: jit is the strong
@@ -3195,7 +3195,7 @@ class TestDispatch(unittest.TestCase):
                     ref = tangent_projection(element(F_np), Y)
                     self.assertLessEqual(norm(tangent_projection(element(F), Y) - ref), 1e-12 * norm(ref))
 
-    def test_aligned_extended_frame_dispatch(self):
+    def test_aligned_augmented_frame_dispatch(self):
         """The alignment loop (a host loop): numpy in -> numpy out and jax in -> jax out through the whole schedule,
         every leaf -- two oversampled passes, the truncating pass and one ('D', 'L') / ('U', 'R') pair (tol 0,
         max_passes 5), at d = 2, with the dense projection of a hint of the matching array type -- eagerly, and with
@@ -3208,18 +3208,18 @@ class TestDispatch(unittest.TestCase):
         S = np.random.randn(3, 4)
         kw = dict(max_passes=5, tol=0.0)
         project = tops.tv_project_dense_onto_tangent_space
-        F_np, mv_np = extended_frames.fv_aligned_extended_frame(old, (2, 2), (1, 2, 1), S, project, **kw)
+        F_np, mv_np = augmented_frames.fv_aligned_augmented_frame(old, (2, 2), (1, 2, 1), S, project, **kw)
         self.assertEqual(len(mv_np), 5)
         self.assertTrue(all(common.is_numpy_ndarray(c) for c in jax.tree_util.tree_leaves(F_np)))
         self.assertTrue(all(type(m) is float for m in mv_np))
         for use_jit in (False, True):
             with self.subTest(use_jit=use_jit):
-                F, mv = extended_frames.fv_aligned_extended_frame(jax.tree_util.tree_map(jnp.asarray, old), (2, 2),
+                F, mv = augmented_frames.fv_aligned_augmented_frame(jax.tree_util.tree_map(jnp.asarray, old), (2, 2),
                                                               (1, 2, 1), jnp.asarray(S), project, use_jit=use_jit, **kw)
                 self.assertEqual(len(mv), 5)
                 self._leaves_all_jax(F)
                 self.assertLessEqual(max(abs(float(a) - float(b)) for a, b in zip(mv, mv_np)), 1e-10)
-        F_n, mv_n = extended_frames.fv_aligned_extended_frame(old, (2, 2), (1, 2, 1), S, project, use_jit=True, **kw)
+        F_n, mv_n = augmented_frames.fv_aligned_augmented_frame(old, (2, 2), (1, 2, 1), S, project, use_jit=True, **kw)
         self._leaves_all_jax(F_n)
         self.assertLessEqual(max(abs(float(a) - float(b)) for a, b in zip(mv_n, mv_np)), 1e-12)
 
@@ -3244,7 +3244,7 @@ class TestDispatch(unittest.TestCase):
                 after = jax.tree_util.tree_leaves(tree)
                 self.assertTrue(len(after) == len(before) and all(a is b for a, b in zip(after, before)))
 
-    # ---------------------------------------------------- the uniform extended frame
+    # ---------------------------------------------------- the uniform augmented frame
     def test_pad_safe_pinned_completion_dispatch(self):
         """The pad-safe completion: numpy in -> numpy out, jax in -> jax out, and it jits (masks closed over as host
         constants, the arrays traced) to pure jax equal to numpy to 1e-12, with junk rows and unselected columns
@@ -3281,17 +3281,17 @@ class TestDispatch(unittest.TestCase):
         default); the masks are host numpy either way; it jits (all arguments static) to jax supercores."""
         for C in ((), (2,)):
             with self.subTest(C=C):
-                out_np = uniform_extended_frames.ufv_empty_frame(STRUCT[0], None, C)
+                out_np = uniform_augmented_frames.ufv_empty_frame(STRUCT[0], None, C)
                 self.assertTrue(all(common.is_numpy_ndarray(c) for c in out_np[:4]))
-                out = uniform_extended_frames.ufv_empty_frame(STRUCT[0], None, C, use_jax=True)
+                out = uniform_augmented_frames.ufv_empty_frame(STRUCT[0], None, C, use_jax=True)
                 self._leaves_all_jax(out[:4])
                 self.assertTrue(all(common.is_numpy_ndarray(m) for m in out[5]))
-                f = jax.jit(lambda: uniform_extended_frames.ufv_empty_frame(STRUCT[0], None, C, True)[:4])
+                f = jax.jit(lambda: uniform_augmented_frames.ufv_empty_frame(STRUCT[0], None, C, True)[:4])
                 jit_out = f()
                 self._leaves_all_jax(jit_out)
                 self.assertEqual([c.shape for c in jit_out], [c.shape for c in out_np[:4]])
 
-    def test_uniform_extended_frame_dispatch(self):
+    def test_uniform_augmented_frame_dispatch(self):
         """The uniform seeded start: numpy supercores in -> numpy out, jax in -> jax out, the masks host numpy either
         way; it jits (supercores traced, masks closed over, ranks static) to jax supercores equal to numpy to 1e-12,
         the old block bitwise and the junk exactly 0 (x64 on in this module): a gappy old frame with garbage, the zero
@@ -3299,7 +3299,7 @@ class TestDispatch(unittest.TestCase):
         error."""
         self.addCleanup(_release_jax_programs)
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import _uniform_extended_frame_testing as testing
+        import _uniform_augmented_frame_testing as testing
         import t3toolbox.backend.algebra.fv_conversions as fvc
         rng = np.random.default_rng(8)
         np.random.seed(8)
@@ -3308,20 +3308,20 @@ class TestDispatch(unittest.TestCase):
                 for ranks in (((2, 2, 2), (1, 2, 2, 1)), ((2, 3, 2), (1, 2, 3, 1)))]
         gappy = [testing.scatter_frame(rng, old, (4, 5, 5, 4, 6))[0] for old in olds]
         cases = {'gappy, garbage': (gappy[0], ((3, 3, 3), (1, 3, 3, 1)), None),
-                 'zero, shared': (uniform_extended_frames.ufv_empty_frame((5, 5, 6)), ((2, 2, 3), (1, 2, 3, 1)),
+                 'zero, shared': (uniform_augmented_frames.ufv_empty_frame((5, 5, 6)), ((2, 2, 3), (1, 2, 3, 1)),
                                   (0, 0, 1)),
                  'C = (2,), per-element ranks': (testing.stack_frames(gappy), (np.array([[3, 3], [2, 3], [3, 3]]),
                                                                              np.array([[1, 1], [3, 3], [2, 3], [1, 1]])),
                                                  None)}
         for name, (old, target, sharing) in cases.items():
             with self.subTest(case=name):
-                (F_np, split) = uniform_extended_frames.ufv_extended_frame(old, *target, sharing=sharing)
+                (F_np, split) = uniform_augmented_frames.ufv_augmented_frame(old, *target, sharing=sharing)
                 self.assertTrue(all(common.is_numpy_ndarray(a) for a in F_np[:4] + F_np[5]))
                 jax_old = tuple(jnp.asarray(a) for a in old[:4]) + tuple(old[4:])
-                F_e, _ = uniform_extended_frames.ufv_extended_frame(jax_old, *target, sharing=sharing)
+                F_e, _ = uniform_augmented_frames.ufv_augmented_frame(jax_old, *target, sharing=sharing)
                 self._leaves_all_jax(F_e[:4])
                 self.assertTrue(all(common.is_numpy_ndarray(m) for m in F_e[5]))
-                f = jax.jit(lambda sc: uniform_extended_frames.ufv_extended_frame(
+                f = jax.jit(lambda sc: uniform_augmented_frames.ufv_augmented_frame(
                     tuple(sc) + tuple(old[4:]), *target, sharing=sharing)[0][:4])
                 F_j = f(jax_old[:4])
                 self._leaves_all_jax(F_j)
@@ -3333,12 +3333,12 @@ class TestDispatch(unittest.TestCase):
                 self.assertTrue(np.array_equal(F_j[0][..., :Na, :], F_np[0][..., :Na, :]))
                 self.assertTrue(all(np.array_equal(a[..., :Rb, :Na, :Rb], b[..., :Rb, :Na, :Rb])
                                     for a, b in zip(F_j[1:], F_np[1:4])))
-        traced = lambda data: uniform_extended_frames.ufv_extended_frame(data, (3, 3, 3), (1, 3, 3, 1))[0][:4]
+        traced = lambda data: uniform_augmented_frames.ufv_augmented_frame(data, (3, 3, 3), (1, 3, 3, 1))[0][:4]
         with self.assertRaisesRegex(                  # the parse, at the first traced value that is due static
-                TypeError, r'^ufv_extended_frame: old_frame_data\.shape holds a traced value.*close over it'):
+                TypeError, r'^ufv_augmented_frame: old_frame_data\.shape holds a traced value.*close over it'):
             jax.jit(traced)(gappy[0])
 
-    def test_uniform_align_extended_frame_dispatch(self):
+    def test_uniform_align_augmented_frame_dispatch(self):
         """The uniform step: numpy in -> numpy out, jax in -> jax out (the masks host numpy either way), and it jits --
         the public function with the masks closed over, and its kernel directly with the host data static (the
         whole-loop jit's path) -- to jax supercores equal to numpy (frames by the largest principal-angle sine per
@@ -3346,9 +3346,9 @@ class TestDispatch(unittest.TestCase):
         frame shared, a stack C = (2,). A traced mask raises the actionable error."""
         self.addCleanup(_release_jax_programs)
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import _extended_frame_oracles as oracles
-        import _uniform_extended_frame_testing as testing
-        import test_uniform_extended_frame as uniform_tests
+        import _augmented_frame_oracles as oracles
+        import _uniform_augmented_frame_testing as testing
+        import test_uniform_augmented_frame as uniform_tests
         to_jax = lambda data, n: tuple(jnp.asarray(a) for a in data[:n]) + tuple(data[n:])
         distance = lambda Fa, Fb: max(oracles.distances(oracles.dense_frames(testing.ragged(Fa)),
                                                         oracles.dense_frames(testing.ragged(Fb))).values())
@@ -3363,14 +3363,14 @@ class TestDispatch(unittest.TestCase):
                 _, _, _, _, frame, var, split = uniform_tests.step_case(*args, **options)
                 kw = dict(sharing=options.get('sharing'))
                 out = out or (None, None)
-                F_np, mv_np = uniform_extended_frames.utv_align_extended_frame(frame, var, split, *out, **kw)
+                F_np, mv_np = uniform_augmented_frames.utv_align_augmented_frame(frame, var, split, *out, **kw)
                 self.assertTrue(all(common.is_numpy_ndarray(a) for a in F_np[:4] + F_np[5]))
-                F_e, mv_e = uniform_extended_frames.utv_align_extended_frame(to_jax(frame, 4), to_jax(var, 2), split,
+                F_e, mv_e = uniform_augmented_frames.utv_align_augmented_frame(to_jax(frame, 4), to_jax(var, 2), split,
                                                                         *out, **kw)
                 self._leaves_all_jax((F_e[:4], mv_e))
                 self.assertTrue(all(common.is_numpy_ndarray(m) for m in F_e[5]))
                 def traced(sc, vv):                                     # the masks closed over, the arrays traced
-                    F, mv = uniform_extended_frames.utv_align_extended_frame(tuple(sc) + tuple(frame[4:]),
+                    F, mv = uniform_augmented_frames.utv_align_augmented_frame(tuple(sc) + tuple(frame[4:]),
                                                                          tuple(vv) + tuple(var[2:]), split, *out, **kw)
                     return F[:4] + (mv,)
                 F_j = jax.jit(traced)(to_jax(frame[:4], 4), to_jax(var[:2], 2))
@@ -3384,13 +3384,13 @@ class TestDispatch(unittest.TestCase):
         _, _, _, _, frame, var, split = uniform_tests.step_case((4, 5, 4), ((1, 2, 1), (1, 1, 2, 1)),
                                                                 ((2, 3, 2), (1, 2, 2, 1)))
         captured = {}
-        kernel = uniform_extended_frames._utv_align_kernel
+        kernel = uniform_augmented_frames._utv_align_kernel
 
         def capture(dynamic, skeleton, split_, update):
             captured.update(dynamic=dynamic, skeleton=skeleton, split=split_, update=update)
             return kernel(dynamic, skeleton, split_, update)
-        with unittest.mock.patch.object(uniform_extended_frames, '_utv_align_kernel', side_effect=capture):
-            F_np, mv_np = uniform_extended_frames.utv_align_extended_frame(frame, var, split)
+        with unittest.mock.patch.object(uniform_augmented_frames, '_utv_align_kernel', side_effect=capture):
+            F_np, mv_np = uniform_augmented_frames.utv_align_augmented_frame(frame, var, split)
         hash(captured['skeleton'])
         out = jax.jit(kernel, static_argnums=(1, 2, 3))(tuple(jnp.asarray(a) for a in captured['dynamic']),
                                                         captured['skeleton'], captured['split'], captured['update'])
@@ -3400,8 +3400,8 @@ class TestDispatch(unittest.TestCase):
         # a stack C = (2,): the stacked jitted step against the stacked numpy one, element by element
         elements = uniform_tests.TestStacks.ELEMENTS[:2]
         _, _, _, frame, var, out_ranks = uniform_tests.TestStacks().stacked_case(elements, (2,))
-        F_np, mv_np = uniform_extended_frames.utv_align_extended_frame(frame, var, (4, 4), *out_ranks)
-        g = jax.jit(lambda sc, vv: uniform_extended_frames.utv_align_extended_frame(
+        F_np, mv_np = uniform_augmented_frames.utv_align_augmented_frame(frame, var, (4, 4), *out_ranks)
+        g = jax.jit(lambda sc, vv: uniform_augmented_frames.utv_align_augmented_frame(
             tuple(sc) + tuple(frame[4:]), tuple(vv) + tuple(var[2:]), (4, 4), *out_ranks))
         F_j, mv_j = g(to_jax(frame[:4], 4), to_jax(var[:2], 2))
         self._leaves_all_jax((F_j[:4], mv_j))
@@ -3411,44 +3411,44 @@ class TestDispatch(unittest.TestCase):
                                           testing.element(F_np, e)), 1e-12)
         self.assertLessEqual(float(np.max(np.abs(np.asarray(mv_j) - mv_np))), 1e-12)
         with self.assertRaisesRegex(                  # the parse, at the first traced value that is due static
-                TypeError, r'^utv_align_extended_frame: frame_data\.shape holds a traced value.*close over it'):
-            jax.jit(lambda data: uniform_extended_frames.utv_align_extended_frame(data, var, (4, 4), *out_ranks)[1])(frame)
+                TypeError, r'^utv_align_augmented_frame: frame_data\.shape holds a traced value.*close over it'):
+            jax.jit(lambda data: uniform_augmented_frames.utv_align_augmented_frame(data, var, (4, 4), *out_ranks)[1])(frame)
 
     def test_compact_frame_dispatch(self):
         """The compaction (gathers and a mask multiply, so bitwise across backends): numpy in -> numpy out, jax in ->
         jax out (masks host numpy), and it jits with the masks closed over; a stack C = (2,)."""
         self.addCleanup(_release_jax_programs)
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import test_uniform_extended_frame as uniform_tests
-        import _uniform_extended_frame_testing as testing
+        import test_uniform_augmented_frame as uniform_tests
+        import _uniform_augmented_frame_testing as testing
         frames = [uniform_tests.TestCompaction().padded(seed=s)[2] for s in (1, 2)]
         for name, frame in (('C = ()', frames[0]), ('C = (2,)', testing.stack_frames(frames))):
             with self.subTest(case=name):
-                F_np = uniform_extended_frames.ufv_compact_frame(frame, (5, 5, 5, 5))
+                F_np = uniform_augmented_frames.ufv_compact_frame(frame, (5, 5, 5, 5))
                 self.assertTrue(all(common.is_numpy_ndarray(a) for a in F_np[:4] + F_np[5]))
                 jax_frame = tuple(jnp.asarray(a) for a in frame[:4]) + tuple(frame[4:])
-                F_e = uniform_extended_frames.ufv_compact_frame(jax_frame, (5, 5, 5, 5))
+                F_e = uniform_augmented_frames.ufv_compact_frame(jax_frame, (5, 5, 5, 5))
                 self._leaves_all_jax(F_e[:4])
                 self.assertTrue(all(common.is_numpy_ndarray(m) for m in F_e[5]))
-                F_j = jax.jit(lambda sc: uniform_extended_frames.ufv_compact_frame(
+                F_j = jax.jit(lambda sc: uniform_augmented_frames.ufv_compact_frame(
                     tuple(sc) + tuple(frame[4:]), (5, 5, 5, 5))[:4])(jax_frame[:4])
                 self._leaves_all_jax(F_j)
                 for F_x in (F_e[:4], F_j):
                     self.assertTrue(all(np.array_equal(np.asarray(a), b) for a, b in zip(F_x, F_np[:4])))
 
-    def test_uniform_aligned_extended_frame_dispatch(self):
+    def test_uniform_aligned_augmented_frame_dispatch(self):
         """The uniform loop at d = 2: numpy in -> numpy out, eagerly; jax in -> jax out, eagerly and under use_jit
         (the whole-loop jit); numpy in with use_jit converted, jax out. The masks host numpy, the movements one per
         pass, equal to numpy's (x64 on in this module)."""
         self.addCleanup(_release_jax_programs)
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import test_uniform_extended_frame as uniform_tests
+        import test_uniform_augmented_frame as uniform_tests
         import t3toolbox.backend.algebra.utv_operations as utvo
         shape, target = (5, 6), ((3, 4), (1, 3, 1))
         _, _, uold, _, uhint, widths = uniform_tests.loop_case(shape, ((2, 2), (1, 2, 1)), target)
         project = utvo.utv_project_ut3_onto_tangent_space
         kw = dict(max_passes=5, tol=0.0)
-        F_np, mv_np = uniform_extended_frames.ufv_aligned_extended_frame(uold, *target, uhint.data, project, widths, **kw)
+        F_np, mv_np = uniform_augmented_frames.ufv_aligned_augmented_frame(uold, *target, uhint.data, project, widths, **kw)
         self.assertTrue(all(common.is_numpy_ndarray(a) for a in F_np[:4] + F_np[5] + (mv_np,)))
         self.assertEqual(mv_np.shape, (5,))
         jax_old = tuple(jnp.asarray(a) for a in uold[:4]) + tuple(uold[4:])
@@ -3456,7 +3456,7 @@ class TestDispatch(unittest.TestCase):
         for name, old, hint, use_jit in (('jax, eager', jax_old, jax_hint, False), ('jax, use_jit', jax_old, jax_hint, True),
                                          ('numpy, use_jit', uold, uhint.data, True)):
             with self.subTest(case=name):
-                F, mv = uniform_extended_frames.ufv_aligned_extended_frame(old, *target, hint, project, widths,
+                F, mv = uniform_augmented_frames.ufv_aligned_augmented_frame(old, *target, hint, project, widths,
                                                                        use_jit=use_jit, **kw)
                 self._leaves_all_jax((F[:4], mv))
                 self.assertTrue(all(common.is_numpy_ndarray(m) for m in F[5]))
@@ -3464,7 +3464,7 @@ class TestDispatch(unittest.TestCase):
         for name, kw_short, target_short in (('zero passes', dict(max_passes=0), target),
                                              ('nothing to complete', dict(max_passes=5), ((2, 2), (1, 2, 1)))):
             with self.subTest(case='numpy, use_jit, ' + name):                 # the eager returns convert too
-                F, _ = uniform_extended_frames.ufv_aligned_extended_frame(uold, *target_short, uhint.data, project, widths,
+                F, _ = uniform_augmented_frames.ufv_aligned_augmented_frame(uold, *target_short, uhint.data, project, widths,
                                                                       use_jit=True, **kw_short)
                 self._leaves_all_jax(F[:4])
 
@@ -3526,7 +3526,7 @@ class TestAlignedLoopJit(unittest.TestCase):
         tensor."""
         np.random.seed(seed)
         if old_ranks is None:
-            old = extended_frames.fv_empty_frame(shape)
+            old = augmented_frames.fv_empty_frame(shape)
         else:
             x = t3.TuckerTensorTrain.randn(shape, *old_ranks)
             if sharing is not None:
@@ -3538,19 +3538,19 @@ class TestAlignedLoopJit(unittest.TestCase):
         """numpy eager vs use_jit=True on jax inputs (and, for one case, on numpy inputs, converted): the same passes;
         frames to 1e-12; movements to 1e-10; every leaf of the jitted frame jax, the movements floats."""
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import _extended_frame_oracles as oracles
+        import _augmented_frame_oracles as oracles
         project = tops.tv_project_dense_onto_tangent_space
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
         lengths = {}
         for name, (shape, old_ranks, target, sharing, p, alternate, tol) in self.CASES.items():
             old, S = self.case(shape, old_ranks, sharing)
             kw = dict(sharing=sharing, oversampling=p, max_passes=12, alternate=alternate, tol=tol)
-            F, movements = extended_frames.fv_aligned_extended_frame(old, *target, S, project, **kw)
+            F, movements = augmented_frames.fv_aligned_augmented_frame(old, *target, S, project, **kw)
             lengths[name] = len(movements)
             inputs = [('jax', to_jax(old), jnp.asarray(S))] + ([('numpy', old, S)] if name == 'sharing' else [])
             for kind, old_in, S_in in inputs:
                 with self.subTest(case=name, inputs=kind):
-                    F_j, movements_j = extended_frames.fv_aligned_extended_frame(old_in, *target, S_in, project,
+                    F_j, movements_j = augmented_frames.fv_aligned_augmented_frame(old_in, *target, S_in, project,
                                                                              use_jit=True, **kw)
                     self.assertEqual(len(movements_j), len(movements))
                     self.assertTrue(all(common.is_jax_ndarray(c) for c in jax.tree_util.tree_leaves(F_j)))
@@ -3575,14 +3575,14 @@ class TestAlignedLoopJit(unittest.TestCase):
             with self.subTest(inputs=inputs, use_jit=use_jit):
                 seen.clear()
                 frame = jax.tree_util.tree_map(jnp.asarray, old) if inputs == 'jax' else old
-                with unittest.mock.patch.object(extended_frames, 'tv_align_extended_frame', side_effect=fake_step) as step, \
-                        unittest.mock.patch.object(extended_frames, '_jitted', return_value=fake_step) as wrap:
-                    extended_frames.fv_aligned_extended_frame(frame, (2, 2), (1, 2, 1), None, lambda F, h: None,
+                with unittest.mock.patch.object(augmented_frames, 'tv_align_augmented_frame', side_effect=fake_step) as step, \
+                        unittest.mock.patch.object(augmented_frames, '_jitted', return_value=fake_step) as wrap:
+                    augmented_frames.fv_aligned_augmented_frame(frame, (2, 2), (1, 2, 1), None, lambda F, h: None,
                                                           max_passes=4, tol=0.0, use_jit=use_jit)
                 on_jax = use_jit or inputs == 'jax'
                 self.assertEqual(seen, [(u, on_jax) for u in (('D', 'U', 'L', 'R'),) * 3 + (('D', 'L'),)])
                 if use_jit:
-                    wrap.assert_called_once_with(step, extended_frames._STEP_STATICS)
+                    wrap.assert_called_once_with(step, augmented_frames._STEP_STATICS)
                 else:
                     wrap.assert_not_called()
 
@@ -3592,8 +3592,8 @@ class TestAlignedLoopJit(unittest.TestCase):
         structure, other values, compiles none. A structure no other test uses, so the count is this run's. The wrapper
         is memoized (one object), the house ``_jitted`` contract; jax 0.10 would share the programs across wrappers
         anyway."""
-        step = extended_frames._jitted(extended_frames.tv_align_extended_frame, extended_frames._STEP_STATICS)
-        self.assertIs(extended_frames._jitted(extended_frames.tv_align_extended_frame, extended_frames._STEP_STATICS), step)
+        step = augmented_frames._jitted(augmented_frames.tv_align_augmented_frame, augmented_frames._STEP_STATICS)
+        self.assertIs(augmented_frames._jitted(augmented_frames.tv_align_augmented_frame, augmented_frames._STEP_STATICS), step)
         if not hasattr(step, '_cache_size'):
             self.skipTest("this jax has no jit _cache_size()")
         shape, old_ranks, target = (3, 4, 5), ((1, 2, 2), (1, 1, 2, 1)), ((2, 3, 3), (1, 2, 3, 1))
@@ -3602,7 +3602,7 @@ class TestAlignedLoopJit(unittest.TestCase):
         for seed in (11, 12):
             old, S = self.case(shape, old_ranks, seed=seed)
             before = step._cache_size()
-            _, movements = extended_frames.fv_aligned_extended_frame(jax.tree_util.tree_map(jnp.asarray, old), *target,
+            _, movements = augmented_frames.fv_aligned_augmented_frame(jax.tree_util.tree_map(jnp.asarray, old), *target,
                                                                  jnp.asarray(S), project, max_passes=10, tol=0.0,
                                                                  use_jit=True)
             self.assertEqual(len(movements), 10)
@@ -3625,8 +3625,8 @@ class TestUniformAlignedLoopJit(unittest.TestCase):
         (eager) loop and the jitted loop run the same passes, frames to 1e-12, movements to 1e-10; early stops included
         (the defaults stop at 9)."""
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import test_uniform_extended_frame as uniform_tests
-        import _uniform_extended_frame_testing as testing
+        import test_uniform_augmented_frame as uniform_tests
+        import _uniform_augmented_frame_testing as testing
         import t3toolbox.backend.algebra.utv_operations as utvo
         project = utvo.utv_project_ut3_onto_tangent_space
         cases = dict(uniform_tests.TestLoopAgainstRagged.CASES)
@@ -3635,9 +3635,9 @@ class TestUniformAlignedLoopJit(unittest.TestCase):
         for name, (shape, old_ranks, target, sharing, kw) in cases.items():
             with self.subTest(case=name):
                 _, _, uold, _, uhint, widths = uniform_tests.loop_case(shape, old_ranks, target, sharing)
-                F, mv = uniform_extended_frames.ufv_aligned_extended_frame(uold, *target, uhint.data, project, widths,
+                F, mv = uniform_augmented_frames.ufv_aligned_augmented_frame(uold, *target, uhint.data, project, widths,
                                                                        sharing=sharing, **kw)
-                F_j, mv_j = uniform_extended_frames.ufv_aligned_extended_frame(uold, *target, uhint.data, project, widths,
+                F_j, mv_j = uniform_augmented_frames.ufv_aligned_augmented_frame(uold, *target, uhint.data, project, widths,
                                                                            sharing=sharing, use_jit=True, **kw)
                 mv_j = np.asarray(mv_j)
                 lengths[name] = len(mv)
@@ -3653,9 +3653,9 @@ class TestUniformAlignedLoopJit(unittest.TestCase):
         the same shapes -- compiles nothing; another max_passes (static) one more. A structure no other test uses
         (d = 3)."""
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import test_uniform_extended_frame as uniform_tests
+        import test_uniform_augmented_frame as uniform_tests
         import t3toolbox.backend.algebra.utv_operations as utvo
-        loop = extended_frames._jitted(uniform_extended_frames._ufv_aligned_loop_kernel, (2, 3, 4, 5))
+        loop = augmented_frames._jitted(uniform_augmented_frames._ufv_aligned_loop_kernel, (2, 3, 4, 5))
         if not hasattr(loop, '_cache_size'):
             self.skipTest("this jax has no jit _cache_size()")
         shape, old_ranks, target = (4, 5, 3), ((1, 2, 2), (1, 1, 2, 1)), ((2, 3, 3), (1, 2, 3, 1))
@@ -3666,7 +3666,7 @@ class TestUniformAlignedLoopJit(unittest.TestCase):
         for old, hint, tol, max_passes in ((uold, uhint, 0.05, 6), (other_values, other_hint, 1e-3, 6),
                                            (uold, uhint, 0.05, 7)):
             before = loop._cache_size()
-            uniform_extended_frames.ufv_aligned_extended_frame(old, *target, hint.data,
+            uniform_augmented_frames.ufv_aligned_augmented_frame(old, *target, hint.data,
                                                            utvo.utv_project_ut3_onto_tangent_space, widths, tol=tol,
                                                            max_passes=max_passes, use_jit=True)
             counts.append(loop._cache_size() - before)
@@ -3676,7 +3676,7 @@ class TestUniformAlignedLoopJit(unittest.TestCase):
         """T13 (c): use_jit=False on jax inputs runs every scan body and kernel eagerly; a second run at the same
         structure (other values) issues no backend compilation (module-level bodies, jax's per-operation caches)."""
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import test_uniform_extended_frame as uniform_tests
+        import test_uniform_augmented_frame as uniform_tests
         import t3toolbox.backend.algebra.utv_operations as utvo
         import jax.monitoring as monitoring
         if not hasattr(monitoring, 'unregister_event_duration_listener'):        # the CI floor (jax 0.4.30) lacks it
@@ -3692,7 +3692,7 @@ class TestUniformAlignedLoopJit(unittest.TestCase):
                 old = tuple(jnp.asarray(a) for a in uold[:4]) + tuple(uold[4:])
                 hint = tuple(jnp.asarray(a) for a in uhint.data[:2]) + tuple(uhint.data[2:])
                 compiles.clear()
-                uniform_extended_frames.ufv_aligned_extended_frame(old, *target, hint,
+                uniform_augmented_frames.ufv_aligned_augmented_frame(old, *target, hint,
                                                                utvo.utv_project_ut3_onto_tangent_space, widths,
                                                                max_passes=5, tol=0.0)
                 counts.append(len(compiles))
@@ -3703,8 +3703,8 @@ class TestUniformAlignedLoopJit(unittest.TestCase):
 
 
 @unittest.skipUnless(HAS_JAX, "jax not available")
-class TestExtendedStartSeam(unittest.TestCase):
-    """The extended start's dispatch (T16) and T14 (i): ``fitting.extended_start`` takes numpy and jax in and gives the
+class TestAugmentedStartSeam(unittest.TestCase):
+    """The augmented start's dispatch (T16) and T14 (i): ``fitting.augmented_start`` takes numpy and jax in and gives the
     same out; its ``use_jit`` (the ragged jitted step, the uniform whole-loop jit, the misfit gradient inside it) equals
     the eager run (x64 on in this module)."""
 
@@ -3716,10 +3716,10 @@ class TestExtendedStartSeam(unittest.TestCase):
     @staticmethod
     def case(layer, shape=(4, 5, 4), M=40):
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import test_extended_start as seam
+        import test_augmented_start as seam
         return seam.fit_case(layer, shape=shape, old=((2, 2, 2), (1, 2, 2, 1)), target=((3, 3, 3), (1, 3, 3, 1)), M=M)
 
-    def test_extended_start(self):
+    def test_augmented_start(self):
         """numpy in -> numpy out, jax in -> jax out (eagerly and under use_jit, and numpy in under use_jit converted),
         the same movements; a start the geometry's frame check accepts."""
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
@@ -3728,7 +3728,7 @@ class TestExtendedStartSeam(unittest.TestCase):
                 setup, old, _, _ = self.case(layer)
                 problem, x = setup.problem, setup.x0_cores
                 arrays = (lambda F: F) if layer == 'ragged' else (lambda F: F[:4])
-                (F_np, C_np), m_np, _ = problem.extended_start(old, *self.TARGET, max_passes=2, tol=0.0)
+                (F_np, C_np), m_np, _ = problem.augmented_start(old, *self.TARGET, max_passes=2, tol=0.0)
                 self.assertTrue(all(common.is_numpy_ndarray(a) for a in jax.tree_util.tree_leaves((arrays(F_np), C_np))))
                 problem.geom.require_frame_structure(x, F_np)
                 jold = to_jax(old) if layer == 'ragged' else tuple(jnp.asarray(a) for a in old[:2]) + tuple(old[2:])
@@ -3736,7 +3736,7 @@ class TestExtendedStartSeam(unittest.TestCase):
                 for name, old_in, use_jit in (('jax', jold, False), ('jax, use_jit', jold, True),
                                               ('numpy, use_jit', old, True)):
                     with self.subTest(case=name):
-                        (F, C), m, seconds = jproblem.extended_start(old_in, *self.TARGET, max_passes=2, tol=0.0,
+                        (F, C), m, seconds = jproblem.augmented_start(old_in, *self.TARGET, max_passes=2, tol=0.0,
                                                                    use_jit=use_jit)
                         self._leaves((arrays(F), C))
                         problem.geom.require_frame_structure(to_jax(x), F)
@@ -3749,18 +3749,18 @@ class TestExtendedStartSeam(unittest.TestCase):
             self.assertTrue(common.is_jax_ndarray(leaf), 'a numpy leaf: %s' % type(leaf))
 
     def test_uniform_use_jit_runs_the_alignment_jitted(self):
-        """T14 (i): on the uniform layer, the extended start with use_jit=True (the whole loop one program, the misfit
+        """T14 (i): on the uniform layer, the augmented start with use_jit=True (the whole loop one program, the misfit
         gradient inside it) equals use_jit=False: the same passes and the frame (the plan's frame measure), from the old
         point and from the zero tensor."""
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import test_extended_start as seam
+        import test_augmented_start as seam
         setup, old, _, _ = self.case('uniform')
         zero = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.zeros((4, 5, 4), (0, 0, 0), (1, 0, 0, 1)),
                                                     N=setup.x0_cores[0].shape[-1]).data
         for name, x_old in (('the old point', old), ('the zero tensor', zero)):
             with self.subTest(old=name):
-                (F_e, _), m_e, _ = setup.problem.extended_start(x_old, *self.TARGET)
-                (F_j, _), m_j, _ = setup.problem.extended_start(x_old, *self.TARGET, use_jit=True)
+                (F_e, _), m_e, _ = setup.problem.augmented_start(x_old, *self.TARGET)
+                (F_j, _), m_j, _ = setup.problem.augmented_start(x_old, *self.TARGET, use_jit=True)
                 self.assertEqual(len(m_j), len(m_e))
                 self.assertTrue(common.is_jax_ndarray(F_j[0]))
                 self.assertLessEqual(seam.frame_distance(seam.ragged_view('uniform', F_j),
@@ -3780,8 +3780,8 @@ class TestNewtonTiming(unittest.TestCase):
 
     @staticmethod
     def jax_case(layer):
-        """(problem, x0, old) on jax: TestExtendedStartSeam's level, moved to jax as use_jit would."""
-        setup, old, _, _ = TestExtendedStartSeam.case(layer)
+        """(problem, x0, old) on jax: TestAugmentedStartSeam's level, moved to jax as use_jit would."""
+        setup, old, _, _ = TestAugmentedStartSeam.case(layer)
         x0, problem = bopt._prepare_jit_inputs(True, setup.x0_cores, setup.problem)
         if layer == 'ragged':
             old = jax.tree_util.tree_map(jnp.asarray, old)
@@ -3857,12 +3857,12 @@ class TestNewtonTiming(unittest.TestCase):
         self.assertEqual(untimed(first), untimed(problem.newton_cg(x0, max_newton=3, use_jit=True)))
 
     def test_use_jit_uniform_padded(self):
-        """use_jit, uniform, from an extended start (computed before the run, under its own use_jit): T6 + T3
+        """use_jit, uniform, from an augmented start (computed before the run, under its own use_jit): T6 + T3
         (check_no_new_program)."""
         if not hasattr(bopt._jitted(bopt._cg_core, (4,)), '_cache_size'):
             self.skipTest("this jax has no jit _cache_size()")
         problem, x0, old = self.jax_case('uniform')
-        start, _, _ = problem.extended_start(old, *TestExtendedStartSeam.TARGET, use_jit=True)
+        start, _, _ = problem.augmented_start(old, *TestAugmentedStartSeam.TARGET, use_jit=True)
         self.check_no_new_program(problem, x0, 'uniform', max_newton=3, start_base_point=start)
 
 
@@ -4006,8 +4006,8 @@ class TestSwitchNewton(unittest.TestCase):
 
 
 @unittest.skipUnless(HAS_JAX, "jax not available")
-class TestAlignedExtendedFrameFrontend(unittest.TestCase):
-    """The frontend twins of the aligned extended frame: jax in -> jax out (the uniform masks host numpy), eagerly and
+class TestAlignedAugmentedFrameFrontend(unittest.TestCase):
+    """The frontend twins of the aligned augmented frame: jax in -> jax out (the uniform masks host numpy), eagerly and
     under use_jit, equal to the numpy twins' results (frames by the plan's frame measure; x64 on in this module)."""
 
     def setUp(self):
@@ -4016,10 +4016,10 @@ class TestAlignedExtendedFrameFrontend(unittest.TestCase):
     def test_twins(self):
         import t3toolbox.tangent_vectors as bvf_
         import t3toolbox.uniform_tangent_vectors as ubv
-        import t3toolbox.backend.algebra.extended_frames as pf
+        import t3toolbox.backend.algebra.augmented_frames as pf
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
-        import _extended_frame_oracles as oracles
-        import _uniform_extended_frame_testing as testing
+        import _augmented_frame_oracles as oracles
+        import _uniform_augmented_frame_testing as testing
         distance = lambda a, b: max(oracles.distances(oracles.dense_frames(a), oracles.dense_frames(b)).values())
         np.random.seed(6)
         shape, old, target = (4, 5, 4), ((2, 2, 2), (1, 2, 2, 1)), ((3, 3, 3), (1, 3, 3, 1))
@@ -4029,46 +4029,46 @@ class TestAlignedExtendedFrameFrontend(unittest.TestCase):
         ux_old, uhint = ut3.UniformTuckerTensorTrain.from_t3(x_old), ut3.UniformTuckerTensorTrain.from_t3(hint)
         kw = dict(max_passes=3, tol=0.0)
         with self.subTest(twin='T3Frame.padded'):
-            F = bvf_.T3BasePoint.extended(jx_old, *target)
+            F = bvf_.T3BasePoint.augmented(jx_old, *target)
             self.assertTrue(all(common.is_jax_ndarray(a) for a in jax.tree_util.tree_leaves(F.data)))
         project = t3m.MANIFOLD.project_ambient
-        with self.subTest(twin='fv_aligned_extended_frame'):
-            F_np, m_np = bvf_.fv_aligned_extended_frame(t3m.MANIFOLD.base_point(x_old).frame, *target, hint, project, **kw)
+        with self.subTest(twin='fv_aligned_augmented_frame'):
+            F_np, m_np = bvf_.fv_aligned_augmented_frame(t3m.MANIFOLD.base_point(x_old).frame, *target, hint, project, **kw)
             for use_jit in (False, True):
-                F, m = bvf_.fv_aligned_extended_frame(t3m.MANIFOLD.base_point(jx_old).frame, *target, jhint, project,
+                F, m = bvf_.fv_aligned_augmented_frame(t3m.MANIFOLD.base_point(jx_old).frame, *target, jhint, project,
                                                     use_jit=use_jit, **kw)
                 self.assertTrue(all(common.is_jax_ndarray(a) for a in jax.tree_util.tree_leaves(F.data)))
                 self.assertEqual(len(m), len(m_np))
                 self.assertLessEqual(distance(tuple(tuple(np.asarray(c) for c in cores) for cores in F.data), F_np.data),
                                      1e-12)
-        with self.subTest(twin='T3Tangent.align_extended'):
-            v = t3m.MANIFOLD.project_ambient(bvf_.T3BasePoint.extended(jx_old, *target).frame, jhint)
-            F1, mv = v.align_extended(*old)
+        with self.subTest(twin='T3Tangent.align_augmented'):
+            v = t3m.MANIFOLD.project_ambient(bvf_.T3BasePoint.augmented(jx_old, *target).frame, jhint)
+            F1, mv = v.align_augmented(*old)
             self.assertTrue(all(common.is_jax_ndarray(a) for a in jax.tree_util.tree_leaves((F1.data, mv))))
         jux_old, juhint = ux_old.to_jax(), uhint.to_jax()
-        with self.subTest(twin='UT3BasePoint.extended'):
-            UF, split = ubv.UT3BasePoint.extended(jux_old, *target)
+        with self.subTest(twin='UT3BasePoint.augmented'):
+            UF, split = ubv.UT3BasePoint.augmented(jux_old, *target)
             self.assertTrue(all(common.is_jax_ndarray(a) for a in UF.frame.data[:4]))
             self.assertTrue(all(common.is_jax_ndarray(a) for a in UF.centers))
             self.assertTrue(all(common.is_numpy_ndarray(m) for m in UF.frame.data[5]))
-        with self.subTest(twin='ufv_aligned_extended_frame'):
+        with self.subTest(twin='ufv_aligned_augmented_frame'):
             widths = ufv_masking.ufv_frame_widths(ux_old.N, 3, 3)
-            UF_np, um_np = ubv.ufv_aligned_extended_frame(t3m.MANIFOLD.base_point(ux_old).frame, *target, uhint, project,
+            UF_np, um_np = ubv.ufv_aligned_augmented_frame(t3m.MANIFOLD.base_point(ux_old).frame, *target, uhint, project,
                                                         widths, **kw)
             for use_jit in (False, True):
-                UF, um = ubv.ufv_aligned_extended_frame(t3m.MANIFOLD.base_point(jux_old).frame, *target, juhint, project,
+                UF, um = ubv.ufv_aligned_augmented_frame(t3m.MANIFOLD.base_point(jux_old).frame, *target, juhint, project,
                                                       widths, use_jit=use_jit, **kw)
                 self.assertTrue(all(common.is_jax_ndarray(a) for a in UF.data[:4] + (um,)))
                 self.assertLessEqual(distance(testing.ragged(tuple(np.asarray(a) for a in UF.data[:4]) + UF.data[4:]),
                                               testing.ragged(UF_np.data)), 1e-12)
-        with self.subTest(twin='UT3Tangent.align_extended'):
-            UF, split = ubv.UT3BasePoint.extended(jux_old, *target)
+        with self.subTest(twin='UT3Tangent.align_augmented'):
+            UF, split = ubv.UT3BasePoint.augmented(jux_old, *target)
             uv = t3m.MANIFOLD.project_ambient(UF.frame, juhint)
-            UF1, umv = uv.align_extended(split)
+            UF1, umv = uv.align_augmented(split)
             self.assertTrue(all(common.is_jax_ndarray(a) for a in UF1.data[:4] + (umv,)))
 
-    def test_extended_start_and_newton_cg(self):
-        """The frontend extended_start, and newton_cg from it, under use_jit: a jax start and result equal to the eager
+    def test_augmented_start_and_newton_cg(self):
+        """The frontend augmented_start, and newton_cg from it, under use_jit: a jax start and result equal to the eager
         run's."""
         import t3toolbox.optimizers as topt_
         np.random.seed(7)
@@ -4086,7 +4086,7 @@ class TestAlignedExtendedFrameFrontend(unittest.TestCase):
                 batch = batch if layer == 'ragged' else batch.pack(N=start.N)
                 runs = []
                 for use_jit in (False, True):
-                    P, movements, _ = fitting.extended_start(geometry, batch, old,
+                    P, movements, _ = fitting.augmented_start(geometry, batch, old,
                                                            (3, 3, 3), (1, 3, 3, 1), use_jit=use_jit)
                     runs.append((movements,) + topt_.newton_cg(geometry, batch, start,
                                                                max_newton=2, start_base_point=P, use_jit=use_jit))

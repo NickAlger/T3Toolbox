@@ -256,12 +256,12 @@ algorithm that drives that model.
 
 ```
    t3toolbox/optimizers.py      gradient_descent, mc_sgd, adam, newton_cg     (frontend objects in and out)
-   t3toolbox/fitting.py         the batches, local_model, extended_start
+   t3toolbox/fitting.py         the batches, local_model, augmented_start
    t3toolbox/manifold.py        MANIFOLD, COREWISE, shared(...)
    ───────────────────────────  below, the same on raw .data: what the frontend calls ───────────────────
    backend/optimization/
        optimizers.py            the algorithms; no T3 algebra
-       fitting.py               the batches, fit_variables, local_model, point_objective, flat_draw, extended_start
+       fitting.py               the batches, fit_variables, local_model, point_objective, flat_draw, augmented_start
        geometry.py              GeometryOps: the manifold and corewise geometries, ragged and uniform
        regularization.py        Regularizer, IdentityRegularizer
    backend/sampling/            the engine: every quantity of the fit, from one sweep over the sample
@@ -635,7 +635,7 @@ those of the untimed run, the `wall_time` clock readings aside. It is off by def
 take the same keyword.
 
 A worked example, one level of a rank continuation: a noisy probe-derivative fit at rank 2, continued at rank 3 from
-its extended start (`extended_start`, [`aligned_extended_frame.md`](aligned_extended_frame.md), which reports its own seconds)
+its augmented start (`augmented_start`, [`aligned_augmented_frame.md`](aligned_augmented_frame.md), which reports its own seconds)
 with the exact Hessian:
 
 ```python
@@ -648,7 +648,7 @@ with the exact Hessian:
 >>> pd_batch = ProbeBatch((1,), affine_jet(*probes), y_taylor, block_weight=block_taylor)
 >>> x_old, _ = topt.newton_cg(t3m.MANIFOLD, pd_batch,
 ...                           t3.TuckerTensorTrain.randn((5, 5, 5), (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
->>> start, _, _ = fitting.extended_start(t3m.MANIFOLD, pd_batch, x_old, (3, 3, 3), (1, 3, 3, 1))
+>>> start, _, _ = fitting.augmented_start(t3m.MANIFOLD, pd_batch, x_old, (3, 3, 3), (1, 3, 3, 1))
 >>> x_new = start.to_t3()                                       # the next level: x_old zero-padded
 >>> level = dict(max_newton=40, hessian='exact', cg_forcing_power=1.0, start_base_point=start)
 >>> _, st = topt.newton_cg(t3m.MANIFOLD, pd_batch, x_new, timing=True, **level)
@@ -808,8 +808,8 @@ when it is not among them), and the same call again at the same structure:
 | | uniform | eager | 18 | 16 | `frame` 5.5, `trial_retraction` 5.5, `gradient` 1.4, `reference` 1.2; `cg` 1.1 | 1.3 |
 
 The warm split is what the timing is for: at small sizes the eager phases around a jitted CG can cost more on jax than
-on numpy. An extended start's alignment is outside the run and reports its own seconds; see
-[Jit or eager](aligned_extended_frame.md#jit-or-eager) for its compiles and memory.
+on numpy. An augmented start's alignment is outside the run and reports its own seconds; see
+[Jit or eager](aligned_augmented_frame.md#jit-or-eager) for its compiles and memory.
 
 **Caveats.**
 
@@ -1036,7 +1036,7 @@ jax x64, `use_jit`, an A100 GPU). Ladder totals, apply-equivalents in Gauss-Newt
 
 The switch fired on every level after 5–8 Gauss-Newton steps, its tracking took 3 % of its time, and at the rank level
 the validation error selected its errors were no worse than Gauss-Newton's. Restarted from the aligned frame
-(`extended_start`) it fired everywhere too, but took 303 Newton steps to the exact Hessian's 231; on a 20 × 1000 ladder
+(`augmented_start`) it fired everywhere too, but took 303 Newton steps to the exact Hessian's 231; on a 20 × 1000 ladder
 of 11 levels the two were even, at both starts.
 
 **When to use it, and when not.**
@@ -1098,8 +1098,8 @@ repo, maintainer-local):
 
   A third reference, the **cone reference**, is the gradient norm at the zero tensor of `x0`'s ranks on the frame
   **aligned with the data gradient there**, like-for-like with the gradient norms the stop compares; use it with a
-  looser `gtol_rel` (about `1e-4`). It is computed before the run, from `extended_start` at the zero tensor, and passed
-  as `g0norm_newton` ([`aligned_extended_frame.md`](aligned_extended_frame.md#continuing-a-fit-at-higher-ranks)).
+  looser `gtol_rel` (about `1e-4`). It is computed before the run, from `augmented_start` at the zero tensor, and passed
+  as `g0norm_newton` ([`aligned_augmented_frame.md`](aligned_augmented_frame.md#continuing-a-fit-at-higher-ranks)).
 
   *Why the zero tensor.* After a warm start — a zero-padded `resize` in rank continuation — the initial
   gradient is already small (the guess is near the solution), so a warm-start reference over-tightens
@@ -1126,10 +1126,10 @@ repo, maintainer-local):
   - **It is nested across rank-continuation levels.** A mode's factor at rank `r` is the leading block of
     its factor at rank `r + 1`, and is unchanged when another mode's rank grows.
 
-  *The start frame after a rank increase.* `extended_start` builds `x0` (`x_old` zero-padded) as a base point whose
+  *The start frame after a rank increase.* `augmented_start` builds `x0` (`x_old` zero-padded) as a base point whose
   new directions are aligned with the misfit gradient, and `newton_cg(..., start_base_point=start)` starts there;
-  `max_passes=0` gives the hint-free extended frame instead. The cone reference with zero passes is measured at a
-  different frame from `'zero'`'s, so the two differ. See [`aligned_extended_frame.md`](aligned_extended_frame.md).
+  `max_passes=0` gives the hint-free augmented frame instead. The cone reference with zero passes is measured at a
+  different frame from `'zero'`'s, so the two differ. See [`aligned_augmented_frame.md`](aligned_augmented_frame.md).
 
   A **vanishing** zero reference (e.g. all-zero data) is never replaced silently: by default it falls
   back to the warm start with a `RuntimeWarning`, and an explicit `'zero'` raises. Every history row

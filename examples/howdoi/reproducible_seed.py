@@ -46,5 +46,5 @@ state = np.random.get_state()
 z, _, _ = (x + y).t3svd()
 f = t3t.MANIFOLD.base_point(x).frame
 uf = t3t.MANIFOLD.base_point(ux).frame
-p = t3t.T3BasePoint.extended(x, (4, 6, 3), (1, 4, 3, 1))
+p = t3t.T3BasePoint.augmented(x, (4, 6, 3), (1, 4, 3, 1))
 print(all(np.array_equal(a, b) for a, b in zip(state, np.random.get_state())))

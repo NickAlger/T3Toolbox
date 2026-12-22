@@ -24,14 +24,14 @@ import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.fv_operations as fv_operations
-import t3toolbox.backend.algebra.extended_frames as extended_frames
+import t3toolbox.backend.algebra.augmented_frames as augmented_frames
 import t3toolbox.backend.algebra.tv_operations as tv_operations
 import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.sampling.apply as apply
 import t3toolbox.backend.sampling.entries as entries
 import t3toolbox.backend.sampling.packing as packing
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
-from t3toolbox.backend.algebra.extended_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
+from t3toolbox.backend.algebra.augmented_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
                                              ALIGN_TOL, ALIGN_ALTERNATE)
 import t3toolbox.backend.base.corewise as cw
 from t3toolbox.backend.base.common import *
@@ -46,7 +46,7 @@ __all__ = [
     'T3FrameWeights',
     't3_orthogonal_representations',
     't3svd_orthogonal_representations',
-    'fv_aligned_extended_frame',
+    'fv_aligned_augmented_frame',
 ]
 
 
@@ -880,7 +880,7 @@ class T3BasePoint(common.ExplicitEquality):
     is not checked at construction: :py:meth:`consistency_residual` measures it.
 
     Made by :py:func:`t3_orthogonal_representations`, :py:func:`t3svd_orthogonal_representations`,
-    ``MANIFOLD.base_point(x)``, :py:meth:`padded` and :py:func:`fv_aligned_extended_frame`.
+    ``MANIFOLD.base_point(x)``, :py:meth:`padded` and :py:func:`fv_aligned_augmented_frame`.
 
     Examples
     --------
@@ -1178,7 +1178,7 @@ class T3BasePoint(common.ExplicitEquality):
                 & _cores_allclose(self.centers, other.centers, n, rtol, atol))
 
     @staticmethod
-    def extended(
+    def augmented(
             x_old: Annotated[
                 't3.TuckerTensorTrain',
                 Spec(point='X', properties='tied if sharing', limitations='squashed')
@@ -1192,14 +1192,14 @@ class T3BasePoint(common.ExplicitEquality):
     ) -> Annotated[
         'T3BasePoint',
         Spec(point='X', properties='orthonormal frame, minimal ranks, tied if sharing')
-    ]:  # x_old at the hint-free extended frame
-        """``x_old`` at larger ranks, at its hint-free extended frame: the start of an alignment.
+    ]:  # x_old at the hint-free augmented frame
+        """``x_old`` at larger ranks, at its hint-free augmented frame: the start of an alignment.
 
         At a zero-padded rank increase the point ``x_old`` gains zero slots, and its orthonormal frame needs new
         directions there. This frame keeps ``x_old``'s own frame in the leading slots of every store and fills the new
         slots by a data-independent convention: Gaussian seeds from keyed streams, one stream row per slot, completed
         against the old block (so successive starts never reuse a seed). The centers are ``x_old``'s, zero-padded.
-        :py:func:`fv_aligned_extended_frame` then aligns the new slots with a tangent hint; this is its start, and its
+        :py:func:`fv_aligned_augmented_frame` then aligns the new slots with a tangent hint; this is its start, and its
         ``max_passes=0`` result.
 
         ``x_old`` keeps its ranks, minimal or not. Ranks that no manifold has are lowered to the nearest, with a warning
@@ -1212,7 +1212,7 @@ class T3BasePoint(common.ExplicitEquality):
         The start is a function of ``x_old``'s frame as represented, slot signs included: another basis of the same
         frame (at a singular-value tie, or a flipped slot sign) gives another, equally valid start. Do not compare
         hint-free starts across representations or BLAS builds; the aligned frames are comparable. See
-        :doc:`/aligned_extended_frame`.
+        :doc:`/aligned_augmented_frame`.
 
         Examples
         --------
@@ -1221,17 +1221,17 @@ class T3BasePoint(common.ExplicitEquality):
         >>> import t3toolbox.tangent_vectors as bvf
         >>> np.random.seed(0)
         >>> x_old = t3.TuckerTensorTrain.randn((5, 6, 5), (2, 2, 2), (1, 2, 2, 1))
-        >>> p = bvf.T3BasePoint.extended(x_old, (3, 4, 3), (1, 3, 3, 1))
+        >>> p = bvf.T3BasePoint.augmented(x_old, (3, 4, 3), (1, 3, 3, 1))
         >>> p.frame.down_ranks, bool(p.frame.is_orthogonal()), bool(p.to_t3().allclose(x_old))
         ((3, 4, 3), True, True)
         """
-        match_types(T3BasePoint.extended, locals(), notes=_X_OLD_NOTES)
-        old_frame, old_centers = _old_base_point_data(x_old, sharing, 'T3BasePoint.extended')
-        tucker_ranks, tt_ranks = ranks.manifold_ranks(x_old.shape, tucker_ranks, tt_ranks, sharing, 'T3BasePoint.extended')
-        frame = extended_frames.fv_extended_frame(old_frame, tucker_ranks, tt_ranks, sharing=sharing, seed=seed)
-        return T3BasePoint(T3Frame(*frame), extended_frames.fv_extended_centers(old_centers, frame))
+        match_types(T3BasePoint.augmented, locals(), notes=_X_OLD_NOTES)
+        old_frame, old_centers = _old_base_point_data(x_old, sharing, 'T3BasePoint.augmented')
+        tucker_ranks, tt_ranks = ranks.manifold_ranks(x_old.shape, tucker_ranks, tt_ranks, sharing, 'T3BasePoint.augmented')
+        frame = augmented_frames.fv_augmented_frame(old_frame, tucker_ranks, tt_ranks, sharing=sharing, seed=seed)
+        return T3BasePoint(T3Frame(*frame), augmented_frames.fv_augmented_centers(old_centers, frame))
 
-    def at_extended_frame(
+    def at_augmented_frame(
             self: Annotated['T3BasePoint', Spec(point='X')],
             frame: Annotated[
                 T3Frame,
@@ -1251,12 +1251,12 @@ class T3BasePoint(common.ExplicitEquality):
         Spec(name='centers.Vc',              len='d', elm_shape='C+(new_nU[i], N[i])'),
         Spec(name='centers.Hc',              len='d', elm_shape='C+(new_rL[i], new_nD[i], new_rR[i+1])')
     ]:  # the same point at frame
-        """This point at an extended frame of its own: ``frame``, with the centers zero-padded.
+        """This point at an augmented frame of its own: ``frame``, with the centers zero-padded.
 
         The precondition: ``frame`` holds this point's frame in the leading slots of every store, as
-        :py:meth:`padded` and :py:func:`fv_aligned_extended_frame` give it from this point's frame (at minimal ranks).
+        :py:meth:`padded` and :py:func:`fv_aligned_augmented_frame` give it from this point's frame (at minimal ranks).
         The centers then go to the leading slots and zeros elsewhere
-        (:py:func:`~t3toolbox.backend.algebra.extended_frames.fv_extended_centers`), and the result is the same point. What
+        (:py:func:`~t3toolbox.backend.algebra.augmented_frames.fv_augmented_centers`), and the result is the same point. What
         shapes say is checked: the stack and the mode sizes are this point's, and a store narrower than this frame's
         raises ``ValueError``. The leading slots' numbers are not checked; :py:meth:`is_consistent` measures the
         result.
@@ -1271,13 +1271,13 @@ class T3BasePoint(common.ExplicitEquality):
         >>> x_old = t3.TuckerTensorTrain.randn((5, 6, 5), (2, 2, 2), (1, 2, 2, 1))
         >>> old = t3m.MANIFOLD.base_point(x_old)
         >>> hint = t3.TuckerTensorTrain.randn((5, 6, 5), (5, 6, 5), (1, 5, 5, 1))
-        >>> frame, _ = bvf.fv_aligned_extended_frame(old.frame, (3, 4, 3), (1, 3, 3, 1), hint, t3m.MANIFOLD.project_ambient)
-        >>> start = old.at_extended_frame(frame)
+        >>> frame, _ = bvf.fv_aligned_augmented_frame(old.frame, (3, 4, 3), (1, 3, 3, 1), hint, t3m.MANIFOLD.project_ambient)
+        >>> start = old.at_augmented_frame(frame)
         >>> start.frame.down_ranks, bool(start.is_consistent()), bool(start.to_t3().allclose(x_old))
         ((3, 4, 3), True, True)
         """
-        match_types(T3BasePoint.at_extended_frame, locals())
-        return T3BasePoint(frame, extended_frames.fv_extended_centers(self.centers, frame.data))
+        match_types(T3BasePoint.at_augmented_frame, locals())
+        return T3BasePoint(frame, augmented_frames.fv_augmented_centers(self.centers, frame.data))
 
 
 def _pair_of_tuples(pair):   # (V, H) as two tuples; anything else as it is, for the parse to refuse
@@ -2064,8 +2064,8 @@ class T3Tangent(_CoordinatesAtFrame):
         return entries.tv_entries(self.frame.data, self.coordinates, index,
                                   left_boundary=left_boundary, right_boundary=right_boundary)
 
-    # ---- extended frames --------------------------------------------------------------------------------------------
-    def align_extended(
+    # ---- augmented frames --------------------------------------------------------------------------------------------
+    def align_augmented(
             self: Annotated['T3Tangent', Spec(limitations='squashed')],
             old_tucker_ranks:  Annotated[Sequence[int], Spec(value='(old_n[0],...,old_n[d-1])')],  # the zero tensor: (0,)*d
             old_tt_ranks:      Annotated[Sequence[int], Spec(value='(old_r[0],...,old_r[d])')],    # the zero tensor: (1, 0, ..., 0, 1)
@@ -2090,16 +2090,16 @@ class T3Tangent(_CoordinatesAtFrame):
         ],  # the aligned frame, at the output ranks
         Annotated[NDArray, Spec(name='movement', shape='C')],
     ]:
-        """One alignment step of this tangent's extended frame: every new slot replaced by this tangent's leading new
+        """One alignment step of this tangent's augmented frame: every new slot replaced by this tangent's leading new
         directions, the old blocks (``old_*_ranks``) held fixed.
 
-        The frame must be an extended frame of a point at the old ranks (e.g. the frame of :py:meth:`T3BasePoint.extended`);
-        :py:func:`fv_aligned_extended_frame` loops this step. The coordinates may be gauged or not:
+        The frame must be an augmented frame of a point at the old ranks (e.g. the frame of :py:meth:`T3BasePoint.augmented`);
+        :py:func:`fv_aligned_augmented_frame` loops this step. The coordinates may be gauged or not:
         every representative of a tangent gives the same subspaces. The movement measures how far the new slots turned (0 at a
         fixed point). ``update`` restricts the step to some stores, transporting the others (``('D', 'L')`` /
         ``('U', 'R')`` are the two colours of the loop); output ranks below the frame's truncate. The old point's
-        centers at the result are ``fv_extended_centers`` of its centers
-        (:py:func:`~t3toolbox.backend.algebra.extended_frames.fv_extended_centers`). See :doc:`/aligned_extended_frame`.
+        centers at the result are ``fv_augmented_centers`` of its centers
+        (:py:func:`~t3toolbox.backend.algebra.augmented_frames.fv_augmented_centers`). See :doc:`/aligned_augmented_frame`.
 
         Examples
         --------
@@ -2109,16 +2109,16 @@ class T3Tangent(_CoordinatesAtFrame):
         >>> import t3toolbox.manifold as t3m
         >>> np.random.seed(0)
         >>> x_old = t3.TuckerTensorTrain.randn((5, 6, 5), (2, 2, 2), (1, 2, 2, 1))
-        >>> F = bvf.T3BasePoint.extended(x_old, (3, 4, 3), (1, 3, 3, 1)).frame
+        >>> F = bvf.T3BasePoint.augmented(x_old, (3, 4, 3), (1, 3, 3, 1)).frame
         >>> v = t3m.MANIFOLD.project_ambient(F, t3.TuckerTensorTrain.randn((5, 6, 5), (5, 6, 5), (1, 5, 5, 1)))
-        >>> F1, movement = v.align_extended((2, 2, 2), (1, 2, 2, 1))
+        >>> F1, movement = v.align_augmented((2, 2, 2), (1, 2, 2, 1))
         >>> F1.down_ranks, bool(F1.is_orthogonal()), float(movement) > 0
         ((3, 4, 3), True, True)
         """
-        match_types(T3Tangent.align_extended, locals())
+        match_types(T3Tangent.align_augmented, locals())
         if tucker_ranks is not None and tt_ranks is not None:
-            tucker_ranks, tt_ranks = ranks.manifold_ranks(self.shape, tucker_ranks, tt_ranks, sharing, 'T3Tangent.align_extended')
-        frame, movement = extended_frames.tv_align_extended_frame(
+            tucker_ranks, tt_ranks = ranks.manifold_ranks(self.shape, tucker_ranks, tt_ranks, sharing, 'T3Tangent.align_augmented')
+        frame, movement = augmented_frames.tv_align_augmented_frame(
             self.frame.data, self.coordinates, old_tucker_ranks, old_tt_ranks, tucker_ranks, tt_ranks,
             sharing=sharing, update=update)
         return T3Frame(*frame), movement
@@ -2604,7 +2604,7 @@ if jax_available:
 
 
 # --------------------------------------------------------------------------------------------------
-# The aligned extended frame (frontend twins of backend.algebra.extended_frames)
+# The aligned augmented frame (frontend twins of backend.algebra.augmented_frames)
 # --------------------------------------------------------------------------------------------------
 def _structurally_zero(
         tucker_ranks:  Annotated[Sequence[int], Spec(len='d')],
@@ -2641,7 +2641,7 @@ def _old_base_point_data(
         hint = ' (convert a UniformTuckerTensorTrain with .to_t3())' if hasattr(x_old, 'to_t3') else ''
         raise TypeError('%s: x_old must be a TuckerTensorTrain, got %s%s' % (who, type(x_old).__name__, hint))
     if _structurally_zero(x_old.tucker_ranks, x_old.tt_ranks):
-        return extended_frames.fv_empty_frame(x_old.shape, x_old.stack_shape,
+        return augmented_frames.fv_empty_frame(x_old.shape, x_old.stack_shape,
                                             use_jax=common.tree_contains_jax(x_old.data)), None
     if sharing is not None and safety.checks_active(*x_old.data[0]):
         safety.require(bool(np.all(x_old.has_shared_tucker_factors(sharing))),
@@ -2650,7 +2650,7 @@ def _old_base_point_data(
     return t3_orthogonal_representations(x_old).data
 
 
-def fv_aligned_extended_frame(
+def fv_aligned_augmented_frame(
         old_frame: Annotated[
             T3Frame,
             Spec(name='down_tucker_cores', len='d', elm_shape='(old_nD[i], N[i])'),
@@ -2681,23 +2681,23 @@ def fv_aligned_extended_frame(
         Spec(name='up_tt_cores',       len='d', elm_shape='(rL[i], nU[i], rR[i+1])'),
         Spec(name='left_tt_cores',     len='d', elm_shape='(rL[i], nD[i], rL[i+1])'),
         Spec(name='right_tt_cores',    len='d', elm_shape='(rR[i], nD[i], rR[i+1])')
-    ],  # the aligned extended frame at the target ranks, (nD, nU, rL, rR) = compute_orthogonal_representation_ranks(N, n, r)
+    ],  # the aligned augmented frame at the target ranks, (nD, nU, rL, rR) = compute_orthogonal_representation_ranks(N, n, r)
     Tuple[float, ...],  # the movement of each pass
 ]:
-    """An extended frame of the old point at larger ranks, whose new directions are aligned with a hint: the frontend
-    twin of :py:func:`~t3toolbox.backend.algebra.extended_frames.fv_aligned_extended_frame`.
+    """An augmented frame of the old point at larger ranks, whose new directions are aligned with a hint: the frontend
+    twin of :py:func:`~t3toolbox.backend.algebra.augmented_frames.fv_aligned_augmented_frame`.
 
     **Purpose.** At a zero-padded rank increase the old point gains zero slots, and its orthonormal frame needs new
     directions in every rank store (the four families of frame cores; see :doc:`/frame_variations`, "Four rank
     stores"). Any completion represents the same point, but the tangent space -- and so the first Newton step from it --
     depends on the choice. This function biases the completion toward a HINT: a tensor whose tangent projection should
-    be as large as possible. ``fitting.extended_start`` uses the misfit gradient as the hint; here the hint is yours.
-    The user guide is :doc:`/aligned_extended_frame`.
+    be as large as possible. ``fitting.augmented_start`` uses the misfit gradient as the hint; here the hint is yours.
+    The user guide is :doc:`/aligned_augmented_frame`.
 
-    **Method.** A fixed-point iteration on projections. It starts from the hint-free extended frame
-    (:py:meth:`T3BasePoint.extended`). Each pass projects the hint onto the current frame's tangent space and, at every
+    **Method.** A fixed-point iteration on projections. It starts from the hint-free augmented frame
+    (:py:meth:`T3BasePoint.augmented`). Each pass projects the hint onto the current frame's tangent space and, at every
     store, replaces the new slots by the leading new directions of that projection's content there, given the other
-    stores' current completions, with the old slots held fixed (:py:meth:`T3Tangent.align_extended` is one pass). The
+    stores' current completions, with the old slots held fixed (:py:meth:`T3Tangent.align_augmented` is one pass). The
     schedule:
 
     - ``oversampled_passes`` passes at the target ranks plus ``oversampling``;
@@ -2730,7 +2730,7 @@ def fv_aligned_extended_frame(
     - **Uninformative hints.** Where the hint has no content at an edge (its projection there has rank below the new
       slots), the remaining directions are an arbitrary valid completion.
     - The old slots are bitwise the old frame's. The old point at the new frame has its centers zero-padded
-      (``fv_extended_centers``; :py:func:`~t3toolbox.backend.algebra.extended_frames.fv_extended_centers`).
+      (``fv_augmented_centers``; :py:func:`~t3toolbox.backend.algebra.augmented_frames.fv_augmented_centers`).
 
     **Parameters.**
 
@@ -2763,7 +2763,7 @@ def fv_aligned_extended_frame(
 
     Examples
     --------
-    Align an extended frame with a hint, and check what the fixed point satisfies:
+    Align an augmented frame with a hint, and check what the fixed point satisfies:
 
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
@@ -2775,24 +2775,24 @@ def fv_aligned_extended_frame(
     >>> hint = t3.TuckerTensorTrain.randn(shape, (5, 6, 5, 6), (1, 5, 25, 6, 1))
     >>> captured = lambda F: float(t3m.MANIFOLD.norm(t3m.MANIFOLD.project_ambient(F, hint)))   # ‖Π_T(F) hint‖
     >>> old_frame = t3m.MANIFOLD.base_point(x_old).frame
-    >>> F, movements = bvf.fv_aligned_extended_frame(old_frame, *target, hint, t3m.MANIFOLD.project_ambient,
+    >>> F, movements = bvf.fv_aligned_augmented_frame(old_frame, *target, hint, t3m.MANIFOLD.project_ambient,
     ...                                            tol=1e-10, max_passes=300)
     >>> F.down_ranks, len(movements) < 300                        # stopped on tol, not on the cap
     ((3, 4, 4, 3), True)
 
-    One more pass moves nothing, and neither does a pass updating any one store alone (``align_extended`` is one pass;
+    One more pass moves nothing, and neither does a pass updating any one store alone (``align_augmented`` is one pass;
     the stores not in ``update`` are transported): each completion already spans the leading directions of its
     content.
 
     >>> tangent = t3m.MANIFOLD.project_ambient(F, hint)
-    >>> bool(float(tangent.align_extended(*old)[1]) < 1e-8)
+    >>> bool(float(tangent.align_augmented(*old)[1]) < 1e-8)
     True
-    >>> [bool(float(tangent.align_extended(*old, update=(store,))[1]) < 1e-8) for store in ('D', 'U', 'L', 'R')]
+    >>> [bool(float(tangent.align_augmented(*old, update=(store,))[1]) < 1e-8) for store in ('D', 'U', 'L', 'R')]
     [True, True, True, True]
 
     The aligned frame's tangent space holds far more of the hint than the hint-free start's:
 
-    >>> captured(F) > 2 * captured(bvf.T3BasePoint.extended(x_old, *target).frame)
+    >>> captured(F) > 2 * captured(bvf.T3BasePoint.augmented(x_old, *target).frame)
     True
 
     Oversampling helps at an equal (small) number of passes. Here, on a d = 5 point and a low-rank hint, two passes with
@@ -2804,14 +2804,14 @@ def fv_aligned_extended_frame(
     >>> y_hint = t3.TuckerTensorTrain.randn((5,) * 5, (4,) * 5, (1, 4, 6, 6, 4, 1))
     >>> y_target = ((3,) * 5, (1, 3, 3, 3, 3, 1))
     >>> y_captured = lambda F: float(t3m.MANIFOLD.norm(t3m.MANIFOLD.project_ambient(F, y_hint)))
-    >>> align = lambda p: bvf.fv_aligned_extended_frame(y_old, *y_target, y_hint, t3m.MANIFOLD.project_ambient,
+    >>> align = lambda p: bvf.fv_aligned_augmented_frame(y_old, *y_target, y_hint, t3m.MANIFOLD.project_ambient,
     ...                                               oversampling=p, max_passes=2, tol=0.0)[0]
     >>> y_captured(align(5)) > 1.2 * y_captured(align(0))
     True
     """
-    match_types(fv_aligned_extended_frame, locals())
-    tucker_ranks, tt_ranks = ranks.manifold_ranks(old_frame.shape, tucker_ranks, tt_ranks, sharing, 'fv_aligned_extended_frame')
-    frame, movements = extended_frames.fv_aligned_extended_frame(
+    match_types(fv_aligned_augmented_frame, locals())
+    tucker_ranks, tt_ranks = ranks.manifold_ranks(old_frame.shape, tucker_ranks, tt_ranks, sharing, 'fv_aligned_augmented_frame')
+    frame, movements = augmented_frames.fv_aligned_augmented_frame(
         old_frame.data, tucker_ranks, tt_ranks, hint, lambda F, z: project(T3Frame(*F), z).coordinates,
         sharing=sharing, oversampling=oversampling, oversampled_passes=oversampled_passes, max_passes=max_passes,
         tol=tol, alternate=alternate, seed=seed, use_jit=use_jit)

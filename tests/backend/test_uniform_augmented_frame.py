@@ -1,11 +1,11 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""Tests for ``backend.algebra.uniform_extended_frames`` and ``ufv_masking.ufv_frame_widths`` (the aligned-padded-frame plan's
+"""Tests for ``backend.algebra.uniform_augmented_frames`` and ``ufv_masking.ufv_frame_widths`` (the aligned-padded-frame plan's
 T8-T12 and T17; the jitted loop's T12 and T13 rows are in ``tests/test_dispatch.py``, where x64 is on).
 
-- **T8, the start.** ``ufv_extended_frame`` against the ragged ``fv_extended_frame`` through the scatter of
-  ``_uniform_extended_frame_testing.py``: the old frame at four different own widths, gappy masks, finite garbage in
+- **T8, the start.** ``ufv_augmented_frame`` against the ragged ``fv_augmented_frame`` through the scatter of
+  ``_uniform_augmented_frame_testing.py``: the old frame at four different own widths, gappy masks, finite garbage in
   every junk entry; the plan's cases (d = 2, 3, 5, uneven increments, non-minimal ranks, a bond growing alone,
   outside and inside completions in one core, the zero tensor) plus sharing, d = 1, the zero tensor padded with
   garbage, the zero tensor at d = 1 (its up store has real old rows but no old column), and an old frame that
@@ -15,7 +15,7 @@ T8-T12 and T17; the jitted loop's T12 and T13 rows are in ``tests/test_dispatch.
   bitwise; garbage changes nothing (bitwise, equal layouts); a stack with ranks varying per element equals its
   elements. ``ufv_empty_frame`` is the scatter of ``fv_empty_frame``. Structural errors, each isolated. jit vs numpy
   is the T16 row in ``tests/test_dispatch.py`` (x64 is on there).
-- **T9, the step.** ``utv_align_extended_frame`` against the ragged ``tv_align_extended_frame``: the ragged start and its
+- **T9, the step.** ``utv_align_augmented_frame`` against the ragged ``tv_align_augmented_frame``: the ragged start and its
   tangent are scattered in BLOCK LAYOUT (gappy masks in both blocks, junk slots in both, finite garbage in every junk
   entry, ``N`` padded), on T1's list (d = 1, 2, 3, 5, uneven, non-minimal, a tangent part 10x, truncating, the empty
   old frame, sharing groups) and the transported stores (the two colours and four other subsets). Frames by the
@@ -29,7 +29,7 @@ T8-T12 and T17; the jitted loop's T12 and T13 rows are in ``tests/test_dispatch.
   bitwise (the read-back equal); junk exactly 0; narrower and wider widths; a stack; ``utv_retract`` of the zero
   tangent at the compacted frame returns X_old; ``UniformManifoldGeometryOps.from_frame`` of the compacted start has
   ``from_point``'s coordinate masks at the zero-padded point; a count above its width raises.
-- **T12, the loop** (eager; eager = jit is in the dispatch file). Against ``fv_aligned_extended_frame`` with the
+- **T12, the loop** (eager; eager = jit is in the dispatch file). Against ``fv_aligned_augmented_frame`` with the
   library projections of one full-rank hint on both layers, the old frame scattered with gappy masks and garbage:
   the defaults, tol 1e-10, the zero point, non-minimal and uneven, p = 0 at d = 2, simultaneous, sharing: the same
   pass counts, movements to 1e-12 (NaN after the last pass), spans to 1e-9, the level's prefix masks, junk 0. The
@@ -55,17 +55,17 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.backend.algebra.fv_conversions as fvc
-import t3toolbox.backend.algebra.extended_frames as extended_frames
+import t3toolbox.backend.algebra.augmented_frames as augmented_frames
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.algebra.ufv_conversions as ufc
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
-import t3toolbox.backend.algebra.uniform_extended_frames as uniform_extended_frames
+import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _extended_frame_oracles as oracles
-import _uniform_extended_frame_testing as testing
-import test_extended_frame as ragged_tests                 # T1's cases and setup (as a module: no re-collection)
+import _augmented_frame_oracles as oracles
+import _uniform_augmented_frame_testing as testing
+import test_augmented_frame as ragged_tests                 # T1's cases and setup (as a module: no re-collection)
 
 import t3toolbox.backend.algebra.tv_operations as tvo
 import t3toolbox.backend.algebra.utv_operations as utvo
@@ -95,10 +95,10 @@ def old_case(seed, shape, old_ranks, sharing=None, garbage=True, padded_zero=Fal
     rng = np.random.default_rng(100 + seed)
     np.random.seed(seed)
     if old_ranks is None:
-        old = extended_frames.fv_empty_frame(shape)
+        old = augmented_frames.fv_empty_frame(shape)
         if padded_zero:
             return old, testing.scatter_frame(rng, old, (1, 2, 3, 2, max(shape) + 1), garbage=garbage)[0]
-        return old, uniform_extended_frames.ufv_empty_frame(shape)
+        return old, uniform_augmented_frames.ufv_empty_frame(shape)
     x = t3.TuckerTensorTrain.randn(shape, *old_ranks)
     if sharing is not None:
         x = x.share(sharing, max_tucker_ranks=old_ranks[0], max_tt_ranks=old_ranks[1])
@@ -128,7 +128,7 @@ class TestEmptyFrame(unittest.TestCase):
         for shape, C, N in [((5, 6, 7), (), None), ((4,), (2,), 6), ((3, 4, 5, 6), (2, 3), None)]:
             with self.subTest(shape=shape, C=C, N=N):
                 d, Nw = len(shape), N or max(shape)
-                D, U, L, R, sh, (mD, mU, mL, mR) = uniform_extended_frames.ufv_empty_frame(shape, N, C)
+                D, U, L, R, sh, (mD, mU, mL, mR) = uniform_augmented_frames.ufv_empty_frame(shape, N, C)
                 self.assertEqual((D.shape, U.shape, L.shape, R.shape, sh),
                                  ((d,) + C + (0, Nw), (d,) + C + (1, 0, 1), (d,) + C + (1, 0, 1), (d,) + C + (1, 0, 1),
                                   shape))
@@ -143,8 +143,8 @@ class TestEmptyFrame(unittest.TestCase):
         """Prefix masks, no garbage, at widths (0, 0, 1, 1): equal arrays and masks."""
         for shape in ((5, 6, 7), (4,)):
             with self.subTest(shape=shape):
-                got = uniform_extended_frames.ufv_empty_frame(shape)
-                want = testing.scatter_frame(np.random.default_rng(0), extended_frames.fv_empty_frame(shape),
+                got = uniform_augmented_frames.ufv_empty_frame(shape)
+                want = testing.scatter_frame(np.random.default_rng(0), augmented_frames.fv_empty_frame(shape),
                                              (0, 0, 1, 1, max(shape)), gappy=False, garbage=False)[0]
                 for a, b in zip(got[:4], want[:4]):
                     self.assertEqual(a.shape, b.shape)
@@ -161,8 +161,8 @@ class TestStartAgainstRagged(unittest.TestCase):
         return self.check_old(old, uold, shape, target, sharing)
 
     def check_old(self, old, uold, shape, target, sharing=None):
-        F, split = uniform_extended_frames.ufv_extended_frame(uold, *target, sharing=sharing)
-        want = extended_frames.fv_extended_frame(old, *target, sharing=sharing)
+        F, split = uniform_augmented_frames.ufv_augmented_frame(uold, *target, sharing=sharing)
+        want = augmented_frames.fv_augmented_frame(old, *target, sharing=sharing)
         self.assertLessEqual(max_difference(testing.ragged(F), want), 1e-12)
         self.assertTrue(testing.junk_is_zero(F))
         # the masks, derived independently: the old masks as given, padded to the split, then prefix(counts)
@@ -194,13 +194,13 @@ class TestStartAgainstRagged(unittest.TestCase):
         self.assertEqual((F[0].shape[-2] - 2, F[2].shape[-1] - 3), (4, 4))   # Ka = max(kD, kU), Kb = max(kL, kR)
 
     def test_an_old_frame_in_block_layout(self):
-        """The old frame is itself an extended frame in block layout (gappy masks in both of its blocks, garbage): the
+        """The old frame is itself an augmented frame in block layout (gappy masks in both of its blocks, garbage): the
         next increase from it."""
         shape, rng = (6, 6, 6, 6), np.random.default_rng(12)
         np.random.seed(12)
         first = fvc.t3_orthogonal_representations(
             t3.TuckerTensorTrain.randn(shape, (2, 2, 2, 2), (1, 2, 2, 2, 1)).data)[0]
-        middle = extended_frames.fv_extended_frame(first, (3, 3, 3, 3), (1, 3, 3, 3, 1))
+        middle = augmented_frames.fv_augmented_frame(first, (3, 3, 3, 3), (1, 3, 3, 3, 1))
         s0, s1 = testing.stores_of(first), testing.stores_of(middle)
         widths = (max(s0[0] + s0[1]) + 1, max(np.subtract(s1[0], s0[0]).max(), np.subtract(s1[1], s0[1]).max()) + 1,
                   max(s0[2] + s0[3]) + 2, max(np.subtract(s1[2], s0[2]).max(), np.subtract(s1[3], s0[3]).max()) + 1,
@@ -212,9 +212,9 @@ class TestStartAgainstRagged(unittest.TestCase):
         """The same old frame with zeros instead of garbage in its junk entries: the bitwise same output."""
         for label, seed, shape, old_ranks, target, sharing in CASES[:4]:
             with self.subTest(case=label):
-                clean = uniform_extended_frames.ufv_extended_frame(old_case(seed, shape, old_ranks, garbage=False)[1],
+                clean = uniform_augmented_frames.ufv_augmented_frame(old_case(seed, shape, old_ranks, garbage=False)[1],
                                                                *target)[0]
-                dirty = uniform_extended_frames.ufv_extended_frame(old_case(seed, shape, old_ranks)[1], *target)[0]
+                dirty = uniform_augmented_frames.ufv_augmented_frame(old_case(seed, shape, old_ranks)[1], *target)[0]
                 for a, b in zip(clean[:4], dirty[:4]):
                     self.assertTrue(np.array_equal(a, b))
 
@@ -232,10 +232,10 @@ class TestStartAgainstRagged(unittest.TestCase):
             uolds.append(testing.scatter_frame(rng, old, (5, 5, 5, 5, 6))[0])
         tucker = np.stack([np.array(t[0]) for _, t in rank_pairs], axis=1)
         tt = np.stack([np.array(t[1]) for _, t in rank_pairs], axis=1)
-        F, _ = uniform_extended_frames.ufv_extended_frame(testing.stack_frames(uolds), tucker, tt)
+        F, _ = uniform_augmented_frames.ufv_augmented_frame(testing.stack_frames(uolds), tucker, tt)
         for e, (_, target) in enumerate(rank_pairs):
             F_e = testing.element(F, e)
-            self.assertLessEqual(max_difference(testing.ragged(F_e), extended_frames.fv_extended_frame(olds[e], *target)),
+            self.assertLessEqual(max_difference(testing.ragged(F_e), augmented_frames.fv_augmented_frame(olds[e], *target)),
                                  1e-12)
             self.assertTrue(testing.junk_is_zero(F_e))
 
@@ -278,8 +278,8 @@ class TestStartChains(unittest.TestCase):
                 for level, target in enumerate(self.LEVELS):
                     pivots = []
                     want = ragged_tests.convention_reference(frame, *target, pivots=pivots)
-                    frame = extended_frames.fv_extended_frame(frame, *target)
-                    uframe, _ = uniform_extended_frames.ufv_extended_frame(uframe, *target)
+                    frame = augmented_frames.fv_augmented_frame(frame, *target)
+                    uframe, _ = uniform_augmented_frames.ufv_augmented_frame(uframe, *target)
                     self.assertLessEqual(ragged_tests.worst_difference(frame, want), 1e-12, 'level %d' % level)
                     self.assertLessEqual(max_difference(testing.ragged(uframe), frame), 1e-12, 'level %d' % level)
                     self.assertTrue(testing.junk_is_zero(uframe))
@@ -295,7 +295,7 @@ class TestStartStructuralErrors(unittest.TestCase):
         self.target = ((3, 4, 5, 3), (1, 3, 5, 3, 1))
 
     def test_the_good_input_passes(self):
-        uniform_extended_frames.ufv_extended_frame(self.uold, *self.target)
+        uniform_augmented_frames.ufv_augmented_frame(self.uold, *self.target)
 
     def test_old_masks_not_an_orthogonal_representation(self):
         masks = list(self.uold[5])
@@ -303,24 +303,24 @@ class TestStartStructuralErrors(unittest.TestCase):
         mU[1, np.flatnonzero(~mU[1])[0]] = True                         # one extra real up slot at mode 1
         masks[1] = mU
         with self.assertRaisesRegex(ValueError, 'the up masks count'):
-            uniform_extended_frames.ufv_extended_frame(self.uold[:5] + (tuple(masks),), *self.target)
+            uniform_augmented_frames.ufv_augmented_frame(self.uold[:5] + (tuple(masks),), *self.target)
 
     def test_target_below_the_old_frame(self):
         with self.assertRaisesRegex(ValueError, 'below the old frame'):
-            uniform_extended_frames.ufv_extended_frame(self.uold, (2, 1, 2, 2), (1, 2, 2, 2, 1))
+            uniform_augmented_frames.ufv_augmented_frame(self.uold, (2, 1, 2, 2), (1, 2, 2, 2, 1))
 
     def test_target_ranks(self):
         with self.assertRaisesRegex(ValueError, 'boundary TT ranks'):
-            uniform_extended_frames.ufv_extended_frame(self.uold, self.target[0], (2, 3, 5, 3, 1))
-        with self.assertRaisesRegex(ValueError, r'^ufv_extended_frame: (.|\n)*tucker_ranks'):   # the parse: one rank short
-            uniform_extended_frames.ufv_extended_frame(self.uold, (3, 4, 5), self.target[1])
+            uniform_augmented_frames.ufv_augmented_frame(self.uold, self.target[0], (2, 3, 5, 3, 1))
+        with self.assertRaisesRegex(ValueError, r'^ufv_augmented_frame: (.|\n)*tucker_ranks'):   # the parse: one rank short
+            uniform_augmented_frames.ufv_augmented_frame(self.uold, (3, 4, 5), self.target[1])
         with self.assertRaises(TypeError):
-            uniform_extended_frames.ufv_extended_frame(self.uold, (3.0, 4, 5, 3), self.target[1])
+            uniform_augmented_frames.ufv_augmented_frame(self.uold, (3.0, 4, 5, 3), self.target[1])
 
     def test_unequal_old_down_masks_in_a_group(self):
         """Sharing labels on an untied scatter (the members' down slots at different positions)."""
         with self.assertRaisesRegex(ValueError, 'unequal old down masks'):
-            uniform_extended_frames.ufv_extended_frame(self.uold, (4, 4, 4, 4), (1, 4, 5, 4, 1), sharing=(0, 0, 1, 1))
+            uniform_augmented_frames.ufv_augmented_frame(self.uold, (4, 4, 4, 4), (1, 4, 5, 4, 1), sharing=(0, 0, 1, 1))
 
 
 def step_case(shape, old_ranks, work_ranks, sharing=None, zero_old=False, tangent=0.0, seed=0, garbage=True,
@@ -364,9 +364,9 @@ class TestStepAgainstRagged(unittest.TestCase):
         start, coordinates, old_ranks, s0, frame, ucoordinates, split = step_case(
             shape, old_ranks, work_ranks, sharing=sharing, zero_old=options.get('zero_old', False),
             tangent=options.get('tangent', 0.0))
-        F, movement = extended_frames.tv_align_extended_frame(start, coordinates, *old_ranks, *(out_ranks or (None, None)),
+        F, movement = augmented_frames.tv_align_augmented_frame(start, coordinates, *old_ranks, *(out_ranks or (None, None)),
                                                           sharing=sharing, update=update)
-        F1, movement1 = uniform_extended_frames.utv_align_extended_frame(frame, ucoordinates, split,
+        F1, movement1 = uniform_augmented_frames.utv_align_augmented_frame(frame, ucoordinates, split,
                                                                     *(out_ranks or (None, None)), sharing=sharing,
                                                                     update=update)
         self.assertLessEqual(frame_distance(testing.ragged(F1), F), 1e-9)
@@ -403,7 +403,7 @@ class TestStepAgainstRagged(unittest.TestCase):
         L, R = L.copy(), R.copy()
         L[-1] += rng.standard_normal(L[-1].shape) * (np.arange(L.shape[-2]) >= Na)[None, :, None]   # completion slots
         R[0] += rng.standard_normal(R[0].shape) * (np.arange(R.shape[-2]) >= Na)[None, :, None]
-        F1, _ = uniform_extended_frames.utv_align_extended_frame((D, U, L, R, sh, (mD, mU, mL, mR)), ucoordinates, (Na, Rb))
+        F1, _ = uniform_augmented_frames.utv_align_augmented_frame((D, U, L, R, sh, (mD, mU, mL, mR)), ucoordinates, (Na, Rb))
         mask = lambda core, a, n, b: core * a[:, None, None] * n[None, :, None] * b[None, None, :]
         want_L = mask(L[-1], mL[-2], mD[-1], mL[-1])[:Rb, :Na, :Rb]
         want_R = mask(R[0], mR[0], mD[0], mR[1])[:Rb, :Na, :Rb]
@@ -423,7 +423,7 @@ class TestStepAgainstRagged(unittest.TestCase):
                     _, _, _, _, frame, ucoordinates, split = step_case(
                         shape, old_ranks, work_ranks, sharing=options.get('sharing'),
                         zero_old=options.get('zero_old', False), garbage=garbage)
-                    runs.append(uniform_extended_frames.utv_align_extended_frame(
+                    runs.append(uniform_augmented_frames.utv_align_augmented_frame(
                         frame, ucoordinates, split, *(out_ranks or (None, None)), sharing=options.get('sharing')))
                 (Fc, mc), (Fd, md) = runs
                 self.assertTrue(all(np.array_equal(a, b) for a, b in zip(Fc[:4], Fd[:4])))
@@ -462,22 +462,22 @@ class TestStacks(unittest.TestCase):
         for C, elements in (((3,), self.ELEMENTS), ((2, 2), self.ELEMENTS[:2] * 2)):
             with self.subTest(C=C):
                 ragged, frames, coordinates, frame, ucoordinates, out = self.stacked_case(elements, C)
-                F1, movement = uniform_extended_frames.utv_align_extended_frame(frame, ucoordinates, (4, 4), *out)
+                F1, movement = uniform_augmented_frames.utv_align_augmented_frame(frame, ucoordinates, (4, 4), *out)
                 self.assertEqual(movement.shape, C)
                 self.assertTrue(testing.junk_is_zero(F1))
                 for e, idx in enumerate(np.ndindex(*C)):
                     start, tangent, old_ranks, out_ranks = ragged[e]
-                    F_e, mv_e = uniform_extended_frames.utv_align_extended_frame(frames[e], coordinates[e], (4, 4),
+                    F_e, mv_e = uniform_augmented_frames.utv_align_augmented_frame(frames[e], coordinates[e], (4, 4),
                                                                             *out_ranks)
                     got = testing.ragged(testing.element(F1, idx))
                     self.assertLessEqual(frame_distance(got, testing.ragged(F_e)), 1e-13)   # elements of different ranks run at different padded widths; CI's BLAS gave 1.2e-14
                     self.assertLessEqual(abs(float(movement[idx]) - float(mv_e)), 1e-13)
-                    F_r, mv_r = extended_frames.tv_align_extended_frame(start, tangent, *old_ranks, *out_ranks)
+                    F_r, mv_r = augmented_frames.tv_align_augmented_frame(start, tangent, *old_ranks, *out_ranks)
                     self.assertLessEqual(frame_distance(got, F_r), 1e-9)
                     self.assertLessEqual(abs(float(movement[idx]) - float(mv_r)), 1e-9)
 
     def test_the_start(self):
-        """ufv_extended_frame on the stacked old frames with per-element targets: each element its own start."""
+        """ufv_augmented_frame on the stacked old frames with per-element targets: each element its own start."""
         shape, rng = (6, 6, 6, 6), np.random.default_rng(6)
         for C, elements in (((3,), self.ELEMENTS), ((2, 2), self.ELEMENTS[:2] * 2)):
             with self.subTest(C=C):
@@ -491,10 +491,10 @@ class TestStacks(unittest.TestCase):
                 uold = tuple(stack([f[k] for f in uolds]) for k in range(4)) + (shape, tuple(
                     stack([f[5][k] for f in uolds]) for k in range(4)))
                 target = tuple(stack([np.array(t[1][j]) for t in elements]) for j in range(2))
-                F, _ = uniform_extended_frames.ufv_extended_frame(uold, *target)
+                F, _ = uniform_augmented_frames.ufv_augmented_frame(uold, *target)
                 for e, idx in enumerate(np.ndindex(*C)):
                     F_e = testing.element(F, idx)
-                    want = extended_frames.fv_extended_frame(olds[e], *elements[e][1])
+                    want = augmented_frames.fv_augmented_frame(olds[e], *elements[e][1])
                     self.assertLessEqual(max_difference(testing.ragged(F_e), want), 1e-14)
                     self.assertTrue(testing.junk_is_zero(F_e))
 
@@ -508,7 +508,7 @@ class TestStepStructuralErrors(unittest.TestCase):
         self.out = ((3, 4, 4, 3), (1, 3, 4, 3, 1))
 
     def call(self, frame=None, var=None, split=None, out=None, **kw):
-        return uniform_extended_frames.utv_align_extended_frame(frame or self.frame, var or self.var, split or self.split,
+        return uniform_augmented_frames.utv_align_augmented_frame(frame or self.frame, var or self.var, split or self.split,
                                                             *(out or self.out), **kw)
 
     def test_the_good_input_passes(self):
@@ -516,7 +516,7 @@ class TestStepStructuralErrors(unittest.TestCase):
         self.call(update=('D', 'L'), out=(None, None))
 
     def test_update(self):
-        """The ragged step's validation (``extended_frames._update_stores``): bad letters name the letters; every str
+        """The ragged step's validation (``augmented_frames._update_stores``): bad letters name the letters; every str
         and a collection holding the 2026.4.0 letter 'O' add the 2026.4.0 sentence."""
         for update in ((), ('D', 'D'), ('D', 'L', 'X')):
             with self.subTest(update=update), self.assertRaisesRegex(ValueError, 'update must be'):
@@ -528,12 +528,12 @@ class TestStepStructuralErrors(unittest.TestCase):
     def test_update_reaches_the_kernel_canonical(self):
         """Any order or collection of the letters reaches the kernel, whose jit static it is, in ``_STORE_LETTERS``
         order, one static per set; the frames agree bitwise."""
-        kernel, seen = uniform_extended_frames._utv_align_kernel, []
+        kernel, seen = uniform_augmented_frames._utv_align_kernel, []
 
         def capture(dynamic, skeleton, split, update):
             seen.append(update)
             return kernel(dynamic, skeleton, split, update)
-        with unittest.mock.patch.object(uniform_extended_frames, '_utv_align_kernel', side_effect=capture):
+        with unittest.mock.patch.object(uniform_augmented_frames, '_utv_align_kernel', side_effect=capture):
             runs = [self.call(update=u, out=(None, None)) for u in (('D', 'L'), ('L', 'D'), ['L', 'D'], {'D', 'L'})]
         self.assertEqual(seen, [('D', 'L')] * 4)
         (F0, movement0), others = runs[0], runs[1:]
@@ -556,7 +556,7 @@ class TestStepStructuralErrors(unittest.TestCase):
 
     def test_output_ranks(self):
         with self.assertRaisesRegex(ValueError, 'give both'):
-            uniform_extended_frames.utv_align_extended_frame(self.frame, self.var, self.split, self.out[0])
+            uniform_augmented_frames.utv_align_augmented_frame(self.frame, self.var, self.split, self.out[0])
         with self.assertRaisesRegex(ValueError, 'output boundary TT ranks'):
             self.call(out=(self.out[0], (2, 3, 4, 3, 1)))
         with self.assertRaisesRegex(ValueError, 'the old block must fit the output and the output the frame'):
@@ -595,7 +595,7 @@ def loop_case(shape, old_ranks, target, sharing=None, seed=0, garbage=True):
     rng = np.random.default_rng(seed)
     np.random.seed(seed)
     if old_ranks is None:
-        x_old, old, uold = None, extended_frames.fv_empty_frame(shape), uniform_extended_frames.ufv_empty_frame(shape)
+        x_old, old, uold = None, augmented_frames.fv_empty_frame(shape), uniform_augmented_frames.ufv_empty_frame(shape)
     else:
         x_old = t3.TuckerTensorTrain.randn(shape, *old_ranks)
         if sharing is not None:
@@ -622,7 +622,7 @@ class TestCompaction(unittest.TestCase):
         np.random.seed(seed)
         x_old = t3.TuckerTensorTrain.randn(shape, *old_ranks)
         old, old_centers = fvc.t3_orthogonal_representations(x_old.data)
-        F = extended_frames.fv_extended_frame(old, *target)
+        F = augmented_frames.fv_augmented_frame(old, *target)
         frame = testing.scatter_frame(rng, F, (4, 3, 4, 4, 7), old_stores=testing.stores_of(old))[0]
         return x_old, F, frame, shape, target, old_centers
 
@@ -631,7 +631,7 @@ class TestCompaction(unittest.TestCase):
         stores = ranks.compute_orthogonal_representation_ranks(shape, *target)
         for widths in ((5, 5, 5, 5), (7, 6, 9, 8), (6, 5, 5, 6)):                # level, wider, mixed
             with self.subTest(widths=widths):
-                Fc = uniform_extended_frames.ufv_compact_frame(frame, widths)
+                Fc = uniform_augmented_frames.ufv_compact_frame(frame, widths)
                 self.assertEqual((Fc[0].shape[-2], Fc[1].shape[-2], Fc[2].shape[-1], Fc[3].shape[-1]), widths)
                 for m, count, W in zip(Fc[5], stores, widths):
                     self.assertTrue(np.array_equal(m, np.arange(W) < np.asarray(count)[:, None]))
@@ -642,10 +642,10 @@ class TestCompaction(unittest.TestCase):
     def test_a_stack(self):
         frames = [self.padded(seed=s)[2] for s in (1, 2)]
         stacked = testing.stack_frames(frames)
-        Fc = uniform_extended_frames.ufv_compact_frame(stacked, (5, 5, 5, 5))
+        Fc = uniform_augmented_frames.ufv_compact_frame(stacked, (5, 5, 5, 5))
         for e in range(2):
             self.assertTrue(all(np.array_equal(x, y) for a, b in zip(
-                testing.ragged(testing.element(Fc, e)), testing.ragged(uniform_extended_frames.ufv_compact_frame(
+                testing.ragged(testing.element(Fc, e)), testing.ragged(uniform_augmented_frames.ufv_compact_frame(
                     frames[e], (5, 5, 5, 5)))) for x, y in zip(a, b)))
 
     def test_the_level_geometry(self):
@@ -653,11 +653,11 @@ class TestCompaction(unittest.TestCase):
         zero-padded point's (from_frame vs from_point)."""
         x_old, _, frame, shape, target, old_centers = self.padded()
         upoint, widths = level_of(x_old, shape, target)
-        Fc = uniform_extended_frames.ufv_compact_frame(frame, widths)
+        Fc = uniform_augmented_frames.ufv_compact_frame(frame, widths)
         d = len(shape)
         zero = (np.zeros((d, widths[1], Fc[0].shape[-1])), np.zeros((d, widths[2], widths[0], widths[3])))
         old_frame = ufc.t3frame_to_ut3frame(fvc.t3_orthogonal_representations(x_old.data)[0])  # old_centers' frame
-        centers = uniform_extended_frames.ufv_extended_centers(ufc.t3coordinates_to_ut3coordinates(old_centers),
+        centers = uniform_augmented_frames.ufv_augmented_centers(ufc.t3coordinates_to_ut3coordinates(old_centers),
                                                            ufv_masking.ufv_coordinate_masks(old_frame[5]), Fc)
         X = ut3_conversions.ut3_to_dense(utvo.utv_retract(Fc, centers, zero))
         X_old = x_old.to_dense()
@@ -669,7 +669,7 @@ class TestCompaction(unittest.TestCase):
     def test_a_count_above_its_width(self):
         _, _, frame, _, _, _ = self.padded()
         with self.assertRaisesRegex(ValueError, 'exceeds its level width'):
-            uniform_extended_frames.ufv_compact_frame(frame, (5, 5, 4, 5))
+            uniform_augmented_frames.ufv_compact_frame(frame, (5, 5, 4, 5))
 
 
 class TestLoopAgainstRagged(unittest.TestCase):
@@ -692,10 +692,10 @@ class TestLoopAgainstRagged(unittest.TestCase):
         for name, (shape, old_ranks, target, sharing, kw) in self.CASES.items():
             with self.subTest(case=name):
                 _, old, uold, hint, uhint, widths = loop_case(shape, old_ranks, target, sharing)
-                F, movements = extended_frames.fv_aligned_extended_frame(old, *target, hint.data,
+                F, movements = augmented_frames.fv_aligned_augmented_frame(old, *target, hint.data,
                                                                      tvo.tv_project_t3_onto_tangent_space,
                                                                      sharing=sharing, **kw)
-                Fu, mu = uniform_extended_frames.ufv_aligned_extended_frame(
+                Fu, mu = uniform_augmented_frames.ufv_aligned_augmented_frame(
                     uold, *target, uhint.data, utvo.utv_project_ut3_onto_tangent_space, widths, sharing=sharing, **kw)
                 self.assertEqual(np.shape(mu), (len(movements),))                   # one per pass run
                 self.assertLessEqual(max(abs(float(a) - float(b)) for a, b in zip(mu, movements)), 1e-12)
@@ -709,12 +709,12 @@ class TestLoopAgainstRagged(unittest.TestCase):
         """Target stores = old stores: no pass, no projection; the old frame compacted; no movements."""
         _, _, uold, _, _, _ = loop_case((5, 6, 5, 6), ((2, 3, 3, 2), (1, 2, 3, 2, 1)), ((2, 3, 3, 2), (1, 2, 3, 2, 1)))
         widths = (4, 4, 4, 4)
-        with unittest.mock.patch.object(uniform_extended_frames, 'utv_align_extended_frame') as step:
-            F, movements = uniform_extended_frames.ufv_aligned_extended_frame(
+        with unittest.mock.patch.object(uniform_augmented_frames, 'utv_align_augmented_frame') as step:
+            F, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
                 uold, (2, 3, 3, 2), (1, 2, 3, 2, 1), None, ragged_tests.raising_project, widths)
         step.assert_not_called()
         self.assertEqual(movements.shape, (0,))
-        want = uniform_extended_frames.ufv_compact_frame(uold, widths)
+        want = uniform_augmented_frames.ufv_compact_frame(uold, widths)
         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(F[:4], want[:4])))
         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(F[5], want[5])))
 
@@ -723,11 +723,11 @@ class TestLoopAgainstRagged(unittest.TestCase):
         projection."""
         shape, target = (5, 6, 5, 6), ((3, 5, 5, 3), (1, 3, 5, 3, 1))
         _, _, uold, _, _, widths = loop_case(shape, ((2, 3, 3, 2), (1, 2, 3, 2, 1)), target)
-        want = uniform_extended_frames.ufv_compact_frame(
-            uniform_extended_frames.ufv_extended_frame(uold, *target, seed=3)[0], widths)
+        want = uniform_augmented_frames.ufv_compact_frame(
+            uniform_augmented_frames.ufv_augmented_frame(uold, *target, seed=3)[0], widths)
         for p in (0, 5):
             with self.subTest(oversampling=p):
-                F, movements = uniform_extended_frames.ufv_aligned_extended_frame(
+                F, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
                     uold, *target, None, ragged_tests.raising_project, widths, oversampling=p, max_passes=0, seed=3)
                 self.assertEqual(movements.shape, (0,))
                 self.assertTrue(all(np.array_equal(a, b) for a, b in zip(F[:4], want[:4])))
@@ -736,14 +736,14 @@ class TestLoopAgainstRagged(unittest.TestCase):
         """The loop stops on a tolerance, so it takes no stack: align the elements one at a time."""
         shape, target = (5, 6, 5, 6), ((3, 5, 5, 3), (1, 3, 5, 3, 1))
         _, _, uold, _, uhint, widths = loop_case(shape, ((2, 3, 3, 2), (1, 2, 3, 2, 1)), target)
-        with self.assertRaisesRegex(ValueError, 'ufv_aligned_extended_frame: old_frame_data(.|\\n)*one at a time'):
-            uniform_extended_frames.ufv_aligned_extended_frame(testing.stack_frames([uold, uold]), *target, uhint.data,
+        with self.assertRaisesRegex(ValueError, 'ufv_aligned_augmented_frame: old_frame_data(.|\\n)*one at a time'):
+            uniform_augmented_frames.ufv_aligned_augmented_frame(testing.stack_frames([uold, uold]), *target, uhint.data,
                                                            utvo.utv_project_ut3_onto_tangent_space, widths)
 
 
 class TestLoopSchedule(unittest.TestCase):
     """T12: the schedule recorded call by call (the real step, wrapped), and the pair stop rule on prescribed movements
-    -- the ragged loop's (``test_extended_frame.TestLoopSchedule``), on the uniform loop."""
+    -- the ragged loop's (``test_augmented_frame.TestLoopSchedule``), on the uniform loop."""
 
     def setUp(self):
         self.shape, self.target = (4, 5, 4, 3), ((3, 3, 3, 2), (1, 3, 3, 2, 1))
@@ -752,14 +752,14 @@ class TestLoopSchedule(unittest.TestCase):
 
     def run_recorded(self, **kw):
         """[(update, output Tucker ranks or None)] per pass."""
-        real, calls = uniform_extended_frames.utv_align_extended_frame, []
+        real, calls = uniform_augmented_frames.utv_align_augmented_frame, []
 
         @functools.wraps(real)              # the real step reads its annotations through its own name, now this one
         def step(*args, **kwargs):
             calls.append((kwargs['update'], None if args[3] is None else tuple(np.asarray(args[3]).tolist())))
             return real(*args, **kwargs)
-        with unittest.mock.patch.object(uniform_extended_frames, 'utv_align_extended_frame', step):
-            uniform_extended_frames.ufv_aligned_extended_frame(self.old, *self.target, self.hint.data, self.project,
+        with unittest.mock.patch.object(uniform_augmented_frames, 'utv_align_augmented_frame', step):
+            uniform_augmented_frames.ufv_aligned_augmented_frame(self.old, *self.target, self.hint.data, self.project,
                                                            self.widths, **kw)
         return calls
 
@@ -780,7 +780,7 @@ class TestLoopSchedule(unittest.TestCase):
         """The passes the loop runs when the step returns the prescribed movements in turn (the real frames); each is
         recorded, in order."""
         moves = iter(prescribed)
-        real = uniform_extended_frames.utv_align_extended_frame
+        real = uniform_augmented_frames.utv_align_augmented_frame
         seen = []
 
         @functools.wraps(real)              # as in run_recorded
@@ -788,8 +788,8 @@ class TestLoopSchedule(unittest.TestCase):
             F, _ = real(frame, coordinates, split, *args, **kws)
             seen.append(float(next(moves)))
             return F, np.asarray(seen[-1])
-        with unittest.mock.patch.object(uniform_extended_frames, 'utv_align_extended_frame', fake):
-            _, movements = uniform_extended_frames.ufv_aligned_extended_frame(self.old, *self.target, self.hint.data,
+        with unittest.mock.patch.object(uniform_augmented_frames, 'utv_align_augmented_frame', fake):
+            _, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(self.old, *self.target, self.hint.data,
                                                                           self.project, self.widths, **kw)
         np.testing.assert_array_equal(movements, seen)
         return len(seen)
@@ -807,7 +807,7 @@ class TestLoopSchedule(unittest.TestCase):
         self.assertEqual(self.stop_after([hi, hi, hi, nan, lo, hi], alternate=False), 5)
 
     def test_structural_errors(self):
-        call = lambda **kw: uniform_extended_frames.ufv_aligned_extended_frame(
+        call = lambda **kw: uniform_augmented_frames.ufv_aligned_augmented_frame(
             self.old, *kw.pop('target', self.target), self.hint.data, self.project, kw.pop('widths', self.widths), **kw)
         for kw, message in ((dict(max_passes=-1), 'max_passes'), (dict(oversampling=True), 'oversampling'),
                             (dict(target=((2, 1, 2, 2), (1, 2, 2, 2, 1))), 'below the old frame'),
@@ -824,7 +824,7 @@ class TestScatterHelper(unittest.TestCase):
         shape, rng = (5, 6, 5), np.random.default_rng(3)
         np.random.seed(3)
         old = fvc.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)).data)[0]
-        new = extended_frames.fv_extended_frame(old, (4, 4, 3), (1, 3, 4, 1))
+        new = augmented_frames.fv_augmented_frame(old, (4, 4, 3), (1, 3, 4, 1))
         s0 = testing.stores_of(old)
         cases = (('own widths', old, (4, 5, 4, 3, 6), None), ('block layout', new, (3, 3, 3, 3, 6), s0))
         for label, F, widths, old_stores in cases:

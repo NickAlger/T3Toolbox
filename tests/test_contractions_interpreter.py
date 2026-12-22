@@ -384,12 +384,12 @@ HISTORICAL = {
     'dWCi,dWKCb->dWKCib': 'W',
     'dWKCa,dWCib->dKCaib': 'W',
     'dWCa,dWKCib->dKCaib': 'W',
-    # The extended frame (2026.4.0): the pinned truncated SVD's projection off the pinned columns, P^T A and
+    # The augmented frame (2026.4.0): the pinned truncated SVD's projection off the pinned columns, P^T A and
     # P (P^T A) (backend.base.linalg.pinned_leading_columns). One group C on every operand, fixed lowercase
     # counts, so C is solved from any operand ('').
     'Cia,Cib->Cab': '',
     'Cia,Cab->Cib': '',
-    # ... the alignment step (backend.algebra.extended_frames.tv_align_extended_frame, the plan's Appendix C, ragged forms c1-c31;
+    # ... the alignment step (backend.algebra.augmented_frames.tv_align_augmented_frame, the plan's Appendix C, ragged forms c1-c31;
     # c19 'Caxb,Caub->Cxu' and c22 / c23 above are reused). Far-side messages: up (c1, c2), left (c3-c8), right
     # (c9-c14), down (c15-c20); new completions: the content g_old Phi / g_old Xi (c21), D+ g_new (c24), a slot in the
     # new coordinates (c8 first axis, c25 Tucker axis, c14 last axis), the near terms of the left (c26, c27), right

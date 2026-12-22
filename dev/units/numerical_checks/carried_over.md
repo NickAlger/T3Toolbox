@@ -88,7 +88,7 @@ Mismatches between need and check, none decided:
      tangent vector held in two gauges. (Extends the note on tangent `allclose` in item C's area.)
 119. **Looser:** the weighted metrics (`weighted_norm`, `weighted_inner`, `absorb_weights`) check
      nothing about the gauge, and their value changes with the representative.
-120. `tv_align_extended_frame`'s docstring says "gauged or not", but its result depends on the
+120. `tv_align_augmented_frame`'s docstring says "gauged or not", but its result depends on the
      representative (its loop is unaffected). Needs Nick's call on which is meant.
      **Wrong, 2026-12-21:** the step depends on the tangent only, tested; the comparison had read cores, whose new slots
      have an arbitrary basis.

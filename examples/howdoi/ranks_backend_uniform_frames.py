@@ -9,7 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/ranks.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ufv_conversions, ufv_masking, ufv_operations, uniform_extended_frames, utv_operations
+from t3toolbox.backend.algebra import ufv_conversions, ufv_masking, ufv_operations, uniform_augmented_frames, utv_operations
 from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3
 
 np.random.seed(0)
@@ -19,17 +19,17 @@ ux, uhint = t3_to_ut3(x.data), t3_to_ut3((y - x).data)
 n, r = (4, 6, 3), (1, 4, 3, 1)
 
 old_frame, _ = ufv_conversions.ut3_orthogonal_representations(ux)
-F, split = uniform_extended_frames.ufv_extended_frame(old_frame, n, r)
+F, split = uniform_augmented_frames.ufv_augmented_frame(old_frame, n, r)
 print(F[0].shape, split, ufv_operations.ufv_frame_orthogonality_residual(F) < 1e-12)
 
 project = utv_operations.utv_project_ut3_onto_tangent_space
 widths = ufv_masking.ufv_frame_widths(12, max(n), max(r))  # widths of the grown point's frame
-Fa, movements = uniform_extended_frames.ufv_aligned_extended_frame(old_frame, n, r, uhint, project, widths)
+Fa, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(old_frame, n, r, uhint, project, widths)
 print(Fa[0].shape, widths, ufv_operations.ufv_frame_orthogonality_residual(Fa) < 1e-12)
 
-F1, movement = uniform_extended_frames.utv_align_extended_frame(F, project(F, uhint), split)
+F1, movement = uniform_augmented_frames.utv_align_augmented_frame(F, project(F, uhint), split)
 print(float(movement) > 0.1)
 
-empty = uniform_extended_frames.ufv_empty_frame((10, 11, 12))  # the frame of the zero tensor
-Fz, split_z = uniform_extended_frames.ufv_extended_frame(empty, n, r)
+empty = uniform_augmented_frames.ufv_empty_frame((10, 11, 12))  # the frame of the zero tensor
+Fz, split_z = uniform_augmented_frames.ufv_augmented_frame(empty, n, r)
 print(Fz[0].shape, split_z)

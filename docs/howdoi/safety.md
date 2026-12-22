@@ -24,7 +24,7 @@ functions never check. Structural problems (shapes and ranks that do not fit) ra
 | Raise `ValueError` in your own check | [`t3t.safety.require(condition, message)`](#t3toolbox.safety.require) |
 
 **What each operation checks in safe mode.** The spelling is the same on uniform objects, with
-`UT3BasePoint.extended` for the extended frame.
+`UT3BasePoint.augmented` for the augmented frame.
 
 | Operation | [Checks](#what-each-operation-checks) |
 |---|---|
@@ -33,7 +33,7 @@ functions never check. Structural problems (shapes and ranks that do not fit) ra
 | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm), [`MANIFOLD.riesz`](#t3toolbox.manifold.ManifoldGeometry.riesz), [`gauged`](#t3toolbox.tangent_vectors.T3Tangent.gauged), [`project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient), [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn) | an orthogonal frame |
 | [`MANIFOLD.retract(p, u)`](#t3toolbox.manifold.ManifoldGeometry.retract) | `u` at the frame of `p` |
 | [`MANIFOLD.transport(u, new_frame)`](#t3toolbox.manifold.ManifoldGeometry.transport) | an orthogonal `new_frame` |
-| [`x.t3svd(sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), [`x.rank_adjustment_sweep(..., sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep), [`x.resize(..., sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize) and [`x.continuation_ranks(..., sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks) (ragged only), [`T3BasePoint.extended(x_old, ..., sharing=...)`](#t3toolbox.tangent_vectors.T3BasePoint.extended) | tied Tucker factors ([Shared Tucker factors](../sharing.md)) |
+| [`x.t3svd(sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), [`x.rank_adjustment_sweep(..., sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep), [`x.resize(..., sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize) and [`x.continuation_ranks(..., sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks) (ragged only), [`T3BasePoint.augmented(x_old, ..., sharing=...)`](#t3toolbox.tangent_vectors.T3BasePoint.augmented) | tied Tucker factors ([Shared Tucker factors](../sharing.md)) |
 | [`x.t3svd(assume_orthogonal=True)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | `x` is right-orthogonal |
 | [`shared(MANIFOLD, sharing)`](#t3toolbox.manifold.shared): `riesz`, `project_ambient`, `randn`, `project_tied` | an orthogonal frame, tied factors (and for `riesz`, `project_tied`: the argument at the frame of `p`) |
 | `shared(MANIFOLD, sharing).retract(p, u)` | an orthogonal frame, `u` at the frame of `p`, tied factors, `u` tied |

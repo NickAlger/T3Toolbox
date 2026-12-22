@@ -199,12 +199,12 @@ group, so the zero point is exactly tied), and needs no pin.
 ## The start frame after a rank increase
 
 A zero-padded `x0` is the old point, and its frame's new directions are a free choice that shapes the first Newton
-step. `extended_start` builds that start by aligning the new directions with the misfit gradient, and Newton starts
+step. `augmented_start` builds that start by aligning the new directions with the misfit gradient, and Newton starts
 from it. The same from the zero tensor gives the relative stop a reference measured on such a frame (the cone
-reference). See [the aligned extended frame](aligned_extended_frame.md#continuing-a-fit-at-higher-ranks).
+reference). See [the aligned augmented frame](aligned_augmented_frame.md#continuing-a-fit-at-higher-ranks).
 
 ```python
-start, movements, seconds = extended_start(MANIFOLD, batch, x, new_tucker, new_tt)
+start, movements, seconds = augmented_start(MANIFOLD, batch, x, new_tucker, new_tt)
 x, stats = newton_cg(MANIFOLD, batch, start.to_t3(), start_base_point=start)
 ```
 
@@ -233,7 +233,7 @@ for level in range(max_levels):
     x = x.resize(x.shape, new_tucker, new_tt)
 ```
 
-The extended start exists on both layers: inside this loop, `extended_start(MANIFOLD, packed_batch, ux_old,
+The augmented start exists on both layers: inside this loop, `augmented_start(MANIFOLD, packed_batch, ux_old,
 new_tucker, new_tt)` takes the previous level's uniform point (the batch's padded `N`) and aligns on the uniform layer,
 returning a `UT3BasePoint` at the level's widths, whose point `start.to_ut3()` is the next level's start. Only the
 bookkeeping (`continuation_ranks`, `resize`) stays ragged.

@@ -8,7 +8,7 @@ A frame's last left core ``L[d-1]`` and first right core ``R[0]`` appear in no s
 centers, must give the same numbers as the clean geometry: the local model's value, gradient, Gauss-Newton and exact
 Hessian products, the retraction, the regularizer's terms, and a few iterations of ``newton_cg`` (Gauss-Newton and
 exact) and of ``gradient_descent``. Both layers, shared and unshared, probe and apply data, ``d = 2, 4``, with ``|x|``
-far from 1. The extended starts (``extended_start``, hint-free and aligned) and Newton from them likewise, with the junk in
+far from 1. The augmented starts (``augmented_start``, hint-free and aligned) and Newton from them likewise, with the junk in
 the old point's frame too.
 """
 import dataclasses as dc
@@ -180,7 +180,7 @@ def _padded_problem(labels, kind, layer):
 
 
 def _junk_old_frames(layer):
-    '''``extended_start`` orthogonalizes the old point itself, not through ``base_point``: junk its frames there too.'''
+    '''``augmented_start`` orthogonalizes the old point itself, not through ``base_point``: junk its frames there too.'''
     module, name, junk = ((bgeo, 't3_orthogonal_representations', _junk_ragged) if layer == 'ragged' else
                           (ufv_conversions, 'ut3_orthogonal_representations', _junk_uniform))
     real = getattr(module, name)
@@ -192,18 +192,18 @@ def _junk_old_frames(layer):
     return unittest.mock.patch.object(module, name, junky)
 
 
-class TestJunkInTheExtendedStarts(unittest.TestCase):
+class TestJunkInTheAugmentedStarts(unittest.TestCase):
 
-    def test_extended_start_and_newton_from_it(self):
+    def test_augmented_start_and_newton_from_it(self):
         for layer in ('ragged', 'uniform'):
             for labels in (None, (0, 1, 0, 1)):
                 for kind in ('probe', 'apply'):
                     clean, junk, x0, old, dense = _padded_problem(labels, kind, layer)
                     for name, passes in (('hint-free', 0), ('aligned', 3)):
                         with self.subTest(layer=layer, shared=labels is not None, kind=kind, run=name):
-                            start_c, _, _ = clean.extended_start(old, *TARGET, max_passes=passes)
+                            start_c, _, _ = clean.augmented_start(old, *TARGET, max_passes=passes)
                             with _junk_old_frames(layer):
-                                start_j, _, _ = junk.extended_start(old, *TARGET, max_passes=passes)
+                                start_j, _, _ = junk.augmented_start(old, *TARGET, max_passes=passes)
                             x_c, stats_c = clean.newton_cg(x0, max_newton=2, start_base_point=start_c)
                             x_j, stats_j = junk.newton_cg(x0, max_newton=2, start_base_point=start_j)
                             self.assertTrue(np.array_equal(dense(x_c), dense(x_j)), name)

@@ -123,7 +123,7 @@
     "tied if shared_data"
    ]
   },
-  "fitting:extended_start": {
+  "fitting:augmented_start": {
    "x_old": [
     "tied if sharing"
    ]
@@ -215,7 +215,7 @@
     "tied"
    ]
   },
-  "tangent_vectors:T3BasePoint.extended": {
+  "tangent_vectors:T3BasePoint.augmented": {
    "x_old": [
     "tied if sharing"
    ]
@@ -266,7 +266,7 @@
     "orthogonal(tt[0]) if assume_orthogonal"
    ]
   },
-  "uniform_tangent_vectors:UT3BasePoint.extended": {
+  "uniform_tangent_vectors:UT3BasePoint.augmented": {
    "x_old": [
     "tied if sharing"
    ]
@@ -314,17 +314,17 @@
   }
  },
  "limitations": {
-  "backend.algebra.extended_frames:fv_aligned_extended_frame": {
+  "backend.algebra.augmented_frames:fv_aligned_augmented_frame": {
    "old_frame": [
     "squashed"
    ]
   },
-  "backend.algebra.extended_frames:fv_extended_frame": {
+  "backend.algebra.augmented_frames:fv_augmented_frame": {
    "old_frame": [
     "squashed"
    ]
   },
-  "backend.algebra.extended_frames:tv_align_extended_frame": {
+  "backend.algebra.augmented_frames:tv_align_augmented_frame": {
    "frame": [
     "squashed"
    ]
@@ -360,22 +360,22 @@
     "squashed"
    ]
   },
-  "tangent_vectors:T3BasePoint.extended": {
+  "tangent_vectors:T3BasePoint.augmented": {
    "x_old": [
     "squashed"
    ]
   },
-  "tangent_vectors:T3Tangent.align_extended": {
+  "tangent_vectors:T3Tangent.align_augmented": {
    "self": [
     "squashed"
    ]
   },
-  "uniform_tangent_vectors:UT3BasePoint.extended": {
+  "uniform_tangent_vectors:UT3BasePoint.augmented": {
    "x_old": [
     "squashed"
    ]
   },
-  "uniform_tangent_vectors:UT3Tangent.align_extended": {
+  "uniform_tangent_vectors:UT3Tangent.align_augmented": {
    "self": [
     "squashed"
    ]

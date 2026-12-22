@@ -66,7 +66,7 @@ def signatures(tree):
 def changed_lines(path):
     diff = subprocess.run(['git', 'diff', '-U0', 'HEAD', '--', path], capture_output=True, text=True).stdout
     lines = set()
-    for start, count in re.findall(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@', diff, flags=re.M):
+    for start, count in re.findall(r'^ -\S+ \+(\d+)(?:,(\d+))? ', diff, flags=re.M):
         lines.update(range(int(start), int(start) + int(count or 1)))
     return lines
 

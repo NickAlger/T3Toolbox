@@ -12,8 +12,8 @@ and its floors, `TestTrustRegionNewton`). numpy-only (jit dispatch is covered se
 
 The Newton timing plan's T1-T5 on numpy (`TestNewtonTiming`): timing off is today's run; the records tile each row's
 window and the run; timing changes no number; the record's shape; every phase carries its own work and waits on its
-own outputs; the compile listener's events. Its `check_timing` is shared with the extended start's and the jax rows
-(`test_extended_start.py`, `tests/test_dispatch.py`).
+own outputs; the compile listener's events. Its `check_timing` is shared with the augmented start's and the jax rows
+(`test_augmented_start.py`, `tests/test_dispatch.py`).
 
 The Gauss-Newton-to-exact switch plan's T1-T4 and T6-T8 on numpy (`TestSwitchNewton`): switch_tau=0 is the Gauss-Newton
 run and switch_k=0 the exact run, bit for bit; the junction; what counts and what resets the count; where it fires; the
@@ -1355,7 +1355,7 @@ class TestOracleSeam(unittest.TestCase):
             with self.subTest(function=name):
                 home = bfit if name in ('local_model', 'point_objective', 'flat_draw') else opt
                 self.assertEqual(list(inspect.signature(getattr(home, name)).parameters)[:len(head)], head)
-        for gone in ('Problem', 'least_squares_problem', '_minibatch_step_problem', '_STOCK_LOCAL_MODEL', 'extended_start'):
+        for gone in ('Problem', 'least_squares_problem', '_minibatch_step_problem', '_STOCK_LOCAL_MODEL', 'augmented_start'):
             self.assertFalse(hasattr(opt, gone), gone)
         import t3toolbox.backend.optimization.regularization as breg
         import t3toolbox.backend.optimization.uniform_fitting as uf
@@ -1555,7 +1555,7 @@ class TestOracleSeam(unittest.TestCase):
     def test_the_models_f_is_point_objective_at_four_frames(self):
         """The review's test: the model's f (read through the frame and its centers) equals point_objective(x) (read
         through the point), at four kinds of frame: a corewise point; geom.base_point(x); a given frame of x with its
-        centers; and an extended start's aligned frame with the zero-padded old centers (D3). Each against the dense
+        centers; and an augmented start's aligned frame with the zero-padded old centers (D3). Each against the dense
         objective too."""
         fit = self._probe_fit()
         dense = lambda xc: 0.5 * sum(float(np.sum((z - y) ** 2)) for z, y in
@@ -1563,11 +1563,11 @@ class TestOracleSeam(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         x_old = t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 2, 2, 1))
         x_pad = x_old.resize(SHAPE, TUCKER, TT).data
-        (frame, centers), _, _ = fit.extended_start(x_old.data, TUCKER, TT, max_passes=2)
+        (frame, centers), _, _ = fit.augmented_start(x_old.data, TUCKER, TT, max_passes=2)
         cases = [('corewise point', fit.with_(geom=bgeo.CorewiseGeometryOps()), x.data, {}),
                  ('base_point(x)', fit, x.data, {}),
                  ('a given base point', fit, x.data, dict(base_point=bgeo.ManifoldGeometryOps().base_point(x.data))),
-                 ('extended start, its centers', fit, x_pad, dict(base_point=(frame, centers)))]
+                 ('augmented start, its centers', fit, x_pad, dict(base_point=(frame, centers)))]
         for name, f_, xc, kw in cases:
             with self.subTest(case=name):
                 lm = f_.local_model(xc, **kw)

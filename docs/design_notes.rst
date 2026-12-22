@@ -25,7 +25,7 @@ Core design
    sharing
    numerical_contracts
    rank_continuation
-   aligned_extended_frame
+   aligned_augmented_frame
    naming_conventions
    reading_signatures
    type_patterns

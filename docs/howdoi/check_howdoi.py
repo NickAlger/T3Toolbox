@@ -52,7 +52,7 @@ API_ROLE = re.compile(r'\{py:[a-z]+\}`([^`]+)`')
 PAGE_URL = 'https://nickalger.github.io/T3Toolbox/howdoi/{}.html'
 MD_LINK = re.compile(r'\]\(([^)\s]+)\)')
 HEADING = re.compile(r'^(#{1,6})\s+(.*?)\s*$')
-SENTINEL = '@@howdoi-block-{}@@'
+SENTINEL = 'howdoi-block-{}'
 OPTIONAL_PACKAGES = ('jax', 'scipy', 'optax')
 IMPORT_LINE = re.compile(r'^\s*(?:import|from)\s+([A-Za-z_]\w*)', flags=re.MULTILINE)
 _importable: typ.Dict[str, bool] = {}

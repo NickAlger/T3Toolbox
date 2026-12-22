@@ -93,13 +93,13 @@ or removed what an earlier one introduced**, so read them in order and let the l
 - `*GeometryOps.frame(x)` is now `base_point(x)` and returns `(frame, centers)` (centers `None` on the corewise
   geometries). The old `base_point(frame)` is `point_cores(frame, centers)`. Calling `base_point` with a frame raises.
 - `precompute`, `retract`, `point_tangent`, `curvature_precompute` take the centers. `zero_point_frame` returns
-  `(frame, zero centers)`. The `aligned_extended_frame` member's `project` is `project(frame, centers, hint)`.
+  `(frame, zero centers)`. The `aligned_augmented_frame` member's `project` is `project(frame, centers, hint)`.
 - `ManifoldCurvatureData` has a field `point` (the point's cores; uniform: in the layout of `ufv_point_cores`).
 - On a shared manifold geometry `project` raises without `aux`: the companion depends on the point, not only on
   the frame.
 - `LeastSquaresOracle.query(centers=)` replaces `Vc=`. `local_model(frame=, centers=)` requires both.
   `newton_cg(start_frame=, start_centers=)` requires both. `Regularizer.gradient(geom, frame, centers, aux)`.
-- `fv_extended_centers`, `ufv_extended_centers` are public.
+- `fv_augmented_centers`, `ufv_augmented_centers` are public.
 - A custom geometry whose `zero_point_frame` returns a bare frame now fails with an unhelpful arity error
   (worth a line in the changelog).
 
@@ -120,7 +120,7 @@ or removed what an earlier one introduced**, so read them in order and let the l
   `randn(frame, …, entrywise=False)`; `randn_like` and `random_orthogonal` gone.
 - `shared(MANIFOLD, s)` is a `SharedManifoldGeometry`: its members take the base point; new `project_tied`.
 - `t3_orthogonal_representations(x)` returns a `T3BasePoint`; `t3svd_orthogonal_representations` a pair
-  `(T3BasePoint, T3Weights)`; `fv_aligned_extended_frame` a pair `(T3BasePoint, movements)`. A given start for a fit
+  `(T3BasePoint, T3Weights)`; `fv_aligned_augmented_frame` a pair `(T3BasePoint, movements)`. A given start for a fit
   (`start_frame=`, `local_model(frame=)`) is a `T3BasePoint`.
 - A fit with a given start returns the same tensor in another gauge than before (raw cores differ by 30 to 55%;
   losses agree to 2e-14): the centers are now passed exactly where they were read back out of the frame.
@@ -143,7 +143,7 @@ or removed what an earlier one introduced**, so read them in order and let the l
   conversion. `UNIFORM_MANIFOLD`, `UniformManifoldGeometry` are gone. `randn(…, zero_padding=None)` is uniform only,
   `project_ambient(…, method=None)` ragged only; each raises on the other layer.
 - `ut3_orthogonal_representations` returns a `UT3BasePoint`; `ut3svd_orthogonal_representations` a pair with the
-  weights; `ufv_aligned_extended_frame` a pair with the movements. A given uniform start is a `UT3BasePoint`.
+  weights; `ufv_aligned_augmented_frame` a pair with the movements. A given uniform start is a `UT3BasePoint`.
 - `UT3FrameWeights` takes a `UT3FrameWeightsMasks` (experimental).
 - Frontend exports gone: `check_ufv_pair`, `check_ufw_pair`, `ufv_absorb_weights`.
 - Backend: `fv_centers_from_carrier_frame`, `ufv_centers_from_carrier_frame`, `fv_frame_consistency_residual`,
