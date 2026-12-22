@@ -518,46 +518,27 @@ def _is_corewise_frame(frame) -> bool:   # a corewise model's frame is its point
 
 
 def _require_at_frame(frame, p) -> None:
-    '''Same-frame guard: a trial tangent must live at the model's frame. The ``is`` fast-path, else a
-    NUMERICAL frame compare (safe mode, eager-only; skips under ``safety.unsafe()`` / a jax trace), like
-    ``T3Tangent``'s same-tangent-space guard. On the uniform layer, as in ``UT3Tangent``'s guard and
-    ``stack_tangents``: once the four supercores' shapes agree (frames padded to other widths are refused below, as
-    of different core shapes), the mode sizes and the rank masks are compared (structural, always: different masks
-    are a different tangent space), then the four supercores masked (``ufv_masking.ufv_apply_frame_masks``), since
-    the tangent space depends only on the real slots and frames equal up to don't-care padding are the same frame.
-    Ragged: :py:func:`~t3toolbox.tangent_vectors._require_same_frame`, the tangents' own check. On a corewise
-    geometry the frame is the point, and ``p`` a core-space vector of its core shapes (and masks).'''
+    '''A trial vector belongs to the model's point: a tangent at its frame (:py:func:`_require_tangent_at`), or on a corewise
+    geometry, where the frame is the point, a core-space vector of its core shapes (and masks).'''
     if _is_corewise_frame(frame):
         cls = cv.UT3CorewiseTangent if _is_uniform_frame(frame) else cv.T3CorewiseTangent
         cv._require_at_point(frame, p, 'LocalModel', 'the trial vector', cls)
         return
-    if not isinstance(p, (bvf.T3Tangent, ubv.UT3Tangent)):
-        raise TypeError("LocalModel: the trial vector on a manifold geometry is a T3Tangent or a UT3Tangent at the "
-                        "model's frame, got %s" % type(p).__name__)
-    if isinstance(frame, bvf.T3Frame) and isinstance(p.frame, bvf.T3Frame):
-        bvf._require_same_frame(frame, p.frame, "LocalModel (the trial tangent and the model's frame)")
-        return
-    if _is_uniform_frame(frame) and isinstance(p.frame, ubv.UT3Frame):
-        same_shapes = all(np.shape(u) == np.shape(v) for u, v in zip(p.frame.data[:4], frame.data[:4]))
-        if p.frame is not frame and same_shapes and (tuple(p.frame.shape) != tuple(frame.shape)
-                                                     or p.frame.masks != frame.masks):
-            raise ValueError("trial tangent must live at the model's frame: its frame has %s, a different tangent "
-                             'space' % ('other mode sizes (%s vs %s)' % (tuple(p.frame.shape), tuple(frame.shape))
-                                        if tuple(p.frame.shape) != tuple(frame.shape) else 'other rank masks'))
-        a, b = ufv_masking.ufv_apply_frame_masks(frame.data), ufv_masking.ufv_apply_frame_masks(p.frame.data)
-    else:
-        a, b = (frame.data[:4], p.frame.data[:4]) if _is_uniform_frame(frame) else (frame.data, p.frame.data)
-    if p.frame is not frame:
-        # structural first, always: different core shapes are different tangent spaces whatever the values
-        # (the numerical compare below is skipped under unsafe()/jit and must not be the only guard)
-        sa = tuple(tuple(tuple(c.shape) for c in fam) if isinstance(fam, (list, tuple)) else tuple(fam.shape) for fam in a)
-        sb = tuple(tuple(tuple(c.shape) for c in fam) if isinstance(fam, (list, tuple)) else tuple(fam.shape) for fam in b)
-        if sa != sb:
-            raise ValueError("trial tangent must live at the model's frame: its frame has different core "
-                             "shapes (%s vs %s)" % (sb, sa))
-    if not (p.frame is frame or safety.frames_equal_or_skip(a, b)):
-        raise ValueError("trial tangent must live at the model's frame (it is at a different frame); "
-                         "run inside safety.unsafe() to skip this numerical check")
+    cls = ubv.UT3Tangent if _is_uniform_frame(frame) else bvf.T3Tangent
+    if not isinstance(p, cls):
+        raise TypeError("LocalModel: the trial vector is a %s at the model's frame, got a %s" % (cls.__name__, type(p).__name__))
+    _require_tangent_at(frame, p)
+
+
+def _require_tangent_at(
+        frame:  Annotated[Union[bvf.T3Frame, ubv.UT3Frame], Spec(frame='F')],
+        p:      Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F')],  # of the same layer
+) -> None:
+    '''``p`` is at ``frame``: the same shapes and masks in every mode, and the same numbers (real entries) in safe mode.'''
+    match_types(_require_tangent_at, locals(), who='LocalModel',
+                notes={'p': "The trial tangent must be at the model's frame."})
+    layer = ubv if isinstance(frame, ubv.UT3Frame) else bvf
+    layer._require_equal_frames(frame, p.frame, "LocalModel (the trial tangent and the model's frame)")
 
 
 def _tangent_at(frame, raw):

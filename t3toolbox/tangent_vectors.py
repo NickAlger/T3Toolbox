@@ -1266,17 +1266,6 @@ def _frame_core_shapes(frame: T3Frame) -> Tuple:
     return tuple(tuple(tuple(c.shape) for c in family) for family in frame.data)
 
 
-def _require_same_frame(frame_a: T3Frame, frame_b: T3Frame, who: str) -> None:
-    """``who`` needs the two frames to be the same frame: the same core shapes, checked in every mode, and
-    numerically equal cores (:py:func:`_require_equal_frames`). For a caller that has not parsed the two."""
-    if frame_a is frame_b:
-        return
-    shapes_a, shapes_b = _frame_core_shapes(frame_a), _frame_core_shapes(frame_b)
-    if shapes_a != shapes_b:
-        raise ValueError('%s: the two frames have different core shapes (%s vs %s)' % (who, shapes_a, shapes_b))
-    _require_equal_frames(frame_a, frame_b, who)
-
-
 def _require_equal_frames(frame_a: T3Frame, frame_b: T3Frame, who: str) -> None:
     """``who`` needs two frames of the same core shapes (its parse) to be the same frame: numerically equal cores
     (``safety.frames_equal_or_skip``), checked in safe mode, with an ``is`` fast path."""

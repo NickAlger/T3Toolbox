@@ -357,7 +357,7 @@ class ManifoldGeometry:
         True
         """
         match_types(ManifoldGeometry.riesz, locals(), notes=tv_operations._METRIC_NOTES)
-        safety.check_properties(ManifoldGeometry.riesz, locals())
+        safety.check_numerical_properties(ManifoldGeometry.riesz, locals())
         if isinstance(g, ubv.UT3Cotangent):
             return _uniform_tangent(g.frame, utv_operations.utv_orthogonal_gauge_projection(
                 g.frame.data, g.coordinates, left_boundary=left_boundary, right_boundary=right_boundary,
@@ -403,7 +403,7 @@ class ManifoldGeometry:
         """
         uniform = _layer('ManifoldGeometry.inner', u, v) == 'uniform'
         match_types(ManifoldGeometry.inner, locals(), notes=tv_operations._METRIC_NOTES)
-        safety.check_properties(ManifoldGeometry.inner, locals())
+        safety.check_numerical_properties(ManifoldGeometry.inner, locals())
         if uniform:
             gauged = lambda w: ubv.UT3Tangent(w.frame, _gauged_coordinates(
                 w, left_boundary, right_boundary, 'ManifoldGeometry.inner'))
@@ -446,7 +446,7 @@ class ManifoldGeometry:
         True
         """
         match_types(ManifoldGeometry.norm, locals(), notes=tv_operations._METRIC_NOTES)
-        safety.check_properties(ManifoldGeometry.norm, locals())
+        safety.check_numerical_properties(ManifoldGeometry.norm, locals())
         if isinstance(v, ubv.UT3Tangent):
             return ubv.UT3Tangent(v.frame, _gauged_coordinates(
                 v, left_boundary, right_boundary, 'ManifoldGeometry.norm')).coordinate_norm()
@@ -516,7 +516,7 @@ class ManifoldGeometry:
         """
         uniform = _layer('ManifoldGeometry.retract', x, v) == 'uniform'
         match_types(ManifoldGeometry.retract, locals())
-        safety.check_properties(ManifoldGeometry.retract, locals())
+        safety.check_numerical_properties(ManifoldGeometry.retract, locals())
         if uniform:
             return ubv._ut3_from_data(utv_operations.utv_retract(x.frame.data, x.centers, v.coordinates))
         return t3.TuckerTensorTrain(*tv_operations.tv_retract(x.frame.data, x.centers, v.coordinates))
@@ -594,7 +594,7 @@ class ManifoldGeometry:
         """
         uniform = _layer('ManifoldGeometry.project_ambient', frame, z) == 'uniform'
         match_types(ManifoldGeometry.project_ambient, locals(), notes=tv_operations._METRIC_NOTES)
-        safety.check_properties(ManifoldGeometry.project_ambient, locals())
+        safety.check_numerical_properties(ManifoldGeometry.project_ambient, locals())
         if uniform:
             return _project_ambient_uniform(frame, z, method, None, 'ManifoldGeometry.project_ambient',
                                             left_boundary, right_boundary)
@@ -602,11 +602,13 @@ class ManifoldGeometry:
                                 left_boundary, right_boundary, 'ManifoldGeometry.project_ambient')
 
     @overload
-    def transport(self, v: bvf.T3Tangent, frame: bvf.T3Frame, left_boundary: Union[None, Literal['ones']] = 'ones',
-                  right_boundary: Union[None, Literal['ones']] = 'ones') -> bvf.T3Tangent: ...
+    def transport(self, v: Annotated[bvf.T3Tangent, Spec(frame='G')], frame: Annotated[bvf.T3Frame, Spec(frame='F')],
+                  left_boundary: Union[None, Literal['ones']] = 'ones', right_boundary: Union[None, Literal['ones']] = 'ones',
+                  ) -> Annotated[bvf.T3Tangent, Spec(frame='F')]: ...  # v's stacks may be split otherwise: below
     @overload
-    def transport(self, v: ubv.UT3Tangent, frame: ubv.UT3Frame, left_boundary: Union[None, Literal['ones']] = 'ones',
-                  right_boundary: Union[None, Literal['ones']] = 'ones') -> ubv.UT3Tangent: ...
+    def transport(self, v: Annotated[ubv.UT3Tangent, Spec(frame='G')], frame: Annotated[ubv.UT3Frame, Spec(frame='F')],
+                  left_boundary: Union[None, Literal['ones']] = 'ones', right_boundary: Union[None, Literal['ones']] = 'ones',
+                  ) -> Annotated[ubv.UT3Tangent, Spec(frame='F')]: ...  # v's stacks may be split otherwise: below
 
     def transport(
             self,
@@ -670,7 +672,7 @@ class ManifoldGeometry:
         """
         uniform = _layer('ManifoldGeometry.transport', v, frame) == 'uniform'
         match_types(ManifoldGeometry.transport, locals(), notes=tv_operations._METRIC_NOTES)
-        safety.check_properties(ManifoldGeometry.transport, locals())
+        safety.check_numerical_properties(ManifoldGeometry.transport, locals())
         if uniform:
             return _project_ambient_uniform(frame, v.to_ut3(), None, None, 'ManifoldGeometry.transport',
                                             left_boundary, right_boundary)
@@ -718,7 +720,7 @@ class ManifoldGeometry:
         [ True  True  True] False
         """
         match_types(ManifoldGeometry.randn, locals(), notes=tv_operations._METRIC_NOTES)
-        safety.check_properties(ManifoldGeometry.randn, locals())
+        safety.check_numerical_properties(ManifoldGeometry.randn, locals())
         if isinstance(frame, ubv.UT3Frame):
             noise = ubv._noise(frame, tangent_stack_shape)
             v = ubv.UT3Tangent(frame, noise)
@@ -891,7 +893,7 @@ class SharedManifoldGeometry:
         uniform = _layer(who, x, g) == 'uniform'
         match_types(SharedManifoldGeometry.riesz, locals(), notes=tv_operations._METRIC_NOTES)
         self._require_partition(x, who)
-        safety.check_properties(SharedManifoldGeometry.riesz, locals(), sharing=self.sharing)
+        safety.check_numerical_properties(SharedManifoldGeometry.riesz, locals(), sharing=self.sharing)
         if uniform:
             return _uniform_tangent(x.frame, utv_operations.utv_orthogonal_gauge_projection(
                 x.frame.data, g.coordinates, shared_data=self._companion(x, shared_data),
@@ -1014,7 +1016,7 @@ class SharedManifoldGeometry:
         uniform = _layer(who, x, v) == 'uniform'
         match_types(SharedManifoldGeometry.retract, locals())
         self._require_partition(x, who)
-        safety.check_properties(SharedManifoldGeometry.retract, locals(), sharing=self.sharing)
+        safety.check_numerical_properties(SharedManifoldGeometry.retract, locals(), sharing=self.sharing)
         companion = self._companion(x, shared_data)
         coordinates = _gauged_coordinates(v, None, None, who)       # the gauge of the open tensor: right at any leg
         self._require_tied_vector(x.frame, coordinates, companion, who, 'an untied one would be silently projected')
@@ -1070,7 +1072,7 @@ class SharedManifoldGeometry:
         uniform = _layer(who, x, z) == 'uniform'
         match_types(SharedManifoldGeometry.project_ambient, locals(), notes=tv_operations._METRIC_NOTES)
         self._require_partition(x, who)
-        safety.check_properties(SharedManifoldGeometry.project_ambient, locals(), sharing=self.sharing)
+        safety.check_numerical_properties(SharedManifoldGeometry.project_ambient, locals(), sharing=self.sharing)
         if uniform:
             return _project_ambient_uniform(x.frame, z, method, self._companion(x, shared_data), who,
                                             left_boundary, right_boundary)
@@ -1078,15 +1080,15 @@ class SharedManifoldGeometry:
                                 self._companion(x, shared_data), left_boundary, right_boundary, who)
 
     @overload
-    def transport(self, v: bvf.T3Tangent, x: bvf.T3BasePoint,
+    def transport(self, v: Annotated[bvf.T3Tangent, Spec(frame='G')], x: Annotated[bvf.T3BasePoint, Spec(frame='F')],
                   shared_data: Optional[backend_sharing.SharedFrameData] = None,
-                  left_boundary: Union[None, Literal['ones']] = 'ones',
-                  right_boundary: Union[None, Literal['ones']] = 'ones') -> bvf.T3Tangent: ...
+                  left_boundary: Union[None, Literal['ones']] = 'ones', right_boundary: Union[None, Literal['ones']] = 'ones',
+                  ) -> Annotated[bvf.T3Tangent, Spec(frame='F')]: ...  # v's stacks may be split otherwise: below
     @overload
-    def transport(self, v: ubv.UT3Tangent, x: ubv.UT3BasePoint,
+    def transport(self, v: Annotated[ubv.UT3Tangent, Spec(frame='G')], x: Annotated[ubv.UT3BasePoint, Spec(frame='F')],
                   shared_data: Optional[backend_sharing.SharedFrameData] = None,
-                  left_boundary: Union[None, Literal['ones']] = 'ones',
-                  right_boundary: Union[None, Literal['ones']] = 'ones') -> ubv.UT3Tangent: ...
+                  left_boundary: Union[None, Literal['ones']] = 'ones', right_boundary: Union[None, Literal['ones']] = 'ones',
+                  ) -> Annotated[ubv.UT3Tangent, Spec(frame='F')]: ...  # v's stacks may be split otherwise: below
 
     def transport(
             self,
@@ -1132,7 +1134,7 @@ class SharedManifoldGeometry:
         uniform = _layer(who, v, x) == 'uniform'
         match_types(SharedManifoldGeometry.transport, locals(), notes=tv_operations._METRIC_NOTES)
         self._require_partition(x, who)
-        safety.check_properties(SharedManifoldGeometry.transport, locals(), sharing=self.sharing)
+        safety.check_numerical_properties(SharedManifoldGeometry.transport, locals(), sharing=self.sharing)
         if uniform:
             return _project_ambient_uniform(x.frame, v.to_ut3(), None, self._companion(x, shared_data), who,
                                             left_boundary, right_boundary)
@@ -1167,7 +1169,7 @@ class SharedManifoldGeometry:
         match_types(SharedManifoldGeometry.randn, locals(), notes=tv_operations._METRIC_NOTES)
         who = 'SharedManifoldGeometry.randn'
         self._require_partition(x, who)
-        safety.check_properties(SharedManifoldGeometry.randn, locals(), sharing=self.sharing)
+        safety.check_numerical_properties(SharedManifoldGeometry.randn, locals(), sharing=self.sharing)
         if isinstance(x, ubv.UT3BasePoint):
             noise = ubv._noise(x.frame, tangent_stack_shape)
             v = _uniform_tangent(x.frame, utv_operations.utv_orthogonal_gauge_projection(
@@ -1229,7 +1231,7 @@ class SharedManifoldGeometry:
         uniform = _layer(who, x, v) == 'uniform'
         match_types(SharedManifoldGeometry.project_tied, locals(), notes=tv_operations._METRIC_NOTES)
         self._require_partition(x, who)
-        safety.check_properties(SharedManifoldGeometry.project_tied, locals(), sharing=self.sharing)
+        safety.check_numerical_properties(SharedManifoldGeometry.project_tied, locals(), sharing=self.sharing)
         if uniform:
             return _uniform_tangent(x.frame, backend_sharing.ufv_share_tucker_coordinates(
                 _gauged_coordinates(v, left_boundary, right_boundary, who), x.frame.shape, v._coordinate_masks,
@@ -1506,7 +1508,7 @@ class CorewiseGeometry:
             cv._require_at_point(x, v, who, 'v', cv.UT3CorewiseTangent)
         if self.sharing is not None:
             self._groups(x)
-        safety.check_properties(CorewiseGeometry.retract, locals(), sharing=self.sharing)
+        safety.check_numerical_properties(CorewiseGeometry.retract, locals(), sharing=self.sharing)
         if uniform:
             data = ut3_operations.ut3_corewise_add(x.data, v.coordinates)
             if self.sharing is not None:

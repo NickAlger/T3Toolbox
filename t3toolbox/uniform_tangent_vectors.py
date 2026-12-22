@@ -413,7 +413,6 @@ class UT3Frame(common.ExplicitEquality):
         True False
         """
         match_types(UT3Frame.allclose, locals())
-        _require_same_frame_structure(self, other, 'UT3Frame.allclose')
         a = masking.ufv_apply_frame_masks(self.data)
         b = masking.ufv_apply_frame_masks(other.data)
         return _supercores_allclose(tuple(a), tuple(b), len(self.stack_shape), rtol, atol)
@@ -806,29 +805,11 @@ def _require_legs_open_or_size_one(
                                            int(np.max(frame.right_ranks[-1], initial=0)), why.format(side='right'))
 
 
-def _require_same_frame_structure(frame_a: UT3Frame, frame_b: UT3Frame, who: str) -> None:
-    """Structural, every mode: the same padded supercore shapes, mode sizes and masks (a different mask is a different
-    tangent space)."""
-    shapes_a = tuple(np.shape(sc) for sc in frame_a.supercores)
-    shapes_b = tuple(np.shape(sc) for sc in frame_b.supercores)
-    if shapes_a != shapes_b:
-        raise ValueError('%s: the two frames have different supercore shapes (%s vs %s)' % (who, shapes_a, shapes_b))
-    if tuple(frame_a.shape) != tuple(frame_b.shape):
-        raise ValueError('%s: the two frames have different mode sizes (%s vs %s)'
-                         % (who, tuple(frame_a.shape), tuple(frame_b.shape)))
-    if frame_a.masks != frame_b.masks:
-        raise ValueError('%s: the two frames have different rank masks (different tangent spaces)' % who)
-
-
-def _require_same_frame(frame_a: UT3Frame, frame_b: UT3Frame, who: str) -> None:
-    """``who`` needs the two to be the same frame: the same structure (:py:func:`_require_same_frame_structure`, every
-    mode), then numerically equal real entries (``safety.frames_equal_or_skip`` on the masked supercores, safe mode);
-    an ``is`` fast path."""
-    if frame_a is frame_b:
-        return
-    _require_same_frame_structure(frame_a, frame_b, who)
-    if not safety_mod.frames_equal_or_skip(masking.ufv_apply_frame_masks(frame_a.data),
-                                           masking.ufv_apply_frame_masks(frame_b.data)):
+def _require_equal_frames(frame_a: UT3Frame, frame_b: UT3Frame, who: str) -> None:
+    """``who`` needs two frames of the same shapes and masks (its parse) to be the same frame: numerically equal real entries
+    (``safety.frames_equal_or_skip`` on the masked supercores), checked in safe mode, with an ``is`` fast path."""
+    if frame_a is not frame_b and not safety_mod.frames_equal_or_skip(masking.ufv_apply_frame_masks(frame_a.data),
+                                                                      masking.ufv_apply_frame_masks(frame_b.data)):
         raise ValueError('%s: the two are at different frames. Coordinates combine at the same frame; run inside '
                          'safety.unsafe() to skip this numerical check.' % who)
 
@@ -1503,13 +1484,13 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
             who:         str,
             other_type:  Optional[type] = None,         # None: this class
     ) -> None:
-        """``other`` of the class ``other_type`` (default this one), at the same frame (:py:func:`_require_same_frame`),
+        """``other`` of the class ``other_type`` (default this one), at the same frame (:py:func:`_require_equal_frames`),
         with the same stack ``K + C``."""
         other_type = type(self) if other_type is None else other_type
         if type(other) is not other_type:
             raise TypeError('%s takes a %s, not a %s' % (who, other_type.__name__, type(other).__name__))
         match_types(_UniformCoordinatesAtFrame._check_same_frame, locals(), who=who)
-        _require_same_frame(self.frame, other.frame, who)
+        _require_equal_frames(self.frame, other.frame, who)
 
     # ---- arithmetic -----------------------------------------------------------------------------------------------
     def __add__(

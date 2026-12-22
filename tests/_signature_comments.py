@@ -73,7 +73,7 @@ import typing as typ
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.type_patterns import (BOND_FAMILIES, BOUNDARY_ARGUMENTS, MODE_FAMILIES, SPACES, Given, Group,
                                                   Leaf, Spec, _annotation_choices, _class_fields, _specs, _states_pattern,
-                                                  _without_statements, type_pattern)
+                                                  _letters_by_frame, _without_statements, type_pattern)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAMILIES = sorted(MODE_FAMILIES + BOND_FAMILIES, key=len, reverse=True)       # longest first: rL before r
@@ -315,7 +315,7 @@ def from_annotation(comment: Comment, annotation: ast.AST) -> Comment:
         evaluated = _without_statements(whole, names)        # its frame, point and properties are not a pattern
         if evaluated is not whole and not _states_pattern(evaluated, names):
             return comment                               # it states nothing else
-        choices, specs = _annotation_choices(evaluated, names), _specs(evaluated)
+        choices, specs = _letters_by_frame(_annotation_choices(evaluated, names), whole, names), _specs(evaluated)
     except Exception as e:                           # noqa: BLE001 (the library's refusal, or a name not defined)
         return comment._replace(cls='unreadable', reason='%s' % e)
     spaces = {spec.space for spec in specs}

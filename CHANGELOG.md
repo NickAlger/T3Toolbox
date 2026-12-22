@@ -444,7 +444,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   The form `Annotated[NDArray, Spec(len='d', elm_shape=...)]`, and the tag `uniform`, are gone: they raise a `SyntaxError` that shows
   what to write.
 - **Signatures can state what holds of an object as a whole**: `Spec(frame='F', point='X', properties='orthonormal frame, tied')`,
-  and `safety.check_properties(f, locals())` checks an argument's frame and properties. The geometries of
+  and `safety.check_numerical_properties(f, locals())` checks, in safe mode, those that need the numbers; `match_types` checks
+  `minimal ranks`, `prefix masks` and the structure of a frame, in every mode. The geometries of
   `t3toolbox.manifold` do so; what they refuse is unchanged, and some refusals are worded differently.
 
 ### Fixed

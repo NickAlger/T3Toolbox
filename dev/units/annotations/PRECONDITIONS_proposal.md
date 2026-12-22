@@ -62,6 +62,14 @@ in the open; an agent that wants a new one has to change the function's type; an
   exactly; comments beside signatures state about 200 (a rough search). Until then they stay comments, and a leg of size 1 stays a check
   in the code and a comment, or a `1` in a shape that is written out.
 
+- **`limitations=` takes the same words as `properties=`, and is checked the same way** (the maintainer, 2026-12-22: "limitations are just a
+  duplicate of the properties, except written as limitations to clearly distinguish them as properties required by the implementation,
+  but not the mathematical function itself. In principle, the ideal library would have no uses of the limitations word; in practice it
+  may have some, and we can find them easily and work on removing them at any time"). So it is of arguments only.
+
+- **`squashed`** (the maintainer's word, 2026-12-22): both boundary legs have size 1, as `squash_tails` leaves them. Structural, read from
+  shapes or masks. **No stack stays a shape with no `C`**, as a limitation too: written out without it, no word.
+
 ## Proposed
 
 - **Words from a closed list**, from what the code checks today: orthogonal, orthonormal frame, tied, minimal ranks, gauged.

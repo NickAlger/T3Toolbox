@@ -470,14 +470,17 @@ def riesz(
 | `orthogonal(tt[i])`, `orthogonal(tucker[i])` | a T3 | every other core is orthogonal towards this one. `orthogonal(tt[d-1])` is left-orthogonal form, `orthogonal(tt[0])` right-orthogonal form |
 | `tied` | a T3, a base point, a tangent, a corewise vector | tied within each sharing group |
 | `gauged` | a tangent | its coordinates satisfy the gauge conditions |
-| `minimal ranks` | a T3 | its ranks are the structural minimum (with sharing, the shared one) |
+| `minimal ranks` | a T3 | its ranks are the structural minimum, its boundary legs as they are (with sharing, the shared one) |
+| `prefix masks` | a uniform object | on every edge the real slots come first, and the padding after them |
 
 A property may end in a condition: `gauged if not entrywise` reads the argument `entrywise`, and on a return
 `minimal ranks if x` says that the result has the property if the argument `x` has it.
 
-`match_types` does not read these. `safety.check_properties(f, locals())`, the line after it, does: the frames in every mode
-for their structure, and in safe mode for their numbers; and, in safe mode, `orthonormal frame` and `tied`. What it does not
-check is stated for the reader, and its docstring says which.
+What shapes and masks decide, `match_types` checks, in every mode: `minimal ranks`, `prefix masks`, and that arguments at one
+frame `F` have one structure. An argument at another frame `G`, named by its class alone, has ranks of its own (`rL_G`, `nD_G`);
+the two frames share `N` and the stacks. What needs the numbers, `safety.check_numerical_properties(f, locals())` checks in safe
+mode, on the next line: that the arguments at one frame are at the same one, `orthonormal frame` and `tied`. The rest is stated for
+the reader; its docstring says which.
 
 ## 8. Exact contractions
 

@@ -1,8 +1,8 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""The properties that signatures state (``Spec(frame=, properties=)``) and the checker that reads them,
-``safety.check_properties``.
+"""The properties that signatures state (``Spec(frame=, properties=)``) and what reads them: ``match_types`` where shapes and
+masks decide, ``safety.check_numerical_properties`` where the numbers do.
 
 :py:class:`TestTheGeometriesRefuse` breaks each condition of the geometries' functions in turn, on both layers: safe mode
 refuses, unsafe mode does not, and what needs no condition is accepted. It uses public functions only, so it says what is
@@ -19,8 +19,10 @@ import t3toolbox.tangent_vectors as bvf
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.uniform_tucker_tensor_train as ut3
+from t3toolbox.backend.algebra.ranks import compute_minimal_ranks
 from t3toolbox.backend.base import common
-from t3toolbox.backend.base.type_patterns import Property, Spec, Statement, signature_patterns, signature_statements
+from t3toolbox.backend.base.type_patterns import (Property, Spec, Statement, match_types, signature_patterns,
+                                                  signature_statements)
 
 SHARING = ('a', 'a', 'b')
 STRUCTURE = ((6, 6, 8), (3, 3, 2), (1, 3, 2, 1))
@@ -192,6 +194,79 @@ class TestTheLanguage(unittest.TestCase):
                 signature_statements(f)
 
 
+class TestWhatShapesAndMasksDecide(unittest.TestCase):
+    """``minimal ranks``, ``prefix masks`` and the structure of a frame: ``match_types``, in every mode."""
+
+    @staticmethod
+    def minimal(x: Annotated[Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain], Spec(properties='minimal ranks')]):
+        return match_types(TestWhatShapesAndMasksDecide.minimal, locals())
+
+    @staticmethod
+    def prefix(x: Annotated[ut3.UniformTuckerTensorTrain, Spec(properties='prefix masks if flag')], flag: bool = True):
+        return match_types(TestWhatShapesAndMasksDecide.prefix, locals())
+
+    def test_minimal_ranks_are_those_of_the_rank_functions(self):
+        """Ragged, uniform, and a uniform stack of the structures together; a boundary leg counts as open."""
+        rng, seen = np.random.default_rng(0), set()
+        N = (4, 3, 5)
+        xs = []
+        for _ in range(60):
+            n, r = tuple(rng.integers(1, 4, 3)), tuple(rng.integers(1, 5, 4))
+            if rng.random() < 0.6:
+                n, r = compute_minimal_ranks(N, n, r, left_boundary=None, right_boundary=None)
+            x = t3.TuckerTensorTrain.randn(N, tuple(map(int, n)), tuple(map(int, r)))
+            xs.append((x, x.has_minimal_ranks(None, None)))
+            seen.add(xs[-1][1])
+        self.assertEqual(seen, {True, False})
+        uniform = [ut3.UniformTuckerTensorTrain.from_t3(x, n=4, r=16) for x, _ in xs]
+        with safety.unsafe():
+            for (x, good), u in zip(xs, uniform):
+                for y in (x, u):
+                    with self.subTest(ranks=x.ranks, layer=type(y).__name__):
+                        if good:
+                            self.minimal(y)
+                        else:
+                            with self.assertRaisesRegex(ValueError, r'x must have minimal ranks: [nr]\[\d\] = \d+ is more than'):
+                                self.minimal(y)
+        all_good = [u for (_, good), u in zip(xs, uniform) if good]
+        self.minimal(ut3.UniformTuckerTensorTrain.stack(all_good))
+        one_bad = next(u for (_, good), u in zip(xs, uniform) if not good)
+        with self.assertRaisesRegex(ValueError, 'must have minimal ranks'):
+            self.minimal(ut3.UniformTuckerTensorTrain.stack(all_good + [one_bad]))
+
+    def test_prefix_masks(self):
+        x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)), n=4, r=3)
+        self.prefix(x)
+        self.prefix(x + x, flag=False)
+        with self.assertRaisesRegex(ValueError, 'x must have prefix masks: a mask has a slot of padding before a real one'):
+            self.prefix(x + x)                                                   # a sum puts the summands side by side
+        self.prefix(x)                                                           # and a refusal is not remembered
+
+    def test_the_letters_of_another_frame(self):
+        """``F`` has its class's letters; ``G`` has its own, but for ``d``, ``N`` and the stacks."""
+        for tangent, frame in ((bvf.T3Tangent, bvf.T3Frame), (ubv.UT3Tangent, ubv.UT3Frame)):
+            def one(v: Annotated[tangent, Spec(frame='F')], f: Annotated[frame, Spec(frame='F')]):
+                return match_types(one, locals())
+
+            def two(v: Annotated[tangent, Spec(frame='G')], f: Annotated[frame, Spec(frame='F')]):
+                return match_types(two, locals())
+
+            def points(ranks, shape=(6, 6, 8), stack=()):
+                x = t3.TuckerTensorTrain.randn(shape, *ranks, stack_shape=stack)
+                x = x if frame is bvf.T3Frame else ut3.UniformTuckerTensorTrain.from_t3(x, N=8)
+                return t3m.MANIFOLD.base_point(x).frame
+            f, g = points(STRUCTURE[1:]), points(((2, 2, 2), (1, 2, 2, 1)))
+            with self.subTest(frame=frame.__name__):
+                v = t3m.MANIFOLD.randn(g)
+                two(v, f)
+                two(t3m.MANIFOLD.randn(f), f)                                    # G may be F
+                with self.assertRaisesRegex(ValueError, 'one: .* disagree on'):
+                    one(v, f)
+                for other in (points(STRUCTURE[1:], (6, 6, 7)), points(STRUCTURE[1:], stack=(2,))):
+                    with self.assertRaisesRegex(ValueError, r'two: .* disagree on (N|C|the number)'):
+                        two(v, other)
+
+
 class TestTheChecker(unittest.TestCase):
 
     def test_conditions(self):
@@ -205,9 +280,9 @@ class TestTheChecker(unittest.TestCase):
                 with self.subTest(function=function.__name__, flag=flag):
                     if any(flag is r or flag == r and type(flag) is type(r) for r in refused):
                         with self.assertRaisesRegex(ValueError, 'requires x tied'):
-                            safety.check_properties(function, dict(x=x, flag=flag), sharing=SHARING)
+                            safety.check_numerical_properties(function, dict(x=x, flag=flag), sharing=SHARING)
                     else:
-                        safety.check_properties(function, dict(x=x, flag=flag), sharing=SHARING)
+                        safety.check_numerical_properties(function, dict(x=x, flag=flag), sharing=SHARING)
 
     def test_what_has_no_check_cannot_be_asked_of_an_argument(self):
         x = t3.TuckerTensorTrain.randn(*STRUCTURE)
@@ -217,7 +292,7 @@ class TestTheChecker(unittest.TestCase):
         def unknown_condition(x: Annotated[t3.TuckerTensorTrain, Spec(properties='tied if flag')]): ...
         for f in (gauged, unknown_condition):
             with self.subTest(f=f.__name__), self.assertRaises(SyntaxError):
-                safety.check_properties(f, dict(x=x))
+                safety.check_numerical_properties(f, dict(x=x))
 
     def test_a_refusal_names_the_function_and_the_arguments(self):
         c = _Case('ragged')

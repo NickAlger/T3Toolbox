@@ -112,8 +112,9 @@ def _last_axis(terms):
 
 
 def _is(axis, letters, old: bool) -> bool:
-    """Whether an axis is a member [i] of one of ``letters`` (in a uniform array, the bare letter)."""
-    return axis is not None and axis.name in letters and (axis.index == ('i', 0) or old and axis.index is None)
+    """Whether an axis is a member [i] of one of ``letters`` (in a uniform array, the bare letter);
+    ``nD_G``, of an object at another frame, is an ``nD``."""
+    return axis is not None and str(axis.name).split('_')[0] in letters and (axis.index == ('i', 0) or old and axis.index is None)
 
 
 def _text(axis) -> str:

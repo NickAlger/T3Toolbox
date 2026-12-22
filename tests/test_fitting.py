@@ -864,21 +864,16 @@ class TestTheUniformSameFrameGuard(unittest.TestCase):
         real = self.real_slots()[0]
         D[(0,) + tuple(np.argwhere(real[0])[0])] += 1.0
         p = self.at(self.frame_with((D,) + tuple(self.frame.data[1:4])))
-        with self.assertRaises(ValueError) as caught:
-            self.model.gn_hessian(p)
-        self.assertEqual(str(caught.exception), "trial tangent must live at the model's frame (it is at a different "
-                                                'frame); run inside safety.unsafe() to skip this numerical check')
+        self.refused(lambda: self.model.gn_hessian(p), 'the two are at different frames')
         with safety.unsafe():
             self.model.gn_hessian(p)                                                     # the numerical check skipped
 
     def refused(self, call, words):
-        with self.assertRaises(ValueError) as caught:
+        with self.assertRaisesRegex(ValueError, '^LocalModel(.|\n)*' + words):
             call()
-        self.assertEqual(str(caught.exception), words)
 
     def test_a_frame_of_other_rank_masks_is_refused_in_every_mode(self):
-        words = ("trial tangent must live at the model's frame: its frame has other rank masks, a different tangent "
-                 'space')
+        words = r"disagree on the mask m(.|\n)*The trial tangent must be at the model's frame"
         p = self.at(self.other_masks_frame())
         self.assertEqual(tuple(p.frame.shape), tuple(self.frame.shape))                  # only the masks differ
         for name in ('gn_hessian', 'evaluate', 'retract'):
@@ -893,14 +888,12 @@ class TestTheUniformSameFrameGuard(unittest.TestCase):
         import jax
         p = self.at(self.other_masks_frame())
         self.refused(lambda: jax.jit(lambda m, q: _raw(m.gn_hessian(q))[0])(self.model, p),
-                     "trial tangent must live at the model's frame: its frame has other rank masks, a different "
-                     'tangent space')
+                     'disagree on the mask m')
 
-    def test_a_frame_padded_wider_keeps_the_words_of_core_shapes(self):
+    def test_a_frame_padded_wider_is_refused_in_every_mode(self):
         wide = ubv.UT3Frame.from_t3frame(self.frame.to_t3frame(), N=7, nD=5, nU=5, rL=5, rR=5)
         p = t3m.MANIFOLD.randn(wide)
-        words = ("trial tangent must live at the model's frame: its frame has different core shapes (((3, 5, 7), "
-                 '(3, 5, 5, 5), (3, 5, 5, 5), (3, 5, 5, 5)) vs ((3, 4, 7), (3, 4, 4, 4), (3, 4, 4, 4), (3, 4, 4, 4)))')
+        words = r"disagree on the padded width (.|\n)*The trial tangent must be at the model's frame"
         with self.subTest(mode='safe'):
             self.refused(lambda: self.model.gn_hessian(p), words)
         with self.subTest(mode='unsafe'):
@@ -916,8 +909,7 @@ class TestTheUniformSameFrameGuard(unittest.TestCase):
         other = ut3.UniformTuckerTensorTrain.from_t3(
             t3.TuckerTensorTrain.randn((4, 5, 4), (2, 3, 2), (1, 2, 2, 1)), N=7, n=4, r=4)
         p = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(other).frame)
-        words = ("trial tangent must live at the model's frame: its frame has other mode sizes ((4, 5, 4) vs "
-                 '(4, 5, 3)), a different tangent space')
+        words = r"disagree on N\[2\](.|\n)*The trial tangent must be at the model's frame"
         self.refused(lambda: self.model.gn_hessian(p), words)
         with safety.unsafe():
             self.refused(lambda: self.model.gn_hessian(p), words)

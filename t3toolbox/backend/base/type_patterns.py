@@ -860,10 +860,14 @@ def _names(body, source: str) -> typ.Tuple[typ.Tuple, typ.Tuple]:
     return tuple(kinds.items()), tuple((name, int(far == 0)) for name, far in reach.items())
 
 
+def _letters(pattern: TypePattern) -> typ.Set[str]:
+    """The names of a pattern: groups, sizes, families, and the padded widths of its uniform arrays."""
+    widths = {a.name for leaf in _leaves(pattern.body) if leaf.length is not None for a in _sizes(leaf) if isinstance(a, Axis)}
+    return {name for name, _ in pattern.names} | {name for name in widths if isinstance(name, str)}
+
+
 def _renamed(pattern: TypePattern, table: typ.Dict[str, str]) -> TypePattern:
-    leaves = list(_leaves(pattern.body))
-    widths = {a.name for leaf in leaves if leaf.length is not None for a in _sizes(leaf) if isinstance(a, Axis)}
-    used = {name for name, _ in pattern.names} | {name for name in widths if isinstance(name, str)}
+    used = _letters(pattern)
     for old, new in table.items():
         if old in ('d', 'i') or new in ('d', 'i') or not _is_name(new):
             raise _declaration_error(pattern.text, 'cannot rename %s to %s: d and i keep their names' % (old, new))
@@ -941,7 +945,7 @@ class Spec:
     A ``Spec`` of the fields below says what holds of an object as a whole, and stands beside its class, or beside the
     ``Union`` of the ragged and the uniform class: ``Annotated['T3Tangent', Spec(frame='F', properties='orthonormal frame')]``.
     It has none of the fields above, and :py:func:`match_types` does not read it
-    (:py:func:`~t3toolbox.safety.check_properties` does):
+    (:py:func:`~t3toolbox.safety.check_numerical_properties` does):
 
     - ``frame``: a letter; objects with one letter are at one frame (a frame is itself);
     - ``point``: a letter; objects with one letter belong to one point. Stated only, not checked;
@@ -998,8 +1002,10 @@ class Spec:
 
 #: The words of ``Spec(properties=)``. ``orthogonal(tt[i])``: every other core is orthogonal towards TT core ``i``, so
 #: ``orthogonal(tt[d-1])`` is left-orthogonal form and ``orthogonal(tt[0])`` right-orthogonal form; ``orthogonal(tucker[i])``
-#: likewise. ``tied``: tied within each sharing group, the Tucker factors of a point, or a vector.
-PROPERTIES = ('orthonormal frame', 'orthogonal(tt[i])', 'orthogonal(tucker[i])', 'tied', 'gauged', 'minimal ranks')
+#: likewise. ``tied``: tied within each sharing group, the Tucker factors of a point, or a vector. ``minimal ranks`` and
+#: ``prefix masks`` (the real slots of every mask come first) are read from shapes and masks: :py:func:`match_types` checks them.
+PROPERTIES = ('orthonormal frame', 'orthogonal(tt[i])', 'orthogonal(tucker[i])', 'tied', 'gauged', 'minimal ranks',
+              'prefix masks')
 
 _STATEMENT = ('frame', 'point', 'properties')
 _PROPERTY = re.compile(r'(?P<word>orthogonal\((?:tt|tucker)\[[\w+\- ]+\]\)|[a-z]+(?: (?!if )[a-z]+)*)'
@@ -1079,6 +1085,80 @@ def _statements(annotation, namespace) -> typ.List[typ.Tuple[typ.Tuple[type, ...
         raise SyntaxError('%r stands beside a class, or a Union of classes, and once; the Python type beside it is %s'
                           % (specs[0], typ.get_args(annotation)[0]))
     return [(classes, _read_statement(specs[0]))]
+
+
+def _letters_by_frame(choices, annotation, namespace: typ.Dict[str, typ.Any]):
+    """The (class, pattern) pairs of an annotation, where an object at the frame ``F`` has its class's letters, and one at
+    another frame ``G``, named by its class alone, letters of its own: ``nD_G``, ``rL_G``, ``mnD_G``. The two frames share
+    ``d``, the mode sizes ``N`` and the stacks ``C`` and ``K``; where more differs, the shapes are written out."""
+    frames = {cls: statement.frame for classes, statement in _statements(annotation, namespace) for cls in classes}
+    out = []
+    for cls, pattern in choices:
+        frame = frames.get(cls)
+        if frame not in (None, 'F') and pattern == class_pattern(cls):
+            own = _letters(pattern) - {'d', 'N', 'C', 'K'}
+            pattern = pattern.renamed(**{name: '%s_%s' % (name, frame) for name in own})
+        out.append((cls, pattern))
+    return out
+
+
+def _above_minimal(fields: typ.Tuple) -> typ.Optional[str]:
+    """The first rank of a T3, ``(tucker_cores, tt_cores)`` or ``(tucker_supercore, tt_supercore, shape, masks)``, that is larger
+    than its neighbours allow, in words; ``None`` if its ranks are minimal. A boundary leg keeps its size, and bounds the
+    ranks beside it."""
+    if len(fields) == 2:
+        N = [B.shape[-1] for B in fields[0]]
+        n = [np.array(B.shape[-2]) for B in fields[0]]
+        r = [np.array(G.shape[-3]) for G in fields[1]] + [np.array(G.shape[-1]) for G in fields[1][-1:]]
+    else:
+        N, (n, r) = fields[2], (mask.sum(axis=-1) for mask in fields[3])
+    d = len(N)
+    for i in range(d):
+        for name, rank, bounds in (('n[%d]' % i, n[i], (('N[%d]' % i, N[i]), ('r[%d]*r[%d]' % (i, i + 1), r[i] * r[i + 1]))),
+                                   ('r[%d]' % i, r[i], (('n[%d]*r[%d]' % (i, i + 1), n[i] * r[i + 1]),) if i > 0 else ()),
+                                   ('r[%d]' % (i + 1), r[i + 1], (('r[%d]*n[%d]' % (i, i), r[i] * n[i]),) if i < d - 1 else ())):
+            for text, bound in bounds:
+                if np.any(rank > bound):
+                    k = np.argmax(np.ravel(rank > bound))            # the first stack element that breaks it
+                    return '%s = %d is more than %s = %d' % (name, np.ravel(rank)[k], text,
+                                                             np.ravel(np.broadcast_to(bound, np.shape(rank)))[k])
+    return None
+
+
+def _with_gaps(fields: typ.Tuple) -> typ.Optional[str]:
+    """Says that a mask among the arrays of an object has a slot of padding before a real one; ``None`` if none has."""
+    for value in fields:
+        if isinstance(value, tuple) and _with_gaps(value):
+            return _with_gaps(value)
+        if type(value) is np.ndarray and value.dtype == bool and np.any(value[..., 1:] & ~value[..., :-1]):
+            return 'a mask has a slot of padding before a real one'
+    return None
+
+
+_STRUCTURAL = {'minimal ranks': _above_minimal, 'prefix masks': _with_gaps}   # property -> why an object has it not, or None
+
+
+def is_asked_for(p: Property, names: typ.Mapping[str, typ.Any], who: str, argument: str) -> bool:
+    """Whether the condition of a property of an argument holds: the value named after ``if`` is neither ``None`` nor
+    ``False``."""
+    if p.condition is None:
+        return True
+    if p.condition not in names:
+        raise SyntaxError('%s, the annotation of %s: "%s if %s" names no argument' % (who, argument, p.word, p.condition))
+    value = names[p.condition]
+    return (value is not None and value is not False) != p.negated
+
+
+def _check_structural_properties(function, values, fields: typ.Mapping[str, typ.Any], who: str) -> None:
+    """The properties of the arguments that shapes and masks decide (:py:data:`_STRUCTURAL`). ``fields``: the objects among
+    the arguments, taken apart."""
+    for name, found in signature_statements(function).items():
+        for classes, statement in found if name in fields else ():
+            for p in statement.properties if isinstance(values[name], classes) else ():
+                if p.word in _STRUCTURAL and is_asked_for(p, values, who, name):
+                    why = _STRUCTURAL[p.word](fields[name])
+                    if why is not None:
+                        raise _Refusal(ValueError, (name,), '%s must have %s: %s.' % (name, p.word, why))
 
 
 _STATEMENTS: 'weakref.WeakKeyDictionary' = weakref.WeakKeyDictionary()    # function -> what its signature states
@@ -1405,10 +1485,10 @@ def _read_signature(
             if name == 'return':
                 continue
             try:
-                annotation = _without_statements(_evaluated(annotation, namespace), namespace)
+                stated, annotation = annotation, _without_statements(_evaluated(annotation, namespace), namespace)
                 if not _states_pattern(annotation, namespace) and name not in BOUNDARY_ARGUMENTS:
                     continue
-                choices = _annotation_choices(annotation, namespace)
+                choices = _letters_by_frame(_annotation_choices(annotation, namespace), stated, namespace)
                 patterns[name] = choices[0][1]
                 if any(isinstance(term, Sum) for _, pattern in choices for leaf in _leaves(pattern.body)
                        for term in itertools.chain(_terms(leaf), leaf.real or (), (leaf.mask,))):
@@ -2495,6 +2575,7 @@ def match_types(
     given = {} if given is None else given
     if values is not None:
         function = getattr(function, '__func__', function)   # a classmethod, cls.f: its function
+        stated = signature_statements(function)
         patterns, objects = _read_signature(function)
         if not patterns:
             raise SyntaxError('%s: no parameter has a pattern in its annotation' % function.__qualname__)
@@ -2511,6 +2592,7 @@ def match_types(
                     raise _refused(refusal, who, notes) from None
             taken[name] = (value, pattern)
         arguments = {**taken, **arguments}
+        structural = {name: value for name, (value, _) in taken.items() if name in objects} if stated else {}
     if first:                                        # the arguments named first are read first: a conflict blames a later one
         unknown = [name for name in first if name not in arguments]
         if unknown:
@@ -2525,15 +2607,16 @@ def match_types(
         hit = _CACHE.get(key)
     except (TypeError, AttributeError, ValueError):  # a value that cannot be keyed: the slow path, which says why
         key = hit = None
-    if hit is not None:
-        _CACHE.move_to_end(key)
-        return hit
     try:
-        result = _match(given, arguments)
+        result = _match(given, arguments) if hit is None else hit
+        if values is not None and structural:        # after the parse: the objects are well formed
+            _check_structural_properties(function, values, structural, who)
     except _Refusal as refusal:
         hint = _order_hint(given, arguments) if refusal.arguments and refusal.kind is not SyntaxError else None
         raise _refused(refusal, who or function, notes, hint) from None
-    if key is not None:
+    if hit is not None:
+        _CACHE.move_to_end(key)
+    elif key is not None:
         _CACHE[key] = result
         if len(_CACHE) > _CACHE_SIZE:
             _CACHE.popitem(last=False)               # the least recently used

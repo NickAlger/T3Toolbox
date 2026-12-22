@@ -68,7 +68,7 @@ import typing as typ
 import numpy as np
 
 from t3toolbox.backend.base.common import jax_available, tree_contains_jax
-from t3toolbox.backend.base.type_patterns import Property, signature_statements
+from t3toolbox.backend.base.type_patterns import _STRUCTURAL, is_asked_for, signature_statements
 
 __all__ = [
     'SafetyTolerances',
@@ -85,6 +85,7 @@ __all__ = [
     'require',
     'frames_equal',
     'frames_equal_or_skip',
+    'check_numerical_properties',
 ]
 
 DEFAULT_RTOL_NUMPY = 1e-9        # numpy float64
@@ -264,21 +265,20 @@ def frames_equal_or_skip(data1, data2):
     return _arrays_allclose(flat1, flat2, rtol)
 
 
-def check_properties(
+def check_numerical_properties(
         function:  typ.Callable,                     # the calling function, whose signature states the properties
         values:    typ.Mapping[str, typ.Any],        # its arguments: locals(), before any is reassigned
 
         sharing: typ.Optional[typ.Sequence] = None,  # the group label of each mode, for "tied"; None: nothing is shared
 ) -> None:
-    '''Check what a signature states of its arguments, ``Spec(frame='F', properties='orthonormal frame')``, or raise a
-    ``ValueError`` that names the function, the argument and the way out. The second line of a function, after
-    ``match_types(f, locals())``, which reads the shapes.
+    '''Check what a signature states of the numbers in its arguments, ``Spec(frame='F', properties='orthonormal frame')``, or
+    raise a ``ValueError`` that names the function, the argument and the way out. In safe mode, and not under a jax trace.
+    The second line of a function, after ``match_types(f, locals())``, which decides in every mode whatever shapes and masks
+    say: that two frames have one structure, ``minimal ranks``, ``prefix masks``.
 
-    - ``frame='F'``: the arguments with one letter are at one frame. The same structure (core shapes, masks) in every mode;
-      the same numbers in safe mode.
-    - ``properties=``: in safe mode, and not under a jax trace. ``orthonormal frame`` and ``tied`` have a check. A property
-      whose condition does not hold is not asked for: ``if entrywise`` reads the argument of that name, ``if sharing`` the
-      argument of this function.
+    - ``frame='F'``: the arguments with one letter are at one frame: its cores are equal in each.
+    - ``properties=``: ``orthonormal frame`` and ``tied``. A property whose condition does not hold is not asked for:
+      ``if entrywise`` reads the argument of that name, ``if sharing`` the argument of this function.
 
     **Not checked here**: that a :py:class:`~t3toolbox.tangent_vectors.T3Tangent` is tied, which needs the base point's
     companion, so the function that has it checks; ``point=``; and what is stated of the return.
@@ -289,12 +289,13 @@ def check_properties(
     >>> import numpy as np
     >>> import t3toolbox as t3t
     >>> import t3toolbox.safety as safety
-    >>> from t3toolbox.backend.base.type_patterns import Spec
+    >>> from t3toolbox.backend.base.type_patterns import Spec, match_types
     >>> def cosine(
     ...         u: typ.Annotated[t3t.T3Tangent, Spec(frame='F', properties='orthonormal frame')],
     ...         v: typ.Annotated[t3t.T3Tangent, Spec(frame='F')],
     ... ):
-    ...     safety.check_properties(cosine, locals())
+    ...     match_types(cosine, locals())
+    ...     safety.check_numerical_properties(cosine, locals())
     ...     u, v = u.gauged(), v.gauged()
     ...     return u.coordinate_dot(v) / (u.coordinate_norm() * v.coordinate_norm())
     >>> np.random.seed(0)
@@ -318,9 +319,9 @@ def check_properties(
         if stated.frame is not None:
             first, other = at.setdefault(stated.frame, (name, frame))
             if other is not frame:
-                _frames(frame)._require_same_frame(other, frame, '%s, the arguments %s and %s' % (who, first, name))
+                _frames(frame)._require_equal_frames(other, frame, '%s, the arguments %s and %s' % (who, first, name))
         for p in stated.properties:
-            if not _is_asked_for(p, {'sharing': sharing, **values}, who, name):
+            if p.word in _STRUCTURAL or not is_asked_for(p, {'sharing': sharing, **values}, who, name):
                 continue
             if p.word == 'orthonormal frame':
                 _frames(frame)._require_orthogonal_frame(frame, who)
@@ -329,16 +330,6 @@ def check_properties(
             else:
                 raise SyntaxError('%s, the annotation of %s: %r has no check, so an argument cannot ask for it'
                                   % (who, name, p.word))
-
-
-def _is_asked_for(p: Property, names: typ.Mapping[str, typ.Any], who: str, argument: str) -> bool:
-    '''Whether the condition of a property holds: the value named after ``if`` is not ``None`` and not ``False``.'''
-    if p.condition is None:
-        return True
-    if p.condition not in names:
-        raise SyntaxError('%s, the annotation of %s: "%s if %s" names no argument' % (who, argument, p.word, p.condition))
-    value = names[p.condition]
-    return (value is not None and value is not False) != p.negated
 
 
 def _frames(frame):  # the module of a frame's layer (they import this one)
@@ -353,7 +344,7 @@ def _require_tied(x, sharing, who: str, argument: str) -> None:
     if hasattr(x, 'centers'):                        # a base point: its Tucker factors are the frame's down cores
         data = x.frame.data
         data = (data[0], data[2]) + (() if len(data) == 4 else (data[4], (data[5][0], data[5][2])))
-    elif hasattr(x, 'frame'):                        # a tangent: see check_properties
+    elif hasattr(x, 'frame'):                        # a tangent: see check_numerical_properties
         return
     else:                                            # a T3, or a corewise vector
         data = x.coordinates + ((x.shape, x._full_masks) if hasattr(x, 'masks') else ()) if hasattr(x, 'coordinates') else x.data
