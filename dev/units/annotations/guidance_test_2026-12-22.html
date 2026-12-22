@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Do agents write good signatures?</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+@media (max-width: 700px) { main { padding: 1rem .8rem 3rem; } table { font-size: .84rem; } th, td { padding: .35rem .4rem; overflow-wrap: break-word; } pre { font-size: .72rem; padding: .6rem; } h1 { font-size: 1.4rem; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Do agents write good signatures from the guidance?</h1>
+<p class="meta">For Nick. 22 December 2026. A test of <code>docs/contributor/signature_style.md</code>.</p>
+<p class="ask"><strong>What I need from you:</strong> your view on four additions to the guidance (below), and on one function where all four agents disagreed with our signature.</p>
+<h2>In short</h2>
+<p>The agents got the mathematics right. <strong>None added a requirement because of how a function is used,</strong> and none asked for minimal ranks, or for closed legs where wide ones work. The mistakes were quieter, and mostly the same in all four. The new section made little visible difference: agents without it did nearly as well. That is only one run of each, so take it as a hint.</p>
+<h2>The test</h2>
+<p>Four agents each annotated the same eleven functions. They saw the code without annotations or comments. I had taken what the functions ask for out of the docstrings, so they had to work it out. They could run the library but not read its signatures. Two had the page with the new section, "Deciding what it says"; two had the page without it. All had the project guide, which already says not to add preconditions.</p>
+<p>I compared their signatures with ours, ran 76 calls that a right signature accepts or refuses, and used the test suite's checker on what the functions return.</p><table><thead><tr><th>Agent</th><th>New section?</th><th>Calls judged wrongly</th><th>Different from ours in what is asked of an argument</th></tr></thead><tbody><tr><td>Opus</td><td>yes</td><td>2</td><td>the augmented frame</td></tr><tr><td>Opus</td><td>no</td><td>4</td><td>the augmented frame</td></tr><tr><td>Sonnet</td><td>yes</td><td>4</td><td>the augmented frame</td></tr><tr><td>Sonnet</td><td>no</td><td>4</td><td>the augmented frame. One limitation, and "gauged" on a result, only as comments</td></tr></tbody></table><h2>What they got right</h2><table><thead><tr><th>Function</th><th>The trap</th><th>Result</th></tr></thead><tbody><tr><td><code>tv_to_t3</code></td><td>The frame is usually orthonormal in use. The function needs that only with shared factors.</td><td>4 of 4: <code>orthonormal frame if shared_data</code></td></tr><tr><td><code>tv_apply_transpose</code></td><td>The same: nothing is needed</td><td>4 of 4</td></tr><tr><td><code>transport</code></td><td>The new frame must be orthonormal, the old one need not be</td><td>4 of 4</td></tr><tr><td><code>ut3_norm_orthogonalized</code></td><td>Needs left-orthogonal form. A wide leg is fine: it is read as open.</td><td>4 of 4, with that remark</td></tr><tr><td><code>fv_center_factors</code></td><td>Runs on any frame, but its result means nothing without an orthonormal one</td><td>4 of 4</td></tr><tr><td><code>fv_augmented_frame</code></td><td>Closed legs are a limitation, not a property</td><td>4 of 4</td></tr><tr><td><code>t3_inner_product</code></td><td>Two T3s of different ranks. An open leg must agree.</td><td>4 of 4</td></tr></tbody></table><h2>What went wrong</h2><table><thead><tr><th>Where</th><th>What they wrote</th><th>Why it matters</th></tr></thead><tbody><tr><td><code>transport</code>: 4 of 4</td><td>The old and the new frame share their stack <code>C</code></td><td><strong>Too strict.</strong> Our function also moves vectors from four frames to one. The agents followed the rule that a class named alone shares its stacks.</td></tr><tr><td><code>ut3_segment</code>, <code>t3_absorb_weights</code>: 4 of 4</td><td>Nothing about what the result keeps</td><td>Too little. In <code>tv_to_t3</code> three agents also left out that the result is tied. A piece of a left-orthogonal T3 is left-orthogonal, and a caller can use that.</td></tr><tr><td><code>fv_center_factors</code>: 3 of 4</td><td>Ragged cores only</td><td><strong>Too strict.</strong> The body works on uniform arrays too, and the library uses it so.</td></tr><tr><td><code>t3_absorb_weights</code>: 3 of 4</td><td>One set of weights for each T3 only</td><td>Not really a mistake: that one set may serve a whole stack is our choice, and the code does not say so.</td></tr></tbody></table><h2>Where they may be right</h2>
+<h3>A. The augmented frame</h3>
+<p>All four ask <code>fv_augmented_frame</code> for an <strong>orthonormal</strong> old frame. Ours does not ask. It promises <code>orthonormal frame if old_frame</code>: the result is orthonormal if the old frame was. I checked with a frame whose Tucker cores were doubled: the old cores are kept exactly, and the new rows are orthogonal to them. So the function makes sense there. <strong>I would keep ours.</strong> In fairness to the agents, the docstring I gave them called the result "a frame of an orthogonal representation", which points their way.</p>
+<h3>B. The truncated product by swaps</h3>
+<p>Three of four stated a limitation that we had left as a comment, because I thought the language could not say it:</p><pre><code>Spec(limitations='squashed if max_tucker_ranks, squashed if max_tt_ranks, '
+                 'squashed if rtol, squashed if atol')</code></pre><p>It can. I have adopted theirs, and it replaces a check written by hand.</p>
+<h2>What I would add to the guidance</h2>
+<p>Each line answers a mistake that at least three agents made. I have <strong>not</strong> added them yet.</p><table><thead><tr><th>Addition</th><th>Answers</th></tr></thead><tbody><tr><td>"A class named alone shares its stacks with the other arguments. Where the function takes any stacks, write the letters out."</td><td>the stacks of <code>transport</code></td></tr><tr><td>"What the function only passes on is stated on the return, <code>orthonormal frame if old_frame</code>, and not asked of the argument."</td><td>the augmented frame; what a result keeps</td></tr><tr><td>"A body that only takes its cores site by site works on both layers: <code>RaggedOrUniform</code>."</td><td><code>fv_center_factors</code></td></tr><tr><td>"What the code cannot show, such as one set of weights for a whole stack, stands in the docstring in words, for whoever changes the signature later."</td><td>the weights</td></tr></tbody></table><p><strong>I would also shorten the new section</strong> to your rulings (stacks, needs, boundary legs) and these four lines, and drop the list of questions at its start: agents did about as well without it. <strong>The alternative</strong> is to keep the questions, since one run of each is thin evidence. Either way it is an edit of a few lines, easily undone.</p>
+<h2>Fixed along the way</h2><table><thead><tr><th>What</th><th>State</th></tr></thead><tbody><tr><td>The web pages showed shapes only: no properties, no limitations, no real slots of uniform arrays. It also broke the documentation build.</td><td>Fixed. <strong>One gap is left:</strong> a method with separate ragged and uniform cases, such as <code>MANIFOLD.riesz</code>, shows only its short forms, which leave the properties out.</td></tr><tr><td>The page on type patterns did not say what <code>if sharing</code> reads, how to write "a or b", or that a frame can be tied. All four agents stumbled on some of this.</td><td>Fixed</td></tr><tr><td>Comments on the optimizers said that closed legs are needed "on a manifold geometry" only</td><td>Fixed</td></tr></tbody></table><h2>Limits of the test</h2>
+<p>Eleven functions, one run each. The language page shows examples from the library. Both Sonnet agents saw a little of our signatures in error messages. They said so, and by their account had most of those answers already. I graded against our own signatures, which are not beyond doubt, as B shows.</p></main></body></html>
