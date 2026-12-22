@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan: the uniform notation</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+@media (max-width: 700px) { main { padding: 1rem .8rem 3rem; } table { font-size: .84rem; } th, td { padding: .35rem .4rem; overflow-wrap: break-word; } pre { font-size: .72rem; padding: .6rem; } h1 { font-size: 1.4rem; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Plan: the uniform notation</h1>
+<p class="meta">For Nick. 21 December 2026. The measurements, and what I would build. Nothing is built.</p>
+<p class="ask"><strong>What I need from you:</strong> a yes to the plan, and the three decisions at the end. The first one matters most.</p>
+<h2>In short</h2>
+<p>The library already behaves the way the new notation says it should. In 391,000 comparisons, 14 functions contradict their signatures, and only one of those looks like a plain mistake. Reading the masks costs next to nothing. The work is large but mostly mechanical: about 2,400 lines, which a script can convert.</p>
+<h2>What I measured</h2>
+<p>I ran 70 test files (2,140 tests, all passing). On each call that returned, I compared the padded widths and the masks that share a letter.</p><table><thead><tr><th>Question</th><th>Answer</th></tr></thead><tbody><tr><td>Do widths and masks match their letters?</td><td>391,000 comparisons, 1,600 mismatches, all in 15 functions. One of the 15 was my recorder's fault.</td></tr><tr><td>Do sums and products of masks combine as written?</td><td>Yes, all 207 tried, apart from that false alarm.</td></tr><tr><td>What does reading the masks cost?</td><td>1 to 3 µs for each set. The matcher takes about 31 µs, in calls of 1 to 30 ms.</td></tr><tr><td>How many lines change?</td><td>1,362 for arrays and 1,056 for masks, in 30 files. About 150 are not plain letters, and most of those would not change.</td></tr><tr><td>How many stay?</td><td>2,123 ragged lines, and 190 of functions that take either layer.</td></tr></tbody></table><p><strong>What this cannot see:</strong> functions whose return has no type, and anything the tests never try.</p><h2>The 14 functions</h2><table><thead><tr><th>What</th><th>Where</th><th>To do</th></tr></thead><tbody><tr><td><strong>Another padding is accepted on purpose</strong></td><td><code>project_ambient</code> and its two helpers, <code>ufv_padded_centers</code>, <code>PackedVectors.allclose</code>: the width <code>N</code>. Four helpers of the corewise gradient and Hessian: the width <code>r</code></td><td>A second letter for the second width</td></tr><tr><td><strong>The storage changes, the ranks do not</strong></td><td><code>ut3_pad_ranks</code>, <code>ufv_compact_frame</code></td><td>New mask letters on the return</td></tr><tr><td><strong>One class, two sets of ranks</strong></td><td><code>transport</code> (its short <code>@overload</code> lines), <code>_minimal</code></td><td>Different letters</td></tr><tr><td><strong>Wrong letter</strong></td><td><code>_raw_sweep_step_masks</code>: a new mask called by the input's letter</td><td>Correct it</td></tr></tbody></table><p><strong>A correction.</strong> I told you no function returns the same number of real slots in another pattern under the same letter. Two do: the pair whose storage changes. Your rule stands (one letter, one pattern), and they need new letters.</p>
+<h2>The main risk</h2>
+<p>Today a shared letter on the uniform layer is not compared. Once it is, it becomes a requirement. 207 functions take two or more uniform arguments under the same letters. For most that is right: a frame and its coordinates belong together. But where a function works today with two different paddings, the new check would refuse a call that works. That is a limitation added by accident, which <code>CLAUDE.md</code> warns against.</p>
+<p>So before a function is converted, a script pads one argument wider and calls it:</p><table><thead><tr><th>It then</th><th>So the signature says</th></tr></thead><tbody><tr><td>works, with the right numbers</td><td>two width letters: nothing new is refused</td></tr><tr><td>fails, or gives wrong numbers</td><td>one letter: the requirement was always there, and now has a clear message</td></tr></tbody></table><h2>The pieces</h2><table><thead><tr><th>#</th><th>Piece</th><th>Size</th></tr></thead><tbody><tr><td>1</td><td><strong>The matcher learns the notation</strong>: <code>real=</code>, named masks, <code>⊕</code>, <code>⊗</code>. It compares masks and widths. Old and new can be read side by side meanwhile.</td><td>about 250 lines</td></tr><tr><td>2</td><td><strong>The probe</strong>: which functions accept two paddings.</td><td>a script, kept as a test</td></tr><tr><td>3</td><td><strong>The conversion</strong>, by script, a folder at a time: <code>algebra</code>, <code>sampling</code>, <code>optimization</code>, then the classes and the frontend.</td><td>2,400 lines, one commit for each folder</td></tr><tr><td>4</td><td><strong>By hand</strong>: the 14 functions, and comments that can become types.</td><td>small</td></tr><tr><td>5</td><td><strong>Remove</strong> the mask comparisons written by hand (at least five).</td><td>fewer lines</td></tr><tr><td>6</td><td><strong>The ragged twin test</strong>: count the real slots in a uniform signature, compare with its twin.</td><td>one test file</td></tr><tr><td>7</td><td><strong>Remove the old notation</strong> for uniform objects; the docs.</td><td>a few pages</td></tr></tbody></table><p>Functions that take either layer's bare arrays keep today's notation. They see no masks.</p>
+<h2>How it is checked</h2><table><thead><tr><th>Claim</th><th>Test</th></tr></thead><tbody><tr><td>The script changed only the notation</td><td>Each converted signature is turned back into the old notation and compared with what it was.</td></tr><tr><td>Nothing that works is refused</td><td>The probe of piece 2, before and after; the full suite.</td></tr><tr><td>The new letters are true</td><td>The suite's own check of every return, as in the measurements above, with no known exceptions beyond those already listed for U2.</td></tr><tr><td>It works under <code>jit</code></td><td>Masks are numpy arrays there too. The jax tests cover it.</td></tr></tbody></table><h2>When I would stop and ask</h2><ul>
+<li>Piece 1 grows well past 250 lines.</li><li>The probe shows many functions that take two paddings: then the letters need a better idea than one more suffix.</li><li>A signature needs something the notation does not have.</li></ul>
+<h2>Decisions for you</h2>
+<h3>1. Where a function works today with two paddings, may it be narrowed to one?</h3>
+<p><strong>What I would do:</strong> no. It keeps working, with two width letters. The signature is a little longer.<br>
+<strong>The alternative:</strong> require one padding wherever two objects meet. Simpler signatures, but calls that work today would be refused.<br>
+<strong>To reverse:</strong> easy to narrow later, hard to widen.</p>
+<h3>2. Convert a folder at a time, or all at once?</h3>
+<p><strong>What I would do:</strong> a folder at a time, each passing its tests. For a while the library has both notations.<br>
+<strong>The alternative:</strong> one large change. Never mixed, but hard to review and to undo.<br>
+<strong>To reverse:</strong> nothing to reverse.</p>
+<h3>3. Fix the uniform <code>retract</code> bug on the way?</h3>
+<p>It crashes when an open right leg is wider than the padded left width. Its return cannot be given a true width until that is settled.<br>
+<strong>What I would do:</strong> yes, as its own commit: the result is wide enough for both, and unchanged whenever it works today.<br>
+<strong>The alternative:</strong> leave it to U8, with a comment on the signature.<br>
+<strong>To reverse:</strong> one line.</p>
+</main></body></html>
