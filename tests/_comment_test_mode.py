@@ -266,8 +266,8 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
 
         def has(word, x):
             if isinstance(x, (tuple, list)):         # raw data: the object it is
-                x = _properties.as_object(x, next((values[n] for n in ('frame', 'frame_data') if n in values), None)
-                                          if word == 'gauged' else None)
+                frames = (v for v in values.values() if isinstance(v, tuple) and (len(v) == 6 or len(v) == 4 and isinstance(v[0], tuple)))
+                x = _properties.as_object(x, next(frames) if word == 'gauged' else None)
             if word == 'tied' and sharing is None:
                 return True
             if word == 'tied' and hasattr(x, 'frame') and not hasattr(x, 'centers'):         # a tangent: projecting it changes nothing
