@@ -92,6 +92,21 @@ ragged layer (`mn`, `mnA`, `mn_other`, `mrL`, `mm`)._
   a return the test suite does. No function asks for it now but the uniform optimizers' start.
 - Reading the masks costs 1 to 3 µs a set (measured; their contents join the matcher's key). To settle: where the minimal-ranks arithmetic lives (`base` may not import `algebra`).
 
+## `prefix masks`, one more word (the maintainer's idea, agreed 2026-12-22; to be added with the properties work, after the uniform notation)
+
+A uniform object's real slots all come first on every edge. Structural, read from the masks: on an argument the matcher checks it in every
+mode, on a return the test suite does. Mostly promised by outputs, "rarely if ever a requirement on function inputs" (the maintainer). Gaps are
+ordinary: every sum makes them. Measured on 60 T3s with prefix masks and 60 with gaps (`tools/`: none; a loop over the methods):
+
+| The result has prefix masks | Operations |
+|---|---|
+| always | `t3svd` (open legs too), `rank_adjustment_sweep`, `retract`, `base_point` with closed legs |
+| `prefix masks if x` | `base_point` with open legs, `squash_tails`, `reverse`, `segment`, the single orthogonalizations |
+| never | `x + y`, a tangent as a T3 |
+
+The one function found that needs it on an input is the private sweep of the shared T3-SVD, for the end masks (its docstring, `ut3_svd.py`). The
+word is of the whole object for now; `down_orthogonalize` makes only its Tucker masks prefixes, which it cannot say.
+
 ## One padding for each kind of edge, within one object (agreed 2026-12-21, after the probe for two paddings)
 
 Within one object each kind of edge (`rL`, `rR`, `nD`, `nU`, `N`) has one padded width; different kinds are never compared. Two objects may be

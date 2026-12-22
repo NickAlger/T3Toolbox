@@ -7,7 +7,7 @@ import ast
 import re
 import sys
 
-UNIFORM = re.compile(r'^(UT3\w*|Uniform\w*|PackedVectors)$')
+UNIFORM = re.compile(r'^_?(UT3\w*|Uniform\w*|PackedVectors)$')
 FIELDS = ('name', 'space', 'tags', 'len', 'shape', 'elm_shape', 'real', 'value', 'elm_value')
 
 

@@ -1,0 +1,91 @@
+# Authors: Nick Alger and Blake Christierson
+# Copyright: MIT License (2026)
+# https://github.com/NickAlger/T3Toolbox
+"""A uniform signature, its real slots counted, is its ragged twin's.
+
+A uniform object is a ragged one stored with padding: where the ragged signature has the size ``n[i]``, the uniform one has the
+mask ``mn[i]``, whose real slots number ``n[i]``. So counting the masks of a uniform signature, and leaving out its padded widths,
+static shape and masks, gives the signature of the ragged function of the same name (``ut3_`` and ``t3_``, ``UT3Tangent`` and
+``T3Tangent``, ...). Each difference is listed in ``ragged_twin_differences.json`` with its reason; to add one, write the reason.
+"""
+import json
+import os
+import re
+import unittest
+
+import _signature_comments as reader
+from t3toolbox.backend.base.type_patterns import (Alternatives, Axes, Constant, Leaf, Parts, Sum, _length_text,
+                                                  _term_text)
+
+LISTED = os.path.join(os.path.dirname(__file__), 'ragged_twin_differences.json')
+CLASSES = (('UniformTuckerTensorTrain', 'TuckerTensorTrain'), ('UT3Corewise', 'T3Corewise'), ('UT3', 'T3'))
+FUNCTIONS = (('ut3_', 't3_'), ('utv_', 'tv_'), ('ufv_', 'fv_'))
+
+
+def _counted(pattern):
+    """The leaves of a pattern as text, each uniform array as the ragged sequence it stores."""
+    body = pattern.body
+    if isinstance(body, Parts):
+        return [leaf for name, part in zip(body.names, body.patterns) if name not in ('shape', 'masks', 'mode_sizes')
+                for leaf in _counted(part)]
+    if isinstance(body, Alternatives):
+        return [' | '.join(sorted(', '.join(_counted(member)) for member in body.members))]
+    if isinstance(body, Constant):
+        return [repr(body.value)]
+    if isinstance(body, Leaf) and body.keyword == 'shape' and body.length is not None:
+        def rank(axis):                                          # mn is of n; masks joined add, multiplied multiply
+            if isinstance(axis, Sum):
+                return Sum(tuple(tuple(map(rank, product)) for product in axis.products))
+            return axis._replace(name=axis.name[1:]) if axis.name[0] == 'm' else axis
+        terms, slots = list(body.expr), (body.mask,) if body.mask is not None else body.real
+        if slots:
+            terms[-1 if isinstance(terms[-1], Axes) else -2] = Axes(tuple(map(rank, slots)))
+        kind = 'int, ' if 'int' in pattern.tags else ''
+        return ['%slen=%s, elm_shape=%s' % (kind, _length_text(body.length), '+'.join(map(_term_text, terms)))]
+    return [re.sub(r'(ragged or )?uniform, ', '', pattern.text)]
+
+
+def _twin(function):
+    for uniform, ragged in CLASSES if '.' in function else FUNCTIONS:
+        if function.startswith(uniform):
+            return ragged + function[len(uniform):]
+    return None
+
+
+def differences():
+    """{'function target': (uniform, counted; ragged)}, and the number of arguments and returns compared."""
+    table = {}
+    for c in reader.read_library():
+        if c.cls == 'read' and c.case is None and c.patterns:
+            table.setdefault(c.function, {}).setdefault(c.module, {})[c.target] = c
+    found, compared = {}, 0
+    for function, modules in table.items():
+        twins = table.get(_twin(function), {})
+        if len(modules) != 1 or len(twins) != 1:
+            continue
+        (mine,), (its,) = modules.values(), twins.values()
+        for target in sorted(set(mine) & set(its)):
+            uniform, ragged = ([_counted(p) for p in c[target].patterns] for c in (mine, its))
+            if all(re.fullmatch(r'int, len=d(\+1)?, elm_shape=C', leaf) for leaves in uniform for leaf in leaves):
+                continue                                         # ranks: counts per stack element here, integers there
+            compared += 1
+            if uniform != ragged:
+                found['%s %s' % (function, target)] = (uniform, ragged)
+    return found, compared
+
+
+class TestTheRaggedTwins(unittest.TestCase):
+
+    def test_the_differences_are_the_listed_ones(self):
+        found, compared = differences()
+        self.assertGreater(compared, 600)
+        with open(LISTED, encoding='utf-8') as f:
+            listed = json.load(f)
+        self.assertEqual([], ['%s\n    uniform, counted: %s\n    ragged:           %s' % ((k,) + found[k])
+                              for k in sorted(set(found) - set(listed))], 'new differences: correct one, or list the reason')
+        self.assertEqual([], sorted(set(listed) - set(found)), 'listed, and no longer different: take them off')
+        self.assertEqual([], [k for k, reason in listed.items() if len(reason) < 10], 'without a reason')
+
+
+if __name__ == '__main__':
+    unittest.main()
