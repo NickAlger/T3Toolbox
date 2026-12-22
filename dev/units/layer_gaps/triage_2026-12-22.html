@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>U18: what to add</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+@media (max-width: 700px) { main { padding: 1rem .8rem 3rem; } table { font-size: .84rem; } th, td { padding: .35rem .4rem; overflow-wrap: break-word; } pre { font-size: .72rem; padding: .6rem; } h1 { font-size: 1.4rem; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Gaps between the layers: what to add</h1>
+<p class="meta">For Nick. 22 December 2026. The triage of unit U18.</p>
+<p class="ask"><strong>What I need from you:</strong> answers to the four questions, and a word if you disagree with a row in the tables.</p>
+<p>The unit lists 21 gaps, most of them found by writing the how-do-I pages as a user would. I checked them against today's code. "Ragged" is the ordinary T3; "uniform" is the padded one.</p>
+<h2>I would add these, with no choice to make</h2><table><thead><tr><th>What</th><th>Today</th></tr></thead><tbody><tr><td><code>X + x</code> and <code>X - x</code> with a dense array on the left</td><td>Raises with a message from numpy. Either make it work, as <code>x + X</code> does, or say to write that. I would make it work.</td></tr><tr><td><code>size</code>, <code>data_size</code>, <code>core_shapes</code> on a uniform T3</td><td>Missing. They count real entries, not padding, so they agree with the ragged ones.</td></tr><tr><td><code>sum_stack(axis=)</code> on a uniform T3</td><td>Only the sum over the whole stack</td></tr><tr><td><code>to_vector</code>, <code>from_vector</code> on uniform tangents and T3s</td><td>Missing. Real entries only. If the ranks differ over a stack, the vectors have different lengths, so that is refused.</td></tr><tr><td><code>+</code>, <code>-</code>, <code>inner</code>, <code>allclose</code> of two uniform T3s padded to different widths</td><td>Refused, though nothing in the mathematics needs it</td></tr><tr><td>Joining uniform T3s whose real slots at the seam sit in different places</td><td>Refused, though the ranks agree</td></tr><tr><td><code>stack</code>, <code>unstack</code>, <code>reverse</code> on uniform weights</td><td>Missing (from the weights unit)</td></tr><tr><td><code>UT3Masks</code> at the top level</td><td>Not exported</td></tr><tr><td>A backend function that reads the ranks off raw cores, and one that converts a whole tangent between the layers</td><td>Missing. A user of raw data writes them by hand.</td></tr><tr><td>A helper that turns a tree of jax arrays into numpy</td><td>The other direction exists</td></tr></tbody></table><h2>I would hold these back</h2><table><thead><tr><th>What</th><th>Until</th><th>Why</th></tr></thead><tbody><tr><td>Uniform <code>sum(axis=)</code>, <code>share</code>, <code>continuation_ranks</code>, <code>has_numerically_minimal_ranks</code></td><td>U8, the boundary unit</td><td>Their ragged forms take boundary arguments. Copying those now would double what U8 may change.</td></tr><tr><td><code>sum</code> on a tangent</td><td>U8</td><td>The same question: what closes the legs</td></tr><tr><td>The stacks of a corewise vector</td><td>Later</td><td>You said it needs more thought</td></tr><tr><td>Random constructors with a seed</td><td>A design of its own</td><td>It touches every constructor on both layers</td></tr><tr><td>An accurate <code>(x - y).norm()</code> for nearly equal tensors in different gauges</td><td>U13, tolerances</td><td>It is a question about closeness</td></tr><tr><td>Fewer steps to score a fit in derivatives, or to build its validation batch</td><td>U12, the optimizers</td><td>It is about the fitting interface</td></tr><tr><td>Stacking frames that are already stacked</td><td>With the corewise stacks</td><td>The same thinking about <code>K</code> and <code>C</code></td></tr></tbody></table><h2>Already done, or no longer a gap</h2><table><thead><tr><th>What</th><th>State</th></tr></thead><tbody><tr><td>Division of a uniform tangent by a number</td><td>Works</td></tr><tr><td><code>to_t3()</code> of a stacked uniform T3 returns a tuple of T3s</td><td>As it should: the ranks may differ from one to the next. I would say so in the docstring.</td></tr><tr><td>Sum, scale and norm of uniform coordinates in the backend</td><td>Moot since the redesign: the tangent classes do it</td></tr><tr><td>The condition numbers of the edges, and tying factors, from the T3 class</td><td>Both are backend functions a user can call. I would leave them there.</td></tr><tr><td>A warning when <code>t3svd_dense</code> at a tolerance gives a T3 larger than the array</td><td>I would not add it: the result is right, and <code>data_size</code> tells</td></tr></tbody></table><h2>Questions</h2>
+<h3>1. What should <code>sum([x, y])</code> give?</h3>
+<p>Python starts such a sum at <code>0</code>, so it computes <code>0 + x + y</code>. I would add <code>1.5 + x</code> in any case. But adding a number to a T3 raises every rank by one, the boundary legs included, also when the number is 0, so the sum would carry a useless extra rank.</p>
+<p><strong>What I would do:</strong> let <code>0 + x</code>, with a plain Python 0, return <code>x</code> itself. <strong>The alternative:</strong> no exception for 0, and the extra rank is documented. <strong>To reverse:</strong> one line.</p>
+<h3>2. Should <code>x[0]</code> pick from a stack?</h3>
+<p>For a stack of T3s, <code>x[0]</code> could mean the first T3. For one T3, a reader may expect a slice of the tensor. The first is a question about the stack, the second about the modes.</p>
+<p><strong>What I would do:</strong> not add it. <code>x.unstack()[0]</code> is clear and works today. <strong>The alternative:</strong> index the stack only, and refuse on a T3 without one. <strong>To reverse:</strong> easy to add later, hard to take away.</p>
+<h3>3. Should the T3 class have methods for the plain TT-SVD and Tucker SVD of a dense array?</h3>
+<p>The backend has both (<code>dense_ttsvd</code>, <code>dense_tucker_svd</code>). The class has only the T3-SVD, <code>t3svd_dense</code>.</p>
+<p><strong>What I would do:</strong> leave them in the backend. Their results are not T3s, so they do not belong on the T3 class. <strong>The alternative:</strong> top-level functions. <strong>To reverse:</strong> easy.</p>
+<h3>4. Should <code>resize</code> be added to the uniform T3?</h3>
+<p>It pads or cuts the cores to new ranks and mode sizes. It takes no boundary arguments, so it need not wait for U8. On the uniform layer, "cut" can mean only changing the masks.</p>
+<p><strong>What I would do:</strong> add it, with the same result as the ragged one on the real entries, and new padded widths only where the old ones are too small. <strong>The alternative:</strong> always the smallest widths that fit, which saves memory but makes jax compile again each time. <strong>To reverse:</strong> one function.</p>
+</main></body></html>
