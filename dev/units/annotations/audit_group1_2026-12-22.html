@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signature audit: the first group</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+@media (max-width: 700px) { main { padding: 1rem .8rem 3rem; } table { font-size: .84rem; } th, td { padding: .35rem .4rem; overflow-wrap: break-word; } pre { font-size: .72rem; padding: .6rem; } h1 { font-size: 1.4rem; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The signature audit: the first group</h1>
+<p class="meta">For Nick. 22 December 2026. Four agents, on the contractions and linear algebra, the T3 algebra of both layers, and sampling.</p>
+<p class="ask"><strong>What I need from you:</strong> answers to three questions. Then a glance at the table of things I would do unless you object. Nothing waits for you: the next agents can start meanwhile.</p>
+<h2>Three questions</h2>
+<h3>1. Should the tolerance of a check follow the precision of the numbers?</h3>
+<p>A safe-mode check, such as "is this frame orthonormal?", allows an error of 1e-9 for numpy arrays and 1e-5 for jax arrays. The reason was that jax uses single precision by default. But numpy arrays can be single precision too, and then the library refuses its own frames:</p>
+<pre><code>x32 = ...                              # a T3 with float32 numpy cores
+frame = MANIFOLD.base_point(x32).frame  # orthonormal up to 1.2e-7, as good as float32 gets
+MANIFOLD.randn(frame)                   # ValueError: requires an orthonormal frame</code></pre>
+<p>This happened in 20 of 20 random tries.</p><table><thead><tr><th></th><th>What</th><th>For</th><th>Against</th></tr></thead><tbody><tr><td><strong>What I would do</strong></td><td>Choose by precision: 1e-5 for single, 1e-9 for double, whichever library holds the array. If the arrays differ, the looser one.</td><td>It is the real reason for the two numbers. It also makes the checks sharper for jax in double precision.</td><td><code>rtol_numpy</code> and <code>rtol_jax</code> in <code>safety.safe(...)</code> get new names, <code>rtol_double</code> and <code>rtol_single</code>.</td></tr><tr><td>Alternative</td><td>Leave it, and document that single precision in numpy needs a looser tolerance.</td><td>No change.</td><td>A correct computation is refused by default.</td></tr></tbody></table><p><strong>To reverse:</strong> easy, apart from the two names.</p>
+<h3>2. Should the functions on raw trees of arrays refuse arrays of different shapes?</h3>
+<p>Coordinates and cores are kept as nested tuples of arrays. The functions that add them, subtract them and take their dot product work array by array, and follow numpy when shapes differ. So a mistake gives a number:</p>
+<pre><code>corewise_add((ones(2, 3),), (ones(3),))      # shape (2, 3): the second was repeated
+corewise_dot((ones(2, 3),), (ones(1, 3),))   # 6.0</code></pre>
+<p>Two vectors of one space have the same shapes, so by the mathematics this should be refused. It is also your stack rule: nothing is repeated unasked.</p>
+<p><strong>What I would do:</strong> refuse, in the two-operand functions (add, subtract, dot product, and the ones per stack element). Multiplying by a number, or by one number per stack element, stays. <strong>The alternative:</strong> leave them as plain numpy helpers. They run inside the optimizers, but shapes are known when jax compiles, so the check costs nothing there. <strong>To reverse:</strong> easy.</p>
+<h3>3. May the swap method of the truncated product refuse wide boundary legs?</h3>
+<p><code>x.t3m(y, max_tt_ranks=...)</code> multiplies two T3s entry by entry and truncates. It closed wide legs with ones without being asked. Two of its three methods, the default among them, now keep the legs. The third, <code>swap</code>, meant for few modes and very large TT ranks, joins the right leg of <code>x</code> to that of <code>y</code>, which gives the product only if both have size 1.</p>
+<p><strong>What I did, and would keep:</strong> it refuses wide legs, and names the other two methods. This is a new limitation, so it needs your agreement. <strong>The alternative:</strong> more swaps, to carry the legs along: more code for a rare case. <strong>To reverse:</strong> easy.</p>
+<h2>What I would do unless you object</h2><table><thead><tr><th>What</th><th>Now</th><th>I would</th></tr></thead><tbody><tr><td>Optimizers started from a T3 with wide boundary legs</td><td>On the manifold both layers close the legs with ones, silently: a start with TT ranks (2, 2, 2, 3) gives a result with (1, 2, 2, 1). The corewise geometry keeps them.</td><td>Refuse on the manifold, in both layers, and say how to close them. This is your rule on squashing. Boundary arguments for the optimizers can come with the boundary work.</td></tr><tr><td>Rounding the zero tensor to a relative tolerance</td><td>Keeps every rank: nothing is smaller than a fraction of zero</td><td>Give rank 1</td></tr><tr><td>Two uniform T3s in one call, padded to different mode widths</td><td>Some functions take them, others refuse</td><td>Take them wherever the function works that way, by your rule on padding</td></tr><tr><td>The space of one number per sample</td><td>Written <code>ℝ</code> on the frontend, <code>Y</code> or <code>Y*</code> in the backend</td><td>Write <code>Y</code> or <code>Y*</code>: it says whether it is a measurement or a covector</td></tr><tr><td>A matrix with orthonormal columns, as an argument of a linear algebra helper</td><td>Said in a comment</td><td>Leave it there. Two functions are too few for a new property word.</td></tr></tbody></table><h2>Done since the first group finished</h2>
+<p>Each has a test. The changes that break calls are in the changelog.</p><table><thead><tr><th>What</th><th>Before</th><th>Now</th></tr></thead><tbody><tr><td><strong>The stack rule</strong>: one set of weights for a stack of T3s, one tensor projected at a stack of frames</td><td>With no stack at all, repeated by some functions and refused by others</td><td>Asked for with an axis of size 1, in both layers: <code>T3Weights.stack((w,))</code></td></tr><tr><td>Retraction with shared factors, uniform backend</td><td>A wrong tensor (error 4.7) if tied modes keep their real slots in different places</td><td>Refused</td></tr><tr><td>Truncated product <code>t3m</code></td><td>Closed wide legs with ones, silently</td><td>Two of the three methods keep them. The third, <code>swap</code>, cannot, because its algorithm joins the two right legs. It refuses them (question 3).</td></tr><tr><td>Stacking an uneven tree</td><td>Dropped the extra entries</td><td>Refused</td></tr><tr><td>Uniform T3s of different mode sizes in one stack; coordinates that do not fit their frame (raw data)</td><td>Accepted</td><td>Refused</td></tr><tr><td>A uniform T3 times a number, under <code>jit</code></td><td>Failed</td><td>Works</td></tr><tr><td>Asking for minimal ranks with one boundary vector per stack element</td><td>Refused</td><td>Works</td></tr><tr><td>The zeros made from a tree of arrays (these start CG and Adam)</td><td>Were nan where the input was nan</td><td>Zeros</td></tr></tbody></table><h2>Put aside</h2><table><thead><tr><th>What</th><th>Where</th></tr></thead><tbody><tr><td>Where the mode axis stands in a packed array when the right leg is open. The unpacking function cuts the wrong axis there; the docstrings now say to move the leg first.</td><td>The boundary work</td></tr><tr><td>Whether <code>tied</code> may be said of a frame</td><td>The next group has the file on shared factors</td></tr></tbody></table><h2>Next</h2><p>Four agents on: the SVDs and orthogonalizations with the conversions; shared factors and augmented frames; the sampling engine; geometry and fitting. The first group used 1.33 million tokens, and I expect about the same.</p></main></body></html>

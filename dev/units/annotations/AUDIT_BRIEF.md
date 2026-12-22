@@ -17,7 +17,9 @@ missing, typing that is wrong, and requirements that are not the function's own.
   alone: `'ones'` says that to the left of the left leg there is a vector of ones, an array says which vector, `None` that the leg is open. It is
   the intended pattern, and encouraged. So a function that has them and computes the answer in the stated environment is right, and is no finding. Do not
   add them to more functions in this audit; that may come later. A function that has no such argument and assumes an environment anyway
-  is a finding.
+  is a finding, also where it only says in its docstring that it reads the legs against ones.
+- **Augmenting** a point gives the same tensor with more ranks: the point's own frame in the leading slots, not reduced. Ranks that no manifold has are
+  lowered, with a warning.
 - **Stacks.** A stack letter names what the stack is a collection of (`W` samples, `K` tangents, `C` points), and the signature decides what happens, never the
   sizes. Different letters are independent, and the output has both. One letter on two arguments means equal sizes, matched one to one, never a product.
   The parts of one object have exactly one stack. One thing used for a whole stack is allowed where the type declares it, `~C`, as an axis of size
@@ -74,11 +76,17 @@ where they differ. A class whose fields other files use, and its field types, be
 would change. A letter that is both a padded width and a family is read as neither. The language cannot say "gauged if both are", or a property of
 one argument inherited from another kind of object: leave a comment.
 
+A docstring that is false may be corrected, once you have run the case that shows it. A function that raises on a wide leg, or refuses what its
+twin takes, is sent back, not excused. A need that depends on a field of an argument (`tied` if a holder carries a sharing) has no words
+yet: leave a comment. A `Spec` is true of what it stands beside whether or not the function calls `match_types`, so state it in a small private function too, but do
+not add a `match_types` call to one that has none on a hot path (inside a `scan` body).
+
 Do not rename, reformat or rewrite code. Comments and alignment carry meaning: read your diff.
 
 ## Checking
 
-The machine is shared and small: one test file at a time, no `-n`, no full suite; the curvature tests take two to three minutes, others should not.
+The machine is shared and small: one test file at a time, no `-n`, no full suite. Slow files: the curvature tests, `test_dispatch.py`,
+`test_sampling_definitions.py`, `test_boundary_rule_frames.py` (one to three minutes each; choose cases with `-k` while you work). Others should not be.
 At the end run:
 
     tests/test_comment_checks.py tests/test_ragged_twins.py tests/test_what_functions_ask.py tests/test_signature_comment_ratchet.py
