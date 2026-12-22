@@ -267,7 +267,9 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
         def has(word, x):
             if isinstance(x, (tuple, list)):         # raw data: the object it is
                 frames = (v for v in values.values() if isinstance(v, tuple) and (len(v) == 6 or len(v) == 4 and isinstance(v[0], tuple)))
-                x = _properties.as_object(x, next(frames) if word == 'gauged' else None)
+                x = _properties.as_object(x, next(frames, None) if word == 'gauged' else None)
+                if word == 'gauged' and not hasattr(x, 'frame'):
+                    raise LookupError('coordinates are gauged at a frame, and no argument is one')
             if word == 'tied' and sharing is None:
                 return True
             if word == 'tied' and hasattr(x, 'frame') and not hasattr(x, 'centers'):         # a tangent: projecting it changes nothing
