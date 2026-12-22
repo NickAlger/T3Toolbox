@@ -626,7 +626,7 @@ def ut3_weighted_norm(
         use_orthogonalization: bool = True,  # for numerical stability
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Weighted Hilbert-Schmidt norm of a uniform Tucker tensor train -- the norm of the fully-weighted
-    network, ``norm(absorb(x, weights))``. Uniform twin of ``t3_weighted_norm``.
+    network, ``norm(absorb(x, weights))``, a wide boundary leg read against ones. Uniform twin of ``t3_weighted_norm``.
 
     The plain norm **squares** the inserted diagonals, so ``weights = 1/sigma`` penalises by
     ``1/sigma^2``. Absorbing breaks any orthogonality ``x`` had (that is what the weights do), so the
@@ -695,7 +695,7 @@ def ut3_weighted_inner(
         use_orthogonalization: bool = True,  # for numerical stability
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Weighted Hilbert-Schmidt inner product ``<absorb(A, weights_A), absorb(B, weights_B)>`` of two
-    weighted uniform Tucker tensor trains. Uniform twin of ``t3_weighted_inner``.
+    weighted uniform Tucker tensor trains, a wide boundary leg read against ones. Uniform twin of ``t3_weighted_inner``.
 
     A and B must share physical ``shape`` (the same ambient space); their ranks, masks and weights may
     differ from each other. Each operand's weights have *its own* object's masks (a ``ValueError`` otherwise, from

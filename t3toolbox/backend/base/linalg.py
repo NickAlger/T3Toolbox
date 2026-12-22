@@ -859,8 +859,8 @@ def pinned_completion(
     non-negative. When a seed adds nothing new -- it lies in the span of the earlier columns, is zero, or
     is missing (``m < k``) -- Householder QR still returns an orthonormal column there, chosen by the
     reflectors (deterministic for a given backend). So the output is orthonormal and orthogonal to
-    ``span(pinned)`` for **every** input; nothing is compared with a tolerance. ``pinned`` is assumed
-    orthonormal (a caveat, not checked), and ``s`` may be 0. The stack is vectorized (one batched QR);
+    ``span(pinned)`` for **every** input; nothing is compared with a tolerance. ``pinned`` itself need
+    not be orthonormal for that, and ``s`` may be 0. The stack is vectorized (one batched QR);
     ``k = 0`` returns ``stack+(n, 0)`` without factorizing. Structural errors (``s + k > n``, mismatched
     stacks or ``n``, a negative ``k``) raise ``ValueError``. Dispatch is inferred from the inputs.
 
@@ -940,8 +940,8 @@ def pinned_leading_columns(
     backend, but **not determined by** ``A`` -- roundoff-level changes to ``A`` (e.g. its content inside
     ``span(pinned)``) can rotate those columns by O(1), and backends may differ there. A tie at the cut (``sigma_k =
     sigma_{k+1}``) returns some basis of the tied
-    subspace, as any truncated SVD does. ``pinned`` is assumed orthonormal (a caveat, not checked). The stack
-    is vectorized; ``k = 0`` returns ``stack+(n, 0)``; structural errors as :py:func:`pinned_completion`.
+    subspace, as any truncated SVD does. ``pinned`` must be orthonormal (not checked): the projection
+    ``I - P P^T`` is wrong without it. The stack is vectorized; ``k = 0`` returns ``stack+(n, 0)``; structural errors as :py:func:`pinned_completion`.
 
     Examples
     --------

@@ -1699,7 +1699,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             axis: Union[None, int, Sequence[int]] = None,  # only None: a partial sum is not implemented
     ) -> Annotated[NDArray, Spec(shape='C')]:
-        """Sum the represented tensor over all physical modes (shape=stack_shape). A partial sum (``axis``
+        """Sum the represented tensor over all physical modes (shape=stack_shape), with ones beyond the boundary legs. A partial sum (``axis``
         given) is not implemented on the uniform layer; use the ragged twin, ``x.to_t3().sum(axis)``."""
         if axis is not None:
             raise NotImplementedError(

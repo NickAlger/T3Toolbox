@@ -732,7 +732,8 @@ def t3_plus_scalar(
 
     A number ``s`` (shape ``()``) is added to every tensor of the stack; a stack of numbers (shape ``C``) lines up
     with the stack axes, as in :py:func:`t3_scale`: for one stack axis and three modes,
-    ``t3_to_dense(t3_plus_scalar(x, s))`` is ``t3_to_dense(x) + s[:, None, None, None]``.
+    ``t3_to_dense(t3_plus_scalar(x, s))`` is ``t3_to_dense(x) + s[:, None, None, None]``. That is with ones beyond
+    the boundary legs, as ``t3_to_dense`` closes them by default; the result's legs are one wider.
     """
     p = match_types(t3_plus_scalar, locals())
     use_jax = tree_contains_jax(x)
@@ -755,8 +756,8 @@ def t3_weighted_norm(
         use_orthogonalization: bool = True,  # for numerical stability
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Weighted Hilbert-Schmidt norm of a Tucker tensor train: ``t3_norm(absorb(x0, weights))`` -- the norm
-    of the fully-weighted network. The plain norm squares the inserted diagonals (so ``diag(1/sigma)``
-    penalises by ``1/sigma^2``)."""
+    of the fully-weighted network, as a tensor over its modes: a wide boundary leg is read against ones. The plain norm
+    squares the inserted diagonals (so ``diag(1/sigma)`` penalises by ``1/sigma^2``)."""
     match_types(t3_weighted_norm, locals(), notes={'weights': t3_ops._ONE_FOR_A_STACK})
     return t3_norm(t3_ops.t3_absorb_weights(x0, weights), use_orthogonalization=use_orthogonalization)
 
@@ -781,7 +782,7 @@ def t3_weighted_inner(
         use_orthogonalization: bool = True,  # for numerical stability
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Weighted Hilbert-Schmidt inner product ``<absorb(A), absorb(B)>`` of two weighted Tucker tensor
-    trains. A and B must share physical shape (same ambient space); ranks/weights may differ."""
+    trains. A and B must share physical shape (same ambient space); ranks/weights may differ. A wide boundary leg is read against ones."""
     match_types(t3_weighted_inner, locals(), notes={'weights_A': t3_ops._ONE_FOR_A_STACK, 'weights_B': t3_ops._ONE_FOR_A_STACK})
     return t3_inner_product(t3_ops.t3_absorb_weights(x0_A, weights_A),
                             t3_ops.t3_absorb_weights(x0_B, weights_B),
