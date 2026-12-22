@@ -16,8 +16,9 @@ vector as a direction and return a covector from a transpose or a Hessian produc
 """
 import math
 import functools as ft
+import os
 from dataclasses import dataclass
-from typing import Annotated, List, Optional, Sequence, Tuple, Union
+from typing import Annotated, BinaryIO, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -42,19 +43,27 @@ _NOT_A_TENSOR = ('{}: a corewise vector or covector is not a tensor. The point w
 
 
 def _refuse_tensor_arithmetic(
-        other,     # the other operand of a T3's arithmetic
-        op: str,   # 'x + v', 'x * v', ...
+        other:  object,  # the other operand of a T3's arithmetic
+        op:     str,     # 'x + v', 'x * v', ...
 ) -> None:
     """``TypeError`` when a T3's arithmetic meets a corewise vector or covector (structural, every mode)."""
     if isinstance(other, (_CorewiseCoordinates, _UniformCorewiseCoordinates)):
         raise TypeError(_NOT_A_TENSOR.format(op))
 
 
-def _is_tensor(obj) -> bool:   # a TuckerTensorTrain or a UniformTuckerTensorTrain
+def _is_tensor(obj: object) -> bool:   # a TuckerTensorTrain or a UniformTuckerTensorTrain
     return isinstance(obj, (t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain))
 
 
-def _core_shapes(arrays) -> Tuple:   # (tucker shapes, tt shapes), without the stack
+def _core_shapes(
+        arrays: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='dB', len='d', elm_shape='stack+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='dG', len='d', elm_shape='stack+(r[i], n[i], r[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[Tuple[int, int], ...],      Spec(name='shapes of dB', len='d', elm_value='(n[i], N[i])')],
+    Annotated[Tuple[Tuple[int, int, int], ...], Spec(name='shapes of dG', len='d', elm_value='(r[i], n[i], r[i+1])')],
+]:
     return (tuple(tuple(np.shape(a))[-2:] for a in arrays[0]), tuple(tuple(np.shape(a))[-3:] for a in arrays[1]))
 
 
@@ -148,7 +157,7 @@ class _CorewiseCoordinates(common.ExplicitEquality):
         """Deep copy."""
         return self._like(tuple(tuple(c.copy() for c in fam) for fam in self.coordinates))
 
-    def _require_class(self, other, who: str, other_type: Optional[type] = None) -> None:
+    def _require_class(self, other: object, who: str, other_type: Optional[type] = None) -> None:
         """``TypeError`` unless ``other`` is of the class ``other_type`` (default this one); a tensor is named as one."""
         other_type = type(self) if other_type is None else other_type
         if _is_tensor(other):
@@ -197,7 +206,7 @@ class _CorewiseCoordinates(common.ExplicitEquality):
     def __neg__(self):
         return self * (-1.0)
 
-    def _coordinate_dot(self, other) -> Annotated[NDArray, Spec(shape='K+C')]:   # the dot of all entries
+    def _coordinate_dot(self, other: '_CorewiseCoordinates') -> Annotated[NDArray, Spec(shape='K+C')]:   # the dot of all entries
         return cw.corewise_stack_dot(self.coordinates, other.coordinates, len(self.stack_shape))
 
     def allclose(
@@ -249,16 +258,19 @@ class _CorewiseCoordinates(common.ExplicitEquality):
         full = tuple(tangent_stack_shape) + tuple(x.stack_shape)
         return cls(fv_operations.fv_coordinates_from_vector(flat, _core_shapes(x.data), stack_shape=full))
 
-    def save(self, file) -> None:
+    def save(
+            self,
+            file: Union[str, os.PathLike, BinaryIO],  # path or open file object to write the .npz to
+    ) -> None:
         """Save the arrays to a ``.npz`` file (load with :py:meth:`load`)."""
         common.save_core_families(file, self.coordinates, kind=type(self).__name__)
 
     @classmethod
     def load(
             cls,
-            file,                    # path or file-like (.npz saved by save)
-            use_jax: bool = False,
-    ):                               # of this class
+            file:     Union[str, os.PathLike, BinaryIO],  # path or open file object to read the .npz from
+            use_jax:  bool = False,
+    ):  # of this class
         """Load what :py:meth:`save` saved; a file saved by another class raises ``ValueError``."""
         f = common.load_core_families(file, kind=cls.__name__)
         v = cls((f[0], f[1]))
@@ -292,7 +304,7 @@ class _CorewiseCoordinates(common.ExplicitEquality):
         return cls(t3_operations.t3_stack(_leaves_map(tree, None, lambda leaf: leaf.coordinates)))
 
 
-def _flatten(tree, cls) -> List:
+def _flatten(tree, cls: type) -> List:
     """The leaves of a nested tuple of objects of class ``cls``, in row-major order."""
     if isinstance(tree, (_CorewiseCoordinates, _UniformCorewiseCoordinates)):
         if not isinstance(tree, cls):
@@ -588,8 +600,8 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
 
     def __mul__(
             self,
-            scalar: Union[float, NDArray],  # a scalar, or an array that numpy broadcasts to each supercore
-    ):                                      # of this class
+            scalar: Annotated[Union[float, NDArray], Spec(shape='()')],
+    ):  # of this class
         """Scaled by a scalar."""
         if _is_tensor(scalar):
             raise TypeError(_NOT_A_TENSOR.format('v * x'))
@@ -648,16 +660,19 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
         xnp, _, _ = common.get_backend(True, tree_contains_jax(x.supercores))
         return cls((xnp.zeros(full + (x.n, x.N)), xnp.zeros(full + (x.r, x.n, x.r))), x.shape, x.masks)
 
-    def save(self, file) -> None:
+    def save(
+            self,
+            file: Union[str, os.PathLike, BinaryIO],  # path or open file object to write the .npz to
+    ) -> None:
         """Save the supercores, the mode sizes and the masks to a ``.npz`` file (load with :py:meth:`load`)."""
         ufv_operations.ufv_save(file, self.data, kind=type(self).__name__)
 
     @classmethod
     def load(
             cls,
-            file,                    # path or file-like (.npz saved by save)
-            use_jax: bool = False,
-    ):                               # of this class
+            file:     Union[str, os.PathLike, BinaryIO],  # path or open file object to read the .npz from
+            use_jax:  bool = False,
+    ):  # of this class
         """Load what :py:meth:`save` saved; a file saved by another class raises ``ValueError``."""
         dB, dG, shape, masks = ufv_operations.ufv_load(file, use_jax=use_jax, kind=cls.__name__)
         return cls((dB, dG), shape, ut3.UT3Masks(*masks))
@@ -880,11 +895,11 @@ UT3CorewiseCotangent._ragged_class = T3CorewiseCotangent
 ############################################
 
 def _require_at_point(
-        x,          # TuckerTensorTrain or UniformTuckerTensorTrain
-        v,          # a corewise vector or covector
-        who:  str,  # the caller, for the messages
-        what: str,  # 'v', 'core_directions', ...
-        cls,        # the class v must be, of x's layer
+        x:     Union['t3.TuckerTensorTrain', 'ut3.UniformTuckerTensorTrain'],
+        v:     object,                                                         # a corewise vector or covector, as given
+        who:   str,                                                            # the caller, for the messages
+        what:  str,                                                            # 'v', 'core_directions', ...
+        cls:   type,                                                           # the class v must be, of x's layer
 ) -> None:
     """Structural, every mode: ``v`` is a ``cls`` with ``x``'s core shapes (uniform: padded shapes, mode sizes and
     masks) and a stack ``K + C`` ending in ``x``'s stack ``C``."""
