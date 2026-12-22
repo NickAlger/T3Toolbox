@@ -75,7 +75,9 @@ in the open; an agent that wants a new one has to change the function's type; an
 
 ## After stage 1: how the matcher and the checker divide the work (agreed 2026-12-21, to be built before stage 2)
 
-_The masks half of this waits on the uniform notation (`uniform_notation_draft_2026-12-21.html`)._
+_The masks half of this waits on the uniform notation, agreed 2026-12-21 (`uniform_notation_draft_2026-12-21.html`): the array's real shape, the
+mode axis in it and no `len`; `real=` for the mask on each axis; `⊕` and `⊗`; a mask's name is `m` and the letter of the rank on the
+ragged layer (`mn`, `mnA`, `mn_other`, `mrL`, `mm`)._
 
 - The line is **how a thing is decided**, not what it says. `match_types` decides everything structural, in every mode, in the backend
   too: shapes, masks, legs, minimal ranks, the structural half of "same frame" and of "tied" (equal shapes in a group). The second
