@@ -10,10 +10,14 @@ missing, typing that is wrong, and requirements that are not the function's own.
 ## Rulings (the maintainer's, with their reasons)
 
 - **A function does not close a wide boundary leg unless the user asks** (very firm). If the function makes sense with the legs open, it keeps them
-  open. The user calls `squash_tails` afterwards, if at all. Arguments that already exist (`left_boundary='ones'`) stay; no new ones are
-  added. Where the output is squashed, that is a property of the return. Judgement: squashing that *is* the function's meaning is right
+  open. The user calls `squash_tails` afterwards, if at all. Where the output is squashed, that is a property of the return. Judgement: squashing that *is* the function's meaning is right
   (`squash_tails`), and so is squashing done inside, on the way to an answer that is correct for the open input too, as
   `MANIFOLD.inner` gauges its operands. The test is whether a user could tell from the results.
+- **`left_boundary=` and `right_boundary=` are not commands to squash.** They state data about the network around the T3 that cannot be seen from the T3
+  alone: `'ones'` says that to the left of the left leg there is a vector of ones, an array says which vector, `None` that the leg is open. It is
+  the intended pattern, and encouraged. So a function that has them and computes the answer in the stated environment is right, and is no finding. Do not
+  add them to more functions in this audit; that may come later. A function that has no such argument and assumes an environment anyway
+  is a finding.
 - **A stack broadcasts only where the type says so**, `~C`. An operand with no stack does not stand for the same thing at every stack element.
 - **A signature states the needs about numbers too** (`orthonormal frame`, `tied`, ...), also in the backend, which checks none of them (very firm).
   "The signature states the mathematical definition", and in the backend it is all a user has to go by. State it beside the raw data:

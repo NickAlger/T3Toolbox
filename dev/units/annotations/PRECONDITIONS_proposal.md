@@ -84,6 +84,10 @@ in the open; an agent that wants a new one has to change the function's type; an
   only where declared `~C`; the backend states its needs about numbers ("even more important in the backend because they do not have the checks to rely
   on"); aligning a padded frame takes a frame of any ranks and returns a minimal one.
 
+- **Boundary arguments state the environment; they do not command a squash** (the maintainer, 2026-12-22): "left_boundary is not a command to squash (discouraged),
+  rather it is specifing data about the tensor network environment cannot be seen from the T3 alone (to the left of the left leg there is a
+  vector of ones)". The pattern "is not discouraged going forward, and is in fact encouraged", but none are added in this arc.
+
 ## Proposed
 
 - **Words from a closed list**, from what the code checks today: orthogonal, orthonormal frame, tied, minimal ranks, gauged.
