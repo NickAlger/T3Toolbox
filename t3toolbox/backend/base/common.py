@@ -16,7 +16,8 @@ rebuilt-but-identical mask holder on the same jit cache key.
 import os
 import numpy as np
 import warnings
-from typing import Annotated, Any, Callable, Dict, Optional, Sequence, Tuple, TypeVar, Union
+from types import ModuleType
+from typing import Annotated, Any, BinaryIO, Callable, Dict, Hashable, Optional, Sequence, Tuple, TypeVar, Union
 import functools as ft
 import dataclasses as dc
 import weakref
@@ -82,27 +83,27 @@ with the site axis leading (a supercore, or packed vectors). A function annotate
 them all in one form and returns that form; mixed forms are a structural error.
 :py:func:`~t3toolbox.backend.sampling.packing.form_of` tells the two apart (it calls the second ``'uniform'``).'''
 
-is_ndarray = lambda x: isinstance(x, np.ndarray)
+is_ndarray: Callable[[object], bool] = lambda x: isinstance(x, np.ndarray)
 if jax_available:
     is_ndarray = lambda x: (isinstance(x, np.ndarray) or isinstance(x, jnp.ndarray))
 
 
-is_jax_ndarray = lambda x: False
+is_jax_ndarray: Callable[[object], bool] = lambda x: False
 if jax_available:
     is_jax_ndarray = lambda x: isinstance(x, jnp.ndarray)
 
 
-is_numpy_ndarray = lambda x: isinstance(x, np.ndarray)
+is_numpy_ndarray: Callable[[object], bool] = lambda x: isinstance(x, np.ndarray)
 
 
-def is_boolean_ndarray(x):
+def is_boolean_ndarray(x: object) -> bool:
     if isinstance(x, np.ndarray):
         return np.issubdtype(x.dtype, np.bool_)
     else:
         return False
 
 if jax_available:
-    def is_boolean_ndarray(x):
+    def is_boolean_ndarray(x: object) -> bool:
         if isinstance(x, jnp.ndarray):
             return jnp.issubdtype(x.dtype, jnp.bool_)
         elif isinstance(x, np.ndarray):
@@ -125,11 +126,13 @@ def jax_or_warn(what: str) -> bool:
     return jax_available
 
 
-def to_jax(x):
+def to_jax(
+        x: Any,  # what jnp.array takes: an array, a number, a nested sequence of numbers
+) -> NDArray:
     """``jnp.array(x)`` when jax is available; otherwise ``np.array(x)`` with a warning (see ``jax_or_warn``)."""
     return jnp.array(x) if jax_or_warn('to_jax') else np.array(x)
 
-to_numpy = lambda x: np.array(x)
+to_numpy: Callable[[Any], np.ndarray] = lambda x: np.array(x)
 
 
 #
@@ -138,7 +141,10 @@ to_numpy = lambda x: np.array(x)
 CarryType = TypeVar('CarryType')
 
 
-def _common_length(xs, who: str) -> int:
+def _common_length(
+        xs:   Sequence[Union[Sequence[NDArray], NDArray]],  # nonempty
+        who:  str,                                          # the calling function, for the message
+) -> int:
     """The length shared by the sequences in ``xs``; a ``ValueError`` if they differ, as ``jax.lax.scan`` raises."""
     lengths = [len(x) for x in xs]
     if len(set(lengths)) > 1:
@@ -228,9 +234,7 @@ def ragged_map(
             [
                 Sequence[NDArray],  # len=num_inputs
              ],
-            Tuple[
-                Sequence[NDArray],  # len=num_outputs
-            ],
+            Sequence[NDArray],  # len=num_outputs
         ],
         xs: Sequence[
             Union[
@@ -260,13 +264,10 @@ def ragged_map(
 
 def numpy_map(
         f: Callable[
-            [CarryType,
-             Sequence[NDArray],  # len=num_inputs
+            [
+                Sequence[NDArray],  # len=num_inputs
              ],
-            Tuple[
-                CarryType,
-                Sequence[NDArray],  # len=num_outputs
-            ],
+            Sequence[NDArray],  # len=num_outputs
         ],
         xs: Sequence[
             Union[
@@ -291,7 +292,7 @@ if jax_available:
 
     _jax_map_adapters = weakref.WeakKeyDictionary()   # body -> its scan adapter (see jax_map)
 
-    def _jax_map_adapter(f):
+    def _jax_map_adapter(f: Callable) -> Callable:  # x -> y, as the body of a scan: (carry, x) -> (carry, y)
         f_ref = weakref.ref(f)      # the adapter must NOT strongly reference f: it is the VALUE in a
                                     # WeakKeyDictionary keyed on f, so a strong ref would make every
                                     # entry immortal and pin each throwaway body (and its arrays).
@@ -300,7 +301,10 @@ if jax_available:
             return carry, f_ref()(x)
         return g
 
-    def jax_map(f, xs):
+    def jax_map(
+            f:   Callable[[Any], Any],  # x -> y, trees of arrays; as ragged_map's in the library
+            xs:  Any,                   # a tree of arrays, all of shape[0]=map_length
+    ) -> Any:  # the tree of y, each array stacked: shape[0]=map_length
         """``jax.lax.map`` with a per-body cached scan adapter.
 
         ``lax.map`` is a ``scan`` that builds a FRESH ``lambda _, x: ((), f(x))`` every call, and
@@ -328,9 +332,13 @@ if jax_available:
 
 
 def get_backend(
-        is_uniform: bool,
-        use_jax: bool,
-):
+        is_uniform:  bool,
+        use_jax:     bool,
+) -> Tuple[
+    ModuleType,  # xnp: numpy or jax.numpy
+    Callable,    # xmap(f, xs): ragged_map, numpy_map or jax_map
+    Callable,    # xscan(f, init, xs): ragged_scan, numpy_scan or jax_scan
+]:
     if is_uniform:
         if use_jax:
             xmap = jax_map
@@ -354,11 +362,11 @@ def get_backend(
 
 
 def xwhile(
-        cond,                   # state -> 0-d bool (eager) / traced bool (jit): loop while True
-        body,                   # state -> state (a pytree of the SAME structure and leaf shapes)
-        init_state,             # the loop-carried state (pytree)
-        use_jit: bool = False,  # True + jax state -> jax.lax.while_loop; else a Python while loop
-):
+        cond:        Callable[[CarryType], Union[bool, NDArray]],  # loop while True; a 0-d bool, traced under jit
+        body:        Callable[[CarryType], CarryType],             # keeps the structure and the leaf shapes
+        init_state:  CarryType,                                    # the loop-carried state, a pytree
+        use_jit:     bool = False,                                 # True + jax state -> jax.lax.while_loop; else Python's
+) -> CarryType:  # the first state where cond is False
     """Data-dependent ``while`` with the numpy / eager-jax / jit dispatch -- the ``xscan`` precedent for a
     ``while``. With ``use_jit`` and a jax state it compiles via ``jax.lax.while_loop``; otherwise (numpy,
     eager jax, or jax not installed) it runs ``while bool(cond(state)): state = body(state)``, so it works
@@ -451,20 +459,27 @@ def xprepend(
 
 
 
-def randn(*args, use_jax: bool):
+def randn(
+        *args:    int,   # the shape, one integer for each axis
+        use_jax:  bool,  # constructor: no array inputs, so the flag chooses the output type
+) -> NDArray:
     if use_jax and jax_or_warn('randn(use_jax=True)'):
         return jnp.array(np.random.randn(*args)) # should convert this to pure jax
     else:
         return np.random.randn(*args)
 
 
-def tree_contains_jax(T):
+def tree_contains_jax(
+        T: Any,  # a tree of nested tuples and lists; anything else is a leaf
+) -> bool:
     if isinstance(T, Sequence) and not isinstance(T, (str, bytes)):       # str IS a Sequence of strs:
         return any([tree_contains_jax(t) for t in T])                     # treat it as a leaf, not a
     return is_jax_ndarray(T)                                              # branch
 
 
-def tree_to_jax(T):
+def tree_to_jax(
+        T: Any,  # a tree of nested tuples and lists; its leaves arrays or numbers
+) -> Any:  # the same tree, every leaf an array (a number too)
     """Move every array leaf of a pytree (nested tuples/lists of arrays) onto jax, preserving the tree
     structure; leaves already jax are a no-op (``jnp.asarray``). Numpy ``float64`` leaves become jax
     ``float32`` unless jax x64 is enabled -- the caller opts into jax precision. Without jax: numpy leaves
@@ -486,7 +501,7 @@ def tree_block_until_ready(
 
 
 def items_are_uniform(
-        xx,
+        xx: object,
 ) -> bool:
     """Checks if an object can be treated as uniform for the purposes of jax.scan and jax.map.
 
@@ -508,9 +523,9 @@ def items_are_uniform(
 
 
 def save_core_families(
-        file,                        # path or open file object to write the .npz to
-        families,                    # sequence of core-families, each a sequence of arrays
-        kind: Optional[str] = None,  # the name of what is saved (a class name), recorded in the file
+        file:      Union[str, os.PathLike, BinaryIO],  # path or open file object to write the .npz to
+        families:  Sequence[Sequence[NDArray]],        # sequence of core-families, each a sequence of arrays
+        kind:      Optional[str] = None,               # the name of what is saved (a class name), recorded in the file
 ) -> None:
     """Save a sequence of core-families (each a sequence of arrays) to a ``.npz`` file.
 
@@ -525,10 +540,10 @@ def save_core_families(
 
 
 def load_core_families(
-        file,                        # path or open file object to read the .npz from
-        kind: Optional[str] = None,  # the name the file must record, if it records one
+        file:  Union[str, os.PathLike, BinaryIO],  # path or open file object to read the .npz from
+        kind:  Optional[str] = None,               # the name the file must record, if it records one
 ) -> Tuple[
-    Tuple[NDArray, ...],  # one core-family per element
+    Tuple[np.ndarray, ...],  # one core-family per element
     ...,
 ]:
     """Inverse of :py:func:`save_core_families`: load a ``.npz`` file into a tuple of core-families.
@@ -552,7 +567,9 @@ def load_core_families(
     return tuple(fam(fi) for fi in range(num_families))
 
 
-def readonly_mask_copies(masks):
+def readonly_mask_copies(
+        masks: Sequence[NDArray],  # bool
+) -> Tuple[NDArray, ...]:  # HOST bool, the shapes of masks
     """Defensive READ-ONLY numpy copies of a mask tuple, for storage in value-hashed aux objects:
     an aliased writeable caller array mutated in place would leave a stale cached jit key."""
     out = []
@@ -589,7 +606,7 @@ class ExplicitEquality:
     ``@dataclass(frozen=True, eq=False)`` so this ``__eq__`` stands.
     """
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:  # True for the object itself; otherwise raises
         if self is other:
             return True
         bitwise = ('a.corewise_equal(b) compares the stored representation bitwise (a uniform object\'s real '
@@ -642,7 +659,7 @@ class ValueHashedMasks:
     """
 
     @ft.cached_property
-    def _content_key(self) -> Tuple:
+    def _content_key(self) -> Tuple[Tuple[Tuple[int, ...], str, bytes], ...]:  # (shape, dtype, bytes) of each mask
         # shape + dtype + bytes: the ONE key both __hash__ and __eq__ use, so the hash/eq contract
         # (a == b => hash(a) == hash(b)) holds BY CONSTRUCTION -- the old pair (bytes-based hash,
         # dtype-blind array_equal eq that also zip-truncated) could disagree.
@@ -651,7 +668,7 @@ class ValueHashedMasks:
     def __hash__(self) -> int:
         return hash(self._content_key)
 
-    def __eq__(self, other) -> bool:
+    def __eq__(self, other: object) -> bool:
         if self is other:
             return True
         if type(other) is not type(self):
@@ -681,7 +698,7 @@ class ValueHashedFields:
     """
 
     @staticmethod
-    def _value_key(v):
+    def _value_key(v: Any) -> Hashable:
         """A hashable, value-equal key for one field: arrays by (shape, dtype, bytes); tuples/lists
         recursively; anything else by itself (it must already hash by value)."""
         if isinstance(v, np.ndarray):
@@ -721,7 +738,7 @@ class ValueHashedFields:
                 % (type(self).__name__, ', '.join(sorted(repr(k) for k in stray))))
 
     @ft.cached_property
-    def _fields_key(self) -> Tuple:
+    def _fields_key(self) -> Tuple[Hashable, ...]:  # one key for each field
         # Checked HERE, not in __post_init__: a hand-written __init__ sets its attributes AFTER calling
         # the dataclass __init__ (which is what runs __post_init__), so at that point there is nothing to
         # see. First hash/eq is both late enough to catch it and exactly the moment it would do harm.
@@ -731,7 +748,7 @@ class ValueHashedFields:
     def __hash__(self) -> int:
         return hash((type(self), self._fields_key))   # type included: field-free siblings must not collide
 
-    def __eq__(self, other) -> bool:
+    def __eq__(self, other: object) -> bool:
         if self is other:
             return True
         if type(other) is not type(self):
@@ -747,7 +764,7 @@ class StaticSkeleton(ValueHashedFields):
     tree: Any = ()
 
 
-def _is_static_leaf(x) -> bool:
+def _is_static_leaf(x: object) -> bool:
     """Whether a leaf is STATIC STRUCTURE rather than traced data, per the uniform layer's contract.
 
     Two cases, and only two: a Python ``int``/``bool`` (a shape entry, an axis count) and a **host numpy
@@ -760,10 +777,10 @@ def _is_static_leaf(x) -> bool:
 
 
 def partition_static(
-        tree,  # a tuple/list tree of arrays and static structure (a frame's .data, a frame sweep, ...)
+        tree: Any,  # a tuple/list tree of arrays and static structure (a frame's .data, a frame sweep, ...)
 ) -> Tuple[
-    Tuple,           # the dynamic leaves, in traversal order -- the jax pytree children
-    StaticSkeleton,  # the tree shape + static values -- the jax pytree aux_data
+    Tuple[Any, ...],  # the dynamic leaves, in traversal order -- the jax pytree children
+    StaticSkeleton,   # the tree shape + static values -- the jax pytree aux_data
 ]:
     """Split a raw backend data tuple into what jax should TRACE and what it must keep STATIC.
 
@@ -789,9 +806,9 @@ def partition_static(
 
 
 def rebuild_static(
-        dynamic:   Sequence,        # the dynamic leaves from partition_static (or their traced/updated twins)
+        dynamic:   Sequence[Any],   # the dynamic leaves from partition_static (or their traced/updated twins)
         skeleton:  StaticSkeleton,  # the matching skeleton
-):
+) -> Any:  # the tuple/list tree
     """Reassemble the tuple tree :py:func:`partition_static` split, substituting ``dynamic`` in order."""
     it = iter(dynamic)
 
