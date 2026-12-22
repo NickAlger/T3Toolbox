@@ -88,6 +88,14 @@ in the open; an agent that wants a new one has to change the function's type; an
   rather it is specifing data about the tensor network environment cannot be seen from the T3 alone (to the left of the left leg there is a
   vector of ones)". The pattern "is not discouraged going forward, and is in fact encouraged", but none are added in this arc.
 
+- **Extending a point** (agreed with the maintainer, 2026-12-22; to be built after the first group of the audit is merged). What is called "padded" becomes "extended":
+  `T3BasePoint.extended(x, new ranks)` is the same tensor, a degenerate point of the larger manifold. x's own frame stands in the leading slots of every store and
+  orthonormal directions in the new ones; which directions is a choice, and the docstring says which. x is not reduced, whatever its ranks; the new
+  ranks are at least x's (else refused: that is no extension); the boundary legs are not touched (that they must have size 1 today is a limitation). New
+  ranks that no manifold has are lowered to the nearest, **with a warning** that names both ("the common use case is rank continuation, and people will often just
+  uniformly increase the ranks 5->10->15"); the return states `minimal ranks`. The alignment likewise. "Padded" is left to zeros in arrays.
+- Aligning takes a frame of any ranks; the docstrings that ask for the old point "at its minimal ranks" are wrong.
+
 ## Proposed
 
 - **Words from a closed list**, from what the code checks today: orthogonal, orthonormal frame, tied, minimal ranks, gauged.
