@@ -1,5 +1,103 @@
 {
  "properties": {
+  "backend.algebra.tv_operations:_orthogonal_gauge_projection": {
+   "frame": [
+    "orthonormal frame",
+    "tied if shared_data"
+   ]
+  },
+  "backend.algebra.tv_operations:tv_corewise_lift": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.algebra.tv_operations:tv_oblique_gauge_projection": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.algebra.tv_operations:tv_orthogonal_gauge_projection": {
+   "frame": [
+    "orthonormal frame",
+    "tied if shared_data"
+   ]
+  },
+  "backend.algebra.tv_operations:tv_project_dense_onto_tangent_space": {
+   "frame": [
+    "orthonormal frame",
+    "tied if shared_data"
+   ]
+  },
+  "backend.algebra.tv_operations:tv_project_t3_onto_tangent_space": {
+   "frame": [
+    "orthonormal frame",
+    "tied if shared_data"
+   ]
+  },
+  "backend.algebra.tv_operations:tv_retract": {
+   "frame": [
+    "orthonormal frame if shared_data",
+    "tied if shared_data"
+   ],
+   "coordinates": [
+    "tied if shared_data"
+   ]
+  },
+  "backend.algebra.tv_operations:tv_to_t3": {
+   "frame": [
+    "orthonormal frame if shared_data",
+    "tied if shared_data"
+   ],
+   "coordinates": [
+    "tied if shared_data"
+   ]
+  },
+  "backend.algebra.utv_operations:_orthogonal_gauge_projection": {
+   "frame_data": [
+    "orthonormal frame",
+    "tied if shared_data"
+   ]
+  },
+  "backend.algebra.utv_operations:utv_corewise_lift": {
+   "frame_data": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.algebra.utv_operations:utv_oblique_gauge_projection": {
+   "frame_data": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.algebra.utv_operations:utv_orthogonal_gauge_projection": {
+   "frame_data": [
+    "orthonormal frame",
+    "tied if shared_data"
+   ]
+  },
+  "backend.algebra.utv_operations:utv_project_ut3_onto_tangent_space": {
+   "frame_data": [
+    "orthonormal frame",
+    "tied if shared_data"
+   ]
+  },
+  "backend.algebra.utv_operations:utv_retract": {
+   "frame_data": [
+    "orthonormal frame if shared_data",
+    "tied if shared_data"
+   ],
+   "coordinates": [
+    "tied if shared_data"
+   ]
+  },
+  "backend.algebra.utv_operations:utv_to_ut3": {
+   "frame_data": [
+    "orthonormal frame if shared_data",
+    "tied if shared_data"
+   ],
+   "coordinates": [
+    "tied if shared_data"
+   ]
+  },
   "fitting:padded_start": {
    "x_old": [
     "tied if sharing"
