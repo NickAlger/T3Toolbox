@@ -39,7 +39,9 @@ in the open; an agent that wants a new one has to change the function's type; an
   let it pass" (the maintainer).
 - **Numbers are real.** Complex ones are not supported, and are no question for this design: "a huge amount of work which we may
   or may not take up for a later release far in the future".
-- **How a function says it preserves a property** (`reverse`) waits until the trial shows how many need it.
+- **How a function says it preserves a property** (`reverse`) waits until the trial shows how many need it. The trial has a first case:
+  `MANIFOLD.retract` returns minimal ranks if `x` has them, and then exactly `x`'s ranks (2026-12-21: 131 of 131 random points, and not
+  in 98 of 129 points whose ranks were not minimal).
 - Contingent properties are written with the guards of the language, `properties='orthogonal(tt[0]) if assume_orthogonal'`.
 - The hand-written `_require_...` helpers go where the two checks can take them over without weakening anything; what is left is
   hoisted into the function bodies, as in the matcher arc.
@@ -49,11 +51,13 @@ in the open; an agent that wants a new one has to change the function's type; an
   blocking us from providing known type information because of other type information that is unknown, that is a problem" (the
   maintainer, on the return of `retract`).
 
-## Proposed
-
-- **Facts about sizes that are not given exactly**, `Spec(sizes='m[i] <= nD[i], q[0] = rL[0], q[d] = rR[d]')`. Comments beside signatures
+- **Facts about sizes that are not given exactly have a field, `sizes=`** (the maintainer: "You have convinced me that it is worth it"),
+  `Spec(sizes='m[i] <= nD[i], q[0] = rL[0], q[d] = rR[d]')`. Comments beside signatures
   state such facts about 200 times (a rough search: about 68 bounds, 82 end ranks, 75 sizes given by others), and nothing reads them.
   Begin with `=` and `<=` between sizes; what does not fit stays a comment.
+
+## Proposed
+
 - **Words from a closed list**, from what the code checks today: orthogonal, orthonormal frame, tied, minimal ranks, gauged.
 - **Conditions on single values** (an index within its mode, a weight that is not zero, an entry that is finite): not properties in
   this sense; they stay checks in the body or caveats.
