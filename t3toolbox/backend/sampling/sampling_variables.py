@@ -1106,51 +1106,52 @@ class HeldVariables:
         ...
     KeyError: "HeldVariables: the slot 'nu' is not filled"
     """
-    xi:               Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=min(F_in[i], F)+W+C+(nD[i],)
-    mu:               Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+C+(rL[i],)
-    nu:               Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+C+(rR[i],)
-    nu_L:             Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+C+(rG[i],)
-    eta:              Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+C+(nU[i],)
-    eta_D:            Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+C+(nD[i],)
-    z:                Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+C+(N[i],)
-    r:                Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+C+(N[i],)
-    f:                Optional[NDArray] = None            # shape=C
-    r_block_norm_sq:  Optional[NDArray] = None            # shape=(d,)+F
-    y_norm_sq:        Optional[NDArray] = None            # shape=C
-    y_block_norm_sq:  Optional[NDArray] = None            # shape=(d,)+F
-    w_tilde:          Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+C+(N[i],), flipped
-    xi_tilde:         Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+C+(nD[i],), flipped
-    mu_tilde:         Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+C+(rL[i],), flipped
-    nu_tilde:         Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+C+(rR[i],), flipped
-    eta_tilde:        Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+C+(nU[i],), flipped
-    nu_L_tilde:       Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+C+(rG[i],), flipped
-    eta_D_tilde:      Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+C+(nD[i],), flipped
-    V_tilde:          Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=C+(nU[i], N[i])
-    H_tilde:          Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=C+(rL[i], nD[i], rR[i+1])
-    g:                Optional[Tuple] = None              # (V_tilde, H_tilde)
-    xi_U_dot:         Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=min(F_in[i], F)+W+K+C+(nU[i],)
-    mu_R_dot:         Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+K+C+(rR[i],)
-    xi_dot:           Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=min(F_in[i], F)+W+K+C+(nD[i],)
-    mu_dot:           Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+K+C+(rG[i],)
-    nu_L_dot:         Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+K+C+(rG[i],)
-    eta_D_dot:        Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+K+C+(nD[i],)
-    Jp:               Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+K+C+(N[i],)
-    Jp_norm_sq:       Optional[NDArray] = None            # shape=K+C
-    xi_tilde_dot:     Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+K+C+(nD[i],), flipped
-    mu_tilde_dot:     Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+K+C+(rG[i],), flipped
-    nu_L_tilde_dot:   Optional[Sequence[NDArray]] = None  # len=d+1, elm_shape=F+W+K+C+(rG[i],), flipped
-    eta_D_tilde_dot:  Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+K+C+(nD[i],), flipped
-    V_tilde_dot:      Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=K+C+(nD[i], N[i])
-    H_tilde_dot:      Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=K+C+(rG[i], nD[i], rG[i+1])
-    Kp:               Optional[Tuple] = None              # (V_tilde_dot, H_tilde_dot)
-    JtJp_seed:        Optional[Sequence[NDArray]] = None  # len=d,   elm_shape=F+W+K+C+(N[i],), flipped
-    JtJp:             Optional[Tuple] = None              # the pair of blocks, K+C+(nU[i], N[i]) and
-                                                                    #   K+C+(rL[i], nD[i], rR[i+1])
+    # Those marked "by kind" have no one type: for probe, len=d, elm_shape=F+W+C+(N[i],); for apply and entries one array,
+    # F+W+C; with K, F+W+K+C. (A closed boundary leg is not shown; an open one adds its axis, as in the output.)
+    xi:               Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='F_leaf[i]+W+C+(nD[i],)')]] = None  # F_leaf[i] = min(F_in[i], F)
+    mu:               Optional[Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+C+(rL[i],)')]] = None
+    nu:               Optional[Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+C+(rR[i],)')]] = None
+    nu_L:             Optional[Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+C+(rG[i],)')]] = None
+    eta:              Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='F+W+C+(nU[i],)')]] = None
+    eta_D:            Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='F+W+C+(nD[i],)')]] = None
+    z:                Optional[RaggedOrUniform] = None  # by kind
+    r:                Optional[RaggedOrUniform] = None  # by kind
+    f:                Optional[Annotated[NDArray, Spec(shape='C')]] = None
+    r_block_norm_sq:  Optional[Annotated[NDArray, Spec(shape='(d,)+F')]] = None
+    y_norm_sq:        Optional[Annotated[NDArray, Spec(shape='C')]] = None
+    y_block_norm_sq:  Optional[Annotated[NDArray, Spec(shape='(d,)+F')]] = None
+    w_tilde:          Optional[RaggedOrUniform] = None  # by kind, flipped
+    xi_tilde:         Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='F+W+C+(nD[i],)')]] = None  # flipped
+    mu_tilde:         Optional[Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+C+(rL[i],)')]] = None  # flipped
+    nu_tilde:         Optional[Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+C+(rR[i],)')]] = None  # flipped
+    eta_tilde:        Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='F+W+C+(nU[i],)')]] = None  # flipped
+    nu_L_tilde:       Optional[Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+C+(rG[i],)')]] = None  # flipped
+    eta_D_tilde:      Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='F+W+C+(nD[i],)')]] = None  # flipped
+    V_tilde:          Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='C+(nU[i], N[i])')]] = None
+    H_tilde:          Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='C+(rL[i], nD[i], rR[i+1])')]] = None
+    g:                Optional[Tuple[RaggedOrUniform, RaggedOrUniform]] = None  # each len=d, elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])
+    xi_U_dot:         Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='F_leaf[i]+W+K+C+(nU[i],)')]] = None  # F_leaf[i] = min(F_in[i], F)
+    mu_R_dot:         Optional[Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+K+C+(rR[i],)')]] = None
+    xi_dot:           Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='F_leaf[i]+W+K+C+(nD[i],)')]] = None  # F_leaf[i] = min(F_in[i], F)
+    mu_dot:           Optional[Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+K+C+(rG[i],)')]] = None
+    nu_L_dot:         Optional[Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+K+C+(rG[i],)')]] = None
+    eta_D_dot:        Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='F+W+K+C+(nD[i],)')]] = None
+    Jp:               Optional[RaggedOrUniform] = None  # by kind, with K
+    Jp_norm_sq:       Optional[Annotated[NDArray, Spec(shape='K+C')]] = None
+    xi_tilde_dot:     Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='F+W+K+C+(nD[i],)')]] = None  # flipped
+    mu_tilde_dot:     Optional[Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+K+C+(rG[i],)')]] = None  # flipped
+    nu_L_tilde_dot:   Optional[Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+K+C+(rG[i],)')]] = None  # flipped
+    eta_D_tilde_dot:  Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='F+W+K+C+(nD[i],)')]] = None  # flipped
+    V_tilde_dot:      Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='K+C+(nD[i], N[i])')]] = None
+    H_tilde_dot:      Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='K+C+(rG[i], nD[i], rG[i+1])')]] = None
+    Kp:               Optional[Tuple[RaggedOrUniform, RaggedOrUniform]] = None  # each len=d, elm_shapes K+C+(nD[i], N[i]), K+C+(rG[i], nD[i], rG[i+1])
+    JtJp_seed:        Optional[RaggedOrUniform] = None  # by kind, with K, flipped
+    JtJp:             Optional[Tuple[RaggedOrUniform, RaggedOrUniform]] = None  # each len=d, elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
     # the names of a corewise point that a manifold call spells with a basis
-    nu_dot:         Optional[Sequence[NDArray]] = None              # len=d+1, elm_shape=F+W+K+C+(r[i],)
-    eta_dot:        Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=F+W+K+C+(n[i],)
-    nu_tilde_dot:   Optional[Sequence[NDArray]] = None              # len=d+1, elm_shape=F+W+K+C+(r[i],), flipped
-    eta_tilde_dot:  Optional[Sequence[NDArray]] = None              # len=d,   elm_shape=F+W+K+C+(n[i],), flipped
+    nu_dot:           Optional[Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+K+C+(r[i],)')]] = None
+    eta_dot:          Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='F+W+K+C+(n[i],)')]] = None
+    nu_tilde_dot:     Optional[Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+K+C+(r[i],)')]] = None  # flipped
+    eta_tilde_dot:    Optional[Annotated[RaggedOrUniform, Spec(len='d',   elm_shape='F+W+K+C+(n[i],)')]] = None  # flipped
 
     @classmethod
     def slots(cls) -> Tuple[str, ...]:

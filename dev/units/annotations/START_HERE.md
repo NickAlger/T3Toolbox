@@ -57,8 +57,6 @@ the ragged type is its image**, which also gives a test: count a uniform signatu
 
 ## What is left
 
-- The methods of a tangent that take another at the same frame (`+`, `-`, `coordinate_dot`, `pair`) check it by hand and do not state
-  `frame='F'` yet.
 - `point='X'` is stated and not checked (the companion of a shared geometry, U15).
 
 ## Rulings on padding, made while building

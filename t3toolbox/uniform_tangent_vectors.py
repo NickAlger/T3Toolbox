@@ -1495,16 +1495,16 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
 
     # ---- arithmetic -----------------------------------------------------------------------------------------------
     def __add__(
-            self,
-            other: '_UniformCoordinatesAtFrame',  # of this class
+            self:  Annotated['_UniformCoordinatesAtFrame', Spec(frame='F')],
+            other: Annotated['_UniformCoordinatesAtFrame', Spec(frame='F')],  # of this class
     ):                                            # of this class
         """The sum; both at the same frame, with the same stack ``K + C``."""
         self._check_same_frame(other, '+')
         return self._like(cw.corewise_add(self.coordinates, other.coordinates))
 
     def __sub__(
-            self,
-            other: '_UniformCoordinatesAtFrame',  # of this class
+            self:  Annotated['_UniformCoordinatesAtFrame', Spec(frame='F')],
+            other: Annotated['_UniformCoordinatesAtFrame', Spec(frame='F')],  # of this class
     ):                                            # of this class
         """The difference; both at the same frame, with the same stack ``K + C``."""
         self._check_same_frame(other, '-')
@@ -1841,7 +1841,10 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         return self.gauge_residual(left_boundary, right_boundary) <= atol
 
     # ---- coordinates ----------------------------------------------------------------------------------------------
-    def coordinate_dot(self, other: 'UT3Tangent') -> Annotated[NDArray, Spec(shape='K+C')]:
+    def coordinate_dot(
+            self:  Annotated['UT3Tangent', Spec(frame='F')],
+            other: Annotated['UT3Tangent', Spec(frame='F')],
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The bare dot of the two coordinate arrays' real entries, per vector; both at the same frame. At an
         orthonormal frame it is the inner product of the tensors when both are gauged; the metric is
         ``MANIFOLD.inner``, which gauges first.
@@ -1860,7 +1863,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         >>> bool(np.allclose(u.coordinate_dot(v), np.sum(u.to_dense() * v.to_dense(), axis=(1, 2, 3))))
         True
         """
-        self._check_same_frame(other, 'UT3Tangent.coordinate_dot')
+        match_types(UT3Tangent.coordinate_dot, locals())
+        safety_mod.check_numerical_properties(UT3Tangent.coordinate_dot, locals())
         return self._coordinate_dot(other)
 
     def coordinate_norm(self) -> Annotated[NDArray, Spec(shape='K+C')]:
@@ -1898,8 +1902,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         return UT3Tangent(self.frame, tuple(scale(sc) for sc in self.coordinates))
 
     def allclose(
-            self: Annotated['UT3Tangent', Spec(properties='orthonormal frame')],
-            other: 'UT3Tangent',
+            self:  Annotated['UT3Tangent', Spec(frame='F', properties='orthonormal frame')],
+            other: Annotated['UT3Tangent', Spec(frame='F')],
 
             rtol:            Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
             atol:            float = 0.0,
@@ -1923,7 +1927,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         >>> print(bool(v.allclose(v.gauged())), bool(v.allclose(2 * v)))
         True False
         """
-        self._check_same_frame(other, 'UT3Tangent.allclose')
+        match_types(UT3Tangent.allclose, locals(), notes=tv_operations._METRIC_NOTES)
         safety_mod.check_numerical_properties(UT3Tangent.allclose, locals())
         a = self._gauged(left_boundary, right_boundary, 'UT3Tangent.allclose')
         b = other._gauged(left_boundary, right_boundary, 'UT3Tangent.allclose')
@@ -2136,13 +2140,13 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
                                                 len(self.stack_shape))
 
     def weighted_inner(
-            self,
-            other:    'UT3Tangent',
+            self:  Annotated['UT3Tangent', Spec(frame='F')],
+            other: Annotated['UT3Tangent', Spec(frame='F')],
             weights:  'UT3FrameWeights',  # at this frame: its stack C exactly, its masks the slots'
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The coordinate dot with the metric ``weights`` absorbed into both; at the same frame."""
         match_types(UT3Tangent.weighted_inner, locals())
-        self._check_same_frame(other, 'UT3Tangent.weighted_inner')
+        safety_mod.check_numerical_properties(UT3Tangent.weighted_inner, locals())
         return utv_operations.ufv_weighted_inner(self.coordinates, other.coordinates, self.frame.shape,
                                                  self._coordinate_masks, weights.data, len(self.stack_shape))
 
@@ -2218,8 +2222,8 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
     _ragged_class = bvf.T3Cotangent
 
     def pair(
-            self: Annotated['UT3Cotangent', Spec(properties='orthonormal frame')],
-            v:               UT3Tangent,
+            self: Annotated['UT3Cotangent', Spec(frame='F', properties='orthonormal frame')],
+            v:    Annotated[UT3Tangent, Spec(frame='F')],
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
@@ -2245,19 +2249,23 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
         >>> bool(np.allclose(g.pair(v), np.einsum('wk,kabc,wa,wb,wc->k', c, V, *ww)))
         True
         """
-        self._check_same_frame(v, 'UT3Cotangent.pair', UT3Tangent)
+        match_types(UT3Cotangent.pair, locals(), notes=tv_operations._METRIC_NOTES)
         safety_mod.check_numerical_properties(UT3Cotangent.pair, locals())
         return self._coordinate_dot(v._gauged(left_boundary, right_boundary, 'UT3Cotangent.pair'))
 
-    def coordinate_dot(self, v: UT3Tangent) -> Annotated[NDArray, Spec(shape='K+C')]:
+    def coordinate_dot(
+            self: Annotated['UT3Cotangent', Spec(frame='F')],
+            v:    Annotated[UT3Tangent, Spec(frame='F')],
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The bare dot of the coordinates' real entries with ``v``'s, per vector; equal to :py:meth:`pair` when ``v``
         is gauged or the covector came from a transpose."""
-        self._check_same_frame(v, 'UT3Cotangent.coordinate_dot', UT3Tangent)
+        match_types(UT3Cotangent.coordinate_dot, locals())
+        safety_mod.check_numerical_properties(UT3Cotangent.coordinate_dot, locals())
         return self._coordinate_dot(v)
 
     def allclose(
-            self: Annotated['UT3Cotangent', Spec(properties='orthonormal frame')],
-            other: 'UT3Cotangent',
+            self:  Annotated['UT3Cotangent', Spec(frame='F', properties='orthonormal frame')],
+            other: Annotated['UT3Cotangent', Spec(frame='F')],
 
             rtol:            Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
             atol:            float = 0.0,
@@ -2267,7 +2275,7 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
         """True, per covector, where the two are the same covector: their Riesz images are close as vectors
         (``||Π(g - h)|| <= atol + rtol * max(||Π g||, ||Π h||)``). Both at the same frame, which must be orthonormal
         (checked in safe mode). The boundary arguments are those of :py:meth:`pair`."""
-        self._check_same_frame(other, 'UT3Cotangent.allclose')
+        match_types(UT3Cotangent.allclose, locals(), notes=tv_operations._METRIC_NOTES)
         safety_mod.check_numerical_properties(UT3Cotangent.allclose, locals())
         project = lambda g: UT3Tangent(self.frame, utv_operations.utv_orthogonal_gauge_projection(
             self.frame.data, g.coordinates, left_boundary=left_boundary, right_boundary=right_boundary,

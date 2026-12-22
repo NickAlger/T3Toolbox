@@ -204,8 +204,8 @@ def _manifold_curvature_data(
             Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
         ],
         misfit_riemannian_gradient: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='C+(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
         ],  # gauged coordinates of grad f
         curvature_damping:  float,                                             # RELATIVE: eps = it * ||X||_HS, >= 0
         shared_data:        Optional[sharing_module.SharedFrameData] = None,   # shared: the frame's companion
@@ -422,13 +422,13 @@ class ManifoldGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
             ],
             coordinates: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='K+C+(nU[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='V', space='X*', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
             ],  # a covector
             aux: Optional[sharing_module.SharedFrameData] = None,   # this frame's precompute companion
     ) -> Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(name='gauged V', len='d', elm_shape='K+C+(nU[i], N[i])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='gauged H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='gauged V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='gauged H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
     ]:
         """The Riesz map ``T* -> T``: the vector that represents the covector with these coordinates, its gauged
         coordinates ``Pi gamma`` (``Pi`` the orthogonal projection onto the gauged coordinates; onto the tied ones
@@ -453,8 +453,8 @@ class ManifoldGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
             ],
             coordinates: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='K+C+(nU[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
             ],  # a vector
             aux: Optional[sharing_module.SharedFrameData] = None,   # this frame's precompute companion
     ) -> Tuple[
@@ -479,12 +479,12 @@ class ManifoldGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
             ],
             a: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='stack+(nU[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='stack+(rL[i], nD[i], rR[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='stack+(nU[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='stack+(rL[i], nD[i], rR[i+1])')],
             ],
             b: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='stack+(nU[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='stack+(rL[i], nD[i], rR[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='stack+(nU[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='stack+(rL[i], nD[i], rR[i+1])')],
             ],
     ) -> Annotated[NDArray, Spec(shape='stack')]:
         """The coordinate ``<.,.>`` on the tangent space at ``frame`` (Hilbert-Schmidt on an orthonormal frame, gauged
@@ -524,8 +524,8 @@ class ManifoldGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
             ],
     ) -> Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(name='tucker_coordinates', len='d', elm_shape='C+(nU[i], N[i])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='tt_coordinates',     len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_coordinates', space='X', len='d', elm_shape='C+(nU[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_coordinates',     space='X', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
     ]:  # gauged
         """The point as a gauged tangent ``v_X`` at its frame -- the regularizer's gradient direction
         (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_coordinates`). A frame of another form raises
@@ -617,8 +617,8 @@ class ManifoldGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
             ],
             misfit_riemannian_gradient: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='C+(nU[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='C+(nU[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
             ],  # T: riesz of the misfit's derivative J^T omega^2 r
             aux:                Optional[sharing_module.SharedFrameData],   # self.precompute(frame, centers)
             curvature_damping:  Optional[float],                            # RELATIVE to ||X||_HS; None: the default
@@ -663,13 +663,13 @@ class ManifoldGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
             ],
             coordinates: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='K+C+(nU[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
             ],
             curvature_data: ManifoldCurvatureData,
     ) -> Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(name='Bdot', len='d', elm_shape='K+C+(nD[i], N[i])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='Gdot', len='d', elm_shape='K+C+(rG[i], nD[i], rG[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='Bdot', space='X', len='d', elm_shape='K+C+(nD[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='Gdot', space='X', len='d', elm_shape='K+C+(rG[i], nD[i], rG[i+1])')],
     ]:  # rG[i] = rL[i] for i < d, rG[d] = rR[d]
         """Gauged (or not) coordinates -> raw core variations of the point's cores ``(D, G)``, ``theta_hat``, the lift
         of ``v`` (:py:func:`~t3toolbox.backend.algebra.tv_operations.tv_corewise_lift`; tied -- one factor direction per
@@ -686,15 +686,15 @@ class ManifoldGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
             ],
             core_directions: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='dB', len='d', elm_shape='K+C+(nD[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='dG', len='d', elm_shape='K+C+(rG[i], nD[i], rG[i+1])')],
-            ],  # raw core variations of the point's cores; rG[i] = rL[i] for i < d, rG[d] = rR[d]
+                Annotated[Sequence[NDArray], Spec(name='dB', space='X*', len='d', elm_shape='K+C+(nD[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='dG', space='X*', len='d', elm_shape='K+C+(rG[i], nD[i], rG[i+1])')],
+            ],  # a covector of the core space, at the point's cores; rG[i] = rL[i] for i < d, rG[d] = rR[d]
             curvature_data: ManifoldCurvatureData,
     ) -> Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(name='ungauged V', len='d', elm_shape='K+C+(nU[i], N[i])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='ungauged H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='ungauged V', space='X*', len='d', elm_shape='K+C+(nU[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='ungauged H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
     ]:
-        """Raw core variations -> UNGAUGED coordinates, ``L^T y`` (the exact adjoint of :py:meth:`lift`)."""
+        """A covector of the core space -> UNGAUGED coordinates, ``L^T y`` (the exact adjoint of :py:meth:`lift`)."""
         match_types(ManifoldGeometryOps.lift_transpose, locals())
         return tops.tv_corewise_lift_transpose(frame, core_directions, curvature_data.lift_factors)
 
@@ -707,13 +707,13 @@ class ManifoldGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
             ],
             core_directions: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='dB', len='d', elm_shape='K+C+(nD[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='dG', len='d', elm_shape='K+C+(rG[i], nD[i], rG[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='dB', space='X', len='d', elm_shape='K+C+(nD[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='dG', space='X', len='d', elm_shape='K+C+(rG[i], nD[i], rG[i+1])')],
             ],  # raw core variations of the point's cores; rG[i] = rL[i] for i < d, rG[d] = rR[d]
             curvature_data: ManifoldCurvatureData,
     ) -> Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='K+C+(nD[i], N[i])')],
-        Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='K+C+(rG[i], nD[i], rG[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(space='X*', len='d', elm_shape='K+C+(nD[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(space='X*', len='d', elm_shape='K+C+(rG[i], nD[i], rG[i+1])')],
     ]:  # K_{grad f} theta_hat: a covector of the core space
         """``K_{grad f} theta_hat``: the core-coordinate Hessian of ``theta -> <grad f, Phi(theta)>`` along the
         directions, at the point the curvature data holds -- the term that turns the ambient curvature into its normal
@@ -816,13 +816,13 @@ class CorewiseGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
             ],  # the point (B, G)
             coordinates: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='B_dot', len='d', elm_shape='K+C+(n[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='B_dot', space='X*', len='d', elm_shape='K+C+(n[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='G_dot', space='X*', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
             ],  # a covector of the core space
             aux: None = None,  # this geometry has no companion
     ) -> Tuple[
-        Annotated[Sequence[NDArray], Spec(name='B_dot', len='d', elm_shape='K+C+(n[i], N[i])')],
-        Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        Annotated[Sequence[NDArray], Spec(name='B_dot', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+        Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
     ]:  # the same object unshared; the per-group mean when tied
         """The Riesz map: the identity (Euclidean core space), or the per-group mean when tied."""
         match_types(CorewiseGeometryOps.riesz, locals(), notes=_FRAME_NOTE)
@@ -838,8 +838,8 @@ class CorewiseGeometryOps(GeometryOps):
             ],  # the point (B, G)
             centers: None,  # a corewise frame has none
             coordinates: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='B_dot', len='d', elm_shape='K+C+(n[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='B_dot', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
             ],  # a vector of the core space
             aux: None = None,  # this geometry has no companion
     ) -> Tuple[
@@ -861,12 +861,12 @@ class CorewiseGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
             ],  # the point (B, G)
             a: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='B_dot', len='d', elm_shape='stack+(n[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='stack+(r[i], n[i], r[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='B_dot', space='X', len='d', elm_shape='stack+(n[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='stack+(r[i], n[i], r[i+1])')],
             ],
             b: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='B_dot', len='d', elm_shape='stack+(n[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='stack+(r[i], n[i], r[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='B_dot', space='X', len='d', elm_shape='stack+(n[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='stack+(r[i], n[i], r[i+1])')],
             ],
     ) -> Annotated[NDArray, Spec(shape='stack')]:
         """The Euclidean coordinate ``<.,.>`` on variations of the point ``frame``, per element over the leading
@@ -894,8 +894,8 @@ class CorewiseGeometryOps(GeometryOps):
             ],  # the point (B, G)
             centers: None,  # a corewise frame has none
     ) -> Tuple[
-        Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-        Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        Annotated[Sequence[NDArray], Spec(name='tucker_cores', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+        Annotated[Sequence[NDArray], Spec(name='tt_cores',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
     ]:  # the cores as a vector of the core space
         """The cores ``(B, G)`` as a tangent (``X_ref = 0``)."""
         match_types(CorewiseGeometryOps.point_tangent, locals(), notes=_FRAME_NOTE)
@@ -938,8 +938,8 @@ class CorewiseGeometryOps(GeometryOps):
             ],  # the point (B, G)
             centers: None,  # a corewise frame has none
             misfit_riemannian_gradient: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='B_dot', len='d', elm_shape='C+(n[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='B_dot', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
             ],  # unused here: the corewise exact Hessian has no tangential term
             aux:                None,              # this geometry has no companion
             curvature_damping:  Optional[float],   # must be None: there is no lift to damp
@@ -959,13 +959,13 @@ class CorewiseGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
             ],  # the point (B, G)
             coordinates: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='B_dot', len='d', elm_shape='K+C+(n[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='B_dot', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
             ],
             curvature_data: Tuple[()],
     ) -> Tuple[
-        Annotated[Sequence[NDArray], Spec(name='B_dot', len='d', elm_shape='K+C+(n[i], N[i])')],
-        Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        Annotated[Sequence[NDArray], Spec(name='B_dot', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+        Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
     ]:  # the same object
         """The identity: the corewise coordinates ARE raw core variations."""
         match_types(CorewiseGeometryOps.lift, locals(), notes=_FRAME_NOTE)
@@ -978,13 +978,13 @@ class CorewiseGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
             ],  # the point (B, G)
             core_directions: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='B_dot', len='d', elm_shape='K+C+(n[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='B_dot', space='X*', len='d', elm_shape='K+C+(n[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='G_dot', space='X*', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
             ],
             curvature_data: Tuple[()],
     ) -> Tuple[
-        Annotated[Sequence[NDArray], Spec(name='B_dot', len='d', elm_shape='K+C+(n[i], N[i])')],
-        Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        Annotated[Sequence[NDArray], Spec(name='B_dot', space='X*', len='d', elm_shape='K+C+(n[i], N[i])')],
+        Annotated[Sequence[NDArray], Spec(name='G_dot', space='X*', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
     ]:  # the same object
         """The identity (see :py:meth:`lift`)."""
         match_types(CorewiseGeometryOps.lift_transpose, locals(), notes=_FRAME_NOTE)
@@ -997,8 +997,8 @@ class CorewiseGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
             ],  # the point (B, G)
             core_directions: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='B_dot', len='d', elm_shape='K+C+(n[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='B_dot', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='G_dot', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
             ],
             curvature_data: Tuple[()],
     ) -> None:
@@ -1381,13 +1381,13 @@ class UniformManifoldGeometryOps(GeometryOps):
                 ],
             ],
             var_sc: Tuple[
-                Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
-                Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+                Annotated[NDArray, Spec(name='V', space='X*', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+                Annotated[NDArray, Spec(name='H', space='X*', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
             ],  # a covector
             aux: Optional[sharing_module.SharedFrameData] = None,   # this frame's precompute companion
     ) -> Tuple[
-        Annotated[NDArray, Spec(name='gauged V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
-        Annotated[NDArray, Spec(name='gauged H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        Annotated[NDArray, Spec(name='gauged V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+        Annotated[NDArray, Spec(name='gauged H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
     ]:
         """The Riesz map ``Pi`` (see :py:meth:`ManifoldGeometryOps.riesz`; the tied post-pass when shared, which
         needs ``aux``, this frame's :py:meth:`precompute` companion); bare pair in and out, read through the frame's
@@ -1421,8 +1421,8 @@ class UniformManifoldGeometryOps(GeometryOps):
                 Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
             ],
             var_sc: Tuple[
-                Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
-                Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+                Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+                Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
             ],  # a vector
             aux: Optional[sharing_module.SharedFrameData] = None,   # this frame's precompute companion
     ) -> Tuple[
@@ -1459,12 +1459,12 @@ class UniformManifoldGeometryOps(GeometryOps):
                 ],
             ],
             a_sc: Tuple[
-                Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
-                Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+                Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+                Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
             ],
             b_sc: Tuple[
-                Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
-                Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+                Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+                Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
             ],
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The MASKED coordinate ``<.,.>`` on the tangent space at ``frame_data``, over bare coordinate pairs read
@@ -1510,8 +1510,8 @@ class UniformManifoldGeometryOps(GeometryOps):
                 Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
             ],
     ) -> Tuple[
-        Annotated[NDArray, Spec(name='tucker_coordinates', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_coordinates',     shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        Annotated[NDArray, Spec(name='tucker_coordinates', space='X', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_coordinates',     space='X', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
     ]:  # gauged
         """The point as a gauged tangent ``v_X`` at its frame
         (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_coordinates`). A frame of another form raises
@@ -1656,8 +1656,8 @@ class UniformManifoldGeometryOps(GeometryOps):
                 Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
             ],
             misfit_riemannian_gradient: Tuple[
-                Annotated[NDArray, Spec(name='V', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
-                Annotated[NDArray, Spec(name='H', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+                Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
+                Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
             ],  # T: riesz of the misfit's J^T omega^2 r
             aux:                Optional[sharing_module.SharedFrameData],   # self.precompute(frame_data, centers)
             curvature_damping:  Optional[float],                            # RELATIVE to ||X||_HS; None: the default
@@ -1708,13 +1708,13 @@ class UniformManifoldGeometryOps(GeometryOps):
                 ],
             ],
             var_sc: Tuple[
-                Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
-                Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+                Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+                Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
             ],
             curvature_data: ManifoldCurvatureData,
     ) -> Tuple[
-        Annotated[NDArray, Spec(name='Bdot', shape='(d,)+K+C+(nD, N)',      real='(mnD[i], N[i])')],
-        Annotated[NDArray, Spec(name='Gdot', shape='(d,)+K+C+(rG, nD, rG)', real='(mrG[i], mnD[i], mrG[i+1])')],
+        Annotated[NDArray, Spec(name='Bdot', space='X', shape='(d,)+K+C+(nD, N)',      real='(mnD[i], N[i])')],
+        Annotated[NDArray, Spec(name='Gdot', space='X', shape='(d,)+K+C+(rG, nD, rG)', real='(mrG[i], mnD[i], mrG[i+1])')],
     ]:  # rG[i] = rL[i] for i < d, rG[d] = rR[d]; padded to max(rL, rR)
         """Coordinates -> raw core variations of the point's cores ``(D, G)``, ``theta_hat``, the lift of ``v``, on bare
         supercore pairs (stack ``K + C``): :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_corewise_lift`, masked on
@@ -1742,15 +1742,15 @@ class UniformManifoldGeometryOps(GeometryOps):
                 ],
             ],
             core_directions: Tuple[
-                Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(nD, N)',      real='(mnD[i], N[i])')],
-                Annotated[NDArray, Spec(name='dG', shape='(d,)+K+C+(rG, nD, rG)', real='(mrG[i], mnD[i], mrG[i+1])')],
-            ],  # raw core variations of the point's cores; rG[i] = rL[i] for i < d, rG[d] = rR[d]
+                Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+K+C+(nD, N)',      real='(mnD[i], N[i])')],
+                Annotated[NDArray, Spec(name='dG', space='X*', shape='(d,)+K+C+(rG, nD, rG)', real='(mrG[i], mnD[i], mrG[i+1])')],
+            ],  # a covector of the core space, at the point's cores; rG[i] = rL[i] for i < d, rG[d] = rR[d]
             curvature_data: ManifoldCurvatureData,
     ) -> Tuple[
-        Annotated[NDArray, Spec(name='ungauged V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
-        Annotated[NDArray, Spec(name='ungauged H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        Annotated[NDArray, Spec(name='ungauged V', space='X*', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+        Annotated[NDArray, Spec(name='ungauged H', space='X*', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
     ]:
-        """Raw core variations -> UNGAUGED coordinates, ``L^T y`` (the exact adjoint of :py:meth:`lift`), on bare
+        """A covector of the core space -> UNGAUGED coordinates, ``L^T y`` (the exact adjoint of :py:meth:`lift`), on bare
         supercore pairs: :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_corewise_lift_transpose`."""
         match_types(UniformManifoldGeometryOps.lift_transpose, locals())
         return utv_ops.utv_corewise_lift_transpose(frame_data, core_directions, curvature_data.lift_factors)
@@ -1774,13 +1774,13 @@ class UniformManifoldGeometryOps(GeometryOps):
                 ],
             ],
             core_directions: Tuple[
-                Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(nD, N)',      real='(mnD[i], N[i])')],
-                Annotated[NDArray, Spec(name='dG', shape='(d,)+K+C+(rG, nD, rG)', real='(mrG[i], mnD[i], mrG[i+1])')],
+                Annotated[NDArray, Spec(name='dB', space='X', shape='(d,)+K+C+(nD, N)',      real='(mnD[i], N[i])')],
+                Annotated[NDArray, Spec(name='dG', space='X', shape='(d,)+K+C+(rG, nD, rG)', real='(mrG[i], mnD[i], mrG[i+1])')],
             ],  # raw core variations of the point's cores; rG[i] = rL[i] for i < d, rG[d] = rR[d]
             curvature_data: ManifoldCurvatureData,
     ) -> Tuple[
-        Annotated[NDArray, Spec(shape='(d,)+K+C+(nD, N)',      real='(mnD[i], N[i])')],
-        Annotated[NDArray, Spec(shape='(d,)+K+C+(rG, nD, rG)', real='(mrG[i], mnD[i], mrG[i+1])')],
+        Annotated[NDArray, Spec(space='X*', shape='(d,)+K+C+(nD, N)',      real='(mnD[i], N[i])')],
+        Annotated[NDArray, Spec(space='X*', shape='(d,)+K+C+(rG, nD, rG)', real='(mrG[i], mnD[i], mrG[i+1])')],
     ]:  # K_{grad f} theta_hat: a covector of the core space
         """``K_{grad f} theta_hat`` at the point the curvature data holds, on bare supercore pairs: the uniform T3-T3
         two-hole (:py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep`), which
@@ -1990,13 +1990,13 @@ class UniformCorewiseGeometryOps(GeometryOps):
                 ],
             ],  # the point (B_sc, G_sc, shape, masks)
             var_sc: Tuple[
-                Annotated[NDArray, Spec(name='B_dot', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
-                Annotated[NDArray, Spec(name='G_dot', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+                Annotated[NDArray, Spec(name='B_dot', space='X*', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+                Annotated[NDArray, Spec(name='G_dot', space='X*', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
             ],  # a covector of the core space
             aux: None = None,  # this geometry has no companion
     ) -> Tuple[
-        Annotated[NDArray, Spec(name='B_dot', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
-        Annotated[NDArray, Spec(name='G_dot', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+        Annotated[NDArray, Spec(name='B_dot', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+        Annotated[NDArray, Spec(name='G_dot', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
     ]:  # a new direction, its padding zero
         """The Riesz map: the identity (Euclidean core space), or the per-group mean when tied; a new direction, so
         its padding is selected to zero."""
@@ -2022,8 +2022,8 @@ class UniformCorewiseGeometryOps(GeometryOps):
             ],  # the point (B_sc, G_sc, shape, masks)
             centers: None,  # a corewise frame has none
             var_sc: Tuple[
-                Annotated[NDArray, Spec(name='B_dot', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
-                Annotated[NDArray, Spec(name='G_dot', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+                Annotated[NDArray, Spec(name='B_dot', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+                Annotated[NDArray, Spec(name='G_dot', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
             ],  # a vector of the core space
             aux: None = None,  # this geometry has no companion
     ) -> Tuple[
@@ -2050,12 +2050,12 @@ class UniformCorewiseGeometryOps(GeometryOps):
                 ],
             ],  # the point (B_sc, G_sc, shape, masks)
             a_sc: Tuple[
-                Annotated[NDArray, Spec(name='B_dot', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
-                Annotated[NDArray, Spec(name='G_dot', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+                Annotated[NDArray, Spec(name='B_dot', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+                Annotated[NDArray, Spec(name='G_dot', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
             ],
             b_sc: Tuple[
-                Annotated[NDArray, Spec(name='B_dot', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
-                Annotated[NDArray, Spec(name='G_dot', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+                Annotated[NDArray, Spec(name='B_dot', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+                Annotated[NDArray, Spec(name='G_dot', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
             ],
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The MASKED coordinate ``<.,.>`` (the Euclidean metric here) on variations of the point ``frame_data``, read
@@ -2091,8 +2091,8 @@ class UniformCorewiseGeometryOps(GeometryOps):
             ],  # the point (B_sc, G_sc, shape, masks)
             centers: None,  # a corewise frame has none
     ) -> Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+        Annotated[NDArray, Spec(name='tucker_supercore', space='X', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     space='X', shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
     ]:  # the cores as a vector of the core space
         """The cores ``(B, G)`` as a tangent."""
         match_types(UniformCorewiseGeometryOps.point_tangent, locals(), notes=_FRAME_DATA_NOTE)
@@ -2158,8 +2158,8 @@ class UniformCorewiseGeometryOps(GeometryOps):
             ],  # the point (B_sc, G_sc, shape, masks)
             centers: None,  # a corewise frame has none
             misfit_riemannian_gradient: Tuple[
-                Annotated[NDArray, Spec(name='B_dot', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-                Annotated[NDArray, Spec(name='G_dot', shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+                Annotated[NDArray, Spec(name='B_dot', space='X', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+                Annotated[NDArray, Spec(name='G_dot', space='X', shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
             ],  # unused here: the corewise exact Hessian has no tangential term
             aux:                None,              # this geometry has no companion
             curvature_damping:  Optional[float],   # must be None: there is no lift to damp
@@ -2187,13 +2187,13 @@ class UniformCorewiseGeometryOps(GeometryOps):
                 ],
             ],  # the point (B_sc, G_sc, shape, masks)
             var_sc: Tuple[
-                Annotated[NDArray, Spec(name='B_dot', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
-                Annotated[NDArray, Spec(name='G_dot', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+                Annotated[NDArray, Spec(name='B_dot', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+                Annotated[NDArray, Spec(name='G_dot', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
             ],
             curvature_data: Tuple[()],
     ) -> Tuple[
-        Annotated[NDArray, Spec(name='B_dot', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
-        Annotated[NDArray, Spec(name='G_dot', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+        Annotated[NDArray, Spec(name='B_dot', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+        Annotated[NDArray, Spec(name='G_dot', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
     ]:  # the same object
         """The identity: the corewise coordinates ARE raw core variations (the kind's two-hole masks them)."""
         match_types(UniformCorewiseGeometryOps.lift, locals(), notes=_FRAME_DATA_NOTE)
@@ -2214,13 +2214,13 @@ class UniformCorewiseGeometryOps(GeometryOps):
                 ],
             ],  # the point (B_sc, G_sc, shape, masks)
             core_directions: Tuple[
-                Annotated[NDArray, Spec(name='B_dot', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
-                Annotated[NDArray, Spec(name='G_dot', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+                Annotated[NDArray, Spec(name='B_dot', space='X*', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+                Annotated[NDArray, Spec(name='G_dot', space='X*', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
             ],
             curvature_data: Tuple[()],
     ) -> Tuple[
-        Annotated[NDArray, Spec(name='B_dot', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
-        Annotated[NDArray, Spec(name='G_dot', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+        Annotated[NDArray, Spec(name='B_dot', space='X*', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+        Annotated[NDArray, Spec(name='G_dot', space='X*', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
     ]:  # the same object
         """The identity (see :py:meth:`lift`)."""
         match_types(UniformCorewiseGeometryOps.lift_transpose, locals(), notes=_FRAME_DATA_NOTE)
@@ -2241,8 +2241,8 @@ class UniformCorewiseGeometryOps(GeometryOps):
                 ],
             ],  # the point (B_sc, G_sc, shape, masks)
             core_directions: Tuple[
-                Annotated[NDArray, Spec(name='B_dot', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
-                Annotated[NDArray, Spec(name='G_dot', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+                Annotated[NDArray, Spec(name='B_dot', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+                Annotated[NDArray, Spec(name='G_dot', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
             ],
             curvature_data: Tuple[()],
     ) -> None:

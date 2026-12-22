@@ -1394,8 +1394,8 @@ class _CoordinatesAtFrame(common.ExplicitEquality):
 
     # ---- arithmetic -----------------------------------------------------------------------------------------------
     def __add__(
-            self,
-            other: '_CoordinatesAtFrame',  # of this class
+            self:  Annotated['_CoordinatesAtFrame', Spec(frame='F')],
+            other: Annotated['_CoordinatesAtFrame', Spec(frame='F')],  # of this class
     ):                                     # of this class
         """The sum; both at the same frame, with the same stack ``K + C``."""
         self._require_class(other, '+')
@@ -1404,8 +1404,8 @@ class _CoordinatesAtFrame(common.ExplicitEquality):
         return self._like(cw.corewise_add(self.coordinates, other.coordinates))
 
     def __sub__(
-            self,
-            other: '_CoordinatesAtFrame',  # of this class
+            self:  Annotated['_CoordinatesAtFrame', Spec(frame='F')],
+            other: Annotated['_CoordinatesAtFrame', Spec(frame='F')],  # of this class
     ):                                     # of this class
         """The difference; both at the same frame, with the same stack ``K + C``."""
         self._require_class(other, '-')
@@ -1727,13 +1727,16 @@ class T3Tangent(_CoordinatesAtFrame):
         return self.gauge_residual(left_boundary, right_boundary) <= atol
 
     # ---- coordinates ----------------------------------------------------------------------------------------------
-    def coordinate_dot(self, other: 'T3Tangent') -> Annotated[NDArray, Spec(shape='K+C')]:
+    def coordinate_dot(
+            self:  Annotated['T3Tangent', Spec(frame='F')],
+            other: Annotated['T3Tangent', Spec(frame='F')],
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The bare dot of the two coordinate arrays, per vector; both at the same frame.
 
         At an orthonormal frame it is the inner product of the tensors when both are gauged; the metric is
         :py:meth:`~t3toolbox.manifold.ManifoldGeometry.inner`, which gauges first."""
         match_types(T3Tangent.coordinate_dot, locals())
-        _require_equal_frames(self.frame, other.frame, 'T3Tangent.coordinate_dot')
+        safety.check_numerical_properties(T3Tangent.coordinate_dot, locals())
         return cw.corewise_stack_dot(self.coordinates, other.coordinates, len(self.stack_shape))
 
     def coordinate_norm(self) -> Annotated[NDArray, Spec(shape='K+C')]:
@@ -1756,8 +1759,8 @@ class T3Tangent(_CoordinatesAtFrame):
         return T3Tangent(self.frame, cw.corewise_stack_scale(self.coordinates, 1.0 / norm))
 
     def allclose(
-            self: Annotated['T3Tangent', Spec(properties='orthonormal frame')],
-            other: 'T3Tangent',
+            self:  Annotated['T3Tangent', Spec(frame='F', properties='orthonormal frame')],
+            other: Annotated['T3Tangent', Spec(frame='F')],
 
             rtol:            Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
             atol:            float = 0.0,
@@ -1783,7 +1786,6 @@ class T3Tangent(_CoordinatesAtFrame):
         True
         """
         match_types(T3Tangent.allclose, locals(), notes=tv_operations._METRIC_NOTES)
-        _require_equal_frames(self.frame, other.frame, 'T3Tangent.allclose')
         safety.check_numerical_properties(T3Tangent.allclose, locals())
         a = T3Tangent(self.frame, tv_operations.tv_oblique_gauge_projection(
             self.frame.data, self.coordinates, left_boundary, right_boundary, who='T3Tangent.allclose'))
@@ -2045,13 +2047,13 @@ class T3Tangent(_CoordinatesAtFrame):
         return fv_operations.fv_weighted_norm(self.coordinates, weights.data, len(self.stack_shape))
 
     def weighted_inner(
-            self,
-            other:    'T3Tangent',
+            self:  Annotated['T3Tangent', Spec(frame='F')],
+            other: Annotated['T3Tangent', Spec(frame='F')],
             weights:  'T3FrameWeights',  # at this frame: its stack C exactly, its ranks the slots'
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The coordinate dot with the metric ``weights`` absorbed into both; at the same frame."""
         match_types(T3Tangent.weighted_inner, locals())
-        _require_equal_frames(self.frame, other.frame, 'T3Tangent.weighted_inner')
+        safety.check_numerical_properties(T3Tangent.weighted_inner, locals())
         return fv_operations.fv_weighted_inner(self.coordinates, other.coordinates, weights.data,
                                                len(self.stack_shape))
 
@@ -2099,8 +2101,8 @@ class T3Cotangent(_CoordinatesAtFrame):
     ]
 
     def pair(
-            self: Annotated['T3Cotangent', Spec(properties='orthonormal frame')],
-            v:               T3Tangent,
+            self: Annotated['T3Cotangent', Spec(frame='F', properties='orthonormal frame')],
+            v:    Annotated[T3Tangent, Spec(frame='F')],
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
@@ -2125,22 +2127,24 @@ class T3Cotangent(_CoordinatesAtFrame):
         True
         """
         match_types(T3Cotangent.pair, locals(), notes=tv_operations._METRIC_NOTES)
-        _require_equal_frames(self.frame, v.frame, 'T3Cotangent.pair')
         safety.check_numerical_properties(T3Cotangent.pair, locals())
         gauged = tv_operations.tv_oblique_gauge_projection(self.frame.data, v.coordinates, left_boundary,
                                                            right_boundary, who='T3Cotangent.pair')
         return cw.corewise_stack_dot(self.coordinates, gauged, len(self.stack_shape))
 
-    def coordinate_dot(self, v: T3Tangent) -> Annotated[NDArray, Spec(shape='K+C')]:
+    def coordinate_dot(
+            self: Annotated['T3Cotangent', Spec(frame='F')],
+            v:    Annotated[T3Tangent, Spec(frame='F')],
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The bare dot of the coordinates with ``v``'s, per vector; equal to :py:meth:`pair` when ``v`` is gauged
         or the covector came from a transpose."""
         match_types(T3Cotangent.coordinate_dot, locals())
-        _require_equal_frames(self.frame, v.frame, 'T3Cotangent.coordinate_dot')
+        safety.check_numerical_properties(T3Cotangent.coordinate_dot, locals())
         return cw.corewise_stack_dot(self.coordinates, v.coordinates, len(self.stack_shape))
 
     def allclose(
-            self: Annotated['T3Cotangent', Spec(properties='orthonormal frame')],
-            other: 'T3Cotangent',
+            self:  Annotated['T3Cotangent', Spec(frame='F', properties='orthonormal frame')],
+            other: Annotated['T3Cotangent', Spec(frame='F')],
 
             rtol:            Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
             atol:            float = 0.0,
@@ -2151,7 +2155,6 @@ class T3Cotangent(_CoordinatesAtFrame):
         (``||Π(g - h)|| <= atol + rtol * max(||Π g||, ||Π h||)``). Both at the same frame, which must be
         orthonormal (checked in safe mode). The boundary arguments are those of :py:meth:`pair`."""
         match_types(T3Cotangent.allclose, locals(), notes=tv_operations._METRIC_NOTES)
-        _require_equal_frames(self.frame, other.frame, 'T3Cotangent.allclose')
         safety.check_numerical_properties(T3Cotangent.allclose, locals())
         legs = dict(left_boundary=left_boundary, right_boundary=right_boundary, who='T3Cotangent.allclose')
         a = tv_operations.tv_orthogonal_gauge_projection(self.frame.data, self.coordinates, **legs)
