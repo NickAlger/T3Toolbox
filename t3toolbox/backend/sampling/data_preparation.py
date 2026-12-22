@@ -92,7 +92,7 @@ A tensor fitted to ``line3`` and ``y3`` lives in the rescaled mode coordinates; 
 gives it back in the original ones (its docstring has the example).
 """
 import numbers
-from typing import Annotated, Any, List, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -117,11 +117,11 @@ __all__ = [
 
 
 def _scaled(
-        array_Xo:  Any,           # shape=X+(Ni,)
-        scale_o:   Any,           # shape=(Ni,)
+        array_Xo:  Annotated[NDArray, Spec(shape='X+(N_mode,)')],
+        scale_o:   Annotated[NDArray, Spec(shape='(N_mode,)')],
         xnp,                      # numpy or jax.numpy, chosen once over all the inputs of the call
         divide:    bool = False,  # True: divided by the scale; False: multiplied
-) -> NDArray:  # shape=X+(Ni,), the last axis scaled entry by entry
+) -> Annotated[NDArray, Spec(shape='X+(N_mode,)')]:  # the last axis scaled entry by entry
     '''The last axis of an array multiplied (or divided) by one scale per mode coordinate, in the lower floating
     precision of the two.'''
     dtype = _lowest_precision_dtype(xnp, array_Xo, scale_o)
@@ -130,8 +130,8 @@ def _scaled(
 
 
 def _block_norms_F(
-        y_FX:  Annotated[Any, Spec(shape='F+X')],
-        m:     int,                                # the number of jet axes
+        y_FX:  Annotated[Union[NDArray, float], Spec(shape='F+X')],
+        m:     int,  # the number of jet axes
         xnp,
 ) -> Annotated[NDArray, Spec(shape='F')]:  # the norm of each slot of the jet axes
     y_FX = xnp.asarray(y_FX)
@@ -304,10 +304,9 @@ def entries_data_block_norms(
 
 
 def equalizing_weight(
-        block_norms:  NDArray,       # ℝ per block, from a <kind>_data_block_norms: probe (d,)+F; apply F;
-                                     #   entries ()
-        floor:        float = 1e-6,  # relative to the largest block
-) -> NDArray:                              # same shape: 1 / max(x, floor * max(x))
+        block_norms:  Annotated[NDArray, Spec(shape='blocks')],  # blocks: (d,)+F for probe, F for apply, () for entries
+        floor:        float = 1e-6,                              # relative to the largest block
+) -> Annotated[NDArray, Spec(shape='blocks')]:  # 1 / max(x, floor * max(x))
     """The equalizing weight: the filtered inverse of the block norms, ``1 / max(x, floor * max(x))``.
 
     With this weight every block of the data whose norm is above the floor has weighted norm one, so every
@@ -363,8 +362,8 @@ def equalizing_weight(
 
 
 def _slot_factors(
-        lengths:  Annotated[Sequence[Any], Spec(len='m')],      # one per jet variable: numbers or 0-d arrays, maybe traced
-        sizes:    Annotated[Tuple[int, ...], Spec(value='P')],  # the jet sizes of the array to scale, m of them
+        lengths:  Annotated[Sequence[Union[float, NDArray]], Spec(len='m')],  # one per jet variable, maybe traced
+        sizes:    Annotated[Tuple[int, ...], Spec(value='P')],                # the jet sizes of the array to scale, m of them
         dtype:    Any,
         xnp,
 ) -> Annotated[NDArray, Spec(shape='P')]:  # slot k holds length_1**k_1 ... length_m**k_m
@@ -377,8 +376,8 @@ def _slot_factors(
 
 
 def _scale_jet(
-        jet_PX:   Annotated[Any, Spec(shape='P+X')],        # m leading jet axes of sizes of its own
-        lengths:  Annotated[Sequence[Any], Spec(len='m')],
+        jet_PX:   Annotated[NDArray, Spec(shape='P+X')],  # m leading jet axes of sizes of its own
+        lengths:  Annotated[Sequence[Union[float, NDArray]], Spec(len='m')],
         xnp,
 ) -> Annotated[NDArray, Spec(shape='P+X')]:  # slot k multiplied by length_1**k_1 ... length_m**k_m
     jet_PX = xnp.asarray(jet_PX)
@@ -508,7 +507,7 @@ def apply_rescale_direction(
         order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
 
         sample:  Annotated[Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],  # input jets
-        y:       Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+X')],                            # the data
+        y:       Annotated[NDArray, Spec(space='Y*', shape='F+X')],                                          # the data
 
         length: Union[float, NDArray, Sequence[Union[float, NDArray]]],  # shape=() | len=m: one number, or one per jet
                                                                          #   variable; slot k times length**k (loss-only)
@@ -716,7 +715,7 @@ def apply_rescale_modes(
         scales: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(N[i],)')],  # one per coordinate of mode i
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='sample', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
-    Annotated[NDArray, Spec(name='y', space='Y*', shape='F+X')],
+    Annotated[Union[NDArray, float], Spec(name='y', space='Y*', shape='F+X')],
 ]:  # the inputs times scales; y as given (the same object)
     """Rescale the mode coordinates of an apply sample: the inputs times ``scales``; the data do not change.
 
@@ -799,9 +798,12 @@ def t3_unscale_modes(
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],  # fitted in rescaled mode coordinates
         scales: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(N[i],)')],  # as given to <kind>_rescale_modes
-) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+) -> Annotated[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    ],
+    Spec(properties='minimal ranks if x, squashed if x')
 ]:  # column j of Tucker core i times scales[i][j]; the TT cores as given
     """A Tucker tensor train fitted in rescaled mode coordinates, in the original mode coordinates.
 
@@ -890,17 +892,20 @@ def ut3_unscale_modes(
             ],
         ],  # fitted in rescaled mode coordinates
         scales: Annotated[NDArray, Spec(shape='(d,)+(N,)', real='(N[i],)')],  # packed to the supercores' N
-) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-    Annotated[
-        Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+) -> Annotated[
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+        Annotated[Sequence[int], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+        Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+            ],
+            Spec(name='masks')
         ],
-        Spec(name='masks')
     ],
+    Spec(properties='minimal ranks if x, prefix masks if x, squashed if x')
 ]:  # the Tucker supercore's last axis scaled; the rest as given
     """A uniform Tucker tensor train fitted in rescaled mode coordinates, in the original mode coordinates.
 
@@ -994,14 +999,14 @@ def _layer_note(
         x:      Any,  # a tensor's .data, as given
         parts:  int,  # how many parts this layer's .data has: ragged 2, uniform 4
         note:   str,  # the way out
-) -> dict:            # {'x': note} where x has the other layer's number of parts, else {}
+) -> Dict[str, str]:  # {'x': note} where x has the other layer's number of parts, else {}
     return {'x': note} if isinstance(x, tuple) and len(x) in (2, 4) and len(x) != parts else {}
 
 
 def _selected(
-        x:     NDArray,  # an array of the uniform layout
-        mask:  NDArray,  # HOST bool, broadcastable to x's shape
-) -> NDArray:                               # x, masked: x's dtype and array module
+        x:     Annotated[NDArray, Spec(shape='S')],                     # an array of the uniform layout
+        mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='~S')],
+) -> Annotated[NDArray, Spec(shape='S')]:  # x, masked: x's dtype and array module
     '''``x`` masked, on ``x``'s own array module: nothing is promoted or moved.'''
     xnp, _, _ = get_backend(False, is_jax_ndarray(x))
     x = xnp.asarray(x)
