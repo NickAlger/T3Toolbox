@@ -21,10 +21,13 @@ in the open; an agent that wants a new one has to change the function's type; an
   left-orthogonal (the maintainer). "Orthonormal frame" is then short for its four stores, each in its direction.
 - **Two arguments at one frame share a letter**, as sizes do: `Spec(frame='F')` on a tangent says its frame is `F`, on a `T3Frame` that it
   is the frame `F`. `F` and `G` may be the same frame and do not have to be. A tangent with no `frame=` says nothing about it.
-- **A frame's letter does not carry its ranks.** An argument at another frame still has its shapes written out with letters of their
-  own, as `transport` does now. The maintainer: the `elm_shape`s "are incredibly useful to human readers of the code. A human
-  mathematician who knows nothing about our library or conventions can look at the function signature and see at a glance what
-  shapes are required. The longer lines are an accepted downside."
+- **The backend spells out every shape; on the frontend the class and its frame's letter are enough** (the maintainer, 2026-12-21).
+  In the backend there is no class to fall back on, and the `elm_shape`s let "a human mathematician who knows nothing about our
+  library" see at a glance what is required; long lines are an accepted downside. On the frontend "the user can look at the
+  documentation for the class with one click and learn the shapes".
+  - So on the frontend two different letters have ranks of their own (today a class's name alone always has the class's letters, so
+    the matcher has to learn this). Shared all the same: `d`, `N` and, _proposed, not yet confirmed_, the stacks `K` and `C`.
+  - Still written out on the frontend: `transport`, whose two stacks may differ; and classes with no frame (a sum of two T3s).
 - Contingent properties are written with the guards of the language, `properties='orthogonal(tt[0]) if assume_orthogonal'`.
 - The hand-written `_require_...` helpers go where the two checks can take them over without weakening anything; what is left is
   hoisted into the function bodies, as in the matcher arc.
