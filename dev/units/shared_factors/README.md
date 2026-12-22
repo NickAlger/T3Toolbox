@@ -20,6 +20,7 @@ Sources: `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`; `SR` 
 | 5 | T13: one partition form; the tied projection as `U diag(keep) Uᵀ`; the continuation rule on explicit edges; a leafwise stack (the four-way dispatch of the old shared geometry is gone) | SR T13 | partly | B |
 | 6 | The uniform tied projection clips (17% off the ragged one near a singular point) | 08 §5d | no | F/I |
 | 7 | `shared(MANIFOLD).retract` refuses a tied vector in safe mode when every Tucker rank equals its mode size: the tangent then has no Tucker part (rounding level), and `fv_tied_coordinates_residual` divides noise by noise. 15 of 19 such points refused the geometry's own `randn` (2026-12-21; the old code too). A reference that takes in the TT coordinates would do | U24, stage 1 | ran | F |
+| 8 | **One Tucker coordinate for each group**: up cores orthonormalized together over a group, so that "tied" means equal down cores and equal Tucker coordinates, the maintainer's definition; it settles item 3 and the clipping of the projection (item 6). `ONE_COORDINATE_PER_GROUP.md`, with a script | the maintainer, 2026-12-22 | ran | B, agreed for later |
 
 ## Read first
 
