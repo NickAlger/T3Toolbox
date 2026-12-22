@@ -31,6 +31,8 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **The zero tensor rounded with `rtol > 0` has rank 1.** It kept all its ranks.
 - **`corewise_add`, `corewise_sub`, `corewise_dot` and `corewise_stack_dot` refuse leaves of different shapes**, which numpy repeated.
 - **`ut3_svd.ut3svd_supercores` has no `squash_tails_first`**: it keeps the boundary legs open. Squash them first to close them.
+- **The engine refuses a uniform frame whose stores and masks have different padded widths.** A width of 1 was repeated and gave wrong numbers.
+  `affine_jet` refuses modes with different sample stacks.
 - **Rank caps and padded widths of the uniform layer**: a cap array has the stack's shape or is one number, a cap below 1 keeps rank 1 as on the ragged
   layer, and masks for a rank above the padded width are refused, where they were cut.
 - **Shared factors on raw data**: the companion of one frame beside a stack of frames, and modes of a sharing group with different ranks or with

@@ -2390,18 +2390,18 @@ _ARGUMENT_TYPES = {
     ('frame', 'ragged',  'corewise'): 'ragged or uniform, (B, G), each len=d, elm_shapes C+(nD[i], N[i]), '
                                       'C+(rL[i], nD[i], rL[i+1])',
     ('frame', 'uniform', 'manifold'): tuple_pattern(
-        D='ragged or uniform, len=d, elm_shape=C+(nD[i], N[i])',
-        U='ragged or uniform, len=d, elm_shape=C+(rL[i], nU[i], rR[i+1])',
-        L='ragged or uniform, len=d, elm_shape=C+(rL[i], nD[i], rL[i+1])',
-        R='ragged or uniform, len=d, elm_shape=C+(rR[i], nD[i], rR[i+1])',
+        D='shape=(d,)+C+(nD, N), real=(mnD[i], N[i])',
+        U='shape=(d,)+C+(rL, nU, rR), real=(mrL[i], mnU[i], mrR[i+1])',
+        L='shape=(d,)+C+(rL, nD, rL), real=(mrL[i], mnD[i], mrL[i+1])',
+        R='shape=(d,)+C+(rR, nD, rR), real=(mrR[i], mnD[i], mrR[i+1])',
         shape='value=(N[0],...,N[d-1])',
         masks=tuple_pattern(down='HOST bool, shape=(d,)+C+(nD,), value=mnD',
                             up='HOST bool, shape=(d,)+C+(nU,), value=mnU',
                             left='HOST bool, shape=(d+1,)+C+(rL,), value=mrL',
                             right='HOST bool, shape=(d+1,)+C+(rR,), value=mrR')),
     ('frame', 'uniform', 'corewise'): tuple_pattern(
-        B='ragged or uniform, len=d, elm_shape=C+(nD[i], N[i])',
-        G='ragged or uniform, len=d, elm_shape=C+(rL[i], nD[i], rL[i+1])',
+        B='shape=(d,)+C+(nD, N), real=(mnD[i], N[i])',
+        G='shape=(d,)+C+(rL, nD, rL), real=(mrL[i], mnD[i], mrL[i+1])',
         shape='value=(N[0],...,N[d-1])',
         masks=tuple_pattern(tucker='HOST bool, shape=(d,)+C+(nD,), value=mnD',
                             tt='HOST bool, shape=(d+1,)+C+(rL,), value=mrL')),
@@ -2688,9 +2688,11 @@ def sampling_variables(
     order, want, uniform, call, held_names, w_given, rules = facts
     stores = dict(zip(('D', 'L') if call == '_corewise' else ('D', 'U', 'L', 'R'), frame))
     read = {name for rule in rules for name in _deps(rule)}
-    masks = _families(frame) if uniform else None       # first: a traced mask is refused in its own words
+    if uniform:                                         # first: a traced mask is refused in its own words
+        require_concrete_masks(*frame[-1])
     s = _parse_arguments(kind, frame, sample, order, centers, coordinates, core_directions, left_boundary,
                          right_boundary)
+    masks = _families(frame) if uniform else None
     _require_data_form(kind, uniform, s['d'], np.shape(frame[0])[-1] if uniform else None, y, full_weight, held)
     graph = _GRAPHS[kind, call]
     sizes = _leg_sizes(stores, masks)

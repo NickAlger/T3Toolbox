@@ -10,7 +10,7 @@ import t3toolbox.uniform_tangent_vectors as ubv
 from t3toolbox.backend.algebra import (fv_conversions, ranks, sharing, stacking, t3_operations, t3_svd, tv_operations, ufv_conversions, ufv_masking,
                                        ut3_conversions, ut3_linalg, ut3_masking, ut3_operations, ut3_svd, utv_operations)
 from t3toolbox.backend.base import common, corewise as cw
-from t3toolbox.backend.sampling import data_preparation, packing, probing, ut3_sampling
+from t3toolbox.backend.sampling import data_preparation, jets, packing, probing, sampling_variables, ut3_sampling
 
 T3, UT3, M = t3t.TuckerTensorTrain, t3t.UniformTuckerTensorTrain, t3m.MANIFOLD
 
@@ -126,6 +126,27 @@ class TestSamplingData(unittest.TestCase):
         ragged = probing.t3_probe(x.data, w, right_boundary=None)
         for got, expected in zip(packing.unpack_vectors(np.moveaxis(z, -1, 1), x.shape), ragged):
             np.testing.assert_allclose(got, np.moveaxis(expected, -1, 0), atol=1e-12)
+
+
+    def test_one_stack_of_samples(self):
+        with self.assertRaisesRegex(ValueError, 'disagree on W'):
+            jets.affine_jet([np.ones((7, 4)), np.ones((8, 5))], [np.ones((7, 4)), np.ones((8, 5))])
+
+    def test_a_uniform_frame_has_one_width_for_each_edge(self):
+        """A store or a mask of width 1 used to be repeated over the other slots."""
+        np.random.seed(0)
+        x = UT3.from_t3(T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,)), n=4, r=3)
+        w = packing.pack_vectors([np.random.randn(4, N) for N in (5, 6, 7)])
+        D, U, L, R, shape, masks = M.base_point(x).frame.data
+        ask = lambda *frame: sampling_variables.sampling_variables('probe', frame, w, ('eta',))
+        ask(D, U, L, R, shape, masks)
+        bad = [(D, U[..., :1, :], L, R, shape, masks), (D, U[..., :1, :, :], L, R, shape, masks)]
+        bad += [(D, U, L, R, shape, masks[:k] + (masks[k][..., :1],) + masks[k + 1:]) for k in range(4)]
+        for frame in bad:
+            with self.assertRaisesRegex(ValueError, 'disagree on the padded width'):
+                ask(*frame)
+        with self.assertRaisesRegex(ValueError, 'disagree on C'):
+            ask(D, U, L, R, shape, (masks[0][:, :1],) + masks[1:])
 
 
 class TestTangents(unittest.TestCase):

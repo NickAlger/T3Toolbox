@@ -30,6 +30,16 @@ U1 settled a `Union` of a sequence of arrays with `PackedVectors`, told apart by
 `carried_over.md`; `docs/ragged_uniform.md`; `t3toolbox/backend/sampling/packing.py`;
 `dev/archive/refactor_notes_2026-12-20/04_DESIGN_data_space_and_packing.md` §2.
 
+## From the signature audit (2026-12-22), one question behind both
+
+With an open right leg the data of a probe is `F+W+C+[(rL[0],)]+(N[i],)+[(rR[d],)]`: the mode axis is not the last.
+
+- `unpack_vectors` cuts the last axis. The docstrings say to move the leg first.
+- `probe_flip_jet_axes`, `probe_jet_to_dual_jet`, `probe_dual_jet_to_jet`, `probe_data_metric`, `probe_derivatives_to_taylor`,
+  `probe_taylor_to_derivatives` and `prepare_probe_derivative_data` (`jets.py`) act entry by entry, and refuse such data unless all mode
+  sizes are equal: their type `F+X+(N[i],)` has one `X` for all modes, which here holds the mode size. The engine's own metric handles
+  the leg. A type `F+X[i]+(N[i],)` would do, but a full weight would need `~X[i]`, which the language does not have.
+
 ## Questions for the maintainer that belong here
 
 1. `PackedVectors` and "PackedTensors" (items 1, 2); the words (item 4).

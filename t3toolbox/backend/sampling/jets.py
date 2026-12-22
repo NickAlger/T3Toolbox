@@ -305,7 +305,7 @@ def _rules(
     return {**{name: _F_NOTE for name in data}, 'block_weight': _BLOCK_NOTE[kind], 'full_weight': _FULL_NOTE, **notes}
 
 
-_DIRECTION = 'ragged or uniform, len=d, elm_shape=X[i]'     # a direction of affine_jet: ww's form and shapes
+_DIRECTION = 'ragged or uniform, len=d, elm_shape=W+(N[i],)'     # a direction of affine_jet: ww's form and shapes
 
 
 def _factorials(
@@ -1672,9 +1672,9 @@ def _affine_jet_of_one_array(
 
 
 def affine_jet(
-        ww:           Annotated[RaggedOrUniform, Spec(len='d', elm_shape='X[i]')],  # W+(N[i],); or packed
-        *directions:  RaggedOrUniform,                                              # p_1 ... p_m: ww's form and shapes
-) -> Annotated[RaggedOrUniform, Spec(len='d', elm_shape='P+X[i]')]:  # input jets; P = (2,)*m, after the modes
+        ww:           Annotated[RaggedOrUniform, Spec(len='d', elm_shape='W+(N[i],)')],
+        *directions:  RaggedOrUniform,                                                   # p_1 ... p_m: ww's form and shapes
+) -> Annotated[RaggedOrUniform, Spec(len='d', elm_shape='P+W+(N[i],)')]:  # input jets; P = (2,)*m
     """The input jet of the point ``ww`` moved along ``m`` directions: ``w + s_1 p_1 + ... + s_m p_m``.
 
     A sampling function with a jet shape ``order`` takes input jets: per mode an array whose ``m = len(order)``
