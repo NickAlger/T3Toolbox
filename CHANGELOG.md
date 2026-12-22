@@ -30,6 +30,9 @@ All notable changes to T3Toolbox are documented here. The format follows
   float64 are now checked at `1e-9`.
 - **The zero tensor rounded with `rtol > 0` has rank 1.** It kept all its ranks.
 - **`corewise_add`, `corewise_sub`, `corewise_dot` and `corewise_stack_dot` refuse leaves of different shapes**, which numpy repeated.
+- **Shared factors on raw data**: the companion of one frame beside a stack of frames, and modes of a sharing group with different ranks or with
+  their real slots in different places, are refused in `fv_shared_frame_data`, `fv_share_tucker_coordinates_corewise`, their uniform twins and
+  the functions that take the companion. They gave wrong numbers.
 - **One thing for a whole stack is asked for.** One set of weights for a stack of T3s (`t3_absorb_weights`, `t3_weighted_norm`,
   `t3_weighted_inner` and their uniform twins) and one tensor projected at a stack of frames (`project_ambient`) have an axis of size 1 where
   it is repeated: `T3Weights.stack((w,))`, `TuckerTensorTrain.stack((z,))`. With no stack at all they were repeated unasked in some of these functions

@@ -200,7 +200,7 @@ def ufv_augmented_frame(
                     Spec(name='masks')
                 ],
             ],
-            Spec(limitations='squashed')
+            Spec(properties='tied if sharing', limitations='squashed')
         ],  # at its own widths, any mask pattern
         tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # the target's: a rank per mode, or a HOST
         tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  #   int array (d,)+C, a rank per mode and
@@ -839,7 +839,7 @@ def utv_align_augmented_frame(
                     Spec(name='masks')
                 ],
             ],
-            Spec(limitations='squashed')
+            Spec(properties='orthonormal frame, tied if sharing', limitations='squashed')
         ],  # block layout (the padded widths nD = nU and rL = rR), any mask pattern in either block
         coordinates: Tuple[
             Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
@@ -1225,7 +1225,7 @@ def ufv_aligned_augmented_frame(
                     Spec(name='masks')
                 ],
             ],
-            Spec(limitations='squashed')
+            Spec(properties='orthonormal frame, tied if sharing', limitations='squashed')
         ],  # the frame of the old point, whatever its ranks; ufv_empty_frame for the zero tensor. No stack: a limitation
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1

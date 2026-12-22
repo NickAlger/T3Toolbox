@@ -470,11 +470,6 @@ def ut3_tie_tucker_factors(
     return xnp.stack(slices), tt_supercore, shape, masks
 
 
-# The group spectra of a frame's companion (SharedFrameData.svd_s): one per nontrivial group, on the frame's stack C.
-# Parsed beside a tangent's coordinates, they set C, and K is what the coordinates have beyond it.
-_COMPANION_SPECTRA = 'len=g, elm_shape=C+(q[i],)'
-
-
 @dataclass(frozen=True, eq=False)  # eq=False -> identity hash/eq (array fields; value-eq is ambiguous)
 class SharedFrameData:
     '''The per-frame companion of the shared geometry: everything the tied projection,
@@ -503,9 +498,11 @@ class SharedFrameData:
     groups:      Tuple[Tuple[int, ...], ...]      # static; the FULL canonical partition (validate_sharing form)
     row_splits:  Tuple[Tuple[int, ...], ...]      # static; per nontrivial group: row offsets of the stacked S^T blocks, len=k+1
     centers:     Tuple[Tuple[NDArray, ...], ...]  # per nontrivial group: the center cores H_i, each C+(rLi, nDi, rR(i+1))
-    svd_U:       Tuple[NDArray, ...]              # per nontrivial group: left factor of thin SVD of M_g,  shape=C+(sum_nU, q)
-    svd_s:       Tuple[NDArray, ...]              # per nontrivial group: the group spectrum s_g, shape=C+(q,)
-    svd_Vt:      Tuple[NDArray, ...]              # per nontrivial group: right factor of thin SVD of M_g, shape=C+(q, n_g)
+
+    svd_U:   Annotated[Tuple[NDArray, ...], Spec(len='g', elm_shape='C+(h[i], q[i])')]  # the thin SVD of M_g, one for each of the g
+    svd_s:   Annotated[Tuple[NDArray, ...], Spec(len='g', elm_shape='C+(q[i],)')]       #   nontrivial groups. h[i]: the sum of nU over the
+    svd_Vt:  Annotated[Tuple[NDArray, ...], Spec(len='g', elm_shape='C+(q[i], w[i])')]  #   group; w[i]: its nD; svd_s: its spectrum s_g
+
     layout:      Literal['ragged', 'uniform'] = 'ragged'  # static; which of fv_ or ufv_shared_frame_data made it. The arrays
                                                           #   have one form in both: on the uniform layer they are slices of
                                                           #   the masked supercores, at the padded widths
@@ -572,6 +569,7 @@ def fv_shared_frame_data(
     True
     '''
     match_types(fv_shared_frame_data, locals())
+    _validate_group_tucker_ranks(frame_data[0], groups)
     use_jax = tree_contains_jax(frame_data)
     xnp, _, _ = get_backend(False, use_jax)
 
@@ -655,7 +653,7 @@ def fv_share_tucker_coordinates(
     >>> print(float(tvo.tv_gauge_residual(frame_d, tied)) < 1e-12)                  # still gauged
     True
     '''
-    match_types(fv_share_tucker_coordinates, locals(), **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
+    match_types(fv_share_tucker_coordinates, locals())
     tucker_coordinates, tt_coordinates = coordinates_data
     use_jax = tree_contains_jax(coordinates_data)
     xnp, _, _ = get_backend(False, use_jax)
@@ -754,7 +752,7 @@ def fv_tied_ambient_directions(
     input it returns the least-squares fit (the tied projection's ambient direction). The
     shared retraction uses this to build the TIED doubled-rank embedding
     (``[D_g | Ddot]`` per group, with the center cores as the paired blocks).'''
-    match_types(fv_tied_ambient_directions, locals(), **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
+    match_types(fv_tied_ambient_directions, locals())
     tucker_coordinates, _ = coordinates_data
     return tuple(_tied_filtered_solve(shared_data, gi, tucker_coordinates, _tied_filter(shared_data, gi, None, rcond))
                  for gi in range(len(nontrivial_groups(shared_data.groups))))
@@ -847,7 +845,7 @@ def fv_tied_lift_factors(
     ...                                          tvo.tv_to_dense(frame, v)), np.allclose(Bdot_pm[0], Bdot_pm[1]))
     2 True False
     '''
-    match_types(fv_tied_lift_factors, locals(), **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
+    match_types(fv_tied_lift_factors, locals())
     lift_factors = fv_operations.fv_lift_factors(frame, centers, curvature_damping, rcond, who='fv_tied_lift_factors')
     tied_filters = tuple(_tied_filter(shared_data, gi, lift_factors.eps, rcond)
                          for gi in range(len(nontrivial_groups(shared_data.groups))))
@@ -880,6 +878,7 @@ def fv_share_tucker_coordinates_corewise(
     '''
     match_types(fv_share_tucker_coordinates_corewise, locals())
     tucker_coordinates, tt_coordinates = coordinates_data
+    _validate_group_tucker_ranks(tucker_coordinates, groups)
     new_tucker = list(tucker_coordinates)
     for group in nontrivial_groups(groups):
         ref = tucker_coordinates[group[0]]
@@ -934,7 +933,7 @@ def fv_tied_coordinates_residual(
     >>> print(bool(sharing.fv_tied_coordinates_residual(raw.coordinates, companion) > 0.1))
     True
     '''
-    match_types(fv_tied_coordinates_residual, locals(), **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
+    match_types(fv_tied_coordinates_residual, locals())
     tucker_coordinates, _ = coordinates
     tied, _ = fv_share_tucker_coordinates(coordinates, shared_data, rcond=rcond)
     xnp, _, _ = get_backend(False, tree_contains_jax((tucker_coordinates, shared_data.svd_s)))
@@ -1101,6 +1100,7 @@ def ufv_shared_frame_data(
     dims (frame stack ``C`` leading; ``row_splits`` are multiples of the padded ``nU``).
     '''
     match_types(ufv_shared_frame_data, locals())
+    _validate_group_tucker_rank_masks(frame_data[5][0], groups)
     masked_centers = ufv_masking.ufv_apply_coordinates_masks(centers, frame_data[4],
                                                              ufv_masking.ufv_coordinate_masks(frame_data[5]))
     ragged_form = fv_shared_frame_data(tuple(ufv_masking.ufv_apply_frame_masks(frame_data)), masked_centers, groups)
@@ -1134,7 +1134,7 @@ def ufv_share_tucker_coordinates(
     ``U_M``'s padded-row entries, which the SVD leaves at roundoff (~1e-16), not at an exact zero; the
     re-mask makes the output masked-clean (the real blocks are untouched, bit for bit). ``masks`` are those of the
     coordinates' legs: the frame's gauge-shifted masks over ``K``.'''
-    match_types(ufv_share_tucker_coordinates, locals(), **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
+    match_types(ufv_share_tucker_coordinates, locals())
     tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape, masks)
     use_jax = tree_contains_jax(tuple(coordinates))
     xnp, _, _ = get_backend(True, use_jax)
@@ -1167,6 +1167,7 @@ def ufv_share_tucker_coordinates_corewise(
     of the corewise frame ``(B, G, G, G)``
     (:py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_corewise_coordinate_masks`), over ``K + C``.'''
     match_types(ufv_share_tucker_coordinates_corewise, locals())
+    _validate_group_tucker_rank_masks(masks[0], groups)
     tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape, masks)
     use_jax = tree_contains_jax(tuple(coordinates))
     xnp, _, _ = get_backend(True, use_jax)
@@ -1196,7 +1197,7 @@ def ufv_tied_coordinates_residual(
     holds. The core axes summed over are the supercore's trailing ``(nUi, Ni)``; the leading ``d`` axis
     is summed as well, since the norm spans all ``d`` cores.
     '''
-    match_types(ufv_tied_coordinates_residual, locals(), **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
+    match_types(ufv_tied_coordinates_residual, locals())
     tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape, masks)
     tied_sc = ufv_share_tucker_coordinates(coordinates, shape, masks, shared_data, rcond=rcond)[0]
     xnp, _, _ = get_backend(True, tree_contains_jax((tuple(coordinates), shared_data.svd_s)))

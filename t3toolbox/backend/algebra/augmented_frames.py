@@ -349,7 +349,7 @@ def fv_augmented_frame(
                 Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(old_rL[i], old_nD[i], old_rL[i+1])')],
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(old_rR[i], old_nD[i], old_rR[i+1])')],
             ],
-            Spec(limitations='squashed')
+            Spec(properties='tied if sharing', limitations='squashed')
         ],
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
@@ -822,7 +822,7 @@ def tv_align_augmented_frame(
                 Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
             ],
-            Spec(limitations='squashed')
+            Spec(properties='orthonormal frame, tied if sharing', limitations='squashed')
         ],  # an augmented frame, its old blocks in the leading slots
         coordinates: Tuple[
             Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='C+(nU[i], N[i])')],
@@ -1016,7 +1016,7 @@ def fv_aligned_augmented_frame(
                 Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(old_rL[i], old_nD[i], old_rL[i+1])')],
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(old_rR[i], old_nD[i], old_rR[i+1])')],
             ],
-            Spec(limitations='squashed')
+            Spec(properties='orthonormal frame, tied if sharing', limitations='squashed')
         ],  # the frame of the old point, whatever its ranks; fv_empty_frame for the zero tensor. No stack: a limitation
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1

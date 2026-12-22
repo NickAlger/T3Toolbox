@@ -1,5 +1,22 @@
 {
  "properties": {
+  "backend.algebra.augmented_frames:fv_aligned_augmented_frame": {
+   "old_frame": [
+    "orthonormal frame",
+    "tied if sharing"
+   ]
+  },
+  "backend.algebra.augmented_frames:fv_augmented_frame": {
+   "old_frame": [
+    "tied if sharing"
+   ]
+  },
+  "backend.algebra.augmented_frames:tv_align_augmented_frame": {
+   "frame": [
+    "orthonormal frame",
+    "tied if sharing"
+   ]
+  },
   "backend.algebra.fv_operations:fv_center_factors": {
    "frame": [
     "orthonormal frame"
@@ -85,6 +102,23 @@
   "backend.algebra.ufv_operations:ufv_tied_lift_factors": {
    "frame_data": [
     "orthonormal frame"
+   ]
+  },
+  "backend.algebra.uniform_augmented_frames:ufv_aligned_augmented_frame": {
+   "old_frame_data": [
+    "orthonormal frame",
+    "tied if sharing"
+   ]
+  },
+  "backend.algebra.uniform_augmented_frames:ufv_augmented_frame": {
+   "old_frame_data": [
+    "tied if sharing"
+   ]
+  },
+  "backend.algebra.uniform_augmented_frames:utv_align_augmented_frame": {
+   "frame_data": [
+    "orthonormal frame",
+    "tied if sharing"
    ]
   },
   "backend.algebra.ut3_linalg:ut3_norm_orthogonalized": {

@@ -7,7 +7,7 @@ import numpy as np
 import t3toolbox as t3t
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_tangent_vectors as ubv
-from t3toolbox.backend.algebra import ranks, sharing, stacking, t3_operations, ut3_linalg, ut3_operations, utv_operations
+from t3toolbox.backend.algebra import ranks, sharing, stacking, t3_operations, tv_operations, ufv_masking, ut3_linalg, ut3_operations, utv_operations
 from t3toolbox.backend.base import common, corewise as cw
 from t3toolbox.backend.sampling import data_preparation, packing, probing, ut3_sampling
 
@@ -190,6 +190,45 @@ class TestTangents(unittest.TestCase):
             a[1] = a[1][:, move]
         with self.assertRaisesRegex(ValueError, 'sharing group'):
             utv_operations.utv_retract((D, U, L, R, shape, (down,) + masks[1:]), (Vc, Hc), (V, H), shared_data=aux)
+
+
+class TestSharedFactors(unittest.TestCase):
+    """What a sharing group needs, refused where numpy would repeat, or one companion would serve a stack of frames."""
+    GROUPS = ((0, 1), (2,))
+
+    def setUp(self):
+        np.random.seed(0)
+
+    def test_a_companion_belongs_to_its_stack_of_frames(self):
+        S = t3m.shared(M, (0, 0, 1))
+        p = S.base_point(self._tied((4,)))
+        first = S.base_point(self._tied(()))
+        companion = sharing.fv_shared_frame_data(first.frame.data, first.centers, self.GROUPS)
+        with self.assertRaisesRegex(ValueError, 'shared_data'):
+            tv_operations.tv_orthogonal_gauge_projection(p.frame.data, M.randn(p.frame).coordinates, shared_data=companion)
+
+    def _tied(self, C):
+        x = T3.randn((6, 6, 5), (2, 2, 2), (1, 2, 2, 1), stack_shape=C)
+        return T3((x.tucker_cores[0], x.tucker_cores[0], x.tucker_cores[2]), x.tt_cores)
+
+    def test_the_modes_of_a_group_have_one_rank(self):
+        V = tuple(np.ones(s) for s in ((1, 6), (3, 6), (2, 5)))
+        H = tuple(np.ones(s) for s in ((1, 1, 2), (2, 3, 2), (2, 2, 1)))
+        with self.assertRaisesRegex(ValueError, 'equal Tucker ranks'):
+            sharing.fv_share_tucker_coordinates_corewise((V, H), self.GROUPS)
+        ux = UT3.from_t3(T3((*V[:2], V[2]), H))
+        masks = ufv_masking.ufv_corewise_coordinate_masks(ux.data[3])
+        with self.assertRaisesRegex(ValueError, 'rank masks'):
+            sharing.ufv_share_tucker_coordinates_corewise(ux.supercores, ux.shape, masks, self.GROUPS)
+
+    def test_the_modes_of_a_group_have_their_slots_in_the_same_places(self):
+        p = ubv.UT3BasePoint.from_t3basepoint(t3m.shared(M, (0, 0, 1)).base_point(self._tied(())), nD=3)
+        D, U, L, R, shape, masks = p.frame.data
+        sharing.ufv_shared_frame_data(p.frame.data, p.centers, self.GROUPS)
+        down = masks[0].copy()
+        down[1] = down[1][[0, 2, 1]]
+        with self.assertRaisesRegex(ValueError, 'rank masks'):
+            sharing.ufv_shared_frame_data((D, U, L, R, shape, (down,) + masks[1:]), p.centers, self.GROUPS)
 
 
 if __name__ == '__main__':
