@@ -17,8 +17,8 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   that check themselves; the T3Polynomial dry port runs.
 - **And before:** the matcher arc and the reorganisation of `dev/` (2026-12-20).
 - **In progress: U2**, the annotations and the type language. **Read `dev/units/annotations/START_HERE.md`**: the goal and its reasons, what is
-  built (frames and properties in the signatures of `manifold.py`), and the approved plan to build next, a notation of their own for uniform
-  objects.
+  built (frames and properties in the signatures of `manifold.py`; a notation of their own for uniform objects, 2026-12-22), and what is
+  next, the rest of the properties.
 
 ## The units of work
 
@@ -33,8 +33,8 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| **Now** | U2 The annotations and the type language | in progress; the uniform notation is planned and approved | nothing | with him, then build | `units/annotations/START_HERE.md` |
-| Within U2 | U24 Preconditions, limitations and guarantees in the signatures | stage 1 built; the rest after the uniform notation | the uniform notation | build in stages | `units/annotations/` |
+| **Now** | U2 The annotations and the type language | in progress; the uniform notation is built | nothing | with him, then build | `units/annotations/START_HERE.md` |
+| Within U2 | U24 Preconditions, limitations and guarantees in the signatures | stage 1 built; the rest is next | nothing | build in stages | `units/annotations/` |
 | Now, beside | U5 The contraction interpreters: speed and layout | needs its plan agreed | nothing | plan, then build | `units/contractions/` |
 | Now, beside | U6 A benchmark against 2026.5.0 at scale | ready | nothing | a list (investigation) | `units/benchmark/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |

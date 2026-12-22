@@ -24,6 +24,7 @@ and the body takes its sizes from `s` (`s['d']`, `s['C']`) and does not read sha
 | the container: an array, a sequence of arrays, either, a tuple of parts, a class | the Python type | `Sequence[NDArray]`, `NDArray`, `RaggedOrUniform`, `Tuple[...]`, `'TuckerTensorTrain'` |
 | the alternatives Python can name | the Python type | `None`, `Literal['ones']`, `int` in a `Union` |
 | the shape with its blocks, a length, the integers that are sizes | the `Spec` | `shape='W+C+(N[i],)'`, `len='d+1'`, `value='(r[0],...,r[d])'` |
+| a uniform array: its own shape, which slots are real, and the name of a mask | the `Spec` | `shape='(d,)+C+(n, N)', real='(mn[i], N[i])'`; `shape='(d,)+C+(n,)', value='mn'` |
 | which axes are jet axes, the space, primal or dual | the `Spec` | `elm_shape='F+W+(N[i],)'`, `space='P⊗V_i*'` |
 | the name of a part | the `Spec` | `name='down'` |
 | a host numpy array, a dtype kind | the `Spec` | `tags='HOST bool'` |

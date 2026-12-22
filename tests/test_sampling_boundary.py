@@ -451,8 +451,9 @@ class TestRaises(_Case):
                 with self.assertRaisesRegex(ValueError, r'^TuckerTensorTrain\.apply: left_boundary (has shape|and )'):
                     x.apply(ww, left_boundary=bad)
                 with self.assertRaisesRegex(ValueError, r'^(UniformTuckerTensorTrain\.apply: left_boundary (has shape|and )|'
+                                                        r'UniformTuckerTensorTrain\.apply: self\.masks\.tt_edge_mask and left_boundary disagree|'
                                                         r'sampling_variables: left_boundary has shape)'):
-                    u.apply(PV.pack(ww, N=u.N), left_boundary=bad)     # the real leg: the engine's (padded: the parse)
+                    u.apply(PV.pack(ww, N=u.N), left_boundary=bad)     # the real leg: its mask, or the engine's
         with self.assertRaisesRegex(TypeError, r"^TuckerTensorTrain\.probe: right_boundary must be one of: .*; got 'zeros'"):
             x.probe(ww, right_boundary='zeros')
         with self.assertRaisesRegex(TypeError, r'^TuckerTensorTrain\.apply: right_boundary must be one of: .*; got a list'):

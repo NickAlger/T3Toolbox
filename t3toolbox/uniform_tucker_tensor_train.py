@@ -373,6 +373,13 @@ def _require_packed(
     return value.array
 
 
+def _same_width_note(x, other) -> dict:              # the way out, where two uniform T3s of one shape are padded to other widths N
+    if isinstance(other, UniformTuckerTensorTrain) and other.shape == x.shape and other.N != x.N:
+        return {'other': 'The two have one shape, padded differently: re-pad one operand with from_t3(..., N=%d).'
+                         % max(x.N, other.N)}
+    return {}
+
+
 def _repack(value: PackedVectors, name: str, N: int) -> str:   # the way out, where a PackedVectors has another width
     return '%s is packed to N = %d, and N = %d is needed: repack it with PackedVectors.pack(%s.unpack(), N=%d)' \
         % (name, value.N, N, name, N)
@@ -851,7 +858,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         The bitwise representation check is :py:meth:`corewise_equal`; ``==`` is intentionally
         not defined."""
         t3._refuse_other_layer('UniformTuckerTensorTrain.allclose', self, other)
-        match_types(UniformTuckerTensorTrain.allclose, locals())
+        match_types(UniformTuckerTensorTrain.allclose, locals(), notes=_same_width_note(self, other))
         if rtol is None:
             rtol = safety.comparison_rtol(self.supercores + other.supercores)
         atol = 0.0 if atol is None else atol
@@ -902,11 +909,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         padded ``n``/``r`` need not match."""
         cv._refuse_tensor_arithmetic(other, 'x + v, x - v')
         t3._refuse_other_layer('UniformTuckerTensorTrain.__add__', self, other)
-        match_types(UniformTuckerTensorTrain.__add__, locals())
-        if self.N != other.N:
-            raise ValueError('Cannot add UniformTuckerTensorTrains with different padded mode widths N: %d vs %d '
-                             '(the same shape padded differently -- re-pad one operand with from_t3(..., N=%d)).'
-                             % (self.N, other.N, max(self.N, other.N)))
+        match_types(UniformTuckerTensorTrain.__add__, locals(), notes=_same_width_note(self, other))
         return _from_data(ut3_linalg.ut3_add(self.data, other.data))
 
     def __sub__(
@@ -929,7 +932,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     ]:  # not squashed
         cv._refuse_tensor_arithmetic(other, 'x + v, x - v')
         t3._refuse_other_layer('UniformTuckerTensorTrain.__sub__', self, other)
-        match_types(UniformTuckerTensorTrain.__sub__, locals())
+        match_types(UniformTuckerTensorTrain.__sub__, locals(), notes=_same_width_note(self, other))
         return self + (-other)
 
     def sum_stack(
@@ -994,11 +997,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         True
         """
         t3._refuse_other_layer('UniformTuckerTensorTrain.inner', self, other)
-        match_types(UniformTuckerTensorTrain.inner, locals())
-        if self.N != other.N:
-            raise ValueError('Cannot inner-product UniformTuckerTensorTrains with different padded mode widths N: '
-                             '%d vs %d (the same shape padded differently -- re-pad one operand with '
-                             'from_t3(..., N=%d)).' % (self.N, other.N, max(self.N, other.N)))
+        match_types(UniformTuckerTensorTrain.inner, locals(), notes=_same_width_note(self, other))
         return ut3_linalg.ut3_inner(self.data, other.data, use_orthogonalization, left_boundary, right_boundary)
 
     def norm(

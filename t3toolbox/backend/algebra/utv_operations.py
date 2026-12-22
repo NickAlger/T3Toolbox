@@ -938,10 +938,9 @@ def utv_project_ut3_onto_tangent_space(
     return _orthogonal_gauge_projection(frame_data, (V, H), shared_data)
 
 
-# The uniform frame's lift factors, supercore-valued, one slot for each mode (ufv_operations.ufv_lift_factors): the
-# patterns of the ragged twin, read as one array each.
-_TUCKER_PINVS = 'uniform, ' + tv_operations._TUCKER_PINVS
-_BOND_PINVS = 'uniform, ' + tv_operations._BOND_PINVS
+# The uniform frame's lift factors, supercore-valued, one slot for each mode (ufv_operations.ufv_lift_factors).
+_TUCKER_PINVS = 'shape=(d,)+C+(nD, nU), real=(mnD[i], mnU[i])'
+_BOND_PINVS = 'shape=(d,)+C+(rR, rG), real=(mrR[i+1], mrG[i+1])'
 
 
 def _tied_lift_groups(

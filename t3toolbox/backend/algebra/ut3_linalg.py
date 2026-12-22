@@ -625,7 +625,8 @@ def ut3_weighted_norm(
     ``weights``' masks equal ``x``'s (a ``ValueError`` otherwise, from
     :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_absorb_weights`).
     """
-    match_types(ut3_weighted_norm, locals())
+    match_types(ut3_weighted_norm, locals(),
+                notes={'weights': "The weights' edges are the edges of x, so their padding and masks are the same."})
     weighted = ut3_operations.ut3_absorb_weights(x, weights)
     return ut3_norm(weighted, use_orthogonalization)
 

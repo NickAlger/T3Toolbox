@@ -140,7 +140,10 @@ except ValueError as e:
 ```
 
 ```text
-ValueError: Cannot add UniformTuckerTensorTrains with different padded mode widths N: 12 vs 16 (the same shape padded differently -- re-pad one operand with from_t3(..., N=16)).
+ValueError: UniformTuckerTensorTrain.__add__: other.tucker_supercore and self.tucker_supercore disagree on the padded width N.
+    other.tucker_supercore  has shape (3, 8, 16)  so the padded width N = 16   [shape=(d,)+C+(n_other, N), real=(mn_other[i], N[i])]
+    self.tucker_supercore   has shape (3, 5, 12)  so the padded width N = 12   [shape=(d,)+C+(n, N), real=(mn[i], N[i])]
+    The two have one shape, padded differently: re-pad one operand with from_t3(..., N=16).
 ```
 
 [Uniform masks vs ranks](../uniform_masks_vs_ranks.md) explains how the masks behave under `+`.
@@ -376,7 +379,7 @@ except ValueError as e:
 ```
 
 ```text
-ValueError: ut3_absorb_weights: weights.masks.tucker_edge_mask differs from x.masks.tucker_edge_mask; the weights' edges are the edges of x, so their masks are the same
+ValueError: ut3_weighted_norm: weights.tucker_weight_supercore and x.tucker_supercore disagree on the padded width n.
 ```
 
 [`UT3FrameWeights.from_t3frameweights`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.from_t3frameweights)

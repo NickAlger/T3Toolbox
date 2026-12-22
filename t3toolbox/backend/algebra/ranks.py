@@ -32,8 +32,8 @@ __all__ = [
 
 # The ranks of a structure: a sequence of integers, or integer arrays with a stack C of their own, one rank per
 # element (masks summed on the uniform layer). The rank functions take either, and return the form they were given.
-_TUCKER_RANKS = 'value=(n[0],...,n[d-1]) | int, uniform, len=d, elm_shape=C'
-_TT_RANKS = 'value=(r[0],...,r[d]) | int, uniform, len=d+1, elm_shape=C'
+_TUCKER_RANKS = 'value=(n[0],...,n[d-1]) | int, shape=(d,)+C'
+_TT_RANKS = 'value=(r[0],...,r[d]) | int, shape=(d+1,)+C'
 # Only whether a boundary argument is None is read here: a closing vector may have any size.
 _LEFT = "'ones' | None | (a,) | C+(a,)"
 _RIGHT = "'ones' | None | (b,) | C+(b,)"

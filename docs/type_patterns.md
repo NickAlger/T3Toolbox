@@ -50,7 +50,7 @@ library: [How to read T3Toolbox signatures](reading_signatures.md).
 |---|---|---|
 | name | `z`, `the carry` | what the thing is, in a word or a few |
 | space | `P⊗V_i*`, `X`, `Y*` | the space it lives in: which axes are jets, which are covectors. Stored, and not used by the parser |
-| tags | `HOST bool`, `int`, `uniform` | a host numpy array; a dtype kind (`bool`, `int`, `float`); the form (section 5) |
+| tags | `HOST bool`, `int`, `ragged or uniform` | a host numpy array; a dtype kind (`bool`, `int`, `float`); that either form is taken (section 5) |
 | body | `len=d, elm_shape=C+(n[i], N[i])` | the container and the shape (section 2) |
 | note | `; requires stack = ()` | free words, for what the language does not state |
 
@@ -198,43 +198,9 @@ so `(r[d],) | stack+(r[d],)` is chosen without knowing `d`; the size is then ret
 
 ## 5. Ragged and uniform
 
-A body `len=L, elm_shape=expr` has a form. With no word it is **ragged**: a tuple or a list of arrays. With the
-tag `uniform` it is **one array of shape `(L,) + expr`**, its first axis the modes, as the uniform layer holds a
-supercore. With `ragged or uniform` the container decides, the arguments of one call that say so must agree, and
-the tag `form` reports which. In a signature the Python type says the form: `Sequence[NDArray]` is ragged,
-`NDArray` uniform, and `RaggedOrUniform` either (section 7).
-
-On a uniform array an axis written with a family is **padded**: its size is one padded width for the whole
-family, at least every true size. A match returns the padded widths in `pads`, per argument. The family's own
-name keeps meaning the true sizes, which come from an integer argument (a uniform T3's `shape` tuple) or from
-`given`; true ranks are counts of mask values and are not returned. An axis at a fixed place is a true size too: the
-`r[0]` of a uniform T3's boundary vector is the real length of its leg, which the parse compares with the padded
-width only (it may not exceed it); that it is the number of real slots is for the function to check.
-
-```python
->>> import t3toolbox.tucker_tensor_train as t3
->>> import t3toolbox.uniform_tucker_tensor_train as ut3
->>> from t3toolbox.backend.algebra.algebra_types import T3, UNIFORM_T3
->>> np.random.seed(0)
->>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 5), (1, 2, 6, 1), stack_shape=(7,))
->>> s = match_types('my_function', x=(x.data, T3))
->>> s['N'], s['n'], s['r']
-((10, 11, 12), (3, 4, 5), (1, 2, 6, 1))
->>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
->>> s = match_types('my_function', ux=(ux.data, UNIFORM_T3))
->>> dict(s.sizes), dict(s.pads['ux'])
-({'d': 3, 'C': (7,), 'N': (10, 11, 12)}, {'n': 5, 'N': 12, 'r': 6})
-
-```
-
-The padded widths of two arguments are not compared with each other.
-
-### A notation of its own for uniform objects
-
-_The library's uniform signatures are being moved from `len`, `elm_shape` to this notation._
-
-An edge of a tensor network carries an index set. A ragged object gives it as a size; a uniform object gives it as a padded
-width and a mask that says which slots are real. So a uniform array states its own shape, and which mask is on each axis:
+An edge of a tensor network carries an index set. A **ragged** object is a tuple or a list of arrays, and gives the set as a
+size, `n[i]`: `len=d, elm_shape=C+(n[i], N[i])`. A **uniform** object is one array whose first axis is the modes, and gives it as
+a padded width and a mask that says which slots are real. So a uniform array states its own shape, and which mask is on each axis:
 
 | Written | Means |
 |---|---|
@@ -247,6 +213,10 @@ width and a mask that says which slots are real. So a uniform array states its o
 A mask is named `m` and the letter its rank has on a ragged object: `mn`, `mrL`, `mn_other`. In one call, a letter is one padded
 width and a name is one mask, slot by slot; a mask over the stack `C` serves an array over `K+C`. Joined and multiplied masks
 are for returns.
+
+Counting the real slots of a mask gives the size: where a call also shows the ragged size `n[i]`, the mask `mn[i]` has that many
+real slots. A match returns the true mode sizes `N`, which a uniform object holds as integers, and the padded widths in `pads`, per
+argument; the ranks stay with the masks.
 
 ```python
 >>> from t3toolbox.backend.base.type_patterns import tuple_pattern
@@ -265,6 +235,26 @@ ValueError: my_function: y.tucker_edge_mask and x.tucker_edge_mask disagree on t
     110  x.tucker_edge_mask
 
 ```
+
+A T3 of the library in both forms (`T3` and `UNIFORM_T3` are the patterns of their `.data`):
+
+```python
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.uniform_tucker_tensor_train as ut3
+>>> from t3toolbox.backend.algebra.algebra_types import T3, UNIFORM_T3
+>>> np.random.seed(0)
+>>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 5), (1, 2, 6, 1), stack_shape=(7,))
+>>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+>>> s = match_types('my_function', x=(x.data, T3), ux=(ux.data, UNIFORM_T3))     # the masks have n[i] and r[i] real slots
+>>> s['N'], s['n'], s['r'], dict(s.pads['ux'])
+((10, 11, 12), (3, 4, 5), (1, 2, 6, 1), {'n': 5, 'N': 12, 'r': 6})
+
+```
+
+**Either form.** Some functions take a sequence of arrays or one array, without masks: `ragged or uniform, len=d,
+elm_shape=C+(r[i], n[i], r[i+1])`. The container decides, the arguments of one call that say so must agree, and the tag `form`
+reports which. On one array an axis written with a family is then padded: one width for the whole family, at least every true size
+that is known. In a signature this is the Python type `RaggedOrUniform` (section 7).
 
 ## 6. What `match_types` returns, and what it refuses
 
@@ -330,6 +320,8 @@ library's.
 
 | Field | Says | Example |
 |---|---|---|
+| `shape`, `real` | a uniform array: its own shape, its first axis the modes, and which slots of its last axes are real (section 5) | `Spec(shape='(d,)+C+(n, N)', real='(mn[i], N[i])')` |
+| `shape`, `value` | a mask of a uniform object, by its name | `Spec(tags='HOST bool', shape='(d,)+C+(n,)', value='mn')` |
 | `shape` | the axes of one array; alternatives joined by `\|` | `Spec(shape='K+C+(a, b)')`, `Spec(shape='(r[0],) \| C+(r[0],)')` |
 | `len`, `elm_shape` | a sequence of arrays: its length, and the axes of array `i` | `Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')` |
 | `value` | integers, read as the sizes they are | `Spec(value='(N[0],...,N[d-1])')` |
@@ -349,7 +341,7 @@ module is imported. Words on the letters (`n[i] = nD[i] + nU[i]`) are not a type
 | Python type | Is |
 |---|---|
 | `Annotated[Sequence[NDArray], Spec(len=..., elm_shape=...)]`, or `Tuple[NDArray, ...]` | ragged: a tuple or a list of arrays |
-| `Annotated[NDArray, Spec(len=..., elm_shape=...)]` | uniform: one array, its first axis the sequence (section 5) |
+| `Annotated[NDArray, Spec(shape='(d,)+...', real=...)]` | uniform: one array, its first axis the modes (section 5) |
 | `Annotated[RaggedOrUniform, Spec(len=..., elm_shape=...)]` | either; the same form in every argument so annotated, and `s['form']` says which |
 | `Annotated[NDArray, Spec(shape=...)]` | one array |
 | `Tuple[Annotated[..., Spec(name='V', ...)], Annotated[..., Spec(name='H', ...)]]` | a tuple of named parts |

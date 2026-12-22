@@ -559,7 +559,10 @@ except ValueError as e:
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=3, r=2)
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=16, n=3, r=2)
-ValueError: Cannot add UniformTuckerTensorTrains with different padded mode widths N: 12 vs 16 (the same shape padded differently -- re-pad one operand with from_t3(..., N=16)).
+ValueError: UniformTuckerTensorTrain.__add__: other.tucker_supercore and self.tucker_supercore disagree on the padded width N.
+    other.tucker_supercore  has shape (3, 3, 16)  so the padded width N = 16   [shape=(d,)+C+(n_other, N), real=(mn_other[i], N[i])]
+    self.tucker_supercore   has shape (3, 5, 12)  so the padded width N = 12   [shape=(d,)+C+(n, N), real=(mn[i], N[i])]
+    The two have one shape, padded differently: re-pad one operand with from_t3(..., N=16).
 ValueError: UniformTuckerTensorTrain.stack: every leaf must share the same static layout (shape, d, N, n, r); got [((10, 11, 12), 3, 12, 3, 2), ((10, 11, 12), 3, 12, 5, 3)]. Ranks may vary, padded sizes may not -- re-pad first (from_t3(x, n=, r=) or backend.algebra.ut3_operations.ut3_pad_ranks).
 ```
 
@@ -871,9 +874,9 @@ except ValueError as e:
 
 ```text
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
-ValueError: UniformTuckerTensorTrain: self.tt_supercore and self.tucker_supercore disagree on the padded width of n in self.
-    self.tt_supercore      has shape (3, 3, 5, 3)  so the padded width of n in self = 5   [uniform, len=d, elm_shape=C+(r[i], n[i], r[i+1])]
-    self.tucker_supercore  has shape (3, 4, 12)    so the padded width of n in self = 4   [uniform, len=d, elm_shape=C+(n[i], N[i])]
+ValueError: UniformTuckerTensorTrain: self.tt_supercore and self.tucker_supercore disagree on the padded width n.
+    self.tt_supercore      has shape (3, 3, 5, 3)  so the padded width n = 5   [shape=(d,)+C+(r, n, r), real=(mr[i], mn[i], mr[i+1])]
+    self.tucker_supercore  has shape (3, 4, 12)    so the padded width n = 4   [shape=(d,)+C+(n, N), real=(mn[i], N[i])]
 ```
 
 For uniform frames, [`ufv_coordinate_shapes`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinate_shapes)

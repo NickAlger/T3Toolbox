@@ -151,47 +151,48 @@ TANGENT_RIGHT_BOUNDARY = type_pattern("'ones' | None | (rR[d],) | C+(rR[d],) | K
 
 # UniformTuckerTensorTrain.data
 UNIFORM_T3 = tuple_pattern(
-    tucker_supercore='uniform, len=d, elm_shape=C+(n[i], N[i])',
-    tt_supercore='uniform, len=d, elm_shape=C+(r[i], n[i], r[i+1])',
+    tucker_supercore='shape=(d,)+C+(n, N), real=(mn[i], N[i])',
+    tt_supercore='shape=(d,)+C+(r, n, r), real=(mr[i], mn[i], mr[i+1])',
     shape=MODE_SIZES,
-    masks=tuple_pattern(tucker_edge_mask='HOST bool, uniform, len=d, elm_shape=C+(n[i],)',
-                        tt_edge_mask='HOST bool, uniform, len=d+1, elm_shape=C+(r[i],)'),
+    masks=tuple_pattern(tucker_edge_mask='HOST bool, shape=(d,)+C+(n,), value=mn',
+                        tt_edge_mask='HOST bool, shape=(d+1,)+C+(r,), value=mr'),
 )
 
 # UT3Frame.data
 UNIFORM_FRAME = tuple_pattern(
-    down_tucker_supercore='uniform, len=d, elm_shape=C+(nD[i], N[i])',
-    up_tt_supercore='uniform, len=d, elm_shape=C+(rL[i], nU[i], rR[i+1])',
-    left_tt_supercore='uniform, len=d, elm_shape=C+(rL[i], nD[i], rL[i+1])',
-    right_tt_supercore='uniform, len=d, elm_shape=C+(rR[i], nD[i], rR[i+1])',
+    down_tucker_supercore='shape=(d,)+C+(nD, N), real=(mnD[i], N[i])',
+    up_tt_supercore='shape=(d,)+C+(rL, nU, rR), real=(mrL[i], mnU[i], mrR[i+1])',
+    left_tt_supercore='shape=(d,)+C+(rL, nD, rL), real=(mrL[i], mnD[i], mrL[i+1])',
+    right_tt_supercore='shape=(d,)+C+(rR, nD, rR), real=(mrR[i], mnD[i], mrR[i+1])',
     shape=MODE_SIZES,
-    masks=tuple_pattern(down_mask='HOST bool, uniform, len=d, elm_shape=C+(nD[i],)',
-                        up_mask='HOST bool, uniform, len=d, elm_shape=C+(nU[i],)',
-                        frame_left_mask='HOST bool, uniform, len=d+1, elm_shape=C+(rL[i],)',
-                        frame_right_mask='HOST bool, uniform, len=d+1, elm_shape=C+(rR[i],)'),
+    masks=tuple_pattern(down_mask='HOST bool, shape=(d,)+C+(nD,), value=mnD',
+                        up_mask='HOST bool, shape=(d,)+C+(nU,), value=mnU',
+                        frame_left_mask='HOST bool, shape=(d+1,)+C+(rL,), value=mrL',
+                        frame_right_mask='HOST bool, shape=(d+1,)+C+(rR,), value=mrR'),
 )
 
 # A uniform base point's centers and a uniform tangent's coordinates: pairs of supercores.
-UNIFORM_CENTERS = type_pattern('uniform, (Vc, Hc), each len=d, elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])')
-UNIFORM_COORDINATES = type_pattern('uniform, (V, H), each len=d, elm_shapes K+C+(nU[i], N[i]), '
-                                   'K+C+(rL[i], nD[i], rR[i+1])')
-UNIFORM_COREWISE_COORDINATES = type_pattern('uniform, (dB, dG), each len=d, elm_shapes K+C+(n[i], N[i]), '
-                                            'K+C+(r[i], n[i], r[i+1])')
+UNIFORM_CENTERS = tuple_pattern(Vc='shape=(d,)+C+(nU, N), real=(mnU[i], N[i])',
+                                Hc='shape=(d,)+C+(rL, nD, rR), real=(mrL[i], mnD[i], mrR[i+1])')
+UNIFORM_COORDINATES = tuple_pattern(V='shape=(d,)+K+C+(nU, N), real=(mnU[i], N[i])',
+                                    H='shape=(d,)+K+C+(rL, nD, rR), real=(mrL[i], mnD[i], mrR[i+1])')
+UNIFORM_COREWISE_COORDINATES = tuple_pattern(dB='shape=(d,)+K+C+(n, N), real=(mn[i], N[i])',
+                                             dG='shape=(d,)+K+C+(r, n, r), real=(mr[i], mn[i], mr[i+1])')
 
 # UT3Weights.data and UT3FrameWeights.data: the weight supercores, then the masks of the object they weigh.
 UNIFORM_T3_WEIGHTS = tuple_pattern(
-    tucker_weight_supercore='uniform, len=d, elm_shape=C+(n[i],)',
-    tt_weight_supercore='uniform, len=d+1, elm_shape=C+(r[i],)',
-    masks=tuple_pattern(tucker_edge_mask='HOST bool, uniform, len=d, elm_shape=C+(n[i],)',
-                        tt_edge_mask='HOST bool, uniform, len=d+1, elm_shape=C+(r[i],)'),
+    tucker_weight_supercore='shape=(d,)+C+(n,), real=(mn[i],)',
+    tt_weight_supercore='shape=(d+1,)+C+(r,), real=(mr[i],)',
+    masks=tuple_pattern(tucker_edge_mask='HOST bool, shape=(d,)+C+(n,), value=mn',
+                        tt_edge_mask='HOST bool, shape=(d+1,)+C+(r,), value=mr'),
 )
 UNIFORM_FRAME_WEIGHTS = tuple_pattern(
-    down_weight_supercore='uniform, len=d, elm_shape=C+(nD[i],)',
-    up_weight_supercore='uniform, len=d, elm_shape=C+(nU[i],)',
-    left_weight_supercore='uniform, len=d, elm_shape=C+(rL[i],)',
-    right_weight_supercore='uniform, len=d, elm_shape=C+(rR[i+1],)',
-    masks=tuple_pattern(down_mask='HOST bool, uniform, len=d, elm_shape=C+(nD[i],)',
-                        up_mask='HOST bool, uniform, len=d, elm_shape=C+(nU[i],)',
-                        left_mask='HOST bool, uniform, len=d, elm_shape=C+(rL[i],)',
-                        right_mask='HOST bool, uniform, len=d, elm_shape=C+(rR[i+1],)'),
+    down_weight_supercore='shape=(d,)+C+(nD,), real=(mnD[i],)',
+    up_weight_supercore='shape=(d,)+C+(nU,), real=(mnU[i],)',
+    left_weight_supercore='shape=(d,)+C+(rL,), real=(mrL[i],)',
+    right_weight_supercore='shape=(d,)+C+(rR,), real=(mrR[i+1],)',
+    masks=tuple_pattern(down_mask='HOST bool, shape=(d,)+C+(nD,), value=mnD',
+                        up_mask='HOST bool, shape=(d,)+C+(nU,), value=mnU',
+                        left_mask='HOST bool, shape=(d,)+C+(rL,), value=mrL',
+                        right_mask='HOST bool, shape=(d,)+C+(rR,), value=mrR[i+1]'),
 )

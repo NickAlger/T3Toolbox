@@ -34,13 +34,13 @@ So the masks belong in `aux_data`. A raw array, numpy or jax, cannot go there: i
 ```python
 @dataclass(frozen=True, eq=False)   # eq=False -> the mixin's VALUE-based __hash__/__eq__ stand
 class UT3Masks(common.ValueHashedMasks):
-    tucker_edge_mask:  Annotated[NDArray, Spec(tags='HOST bool', len='d',   elm_shape='C+(n[i],)')]
-    tt_edge_mask:      Annotated[NDArray, Spec(tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')]
+    tucker_edge_mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')]
+    tt_edge_mask:      Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')]
 
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
 class UniformTuckerTensorTrain(common.ExplicitEquality):
-    tucker_supercore:  Annotated[NDArray, Spec(len='d', elm_shape='C+(n[i], N[i])')]
-    tt_supercore:      Annotated[NDArray, Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')]
+    tucker_supercore:  Annotated[NDArray, Spec(shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')]
+    tt_supercore:      Annotated[NDArray, Spec(shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')]
     shape:             Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]  # the real mode sizes, one for the stack
     masks:             UT3Masks                                                     # static rank structure: two edge masks
 ```

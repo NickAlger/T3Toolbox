@@ -172,9 +172,11 @@ class TestMatching(unittest.TestCase):
         self.assertEqual((s['n'], s['N'], s.pads['y']['n']), ((2, 2), (4, 5), 3))
         self.refused(r'disagree on N\[1\]', x=ragged, y=(t3(N=(4, 6)), T3))
 
-    def test_beside_the_old_uniform_notation(self):
-        s = match_types('f', x=(t3(), T3), y=(np.zeros((2, 8, 6)), 'uniform, len=d, elm_shape=(n[i], N[i])'))
-        self.assertEqual((s.pads['x']['n'], s.pads['y']['n']), (3, 8))
+    def test_a_mask_has_as_many_real_slots_as_the_rank(self):
+        ragged = 'len=d, elm_shape=(n[i], N[i])'
+        match_types('f', x=([np.zeros((2, 4)), np.zeros((2, 5))], ragged), y=(t3(), T3))
+        self.refused(r'disagree on n\[1\]: the mask has 2 real slots, and n\[1\] = 3',
+                     x=([np.zeros((2, 4)), np.zeros((3, 5))], ragged), y=(t3(), T3))
 
     @unittest.skipUnless(common.jax_available, 'jax not available')
     def test_under_jit(self):

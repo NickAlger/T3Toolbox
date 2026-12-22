@@ -57,8 +57,8 @@ class TestReading(unittest.TestCase):
             tp.Axes((tp.Axis('N', ('i', 0)),)), tp.Bracket(tp.Axes((tp.Axis('r', ('d', 0)),)))))
 
     def test_names_spaces_tags_and_notes(self):
-        p = type_pattern('HOST bool, uniform, len=d+1, elm_shape=C+(r[i],)')
-        self.assertEqual((p.name, p.space, p.tags, p.body.length), (None, None, ('HOST', 'bool', 'uniform'), ('d', 1)))
+        p = type_pattern('HOST bool, shape=(d+1,)+C+(r,), value=mr')
+        self.assertEqual((p.name, p.space, p.tags, p.body.length), (None, None, ('HOST', 'bool'), ('d', 1)))
         self.assertEqual(type_pattern('the carry: shape=F+W+K+C+(rb,)').name, 'the carry')
         self.assertEqual(type_pattern('M r: Y, ragged or uniform, len=d, elm_shape=F+W+(N[i],)').tags,
                          ('ragged or uniform',))
@@ -109,7 +109,7 @@ class TestReading(unittest.TestCase):
 
     def test_the_canonical_text_reads_back(self):
         for text in ('z: P⊗V_i*, len=d, elm_shape=F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]; a note',
-                     "'ones'|None|(r[0],)|C+(r[0],)", 'HOST  bool,uniform, len = d+1, elm_shape = C + ( r[i] , )',
+                     "'ones'|None|(r[0],)|C+(r[0],)", 'HOST  bool, shape = (d+1,) + C + ( r , ), value = mr',
                      '(V,H),each len=d,elm_shapes K+C+(nU[i],N[i]),K+C+(rL[i],nD[i],rR[i+1])',
                      'value=(N[0], ..., N[d-1])', 'None | ragged or uniform, len=d, elm_shape=F+~W+(N[i],)',
                      'shape=[W if not flag]+()+(3, a)', 'len=d, elm_value=(r[i], r[i+1])', 'F = order+1'):
@@ -156,8 +156,8 @@ class TestReading(unittest.TestCase):
             match_types('f', coordinates=(coordinates + ([],), text))
         with self.assertRaisesRegex(TypeError, r'^f: coordinates must be one of: None \| .zero. \| \(V, H\)'):
             match_types('f', coordinates=(zeros(3), text))
-        uniform = 'None | uniform, (Vc, Hc), each len=d, elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])'
-        s = match_types('f', centers=((zeros(2, 7, 4, 21), zeros(2, 7, 3, 9, 3)), uniform))
+        either = 'None | ragged or uniform, (Vc, Hc), each len=d, elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])'
+        s = match_types('f', centers=((zeros(2, 7, 4, 21), zeros(2, 7, 3, 9, 3)), either))
         self.assertEqual((s['d'], dict(s.pads['centers'])), (2, {'nU': 4, 'N': 21, 'rL': 3, 'nD': 9, 'rR': 3}))
         either = 'shape=C | (V, H), each len=d, elm_shapes C, K'             # an array is told from a tuple too
         self.assertEqual(match_types('f', x=(zeros(7), either)).took, {'x': 'shape=C'})
@@ -227,7 +227,8 @@ class TestReading(unittest.TestCase):
             '(V, H), lens d, elm_shapes C, K':        'length',
             'uniform, shape=C+(n,)':                  'form',
             'bool int, shape=C':                      'contradict',
-            'uniform, ragged or uniform, len=d, elm_shape=C': 'contradict',
+            'uniform, len=d, elm_shape=C': 'there is no tag uniform',
+            'int, bool, len=d, elm_shape=C': 'contradict',
             'shape=C+(C,)':                           'used both',
             'len=d, elm_shape=C+(r[i], r)':           'used both',
             'len=d+1, elm_shape=C+(r[i+1],)':         'beyond d',
@@ -790,7 +791,7 @@ class TestNumbersOfAxes(unittest.TestCase):
             't has shape (3, 3): 2 axes, where its pattern needs 3: C has 0 axes (from mu)':   # was "C = -1"
                 dict(mu=mu, t=(zeros(3, 3), 'shape=C+(r, n, s)')),
             'u has shape (3, 4): 2 axes, where its pattern needs 4: C has 1 axis (from f)':   # with the mode axis
-                dict(f=f, u=(zeros(3, 4), 'uniform, len=d, elm_shape=C+(n[i], N[i])')),
+                dict(f=f, u=(zeros(3, 4), 'shape=(d,)+C+(n, N), real=(mn[i], N[i])')),
             'z has shape (4,): 1 axis, where its pattern needs 3: F has 1 axis (from given, w)':   # jets: F = F_in
                 dict(w=([zeros(3, 9, 20)], 'len=d, elm_shape=F_in[i]+W+(N[i],)'), z=(zeros(4), 'shape=F+(a, b)'),
                      given={'F': (3,)}),
@@ -824,11 +825,11 @@ class TestUniform(unittest.TestCase):
     """A per-mode body in the uniform form: one array whose first axis is the modes, its family axes padded."""
 
     UT3 = tuple_pattern(
-        tucker_supercore='uniform, len=d, elm_shape=C+(n[i], N[i])',
-        tt_supercore='uniform, len=d, elm_shape=C+(r[i], n[i], r[i+1])',
+        tucker_supercore='shape=(d,)+C+(n, N), real=(mn[i], N[i])',
+        tt_supercore='shape=(d,)+C+(r, n, r), real=(mr[i], mn[i], mr[i+1])',
         shape='value=(N[0],...,N[d-1])',
-        masks=tuple_pattern(tucker_edge_mask='HOST bool, uniform, len=d, elm_shape=C+(n[i],)',
-                            tt_edge_mask='HOST bool, uniform, len=d+1, elm_shape=C+(r[i],)'))
+        masks=tuple_pattern(tucker_edge_mask='HOST bool, shape=(d,)+C+(n,), value=mn',
+                            tt_edge_mask='HOST bool, shape=(d+1,)+C+(r,), value=mr'))
 
     @staticmethod
     def ut3(d=3, C=(7,), n=4, N=12, r=5, shape=(10, 11, 12)):
@@ -842,9 +843,9 @@ class TestUniform(unittest.TestCase):
         self.assertNotIn('form', s.tags)                                       # no argument says 'ragged or uniform'
         x = self.ut3()
         refusals = {
-            'x.tt_supercore and x.tucker_supercore disagree on the padded width of n':
+            'x.tt_supercore and x.tucker_supercore disagree on the padded width n':
                 (x[0], zeros(3, 7, 5, 6, 5), x[2], x[3]),
-            'x.tt_supercore and x.tt_supercore disagree on the padded width of r':        # two pads in one core
+            'x.tt_supercore and x.tt_supercore disagree on the padded width r':        # two pads in one core
                 (x[0], zeros(3, 7, 5, 4, 6), x[2], x[3]),
             'x.masks.tt_edge_mask and x.tucker_supercore disagree on d':
                 (x[0], x[1], x[2], (x[3][0], zeros(3, 7, 5, dtype=bool))),
@@ -859,22 +860,27 @@ class TestUniform(unittest.TestCase):
                     match_types('f', x=(value, self.UT3))
 
     def test_a_pad_is_at_least_every_true_size(self):
-        with self.assertRaisesRegex(ValueError, r'^f: x.tucker_supercore .*N is padded to 12.*N\[1\] = 13'):
+        with self.assertRaisesRegex(ValueError, r'^f: x.tucker_supercore .*an axis of width 12, where N\[1\] = 13'):
             match_types('f', x=(self.ut3(shape=(10, 13, 12)), self.UT3))
         match_types('f', x=(self.ut3(shape=(10, 12, 0)), self.UT3))
-        with self.assertRaisesRegex(ValueError, r'^f: x.tt_supercore .*r is padded to 5.*r\[2\] = 6'):
-            match_types('f', x=(self.ut3(), self.UT3), given={'r': (1, 2, 6, 1)})
         ragged = ([zeros(7, 2, 10), zeros(7, 4, 11), zeros(7, 3, 12)], chain((7,), (1, 5, 2, 1), (2, 4, 3)))
         T3 = '(tucker_cores, tt_cores), each len=d, elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])'
-        s = match_types('f', x=(ragged, T3), ux=(self.ut3(), self.UT3))       # the converter: true sizes and pads
+        def packed(n, r=5, tucker_ranks=(2, 4, 3)):
+            real = lambda ranks, width: np.broadcast_to(np.arange(width) < np.array(ranks)[:, None, None], (len(ranks), 7, width))
+            return self.ut3(n=n, r=r)[:3] + ((real(tucker_ranks, n), real((1, 5, 2, 1), r)),)
+        s = match_types('f', x=(ragged, T3), ux=(packed(4), self.UT3))        # the converter: true sizes, masks and pads
         self.assertEqual((s['n'], s['r'], dict(s.pads['ux'])), ((2, 4, 3), (1, 5, 2, 1), {'n': 4, 'N': 12, 'r': 5}))
-        with self.assertRaisesRegex(ValueError, r'^f: ux.tucker_supercore .*n is padded to 3'):
-            match_types('f', x=(ragged, T3), ux=(self.ut3(n=3), self.UT3))
+        with self.assertRaisesRegex(ValueError, r'^f: ux.masks.tucker_edge_mask and x.tucker_cores\[1\] disagree on n\[1\]: '
+                                                r'the mask has 3 real slots, and n\[1\] = 4'):
+            match_types('f', x=(ragged, T3), ux=(packed(4, tucker_ranks=(2, 3, 3)), self.UT3))
 
-    def test_pads_of_different_arguments_are_not_compared(self):
-        s = match_types('f', x=(self.ut3(r=5), self.UT3), y=(self.ut3(r=8, n=6, N=14), self.UT3))
+    def test_pads_of_other_letters_are_not_compared(self):
+        other = tuple_pattern(tucker_supercore='shape=(d,)+C+(ny, Ny), real=(mny[i], N[i])',
+                              tt_supercore='shape=(d,)+C+(ry, ny, ry), real=(mry[i], mny[i], mry[i+1])',
+                              shape='value=(N[0],...,N[d-1])')
+        s = match_types('f', x=(self.ut3(r=5), self.UT3), y=(self.ut3(r=8, n=6, N=14)[:3], other))
         self.assertEqual({a: dict(p) for a, p in s.pads.items()},
-                         {'x': {'n': 4, 'N': 12, 'r': 5}, 'y': {'n': 6, 'N': 14, 'r': 8}})
+                         {'x': {'n': 4, 'N': 12, 'r': 5}, 'y': {'ny': 6, 'Ny': 14, 'ry': 8}})
         with self.assertRaisesRegex(ValueError, r'^f: y.tucker_supercore and x.tucker_supercore disagree on C'):
             match_types('f', x=(self.ut3(), self.UT3), y=(self.ut3(C=(8,)), self.UT3))
 
@@ -897,10 +903,10 @@ class TestUniform(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, r'^f: cores must be a tuple or a list .*uniform form'):
             match_types('f', cores=(zeros(2, 7, 3, 9, 3), CHAIN))            # a pattern with no form is ragged
         with self.assertRaisesRegex(TypeError, r'^f: cores must be one array'):
-            match_types('f', cores=(equal_shapes, 'uniform, ' + CHAIN))
+            match_types('f', cores=(equal_shapes, 'shape=(d,)+C+(r, n, r), real=(mr[i], mn[i], mr[i+1])'))
 
     def test_a_group_per_mode_is_one_block_on_a_uniform_array(self):
-        s = match_types('f', ww=(zeros(3, 2, 9, 12), 'uniform, len=d, elm_shape=F_in[i]+W+(N[i],)'),
+        s = match_types('f', ww=(zeros(3, 2, 9, 12), 'shape=(d,)+F_in[i]+W+(N,), real=(N[i],)'),
                         given={'F': (4,), 'N': (10, 11, 12)})
         self.assertEqual((s['F_in'], s['W'], s['N'], dict(s.pads['ww'])),
                          (((2,), (2,), (2,)), (9,), (10, 11, 12), {'N': 12}))
@@ -910,7 +916,7 @@ class TestTheRecord(unittest.TestCase):
 
     def test_it_is_read_only_plain_and_repeatable(self):
         arguments = dict(cores=(chain((7,), (2, 3, 4), (8, 9)), CHAIN), left_boundary=(None, LEFT),
-                         w=(zeros(2, 7, 9), 'uniform, len=d, elm_shape=C+(n[i],)'))
+                         w=(zeros(2, 7, 9), 'shape=(d,)+C+(n,), real=(mn[i],)'))
         s = match_types('f', **arguments)
         for mapping in (s.sizes, s.tags, s.pads, s.took, s.pads['w']):
             self.assertIsInstance(mapping, types.MappingProxyType)
@@ -1063,7 +1069,7 @@ class TestSpec(unittest.TestCase):
                 (dict(shape='C', len='d', elm_shape='C'), 'shape and elm_shape do not go together'),
                 (dict(), 'states no shape'),
                 (dict(name='x', space='X'), 'states no shape'),
-                (dict(shape='C', tags='uniform'), 'tags is'),                       # the Python type says the form
+                (dict(shape='C', tags='uniform'), 'there is no tag uniform'),
                 (dict(shape='C', tags='bool int'), 'contradict'),
                 (dict(shape='C', tags='complex'), 'tags is'),
                 (dict(shape='C', space='Q'), 'the space is not one of'),
@@ -1111,10 +1117,12 @@ class TestSignaturePatterns(unittest.TestCase):
         spec = Spec(len='d', elm_shape='C+(n[i],)')
         for sequence in (typ.Sequence[Array], typ.Tuple[Array, ...], typ.List[Array], tuple, list):
             self.check(Annotated[sequence, spec], 'len=d, elm_shape=C+(n[i],)')
-        self.check(Annotated[Array, spec], 'uniform, len=d, elm_shape=C+(n[i],)')
+        self.check(Annotated[Array, Spec(shape='(d,)+C+(n,)', real='(mn[i],)')], 'shape=(d,)+C+(n,), real=(mn[i],)')
+        with self.assertRaisesRegex(SyntaxError, 'a uniform array states its own shape'):
+            self.check(Annotated[Array, spec], '')
         self.check(Annotated[Either, spec], 'ragged or uniform, len=d, elm_shape=C+(n[i],)')
-        self.check(Annotated[Array, Spec(tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
-                   'HOST bool, uniform, len=d+1, elm_shape=C+(r[i],)')
+        self.check(Annotated[Array, Spec(tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+                   'HOST bool, shape=(d+1,)+C+(r,), value=mr')
 
     def test_every_body(self):
         self.check(Annotated[Array, Spec(shape='K+C+[(r[0],)]+(N[0],...,N[d-1])')], 'shape=K+C+[(r[0],)]+(N[0],...,N[d-1])')
@@ -1343,7 +1351,7 @@ class TestACallOnTheAnnotations(unittest.TestCase):
 @dataclasses.dataclass(frozen=True)
 class Labelled:
     """One padded array and the real width of each row."""
-    array:  Annotated[Array, Spec(len='d', elm_shape='C+(N[i],)')]
+    array:  Annotated[Array, Spec(shape='(d,)+C+(N,)', real='(N[i],)')]
     sizes:  Annotated[typ.Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]
 
 
@@ -1639,12 +1647,12 @@ class TestSeveralClassesInAUnion(unittest.TestCase):
 
 def with_masks(
         x: typ.Tuple[
-            Annotated[Array, Spec(name='cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Array, Spec(name='cores', shape='(d,)+C+(n, N)', real='(mn[i], N[i])')],
             Annotated[typ.Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
             Annotated[
                 typ.Tuple[
-                    Annotated[Array, Spec(name='a', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-                    Annotated[Array, Spec(name='b', tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                    Annotated[Array, Spec(name='a', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                    Annotated[Array, Spec(name='b', tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
                 ],
                 Spec(name='masks')
             ],
@@ -1664,17 +1672,17 @@ class TestATupleInsideATuple(unittest.TestCase):
 
     def test_the_pattern_is_the_one_tuple_pattern_makes(self):
         self.assertIs(signature_patterns(with_masks)['x'], tuple_pattern(
-            cores='uniform, len=d, elm_shape=C+(n[i], N[i])', shape='value=(N[0],...,N[d-1])',
-            masks=tuple_pattern(a='HOST bool, uniform, len=d, elm_shape=C+(n[i],)',
-                                b='HOST bool, uniform, len=d+1, elm_shape=C+(r[i],)')))
+            cores='shape=(d,)+C+(n, N), real=(mn[i], N[i])', shape='value=(N[0],...,N[d-1])',
+            masks=tuple_pattern(a='HOST bool, shape=(d,)+C+(n,), value=mn',
+                                b='HOST bool, shape=(d+1,)+C+(r,), value=mr')))
 
     def test_a_refusal_names_the_path(self):
         s = with_masks(self.value())
         self.assertEqual((s['d'], s['C'], s['N'], dict(s.pads['x'])), (2, (7,), (4, 5), {'n': 3, 'N': 5, 'r': 6}))
-        for change, says in ((dict(a=np.ones((2, 7, 4), bool)), r'x.masks.a and x.cores disagree on the padded width of n'),
+        for change, says in ((dict(a=np.ones((2, 7, 4), bool)), r'x.masks.a and x.cores disagree on the padded width n'),
                              (dict(b=np.ones((2, 7, 6), bool)), r'x.masks.b'),
                              (dict(a=np.ones((2, 7, 3))), r'x.masks.a must have a bool dtype'),
-                             (dict(shape=(4, 6)), r'N is padded to 5 in x; but N\[1\] = 6'),
+                             (dict(shape=(4, 6)), r'an axis of width 5, where N\[1\] = 6'),
                              (dict(shape=(4, -1)), r'x.shape has a negative size')):
             with self.subTest(says=says), self.assertRaisesRegex(ValueError, says):
                 with_masks(self.value(**change))
@@ -1688,9 +1696,10 @@ class TestATupleInsideATuple(unittest.TestCase):
         with self.assertRaisesRegex(SyntaxError, 'states no shape'):
             Spec(name='a', tags='bool')
 
-    def test_masks_are_not_keyed_by_their_values(self):
+    def test_masks_are_keyed_by_their_slots(self):
         s = with_masks(self.value())
-        self.assertIs(with_masks(self.value(a=np.zeros((2, 7, 3), bool))), s)        # only its shape and dtype are read
+        self.assertIs(with_masks(self.value()), s)
+        self.assertIsNot(with_masks(self.value(a=np.zeros((2, 7, 3), bool))), s)     # another mask, another parse
         self.assertEqual(with_masks(self.value(shape=(5, 5)))['N'], (5, 5))          # the sizes are read
 
 

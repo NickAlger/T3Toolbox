@@ -1147,7 +1147,8 @@ def ufv_absorb_weights(
     the common widths, so only the masks show it: a weight whose mask calls slot ``i`` padding carries a canonical
     zero there, and absorbing it would zero a real coordinate slot.
     """
-    match_types(ufv_absorb_weights, locals())
+    match_types(ufv_absorb_weights, locals(),
+                notes={'weights': "The weights' edges are the frame's, so their padding and masks are the same."})
     xnp, _, _ = get_backend(True, tree_contains_jax((tuple(coordinates), weights[:4])))
     tucker_coordinates, tt_coordinates = coordinates
     down, up, left, right, _ = weights

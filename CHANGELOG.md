@@ -441,6 +441,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   and `value='mn'` for a mask (`docs/type_patterns.md`, section 5). `match_types` compares the masks and the padded widths of
   arguments that share a letter, so two parts of one uniform object that are padded differently, or masked differently, are
   refused in the backend too; some refusals are worded differently.
+  The form `Annotated[NDArray, Spec(len='d', elm_shape=...)]`, and the tag `uniform`, are gone: they raise a `SyntaxError` that shows
+  what to write.
 - **Signatures can state what holds of an object as a whole**: `Spec(frame='F', point='X', properties='orthonormal frame, tied')`,
   and `safety.check_properties(f, locals())` checks an argument's frame and properties. The geometries of
   `t3toolbox.manifold` do so; what they refuse is unchanged, and some refusals are worded differently.

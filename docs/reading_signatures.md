@@ -47,7 +47,9 @@ written as `name: space, tags, body`: for `frame`, the four lines `down: len=d, 
 | You see | It means |
 |---|---|
 | `Spec(shape='K+C+(a, b)')` | one array: the axes of the blocks `K` and `C`, then two axes of sizes `a` and `b` |
-| `Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')` | `d` arrays, array `i` of that shape. With `Sequence[NDArray]` they are a tuple or a list (ragged); with `NDArray`, one array whose first axis is the `d` (uniform); with `RaggedOrUniform`, either |
+| `Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')` | `d` arrays, array `i` of that shape. With `Sequence[NDArray]` they are a tuple or a list (ragged); with `RaggedOrUniform`, that or one array whose first axis is the `d` |
+| `Spec(shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')` | one array of that shape, a uniform object: the `d` modes on its first axis, each padded to the widths `r` and `n`. `real` says which slots of the last axes are real, by the masks `mr` and `mn` |
+| `Spec(tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')` | the mask `mr`: `True` at the real slots. In one signature, one name is one mask |
 | `Spec(value='(N[0],...,N[d-1])')` | integers, the sizes `N[0]` to `N[d-1]` |
 | `Spec(len='d+1')` | a collection of `d+1` things, of which only the length is stated |
 | `C`, `W`, `K`, `F` | **blocks** of zero or more axes: the frame stack, the probe stack, the tangent stack, the jet axes. The same letters as the suffixes of local variables (`mu_WCa`) and the strings of [`contract`](grouped_contractions.md). Legend: [Batching and stacking](batching_and_stacking.md) |

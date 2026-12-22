@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Report: the uniform notation</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+@media (max-width: 700px) { main { padding: 1rem .8rem 3rem; } table { font-size: .84rem; } th, td { padding: .35rem .4rem; overflow-wrap: break-word; } pre { font-size: .72rem; padding: .6rem; } h1 { font-size: 1.4rem; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Report: the uniform notation</h1>
+<p class="meta">For Nick. 22 December 2026. What was built from the approved plan, and what I would like you to look at.</p>
+<p class="ask"><strong>What I need from you:</strong> a look at the table "Choices you might have made differently". Nothing is waiting on an answer.</p>
+<h2>What was asked, and what was built</h2>
+<p>You saw that we were forcing the ragged type system onto uniform objects. A uniform object describes an edge by a padded width and a mask, not by a size. All seven pieces of the plan are built: every uniform signature now states the array's real shape and which slots are real, and the matcher compares the masks and widths.</p><pre><code>tt_supercore:  Spec(shape=&#x27;(d,)+C+(r, n, r)&#x27;, real=&#x27;(mr[i], mn[i], mr[i+1])&#x27;)
+tt_edge_mask:  Spec(tags=&#x27;HOST bool&#x27;, shape=&#x27;(d+1,)+C+(r,)&#x27;, value=&#x27;mr&#x27;)</code></pre><h2>Was the idea right?</h2><p>The best evidence is a new test. It counts the real slots in each uniform signature and compares the result with the ragged twin.</p><table><thead><tr><th>Arguments and returns compared</th><th>Match exactly</th><th>Differ, each with a written reason</th></tr></thead><tbody><tr><td>764</td><td>708</td><td>56</td></tr></tbody></table><p>I found no mistakes among the 56. They are things like "the uniform layer adds no dense tensor". A new difference fails the test until someone gives the reason.</p><h2>What changed for a user</h2><table><thead><tr><th></th><th>Before</th><th>Now</th></tr></thead><tbody><tr><td>Calls that worked</td><td></td><td>Still work, with the same numbers. I ran 34 calls on T3s of other ranks, paddings and frames, on the library before and after: the same ones work, with the same numbers, and the same ones are refused.</td></tr><tr><td>Raw arrays of one object, padded or masked inconsistently</td><td>Some backend functions did not notice</td><td>Refused, as the classes always did</td></tr><tr><td>Uniform <code>retract</code> with an open right leg wider than the padded left rank</td><td>Crashed</td><td>Works</td></tr><tr><td>Error messages</td><td>A different sentence for each check</td><td>One form: both arguments, their shapes, and the way out. For masks it shows the slots, <code>101</code> against <code>110</code></td></tr></tbody></table><h2>See it working</h2><pre><code>import numpy as np, t3toolbox as t3t
+from t3toolbox.backend.algebra import ut3_linalg
+np.random.seed(0)
+make = lambda ranks: t3t.UniformTuckerTensorTrain.from_t3(
+    t3t.TuckerTensorTrain.randn((5, 6, 7), ranks, (1, 2, 2, 1)))
+x, w = make((2, 3, 2)), t3t.UT3Weights.from_ut3svd(make((1, 3, 2)))
+ut3_linalg.ut3_weighted_norm(x.data, w.data)      # weights of other ranks: refused</code></pre><h2>What looks different in the code</h2><table><thead><tr><th>Where</th><th>What</th></tr></thead><tbody><tr><td>About 2,900 lines, in 32 files, nearly all signatures</td><td>Converted by a script. Each one, turned back, was compared with the old. About 20 functions were then adjusted by hand.</td></tr><tr><td><code>type_patterns.py</code></td><td>Reads <code>real=</code>, named masks, <code>⊕</code> and <code>⊗</code>. The old uniform form is gone; writing it gives an error that shows the new one.</td></tr><tr><td>About 20 hand-written comparisons</td><td>Removed: the matcher does them.</td></tr><tr><td><code>tests/test_ragged_twins.py</code>, <code>tests/test_two_paddings.py</code>, <code>tests/test_type_patterns_uniform.py</code></td><td>New.</td></tr><tr><td><code>docs/type_patterns.md</code>, section 5</td><td>Rewritten.</td></tr></tbody></table><h2>What the notation found</h2><table><thead><tr><th>Found</th><th>What I did</th></tr></thead><tbody><tr><td>The uniform <code>retract</code> crash</td><td>Fixed, with a test</td></tr><tr><td>The draft you approved said a frame keeps its point's padding. False for the Tucker stores.</td><td>The signature says what is returned. It is not a requirement: a frame may be padded as wide as you like.</td></tr><tr><td>The test tool remembered verdicts by shape, so one test's wrong mask spoiled a later correct call</td><td>Fixed, with a test</td></tr><tr><td>One signature called a new mask by its input's name</td><td>Corrected</td></tr></tbody></table><h2>Choices you might have made differently</h2><table><thead><tr><th>#</th><th>Choice</th><th>The alternative</th><th>Cost to reverse</th></tr></thead><tbody><tr><td>1</td><td><strong>A function that never reads part of an object still asks that it fit.</strong> For example, a frame's centers must have the frame's padding even where only half of them is used. It follows from "one object, one padding for each kind of edge".</td><td>Letters of its own for an array that is not read.</td><td>A letter, for each function</td></tr><tr><td>2</td><td><strong>A tangent as a T3 gets a new mask name</strong>, with <code>mrR⊕mrL</code> in a comment. The draft had it in the type, but the two end bonds are half empty, and tied modes differ.</td><td>A way to write "except at the ends". More language, for a few functions.</td><td>Small</td></tr><tr><td>3</td><td><strong>Two small uses of the notation</strong> that we had not discussed: <code>value='mrR[i+1]'</code> for masks shifted by one bond, and <code>(N,)+[(r[d],)]</code> for an open leg after the mode axis.</td><td>New letters with a comment.</td><td>Small</td></tr><tr><td>4</td><td><strong>Where a ragged and a uniform T3 meet in a call</strong>, the mask must have exactly as many real slots as the ragged rank.</td><td>Only check that the rank fits in the padding, as before.</td><td>One line</td></tr></tbody></table><h2>Noticed and left alone</h2><table><thead><tr><th>What</th><th>Where it is recorded</th></tr></thead><tbody><tr><td>The word <code>prefix masks</code>, your idea, agreed</td><td>The properties proposal, for the next stage</td></tr><tr><td>Five known mismatches from U1 are now fewer: <code>_minimal</code> can say what it returns. The rest take a second batch of samples, or turn a ragged batch into a packed one.</td><td>U2</td></tr><tr><td>One float32 test failed once on CI: numpy's SVD "did not converge" on a small, ordinary matrix, in code this work did not touch. I could not reproduce it. One caller in the library is guarded against that error; should all be?</td><td>U13 (<code>numerical_checks</code>)</td></tr><tr><td>Functions that take either layer's bare arrays keep the old notation, since they see no masks</td><td>By design</td></tr></tbody></table><h2>Checks</h2><table><thead><tr><th>Check</th><th>Result</th></tr></thead><tbody>
+<tr><td>The full suite</td><td>2,734 tests passed, 2 failed. Both expected the old wording of an error; they are updated and pass.</td></tr>
+<tr><td>Docstring examples, docs pages, example scripts, docs build</td><td>All passed</td></tr>
+<tr><td>What the functions return, checked against their signatures (the uniform, fitting and optimizer tests)</td><td>994 tests, no new exceptions; two old ones gone</td></tr>
+<tr><td>CI</td><td>Passed on the first piece. It failed on the push before this one, mostly on pages and tests that the last piece updates. It had not run on the last push when this was written.</td></tr>
+</tbody></table><h2>Next</h2><p>Back to the properties, as agreed: the structural half of "same frame" and "tied" moves into the matcher, the checker becomes <code>check_numerical_properties</code>, and <code>minimal ranks</code> and <code>prefix masks</code> are checked from the masks, in every mode.</p></main></body></html>

@@ -119,8 +119,9 @@ BOND_FAMILIES = ('r', 'rL', 'rR', 'rA', 'rB')
 BOUNDARY_ARGUMENTS = {'left_boundary': 'left', 'right_boundary': 'right'}
 
 _DTYPE_KINDS = {'bool': 'b', 'int': 'iu', 'float': 'f'}     # a dtype tag -> the numpy dtype kinds it accepts
-_TAG_WORDS = ('HOST', 'bool', 'int', 'float', 'uniform', 'ragged or uniform')   # in the order they are written
-_FORMS = ('uniform', 'ragged or uniform')
+_TAG_WORDS = ('HOST', 'bool', 'int', 'float', 'ragged or uniform')   # in the order they are written
+_EITHER = 'ragged or uniform'
+_UNIFORM_FORM = "a uniform array states its own shape and which slots are real: shape='(d,)+C+(n, N)', real='(mn[i], N[i])'"
 _KEYWORDS = ('shape', 'len', 'elm_shape', 'value', 'elm_value')
 _NAME = r'[A-Za-z_][A-Za-z0-9_]*'
 
@@ -211,7 +212,7 @@ class TypePattern:
 
     - ``text``: the canonical spelling, which the messages show;
     - ``name``, ``space``, ``note``: those parts of the comment, or ``None``. The matcher stores and ignores them;
-    - ``tags``: the words among ``HOST``, ``bool``, ``int``, ``float``, ``uniform``, ``ragged or uniform``;
+    - ``tags``: the words among ``HOST``, ``bool``, ``int``, ``float``, ``ragged or uniform``;
     - ``body``: a ``Leaf``, ``Constant``, ``Alternatives``, ``Parts`` or ``Given`` (named tuples of this module);
     - ``names``, ``families``, ``reads_values``, ``flags``: read off the body when the pattern is made, for the matcher.
 
@@ -595,12 +596,13 @@ def _read_tags(fields: typ.List[str], text: str) -> typ.Tuple[typ.Tuple[str, ...
         if 'broadcast' in words:
             raise _declaration_error(text, 'the tag broadcast is not in the language: mark the group with ~',
                                      'broadcast')
+        if 'uniform' in words and fields[0] != _EITHER:
+            raise _declaration_error(text, 'there is no tag uniform: ' + _UNIFORM_FORM)
         if not words or any(word not in _TAG_WORDS for word in words):
             break
         tags, fields = tags + words, fields[1:]
-    for exclusive in (tuple(_DTYPE_KINDS), _FORMS):
-        if len(tags) != len(set(tags)) or sum(tag in exclusive for tag in tags) > 1:
-            raise _declaration_error(text, 'the tags repeat or contradict each other', ', '.join(tags))
+    if len(tags) != len(set(tags)) or sum(tag in _DTYPE_KINDS for tag in tags) > 1:
+        raise _declaration_error(text, 'the tags repeat or contradict each other', ', '.join(tags))
     return tuple(tag for tag in _TAG_WORDS if tag in tags), fields
 
 
@@ -769,9 +771,7 @@ def _sorts(member: 'TypePattern') -> typ.Tuple[str, ...]:
     body, tags = member.body, member.tags
     if isinstance(body, Constant) or getattr(body, 'keyword', None) == 'shape':
         return () if isinstance(body, Constant) else ('array',)
-    if getattr(body, 'keyword', None) == 'elm_shape' and 'uniform' in tags:
-        return ('array',)
-    if getattr(body, 'keyword', None) == 'elm_shape' and 'ragged or uniform' in tags:
+    if getattr(body, 'keyword', None) == 'elm_shape' and _EITHER in tags:
         return ('array', 'sequence')
     return ('sequence',)
 
@@ -788,14 +788,14 @@ def _nonempty(expr: typ.Tuple) -> typ.Tuple:
 
 def _make_pattern(name, space, tags, note, body, source: str) -> TypePattern:
     """The TypePattern of these parts, after the checks a declaration must pass (``source``: the text, for errors)."""
-    fields = [space, ' '.join(tag for tag in tags if tag not in _FORMS)]
-    fields += [tag for tag in tags if tag in _FORMS] + [_body_text(body, tags)]
+    fields = [space, ' '.join(tag for tag in tags if tag != _EITHER)]
+    fields += [tag for tag in tags if tag == _EITHER] + [_body_text(body, tags)]
     text = ('%s: ' % name if name else '') + ', '.join(f for f in fields if f) + ('; %s' % note if note else '')
     if text in _PATTERNS:
         return _PATTERNS[text]
     leaves = list(_leaves(body))
-    if any(tag in _FORMS for tag in tags) and not any(leaf.keyword == 'elm_shape' for leaf in leaves):
-        raise _declaration_error(source, 'a form (uniform, ragged or uniform) is for a body len=..., elm_shape=')
+    if _EITHER in tags and not any(leaf.keyword == 'elm_shape' for leaf in leaves):
+        raise _declaration_error(source, 'ragged or uniform is for a body len=..., elm_shape=')
     if isinstance(body, Alternatives):
         members = body.members
         if any(isinstance(member.body, Given) for member in members) or len(set(members)) != len(members):
@@ -1148,7 +1148,7 @@ def _spec_members(
     if spec.space is not None and _read_space(spec.space) is None:
         refuse('the space is not one of %s, nor a product P⊗V_i of them' % ', '.join(SPACES))
     tags, rest = _read_tags([spec.tags], repr(spec)) if spec.tags is not None else ((), [])
-    if rest or any(tag in _FORMS for tag in tags):
+    if rest or _EITHER in tags:
         refuse("tags is 'HOST', one of 'bool', 'int', 'float', or both, 'HOST bool'")
     length = None if spec.len is None else _read_length(spec.len, repr(spec))
     if not stated:
@@ -1335,14 +1335,17 @@ def _respelled(name: str, field, specs: typ.List[Spec], cls: type, namespace):
 
 
 def _in_container(member: TypePattern, container, spec: Spec) -> TypePattern:
-    """One alternative of a ``Spec``, with the word its Python type says: a sequence of arrays is ragged (no word), one
-    array is ``uniform``, a TypeVar is either."""
+    """One alternative of a ``Spec``, against its Python type: ``len=, elm_shape=`` is of a sequence of arrays (ragged), or of
+    a TypeVar, which stands for either form; one array states its own ``shape``."""
     sequence = (typ.get_origin(container) or container) in (tuple, list, collections.abc.Sequence)
-    word = None if sequence else 'ragged or uniform' if isinstance(container, typ.TypeVar) else 'uniform'
-    if member.body.keyword == 'shape' and word != 'uniform':
+    either = isinstance(container, typ.TypeVar)
+    if member.body.keyword == 'shape' and (sequence or either):
         raise SyntaxError('%r: shape is of one array, and the Python type beside it is %s' % (spec, container))
-    if member.body.keyword == 'elm_shape' and word is not None:
-        return _make_pattern(None, None, member.tags + (word,), None, member.body, repr(spec))
+    if member.body.keyword == 'elm_shape' and either:
+        return _make_pattern(None, None, member.tags + (_EITHER,), None, member.body, repr(spec))
+    if member.body.keyword == 'elm_shape' and not sequence:
+        raise SyntaxError('%r: len= and elm_shape= are of a sequence of arrays, and the Python type beside it is %s; %s'
+                          % (spec, container, _UNIFORM_FORM))
     return member
 
 
@@ -1433,8 +1436,9 @@ def signature_patterns(
 
     A :py:class:`Spec` in an ``Annotated`` states the shape, and the Python type beside it the rest:
 
-    - ``Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(n[i],)')]`` is ragged; with ``NDArray`` it is
-      uniform (one array, its first axis the modes); with a TypeVar, which stands for one or the other, it is either.
+    - ``Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(n[i],)')]`` is ragged; with a TypeVar, which
+      stands for a sequence or one array, it is either.
+    - ``Annotated[NDArray, Spec(shape='(d,)+C+(n,)', real='(mn[i],)')]`` is uniform: one array, its first axis the modes.
     - ``Union`` joins alternatives; ``None``, ``Literal['ones']`` and ``int`` (one integer: ``Spec(tags='int',
       shape='()')``) in it are alternatives too.
     - ``Tuple[A, B]`` is a tuple of parts, and each of its parts an ``Annotated`` whose ``Spec`` has a name.
@@ -1815,9 +1819,7 @@ def _read_leaf(argument, path, value, pattern: TypePattern, tags, forms, occurre
         counts.append((leaf.length, len(value), _Source(argument, path, 'has %d members' % len(value), text)))
         return
     form = 'ragged'
-    if leaf.keyword == 'elm_shape' and 'uniform' in pattern.tags:
-        form = 'uniform'
-    elif leaf.keyword == 'elm_shape' and 'ragged or uniform' in pattern.tags:
+    if leaf.keyword == 'elm_shape' and _EITHER in pattern.tags:
         form = forms[path] = 'ragged' if isinstance(value, (tuple, list)) else 'uniform'
     if form == 'uniform':                            # one array, its first axis the modes
         whole = _array_occurrence(argument, path, value, items, None, pattern)
@@ -2117,7 +2119,7 @@ def _bind_loose(loose, values) -> None:
     values.update({(name, None): entry for name, entry in together.items()})
 
 
-def _bind_masks(occurrences) -> typ.Dict:
+def _bind_masks(occurrences, values) -> typ.Dict:
     """Step 5, the masks: one name is one pattern of slots at each member, compared along the stacks they share. Returns
     name -> {member: (the mask there, where it was read)}."""
     def bind(entry, mode, mask, source):
@@ -2146,6 +2148,14 @@ def _bind_masks(occurrences) -> typ.Dict:
             if all(part is not None for p in parts for part in p):
                 due = _joined([functools.reduce(_multiplied, [part[0] for part in p]) for p in parts])
                 differ(o.leaf.mask, mode, o.array[mode], o.source, due, parts[0][0][1])
+    for name, members in known_masks.items():        # mn[i] has n[i] real slots, where another argument shows the size n[i]
+        for mode, (mask, source) in members.items():
+            size, known = values.get((name[1:], mode), (None, None))
+            slots = int(mask.sum(axis=-1).max(initial=0))
+            if size is not None and size != slots:
+                raise _Refusal(ValueError, (source.argument, known.argument), '%s and %s disagree on %s[%d]: the mask has %d '
+                               'real slots, and %s[%d] = %d.' % (source.path, known.path, name[1:], mode, slots, name[1:],
+                                                                 mode, size))
     return known_masks
 
 
@@ -2284,7 +2294,7 @@ def _steps(arguments, patterns, kinds, beyond_d, static, tags) -> 'TypeMatch':
         _bind(widths, (name, None), size, source, 'the padded width %s' % name)
     _check_sums(sums, d)
     padded = [o for group in per_leaf for o in group if o.leaf is not None]
-    _check_real(padded, _bind_masks(padded), values)
+    _check_real(padded, _bind_masks(padded, values), values)
     for (argument, family), (pad, source) in pads.items():      # a pad is at least every true size that is known
         for (name, member), (true, true_source) in values.items():
             if name == family and member is not None and true > pad:

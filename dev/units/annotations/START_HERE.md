@@ -1,7 +1,8 @@
-# U2, start here: what we are doing and why (2026-12-21, evening)
+# U2, start here: what we are doing and why
 
-Written for the next session, which was not there. **State:** the plan of the uniform notation is approved (all three
-decisions as recommended) and nothing of it is built. The first thing to do is its piece 1.
+Written for the next session, which was not there. **State (2026-12-22):** the uniform notation is built, all seven pieces of its
+plan (`report_uniform_notation_2026-12-22.html`), and the old uniform form is gone from the language. **Next: back to the properties**,
+below.
 
 ## The goal, in plain words
 
@@ -34,8 +35,8 @@ requirements** (see "The trap" below).
    split them wrongly: `check_properties` also compares the structure of frames.
 5. That needed the matcher to read masks, and he saw the deeper cause of years of trouble: **"I wonder if we are trying to force a type
    system from ragged upon uniform, even though the two types of objects naturally hold different type information."** He is right. The
-   matcher accepts two uniform T3s of different ranks and different padding under the same letters: a uniform rank letter is checked against
-   nothing, and `elm_shape='C+(n[i], N[i])'` is not even the array's shape.
+   matcher accepted two uniform T3s of different ranks and different padding under the same letters: a uniform rank letter was checked
+   against nothing, and `elm_shape='C+(n[i], N[i])'` was not even the array's shape.
 
 ## The idea of the uniform notation
 
@@ -53,46 +54,32 @@ the ragged type is its image**, which also gives a test: count a uniform signatu
 - Functions of either layer's bare arrays (`RaggedOrUniform`, 190 lines) see no masks and keep the old notation.
 - Six real signatures both ways: `uniform_notation_draft_2026-12-21.html`.
 
-## What to do: `plan_uniform_notation_2026-12-21.html` (approved)
+## What to do next: the properties
 
-1 the matcher learns the notation (about 250 lines); 2 the probe for two paddings; 3 the conversion by script, a folder at a time; 4 the 14
-functions by hand; 5 the hand-written mask comparisons go; 6 the ragged twin test; 7 the old notation goes, and the docs. Then back
-to the properties: structural halves into the matcher, the rename, minimal ranks checked in every mode; then stage 2 (the suite checks what
-returns state; the static check, which fails only on a contradiction; the committed list of preconditions and limitations; `limitations=`).
+In this order (`PRECONDITIONS_proposal.md` has the decisions, with his words):
 
-His three decisions: a function that works today with two paddings **keeps working** (two width letters, nothing narrowed); convert a
-folder at a time; fix the uniform `retract` crash as its own commit (an open right leg wider than the padded left width; U8 item 9 has the
-reproduction; the result should be wide enough for both legs, and unchanged wherever it works today).
+1. **Structure moves into the matcher.** The structural half of "the same frame" and of "tied" (shapes, masks, ranks) is now read by the
+   notation; what `safety.check_properties` still compares of it goes. The function is renamed `check_numerical_properties` and keeps only
+   the numbers: safe mode, frontend.
+2. **`minimal ranks`**, read from shapes or masks, checked in every mode. `base` may not import `algebra`
+   (`tests/test_import_graph.py`), and `ranks.compute_minimal_ranks` is there.
+3. **`prefix masks`** (agreed 2026-12-22): the real slots of every mask come first. Structural, mostly stated of returns, also
+   `prefix masks if x`. The measured table of which functions return it is in the proposal. One input needs it, a private sweep of the
+   shared T3-SVD.
+4. **Stage 2**: the suite checks what the returns state; a static check that fails only on a contradiction; a committed list of the
+   preconditions and limitations; `limitations=`, with the optimizers. `sizes=` stays postponed.
 
-**The trap.** Shared letters on the uniform layer are not compared today. Once they are, each becomes a requirement: 207 functions take two
-or more uniform arguments under shared letters. For a frame and its coordinates that is right. Elsewhere it could refuse a call that
-works, which is exactly the kind of limitation this unit exists to prevent. So piece 2 comes before converting any function, and its answer
-decides the letters.
+Also: the `@overload` stubs of `transport` name classes alone; look at them again with step 1.
 
-### The 14 functions that contradict their signatures (measured)
+## Rulings on padding, made while building
 
-| What | Functions |
-|---|---|
-| Another padded `N` on purpose | `ManifoldGeometry.project_ambient`, `_project_ambient_uniform`, `utv_project_ut3_onto_tangent_space` (a released fix: other mode widths are accepted), `ufv_padded_centers`, `PackedVectors.allclose` |
-| Another padded `r` on purpose | in `ut3_linalg`: `ut3_inner_product_corewise_hessian_from_sweep`, `_corewise_inputs`, `_cut_to`, `ut3_precompute_inner_product_sweep` |
-| Same ranks, other storage | `ut3_pad_ranks`, `ufv_compact_frame`: the return needs new mask letters |
-| One class, two sets of ranks | `ManifoldGeometry.transport` (its short `@overload` stubs), `fitting._minimal` |
-| Wrong letter | `ut3_svd._raw_sweep_step_masks`: `col1` is a new mask, not the input's `n` |
-
-(`pushforward` was flagged by a fault of the recorder: it did not broadcast a mask over `K`. Its signature is right.)
-
-### Thoughts for piece 1 that are not in the plan
-
-- In the new notation `N` is a padded width and `N[i]` a true size, in one signature. The matcher's result has `s['N']` as the tuple
-  of true sizes, and code relies on it. So the widths need a place of their own; today `s.pads[argument][letter]` is read at about ten
-  places. A single `s.widths['r']` may do, since equal letters will now mean equal widths.
-- The result of a parse is remembered under a key made of shapes. The masks' contents must join that key, or a second call with other masks gets
-  the first one's verdict. Cost measured: 1 to 3 µs a set (`tobytes`); a match takes about 31 µs.
-- `value=` is refused beside `shape=` today (`_spec_members`); a mask needs both.
-- Masks are numpy arrays under `jit` too, so all of this is decided at compile time.
-- Old and new notation must be readable side by side during the conversion, also within one call of a class (new) and a raw array (old).
-- The statement `Spec`s of stage 1 are set apart before the matcher reads (`_without_statements`), so they are not affected.
-- `base` may not import `algebra` (`tests/test_import_graph.py`); this matters later for minimal ranks (`ranks.compute_minimal_ranks`).
+- **One padding for each kind of edge within one object** (`rL`, `rR`, `nD`, `nU`, `N` are different kinds and are never compared with
+  each other). Two objects may be padded differently wherever the function works that way. Parts of one object padded differently for one
+  kind of edge are refused, also as raw arrays.
+- "Generally we want to be as permissive as possible with whatever padding the user wants." The widths
+  `ut3_orthogonal_representations` returns describe its output; they are not asked of a frame.
+- **The trap**: a shared letter is now a requirement. Before giving two arguments one letter, ask whether the function is wrong when
+  they differ; if not, give them two (`N_other`, `nZ`).
 
 ## Tools, in `tools/` (run with `PYTHONPATH=$PWD`)
 
@@ -122,6 +109,6 @@ decides the letters.
 
 ## Open and recorded elsewhere, so not to be lost
 
-U8 item 9 the `retract` crash. U9 `inner` with a different environment for each T3, which should shape the graded messages. U15 the unchecked
+U9 `inner` with a different environment for each T3, which should shape the graded messages. U15 the unchecked
 companion (`shared_data=`), and a false refusal of tied vectors when every Tucker rank equals its mode size. U13 complex cores: closed, no guarantee.
 U12 the optimizers could reuse the retraction's orthogonality.

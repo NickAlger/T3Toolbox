@@ -395,7 +395,7 @@ def converted(
         cores:   typ.Sequence[NDArray],                                    # ragged or uniform, len=d, elm_shape=C
         both:    RaggedOrUniform,                                          # ragged or uniform, len=d, elm_shape=C
         tied:    typ.Tuple[RaggedOrUniform, RaggedOrUniform],              # ragged or uniform, (a, b), each len=d, elm_shapes C, C
-        sup:     NDArray,                                                  # uniform, len=d, elm_shape=C
+        sup:     NDArray,                                                  # shape=(d,)+C
         seq:     NDArray,                                                  # len=d, elm_shape=C
         arr:     typ.Sequence[NDArray],                                    # shape=C
         num:     float,                                                    # shape=()
@@ -497,7 +497,7 @@ class A:
         def inner(y: Annotated[NDArray, Spec(shape='C+(a,)')]):
             return match_types(inner, locals())
 
-def unreadable(x: Annotated[NDArray, Spec(shape='C+(a,')], y: Annotated[NDArray, Spec(len='d', elm_shape='C+(n[i],)')]):
+def unreadable(x: Annotated[NDArray, Spec(shape='C+(a,')], y: Annotated[NDArray, Spec(shape='(d,)+C+(n,)', real='(mn[i],)')]):
     s = match_types(unreadable, locals())
 '''
 
@@ -608,7 +608,7 @@ class TestCallsOnAnnotations(unittest.TestCase):
         self.assertEqual(records['good', 'left_boundary'].readings, ((None, "'ones' | None"),))
         self.assertEqual(records['good', '->[1]'].cls, 'words')               # a comment, where there is no pattern
         self.assertEqual((records['unreadable', 'x'].cls, records['unreadable', 'y'].readings),
-                         ('unreadable', ((None, 'uniform, len=d, elm_shape=C+(n[i],)'),)))
+                         ('unreadable', ((None, 'shape=(d,)+C+(n,), real=(mn[i],)'),)))
         self.assertTrue(records['A.method.inner', 'y'].nested)
 
     def test_the_rules(self):

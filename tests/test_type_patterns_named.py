@@ -225,13 +225,13 @@ class TestUniformObjects(_Objects):
         sc, tsc, shape, masks = self.ux.data
         self.refused(TypeError, r'x must be a tuple \(tucker_supercore, tt_supercore, shape, masks\)',
                      x=(self.x.data, A.UNIFORM_T3))
-        self.refused(ValueError, r'x.tucker_supercore has shape .*N is padded to 12 in x; but N\[1\] = 13',
+        self.refused(ValueError, r'x.tucker_supercore has shape .*an axis of width 12, where N\[1\] = 13',
                      x=((sc, tsc, (10, 13, 12), masks), A.UNIFORM_T3))
         self.refused(ValueError, r'x.masks.tt_edge_mask must have a bool dtype',
                      x=((sc, tsc, shape, (masks[0], masks[1].astype(int))), A.UNIFORM_T3))
         self.refused(ValueError, r'x.masks.tt_edge_mask and x.tucker_supercore disagree on d',
                      x=((sc, tsc, shape, (masks[0], masks[0])), A.UNIFORM_T3))
-        self.refused(ValueError, r'x.tt_supercore and x.tucker_supercore disagree on the padded width of n',
+        self.refused(ValueError, r'x.tt_supercore and x.tucker_supercore disagree on the padded width n',
                      x=((sc, wide[1], shape, masks), A.UNIFORM_T3))
         self.refused(TypeError, r'x.tucker_supercore must be one array',
                      x=((self.x.data[0], tsc, shape, masks), A.UNIFORM_T3))
@@ -608,7 +608,7 @@ class TestWorkedExamples(_Objects):
         with self.assertRaisesRegex(KeyError, 'r was not bound'):                # true ranks stay with the masks
             alone['r']
         narrow = ut3_conversions.t3_to_ut3(t3.TuckerTensorTrain.randn(N, (3, 4, 4), r, stack_shape=C).data)
-        with self.assertRaisesRegex(ValueError, r'^t3_to_ut3: result.tucker_supercore .*n is padded to 4.*n\[2\] = 5'):
+        with self.assertRaisesRegex(ValueError, r'^t3_to_ut3: result.masks.tucker_edge_mask and x.tucker_cores\[2\] disagree on n\[2\]: .*4 real slots, and n\[2\] = 5'):
             match_types('t3_to_ut3', x=(self.x.data, A.T3), result=(narrow, A.UNIFORM_T3))
 
     def test_10_the_helper_that_only_validates_is_its_callers_parse(self):

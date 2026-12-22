@@ -464,7 +464,7 @@ print(uwpad, np.isclose(t3t.ut3_weighted_norm(upad, uwpad), t3t.t3_weighted_norm
 
 ```text
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=8, r=6) UT3Weights(d=3, n=5, r=3)
-ValueError: ut3_absorb_weights: weights.masks.tucker_edge_mask differs from x.masks.tucker_edge_mask; the weights' edges are the edges of x, so their masks are the same
+ValueError: ut3_weighted_norm: weights.tucker_weight_supercore and x.tucker_supercore disagree on the padded width n.
 UT3Weights(d=3, n=8, r=6) True
 ```
 
@@ -628,7 +628,7 @@ print(wp[2][0].sum(axis=-1).tolist())             # the Tucker ranks, from the m
 
 ```text
 (3, 5) (4, 3)
-ValueError: ut3_absorb_weights: weights.masks.tucker_edge_mask differs from x.masks.tucker_edge_mask; the weights' edges are the edges of x, so their masks are the same
+ValueError: ut3_absorb_weights: weights.masks.tucker_edge_mask and x.masks.tucker_edge_mask disagree on the mask mn[2]: which slots are real.
 True
 True
 True

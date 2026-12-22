@@ -563,7 +563,8 @@ def ut3_absorb_weights(
     pads both to the common ``(n, r)``, so only the masks show it: a weight whose mask calls slot ``i`` padding
     carries a canonical zero there, and absorbing it would zero a *real* slot of ``x``.
     """
-    s = match_types(ut3_absorb_weights, locals())
+    s = match_types(ut3_absorb_weights, locals(),
+                    notes={'weights': "The weights' edges are the edges of x, so their padding and masks are the same."})
     if s['S'] not in ((), s['C']):
         raise ValueError('ut3_absorb_weights: weights have the stack %s and x has the stack %s; the weights have the stack '
                          'of x, or none (one set of weights for the whole stack)' % (s['S'], s['C']))
