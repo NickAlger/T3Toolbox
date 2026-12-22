@@ -511,6 +511,21 @@
     "squashed"
    ]
   },
+  "backend.optimization.fitting:ragged_minimal": {
+   "x": [
+    "squashed"
+   ]
+  },
+  "backend.optimization.fitting:uniform_minimal": {
+   "x": [
+    "squashed"
+   ]
+  },
+  "backend.optimization.geometry:ManifoldGeometryOps.base_point": {
+   "x_cores": [
+    "squashed"
+   ]
+  },
   "backend.optimization.geometry:ManifoldGeometryOps.riesz": {
    "frame": [
     "squashed"
@@ -524,7 +539,8 @@
   "backend.optimization.geometry:UniformManifoldGeometryOps.from_point": {
    "x0_data": [
     "squashed",
-    "minimal ranks"
+    "minimal ranks",
+    "prefix masks"
    ]
   },
   "backend.optimization.geometry:UniformManifoldGeometryOps.riesz": {

@@ -483,10 +483,8 @@ convergence tests, Armijo line searches, and plateau detection all reduce the ob
 `float()`, which a shape-`C` array cannot satisfy. Fit the elements separately
 (`backend.algebra.stacking.unstack`) or roll your own loop. Stacked optimization is a possible future feature.
 
-Separately, a **regularizer on a stacked point** raises wherever it is attached — including on the
-model path that otherwise supports stacking. The data misfit keeps `C` but every regularizer scalar
-collapses it, so `objective = misfit + ρ` would add the whole-stack regularization total to each
-element, inflating the effective `λ` by about `|C|` and doing it unevenly.
+A regularizer keeps the stack too: the model of a stacked point has one objective, gradient and Hessian for each element,
+each with its own regularization term.
 
 ---
 

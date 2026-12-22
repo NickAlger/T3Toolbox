@@ -1065,6 +1065,15 @@ def _minimal(
     return x if data is x.data else t3.TuckerTensorTrain(*data)
 
 
+def _require_closed(
+        x:    Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
+        who:  str,                                                        # the function and its argument, for the message
+) -> None:
+    """A manifold fit works at boundary legs of size 1, a limitation; a wide leg is refused, not closed."""
+    left, right = (int(np.max(x.tt_ranks[k], initial=0)) for k in (0, -1))
+    bgeo._require_boundary_legs_of_size_one(left, right, who)
+
+
 def prepare_fit(
         geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
         batch:     Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
@@ -1106,6 +1115,7 @@ def prepare_fit(
     x0 = _tied(geometry, x0)                         # a shared geometry's base point (tied x0: a fixed point)
     manifold = _is_manifold(geometry)
     if manifold:                                     # the manifold: x0 at minimal ranks, the same tensor
+        _require_closed(x0, '%s: x0' % who)
         x0 = _minimal(x0, sharing)
     start = None
     if start_base_point is not None:
@@ -1185,6 +1195,8 @@ def local_model(
         frame_data = frame.data
     else:
         x = _tied(geometry, x)
+        if manifold:
+            _require_closed(x, 'local_model: x')
     bbatch = prepare_batch(batch, x, 'local_model')
     if frame is None and uniform and manifold:                           # the geometry from the frame
         frame_data, centers = ufv_conversions.ut3_orthogonal_representations(x.data)

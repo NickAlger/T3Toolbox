@@ -35,6 +35,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   `affine_jet` refuses modes with different sample stacks.
 - **Rank caps and padded widths of the uniform layer**: a cap array has the stack's shape or is one number, a cap below 1 keeps rank 1 as on the ragged
   layer, and masks for a rank above the padded width are refused, where they were cut.
+- **The optimizers and the local model on a manifold refuse a point with a boundary leg wider than 1**, as do the backend's `base_point`, `ragged_minimal`,
+  `uniform_minimal` and `augmented_start`. They closed it with ones: call `squash_tails` first.
 - **Shared factors on raw data**: the companion of one frame beside a stack of frames, and modes of a sharing group with different ranks or with
   their real slots in different places, are refused in `fv_shared_frame_data`, `fv_share_tucker_coordinates_corewise`, their uniform twins and
   the functions that take the companion. They gave wrong numbers.
@@ -497,6 +499,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   large as the tensor: the factors were orthogonalized one by one before the tie was made exact. It is made exact first.
 - **Uniform T3s with gaps between their real slots, as after `x + y`, were read wrongly** by `rank_adjustment_sweep`, by
   `t3svd(assume_orthogonal=True)` and by the orthogonal representation of a left-orthogonal T3: another tensor came back.
+- **A uniform manifold fit started from a T3 with gaps between its real slots, as after `x + y`, went wrong**: a worse fit, at times the zero tensor. The
+  start's slots are put in order first.
+- **A regularized local model takes a stack of points.** It was refused for a reason that no longer holds. `curvature_damping` in the backend
+  takes one number for each of them.
 - **`UT3Tangent.sum_tangents` takes several axes**, as the ragged one does.
 - **The uniform `MANIFOLD.retract` takes an open right leg wider than the padded left rank.** It raised a `ValueError` about
   padding, for example at a base point with wide open legs made by `UT3BasePoint.from_t3basepoint` with its default padding.

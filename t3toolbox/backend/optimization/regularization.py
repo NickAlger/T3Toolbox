@@ -127,24 +127,10 @@ class IdentityRegularizer(Regularizer):
 
 
 def require_regularizer(
-        regularizer:  Regularizer,                                 # what the caller gave as one
-        stack_shape:  Annotated[Sequence[int], Spec(value='C')],   # geom.stack_shape(x); must be (): a limitation
-        who:          str,                                         # the calling operation, for the message
+        regularizer:  Regularizer,  # what the caller gave as one
+        who:          str,          # the calling operation, for the message
 ) -> None:
-    """Structural guards of a regularized fit: the regularizer is a :py:class:`Regularizer` (a ``TypeError``), and the
-    point has no stack (a ``NotImplementedError``).
-
-    The refusal is a limitation: the terms keep the stack ``C``, one value per element, as the data misfit does.
-
-    Structural (a shape question), so it raises in both safety modes and is jit-safe -- shapes are
-    concrete at trace time. Unstacked fits, the overwhelmingly common case, are unaffected."""
-    s = match_types(require_regularizer, locals(), who=who)
+    """The regularizer is a :py:class:`Regularizer`: a ``TypeError`` otherwise."""
     if not isinstance(regularizer, Regularizer):
         raise TypeError('%s: regularizer must be a Regularizer (IdentityRegularizer, or a subclass of your own); got a %s'
                         % (who, type(regularizer).__name__))
-    if s['C']:
-        raise NotImplementedError(
-            "%s: a regularizer on a STACKED point (stack C = %r) is not implemented. The data misfit "
-            "keeps the stack (one value per element) but the regularization term collapses it, so the "
-            "whole-stack total would be added to every element. Fit the stack elements separately, or "
-            "drop the regularizer." % (who, s['C']))

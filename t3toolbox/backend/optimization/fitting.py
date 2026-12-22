@@ -51,6 +51,8 @@ import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.algebra.t3_svd as t3_svd
 import t3toolbox.backend.algebra.ut3_svd as ut3_svd
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
+import t3toolbox.backend.base.linalg as linalg
 from t3toolbox.backend.optimization.regularization import Regularizer, require_regularizer
 
 if jax_available:
@@ -635,8 +637,9 @@ class LocalModel:
     **What must hold of a vector argument** ``p`` (coordinates, stack ``K + C``): its coordinates are gauged (on a
     shared geometry, also tied), as the iterates of Newton-CG and the Riesz images of covectors are. The
     Gauss-Newton product ``J^T M J p`` and :py:meth:`jacobian` do not need it (``J p`` is the same for every
-    representative of ``p``); the exact mode's lift, the regularizer's terms and the quadratic forms do (a gauge
-    direction added to ``p`` moves the shared exact product by a few per cent). Gauge an arbitrary vector first
+    representative of ``p``), and neither do the exact products and the quadratic forms on an unshared geometry; the
+    regularizer's terms and the exact mode on a shared geometry do (a gauge direction added to ``p`` moves the shared
+    exact product by a few per cent). Gauge an arbitrary vector first
     (:py:func:`~t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection`).
 
     ``gn_quadratic`` (the fit's ``Jp_norm_sq``) / ``jacobian`` / ``residual`` / ``retract`` mean the same in both
@@ -792,6 +795,10 @@ class LocalModel:
     ]:  # gamma Lᵀ (K_{Aᵀ M r} − K_{grad f}) θ̂
         geom, data = self.geom, self.curvature.geometry_data
         K_grad = geom.tangential_curvature(self.frame, theta_hat, data)           # K_{grad f} θ̂, or None
+        if K_grad is not None and is_ndarray(Kp[1]) and Kp[1].shape != K_grad[1].shape:
+            # uniform: the engine reads G_dot in the left basis's padded width, the geometry in max(rL, rR)
+            r = np.shape(K_grad[1])[-1] - np.shape(Kp[1])[-1]
+            Kp = Kp[0], linalg.pad_or_truncate(Kp[1], [(0, 0)] * (np.ndim(Kp[1]) - 3) + [(0, r), (0, 0), (0, r)])
         K = Kp if K_grad is None else cw.corewise_sub(Kp, K_grad)
         return self._scaled(geom.lift_transpose(self.frame, K, data))
 
@@ -871,7 +878,7 @@ def local_model(
         ],  # the point to linearize at (uniform: the bare supercore pair)
         regularizer:        Optional[Regularizer] = None,
         hessian:            str = 'gauss_newton',    # or 'exact' (case-insensitive): the model's Hessian
-        curvature_damping:  Optional[float] = None,  # exact only: the lift damping; None -> the geometry's
+        curvature_damping:  Optional[Annotated[Union[NDArray, float], Spec(shape='() | C')]] = None,  # exact only: the lift's; None -> the geometry's
         base_point: Optional[
             Tuple[Tuple, Tuple[RaggedOrUniform, RaggedOrUniform]]
         ] = None,  # (frame, centers) of x_cores to linearize at, squashed: a limitation; None -> geom.base_point(x_cores)
@@ -965,7 +972,7 @@ def _local_model_phases(
         ],  # as local_model
         regularizer:        Optional[Regularizer],
         hessian:            str,                      # 'gauss_newton' | 'exact' (case-insensitive)
-        curvature_damping:  Optional[float],
+        curvature_damping:  Union[None, float, NDArray],
         base_point:         Optional[Tuple],          # (frame, centers) of x_cores, or None -> geom.base_point(x_cores)
 
         lap:           Optional[Callable[[str, Any], None]],                                 # lap(phase, outputs)
@@ -979,7 +986,7 @@ def _local_model_phases(
     if curvature_damping is not None and not exact:
         raise ValueError("local_model: curvature_damping is only meaningful with hessian='exact'")
     if regularizer is not None:
-        require_regularizer(regularizer, geom.stack_shape(x_cores), 'local_model')
+        require_regularizer(regularizer, 'local_model')
     if base_point is None:
         frame, centers = geom.base_point(x_cores)
     else:
@@ -1020,7 +1027,7 @@ def point_objective(
     the cores (``geom.point_norm_sq`` for :py:class:`~t3toolbox.backend.optimization.regularization.IdentityRegularizer`; exact for
     any point). The trial points of the line search and the trust region (policy a) and the full-batch checks of
     ``mc_sgd`` and ``adam`` evaluate it, on the full batch.
-    A regularizer on a stacked point raises (structural).
+    On a manifold geometry the boundary legs of the point have size 1 (``ValueError`` otherwise), a limitation.
 
     >>> import numpy as np
     >>> import t3toolbox.backend.optimization.fitting as bfit
@@ -1038,6 +1045,8 @@ def point_objective(
     True
     """
     match_types(point_objective, locals(), given=_jets_given(batch), first=('x_cores',))
+    if isinstance(geom, bgeo.ManifoldGeometryOps):      # a limitation of a manifold fit; the uniform geometry's masks are such
+        bgeo._require_boundary_legs_of_size_one(x_cores[1][0].shape[-3], x_cores[1][-1].shape[-1], 'point_objective: x_cores')
     f, rho = _point_objective_parts(geom, batch, x_cores, regularizer)
     return f if rho is None else f + rho
 
@@ -1057,7 +1066,7 @@ def _point_objective_parts(
     """:py:func:`point_objective`'s two terms, ``(f, rho(x))`` (``rho`` ``None`` without a regularizer): the scored
     misfit and regularization that ``newton_cg`` carries and reports (D9)."""
     if regularizer is not None:
-        require_regularizer(regularizer, geom.stack_shape(x_cores), 'point_objective')
+        require_regularizer(regularizer, 'point_objective')
     (f,), _ = fit_variables(geom.point_data(x_cores), batch, ('f',))
     return f, (None if regularizer is None else regularizer.value(geom, x_cores))
 
@@ -1167,7 +1176,7 @@ def ragged_minimal(
                 Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
                 Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
             ],
-            Spec(properties='tied if sharing')
+            Spec(properties='tied if sharing', limitations='squashed')
         ],
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
 ) -> Annotated[
@@ -1186,7 +1195,7 @@ def ragged_minimal(
     :py:func:`~t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep` (``docs/t3svd_minimal_ranks.md``: a sweep
     repairs a rank left behind by a capped truncation). Each check is integer arithmetic on the ranks. With
     ``sharing`` minimality is the shared notion and both steps are the grouped ones, which keep tied factors tied;
-    the factors are the caller's to tie. The legs are closed with ones (fitting works at boundary size 1).
+    the factors are the caller's to tie. Boundary legs wider than 1 are refused: fitting works at boundary size 1.
 
     >>> import numpy as np
     >>> from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
@@ -1199,7 +1208,7 @@ def ragged_minimal(
     >>> ragged_minimal(y) is y                                              # already minimal: itself
     True
     """
-    s = match_types(ragged_minimal, locals())
+    s = match_types(ragged_minimal, locals(), notes={'x': bgeo._CLOSE_FIRST})
     shape = s['N']
     if _is_minimal(shape, s['n'], s['r'], sharing):
         return x
@@ -1226,7 +1235,7 @@ def uniform_minimal(
                     Spec(name='masks')
                 ],
             ],
-            Spec(properties='tied if sharing')
+            Spec(properties='tied if sharing', limitations='squashed')
         ],
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
 ) -> Annotated[
@@ -1242,13 +1251,13 @@ def uniform_minimal(
             Spec(name='masks')
         ],
     ],
-    Spec(properties='minimal ranks, squashed, prefix masks if x, tied if sharing')
+    Spec(properties='minimal ranks, squashed, prefix masks, tied if sharing')
 ]:  # the same tensor at minimal ranks, read through its masks; x itself if already minimal
     """The uniform twin of :py:func:`ragged_minimal`: the same three steps on the uniform layer
     (:py:func:`~t3toolbox.backend.algebra.ut3_svd.ut3svd`, then if needed
     :py:func:`~t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep`), the ranks read from the masks, per
-    element of the stack. The padded widths are kept. A uniform manifold fit needs this: its geometry holds the
-    masks of the start fixed, and from a start that is not minimal the retraction drops to the realizable rank and
+    element of the stack, after moving real slots with gaps between them to the front. The padded widths are kept. A uniform manifold fit needs this: its geometry holds the
+    masks of the start fixed, the retraction puts the real slots first, and from a start that is not minimal the retraction drops to the realizable rank and
     leaves those masks behind (:py:meth:`~t3toolbox.backend.optimization.geometry.UniformManifoldGeometryOps.from_point`).
 
     >>> import numpy as np
@@ -1261,8 +1270,9 @@ def uniform_minimal(
     >>> print(y[3][0].sum(axis=-1), y[3][1].sum(axis=-1))                   # the ranks, read through the masks
     [3 5 2] [1 3 2 1]
     """
-    s = match_types(uniform_minimal, locals())
+    s = match_types(uniform_minimal, locals(), notes={'x': bgeo._CLOSE_FIRST})
     shape = s['N']
+    x = ut3_masking._real_slots_first(x)
     rank_of = lambda masks: tuple(np.asarray(m).sum(axis=-1) for m in masks)
     if _is_minimal(shape, *rank_of(x[3]), sharing):
         return x
@@ -1297,8 +1307,8 @@ def _augmented_misfit_gradient(
 
 def augmented_start(
         batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
-        x_old:         Tuple,                                                      # the old point at minimal ranks, no
-                                                                                   #   stack: ragged (tucker_cores,
+        x_old:         Tuple,                                                      # the old point, no stack, its legs
+                                                                                   #   of size 1: ragged (tucker_cores,
                                                                                    #   tt_cores) or a uniform T3's .data;
                                                                                    #   rank 0 = the zero tensor
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
@@ -1328,7 +1338,7 @@ def augmented_start(
     Riesz map of the manifold geometry with ``sharing``. The centers of the start are the old point's, padded: the
     start is ``x_old`` at the target ranks. A uniform start is compacted to the widths of a uniform T3 at the target
     ranks (``ufv_frame_widths(N, max(tucker_ranks), max(tt_ranks))``). ``max_passes=0`` is the hint-free augmented start.
-    ``x_old`` has minimal ranks and no stack (the loop stops on a tolerance; align the elements one at a time). The
+    ``x_old`` has no stack (the loop stops on a tolerance; align the elements one at a time), and boundary legs of size 1. The
     seconds are those of the whole call, so that the alignment's cost can be set against the fit's.
 
     Examples
@@ -1364,6 +1374,8 @@ def augmented_start(
                          'own number of passes. Start the elements one at a time.')
     tucker, tt = ((np.asarray(m).sum(axis=-1) for m in x_old[3]) if uniform else
                   (np.array([B.shape[-2] for B in x_old[0]]), np.array([G.shape[-3] for G in x_old[1]])))
+    bgeo._require_boundary_legs_of_size_one(int(tt[0]), int(tt[-1]) if uniform else x_old[1][-1].shape[-1],
+                                            'augmented_start: x_old')
     zero = bool(np.any(tucker == 0) or np.any(tt[1:] == 0))     # any Tucker or interior TT rank 0: the zero tensor
     use_jax = tree_contains_jax(x_old[:2])
     sharing = None if sharing is None else tuple(sharing)

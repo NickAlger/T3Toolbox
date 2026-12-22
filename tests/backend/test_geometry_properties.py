@@ -89,7 +89,7 @@ class TestTheStarts(unittest.TestCase):
     def test_minimal(self):
         np.random.seed(0)
         for stack in STACKS:
-            for tucker_ranks, tt_ranks in (((3, 3, 2), (1, 3, 2, 1)), ((6, 6, 7), (1, 8, 9, 1)), ((5, 5, 3), (2, 7, 4, 3))):
+            for tucker_ranks, tt_ranks in (((3, 3, 2), (1, 3, 2, 1)), ((6, 6, 7), (1, 8, 9, 1)), ((5, 5, 3), (1, 7, 4, 1))):
                 x = tied_point(tt_ranks, tucker_ranks, stack)
                 for layer, y in (('ragged', ragged_minimal(x, SHARING)), ('uniform', uniform_minimal(t3_to_ut3(x), SHARING))):
                     for word in ('minimal ranks', 'squashed', 'tied', 'prefix masks'):

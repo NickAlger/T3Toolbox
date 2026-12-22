@@ -62,7 +62,7 @@ own masks -- shared (``groups``) included, through the uniform tied lift
 (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors`).
 """
 import dataclasses as dc
-from typing import Annotated, Optional, Sequence, Tuple
+from typing import Annotated, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -213,7 +213,7 @@ def _manifold_curvature_data(
             Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='C+(nU[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
         ],  # grad f
-        curvature_damping:  float,                                             # RELATIVE: eps = it * ||X||_HS, >= 0
+        curvature_damping:  Annotated[Union[NDArray, float], Spec(shape='() | C')],  # RELATIVE: eps = it * ||X||_HS, >= 0
         shared_data:        Optional[sharing_module.SharedFrameData] = None,   # shared: the frame's companion
 ) -> ManifoldCurvatureData:
     """:py:meth:`ManifoldGeometryOps.curvature_precompute`'s body, without its ``d = 1`` shortcut (at
@@ -333,9 +333,12 @@ class ManifoldGeometryOps(GeometryOps):
 
     def base_point(
             self,
-            x_cores: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            x_cores: Annotated[
+                Tuple[
+                    Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+                    Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+                ],
+                Spec(limitations='squashed')
             ],
     ) -> Tuple[
         Annotated[
@@ -362,7 +365,8 @@ class ManifoldGeometryOps(GeometryOps):
         :py:meth:`point_cores`, :py:meth:`precompute`, :py:meth:`retract`, :py:meth:`point_tangent` and
         :py:meth:`curvature_precompute`. A frame in place of ``x_cores`` raises (structural): the point of a frame is
         :py:meth:`point_cores`."""
-        match_types(ManifoldGeometryOps.base_point, locals(), notes=_POINT_NOTE)
+        match_types(ManifoldGeometryOps.base_point, locals(),
+                    notes=_POINT_NOTE if len(x_cores) != 2 else {'x_cores': _CLOSE_FIRST})
         frame, centers = t3_orthogonal_representations(x_cores)
         return frame, centers
 
@@ -527,7 +531,7 @@ class ManifoldGeometryOps(GeometryOps):
         match_types(ManifoldGeometryOps.point_norm_sq, locals())
         tucker, tt = x_cores
         return t3_left_orthogonal_norm_sq(
-            ragged_orth.t3_left_orthogonalize((tucker, tt_operations.tt_squash_tails(tt))))
+            ragged_orth.t3_left_orthogonalize((tucker, tt)))       # the norm of the tensor, open legs included
 
     def point_tangent(
             self,
@@ -648,7 +652,7 @@ class ManifoldGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
             ],  # T: riesz of the misfit's derivative J^T omega^2 r
             aux:                Optional[sharing_module.SharedFrameData],   # self.precompute(frame, centers)
-            curvature_damping:  Optional[float],                            # RELATIVE to ||X||_HS; None: the default
+            curvature_damping:  Optional[Annotated[Union[NDArray, float], Spec(shape='() | C')]],  # RELATIVE to ||X||_HS; None: default
     ) -> Optional[ManifoldCurvatureData]:  # None iff the curvature term vanishes here (d = 1)
         """The per-frame curvature data of the exact Riemannian Hessian
         ``H p = J^T omega^2 J p + L^T (K_{A^T omega^2 r} - K_{grad f}) L p`` (``T -> T*``) at the point
@@ -670,8 +674,8 @@ class ManifoldGeometryOps(GeometryOps):
         singular value then reads each group's spectrum ``s_g`` in place of its modes' own. A zero-padded
         restart's new ``s_g`` levels filter to exactly 0, so the gated tied channel gets no curvature."""
         match_types(ManifoldGeometryOps.curvature_precompute, locals())
-        cd = DEFAULT_CURVATURE_DAMPING if curvature_damping is None else float(curvature_damping)
-        if not cd >= 0.0:
+        cd = DEFAULT_CURVATURE_DAMPING if curvature_damping is None else curvature_damping
+        if not np.all(np.asarray(cd) >= 0.0):
             raise ValueError('curvature_damping must be >= 0 (it is relative to ||X||_HS); got %r'
                              % (curvature_damping,))
         if len(frame[0]) == 1:
@@ -1135,7 +1139,7 @@ def _uniform_manifold_curvature_data(
             Annotated[NDArray, Spec(name='V', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
             Annotated[NDArray, Spec(name='H', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
         ],  # grad f
-        curvature_damping:  float,                                             # RELATIVE: eps = it * ||X||_HS, >= 0
+        curvature_damping:  Annotated[Union[NDArray, float], Spec(shape='() | C')],  # RELATIVE: eps = it * ||X||_HS, >= 0
         shared_data:        Optional[sharing_module.SharedFrameData] = None,   # shared: the frame's uniform companion
 ) -> ManifoldCurvatureData:
     """:py:meth:`UniformManifoldGeometryOps.curvature_precompute`'s body (no ``d = 1`` shortcut): the uniform
@@ -1207,7 +1211,7 @@ class UniformManifoldGeometryOps(GeometryOps):
                         Spec(name='masks')
                     ],
                 ],
-                Spec(limitations='squashed, minimal ranks')
+                Spec(limitations='squashed, minimal ranks, prefix masks')
             ],  # UniformTuckerTensorTrain.data
             sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
     ) -> 'UniformManifoldGeometryOps':
@@ -1218,7 +1222,8 @@ class UniformManifoldGeometryOps(GeometryOps):
 
         **``x0`` must have minimal ranks** (with ``sharing``, the shared notion), checked structurally from its host
         masks: from a non-minimal point the retraction truncates to the realizable rank, which no longer matches the
-        masks held here, so an optimizer's next step would desync mid-run. Reduce it first with
+        masks held here, so an optimizer's next step would desync mid-run. Its masks must be prefixes for the same reason: the
+        retraction puts the real slots first. Reduce it first with
         :py:func:`~t3toolbox.backend.optimization.fitting.uniform_minimal` (the same tensor). A local model at a
         non-minimal point (which is never retracted) builds its geometry from the frame in hand with
         :py:meth:`from_frame`, which does not check."""
@@ -1715,7 +1720,7 @@ class UniformManifoldGeometryOps(GeometryOps):
                 Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
             ],  # T: riesz of the misfit's J^T omega^2 r
             aux:                Optional[sharing_module.SharedFrameData],   # self.precompute(frame_data, centers)
-            curvature_damping:  Optional[float],                            # RELATIVE to ||X||_HS; None: the default
+            curvature_damping:  Optional[Annotated[Union[NDArray, float], Spec(shape='() | C')]],  # RELATIVE to ||X||_HS; None: default
     ) -> Optional[ManifoldCurvatureData]:  # None iff the curvature term vanishes here (d = 1)
         """The uniform twin of :py:meth:`ManifoldGeometryOps.curvature_precompute`: the same per-frame data on
         the supercores -- the lift factors (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_lift_factors`), the
@@ -1732,8 +1737,8 @@ class UniformManifoldGeometryOps(GeometryOps):
         ``sigma_min`` reads the group's REAL ``s_g`` levels in place of its modes' own spectra. A zero-padded
         restart's new levels are real and filter to exactly 0, as on the ragged layer."""
         match_types(UniformManifoldGeometryOps.curvature_precompute, locals())
-        cd = DEFAULT_CURVATURE_DAMPING if curvature_damping is None else float(curvature_damping)
-        if not cd >= 0.0:
+        cd = DEFAULT_CURVATURE_DAMPING if curvature_damping is None else curvature_damping
+        if not np.all(np.asarray(cd) >= 0.0):
             raise ValueError('curvature_damping must be >= 0 (it is relative to ||X||_HS); got %r'
                              % (curvature_damping,))
         if frame_data[0].shape[0] == 1:

@@ -904,11 +904,11 @@ def utv_gauge_residual(
     # the tangent's coordinate norm per stack element (all cores): the scale the grams are relative to
     norm_sq = xnp.sum(tkv * tkv, axis=(0, -2, -1)) + xnp.sum(ttv * ttv, axis=(0, -3, -2, -1))
     if scale is None:
-        denominator = xnp.maximum(xnp.sqrt(norm_sq), np.finfo(float).tiny)
+        denominator = xnp.maximum(xnp.sqrt(norm_sq), np.finfo(norm_sq.dtype).tiny)
     else:
         own_norm = xnp.sqrt(norm_sq)
         tv_operations._check_gauge_scale_shape(scale, own_norm.shape, 'utv_gauge_residual')
-        denominator = xnp.maximum(xnp.maximum(own_norm, scale), np.finfo(float).tiny)   # the operands' floor
+        denominator = xnp.maximum(xnp.maximum(own_norm, scale), np.finfo(norm_sq.dtype).tiny)   # the operands' floor
 
     devs = xnp.concatenate([dev_tk, dev_tt[:-1]], axis=0)                      # d Tucker + (d-1) interior TT
     return xnp.max(devs, axis=0) / denominator                                 # max over checks, keep the stack; relative

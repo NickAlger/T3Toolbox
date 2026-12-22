@@ -1280,16 +1280,26 @@ class TestProblemContracts(unittest.TestCase):
         import t3toolbox.uniform_tucker_tensor_train as ut3
         lam = 0.7
         problem, ww, b = self._problem(reg.IdentityRegularizer(lam))
-        for ttr in [(1, 2, 2, 1), (2, 2, 2, 3)]:                     # incl. unsquashed tails
+        for ttr in [(1, 2, 2, 1), (1, 9, 9, 1)]:                     # more rank than the modes allow, too
             with self.subTest(tt=ttr):
                 x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), ttr)
                 truth = 0.5 * float(np.sum((x.apply(ww) - b) ** 2)) + 0.5 * lam * float(x.norm()) ** 2
                 self.assertLess(abs(float(problem.objective(x.data)) - truth) / truth, 1e-10)
                 geom = bgeo.ManifoldGeometryOps()
                 self.assertLess(abs(float(geom.point_norm_sq(x.data)) - float(x.norm()) ** 2) / truth, 1e-10)
-                ux = ut3.UniformTuckerTensorTrain.from_t3(x.squash_tails())   # the geometry needs boundary size 1
+                ux = ut3.UniformTuckerTensorTrain.from_t3(x.t3svd()[0])      # the geometry needs minimal ranks
                 ugeom = bgeo.UniformManifoldGeometryOps.from_point(ux.data)
                 self.assertLess(abs(float(ugeom.point_norm_sq(ux.data[:2])) - float(x.norm()) ** 2) / truth, 1e-10)
+
+    def test_a_manifold_fit_refuses_wide_legs(self):
+        """It closed them with ones. The norm is that of the tensor with its legs open."""
+        problem, _ww, _b = self._problem()
+        x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (2, 2, 2, 3))
+        for call in (problem.objective, problem.local_model, problem.geom.base_point):
+            with self.assertRaisesRegex(ValueError, 'sizes 2 and 3'):
+                call(x.data)
+        dense = x.to_dense(left_boundary=None, right_boundary=None)
+        self.assertAlmostEqual(float(problem.geom.point_norm_sq(x.data)) / float(np.sum(dense ** 2)), 1.0, delta=1e-12)
 
 
 class TestOracleSeam(unittest.TestCase):
@@ -1638,22 +1648,8 @@ class _FloatCountBatch(bfit.ApplyBatch):
 
 
 class TestStackedPointIsRejected(unittest.TestCase):
-    """Stacked points: the optimizers reject them, and so does any regularized objective.
-
-    Two separate limitations: the optimizers' types have no stack (``ValueError``), and a regularizer refuses one
-    (``NotImplementedError``).
-
-    (1) Optimizing a stacked point is not supported at all -- the objective is an array of shape ``C``
-    and every optimizer reduces it with a Python ``float()``. Before the guard this surfaced as a
-    ``TypeError`` from inside the loop, and for ``adam`` only when its loss logging first fired at
-    iteration 50. Building the local model on a stacked point is fine and still works.
-
-    (2) A regularized objective would silently mis-weight a stacked point.
-
-    The data misfit keeps the frame stack ``C`` (one value per element) while every regularizer scalar
-    collapses it, so ``objective = misfit + rho`` would add the whole-stack regularization total to each
-    element -- inflating the effective lambda by about ``|C|``, and unevenly. The regularizer *gradient*
-    is per-element correct, which is what made the inconsistency easy to miss."""
+    """Stacked points: the optimizers reject them (``ValueError``; their types have no stack), since each reduces the objective
+    with a Python ``float()``. The local model takes them, regularized or not: one value for each element."""
 
     def setUp(self):
         np.random.seed(0)
@@ -1693,14 +1689,23 @@ class TestStackedPointIsRejected(unittest.TestCase):
         self.assertEqual(np.shape(problem.geom.inner(lm.frame, g, g)), (3,))
         self.assertEqual(np.shape(lm.gn_quadratic(g)), (3,))
 
-    def test_backend_problem_raises_on_a_stacked_point(self):
-        problem = F.shared_over(F.fit(bgeo.ManifoldGeometryOps(), 'apply', self.ww, self.data, regularizer=self.reg), (3,))
-        for label, call in (('local_model', lambda: problem.local_model(self.A.data)),
-                            ('objective', lambda: problem.objective(self.A.data)),
-                            ('newton_cg', lambda: problem.newton_cg(self.A.data, max_newton=1))):
-            with self.subTest(entry=label):
-                with self.assertRaises(ValueError if label == 'newton_cg' else NotImplementedError):
-                    call()
+    def test_a_regularized_stacked_model_is_its_elements_models(self):
+        for hessian in ('gauss_newton', 'exact'):
+            element = F.fit(bgeo.ManifoldGeometryOps(), 'apply', self.ww, self.data, regularizer=self.reg)
+            problem = F.shared_over(element, (3,))
+            lm = problem.local_model(self.A.data, hessian=hessian)
+            p = lm.riesz(lm.gradient)
+            Hp, quadratic, objective = lm.hvp(p), lm.quadratic(p), problem.objective(self.A.data)
+            for k, a in enumerate(self.A.unstack()):
+                with self.subTest(hessian=hessian, element=k):
+                    of = lambda tree: tuple(tuple(np.asarray(c)[k] for c in part) for part in tree)
+                    lk = element.local_model(a.data, hessian=hessian)
+                    self.assertAlmostEqual(float(lm.objective[k]) / float(lk.objective), 1.0, delta=1e-10)
+                    self.assertAlmostEqual(float(objective[k]) / float(lk.objective), 1.0, delta=1e-10)
+                    pk = of(p)
+                    self.assertAlmostEqual(float(quadratic[k]) / float(lk.quadratic(pk)), 1.0, delta=1e-8)
+                    # the frames may differ by signs: compare tensors of the tangents, at each one's own frame
+                    self.assertAlmostEqual(float(cw.corewise_dot(of(Hp), pk)) / float(cw.corewise_dot(lk.hvp(pk), pk)), 1.0, delta=1e-8)
 
     def test_a_regularizer_is_one_of_the_librarys_class(self):
         """Anything else is a ``TypeError`` where it enters, naming the entry."""

@@ -136,7 +136,7 @@ def ut3svd(
                                                   'ut3svd(assume_orthogonal=True)')
     if sharing is not None:                          # the slots of tied factors correspond place by place
         sharing_module._validate_group_tucker_rank_masks(data[3][0], sharing_module.validate_sharing(sharing, data[2]))
-    data = ut3_operations._real_slots_first(ut3_operations.ut3_squash_tails(data, left_boundary, right_boundary))
+    data = ut3_masking._real_slots_first(ut3_operations.ut3_squash_tails(data, left_boundary, right_boundary))
     masked_tucker, masked_tt = ut3_masking.ut3_apply_masks(data)   # guards: masks must be host
     shape = data[2]                                                     # static int tuple
     tucker_mask, tt_mask = data[3]                                      # HOST bool rank masks
@@ -250,7 +250,7 @@ def ut3_rank_adjustment_sweep(
     match_types(ut3_rank_adjustment_sweep, locals())
     if sharing is not None:                          # the slots of tied factors correspond place by place
         sharing_module._validate_group_tucker_rank_masks(data[3][0], sharing_module.validate_sharing(sharing, data[2]))
-    data = ut3_operations._real_slots_first(ut3_operations.ut3_squash_tails(data, left_boundary, right_boundary))
+    data = ut3_masking._real_slots_first(ut3_operations.ut3_squash_tails(data, left_boundary, right_boundary))
     if np.any(np.moveaxis(data[3][0].sum(axis=-1), 0, -1) > np.asarray(data[2])):   # n_i > N_i, which the TT steps cannot see
         data = ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores(data)
     if direction == 'right_to_left':

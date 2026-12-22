@@ -78,7 +78,7 @@
   "t3toolbox.backend.algebra.ut3_orthogonalization:ut3_left_orthogonalize_tt_cores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
   "t3toolbox.backend.algebra.ut3_orthogonalization:ut3_right_orthogonalize_tt_cores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
   "t3toolbox.backend.algebra.ut3_orthogonalization:ut3_up_orthogonalize_tt_cores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
-  "t3toolbox.backend.algebra.ut3_operations:_real_slots_first": "intended: mm and mq are new masks, with as many real slots as mn and mr",
+  "t3toolbox.backend.algebra.ut3_masking:_real_slots_first": "intended: mm and mq are new masks, with as many real slots as mn and mr",
   "t3toolbox.backend.algebra.ut3_svd:_raw_sweep_step_masks": "intended: the ranks of each step, worked out here from the input's and the caps",
   "t3toolbox.backend.algebra.ut3_svd:_reduce_left_to_right": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
   "t3toolbox.backend.algebra.ut3_svd:_ut3svd_shared_supercores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",

@@ -152,3 +152,50 @@ def ut3_boundary_vector(
     xnp, _, _ = get_backend(False, tree_contains_jax((like, boundary)))
     b_Ck = xnp.broadcast_to(boundary, stack_shape + (k,))
     return contractions.contract('Ck,Ckr->Cr', b_Ck, E_Ckr.astype(like.dtype))
+
+
+def _real_slots_first(
+        data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        ends: bool = True,  # the boundary legs too; False: they keep their masks
+) -> Annotated[
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
+        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+        Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
+            ],
+            Spec(name='masks')
+        ],
+    ],
+    Spec(properties='orthogonal(tt[0]) if data, orthogonal(tt[d-1]) if data, squashed if data, minimal ranks if data')
+]:  # mm, mq: as many real slots as mn, mr, the first ones
+    """The same T3 with the real slots of every edge moved to the front, in their order: a permutation of each edge's index, so
+    the tensor, the ranks and the orthogonality are the input's. For the sweeps that read masks as prefixes."""
+    tk, tt, shape, (tkm, ttm) = data
+    ttm_moved = ttm if ends else ttm[1:-1]
+    if not any(np.any(m[..., 1:] & ~m[..., :-1]) for m in (tkm, ttm_moved)):
+        return data
+    xnp, _, _ = get_backend(True, tree_contains_jax((tk, tt)))
+    first = lambda m: np.argsort(~m, axis=-1, kind='stable')
+    order_n, order_r = first(tkm), first(ttm)
+    if not ends:
+        order_r[[0, -1]] = np.arange(ttm.shape[-1])
+    tk = xnp.take_along_axis(tk, order_n[..., :, None], axis=-2)
+    tt = xnp.take_along_axis(tt, order_r[:-1][..., :, None, None], axis=-3)
+    tt = xnp.take_along_axis(tt, order_n[..., None, :, None], axis=-2)
+    tt = xnp.take_along_axis(tt, order_r[1:][..., None, None, :], axis=-1)
+    return tk, tt, shape, (np.take_along_axis(tkm, order_n, axis=-1), np.take_along_axis(ttm, order_r, axis=-1))

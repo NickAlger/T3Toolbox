@@ -251,7 +251,7 @@ returns what it always did -- just of the merged type. If you were checking
 `gradient_descent`, `mc_sgd` or `adam`, you were getting a `TypeError` from inside the loop; you now get
 a `NotImplementedError` at the entry that says what to do. Fit the stack elements separately, or build
 the local model and drive your own loop -- that path supports stacked points and returns a shape-`C`
-objective. A regularizer on a stacked point raises for a separate reason (see the changelog).
+objective.
 
 ## Upgrading from 2026.0.0
 

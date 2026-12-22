@@ -1,8 +1,6 @@
 {
  "returns refused": [
-  "t3toolbox.backend.optimization.uniform_fitting:pack_batch | pack_batch: batch.sample is ragged and returned.sample is uniform: the arguments that say \"ragged or uniform\" take one form in one call #",
-  "t3toolbox.backend.optimization.geometry:ManifoldGeometryOps.point_tangent | ManifoldGeometryOps.point_tangent: return does not have what its type states: gauged",
-  "t3toolbox.backend.optimization.geometry:UniformManifoldGeometryOps.riesz | UniformManifoldGeometryOps.riesz: return does not have what its type states: gauged"
+  "t3toolbox.backend.optimization.uniform_fitting:pack_batch | pack_batch: batch.sample is ragged and returned.sample is uniform: the arguments that say \"ragged or uniform\" take one form in one call #"
  ],
  "refused, returned": [
   "t3toolbox.backend.optimization.optimizer_display:make_newton_display | make_newton_display: val_batch.sample and batch.sample disagree on W.",

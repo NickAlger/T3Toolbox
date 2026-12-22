@@ -997,11 +997,11 @@ def tv_gauge_residual(
     norm_sq = sum(xnp.sum(V * V, axis=(-2, -1)) for V in tucker_coordinates) \
         + sum(xnp.sum(H * H, axis=(-3, -2, -1)) for H in tt_coordinates)
     if scale is None:
-        denominator = xnp.maximum(xnp.sqrt(norm_sq), np.finfo(float).tiny)
+        denominator = xnp.maximum(xnp.sqrt(norm_sq), np.finfo(norm_sq.dtype).tiny)
     else:
         own_norm = xnp.sqrt(norm_sq)
         _check_gauge_scale_shape(scale, s['K'] + s['C'], 'tv_gauge_residual')
-        denominator = xnp.maximum(xnp.maximum(own_norm, scale), np.finfo(float).tiny)   # the operands' floor
+        denominator = xnp.maximum(xnp.maximum(own_norm, scale), np.finfo(norm_sq.dtype).tiny)   # the operands' floor
     devs = []
     for D, V in zip(down_tucker_cores, tucker_coordinates):
         g = xnp.einsum('...ia,...ja->...ij', D, V)

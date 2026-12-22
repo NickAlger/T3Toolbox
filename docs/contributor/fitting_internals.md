@@ -106,7 +106,8 @@ forms (`pHp`, `pKp`, the Cauchy length of `Δ0`) are read at `Π p` likewise. `t
 checks the iterates on a dense model of a real local model.
 
 **What the vector arguments must satisfy.** The Gauss-Newton product reads only the vector, since `J p` is the
-same for every representative of `p`. The exact mode's lift, the regularizer's terms and the quadratic forms read
+same for every representative of `p`, and so do the exact product and the quadratic forms on an unshared geometry
+(measured, 2026-12-22). The regularizer's terms, and the exact mode on a shared geometry, read
 coordinates, so every member of the model that takes a vector requires gauged coordinates, tied on a shared
 geometry ([`curvature_internals.md`](curvature_internals.md#the-formula-and-where-each-piece-lives)). CG's iterates
 and Riesz images are; the frontend model gauges a tangent before handing it down.

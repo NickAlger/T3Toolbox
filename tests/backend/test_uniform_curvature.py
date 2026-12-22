@@ -726,6 +726,7 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
             geom.curvature_precompute(uframe, ucenters, mg, None, -1.0)
         np.random.seed(23)
         x = t3.TuckerTensorTrain.randn((5, 5, 6), (2, 2, 2), (1, 2, 2, 1))
+        x = t3.TuckerTensorTrain((x.tucker_cores[0], x.tucker_cores[0], x.tucker_cores[2]), x.tt_cores)     # tied
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         for base in (bgeo.UniformManifoldGeometryOps.from_point(ux.data),          # S9: shared runs (was S8's NIE)
                      bgeo.UniformCorewiseGeometryOps.from_point(ux.data)):

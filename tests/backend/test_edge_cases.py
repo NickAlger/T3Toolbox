@@ -10,6 +10,7 @@ import t3toolbox.uniform_tangent_vectors as ubv
 from t3toolbox.backend.algebra import (fv_conversions, ranks, sharing, stacking, t3_operations, t3_svd, tv_operations, ufv_conversions, ufv_masking,
                                        ut3_conversions, ut3_linalg, ut3_masking, ut3_operations, ut3_svd, utv_operations)
 from t3toolbox.backend.base import common, corewise as cw
+from t3toolbox.backend.optimization import fitting, geometry
 from t3toolbox.backend.sampling import data_preparation, jets, packing, probing, sampling_variables, ut3_sampling
 
 T3, UT3, M = t3t.TuckerTensorTrain, t3t.UniformTuckerTensorTrain, t3m.MANIFOLD
@@ -296,6 +297,45 @@ class TestSVDs(unittest.TestCase):
                 self.assertSameTensor(p.to_ut3().to_dense(**legs), dense(left))
         x, y = (UT3.from_t3(T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)), n=4, r=3) for _ in range(2))
         self.assertSameTensor((x + y).rank_adjustment_sweep().to_dense(), x.to_dense() + y.to_dense())
+
+    def test_the_exact_product_at_a_frame_with_other_paddings(self):
+        """The engine reads the right bonds in the left padded width, the geometry in the larger of the two."""
+        x = T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+        p, ww = M.base_point(x), [np.random.randn(30, N) for N in x.shape]
+        batch, v = t3t.ApplyBatch((), ww, np.random.randn(30)), M.randn(p.frame)
+        expected = fitting.local_model(geometry.ManifoldGeometryOps(), batch.data, x.data, hessian='exact',
+                                       base_point=(p.frame.data, p.centers)).quadratic(v.coordinates)
+        for rL, rR in ((3, 5), (5, 3), (3, 3)):
+            widths = dict(nD=4, nU=3, rL=rL, rR=rR)
+            up, uv = ubv.UT3BasePoint.from_t3basepoint(p, **widths), ubv.UT3Tangent.from_t3tangent(v, **widths)
+            ux = up.to_ut3()
+            geom = geometry.UniformManifoldGeometryOps.from_frame(up.frame.data, ux.masks.data)
+            lm = fitting.local_model(geom, batch.pack(N=7).data, ux.supercores, hessian='exact',
+                                     base_point=(up.frame.data, up.centers))
+            with self.subTest(rL=rL, rR=rR):
+                got = cw.corewise_dot(lm.hvp(uv.coordinates), uv.coordinates)
+                self.assertAlmostEqual(float(got) / float(expected), 1.0, delta=1e-9)
+
+    def test_a_curvature_damping_for_each_element(self):
+        x = T3.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,))
+        p, g = M.base_point(x), geometry.ManifoldGeometryOps()
+        grad = M.randn(p.frame).coordinates
+        ask = lambda damping: g.curvature_precompute(p.frame.data, p.centers, grad, None, damping).lift_factors
+        both = ask(np.array([1e-3, 1e-1]))
+        for k, damping in enumerate((1e-3, 1e-1)):
+            one = ask(damping)
+            for a, b in zip(both.tucker_pinvs + both.bond_pinvs, one.tucker_pinvs + one.bond_pinvs):
+                np.testing.assert_allclose(a[k], b[k], atol=1e-12)
+        with self.assertRaisesRegex(ValueError, 'must be >= 0'):
+            ask(np.array([1e-3, -1.0]))
+
+    def test_a_fit_does_not_depend_on_where_the_real_slots_are(self):
+        x = UT3.from_t3(T3.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1)), n=4, r=4)
+        gaps = ubv._ut3_from_data(self._scattered(x))
+        ww = [np.random.randn(40, N) for N in x.shape]
+        batch = t3t.ApplyBatch((), ww, T3.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1)).apply(ww)).pack(N=7)
+        a, b = (t3t.newton_cg(M, batch, start, max_newton=3)[0] for start in (x, gaps))
+        self.assertSameTensor(b.to_dense(), a.to_dense(), 1e-6)
 
     def test_tied_modes_with_slots_in_different_places(self):
         x = T3.randn((6, 6, 5), (2, 2, 2), (1, 2, 2, 1))
