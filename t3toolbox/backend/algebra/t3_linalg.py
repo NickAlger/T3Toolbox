@@ -810,10 +810,10 @@ def t3_weighted_inner(
 
 def _inner_product_rebasis_step(
         x: Tuple[
-            Annotated[NDArray, Spec(name='G', shape='K+C+(a, nZ, b)')],  # z's TT core
-            Annotated[NDArray, Spec(name='B', shape='K+C+(nZ, N)')],     # z's Tucker core
-            Annotated[NDArray, Spec(name='D', shape='C+(nD, N)')],       # the frame's down core
-        ],  # at one mode
+            Annotated[NDArray, Spec(name='G', shape='stack+(a, nZ, b)')],  # z's TT core
+            Annotated[NDArray, Spec(name='B', shape='stack+(nZ, N)')],     # z's Tucker core
+            Annotated[NDArray, Spec(name='D', shape='C+(nD, N)')],         # the frame's down core
+        ],  # at one mode; stack is K+C, or none
 ) -> Tuple[
     Annotated[NDArray, Spec(name='G2', shape='K+C+(a, nD, b)')],  # z's TT core in the down core's basis
 ]:
@@ -829,13 +829,13 @@ def _inner_product_rebasis_step(
 
 def _inner_product_coordinates_step(
         x: Tuple[
-            Annotated[NDArray, Spec(name='ZL', shape='K+C+(a, rL)')],     # the environments left and right of the mode
+            Annotated[NDArray, Spec(name='ZL', shape='K+C+(a, rL)')],       # the environments left and right of the mode
             Annotated[NDArray, Spec(name='ZR', shape='K+C+(b, rR)')],
-            Annotated[NDArray, Spec(name='G',  shape='K+C+(a, nZ, b)')],  # z's TT and Tucker cores
-            Annotated[NDArray, Spec(name='B',  shape='K+C+(nZ, N)')],
-            Annotated[NDArray, Spec(name='U',  shape='C+(rL, nU, rR)')],  # the frame's up and down cores
+            Annotated[NDArray, Spec(name='G',  shape='stack+(a, nZ, b)')],  # z's TT and Tucker cores
+            Annotated[NDArray, Spec(name='B',  shape='stack+(nZ, N)')],
+            Annotated[NDArray, Spec(name='U',  shape='C+(rL, nU, rR)')],    # the frame's up and down cores
             Annotated[NDArray, Spec(name='D',  shape='C+(nD, N)')],
-        ],  # at one mode
+        ],  # at one mode; stack is K+C, or none
 ) -> Tuple[
     Annotated[NDArray, Spec(name='H', shape='K+C+(rL, nD, rR)')],  # the TT coordinate at that mode, not gauged
     Annotated[NDArray, Spec(name='V', shape='K+C+(nU, N)')],       # the Tucker coordinate at that mode, not gauged
