@@ -39,13 +39,13 @@ from t3toolbox.backend.base.common import _rebuilt
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.optimization.geometry as bgeo
-import t3toolbox.backend.algebra.padded_frames as padded_frames
-import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
+import t3toolbox.backend.algebra.extended_frames as extended_frames
+import t3toolbox.backend.algebra.uniform_extended_frames as uniform_extended_frames
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
-from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
+from t3toolbox.backend.algebra.extended_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
                                                      ALIGN_TOL, ALIGN_ALTERNATE)
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.sharing as sharing_module
@@ -68,7 +68,7 @@ __all__ = [
     'flat_draw',
     'ragged_minimal',
     'uniform_minimal',
-    'padded_start',
+    'extended_start',
 ]
 
 
@@ -1191,29 +1191,29 @@ def uniform_minimal(
 
 
 # --------------------------------------------------------------------------------------------------
-# The padded start: the start of a fit continued at higher ranks
+# The extended start: the start of a fit continued at higher ranks
 # --------------------------------------------------------------------------------------------------
 @ft.lru_cache(maxsize=None)     # one entry per sharing: a stable function, a static of the uniform loop's jit
-def _padded_misfit_gradient(
+def _extended_misfit_gradient(
         sharing:  Optional[Tuple],  # a group label per mode, as a tuple; None = unshared
 ) -> Callable:  # project(frame, (batch, *old)) -> riesz(𝒥ᵀ M r) at frame, the old point's centers padded to frame
     """The alignment's ``project``: at each pass's frame, the old point's centers padded to that frame (``old`` is the
-    arguments of ``fv_padded_centers`` / ``ufv_padded_centers`` before the frame), one call of :py:func:`fit_variables` wanting
+    arguments of ``fv_extended_centers`` / ``ufv_extended_centers`` before the frame), one call of :py:func:`fit_variables` wanting
     ``g`` on the batch there, and its Riesz image by the manifold geometry at that frame."""
     def project(frame, hint):
         batch, *old = hint
         if len(frame) == 6:                                     # uniform: the geometry at this frame's structure
-            centers = uniform_padded_frames.ufv_padded_centers(*old, frame)
+            centers = uniform_extended_frames.ufv_extended_centers(*old, frame)
             geom = bgeo.UniformManifoldGeometryOps.from_frame(frame, (frame[5][0], frame[5][2]), sharing)
         else:
-            centers = padded_frames.fv_padded_centers(*old, frame)
+            centers = extended_frames.fv_extended_centers(*old, frame)
             geom = bgeo.ManifoldGeometryOps().with_sharing(sharing, tuple(int(D.shape[-1]) for D in frame[0]))
         (g,), _ = fit_variables(frame, batch, ('g',), centers=centers)
         return geom.riesz(frame, g, aux=geom.precompute(frame, centers))
     return project
 
 
-def padded_start(
+def extended_start(
         batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         x_old:         Tuple,                                                      # the old point at minimal ranks, no
                                                                                    #   stack: ragged (tucker_cores,
@@ -1224,7 +1224,7 @@ def padded_start(
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a group label per mode: the geometry's
 
-        oversampling:        int   = ALIGN_OVERSAMPLING,        # as fv_aligned_padded_frame
+        oversampling:        int   = ALIGN_OVERSAMPLING,        # as fv_aligned_extended_frame
         oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,
         max_passes:          int   = ALIGN_MAX_PASSES,
         tol:                 float = ALIGN_TOL,
@@ -1238,14 +1238,14 @@ def padded_start(
     float,                # the seconds of the whole call, to a synchronized end
 ]:
     """The start of a fit continued at higher ranks: the old point at the target ranks, as a base point whose frame is
-    aligned with the misfit gradient (user guide :doc:`/aligned_padded_frame`).
+    aligned with the misfit gradient (user guide :doc:`/aligned_extended_frame`).
 
     The old frame is the frame of ``x_old`` (the empty frame for the zero tensor); the alignment is the layer's
-    ``fv_aligned_padded_frame`` / ``ufv_aligned_padded_frame`` with the hint ``g``, the misfit gradient on
+    ``fv_aligned_extended_frame`` / ``ufv_aligned_extended_frame`` with the hint ``g``, the misfit gradient on
     ``batch``, which each pass evaluates at its own frame with the old point's centers padded there, through the
     Riesz map of the manifold geometry with ``sharing``. The centers of the start are the old point's, padded: the
     start is ``x_old`` at the target ranks. A uniform start is compacted to the widths of a uniform T3 at the target
-    ranks (``ufv_frame_widths(N, max(tucker_ranks), max(tt_ranks))``). ``max_passes=0`` is the hint-free padded start.
+    ranks (``ufv_frame_widths(N, max(tucker_ranks), max(tt_ranks))``). ``max_passes=0`` is the hint-free extended start.
     ``x_old`` has minimal ranks and no stack (the loop stops on a tolerance; align the elements one at a time). The
     seconds are those of the whole call, so that the alignment's cost can be set against the fit's.
 
@@ -1257,13 +1257,13 @@ def padded_start(
     >>> import t3toolbox.backend.optimization.fitting as bfit
     >>> from t3toolbox.backend.optimization.fitting import ProbeBatch
     >>> from t3toolbox.backend.optimization.geometry import ManifoldGeometryOps
-    >>> from t3toolbox.backend.optimization.fitting import padded_start
+    >>> from t3toolbox.backend.optimization.fitting import extended_start
     >>> np.random.seed(0)
     >>> shape = (5, 6, 5)
     >>> ww = [np.random.randn(60, n) for n in shape]
     >>> batch = ProbeBatch((), ww, t3.TuckerTensorTrain.randn(shape, (3, 4, 3), (1, 3, 3, 1)).probe(ww))
     >>> x_old = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
-    >>> start, movements, seconds = padded_start(batch, x_old.data, (3, 4, 3), (1, 3, 3, 1))
+    >>> start, movements, seconds = extended_start(batch, x_old.data, (3, 4, 3), (1, 3, 3, 1))
     >>> [D.shape[0] for D in start[0][0]], len(movements) <= 10
     ([3, 4, 3], True)
 
@@ -1274,36 +1274,36 @@ def padded_start(
     >>> bool(np.isclose(stats['losses'][0], bfit.point_objective(bgeo.ManifoldGeometryOps(), batch, x0.data)))
     True
     """
-    match_types(padded_start, locals(), given=_jets_given(batch))
+    match_types(extended_start, locals(), given=_jets_given(batch))
     t_start = time.perf_counter()
     uniform = len(x_old) == 4
     if np.ndim(x_old[0] if uniform else x_old[0][0]) != (3 if uniform else 2):
-        raise ValueError('padded_start: x_old has a stack; the alignment stops on a tolerance, so each element needs its '
+        raise ValueError('extended_start: x_old has a stack; the alignment stops on a tolerance, so each element needs its '
                          'own number of passes. Start the elements one at a time.')
     tucker, tt = ((np.asarray(m).sum(axis=-1) for m in x_old[3]) if uniform else
                   (np.array([B.shape[-2] for B in x_old[0]]), np.array([G.shape[-3] for G in x_old[1]])))
     zero = bool(np.any(tucker == 0) or np.any(tt[1:] == 0))     # any Tucker or interior TT rank 0: the zero tensor
     use_jax = tree_contains_jax(x_old[:2])
     sharing = None if sharing is None else tuple(sharing)
-    project = _padded_misfit_gradient(sharing)
+    project = _extended_misfit_gradient(sharing)
     options = dict(sharing=sharing, oversampling=oversampling, oversampled_passes=oversampled_passes,
                    max_passes=max_passes, tol=tol, alternate=alternate, seed=seed, use_jit=use_jit)
     if uniform:
         N = int(x_old[0].shape[-1])
-        old_frame, old_centers, old_masks = uniform_padded_frames.ufv_empty_frame(x_old[2], N, (), use_jax), None, None
+        old_frame, old_centers, old_masks = uniform_extended_frames.ufv_empty_frame(x_old[2], N, (), use_jax), None, None
         if not zero:
             old_frame, old_centers = ufv_conversions.ut3_orthogonal_representations(x_old)
             old_masks = ufv_masking.ufv_coordinate_masks(old_frame[5])
         widths = ufv_masking.ufv_frame_widths(N, max(tucker_ranks), max(tt_ranks))
-        frame, movements = uniform_padded_frames.ufv_aligned_padded_frame(
+        frame, movements = uniform_extended_frames.ufv_aligned_extended_frame(
             old_frame, tucker_ranks, tt_ranks, (batch, old_centers, old_masks), project, widths, **options)
-        centers = uniform_padded_frames.ufv_padded_centers(old_centers, old_masks, frame)
+        centers = uniform_extended_frames.ufv_extended_centers(old_centers, old_masks, frame)
     else:
-        old_frame, old_centers = padded_frames.fv_empty_frame([B.shape[-1] for B in x_old[0]], (), use_jax), None
+        old_frame, old_centers = extended_frames.fv_empty_frame([B.shape[-1] for B in x_old[0]], (), use_jax), None
         if not zero:
             old_frame, old_centers = t3_orthogonal_representations(x_old)
-        frame, movements = padded_frames.fv_aligned_padded_frame(
+        frame, movements = extended_frames.fv_aligned_extended_frame(
             old_frame, tucker_ranks, tt_ranks, (batch, old_centers), project, **options)
-        centers = padded_frames.fv_padded_centers(old_centers, frame)
+        centers = extended_frames.fv_extended_centers(old_centers, frame)
     tree_block_until_ready((frame, centers))
     return (frame, centers), tuple(float(m) for m in movements), time.perf_counter() - t_start

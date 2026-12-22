@@ -106,7 +106,7 @@ True
 
 The library's other operations are deterministic and leave the random state alone: rounding,
 orthogonalizing and building frames draw nothing. (The few that need random directions, such as
-[`T3BasePoint.padded`](#t3toolbox.tangent_vectors.T3BasePoint.padded), take a `seed=` of their own
+[`T3BasePoint.extended`](#t3toolbox.tangent_vectors.T3BasePoint.extended), take a `seed=` of their own
 and use a separate stream.) So seeding once at the top fixes the whole program:
 
 ```python
@@ -114,7 +114,7 @@ state = np.random.get_state()
 z, _, _ = (x + y).t3svd()
 f = t3t.MANIFOLD.base_point(x).frame
 uf = t3t.MANIFOLD.base_point(ux).frame
-p = t3t.T3BasePoint.padded(x, (4, 6, 3), (1, 4, 3, 1))
+p = t3t.T3BasePoint.extended(x, (4, 6, 3), (1, 4, 3, 1))
 print(all(np.array_equal(a, b) for a, b in zip(state, np.random.get_state())))
 ```
 
@@ -425,7 +425,7 @@ Everything used on this page.
 [`coordinate_shapes`](#t3toolbox.tangent_vectors.T3Frame.coordinate_shapes),
 [`allclose`](#t3toolbox.tangent_vectors.T3Frame.allclose);
 [`T3BasePoint`](#t3toolbox.tangent_vectors.T3BasePoint):
-[`padded`](#t3toolbox.tangent_vectors.T3BasePoint.padded);
+[`padded`](#t3toolbox.tangent_vectors.T3BasePoint.extended);
 [`T3Cotangent`](#t3toolbox.tangent_vectors.T3Cotangent)
 
 [`UT3Frame`](#t3toolbox.uniform_tangent_vectors.UT3Frame):

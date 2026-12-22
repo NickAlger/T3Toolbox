@@ -86,7 +86,7 @@ candidate of the same kind as those above.
 | The prefixes `fv_`, `ufv_`, `tv_`, `utv_` and the import aliases `bvf`, `ubvf` no longer spell their words ("frame, coordinates") | a rename of about 150 functions; not asked |
 | `UT3CorewiseTangent.data` is still a plain-UT3 tuple with shape and masks | the rest of the uniform coordinates are bare pairs |
 | The stacking helpers (`ufv_stack`, `ufv_unstack`, `ufv_stack_axes`, …) keep an `n_supercores` argument that is now always 4 | |
-| `ufv_padded_centers` takes two arguments that must be `None` together | it could take the old frame's data and read the masks from it |
+| `ufv_extended_centers` takes two arguments that must be `None` together | it could take the old frame's data and read the masks from it |
 | `ut3_corewise_frame` is unused by the library (a backend function for users, with tests); `ut3svd_supercores(squash_tails_first=True)`'s default branch is unused | |
 | The exact Hessian's curvature query could be a T3 call on the base point's T3, leaving the manifold graph with frame rows only | left for later by the maintainer's ruling (2026-12-11) |
 | With genuine end cores, the `2d` centers follow from the frame and one boundary center | "a possible later saving" |

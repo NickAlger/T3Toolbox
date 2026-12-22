@@ -1,15 +1,15 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""The aligned padded frame's frontend twins and the frontend padded start.
+"""The aligned extended frame's frontend twins and the frontend extended start.
 
-- **Each twin is its backend call** (no added arithmetic; bitwise): ``T3BasePoint.padded`` / ``UT3BasePoint.padded``, the
-  loop twins ``fv_aligned_padded_frame`` / ``ufv_aligned_padded_frame`` (a frame in, a frame out, ``project`` on
-  frontend objects), ``T3Tangent.align_padded`` / ``UT3Tangent.align_padded``, the tensors' ``oversampled_ranks``, and
-  ``fitting.padded_start`` (the backend's with the old point reduced); stacks and sharing included where the
+- **Each twin is its backend call** (no added arithmetic; bitwise): ``T3BasePoint.extended`` / ``UT3BasePoint.extended``, the
+  loop twins ``fv_aligned_extended_frame`` / ``ufv_aligned_extended_frame`` (a frame in, a frame out, ``project`` on
+  frontend objects), ``T3Tangent.align_extended`` / ``UT3Tangent.align_extended``, the tensors' ``oversampled_ranks``, and
+  ``fitting.extended_start`` (the backend's with the old point reduced); stacks and sharing included where the
   function takes them.
 - **The zero old point**: a rank-0 tensor and a partially-zero-rank one give the empty frame's start, on both layers,
-  through the frame twins and through ``padded_start``.
+  through the frame twins and through ``extended_start``.
 - **The messages** and the **safe-mode checks** (tied factors, an orthonormal start frame representing x0), which
   raise in safe mode and are skipped under ``safety.unsafe()``.
 
@@ -29,8 +29,8 @@ import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as topt
 import t3toolbox.safety as safety
 import t3toolbox.backend.optimization.optimizers as bopt
-import t3toolbox.backend.algebra.padded_frames as padded_frames
-import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
+import t3toolbox.backend.algebra.extended_frames as extended_frames
+import t3toolbox.backend.algebra.uniform_extended_frames as uniform_extended_frames
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.ufv_conversions as ufc
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
@@ -67,35 +67,35 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
 
     def test_frame_padded(self):
         x_old, _, ux_old, _ = points()
-        P = bvf.T3BasePoint.padded(x_old, *TARGET, seed=3)
+        P = bvf.T3BasePoint.extended(x_old, *TARGET, seed=3)
         old_frame, old_centers = fvc.t3_orthogonal_representations(x_old.data)
-        want = padded_frames.fv_padded_frame(old_frame, *TARGET, seed=3)
+        want = extended_frames.fv_extended_frame(old_frame, *TARGET, seed=3)
         self.assertTrue(equal_trees(P.frame.data, want))
-        self.assertTrue(equal_trees(P.centers, padded_frames.fv_padded_centers(old_centers, want)))
-        UP, split = ubv.UT3BasePoint.padded(ux_old, *TARGET, seed=3)
+        self.assertTrue(equal_trees(P.centers, extended_frames.fv_extended_centers(old_centers, want)))
+        UP, split = ubv.UT3BasePoint.extended(ux_old, *TARGET, seed=3)
         uold_frame, uold_centers = ufc.ut3_orthogonal_representations(_fitting_minimal(ux_old).data)
-        uwant, usplit = uniform_padded_frames.ufv_padded_frame(uold_frame, *TARGET, seed=3)
+        uwant, usplit = uniform_extended_frames.ufv_extended_frame(uold_frame, *TARGET, seed=3)
         self.assertTrue(equal_trees(UP.frame.data, uwant) and split == usplit)
-        self.assertTrue(equal_trees(UP.centers, uniform_padded_frames.ufv_padded_centers(
+        self.assertTrue(equal_trees(UP.centers, uniform_extended_frames.ufv_extended_centers(
             uold_centers, ufv_masking.ufv_coordinate_masks(uold_frame[5]), uwant)))
         self.assertTrue(UP.to_ut3().allclose(ux_old))
 
     def test_frame_padded_stack_and_sharing(self):
         np.random.seed(1)
         x_stack = t3.TuckerTensorTrain.randn(SHAPE, *OLD, stack_shape=(2,))
-        F = bvf.T3BasePoint.padded(x_stack, *TARGET).frame
-        self.assertTrue(equal_trees(F.data, padded_frames.fv_padded_frame(
+        F = bvf.T3BasePoint.extended(x_stack, *TARGET).frame
+        self.assertTrue(equal_trees(F.data, extended_frames.fv_extended_frame(
             fvc.t3_orthogonal_representations(x_stack.data)[0], *TARGET)))
         sharing = (0, 1, 0)
         x_shared = t3.TuckerTensorTrain.randn(SHAPE, *OLD).share(sharing, max_tucker_ranks=OLD[0], max_tt_ranks=OLD[1])
-        F = bvf.T3BasePoint.padded(x_shared, *TARGET, sharing=sharing).frame
-        self.assertTrue(equal_trees(F.data, padded_frames.fv_padded_frame(
+        F = bvf.T3BasePoint.extended(x_shared, *TARGET, sharing=sharing).frame
+        self.assertTrue(equal_trees(F.data, extended_frames.fv_extended_frame(
             fvc.t3_orthogonal_representations(x_shared.data)[0], *TARGET, sharing=sharing)))
         self.assertTrue(np.array_equal(F.down_tucker_cores[0], F.down_tucker_cores[2]))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x_stack)
         targets = (np.array([[3, 3], [4, 3], [3, 3]]), np.array([[1, 1], [3, 3], [3, 3], [1, 1]]))
-        UF = ubv.UT3BasePoint.padded(ux, *targets)[0].frame
-        uwant, _ = uniform_padded_frames.ufv_padded_frame(ufc.ut3_orthogonal_representations(
+        UF = ubv.UT3BasePoint.extended(ux, *targets)[0].frame
+        uwant, _ = uniform_extended_frames.ufv_extended_frame(ufc.ut3_orthogonal_representations(
             _fitting_minimal(ux).data)[0], *targets)
         self.assertTrue(equal_trees(UF.data, uwant))
 
@@ -109,70 +109,70 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         def project(frame, h):
             seen.append(type(frame).__name__)
             return bvf.T3Tangent(frame, tvo.tv_project_t3_onto_tangent_space(frame.data, h.data))
-        F, m = bvf.fv_aligned_padded_frame(bvf.T3Frame(*old), *TARGET, hint, project, **kw)
-        Fb, mb = padded_frames.fv_aligned_padded_frame(old, *TARGET, hint.data, tvo.tv_project_t3_onto_tangent_space,
+        F, m = bvf.fv_aligned_extended_frame(bvf.T3Frame(*old), *TARGET, hint, project, **kw)
+        Fb, mb = extended_frames.fv_aligned_extended_frame(old, *TARGET, hint.data, tvo.tv_project_t3_onto_tangent_space,
                                                        **kw)
         self.assertTrue(equal_trees(F.data, Fb) and m == mb)
         self.assertEqual(set(seen), {'T3Frame'})
         uold = ufc.ut3_orthogonal_representations(ux_old.data)[0]
         widths = ufv_masking.ufv_frame_widths(ux_old.N, 4, 3)
-        UF, um = ubv.ufv_aligned_padded_frame(ubv._frame_of(uold), *TARGET, uhint, t3m.MANIFOLD.project_ambient,
+        UF, um = ubv.ufv_aligned_extended_frame(ubv._frame_of(uold), *TARGET, uhint, t3m.MANIFOLD.project_ambient,
                                               widths, **kw)
-        UFb, umb = uniform_padded_frames.ufv_aligned_padded_frame(uold, *TARGET, uhint.data,
+        UFb, umb = uniform_extended_frames.ufv_aligned_extended_frame(uold, *TARGET, uhint.data,
                                                                   utvo.utv_project_ut3_onto_tangent_space, widths, **kw)
         self.assertTrue(equal_trees(UF.data, UFb) and np.array_equal(um, umb))
 
-    def test_align_padded_depends_on_the_tangent_only(self):
+    def test_align_extended_depends_on_the_tangent_only(self):
         """Ungauged and gauged coordinates of one tangent give the same tangent space (the slots' bases may differ, so the
         spaces are compared, by the projection of one tensor); another tangent gives another."""
         for seed in range(3):
             np.random.seed(seed)
             x_old = t3.TuckerTensorTrain.randn((6, 7, 5, 6), (2, 3, 2, 2), (1, 2, 3, 2, 1))
-            F = bvf.T3BasePoint.padded(x_old, (4, 6, 5, 4), (1, 4, 6, 4, 1)).frame
+            F = bvf.T3BasePoint.extended(x_old, (4, 6, 5, 4), (1, 4, 6, 4, 1)).frame
             raw, other = (bvf.T3Tangent(F, tuple(tuple(np.random.randn(*c.shape) for c in cores)
                                                  for cores in t3m.MANIFOLD.randn(F).coordinates)) for _ in range(2))
             T = np.random.randn(*F.shape)
-            seen = [t3m.MANIFOLD.project_ambient(v.align_padded((2, 3, 2, 2), (1, 2, 3, 2, 1))[0], T).to_dense()
+            seen = [t3m.MANIFOLD.project_ambient(v.align_extended((2, 3, 2, 2), (1, 2, 3, 2, 1))[0], T).to_dense()
                     for v in (raw, raw.gauged(), other)]
             with self.subTest(seed=seed):
                 self.assertFalse(raw.is_gauged())
                 self.assertLess(np.linalg.norm(seen[0] - seen[1]), 1e-12 * np.linalg.norm(T))
                 self.assertGreater(np.linalg.norm(seen[0] - seen[2]), 0.05 * np.linalg.norm(T))
 
-    def test_align_padded(self):
+    def test_align_extended(self):
         x_old, hint, ux_old, uhint = points()
-        F = bvf.T3BasePoint.padded(x_old, *TARGET).frame
+        F = bvf.T3BasePoint.extended(x_old, *TARGET).frame
         v = t3m.MANIFOLD.project_ambient(F, hint)
-        F1, mv = v.align_padded(*OLD)
-        Fb, mvb = padded_frames.tv_align_padded_frame(F.data, v.coordinates, *OLD)
+        F1, mv = v.align_extended(*OLD)
+        Fb, mvb = extended_frames.tv_align_extended_frame(F.data, v.coordinates, *OLD)
         self.assertTrue(equal_trees(F1.data, Fb) and np.array_equal(mv, mvb))
-        UP, split = ubv.UT3BasePoint.padded(ux_old, *TARGET)
+        UP, split = ubv.UT3BasePoint.extended(ux_old, *TARGET)
         UF = UP.frame
         uv = t3m.MANIFOLD.project_ambient(UF, uhint)
-        UF1, umv = uv.align_padded(split, update=('D', 'L'))
-        UFb, umvb = uniform_padded_frames.utv_align_padded_frame(UF.data, uv.coordinates, split, update=('D', 'L'))
+        UF1, umv = uv.align_extended(split, update=('D', 'L'))
+        UFb, umvb = uniform_extended_frames.utv_align_extended_frame(UF.data, uv.coordinates, split, update=('D', 'L'))
         self.assertTrue(equal_trees(UF1.data, UFb) and np.array_equal(umv, umvb))
 
-    def test_at_padded_frame(self):
-        """A base point at a padded frame of its own: at the hint-free frame it is ``padded``'s result; at an aligned
+    def test_at_extended_frame(self):
+        """A base point at an extended frame of its own: at the hint-free frame it is ``padded``'s result; at an aligned
         frame it is the same point; a frame with a store narrower than its own is refused."""
         x_old, hint, ux_old, uhint = points()
         np.random.seed(5)
         narrow = t3.TuckerTensorTrain.randn(SHAPE, (1, 1, 1), (1, 1, 1, 1))
         old, uold = bvf.t3_orthogonal_representations(x_old), ubv.ut3_orthogonal_representations(ux_old)
-        P = bvf.T3BasePoint.padded(x_old, *TARGET)
-        self.assertTrue(equal_trees(old.at_padded_frame(P.frame).centers, P.centers))
-        UP, _ = ubv.UT3BasePoint.padded(ux_old, *TARGET)
-        self.assertTrue(uold.at_padded_frame(UP.frame).allclose(UP))
-        F, _ = bvf.fv_aligned_padded_frame(old.frame, *TARGET, hint, t3m.MANIFOLD.project_ambient, max_passes=3)
-        self.assertTrue(old.at_padded_frame(F).to_t3().allclose(x_old))
-        UF, _ = ubv.ufv_aligned_padded_frame(uold.frame, *TARGET, uhint, t3m.MANIFOLD.project_ambient,
+        P = bvf.T3BasePoint.extended(x_old, *TARGET)
+        self.assertTrue(equal_trees(old.at_extended_frame(P.frame).centers, P.centers))
+        UP, _ = ubv.UT3BasePoint.extended(ux_old, *TARGET)
+        self.assertTrue(uold.at_extended_frame(UP.frame).allclose(UP))
+        F, _ = bvf.fv_aligned_extended_frame(old.frame, *TARGET, hint, t3m.MANIFOLD.project_ambient, max_passes=3)
+        self.assertTrue(old.at_extended_frame(F).to_t3().allclose(x_old))
+        UF, _ = ubv.ufv_aligned_extended_frame(uold.frame, *TARGET, uhint, t3m.MANIFOLD.project_ambient,
                                              ufv_masking.ufv_frame_widths(ux_old.N, 4, 3), max_passes=3)
-        self.assertTrue(uold.at_padded_frame(UF).to_ut3().allclose(ux_old))
+        self.assertTrue(uold.at_extended_frame(UF).to_ut3().allclose(ux_old))
         with self.assertRaisesRegex(ValueError, 'old_centers'):
-            old.at_padded_frame(bvf.t3_orthogonal_representations(narrow).frame)
+            old.at_extended_frame(bvf.t3_orthogonal_representations(narrow).frame)
         with self.assertRaisesRegex(ValueError, 'old_masks'):
-            uold.at_padded_frame(ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(narrow)).frame)
+            uold.at_extended_frame(ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(narrow)).frame)
 
     def test_oversampled_ranks(self):
         x_old, _, ux_old, _ = points()
@@ -182,8 +182,8 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         want = ranks.oversampled_ranks(SHAPE, np.asarray(ux_old.tucker_ranks), np.asarray(ux_old.tt_ranks), 2)
         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(got, want)))
 
-    def test_padded_start(self):
-        """The frontend padded_start is the backend call with the old point's (reduced) data and the geometry's
+    def test_extended_start(self):
+        """The frontend extended_start is the backend call with the old point's (reduced) data and the geometry's
         sharing, its result rewrapped as a base point of the layer; it is x_old at the target ranks."""
         np.random.seed(2)
         ww = [np.random.randn(60, n) for n in SHAPE]
@@ -195,8 +195,8 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
                 old = x_old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x_old)
                 fbatch = batch if layer == 'ragged' else batch.pack(N=old.N)
                 bbatch = batch.data if layer == 'ragged' else uniform_fitting.pack_batch(batch.data, old.N)
-                P, m, seconds = fitting.padded_start(t3m.MANIFOLD, fbatch, old, *TARGET, max_passes=4)
-                (Fb, Cb), mb, _ = bfit.padded_start(bbatch, old.data, *TARGET, max_passes=4)
+                P, m, seconds = fitting.extended_start(t3m.MANIFOLD, fbatch, old, *TARGET, max_passes=4)
+                (Fb, Cb), mb, _ = bfit.extended_start(bbatch, old.data, *TARGET, max_passes=4)
                 self.assertTrue(equal_trees(P.frame.data, Fb) and equal_trees(P.centers, Cb) and m == mb)
                 self.assertIsInstance(P, bvf.T3BasePoint if layer == 'ragged' else ubv.UT3BasePoint)
                 self.assertTrue((P.to_t3() if layer == 'ragged' else P.to_ut3()).allclose(old))
@@ -213,18 +213,18 @@ class TestZeroOldPoint(unittest.TestCase):
                 for old_ranks in (ZERO, PARTIAL):
                     x_old = t3.TuckerTensorTrain.zeros(SHAPE, *old_ranks)
                     if layer == 'ragged':
-                        frames.append(bvf.T3BasePoint.padded(x_old, *TARGET).frame.data)
+                        frames.append(bvf.T3BasePoint.extended(x_old, *TARGET).frame.data)
                     else:
-                        frames.append(ubv.UT3BasePoint.padded(ut3.UniformTuckerTensorTrain.from_t3(x_old, N=6), *TARGET)[0]
+                        frames.append(ubv.UT3BasePoint.extended(ut3.UniformTuckerTensorTrain.from_t3(x_old, N=6), *TARGET)[0]
                                       .frame.data)
                 self.assertTrue(equal_trees(frames[0], frames[1]))
-                empty = (padded_frames.fv_padded_frame(padded_frames.fv_empty_frame(SHAPE), *TARGET) if layer == 'ragged'
-                         else uniform_padded_frames.ufv_padded_frame(uniform_padded_frames.ufv_empty_frame(SHAPE, 6),
+                empty = (extended_frames.fv_extended_frame(extended_frames.fv_empty_frame(SHAPE), *TARGET) if layer == 'ragged'
+                         else uniform_extended_frames.ufv_extended_frame(uniform_extended_frames.ufv_empty_frame(SHAPE, 6),
                                                                      *TARGET)[0])
                 self.assertTrue(equal_trees(frames[0], empty))
 
-    def test_padded_start(self):
-        """padded_start from a rank-0 point and from a partially-zero-rank one: the same start, the zero tensor at the
+    def test_extended_start(self):
+        """extended_start from a rank-0 point and from a partially-zero-rank one: the same start, the zero tensor at the
         target ranks."""
         np.random.seed(3)
         ww = [np.random.randn(60, n) for n in SHAPE]
@@ -237,7 +237,7 @@ class TestZeroOldPoint(unittest.TestCase):
                 for old_ranks in (ZERO, PARTIAL):
                     old = t3.TuckerTensorTrain.zeros(SHAPE, *old_ranks)
                     old = old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(old, N=6)
-                    starts.append(fitting.padded_start(t3m.MANIFOLD, batch, old, *TARGET)[0])
+                    starts.append(fitting.extended_start(t3m.MANIFOLD, batch, old, *TARGET)[0])
                 self.assertTrue(equal_trees(starts[0].frame.data, starts[1].frame.data))
                 self.assertTrue(all(not np.any(c) for cores in starts[0].centers for c in cores))
 
@@ -262,7 +262,7 @@ class TestValidation(unittest.TestCase):
 
     def run_start(self, x_old=None, geometry=t3m.MANIFOLD, **kw):
         x_old = self.x_old if x_old is None else x_old
-        return fitting.padded_start(geometry, self.batch(x_old), x_old, *TARGET, **kw)
+        return fitting.extended_start(geometry, self.batch(x_old), x_old, *TARGET, **kw)
 
     def test_structural_messages(self):
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(self.x0)

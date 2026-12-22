@@ -421,7 +421,7 @@ class TestPackBatchPacksARaggedBatchOnce(unittest.TestCase):
             uf.pack_batch(bfit.ProbeBatch((), self.ww, self.y), 5)
 
 
-class TestSlackPaddedStart(unittest.TestCase):
+class TestSlackExtendedStart(unittest.TestCase):
     """Review 2026-08-22 (C5): a minimal-rank x0 stored with slack padding (from_t3(x, n=, r=) above the
     real ranks) must run through every uniform optimizer; the retraction used to shrink the padded dims."""
 

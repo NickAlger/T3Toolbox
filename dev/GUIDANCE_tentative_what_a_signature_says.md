@@ -24,7 +24,7 @@ difference is a decision to be made, not a fact to be recorded.
 Roughly in this order. Often the first one that applies settles the matter.
 
 **Should this argument exist?** A puzzling input is sometimes a sign that the function takes something it does not
-need. The alignment of a padded frame once took both an old point and the same point padded to the target ranks; the
+need. The alignment of an extended frame once took both an old point and the same point padded to the target ranks; the
 question of what to do when the two disagreed went away when the second argument did.
 
 **What is the object?** State that. If an argument's type seems to depend on another argument, it is worth checking

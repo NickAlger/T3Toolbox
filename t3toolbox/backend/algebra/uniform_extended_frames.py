@@ -2,21 +2,21 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""The padded frame at a zero-padded rank increase, on uniform frame data, in BLOCK LAYOUT.
+"""The extended frame at a zero-padded rank increase, on uniform frame data, in BLOCK LAYOUT.
 
-Every rank slot of a padded frame is ``[old block | new block]``: the old frame's supercores as given (any mask pattern,
+Every rank slot of an extended frame is ``[old block | new block]``: the old frame's supercores as given (any mask pattern,
 junk masked to zero once), then the completion, each padded to one width with its own mask. Tucker slots are
 ``[Na | Ka]`` and bond slots ``[Rb | Kb]``, so the only positional fact is the split ``(Na, Rb)``.
 
-``ufv_empty_frame`` is the frame of the zero tensor (``Na = 0``, ``Rb = 1``). ``ufv_padded_frame`` is the hint-free start,
-the uniform twin of ``padded_frames.fv_padded_frame``: the same seeds (every store's slot-indexed rows of its keyed Gaussian
+``ufv_empty_frame`` is the frame of the zero tensor (``Na = 0``, ``Rb = 1``). ``ufv_extended_frame`` is the hint-free start,
+the uniform twin of ``extended_frames.fv_extended_frame``: the same seeds (every store's slot-indexed rows of its keyed Gaussian
 stream, generated on the host at the size of the store's ragged matricization or unfolding and placed at the real rows in
 their ragged row-major order), completed by ``linalg.pad_safe_pinned_completion``, one batched completion per store.
-``utv_align_padded_frame`` is one alignment step, the uniform twin of ``padded_frames.tv_align_padded_frame``: the maps over modes are batched contractions, the
+``utv_align_extended_frame`` is one alignment step, the uniform twin of ``extended_frames.tv_align_extended_frame``: the maps over modes are batched contractions, the
 sweeps scans with module-level bodies, and every edge's completion one ``linalg.pad_safe_svd``. The host prepares the
 masks, selections and group tables; the arithmetic is one jittable kernel, run eagerly here.
-``ufv_compact_frame`` gathers a frame junk-last at a level's widths. ``ufv_aligned_padded_frame`` is the loop, the
-twin of ``padded_frames.fv_aligned_padded_frame`` (the same schedule and pair stop rule), compacted at exit; it runs
+``ufv_compact_frame`` gathers a frame junk-last at a level's widths. ``ufv_aligned_extended_frame`` is the loop, the
+twin of ``extended_frames.fv_aligned_extended_frame`` (the same schedule and pair stop rule), compacted at exit; it runs
 eagerly, or under ``use_jit`` as ONE ``jax.jit`` of the whole loop.
 """
 import functools as ft
@@ -33,7 +33,7 @@ from t3toolbox.backend.algebra.ufv_operations import _pad_trailing
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
 from t3toolbox.backend.base.type_patterns import Spec, match_types
-from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
+from t3toolbox.backend.algebra.extended_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
                                              ALIGN_TOL, ALIGN_ALTERNATE, _seed_rows, _unfold, _fold, _root,
                                              _new_coordinates, _edge_content, _left_message_step,
                                              _right_message_step, _jitted, _STORE_LETTERS, _COLOURS, _update_stores,
@@ -41,11 +41,11 @@ from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_O
 
 __all__ = [
     'ufv_empty_frame',
-    'ufv_padded_frame',
-    'ufv_padded_centers',
-    'utv_align_padded_frame',
+    'ufv_extended_frame',
+    'ufv_extended_centers',
+    'utv_align_extended_frame',
     'ufv_compact_frame',
-    'ufv_aligned_padded_frame',
+    'ufv_aligned_extended_frame',
 ]
 
 # In the signatures below a family letter (nD, nU, rL, rR, N) is a true size and the array axis written with it is padded
@@ -157,8 +157,8 @@ def ufv_empty_frame(
 
     Examples
     --------
-    >>> import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
-    >>> down, up, left, right, shape, masks = uniform_padded_frames.ufv_empty_frame((5, 6, 7), stack_shape=(2,))
+    >>> import t3toolbox.backend.algebra.uniform_extended_frames as uniform_extended_frames
+    >>> down, up, left, right, shape, masks = uniform_extended_frames.ufv_empty_frame((5, 6, 7), stack_shape=(2,))
     >>> print(down.shape, up.shape, shape)
     (3, 2, 0, 7) (3, 2, 1, 0, 1) (5, 6, 7)
     >>> print(masks[2][:, 0].ravel().tolist())         # left masks, stack element 0: real at bond 0 only
@@ -179,7 +179,7 @@ def ufv_empty_frame(
     return (xnp.zeros((d,) + C + (0, N)),) + cores + (tuple(int(n) for n in shape), masks)
 
 
-def ufv_padded_frame(
+def ufv_extended_frame(
         old_frame_data: Tuple[
             Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(old_nD, N)',              real='(mold_nD[i], N[i])')],
             Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(old_rL, old_nU, old_rR)', real='(mold_rL[i], mold_nU[i], mold_rR[i+1])')],
@@ -222,8 +222,8 @@ def ufv_padded_frame(
     ],  # block layout: [old block | new block] per slot, old frame as given (junk zeroed), completions real-first
     Annotated[Tuple[int, int], Spec(name='split', value='(Na, Rb)')],  # the static old-block widths
 ]:
-    """The hint-free padded frame in block layout: the old frame in the old blocks, the completions by the hint-free convention."""
-    s = match_types(ufv_padded_frame, locals())
+    """The hint-free extended frame in block layout: the old frame in the old blocks, the completions by the hint-free convention."""
+    s = match_types(ufv_extended_frame, locals())
     d, C = s['d'], s['C']
     D0, U0, L0, R0, shape, masks = old_frame_data
     xnp, _, _ = get_backend(True, tree_contains_jax((D0, U0, L0, R0)))
@@ -303,7 +303,7 @@ def ufv_padded_frame(
     return (D, U, L, R, tuple(int(n) for n in shape), (mD, mU, mL, mR)), (Na, Rb)
 
 
-def ufv_padded_centers(
+def ufv_extended_centers(
         old_centers: Optional[Tuple[
             Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(old_nU, old_N)',          real='(mold_nU[i], N[i])')],
             Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(old_rL, old_nD, old_rR)', real='(mold_rL[i], mold_nD[i], mold_rR[i+1])')],
@@ -329,18 +329,18 @@ def ufv_padded_centers(
                 ],
                 Spec(name='masks')
             ],
-        ],  # a padded frame of the old one: block layout, or compacted
+        ],  # an extended frame of the old one: block layout, or compacted
 ) -> Tuple[
     Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
     Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
 ]:  # at the frame's widths
-    """The centers of the old point at a padded frame: the uniform twin of
-    :py:func:`~t3toolbox.backend.algebra.padded_frames.fv_padded_centers`.
+    """The centers of the old point at an extended frame: the uniform twin of
+    :py:func:`~t3toolbox.backend.algebra.extended_frames.fv_extended_centers`.
 
     On every rank axis the old centers' real slots, in their order, go to the frame's first real slots, and every
-    other slot is zero. That is where a padded frame keeps the old frame, in both layouts: the block layout of
-    :py:func:`ufv_padded_frame` and of each alignment pass (the old block, then the completion), and the compacted
-    result of :py:func:`ufv_aligned_padded_frame` (real slots first). The masks of both arguments are host arrays.
+    other slot is zero. That is where an extended frame keeps the old frame, in both layouts: the block layout of
+    :py:func:`ufv_extended_frame` and of each alignment pass (the old block, then the completion), and the compacted
+    result of :py:func:`ufv_aligned_extended_frame` (real slots first). The masks of both arguments are host arrays.
     In the frame's array type and dtype. From the zero tensor, which has no centers, ``old_centers`` and
     ``old_masks`` are both ``None`` and the result is zero. A store of the frame with fewer real slots than the old
     centers' raises ``ValueError``.
@@ -353,17 +353,17 @@ def ufv_padded_centers(
     >>> import t3toolbox.backend.algebra.ufv_conversions as ufvc
     >>> import t3toolbox.backend.algebra.ufv_operations as ufvo
     >>> import t3toolbox.backend.algebra.ut3_conversions as ut3c
-    >>> import t3toolbox.backend.algebra.uniform_padded_frames as upf
+    >>> import t3toolbox.backend.algebra.uniform_extended_frames as upf
     >>> np.random.seed(0)
     >>> x_old = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1))
     >>> import t3toolbox.backend.algebra.ufv_masking as ufvm
     >>> old_frame, old_centers = ufvc.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x_old).data)
-    >>> frame, _split = upf.ufv_padded_frame(old_frame, (3, 4, 3), (1, 3, 3, 1))
-    >>> centers = upf.ufv_padded_centers(old_centers, ufvm.ufv_coordinate_masks(old_frame[5]), frame)
+    >>> frame, _split = upf.ufv_extended_frame(old_frame, (3, 4, 3), (1, 3, 3, 1))
+    >>> centers = upf.ufv_extended_centers(old_centers, ufvm.ufv_coordinate_masks(old_frame[5]), frame)
     >>> bool(np.allclose(ut3c.ut3_to_dense(ufvo.ufv_point_cores(frame, centers)), x_old.to_dense()))
     True
     """
-    match_types(ufv_padded_centers, locals())
+    match_types(ufv_extended_centers, locals())
     xnp, _, _ = get_backend(True, tree_contains_jax(frame_data[:4]))
     dtype = frame_data[0].dtype
     shapes = ufv_operations.ufv_coordinate_shapes(frame_data)
@@ -372,7 +372,7 @@ def ufv_padded_centers(
     new_masks = ufv_masking.ufv_coordinate_masks(frame_data[5])
     for name, old_mask, new_mask in zip(('down', 'up', 'left', 'right'), old_masks, new_masks):
         if np.any(np.sum(old_mask, axis=-1) > np.sum(new_mask, axis=-1)):
-            raise ValueError("ufv_padded_centers: old_masks.%s has more real slots than the frame's %s store. A padded "
+            raise ValueError("ufv_extended_centers: old_masks.%s has more real slots than the frame's %s store. A padded "
                              "frame holds the old one, so each of its ranks is at least the old centers'." % (name, name))
     first = lambda m: np.argsort(~np.asarray(m, dtype=bool), axis=-1, kind='stable')    # real slots first
     place = lambda m: np.argsort(first(m), axis=-1, kind='stable')                     # and back, at m's real slots
@@ -391,7 +391,7 @@ def ufv_padded_centers(
 
 
 # --------------------------------------------------------------------------------------------------
-# One alignment step in block layout (the uniform twin of padded_frames.tv_align_padded_frame). Every slot is
+# One alignment step in block layout (the uniform twin of extended_frames.tv_align_extended_frame). Every slot is
 # [old block | new block] at the static split (Na, Rb); the P-parts are static slices. Map sites (all modes, or all sharing
 # groups, at once) use the d-prefixed contraction twins; scan bodies the plain strings, and they derive the split from
 # their operands' shapes (Kb = o.shape[-1], Rb = rT - Kb). Every edge's completion: pad_safe_svd of
@@ -403,7 +403,7 @@ def _new_coordinates_d(
                                                                             #   `axis`
         axis:  int,                                                         # -3 | -1
 ) -> Annotated[NDArray, Spec(shape='(d,)+C+(a1, n, b1)')]:  # slot `axis` in the new coordinates
-    """:py:func:`padded_frames._new_coordinates` over all modes at once (a bond slot)."""
+    """:py:func:`extended_frames._new_coordinates` over all modes at once (a bond slot)."""
     xnp, _, _ = get_backend(True, tree_contains_jax((X, o)))
     r = X.shape[axis] - o.shape[-1]
     if axis == -3:
@@ -705,7 +705,7 @@ def _end_core(
         ],  # the padded core's three legs' masks
         widths: Annotated[Tuple[int, int, int], Spec(value='(wa, wn, wb)')],  # the padded core's widths
 ) -> Annotated[NDArray, Spec(shape='C+(wa, wn, wb)')]:
-    """An end core of a padded frame: the old core, zero-padded; from the zero tensor, the unit core with its one at
+    """An end core of an extended frame: the old core, zero-padded; from the zero tensor, the unit core with its one at
     the first real slot of every leg. Its outer leg gains no slot from a nonzero old point."""
     xnp, _, _ = get_backend(True, tree_contains_jax(old))
     first = [(np.cumsum(m, axis=-1) == 1) & m for m in masks]          # one-hot at each leg's first real slot
@@ -728,7 +728,7 @@ def _utv_align_kernel(
     Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(new_rR, new_nD, new_rR)', real='(mnew_rR[i], mnew_nD[i], mnew_rR[i+1])')],
     Annotated[NDArray, Spec(name='movement',              shape='C')],
 ]:  # the new supercores, at the padded widths nT1 = Na + Ka1 (Tucker) and rT1 = Rb + Kb1 (bonds)
-    """The arithmetic of :py:func:`utv_align_padded_frame` (jittable: every static is in ``skeleton``, ``split``, ``update``)."""
+    """The arithmetic of :py:func:`utv_align_extended_frame` (jittable: every static is in ``skeleton``, ``split``, ``update``)."""
     (D, U, L, R), (V, H), host = rebuild_static(dynamic, skeleton)
     shape, masks, (rowD, rowL, rowR, rowU), (pinD, pinL, pinR, pinU), (selD, selL, selR, selU), groups, ends = host
     members, valid, first, group_of = (np.asarray(t) for t in groups)
@@ -812,7 +812,7 @@ def _utv_align_kernel(
     return D1, U1, L1, R1, movement
 
 
-def utv_align_padded_frame(
+def utv_align_extended_frame(
         frame_data: Tuple[
             Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
             Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
@@ -836,12 +836,12 @@ def utv_align_padded_frame(
         split: Annotated[Tuple[int, int], Spec(value='(Na, Rb)')],  # the old-block widths, static
 
         tucker_ranks:  Optional[Annotated[Union[Sequence[int], NDArray], Spec(len='d')]] = None,    # the output's, as
-        tt_ranks:      Optional[Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]] = None,  #   ufv_padded_frame's
+        tt_ranks:      Optional[Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]] = None,  #   ufv_extended_frame's
                                                                                                     #   target; None = the
                                                                                                     #   frame's own
 
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a group label per mode
-        update:   Collection[str] = ('D', 'U', 'L', 'R'),               # static; as tv_align_padded_frame
+        update:   Collection[str] = ('D', 'U', 'L', 'R'),               # static; as tv_align_extended_frame
 ) -> Tuple[
     Tuple[
         Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(new_nD, N)',              real='(mnew_nD[i], N[i])')],
@@ -861,8 +861,8 @@ def utv_align_padded_frame(
     ],  # new blocks at the output widths (the counts' maxima), real-first; old blocks as given
     Annotated[NDArray, Spec(name='movement', shape='C')],
 ]:
-    """One alignment step in block layout: the uniform twin of ``padded_frames.tv_align_padded_frame``."""
-    s = match_types(utv_align_padded_frame, locals())
+    """One alignment step in block layout: the uniform twin of ``extended_frames.tv_align_extended_frame``."""
+    s = match_types(utv_align_extended_frame, locals())
     update = _update_stores(update)
     d, C = s['d'], s['C']
     D, U, L, R, shape, masks = frame_data
@@ -947,7 +947,7 @@ def utv_align_padded_frame(
 
 
 # --------------------------------------------------------------------------------------------------
-# Compaction and the loop. The loop core runs the schedule of padded_frames.fv_aligned_padded_frame (the same pair
+# Compaction and the loop. The loop core runs the schedule of extended_frames.fv_aligned_extended_frame (the same pair
 # stop rule) with Python loops when eager, and with lax.fori_loop / while_loop / cond when the whole core is jitted.
 # Its loop bodies are module-level; the static structure of a phase (project, the hint, the masks, the split, the
 # output ranks, sharing, the colour) is bound explicitly. That binding is traced once per compiled program: the lax
@@ -1035,7 +1035,7 @@ def _aligning_pass(
     """One pass: project at the block-layout frame, then one step. Every pass of the loop runs here."""
     project, hint, shape, masks, split, out_ranks, sharing, update = statics
     frame = tuple(cores) + (shape, masks)
-    F, movement = utv_align_padded_frame(frame, project(frame, hint), split, *out_ranks, sharing=sharing, update=update)
+    F, movement = utv_align_extended_frame(frame, project(frame, hint), split, *out_ranks, sharing=sharing, update=update)
     return tuple(F[:4]), F[5], movement
 
 
@@ -1148,7 +1148,7 @@ def _ufv_aligned_loop_kernel(
     Annotated[NDArray, Spec(name='count',                 shape='()')],
 ]:  # the aligned frame's supercores, compacted to level_widths; passes = max_passes, NaN after the last pass; the
     #   number of passes run
-    """The loop of :py:func:`ufv_aligned_padded_frame`: the start, the passes on the pair schedule, the compaction.
+    """The loop of :py:func:`ufv_aligned_extended_frame`: the start, the passes on the pair schedule, the compaction.
 
     Its loop bodies are bound with ``functools.partial``; those partials reach a lax primitive only under
     ``use_jit=True``, inside the one memoized jit whose cache is keyed on ``skeleton``, ``project``, ``schedule`` and
@@ -1157,7 +1157,7 @@ def _ufv_aligned_loop_kernel(
     old_frame_data, hint = rebuild_static(dynamic, skeleton)
     working, target, sharing, seed, n_over, max_passes, alternate, level_widths = schedule
     working, target = tuple(tuple(np.asarray(r) for r in ranks_) for ranks_ in (working, target))
-    frame, split = ufv_padded_frame(old_frame_data, *working, sharing=sharing, seed=seed)
+    frame, split = ufv_extended_frame(old_frame_data, *working, sharing=sharing, seed=seed)
     xnp, _, _ = get_backend(True, tree_contains_jax(frame[:4]))
     shape, masks = frame[4], frame[5]
     movements = xnp.full((max_passes,), np.nan, dtype=frame[0].dtype)
@@ -1178,7 +1178,7 @@ def _ufv_aligned_loop_kernel(
     return tuple(compact[:4]) + (state[2], state[0])
 
 
-def ufv_aligned_padded_frame(
+def ufv_aligned_extended_frame(
         old_frame_data: Tuple[
             Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+(old_nD, N)',              real='(mold_nD[i], N[i])')],
             Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+(old_rL, old_nU, old_rR)', real='(mold_rL[i], mold_nU[i], mold_rR[i+1])')],
@@ -1194,7 +1194,7 @@ def ufv_aligned_padded_frame(
                 ],
                 Spec(name='masks')
             ],
-        ],  # the frame of the old point at its minimal ranks; ufv_empty_frame for the zero tensor
+        ],  # the frame of the old point, whatever its ranks; ufv_empty_frame for the zero tensor
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
         hint:          Any,                                                        # opaque: handed to `project` unread
@@ -1204,8 +1204,8 @@ def ufv_aligned_padded_frame(
         level_widths:  Annotated[Tuple[int, int, int, int], Spec(value='(WD, WU, WL, WR)')],
 
         sharing:             Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a group label per mode
-        oversampling:        int   = ALIGN_OVERSAMPLING,                           # as fv_aligned_padded_frame (constants
-                                                                                   #   from padded_frames)
+        oversampling:        int   = ALIGN_OVERSAMPLING,                           # as fv_aligned_extended_frame (constants
+                                                                                   #   from extended_frames)
         oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,
         max_passes:          int   = ALIGN_MAX_PASSES,                             # static under use_jit
         tol:                 float = ALIGN_TOL,                                    # traced under use_jit
@@ -1232,9 +1232,9 @@ def ufv_aligned_padded_frame(
     ],  # the aligned frame compacted to level_widths, prefix masks
     Annotated[NDArray, Spec(name='movements', shape='(passes,)')],  # the movement of each pass
 ]:
-    """The aligned padded frame in block layout, compacted to ``level_widths``: the uniform twin of
-    ``fv_aligned_padded_frame``, which it follows in its preconditions; it takes no stack either."""
-    match_types(ufv_aligned_padded_frame, locals(), notes={'old_frame_data': _NO_STACK_NOTES['old_frame']})
+    """The aligned extended frame in block layout, compacted to ``level_widths``: the uniform twin of
+    ``fv_aligned_extended_frame``, which it follows in its preconditions; it takes no stack either."""
+    match_types(ufv_aligned_extended_frame, locals(), notes={'old_frame_data': _NO_STACK_NOTES['old_frame']})
     for name, value in (('max_passes', max_passes), ('oversampled_passes', oversampled_passes),
                         ('oversampling', oversampling)):
         if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < 0:
@@ -1260,7 +1260,7 @@ def ufv_aligned_padded_frame(
             raise ValueError('a target %s store (%d) exceeds its level width %d' % (name, int(np.max(s)), W))
     no_pass = np.zeros((0,), dtype=D0.dtype)
     if max_passes == 0:                                         # the hint-free start at the target, compacted
-        start, _ = ufv_padded_frame(old_frame_data, tucker, tt, sharing=sharing, seed=seed)
+        start, _ = ufv_extended_frame(old_frame_data, tucker, tt, sharing=sharing, seed=seed)
         return ufv_compact_frame(start, level_widths), no_pass
     if all(np.array_equal(s, o) for s, o in zip(target_stores, old)):   # nothing to complete
         return ufv_compact_frame(old_frame_data, level_widths), no_pass

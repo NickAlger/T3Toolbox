@@ -58,8 +58,8 @@ class TestOpenLegs(unittest.TestCase):
         for y, cls in ((x, bvf.T3BasePoint), (UT3.from_t3(x), ubv.UT3BasePoint)):
             with self.subTest(cls=cls.__name__):
                 with self.assertRaisesRegex(ValueError, 'x_old must be squashed, a limitation'):
-                    cls.padded(y, (3, 4, 3), (1, 3, 3, 1))
-                cls.padded(y.squash_tails(), (3, 4, 3), (1, 3, 3, 1))
+                    cls.extended(y, (3, 4, 3), (1, 3, 3, 1))
+                cls.extended(y.squash_tails(), (3, 4, 3), (1, 3, 3, 1))
 
 
 class TestStacksAndIndices(unittest.TestCase):
@@ -156,7 +156,7 @@ class TestAPointAtHigherRanks(unittest.TestCase):
 
     def test_it_is_the_point_at_its_own_frame(self):
         for x, target in self.points(uniform=False):
-            p, q = bvf.T3BasePoint.padded(x, *target), M.base_point(x)
+            p, q = bvf.T3BasePoint.extended(x, *target), M.base_point(x)
             with self.subTest(ranks=x.ranks, target=target):
                 self.assertTrue(p.frame.is_orthogonal())
                 self.assertEqual(p.to_t3().ranks, target)
@@ -171,10 +171,10 @@ class TestAPointAtHigherRanks(unittest.TestCase):
             for x, target in self.points(uniform):
                 hint = T3.randn(self.SHAPE, (3,) * 4, (1, 3, 3, 3, 1))
                 if uniform:
-                    p, split = ubv.UT3BasePoint.padded(x, *target)
-                    f, _ = M.project_ambient(p.frame, UT3.from_t3(hint, N=x.N)).align_padded(split)
+                    p, split = ubv.UT3BasePoint.extended(x, *target)
+                    f, _ = M.project_ambient(p.frame, UT3.from_t3(hint, N=x.N)).align_extended(split)
                 else:
-                    f, _ = M.project_ambient(bvf.T3BasePoint.padded(x, *target).frame, hint).align_padded(x.tucker_ranks, x.tt_ranks)
+                    f, _ = M.project_ambient(bvf.T3BasePoint.extended(x, *target).frame, hint).align_extended(x.tucker_ranks, x.tt_ranks)
                 with self.subTest(uniform=uniform, target=target):
                     self.assertTrue(f.is_orthogonal())
                     self.assertTrue(f.has_minimal_ranks())
@@ -182,7 +182,7 @@ class TestAPointAtHigherRanks(unittest.TestCase):
 
     def test_the_whole_alignment_takes_a_frame_of_any_ranks(self):
         for x, target in self.points(uniform=False):
-            f, _ = bvf.fv_aligned_padded_frame(M.base_point(x).frame, *target, T3.randn(self.SHAPE, (3,) * 4, (1, 3, 3, 3, 1)),
+            f, _ = bvf.fv_aligned_extended_frame(M.base_point(x).frame, *target, T3.randn(self.SHAPE, (3,) * 4, (1, 3, 3, 3, 1)),
                                                M.project_ambient)
             with self.subTest(target=target):
                 self.assertTrue(f.is_orthogonal() and f.has_minimal_ranks())
@@ -193,23 +193,23 @@ class TestAPointAtHigherRanks(unittest.TestCase):
         asked, used = ((5, 5, 5), (1, 5, 5, 1)), ((3, 5, 5), (1, 3, 5, 1))
         says = r'no manifold .* TT ranks \(1, 5, 5, 1\); using \(3, 5, 5\) and \(1, 3, 5, 1\)'
         frame, hint = M.base_point(x).frame, T3.randn((3, 6, 7), (3, 3, 3), (1, 3, 3, 1))
-        with self.assertWarnsRegex(RuntimeWarning, 'T3BasePoint.padded: ' + says):
-            self.assertEqual(bvf.T3BasePoint.padded(x, *asked).to_t3().ranks, used)
-        with self.assertWarnsRegex(RuntimeWarning, 'UT3BasePoint.padded: ' + says):
-            y = ubv.UT3BasePoint.padded(UT3.from_t3(x), *asked)[0].to_ut3()
+        with self.assertWarnsRegex(RuntimeWarning, 'T3BasePoint.extended: ' + says):
+            self.assertEqual(bvf.T3BasePoint.extended(x, *asked).to_t3().ranks, used)
+        with self.assertWarnsRegex(RuntimeWarning, 'UT3BasePoint.extended: ' + says):
+            y = ubv.UT3BasePoint.extended(UT3.from_t3(x), *asked)[0].to_ut3()
         self.assertEqual((tuple(y.tucker_ranks), tuple(y.tt_ranks)), used)
-        with self.assertWarnsRegex(RuntimeWarning, 'fv_aligned_padded_frame: ' + says):
-            f, _ = bvf.fv_aligned_padded_frame(frame, *asked, hint, M.project_ambient)
+        with self.assertWarnsRegex(RuntimeWarning, 'fv_aligned_extended_frame: ' + says):
+            f, _ = bvf.fv_aligned_extended_frame(frame, *asked, hint, M.project_ambient)
         self.assertEqual((f.down_ranks, f.left_ranks), used)
         with warnings.catch_warnings():
             warnings.simplefilter('error')
-            bvf.T3BasePoint.padded(x, *used)
+            bvf.T3BasePoint.extended(x, *used)
 
     def test_lower_ranks_are_refused(self):
         x = T3.randn((6, 7, 8), (2, 3, 2), (1, 2, 4, 1))                # more rank than its tensor needs: 4, where 2 do
         with self.assertRaisesRegex(ValueError, 'reduced with t3svd first'):
-            bvf.T3BasePoint.padded(x, (3, 3, 3), (1, 3, 3, 1))
-        bvf.T3BasePoint.padded(x.t3svd()[0], (3, 3, 3), (1, 3, 3, 1))
+            bvf.T3BasePoint.extended(x, (3, 3, 3), (1, 3, 3, 1))
+        bvf.T3BasePoint.extended(x.t3svd()[0], (3, 3, 3), (1, 3, 3, 1))
 
 
 if __name__ == '__main__':

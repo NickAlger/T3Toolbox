@@ -40,7 +40,7 @@ Sources: `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `LF` 
 ## Seen, and not looked into further
 
 - **numpy's float32 SVD raised `LinAlgError` ("SVD did not converge") once, on CI** (2026-12-22, commit `be0932e2e`,
-  `tests/backend/test_padded_frame.py::TestStepInvariances::test_float32`, `s=100`), inside `linalg.pinned_leading_columns`. The test's
+  `tests/backend/test_extended_frame.py::TestStepInvariances::test_float32`, `s=100`), inside `linalg.pinned_leading_columns`. The test's
   inputs are fixed and its code had not changed; it passes locally and passed on CI before. The matrices are finite and at most 45 x 1
   or 15 x 4, and 252,000 copies perturbed by a rounding error or two all converged locally, so it looks like the LAPACK of that
   processor. `fv_operations._per_stack_element_if_the_svd_fails` guards one caller against the same error; whether the library's SVDs

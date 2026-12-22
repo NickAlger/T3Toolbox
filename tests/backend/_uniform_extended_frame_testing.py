@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""Test helpers for the uniform padded frames: scatter ragged frames into uniform layouts with GAPPY masks and FINITE
+"""Test helpers for the uniform extended frames: scatter ragged frames into uniform layouts with GAPPY masks and FINITE
 GARBAGE in every junk entry, read the real parts back, and check that a uniform frame's junk is exactly zero.
 
 Ported from the research prototype ``uniform_testing.py`` (maintainer-local research repo). The garbage is written
@@ -30,7 +30,7 @@ def scatter_frame(rng, F, widths, old_stores=None, groups=(), gappy=True, garbag
     """Scatter an unstacked ragged frame ``F`` into uniform frame ``.data``.
 
     ``old_stores=None``: ``F`` is an old frame, scattered at its own widths ``widths = (nD, nU, rL, rR, N)`` (they may
-    all differ). ``old_stores`` given: ``F`` is a padded frame whose leading slots hold those stores, scattered in BLOCK
+    all differ). ``old_stores`` given: ``F`` is an extended frame whose leading slots hold those stores, scattered in BLOCK
     LAYOUT, ``widths = (Na, Ka, Rb, Kb, N)``: Tucker slots ``[old Na | completion Ka]``, bond slots ``[old Rb | Kb]``.
     Real slots sit at random sorted positions inside each block (``gappy``); junk entries hold random garbage. With
     ``groups``, a group's members share their down positions and supercore slice (a tied factor).

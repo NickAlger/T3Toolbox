@@ -788,7 +788,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Annotated[Tuple[int, ...], Spec(name='tt ranks',     value='(q[0],...,q[d])')],
     ]:
         """This point's ranks plus ``p`` on every Tucker rank and interior bond, made structurally minimal and never
-        below the current ones: the working ranks of an oversampled alignment (``fv_aligned_padded_frame``'s
+        below the current ones: the working ranks of an oversampled alignment (``fv_aligned_extended_frame``'s
         ``oversampling``). An open boundary leg (``None``) keeps its size; see
         :py:func:`~t3toolbox.backend.algebra.ranks.oversampled_ranks` and :doc:`/boundary_legs`.
 

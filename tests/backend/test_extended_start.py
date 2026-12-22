@@ -1,8 +1,8 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""Tests for the padded start: its working-rank rule and ``fitting.padded_start`` (the aligned-padded-frame plan's
-T19 and T14, as the padded start now stands: one function beside the geometry, called before ``newton_cg``).
+"""Tests for the extended start: its working-rank rule and ``fitting.extended_start`` (the aligned-padded-frame plan's
+T19 and T14, as the extended start now stands: one function beside the geometry, called before ``newton_cg``).
 
 T19: ``ranks.oversampled_ranks``, the one home of the working-rank rule ("``+p`` on every Tucker rank and interior
 bond, structurally minimal, never below the input"), on integer sequences (Python-int tuples out) and on
@@ -12,23 +12,23 @@ T14 (both layers unless stated):
 
 - **(a)** ``require_frame_structure`` through ``local_model(base_point=)``: one rejection per family with every
   other byte identical (each ragged store's shapes; each uniform coordinate-mask family; each boundary entry;
-  ``shape``; a padded width); it accepts ``geom.base_point(x)`` and the padded start; a geometry without the member
+  ``shape``; a padded width); it accepts ``geom.base_point(x)`` and the extended start; a geometry without the member
   raises.
-- **(b)** ``padded_start`` gives a start of ``x0`` (``x_old`` zero-padded) that ``newton_cg(start_base_point=)`` takes;
-  its movements are floats, one per pass; its seconds a positive float; ``max_passes=0`` is the hint-free padded frame
+- **(b)** ``extended_start`` gives a start of ``x0`` (``x_old`` zero-padded) that ``newton_cg(start_base_point=)`` takes;
+  its movements are floats, one per pass; its seconds a positive float; ``max_passes=0`` is the hint-free extended frame
   (compacted on the uniform layer); from the zero tensor the aligned start sees more of the gradient than the hint-free
   one (the reference a caller computes there); a stack is refused.
-- **(e)** ``padded_start`` on ``probe_derivatives`` at d = 4: the uniform loop against the ragged one.
+- **(e)** ``extended_start`` on ``probe_derivatives`` at d = 4: the uniform loop against the ragged one.
 - **(f)** A shared problem, both layers: one pass against the dense oracle with the TIED tangent projection, from
   each layer's own old frame and start (they differ in span at a shared point: a basis choice at singular-value
   ties).
 - **(g1)** At a full-rank point and a gauge-rotated frame of it, the exact model passes the FD criterion and matches
-  the default frame's quadratic; **(g2)** exact Newton from a padded start is finite and descends.
+  the default frame's quadratic; **(g2)** exact Newton from an extended start is finite and descends.
 - **(h)** A rank-0 and a partially-zero-rank old point give the empty frame's start.
 
 (T14 (i), the uniform ``use_jit`` paths, is in ``tests/test_dispatch.py``, where x64 is on.) numpy-only.
 
-P16 part 1 (``TestThePaddedFrameCenters``): ``padded_start`` returns the aligned frame's centers, the old point's
+P16 part 1 (``TestTheExtendedFrameCenters``): ``extended_start`` returns the aligned frame's centers, the old point's
 zero-padded (zeros from the zero tensor): consistent with the frame to rounding (``fv_centers_consistency_residual`` and
 its uniform twin) with zero, one and the default passes; the probe ``z`` read through them equals ``dense_probe`` of
 ``x0``; garbage in the uniform old point's padding does not reach them; the uniform helper ignores garbage in the old
@@ -46,8 +46,8 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.optimization.geometry as bgeo
-import t3toolbox.backend.algebra.padded_frames as padded_frames
-import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
+import t3toolbox.backend.algebra.extended_frames as extended_frames
+import t3toolbox.backend.algebra.uniform_extended_frames as uniform_extended_frames
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.ufv_conversions as ufc
 import t3toolbox.backend.algebra.ranks as ranks
@@ -64,9 +64,9 @@ import t3toolbox.backend.optimization.uniform_fitting as uf
 from t3toolbox.backend.optimization.fitting import ProbeBatch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _padded_frame_oracles as oracles
-import _uniform_padded_frame_testing as testing
-import test_uniform_padded_frame as uniform_tests      # loop_case: both layers' loop level (a module: no re-collection)
+import _extended_frame_oracles as oracles
+import _uniform_extended_frame_testing as testing
+import test_uniform_extended_frame as uniform_tests      # loop_case: both layers' loop level (a module: no re-collection)
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
@@ -277,7 +277,7 @@ class TestFrameStructure(unittest.TestCase):
                 problem, x = setup.problem, setup.x0_cores
                 frame, centers = problem.geom.base_point(x)
                 problem.local_model(x, base_point=(frame, centers))
-                start, _, _ = problem.padded_start(old, *TARGET, max_passes=2)
+                start, _, _ = problem.extended_start(old, *TARGET, max_passes=2)
                 problem.local_model(x, base_point=start)
 
     def test_ragged_rejections(self):
@@ -326,7 +326,7 @@ class TestFrameStructure(unittest.TestCase):
             fit.local_model(x, base_point=bgeo.ManifoldGeometryOps().base_point(x))
 
 
-class TestPaddedStart(unittest.TestCase):
+class TestExtendedStart(unittest.TestCase):
     """(b)."""
 
     def test_a_start_of_x0_for_newton(self):
@@ -335,7 +335,7 @@ class TestPaddedStart(unittest.TestCase):
             with self.subTest(layer=layer):
                 setup, old, _, _ = fit_case(layer)
                 problem, x = setup.problem, setup.x0_cores
-                start, movements, seconds = problem.padded_start(old, *TARGET)
+                start, movements, seconds = problem.extended_start(old, *TARGET)
                 lm = problem.local_model(x, base_point=start)
                 self.assertAlmostEqual(float(lm.f), float(problem.objective(x)), delta=1e-11 * float(lm.f))
                 _, stats = problem.newton_cg(x, max_newton=3, start_base_point=start)
@@ -347,13 +347,13 @@ class TestPaddedStart(unittest.TestCase):
         for layer in LAYERS:
             with self.subTest(layer=layer):
                 setup, old, _, _ = fit_case(layer)
-                (got, _), movements, _ = setup.problem.padded_start(old, *TARGET, max_passes=0, seed=3)
+                (got, _), movements, _ = setup.problem.extended_start(old, *TARGET, max_passes=0, seed=3)
                 self.assertEqual(movements, ())
                 if layer == 'ragged':
-                    want = padded_frames.fv_padded_frame(fvc.t3_orthogonal_representations(old)[0], *TARGET, seed=3)
+                    want = extended_frames.fv_extended_frame(fvc.t3_orthogonal_representations(old)[0], *TARGET, seed=3)
                 else:
                     widths = tuple(m.shape[-1] for m in setup.problem.geom.coordinate_masks)
-                    want = uniform_padded_frames.ufv_compact_frame(uniform_padded_frames.ufv_padded_frame(
+                    want = uniform_extended_frames.ufv_compact_frame(uniform_extended_frames.ufv_extended_frame(
                         ufc.ut3_orthogonal_representations(old)[0], *TARGET, seed=3)[0], widths)
                 for a, b in zip(got[:4], want[:4]):
                     for x_, y_ in (zip(a, b) if layer == 'ragged' else ((a, b),)):
@@ -371,7 +371,7 @@ class TestPaddedStart(unittest.TestCase):
                     zero, N=x[0].shape[-1]).data
 
                 def gradient_norm(**kw):
-                    start, _, _ = problem.padded_start(zero, *TARGET, **kw)
+                    start, _, _ = problem.extended_start(zero, *TARGET, **kw)
                     self.assertTrue(all(not np.any(c) for part in start[1] for c in (
                         part if isinstance(part, tuple) else (part,))))
                     lm = problem.local_model(cw.corewise_scale(x, 0.0), base_point=start)
@@ -384,8 +384,8 @@ class TestPaddedStart(unittest.TestCase):
     def test_a_stack_is_refused(self):
         setup, _, _, _ = fit_case('ragged')
         x_old = t3.TuckerTensorTrain.randn(SHAPE, *OLD, stack_shape=(2,))
-        with self.assertRaisesRegex(ValueError, 'padded_start: x_old has a stack'):
-            setup.problem.padded_start(x_old.data, *TARGET)
+        with self.assertRaisesRegex(ValueError, 'extended_start: x_old has a stack'):
+            setup.problem.extended_start(x_old.data, *TARGET)
 
 
 class TestSeamNumerics(unittest.TestCase):
@@ -400,14 +400,14 @@ class TestSeamNumerics(unittest.TestCase):
         for tol, bound in ((1e-10, 1e-9), (None, 0.2)):
             with self.subTest(tol=tol):
                 kw = {} if tol is None else {'tol': tol, 'max_passes': 300}
-                (Fr, _), mr, _ = rs.problem.padded_start(rold, *TARGET, **kw)
-                (Fu, _), mu, _ = us.problem.padded_start(uold, *TARGET, **kw)
+                (Fr, _), mr, _ = rs.problem.extended_start(rold, *TARGET, **kw)
+                (Fu, _), mu, _ = us.problem.extended_start(uold, *TARGET, **kw)
                 if tol is not None:                                           # both stopped on tol, not the cap
                     self.assertLess(max(len(mr), len(mu)), 300)
                 self.assertLessEqual(frame_distance(ragged_view('uniform', Fu), Fr), bound)
 
     def shared_one_pass(self, layer):
-        """One pass (p = 0) of the shared problem's padded start against the dense pass from the SAME layer's old frame
+        """One pass (p = 0) of the shared problem's extended start against the dense pass from the SAME layer's old frame
         and hint-free start, with the hint projected onto the TIED tangent space (the shared geometry's projection).
         Each layer's own: at a shared point the Tucker factors are orthonormal (singular values all 1), and the two
         layers' orthogonal representations then choose different bases of the same subspaces, so their hint-free
@@ -416,13 +416,13 @@ class TestSeamNumerics(unittest.TestCase):
         groups = sharing_module.validate_sharing(sharing, shape)
         stores = ranks.compute_orthogonal_representation_ranks(shape, *TARGET)
         setup, old, x_old, x0 = fit_case(layer, shape=shape, sharing=sharing, M=60)
-        (F, _), movements, _ = setup.problem.padded_start(old, *TARGET, oversampling=0, max_passes=1)
+        (F, _), movements, _ = setup.problem.extended_start(old, *TARGET, oversampling=0, max_passes=1)
         if layer == 'ragged':
             old_frame = fvc.t3_orthogonal_representations(old)[0]
-            start = padded_frames.fv_padded_frame(old_frame, *TARGET, sharing=sharing)
+            start = extended_frames.fv_extended_frame(old_frame, *TARGET, sharing=sharing)
         else:
             old_frame = ragged_view(layer, ufc.ut3_orthogonal_representations(old)[0])
-            start = ragged_view(layer, setup.problem.padded_start(old, *TARGET, max_passes=0)[0][0])
+            start = ragged_view(layer, setup.problem.extended_start(old, *TARGET, max_passes=0)[0][0])
         ragged_problem = fit_case('ragged', shape=shape, sharing=sharing, M=60)[0].problem   # the same fit
         residual = [a - b for a, b in zip(x0.probe(ragged_problem.batch.sample), ragged_problem.batch.y)]
         G = dense_probe_gradient(ragged_problem.batch.sample, residual)
@@ -434,7 +434,7 @@ class TestSeamNumerics(unittest.TestCase):
         self.assertLessEqual(abs(movements[0] - move), 1e-9)
 
     def test_shared_one_pass(self):
-        """(f), both layers: the tied projection at a padded frame is the dense tied projection."""
+        """(f), both layers: the tied projection at an extended frame is the dense tied projection."""
         for layer in LAYERS:
             with self.subTest(layer=layer):
                 self.shared_one_pass(layer)
@@ -464,10 +464,10 @@ class TestSeamNumerics(unittest.TestCase):
         fd = (f(1e-3) - 2 * f(0.0) + f(-1e-3)) / 1e-6
         self.assertLessEqual(abs(q_rot * scale ** 2 - fd), 1e-4 * abs(fd))
 
-    def test_exact_newton_from_a_padded_start(self):
+    def test_exact_newton_from_a_extended_start(self):
         """(g2): finite, and the objective decreases."""
         setup, old, _, _ = fit_case('ragged', kind='probe_derivatives')
-        start, _, _ = setup.problem.padded_start(old, *TARGET)
+        start, _, _ = setup.problem.extended_start(old, *TARGET)
         _, stats = setup.problem.newton_cg(setup.x0_cores, max_newton=6, hessian='exact', start_base_point=start)
         self.assertTrue(all(np.isfinite(stats['losses'])))
         self.assertLess(stats['losses'][-1], stats['losses'][0])
@@ -478,18 +478,18 @@ class TestSeamNumerics(unittest.TestCase):
         shape, target = (4, 5, 6), ((2, 2, 2), (1, 2, 2, 1))
         ww = [np.random.RandomState(2).randn(7, n) for n in shape]
         batch = ProbeBatch((), ww, [np.zeros((7, n)) for n in shape])
-        want = padded_frames.fv_padded_frame(padded_frames.fv_empty_frame(shape), *target)
-        uwant = uniform_padded_frames.ufv_compact_frame(uniform_padded_frames.ufv_padded_frame(
-            uniform_padded_frames.ufv_empty_frame(shape, 6), *target)[0], umasking.ufv_frame_widths(6, 2, 2))
+        want = extended_frames.fv_extended_frame(extended_frames.fv_empty_frame(shape), *target)
+        uwant = uniform_extended_frames.ufv_compact_frame(uniform_extended_frames.ufv_extended_frame(
+            uniform_extended_frames.ufv_empty_frame(shape, 6), *target)[0], umasking.ufv_frame_widths(6, 2, 2))
         ubatch = uf.pack_batch(batch, 6)
         for name, ranks_ in {'rank 0': ((0, 0, 0), (1, 0, 0, 1)), 'partially zero': ((0, 2, 2), (1, 0, 2, 1))}.items():
             with self.subTest(old=name):
                 x_old = t3.TuckerTensorTrain.zeros(shape, *ranks_)
-                (got, _), _, _ = bfit.padded_start(batch, x_old.data, *target, max_passes=0)
+                (got, _), _, _ = bfit.extended_start(batch, x_old.data, *target, max_passes=0)
                 for a, b in zip(got, want):
                     self.assertTrue(all(np.array_equal(x_, y_) for x_, y_ in zip(a, b)))
                 ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=6)
-                (ugot, _), _, _ = bfit.padded_start(ubatch, ux_old.data, *target, max_passes=0)
+                (ugot, _), _, _ = bfit.extended_start(ubatch, ux_old.data, *target, max_passes=0)
                 for a, b in zip(ugot[:4], uwant[:4]):
                     self.assertLessEqual(float(np.max(np.abs(a - b), initial=0.0)), 1e-14)
 
@@ -527,8 +527,8 @@ def dense_tied_project(dense, S, groups, X):
     return (Q @ (Q.T @ S.ravel())).reshape(S.shape)
 
 
-class TestThePaddedFrameCenters(unittest.TestCase):
-    """P16 part 1: padded_start returns the aligned frame's centers, the old point's zero-padded (zeros from the zero
+class TestTheExtendedFrameCenters(unittest.TestCase):
+    """P16 part 1: extended_start returns the aligned frame's centers, the old point's zero-padded (zeros from the zero
     tensor). Checked against the frame through the consistency residual (the tensor with each center in the frame's
     hole, against the base point), and against an independent dense construction: the probe ``z`` read through the
     centers equals ``dense_probe`` of ``x0``."""
@@ -551,7 +551,7 @@ class TestThePaddedFrameCenters(unittest.TestCase):
             for name, kw in self.PASSES.items():
                 for x_old in (old, None):
                     with self.subTest(layer=layer, passes=name, old='the zero tensor' if x_old is None else 'x_old'):
-                        (frame, centers), _, _ = setup.problem.padded_start(zero if x_old is None else x_old, *TARGET,
+                        (frame, centers), _, _ = setup.problem.extended_start(zero if x_old is None else x_old, *TARGET,
                                                                             **kw)
                         self.assertLess(float(self.residual(layer, frame, centers).max()), 1e-12)
                         if x_old is None:                                   # zero centers: the zero tensor
@@ -572,9 +572,9 @@ class TestThePaddedFrameCenters(unittest.TestCase):
                            ux_old.masks).apply_masks()
         dirty = (ux_old.data[0] + 1e3 * (1 - np.asarray(ind.data[0])), ux_old.data[1] - 1e3 * (1 - np.asarray(ind.data[1])),
                  ux_old.data[2], ux_old.data[3])
-        clean = setup.problem.padded_start(ux_old.data, *TARGET, max_passes=3)[0]
+        clean = setup.problem.extended_start(ux_old.data, *TARGET, max_passes=3)[0]
         for old in (ux_old.data, dirty):
-            (frame, centers), _, _ = setup.problem.padded_start(old, *TARGET, max_passes=3)
+            (frame, centers), _, _ = setup.problem.extended_start(old, *TARGET, max_passes=3)
             self.assertLess(float(self.residual('uniform', frame, centers).max()), 1e-12)
             self.assertTrue(all(np.array_equal(a, b) for a, b in zip(centers, clean[1])))
 
@@ -589,8 +589,8 @@ class TestThePaddedFrameCenters(unittest.TestCase):
         V, H = (np.asarray(a) for a in coordinates[:2])
         ones = umasking.ufv_apply_coordinates_masks((np.ones_like(V), np.ones_like(H)), old_frame[4], old_masks)
         dirty = (V + 1e3 * (1 - np.asarray(ones[0])), H - 1e3 * (1 - np.asarray(ones[1])))
-        clean = uniform_padded_frames.ufv_padded_centers(coordinates, old_masks, frame)
-        got = uniform_padded_frames.ufv_padded_centers(dirty, old_masks, frame)
+        clean = uniform_extended_frames.ufv_extended_centers(coordinates, old_masks, frame)
+        got = uniform_extended_frames.ufv_extended_centers(dirty, old_masks, frame)
         for a, b in zip(got, clean):
             self.assertTrue(np.array_equal(a, b))
         self.assertTrue(any(np.any(a) for a in clean))
@@ -614,8 +614,8 @@ class TestThePaddedFrameCenters(unittest.TestCase):
         masks2 = (np.asarray(down)[..., pd], np.asarray(up)[..., pu], np.asarray(left)[..., pl],
                   np.asarray(right)[..., pr])
         self.assertFalse(all(np.array_equal(a, b) for a, b in zip(masks2, (down, up, left, right))))
-        want = uniform_padded_frames.ufv_padded_centers((V, H), (down, up, left, right), frame)
-        got = uniform_padded_frames.ufv_padded_centers((V2, H2), masks2, frame)
+        want = uniform_extended_frames.ufv_extended_centers((V, H), (down, up, left, right), frame)
+        got = uniform_extended_frames.ufv_extended_centers((V2, H2), masks2, frame)
         for a, b in zip(got, want):
             self.assertTrue(np.array_equal(a, b))
 

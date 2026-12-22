@@ -71,7 +71,7 @@ Nothing for objects or optimizers. Specifically:
 - **`jax.device_put`** appears only as a deferred option for the *eager* per-call mask transfer
   (`docs/contributor/uniform_pytree_composition.md` l.126; `uniform_rank_masks_rationale.md` l.141). It
   is unrelated to recompiles.
-- **Related but different:** `ufv_aligned_padded_frame` compacts to `level_widths` "so Newton can start
+- **Related but different:** `ufv_aligned_extended_frame` compacts to `level_widths` "so Newton can start
   from it without recompiling" (`uniform_frame_variations_format.py`, around l.1627). That means its
   frame has the same structure as the frame the optimizer computes at the grown point. It does not
   avoid the recompile that the rank change itself causes.
@@ -81,7 +81,7 @@ Nothing for objects or optimizers. Specifically:
 - Objects of **different ranks share one layout**, so they can be stacked into one object, added
   (`+` needs equal `N`), and batched through one program. A stack of mixed ranks compiles once for
   that assignment of ranks to elements.
-- **Array shapes stay fixed** across a rank change (resize with the old `n`, `r`; `T3Frame.padded`;
+- **Array shapes stay fixed** across a rank change (resize with the old `n`, `r`; `T3BasePoint.extended`;
   the compacted aligned frame), so a grown object still stacks with the old layout and pairs with
   frames of that layout.
 - The core index leads the supercore, so per-core loops are a `lax.scan`

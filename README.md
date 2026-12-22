@@ -111,8 +111,8 @@ for the full tour with verified outputs.
   `adam`, `newton_cg` — with optional residual weighting, Tikhonov regularization, live Newton-CG
   diagnostics, and rank continuation. `newton_cg(..., hessian='exact')` solves each Newton step with
   the exact Riemannian Hessian under a trust region, for a Newton tail on noisy or unrepresentable
-  targets where Gauss-Newton is only linear. After a rank increase, `padded_start` builds a start whose
-  new directions are aligned with the misfit gradient (the aligned padded frame), which
+  targets where Gauss-Newton is only linear. After a rank increase, `extended_start` builds a start whose
+  new directions are aligned with the misfit gradient (the aligned extended frame), which
   `newton_cg(..., start_base_point=...)` starts from. `newton_cg(..., hessian='switch')` starts with
   Gauss-Newton and switches to the exact Hessian once the exact model predicts the objective clearly
   better, and `timing=True` splits each Newton row's wall time into phases.

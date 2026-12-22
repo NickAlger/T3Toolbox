@@ -85,6 +85,6 @@ pad-safe SVD is [`../pad_safe_svd.tex`](../pad_safe_svd.tex) (and its pdf).
 No orthogonalization uses a QR in the sense above. `pad_safe_svd` uses a Householder QR inside (with
 the pads permuted to the trailing pivots), but what it returns is an SVD's: sorted σ, content in the
 prefix. One QR is used as such, and it is not an orthogonalization: the seeded completion of the
-hint-free padded frame (`backend.base.linalg.pad_safe_pinned_completion`), whose convention is set
+hint-free extended frame (`backend.base.linalg.pad_safe_pinned_completion`), whose convention is set
 by the order of the seeds, which an SVD would not keep
-([`padded_frame_internals.md`](padded_frame_internals.md)).
+([`extended_frame_internals.md`](extended_frame_internals.md)).

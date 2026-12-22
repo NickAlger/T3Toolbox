@@ -83,8 +83,8 @@ from t3toolbox.backend.algebra import ut3_masking
 from t3toolbox.backend.algebra import t3_orthogonalization as ragged_orth
 from t3toolbox.backend.algebra import tt_operations
 from t3toolbox.backend.algebra import ranks
-from t3toolbox.backend.algebra import padded_frames
-from t3toolbox.backend.algebra import uniform_padded_frames
+from t3toolbox.backend.algebra import extended_frames
+from t3toolbox.backend.algebra import uniform_extended_frames
 from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
 import t3toolbox.backend.base.corewise as cw
 
@@ -573,7 +573,7 @@ class ManifoldGeometryOps(GeometryOps):
         Haar Tucker factor per sharing group: :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_zero_point_frame`."""
         match_types(ManifoldGeometryOps.zero_base_point, locals())
         frame0 = fv_operations.fv_zero_point_frame(frame, self.groups)
-        return frame0, padded_frames.fv_padded_centers(None, frame0)
+        return frame0, extended_frames.fv_extended_centers(None, frame0)
 
     def require_frame_structure(
             self,
@@ -592,7 +592,7 @@ class ManifoldGeometryOps(GeometryOps):
         tt = (int(x_cores[1][0].shape[-3]),) + tuple(int(G.shape[-1]) for G in x_cores[1])
         shape = tuple(int(B.shape[-1]) for B in x_cores[0])
         stores = ranks.compute_orthogonal_representation_ranks(shape, tucker, tt)
-        expected = padded_frames._frame_core_shapes(shape, *stores, self.stack_shape(x_cores))
+        expected = extended_frames._frame_core_shapes(shape, *stores, self.stack_shape(x_cores))
         if len(frame) != 4:
             raise ValueError('start frame: expected (down, up, left, right), got %d parts' % len(frame))
         for store, cores, shapes in zip(('down', 'up', 'left', 'right'), frame, expected):
@@ -600,7 +600,7 @@ class ManifoldGeometryOps(GeometryOps):
             if got != tuple(shapes):
                 raise ValueError('start frame: the %s cores have shapes %r; the frame of this point (shape %r, Tucker '
                                  'ranks %r, TT ranks %r) has %r. Pass a frame of this point, e.g. the geometry\'s '
-                                 'base_point(x) or its aligned padded frame' % (store, got, shape, tucker, tt,
+                                 'base_point(x) or its aligned extended frame' % (store, got, shape, tucker, tt,
                                                                                 tuple(shapes)))
 
     # ---- the exact Hessian (hessian='exact' only) -------------------------------------------------
@@ -1590,7 +1590,7 @@ class UniformManifoldGeometryOps(GeometryOps):
         Host-side and eager."""
         match_types(UniformManifoldGeometryOps.zero_base_point, locals())
         frame0 = ufv_operations.ufv_zero_point_frame(frame_data, self.groups)
-        return frame0, uniform_padded_frames.ufv_padded_centers(None, None, frame0)
+        return frame0, uniform_extended_frames.ufv_extended_centers(None, None, frame0)
 
     def require_frame_structure(
             self,
@@ -1602,7 +1602,7 @@ class UniformManifoldGeometryOps(GeometryOps):
     ) -> None:  # raises ValueError unless frame has the structure of this geometry's frame at x_cores
         """Check ``frame`` against the held structure: its coordinate masks, boundary bonds, shape and widths (no orthogonalization)."""
         match_types(UniformManifoldGeometryOps.require_frame_structure, locals())
-        fix = ('Pass a frame of this point at this geometry\'s level: its base_point(x), or its aligned padded frame '
+        fix = ('Pass a frame of this point at this geometry\'s level: its base_point(x), or its aligned extended frame '
                '(compacted to the level widths)')
         if len(frame) != 6:
             raise ValueError('start frame: expected uniform frame data (down, up, left, right, shape, masks), got %d '

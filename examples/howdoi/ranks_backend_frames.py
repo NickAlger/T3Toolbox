@@ -9,7 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/ranks.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import fv_conversions, fv_operations, padded_frames, tv_operations
+from t3toolbox.backend.algebra import fv_conversions, fv_operations, extended_frames, tv_operations
 from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
@@ -20,18 +20,18 @@ x = x.data
 n, r = (4, 6, 3), (1, 4, 3, 1)
 
 old_frame, old_centers = fv_conversions.t3_orthogonal_representations(x)
-F = padded_frames.fv_padded_frame(old_frame, n, r)
+F = extended_frames.fv_extended_frame(old_frame, n, r)
 print([D.shape for D in F[0]], fv_operations.fv_frame_orthogonality_residual(F) < 1e-12)
-centers = padded_frames.fv_padded_centers(old_centers, F)
+centers = extended_frames.fv_extended_centers(old_centers, F)
 print(np.allclose(t3_to_dense(fv_operations.fv_point_cores(F, centers)), t3_to_dense(x)))  # the base point is x
 
 project = tv_operations.tv_project_t3_onto_tangent_space
-Fa, movements = padded_frames.fv_aligned_padded_frame(old_frame, n, r, hint, project)
+Fa, movements = extended_frames.fv_aligned_extended_frame(old_frame, n, r, hint, project)
 print([D.shape for D in Fa[0]], fv_operations.fv_frame_orthogonality_residual(Fa) < 1e-12)
 
-F1, movement = padded_frames.tv_align_padded_frame(F, project(F, hint), (3, 5, 2), (1, 3, 2, 1))  # old frame's ranks
+F1, movement = extended_frames.tv_align_extended_frame(F, project(F, hint), (3, 5, 2), (1, 3, 2, 1))  # old frame's ranks
 print(float(movement) > 0.1)
 
-empty = padded_frames.fv_empty_frame((10, 11, 12))  # the frame of the zero tensor
-Fz = padded_frames.fv_padded_frame(empty, n, r)
+empty = extended_frames.fv_empty_frame((10, 11, 12))  # the frame of the zero tensor
+Fz = extended_frames.fv_extended_frame(empty, n, r)
 print([D.shape for D in Fz[0]])

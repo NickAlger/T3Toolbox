@@ -384,7 +384,7 @@ ValueError: ut3_weighted_norm: weights.tucker_weight_supercore and x.tucker_supe
 
 [`UT3FrameWeights.from_t3frameweights`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.from_t3frameweights)
 converts a metric on tangent vectors. Pad it like the tangent's frame, with `nD`, `nU`, `rL`, `rR`
-(the defaults match a tightly padded frame, as here):
+(the defaults match a tightly extended frame, as here):
 
 ```python
 frame_weights = t3t.T3FrameWeights.from_t3weights(weights)

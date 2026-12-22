@@ -1351,8 +1351,8 @@ def newton_cg(
 
     **The start base point** (``start_base_point``). Iteration 0 linearizes at ``geom.base_point(x0)`` by default.
     ``start_base_point=(frame, centers)`` gives ``x0`` at another frame instead (the frame structurally checked by the
-    geometry's ``require_frame_structure``, the two vouched for by the caller), such as the aligned padded start of a
-    fit continued at higher ranks (:py:func:`~t3toolbox.backend.optimization.fitting.padded_start`). It needs a
+    geometry's ``require_frame_structure``, the two vouched for by the caller), such as the aligned extended start of a
+    fit continued at higher ranks (:py:func:`~t3toolbox.backend.optimization.fitting.extended_start`). It needs a
     manifold geometry.
 
     A **vanishing** zero reference (the data gradient at the zero tensor is 0, e.g. all-zero data) is never

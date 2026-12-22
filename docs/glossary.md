@@ -240,14 +240,14 @@ different pages are collected at the end, in [Symbols](#symbols).
 
 ## Frames, tangents and representations
 
-- **aligned padded frame** (`fv_aligned_padded_frame`, `ufv_aligned_padded_frame`; also: alignment, aligned start). The
-  padded frame refined by a fixed-point iteration so its new directions capture a hint: each pass projects the hint
+- **aligned extended frame** (`fv_aligned_extended_frame`, `ufv_aligned_extended_frame`; also: alignment, aligned start). The
+  extended frame refined by a fixed-point iteration so its new directions capture a hint: each pass projects the hint
   onto the frame's tangent space and gives every store the leading new directions of its content.
-  [The alignment](aligned_padded_frame.md#the-alignment)
-- **alignment pass** (`T3Tangent.align_padded`, `tv_align_padded_frame`; also: pass, alignment step). One update of the
+  [The alignment](aligned_extended_frame.md#the-alignment)
+- **alignment pass** (`T3Tangent.align_extended`, `tv_align_extended_frame`; also: pass, alignment step). One update of the
   stores named in `update`, a tuple of the store letters `D`, `U`, `L`, `R` in any order; the others are transported.
   (2026.4.0: the letters `U`, `O`, `L`, `R`, with `U` the Tucker store, or a string of them.) Returns the new frame and
-  its movement. [The alignment](aligned_padded_frame.md#the-alignment)
+  its movement. [The alignment](aligned_extended_frame.md#the-alignment)
 - **ambient projection** (`project_ambient`). Project an ambient tensor (a T3 or a dense array) onto the tangent
   space at a frame; applied to an ambient gradient it gives the Riemannian gradient.
   [The geometries](numerical_contracts.md#the-geometries-the-semantic-innernorm-live-here)
@@ -259,21 +259,21 @@ different pages are collected at the end, in [Symbols](#symbols).
   [`d` cores, `d+1` bonds](frame_variations.md#d-cores-d1-bonds-and-the-two-end-cores)
 - **block layout** (split `(Na, Rb)`). The uniform alignment's internal layout: every rank slot is `[old block | new
   block]`, each padded to one width with its own mask; `(Na, Rb)` are the old block's Tucker and bond widths.
-  [The uniform layer](aligned_padded_frame.md#the-uniform-layer)
+  [The uniform layer](aligned_extended_frame.md#the-uniform-layer)
 - **captured hint energy** (`E = ‖Π_{T(F)} hint‖²`). How much of the hint a frame's tangent space holds. The
   alignment's fixed point is stationary for it but not a maximum: a saddle (proved for matrices; on T3s, stationarity
-  and the upward single-store rotations are measured). [The alignment](aligned_padded_frame.md#the-alignment)
+  and the upward single-store rotations are measured). [The alignment](aligned_extended_frame.md#the-alignment)
 - **centers** (`T3BasePoint.centers`, `UT3BasePoint.centers`, `tucker_centers` `Vc`, `tt_centers` `Hc`; also: center cores, the point's
   coordinates). The `2d` arrays of a base point, one in each slot of its frame, each of which alone in its slot gives
   the point. `consistency_residual` measures how far they are from that. [Frame-coordinates](frame_variations.md)
 - **compaction** (`ufv_compact_frame`). Rewrite a block-layout frame at a level's widths, real slots first with prefix
-  masks, so Newton reuses its compiled programs. [The uniform layer](aligned_padded_frame.md#the-uniform-layer)
+  masks, so Newton reuses its compiled programs. [The uniform layer](aligned_extended_frame.md#the-uniform-layer)
 - **completion** (also: orthonormal completion). The orthonormal content of a store's new block, orthogonal to the
   old block. Also: the orthonormal vectors an SVD supplies at zero singular values.
-  [The padded frame](aligned_padded_frame.md#the-padded-frame)
+  [The extended frame](aligned_extended_frame.md#the-extended-frame)
 - **cone merit** (`m_c(F)`). The share of the hint's normal part that the new directions represent on one side of
   every edge. Measured fixed points of the alignment are strict local maxima of it, one of many.
-  [The alignment](aligned_padded_frame.md#the-alignment)
+  [The alignment](aligned_extended_frame.md#the-alignment)
 - **coordinate dot** (`T3Tangent.coordinate_dot`, `coordinate_norm`, `T3Cotangent.coordinate_dot`, and the same on
   `UT3Tangent`, which count the real entries only). The bare dot of two coordinate arrays at one frame. The inner product of the
   tensors only for gauged coordinates at an orthonormal frame; the metric is `MANIFOLD.inner`.
@@ -307,8 +307,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   T3 of about twice the frame's ranks. `x + v` is `(x.as_tangent() + v).to_t3()` for a base point `x` (uniform: `.to_ut3()`; in the
   backend: add `fv_point_coordinates` to the coordinates first). [Frame-coordinates](frame_variations.md)
 - **empty frame** (`fv_empty_frame`). The frame of a rank-0 T3: every rank axis has width 0 except the tensor's
-  boundary legs `rL0` and `rRd`, so every slot of a padded frame built from it is a completion.
-  [The zero point](aligned_padded_frame.md#the-zero-point)
+  boundary legs `rL0` and `rRd`, so every slot of an extended frame built from it is a completion.
+  [The zero point](aligned_extended_frame.md#the-zero-point)
 - **end cores** (`left[d-1]`, `right[0]`; also: `L(d-1)` / `R0`; formerly carriers). The last left and the first
   right frame cores, which no slot's network contains. Orthonormal like the others: the orthogonalization runs each
   sweep one step further (at boundary size 1, `Hc[d-1] / ‖Hc[d-1]‖` and `Hc[0] / ‖Hc[0]‖`). Their outer legs `rLd`,
@@ -316,7 +316,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **fixed point** (of the alignment). Every store's completion spans the leading new directions of its own content,
   given the others, so a pass moves nothing. Stationary for the captured hint energy but a saddle of it, per store a
   minimum (proved for matrices); measured to be a strict local maximum of the cone merit.
-  [The alignment](aligned_padded_frame.md#the-alignment)
+  [The alignment](aligned_extended_frame.md#the-alignment)
 - **frame** (`T3Frame`, `UT3Frame`; also: orthogonal frame, orthonormal frame). The four stores of orthonormal frame
   cores that span the tangent space at a base point. Not a basis: at a non-minimal point it is overcomplete.
   [Frame-coordinates](frame_variations.md)
@@ -352,42 +352,42 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **Grasedyck–Kramer metric** (also: Grasedyck–Kramer preconditioner, inverse-σ weighting). Tangent-coordinate weights
   `1/σ` from the base point's singular values, penalizing poorly determined directions. [Edge weighting](weighting.md)
 - **hint**. A tensor whose projection onto the frame's tangent space the alignment makes large: a T3, a dense array, or
-  anything the `project` callable accepts. `padded_start` uses the misfit gradient. [The alignment](aligned_padded_frame.md#the-alignment)
-- **hint-free start** (`T3BasePoint.padded`, `UT3BasePoint.padded`; `max_passes=0`; also: seeded start, hint-free padded
-  frame). The padded frame by a data-independent convention: seed rows completed against the old block by a
-  sign-fixed QR. [The padded frame](aligned_padded_frame.md#the-padded-frame)
+  anything the `project` callable accepts. `extended_start` uses the misfit gradient. [The alignment](aligned_extended_frame.md#the-alignment)
+- **hint-free start** (`T3BasePoint.extended`, `UT3BasePoint.extended`; `max_passes=0`; also: seeded start, hint-free extended
+  frame). The extended frame by a data-independent convention: seed rows completed against the old block by a
+  sign-fixed QR. [The extended frame](aligned_extended_frame.md#the-extended-frame)
 - **manifold** (also: fixed-rank T3 manifold, `M`, `T_xM` its tangent space). The set of T3s with fixed minimal ranks,
   an embedded submanifold of the dense tensor space. [User guide](user_guide.rst)
 - **`MANIFOLD`** (`ManifoldGeometry`, `ManifoldGeometryOps`). The Riemannian geometry: orthonormal gauged frame, HS
   metric, gauge projection, T3-SVD retraction. [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
 - **manifold dimension** (`manifold_dim`, `tangent_space_dimension`). The dimension of the fixed-rank (or shared)
   manifold at given ranks; correct for any ranks. [Rank machinery](sharing.md#rank-machinery-minimal-ranks-dimension-continuation)
-- **movement** (the loops' and `padded_start`'s `movements`). How far a pass turned the new directions: the largest
+- **movement** (the loops' and `extended_start`'s `movements`). How far a pass turned the new directions: the largest
   over stores of `‖g_old − P⁺P⁺ᵀ g_old‖_F`; 0 at a fixed point. One per pass run.
-  [The schedule](aligned_padded_frame.md#the-schedule)
-- **old block / new block** (also: A-block / P-block, old slots / new slots). In each store of a padded frame, the
+  [The schedule](aligned_extended_frame.md#the-schedule)
+- **old block / new block** (also: A-block / P-block, old slots / new slots). In each store of an extended frame, the
   leading slots holding `x_old`'s frame bitwise, and the trailing slots the rank increase adds.
-  [The padded frame](aligned_padded_frame.md#the-padded-frame)
+  [The extended frame](aligned_extended_frame.md#the-extended-frame)
 - **orthogonal representation** (`t3_orthogonal_representations`, `ut3_…`; `t3svd_orthogonal_representations`). A point
   factored into an orthonormal frame plus its **centers**: a `T3BasePoint`. The `t3svd_` form
   uses the T3-SVD gauge and also returns the singular values. [Frame-coordinates](frame_variations.md)
-- **padded frame** (`fv_padded_frame`). A frame of `x0` (= `x_old` zero-padded) that keeps `x_old`'s frame bitwise in
+- **extended frame** (`fv_extended_frame`). A frame of `x0` (= `x_old` zero-padded) that keeps `x_old`'s frame bitwise in
   the old block of every store and fills the new block with an orthonormal completion.
-  [The padded frame](aligned_padded_frame.md#the-padded-frame)
+  [The extended frame](aligned_extended_frame.md#the-extended-frame)
 - **pair** (`T3Cotangent.pair`, `T3CorewiseCotangent.pair`). A covector applied to a vector: at a frame, the vector
   gauged, then the coordinate dot (independent of the vector's coordinates); in the core space, the dot of all
   entries. [Gauge a vector, or represent a covector](howdoi/tangent_vectors.md#gauge-a-vector-or-represent-a-covector)
 - **pinned completion** (`linalg.pinned_completion`; masked `pad_safe_pinned_completion`). The `k` columns that
   continue a fixed orthonormal block to an orthonormal set, from seeds in order: the sign-fixed Householder QR of
   `[pinned | seeds]`, with no tolerance. The hint-free start's completion.
-  [Why a QR](contributor/padded_frame_internals.md#the-start-the-pad-safe-pinned-completion-and-why-a-qr)
+  [Why a QR](contributor/extended_frame_internals.md#the-start-the-pad-safe-pinned-completion-and-why-a-qr)
 - **pushforward** (`TuckerTensorTrain.pushforward`, `UniformTuckerTensorTrain.pushforward`; backend `t3_pushforward`,
   `ut3_pushforward`; also: `J v`, the tensor of a corewise vector). The derivative of `(B, G) ↦` the tensor along a
   corewise vector `v`: the sum of the `2d` T3s with one core replaced by its direction, as a T3 of doubled ranks with
   the point's boundary legs. [Transposes](transposes.md#corewise--xapply_corewise_transposeww-c-sum_over_samples--instance)
 - **representation dependence**. The hint-free start depends on how `x_old`'s frame is represented, slot signs and
   bases at singular-value ties included, so layers and BLAS builds differ; the aligned frame does not, up to `tol`.
-  [Representation dependence](aligned_padded_frame.md#representation-dependence)
+  [Representation dependence](aligned_extended_frame.md#representation-dependence)
 - **Riesz map** (`MANIFOLD.riesz`, the backend geometries' `riesz`; also: `Π`, orthogonal gauge projection). The
   vector that represents a covector in the Hilbert–Schmidt metric: `inner(riesz(g), v) = g.pair(v)`. On a transpose
   it gives the Riemannian gradient; Newton-CG's CG applies it twice per iteration, to the direction and to its Hessian
@@ -403,10 +403,10 @@ different pages are collected at the end, in [Symbols](#symbols).
   hide a mismatch. [Tangent masks](uniform_masks_vs_ranks.md#tangent-masks-the-frames)
 - **schedule** (`oversampling`, `oversampled_passes`, `max_passes`, `tol`, `alternate`). Oversampled passes, one
   truncating pass, then two-colour pairs until both movements of a pair are below `tol` (0.05) or `max_passes` (10) is
-  reached. [The schedule](aligned_padded_frame.md#the-schedule)
+  reached. [The schedule](aligned_extended_frame.md#the-schedule)
 - **seed rows** (`seed`, `ZERO_FRAME_SEED`; also: keyed Gaussian stream, slot-indexed seeds). New
   slot `s` of a store is seeded by row `s` of a Gaussian stream keyed by seed, store and mode (or a group's first mode).
-  [The padded frame](aligned_padded_frame.md#the-padded-frame)
+  [The extended frame](aligned_extended_frame.md#the-extended-frame)
 - **shared geometry** (`shared(geometry, sharing)`; `SharedManifoldGeometry`, `CorewiseGeometry` with `sharing`). A
   geometry restricted to tied Tucker factors: its vectors are tied, and its Riesz map lands on the tied subspace.
   [Optimizing over shared factors](sharing.md#optimizing-over-shared-factors)
@@ -421,9 +421,9 @@ different pages are collected at the end, in [Symbols](#symbols).
   sweep (down, left, right over the left chain, then up); the differences are the slack.
   [Four rank stores](frame_variations.md#four-rank-stores--and-why-excess-rank-is-inert)
 - **store transport**. In an alignment pass, a store not named in `update` keeps its completion, re-expressed in the
-  new coordinates. Unrelated to vector transport. [Internals](contributor/padded_frame_internals.md#the-step-as-message-passing)
+  new coordinates. Unrelated to vector transport. [Internals](contributor/extended_frame_internals.md#the-step-as-message-passing)
 - **structurally zero** (also: zero point). A T3 with some Tucker rank or interior TT rank 0, hence the zero tensor.
-  Its frame is the empty frame. [The zero point](aligned_padded_frame.md#the-zero-point)
+  Its frame is the empty frame. [The zero point](aligned_extended_frame.md#the-zero-point)
 - **T3-SVD gauge**. The frame whose Tucker bases are the T3-SVD's singular bases, as `t3svd_orthogonal_representations`
   returns it with its singular values. [`T3FrameWeights`](weighting.md#t3frameweights--a-metric-on-a-tangent)
 - **tangent** (`T3Tangent`, `UT3Tangent`, `tv_`; also: tangent vector). A frame and coordinates representing a sum
@@ -441,7 +441,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Optimizing over shared factors](sharing.md#optimizing-over-shared-factors)
 - **two-colour pass** (`('D', 'L')`, `('U', 'R')`; `alternate=True`). A pass updating the down and left stores, then
   one updating the up and right stores, the other colour transported; avoids the period-2 cycle of simultaneous updates.
-  [The schedule](aligned_padded_frame.md#the-schedule)
+  [The schedule](aligned_extended_frame.md#the-schedule)
 - **vector transport** (`MANIFOLD.transport`). Move a tangent to the tangent space at another frame by projection.
   [The geometries](numerical_contracts.md#the-geometries-the-semantic-innernorm-live-here)
 - **zero-point frame** (`fv_zero_point_frame`; also: canonical zero-point frame). The fixed frame at the zero tensor:
@@ -552,9 +552,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **Cauchy step**. The step length `α = ‖g‖² / ‖𝒥g‖²` that minimizes the Gauss-Newton quadratic along `−g`;
   `gradient_descent` starts from it and `mc_sgd` takes it. [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
 - **cone reference**. `‖Π_{T(F)} g(0)‖`: the misfit-gradient norm at the zero tensor of `x0`'s ranks, on the frame
-  aligned with that gradient (`padded_start` from the zero tensor), passed to Newton as `g0norm_newton`. With
+  aligned with that gradient (`extended_start` from the zero tensor), passed to Newton as `g0norm_newton`. With
   `max_passes=0` it is taken at the hint-free start there, a different frame from `'zero'`'s, so the two values
-  differ. [In the optimizers](aligned_padded_frame.md#continuing-a-fit-at-higher-ranks)
+  differ. [In the optimizers](aligned_extended_frame.md#continuing-a-fit-at-higher-ranks)
 - **`continuation_ranks`** (`compute_continuation_ranks`; `tau`, `n_chunk`, `max_grow`, `kappa_guard`; also:
   condition-number continuation). Propose the next ranks from the iterate's spectra, growing edges with `κi` at least a
   factor `tau` below the worst; the current ranks mean stop. [The idea](rank_continuation.md#the-idea-section-541)
@@ -635,11 +635,11 @@ different pages are collected at the end, in [Symbols](#symbols).
   [The Newton system](contributor/fitting_internals.md#the-newton-system-and-its-solver)
 - **oversampled ranks** (`oversampled_ranks`; also: working ranks). The ranks plus `p` on every Tucker rank and
   interior bond, made structurally minimal and never below the input: the alignment's ranks before truncation.
-  [The schedule](aligned_padded_frame.md#the-schedule)
-- **padded start** (`padded_start`; `newton_cg(start_base_point=)`). The start of a fit continued at higher ranks:
-  `x_old` at the target ranks, at its aligned padded frame with the misfit gradient as hint; Newton takes it as
+  [The schedule](aligned_extended_frame.md#the-schedule)
+- **extended start** (`extended_start`; `newton_cg(start_base_point=)`). The start of a fit continued at higher ranks:
+  `x_old` at the target ranks, at its aligned extended frame with the misfit gradient as hint; Newton takes it as
   `start_base_point`.
-  [In the optimizers](aligned_padded_frame.md#continuing-a-fit-at-higher-ranks)
+  [In the optimizers](aligned_extended_frame.md#continuing-a-fit-at-higher-ranks)
 - **phase timing** (`newton_cg(timing=True)`; `PhaseSeconds`, `NewtonTiming`, `stats['timing']`; also: phase, window,
   one-offs, compile wait, compile column). Splits each row's `wall_time` window into phases (the model build's parts,
   the gradient, the reference, CG, the step's forms, the trials, the tracking product, the remainder), with jax's
@@ -750,7 +750,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **doctest** (also: reproducible example). Docstring and doc-page examples are run in CI, so they must reproduce
   exactly; they teach, coverage belongs in `tests/`. [Doctest style](contributor/doctest_style.md)
 - **eager jax**. Running jax operations outside `jit`: each new structure compiles op by op, slowly and with many
-  memory mappings. With jax inputs, pass `use_jit=True`. [Jit or eager](aligned_padded_frame.md#jit-or-eager)
+  memory mappings. With jax inputs, pass `use_jit=True`. [Jit or eager](aligned_extended_frame.md#jit-or-eager)
 - **equality is explicit** (`allclose`, `corewise_equal`; `ExplicitEquality`). `==` raises on the runtime classes;
   `allclose` compares what objects represent, per stack element; `corewise_equal` compares stored bits (a uniform
   object's on its real slots).
@@ -772,7 +772,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   it is static structure (the masks). [The decode table](reading_signatures.md#the-decode-table)
 - **import-graph test** (`tests/test_import_graph.py`). Checks that the backend import graph is acyclic and that
   `backend/optimization/optimizers.py` imports only `common`, `regularization` and `corewise`.
-  [The padded start](contributor/padded_frame_internals.md#the-padded-start-on-the-fitting-side)
+  [The extended start](contributor/extended_frame_internals.md#the-extended-start-on-the-fitting-side)
 - **intended asymmetries**. Places where the uniform layer deliberately offers less (no `to_vector`, no `rtol`/`atol`
   truncation, …); not TODOs. [Intended asymmetries](naming_conventions.md#intended-asymmetries-uniform-vs-ragged)
 - **jax-absent policy** (`common.jax_or_warn`). A request for jax (`use_jax=True`, `to_jax`, `use_jit=True`) without
@@ -814,7 +814,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   program silently reuses the old one. [The principles](contributor/scan_body_principles.md#the-principles)
 - **seam**. A boundary where two parts of the library hand data across in a fixed form: the ragged/uniform seam
   (`t3_to_ut3`, `ut3_to_t3`), the split `precompute` → `*_from_sweep` seam, the optimizer seam (geometry members).
-  [The padded start](contributor/padded_frame_internals.md#the-padded-start-on-the-fitting-side)
+  [The extended start](contributor/extended_frame_internals.md#the-extended-start-on-the-fitting-side)
 - **semantic markers** (`corewise`, `numerically_`, `_trs`, `_hessian`, `_tangent`, `_from_sweep`, `lift`). Name parts
   that separate same-looking near-twins with different math; `corewise` and `numerically_` are rename-invariant.
   [Semantic markers](naming_conventions.md#semantic-markers-load-bearing--you-can-trust-them)
@@ -859,7 +859,7 @@ The letters below also carry other meanings on some pages.
 | `r` | TT rank `ri`; the padded TT width (uniform); the residual `r` (fitting pages) |
 | `K` | the tangent stack (batching, naming conventions, signatures); the curvature operators `K_{Aᵀω²r}`, `K_{grad f}` (§4.12, `LocalModel` docstrings) and `K_N = K_{Aᵀω²r} − K_{grad f}` (§4.14). Before 2026.5.0 some pages also wrote `K` for the derivative order, now `order` |
 | `W` | the probe stack (batching, signatures); a `T3Weights` variable (`weighting.md`); the Khatri–Rao factor `Wi` (`t3m_methods.md`); the up-matricization `Wi` (shared-factor math note) |
-| `P` | the jets on the box `F` (Taylor coefficients, the product truncated to `F`): the ring, and its group of jet axes in contraction strings (`'PWCa,Caib,PWCi->PWCb'`) and shape families (`P + W + [K] + C`); `P*` its dual, in slot coordinates; `P_in,i` the input jets of mode `i`, on their own box `F_in,i` (written `P_in_i` in comments: `ww[i]` is in `P_in_i⊗V_i`); `index^d` the entries sample, `d` indices per sample, which stand for the basis vectors `e_index` and do not move with a change of coordinates. Also: the derivative direction (`pp`); a completion `P⁺` (`aligned_padded_frame.md` movement, the padded-frame note); the tangent projector `P_X` / `P_F`; the core parameter space (`CorewiseGeometry`); T4S's left frame core, our `L` (see **T4S**; the paper ↔ code maps, `batching_and_stacking.md` §8 and `entries_apply_probe.md` §8, keep the paper's letters) |
+| `P` | the jets on the box `F` (Taylor coefficients, the product truncated to `F`): the ring, and its group of jet axes in contraction strings (`'PWCa,Caib,PWCi->PWCb'`) and shape families (`P + W + [K] + C`); `P*` its dual, in slot coordinates; `P_in,i` the input jets of mode `i`, on their own box `F_in,i` (written `P_in_i` in comments: `ww[i]` is in `P_in_i⊗V_i`); `index^d` the entries sample, `d` indices per sample, which stand for the basis vectors `e_index` and do not move with a change of coordinates. Also: the derivative direction (`pp`); a completion `P⁺` (`aligned_extended_frame.md` movement, the padded-frame note); the tangent projector `P_X` / `P_F`; the core parameter space (`CorewiseGeometry`); T4S's left frame core, our `L` (see **T4S**; the paper ↔ code maps, `batching_and_stacking.md` §8 and `entries_apply_probe.md` §8, keep the paper's letters) |
 | `Q` | the dual-jet group (dual jets held in the sampling engine's flipped form); reserved, in no string yet |
 | `F` | the box `F = (n_1 + 1, ..., n_m + 1)` of a jet shape `order = (n_1, ..., n_m)`, the sizes of a full jet's axes; `F_in,i`, the jet sizes of the input jets `w[i]`, written `F_in[i]` in signatures (packed for the uniform layout, `F_in`: the largest `F_in[i]` on each axis); a frame in `P_F`, `T(F)`, `Π_{T(F)}` and the padded-frame note's edge frame `F_{x→t}` |
 | `M` | the data metric `M: Y* → Y`, `diag(ω²)` in the misfit `½ <r, M r>`, the user's inner product on the data space; possibly a loss Hessian later; the manifold (**manifold**, `T_xM`), a collision accepted |
@@ -874,7 +874,7 @@ The letters below also carry other meanings on some pages.
 | `τ` | the continuation's threshold `tau` (grow an edge whose `κi` is a factor `tau` below the worst; rank continuation); the switch's hit threshold `τ = switch_tau` (§4.14); the tangent edge variables `τ`, `τ̃` (probing, the T4S paper ↔ code map) |
 | `η`, `σ` | `η`: the central edge variable and the CG forcing term; `σ`: singular values, a tangent edge variable, and `lift_sigma_min` in the display |
 | `Π` | the gauge projection on coordinates (`MANIFOLD.riesz`); `Π_{T(F)}`, the ambient projection onto a frame's tangent space (aligned-frame pages) |
-| `Ψ` | the padded-frame messages and products (`Ψ_{a→b}` in the padded-frame note, `Ψ` in `contributor/padded_frame_internals.md`, `Psi` in code), beside the note's edge frame `F_{x→t}`; before 2026.5.0 written `D` |
+| `Ψ` | the padded-frame messages and products (`Ψ_{a→b}` in the padded-frame note, `Ψ` in `contributor/extended_frame_internals.md`, `Psi` in code), beside the note's edge frame `F_{x→t}`; before 2026.5.0 written `D` |
 | `X`, `x` | the T3 iterate; the sample location of a derivative measurement (derivative examples, "probe vectors X" in derivative-model docstrings) |
 | `T` | the frame factors `Ti` (exact-Hessian note); the tangent space `T(F)` (padded-frame pages); the represented tensor (shared-factor note) |
 | `d` | the number of modes; the leading supercore axis (uniform layer); a leading `d` in a local name's suffix is the supercore or derivative axis; upright, the differential (`dΦ`, `d²Φ`: `curvature_internals.md`, the exact-Hessian and symmetric-probe notes), told apart from the mode count by context. Before 2026.5.0 the differential was `D` |

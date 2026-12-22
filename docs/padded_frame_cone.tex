@@ -1,15 +1,15 @@
 \documentclass[11pt]{article}
 
 % ---------------------------------------------------------------------------
-%  The aligned padded frame of a Tucker tensor train and the cone reference:
+%  The aligned extended frame of a Tucker tensor train and the cone reference:
 %  completing frames at a rank increase by truncating A + eps S with projection-only
 %  access to S, specialized to T3s -- the mathematical companion of the user guide
-%  docs/aligned_padded_frame.md and the design record
-%  docs/contributor/padded_frame_internals.md (2026.4.0).
+%  docs/aligned_extended_frame.md and the design record
+%  docs/contributor/extended_frame_internals.md (2026.4.0).
 %
 %  Compile with pdflatex (needs: amsmath, amssymb, amsthm, mathtools, algorithm,
 %  algpseudocode, booktabs, url, hyperref, geometry -- all standard):
-%      latexmk -pdf padded_frame_cone.tex
+%      latexmk -pdf extended_frame_cone.tex
 %
 %  It specializes the maintainer's note "Completing frames by truncating A + eps S, with
 %  projection-only access" (general trees) to T3s, and cites the implemented functions.
@@ -47,7 +47,7 @@
 \theoremstyle{plain}
 \newtheorem{proposition}{Proposition}
 
-\title{The aligned padded frame of a Tucker tensor train,\\ and the cone reference}
+\title{The aligned extended frame of a Tucker tensor train,\\ and the cone reference}
 \author{T3Toolbox 2026.4.0}
 \date{}
 
@@ -89,7 +89,7 @@ tangent space of the fixed-rank manifold at $A$, and $N=\Pi_{T^\perp}S$ the norm
 the new ranks, $T(F)$ is its tangent space. $\|\cdot\|$ is the Frobenius norm.
 
 % ===========================================================================
-\section{Frames of a T3, and padded frames}\label{sec:frames}
+\section{Frames of a T3, and extended frames}\label{sec:frames}
 
 A T3 is a tree: Tucker leaves $\ell_i$ (physical size $N_i$) and TT cores $c_i$ in a chain (the orthogonal frame of a
 T3 is T4S \cite{T4S} App.~A.1, A.3, Algorithm~11). For a directed edge
@@ -120,15 +120,15 @@ $c_i\to c_{i-1}$ & \code{right[i]}, $i\ge 1$ & $R_i\in\R^{r_{R,i}\times n_{D,i}\
 point, not frame cores of an edge.}\label{tab:stores}
 \end{table}
 
-\begin{definition}[padded frame]
-A \emph{padded frame} of $A$ at larger stores has, in every store, the old frame core bitwise in the leading slots
+\begin{definition}[extended frame]
+An \emph{extended frame} of $A$ at larger stores has, in every store, the old frame core bitwise in the leading slots
 (the \emph{A-block}, $\Abar_{x\to t}$, of width $r_e$) and an orthonormal \emph{completion} $P_{x\to t}$ of width
 $k_e$ in the trailing slots (the \emph{P-block}). An A-block core is zero unless every input slot is in its
 A-part. The carriers hold $A$'s content only.
 \end{definition}
 
-Every padded frame represents $X_0$, whatever the completion: the two base-point chains run through A-parts only.
-The \emph{empty frame} (\code{padded_frames.fv_empty_frame}, \code{uniform_padded_frames.ufv_empty_frame}) is the
+Every extended frame represents $X_0$, whatever the completion: the two base-point chains run through A-parts only.
+The \emph{empty frame} (\code{extended_frames.fv_empty_frame}, \code{uniform_extended_frames.ufv_empty_frame}) is the
 orthogonal representation of the rank-0 T3, Tucker ranks $(0,\dots,0)$ and TT ranks $(1,0,\dots,0,1)$: zero-width
 rank axes except the boundary bonds. It is the old frame of the zero tensor, so a start or an alignment at the zero
 tensor is the general construction with no A-blocks, not a special case.
@@ -163,7 +163,7 @@ $\|N\|^2$, against $0.59$ for the best completion found. The loop of the next se
 \section{Projection-only access: the alignment loop}\label{sec:loop}
 
 When $S$ can only be projected, run the formal truncation on $A+\eps Z$, where $Z=\Pi_{T(F)}S$ is the projection of
-$S$ onto the tangent space of the current padded frame, and repeat:
+$S$ onto the tangent space of the current extended frame, and repeat:
 \begin{equation}\label{eq:loop}
   F \;\leftarrow\; \operatorname{step}\bigl(F,\;\Pi_{T(F)}S\bigr).
 \end{equation}
@@ -192,7 +192,7 @@ completion spans the leading new directions of its own content, given the other 
 Equivalently (the note's stopping criterion), at every edge the content entering through the far completion already
 lies in the near completion, provided the $k\times k$ matrix $P_{a\to b}^\T S P_{b\to a}$ is invertible. In the
 library's terms: one more pass moves nothing, and a pass updating any one store alone (the others transported,
-\S\ref{sec:schedule}) moves nothing. The docstring of \code{fv_aligned_padded_frame} demonstrates both.
+\S\ref{sec:schedule}) moves nothing. The docstring of \code{fv_aligned_extended_frame} demonstrates both.
 
 \subsection{The captured energy: stationary, not maximal}
 
@@ -231,7 +231,7 @@ $E$ counts content of rank up to $2k$ (its maximum puts $P$ and $Q$ on \emph{dif
 is the wrong objective for a completion; the loop does not maximize it. What carries over to trees is stationarity
 (the \emph{Galerkin-type condition}): the completions are a stationary point of $E$, so rotating one store's
 completion out of its span changes the captured energy only at second order. Measured on a $d=4$ T3 at a converged
-fixed point (\code{fv_aligned_padded_frame} at $\mathrm{tol}=10^{-12}$): rotating any one of ten completed stores by
+fixed point (\code{fv_aligned_extended_frame} at $\mathrm{tol}=10^{-12}$): rotating any one of ten completed stores by
 $h=10^{-3}$ and $10^{-4}$ changed $E$ in the ratio $100.0$ (second order), and always upward, as in the matrix case.
 
 \subsection{The cone merit: local maxima}
@@ -311,7 +311,7 @@ completion did not turn.
 \begin{algorithm}[t]
 \caption{One alignment step (ragged)}\label{alg:step}
 \begin{algorithmic}[1]
-\Require padded frame $F$; variations $(V,H)$ of $Z$ at $F$; old ranks; output ranks; \code{update}
+\Require extended frame $F$; variations $(V,H)$ of $Z$ at $F$; old ranks; output ranks; \code{update}
 \State Stage 1 (old frames): the up store's messages ($c_i\to\ell_i$); left messages from the far end; right messages
 from the near end; the down store's messages ($\ell_i\to c_i$); each $(\Phi,\Xi)$.
 \Impl{\code{_up_message}, \code{_left_message_step}, \code{_right_message_step} (scan bodies), \code{_down_message};
@@ -323,7 +323,7 @@ new coordinates, $Y$ by \eqref{eq:edge}, $P^+$, $o$, $\Psi$, movement.
 \code{_down_edge}, \code{_left_edge_step}, \code{_right_edge_step}, \code{_up_edge}.}
 \State A store not in \code{update} is transported: $Y=g_{\mathrm{old}}$.
 \State Carriers: the old content, embedded. Return the frame and the largest movement.
-\Impl{\code{padded_frames.tv_align_padded_frame}; frontend one pass: \code{T3Tangent.align_padded}.}
+\Impl{\code{extended_frames.tv_align_extended_frame}; frontend one pass: \code{T3Tangent.align_extended}.}
 \end{algorithmic}
 \end{algorithm}
 
@@ -331,7 +331,7 @@ The messages past the chain's ends are zero-size arrays, so every core runs the 
 A pass that updates some stores and transports others may not also truncate a transported store: a transported
 completion can lose directions arbitrarily in a truncated neighbour's coordinates, so the step raises.
 
-\paragraph{The uniform twin.} \code{uniform_padded_frames.utv_align_padded_frame} computes the same step on padded
+\paragraph{The uniform twin.} \code{uniform_extended_frames.utv_align_extended_frame} computes the same step on padded
 supercores in block layout ($[\text{A-block}\mid\text{P-block}]$ per slot, the split $(N_a,R_b)$ static). The edge is
 one \code{linalg.pad_safe_svd} of $[\Abar\mid Y_\perp/(4\|Y_\perp\|)]$: the pins have singular value $1$ and the scaled
 content at most $1/4$, so the pins lead, and a host one-hot selects the $k^+$ triplets after them. Every count comes
@@ -340,23 +340,23 @@ from the masks; no rank is decided from content.
 % ===========================================================================
 \section{The start}\label{sec:start}
 
-The loop starts from the hint-free padded frame. Every store's new slot $s$ is seeded by row $s$ of a keyed Gaussian
+The loop starts from the hint-free extended frame. Every store's new slot $s$ is seeded by row $s$ of a keyed Gaussian
 stream, \code{RandomState([seed, store tag, key])} (tags down 0, up 1, left 2, right 3; the key is the mode, or a
 sharing group's first mode), with the ragged unfolding's row length; a start at old width $w$ uses rows
 $w,\dots,w+k-1$. The seeds are completed against the A-block in Gram--Schmidt order by the sign-fixed Householder
 QR of $[\Abar\mid\text{seeds}]$.
 
 \begin{algorithm}[t]
-\caption{The hint-free padded frame}\label{alg:start}
+\caption{The hint-free extended frame}\label{alg:start}
 \begin{algorithmic}[1]
 \Require old frame (or the empty frame); target ranks; \code{sharing}; \code{seed}
 \For{each store and core}
   \State embed the old core in the leading slots; seeds $\gets$ rows $w..w+k-1$ of its keyed stream
   \State completion $\gets$ \code{pinned_completion}$(\Abar, \text{seeds}, k)$
 \EndFor
-\Impl{\code{padded_frames.fv_padded_frame} (\code{_seed_rows}, \code{_padded_core}, \code{_padded_tucker_factor});
-uniform: \code{uniform_padded_frames.ufv_padded_frame}, the same rows placed at the real rows, completed by
-\code{linalg.pad_safe_pinned_completion}; frontend \code{T3BasePoint.padded}, \code{UT3BasePoint.padded}.}
+\Impl{\code{extended_frames.fv_extended_frame} (\code{_seed_rows}, \code{_extended_core}, \code{_extended_tucker_factor});
+uniform: \code{uniform_extended_frames.ufv_extended_frame}, the same rows placed at the real rows, completed by
+\code{linalg.pad_safe_pinned_completion}; frontend \code{T3BasePoint.extended}, \code{UT3BasePoint.extended}.}
 \end{algorithmic}
 \end{algorithm}
 
@@ -376,7 +376,7 @@ The aligned output does not have this dependence, up to its tolerance (\S\ref{se
 \section{The schedule}\label{sec:schedule}
 
 \begin{algorithm}[t]
-\caption{The aligned padded frame}\label{alg:loop}
+\caption{The aligned extended frame}\label{alg:loop}
 \begin{algorithmic}[1]
 \Require old frame; target ranks; hint $S$ and \code{project}; $p$, $n_{\mathrm{over}}$, $\mathrm{cap}$, tol,
 \code{alternate}
@@ -390,10 +390,10 @@ the target stores; $n_{\mathrm{over}}\gets\min(n_{\mathrm{over}},\mathrm{cap}-1)
   \State \textbf{if} both movements $<$ tol \textbf{then stop}
 \EndWhile
 \State \textbf{if} one slot is left and not stopped: one more \code{('D', 'L')} step
-\Impl{\code{padded_frames.fv_aligned_padded_frame} (host loop; \code{use_jit}: a memoized jitted step);
-\code{uniform_padded_frames.ufv_aligned_padded_frame} (\code{use_jit}: the whole loop as one \code{jax.jit},
-compacted to the level's widths at exit); frontend \code{tangent_vectors.fv_aligned_padded_frame},
-\code{uniform_tangent_vectors.ufv_aligned_padded_frame}.}
+\Impl{\code{extended_frames.fv_aligned_extended_frame} (host loop; \code{use_jit}: a memoized jitted step);
+\code{uniform_extended_frames.ufv_aligned_extended_frame} (\code{use_jit}: the whole loop as one \code{jax.jit},
+compacted to the level's widths at exit); frontend \code{tangent_vectors.fv_aligned_extended_frame},
+\code{uniform_tangent_vectors.ufv_aligned_extended_frame}.}
 \end{algorithmic}
 \end{algorithm}
 
@@ -437,11 +437,11 @@ hint-free start, a different frame from \code{'zero'}'s (\code{fv_zero_point_fra
 \caption{The cone reference, and a problem's aligned start}\label{alg:cone}
 \begin{algorithmic}[1]
 \State $r_0\gets$ forward$(0)-$data
-\State $F_0\gets$ the geometry's \code{aligned_padded_frame} at $x_0$ from the zero tensor, with \code{project} $=$
+\State $F_0\gets$ the geometry's \code{aligned_extended_frame} at $x_0$ from the zero tensor, with \code{project} $=$
 \code{_misfit_gradient_at} and hint $(\text{problem},r_0)$
 \State $g\gets$ \code{_misfit_gradient_at} at $F_0$; \Return $\ip{g}{g}_{F_0}^{1/2}$
 \Impl{\code{backend.optimization.optimizers._cone_reference}; the start after a rank increase (\code{padded_from=x_old}) is the
-same member call from $x_{\mathrm{old}}$ with the residual at $x_0$: \code{backend.optimization.optimizers.padded_start}.}
+same member call from $x_{\mathrm{old}}$ with the residual at $x_0$: \code{backend.optimization.optimizers.extended_start}.}
 \end{algorithmic}
 \end{algorithm}
 

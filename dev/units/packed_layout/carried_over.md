@@ -47,7 +47,7 @@ Each is held in full in `09_DECISIONS.md`.
     corewise operations live; the name "Hessian"), pending since 2026-11-21.
 13. **Two classes named `LeastSquaresBatch`.** Nick accepted the shared name explicitly; it forced module-qualified
     messages and `repr`s, and a refusal of the backend class at every frontend entry (the orchestrator's addition).
-14. **The released extension protocol `aligned_padded_frame`** now always takes `timing` and returns four elements, a
+14. **The released extension protocol `aligned_extended_frame`** now always takes `timing` and returns four elements, a
     G3 consequence; Nick was told, with no recorded answer.
 
 ---

@@ -19,7 +19,7 @@ code uses the simplest one that meets the contract:
 
 Between those points the data stays where it is. Arithmetic does no compaction
 ([`../uniform_masks_vs_ranks.md`](../uniform_masks_vs_ranks.md)); the one compaction is the aligned
-frame's `ufv_compact_frame` ([`padded_frame_internals.md`](padded_frame_internals.md)).
+frame's `ufv_compact_frame` ([`extended_frame_internals.md`](extended_frame_internals.md)).
 
 ## Ranks that are not minimal
 

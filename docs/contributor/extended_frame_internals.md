@@ -1,7 +1,7 @@
 # Padded and aligned frames: internals
 
-For someone changing `backend/algebra/padded_frames.py`, `backend/algebra/uniform_padded_frames.py` or the
-padded start that uses them. The user-facing story is [`../aligned_padded_frame.md`](../aligned_padded_frame.md);
+For someone changing `backend/algebra/extended_frames.py`, `backend/algebra/uniform_extended_frames.py` or the
+extended start that uses them. The user-facing story is [`../aligned_extended_frame.md`](../aligned_extended_frame.md);
 the mathematics, with proofs and measurements, is the note [`../padded_frame_cone.tex`](../padded_frame_cone.tex)
 (+pdf).
 
@@ -11,7 +11,7 @@ the mathematics, with proofs and measurements, is the note [`../padded_frame_con
 | the uniform step or the compaction | [The uniform layer: block layout](#the-uniform-layer-block-layout) |
 | the hint-free start | [The start](#the-start-the-pad-safe-pinned-completion-and-why-a-qr) |
 | what is jitted, or compile counts | [Jit](#jit-kernels-getters-and-compile-accounting) |
-| the start of a fit at higher ranks | [The padded start](#the-padded-start-on-the-fitting-side) |
+| the start of a fit at higher ranks | [The extended start](#the-extended-start-on-the-fitting-side) |
 | anything: which tests guard it | [Where the guarantees live](#where-the-guarantees-live) |
 
 ## The step as message passing
@@ -29,11 +29,11 @@ its name (the up store's edges point down, from chain to leaf;
 | `c_i → c_(i-1)` | `right[i]`, `i ≥ 1` | bond `i` |
 
 The end cores `left[d-1]` and `right[0]` face no edge of the tree: their outer legs are the boundary bonds. From a
-nonzero old point they keep the old content, which spans those legs; from the zero tensor the padded start seeds
-their one new slot like any other, and an alignment step sets them to the unit core with a one in the first entry. A padded frame has the old frame in the leading slots of each store (the **old block**) and the
+nonzero old point they keep the old content, which spans those legs; from the zero tensor the extended start seeds
+their one new slot like any other, and an alignment step sets them to the unit core with a one in the first entry. An extended frame has the old frame in the leading slots of each store (the **old block**) and the
 completion in the trailing ones (the **new block**).
 
-`tv_align_padded_frame` replaces every completion by the leading new directions of a tangent vector's normal content
+`tv_align_extended_frame` replaces every completion by the leading new directions of a tangent vector's normal content
 at that edge, with the old block pinned. It does this without ever forming the doubled-rank tangent, in two
 message-passing stages:
 
@@ -79,7 +79,7 @@ best value does not depend on which side. The math note (§5) has the matrix pro
 
 ## The uniform layer: block layout
 
-Every rank slot of a uniform padded frame is `[old block | new block]`, each padded to one width with its own mask. The
+Every rank slot of a uniform extended frame is `[old block | new block]`, each padded to one width with its own mask. The
 only positional fact is the static split `(Na, Rb)`, the old block's Tucker and bond widths. The old block is the old
 frame's supercores as given, with whatever gappy mask pattern they have; junk is zeroed once, at entry, and nothing
 assumes the junk comes last on input.
@@ -115,22 +115,22 @@ neighbours' slot coordinates, and a Gaussian row does not flip when a slot's sig
 orthogonalizations pick different signs and different bases at ties, so their starts differ (generically by about
 1.0 in span). The aligned output is representation-independent to `tol`, so this does not matter downstream. The
 tests compare the layers' starts per layer, each against its own old frame
-(`tests/backend/test_uniform_padded_frame.py`, `TestStartChains`).
+(`tests/backend/test_uniform_extended_frame.py`, `TestStartChains`).
 
 ## Jit: kernels, getters, and compile accounting
 
 Nothing jits unless asked.
 
-- **The kernels are jittable and module-level.** The ragged step is `tv_align_padded_frame` itself. The uniform step
+- **The kernels are jittable and module-level.** The ragged step is `tv_align_extended_frame` itself. The uniform step
   is `_utv_align_kernel(dynamic, skeleton, split, update)`; its host-side preparation (masks, row masks, pin counts,
   selections, group tables) goes into the `StaticSkeleton` through `partition_static`.
 - **The memoized getters.** `_jitted(fn, static_argnums)` is an `lru_cache` around `jax.jit`, so one wrapper per
   function persists across calls and its programs are reused.
-  - **Ragged** (`fv_aligned_padded_frame(use_jit=True)`): the host loop calls `_jitted(tv_align_padded_frame,
+  - **Ragged** (`fv_aligned_extended_frame(use_jit=True)`): the host loop calls `_jitted(tv_align_extended_frame,
     (2, …, 7))`, with the old ranks, output ranks, `sharing` and `update` as statics. A level compiles at most four
     step programs: the oversampled `('D', 'U', 'L', 'R')`, the truncating `('D', 'U', 'L', 'R')`, `('D', 'L')` and
     `('U', 'R')`. The projection runs eagerly between steps.
-  - **Uniform** (`ufv_aligned_padded_frame(use_jit=True)`): the whole loop is
+  - **Uniform** (`ufv_aligned_extended_frame(use_jit=True)`): the whole loop is
     `_jitted(_ufv_aligned_loop_kernel, (2, 3, 4, 5))`. The statics are the skeleton (structure and masks), `project`,
     the hashable `schedule` (working and target ranks, sharing, seed, `n_over`, `max_passes`, `alternate`, level
     widths) and `use_jit`. The traced part is the old frame's and the hint's arrays, and `tol`. Inside: a `fori_loop`
@@ -149,15 +149,15 @@ Nothing jits unless asked.
   65,530. The tests release them with `jax.clear_caches()` (`_release_jax_programs` in `tests/test_dispatch.py`).
   The loops do not warn; the user doc recommends `use_jit=True` for jax.
 
-## The padded start (on the fitting side)
+## The extended start (on the fitting side)
 
 The function that starts a fit at higher ranks builds a start from a point and a batch, and runs no optimizer, so it lives
 in `backend/optimization/fitting.py`:
-`padded_start(batch, x_old, tucker_ranks, tt_ranks, sharing=, ...)`. It makes the old frame (the empty frame
+`extended_start(batch, x_old, tucker_ranks, tt_ranks, sharing=, ...)`. It makes the old frame (the empty frame
 when `x_old` is structurally zero, any Tucker or interior TT rank 0; else `t3_orthogonal_representations` or its
 uniform twin), calls the layer's loop with the hint `(batch, old centers[, old masks])` and the projection
-`_padded_misfit_gradient(sharing)`, and pads the old centers to the aligned frame. The projection pads the old
-centers to each pass's frame (`fv_padded_centers`, `ufv_padded_centers`), makes one call of `fit_variables` wanting `g` at that
+`_extended_misfit_gradient(sharing)`, and pads the old centers to the aligned frame. The projection pads the old
+centers to each pass's frame (`fv_extended_centers`, `ufv_extended_centers`), makes one call of `fit_variables` wanting `g` at that
 point, and takes its Riesz image by the manifold geometry at that frame (the ragged geometry with `sharing`; on the
 uniform layer `from_frame` with the frame's own masks, since the loop's frames change width). It is memoized on
 `sharing`, so the uniform whole-loop jit, which takes it as a static, sees one key per fit. On the uniform
@@ -172,10 +172,10 @@ and could decide ranks from content.
 
 ## Where the guarantees live
 
-- `tests/backend/test_padded_frame.py`: the ragged start (the convention reference), step (against dense
+- `tests/backend/test_extended_frame.py`: the ragged start (the convention reference), step (against dense
   oracles) and loop (the pair rule).
-- `tests/backend/test_uniform_padded_frame.py`: the uniform twins against the ragged ones per element,
+- `tests/backend/test_uniform_extended_frame.py`: the uniform twins against the ragged ones per element,
   the chains.
-- `tests/backend/test_padded_start.py`: `padded_start` and the start it gives Newton.
-- `tests/test_aligned_padded_frame_frontend.py`: the frontend twins and the frontend `padded_start`.
+- `tests/backend/test_extended_start.py`: `extended_start` and the start it gives Newton.
+- `tests/test_aligned_extended_frame_frontend.py`: the frontend twins and the frontend `extended_start`.
 - `tests/test_dispatch.py`: dispatch rows for every public function, and the jit equivalence and compile counts.

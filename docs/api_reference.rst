@@ -109,7 +109,7 @@ Backend modules follow the family-prefix grammar (``t3_`` ragged tensor, ``ut3_`
   uniform mirrors (:py:mod:`~t3toolbox.backend.algebra.ufv_conversions`,
   :py:mod:`~t3toolbox.backend.algebra.ufv_masking`, :py:mod:`~t3toolbox.backend.algebra.ufv_operations`,
   :py:mod:`~t3toolbox.backend.algebra.utv_operations`); the padded and aligned frames,
-  :py:mod:`~t3toolbox.backend.algebra.padded_frames` and :py:mod:`~t3toolbox.backend.algebra.uniform_padded_frames`.
+  :py:mod:`~t3toolbox.backend.algebra.extended_frames` and :py:mod:`~t3toolbox.backend.algebra.uniform_extended_frames`.
 - **Sampling** (grouped by sampling type, the deliberate exception):
   :py:mod:`~t3toolbox.backend.sampling.probing`, :py:mod:`~t3toolbox.backend.sampling.apply`,
   :py:mod:`~t3toolbox.backend.sampling.entries`, and the

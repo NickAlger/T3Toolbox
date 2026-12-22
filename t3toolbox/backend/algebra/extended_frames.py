@@ -2,21 +2,21 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""The padded frame at a zero-padded rank increase, on ragged frame data.
+"""The extended frame at a zero-padded rank increase, on ragged frame data.
 
-``fv_empty_frame`` is the frame of the zero tensor. ``fv_padded_frame`` is the hint-free start: an old frame in the
+``fv_empty_frame`` is the frame of the zero tensor. ``fv_extended_frame`` is the hint-free start: an old frame in the
 leading slots of every store (the four families of frame cores, down / up / left / right, each named for the side of
 its edges that its cores occupy; :doc:`/frame_variations`, "Four rank stores"), and the new slots completed by a
 data-independent convention.
-``tv_align_padded_frame`` is one alignment step: every completion replaced by the leading new directions of a tangent
+``tv_align_extended_frame`` is one alignment step: every completion replaced by the leading new directions of a tangent
 vector at the frame, the old blocks held fixed (unrooted message passing over the T3 tree's directed edges).
-``fv_aligned_padded_frame`` is the loop: from the start at oversampled working ranks, steps against the projection of
+``fv_aligned_extended_frame`` is the loop: from the start at oversampled working ranks, steps against the projection of
 one fixed tensor, a truncating pass to the target ranks, then two-colour passes in ``(('D', 'L'), ('U', 'R'))`` pairs.
 The ``ALIGN_*`` constants are the loop's defaults, named once here. Everything runs eagerly unless the loop is asked for
 jit (``use_jit``): then the old frame goes to jax and the loop calls a memoized jitted step.
 
-A limitation of this implementation, not of the mathematics: ``fv_padded_frame``, ``tv_align_padded_frame`` and
-``fv_aligned_padded_frame`` take frames with boundary legs of size 1 (``rL[0] = rR[d] = 1``) and ranks with boundary TT
+A limitation of this implementation, not of the mathematics: ``fv_extended_frame``, ``tv_align_extended_frame`` and
+``fv_aligned_extended_frame`` take frames with boundary legs of size 1 (``rL[0] = rR[d] = 1``) and ranks with boundary TT
 ranks 1, and refuse others.
 """
 import functools as ft
@@ -39,13 +39,13 @@ __all__ = [
     'ALIGN_TOL',
     'ALIGN_ALTERNATE',
     'fv_empty_frame',
-    'fv_padded_frame',
-    'fv_padded_centers',
-    'tv_align_padded_frame',
-    'fv_aligned_padded_frame',
+    'fv_extended_frame',
+    'fv_extended_centers',
+    'tv_align_extended_frame',
+    'fv_aligned_extended_frame',
 ]
 
-# In the signatures below, the old frame's and the old point's stores are the old blocks of a padded frame: old_nD and
+# In the signatures below, the old frame's and the old point's stores are the old blocks of an extended frame: old_nD and
 # so on.
 
 ALIGN_OVERSAMPLING = 5          # the alignment loops' defaults, named once; the members and the frontend twins use them
@@ -101,7 +101,7 @@ def _frame_core_shapes(
     return down, up, left, right
 
 
-def _require_padded_layout(
+def _require_extended_layout(
         who:     str,                                                   # the function, for the message
         name:    str,                                                   # the frame's argument, for the message
         shape:   Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
@@ -140,7 +140,7 @@ def _rank_stores(
     limitation of this implementation."""
     stores = ranks.compute_orthogonal_representation_ranks(shape, tuple(tucker_ranks), tuple(tt_ranks))
     if tt_ranks[0] != 1 or tt_ranks[-1] != 1:
-        raise ValueError('the %s boundary TT ranks are (%d, %d). The padded frames are built for boundary TT ranks of 1 '
+        raise ValueError('the %s boundary TT ranks are (%d, %d). The extended frames are built for boundary TT ranks of 1 '
                          'only, a limitation of this implementation.' % (which, tt_ranks[0], tt_ranks[-1]))
     return stores
 
@@ -183,7 +183,7 @@ def _embed(
     return linalg.pad_or_truncate(A, [(0, 0)] * nC + [(0, t - a) for t, a in zip(shape, A.shape[nC:])])
 
 
-def _padded_core(
+def _extended_core(
         old:     Annotated[NDArray, Spec(shape='C+(q1, q2, q3)')],             # an old TT or up core
         widths:  Annotated[Tuple[int, int, int], Spec(value='(w1, w2, w3)')],  # the padded core's widths, each at least
                                                                                #   old's
@@ -193,7 +193,7 @@ def _padded_core(
         key:     int,                                                          # the core's mode
         seed:    int,
 ) -> Annotated[NDArray, Spec(shape='C+(w1, w2, w3)')]:  # old in the leading slots, then the completed new output slots
-    """A TT or up core of the padded frame: the old core embedded, its new output slots the seeds completed against it."""
+    """A TT or up core of the extended frame: the old core embedded, its new output slots the seeds completed against it."""
     xnp, _, _ = get_backend(False, tree_contains_jax(old))
     row_widths = list(widths)
     out_width = row_widths.pop(axis)
@@ -209,13 +209,13 @@ def _padded_core(
     return xnp.moveaxis(xnp.concatenate([emb_C_xyc, new_C_xyk], axis=-1), -1, axis)
 
 
-def _padded_tucker_factor(
+def _extended_tucker_factor(
         D0:    Annotated[NDArray, Spec(shape='C+(s, N)')],  # an old Tucker factor
         n:     int,                                         # the padded Tucker width, n >= s
         key:   int,                                         # the stream key: the sharing group's first mode
         seed:  int,
 ) -> Annotated[NDArray, Spec(shape='C+(n, N)')]:  # D0's rows, then n - s seed rows completed against them
-    """A Tucker factor of the padded frame: the old rows, then the keyed seeds completed against them."""
+    """A Tucker factor of the extended frame: the old rows, then the keyed seeds completed against them."""
     xnp, _, _ = get_backend(False, tree_contains_jax(D0))
     C = tuple(D0.shape[:-2])
     s, N = (int(m) for m in D0.shape[-2:])
@@ -242,8 +242,8 @@ def fv_empty_frame(
     --------
     Every rank axis has width 0 except the tensor's two boundary legs, ``rL[0]`` and ``rR[d]``:
 
-    >>> import t3toolbox.backend.algebra.padded_frames as padded_frames
-    >>> down, up, left, right = padded_frames.fv_empty_frame((5, 6, 7))
+    >>> import t3toolbox.backend.algebra.extended_frames as extended_frames
+    >>> down, up, left, right = extended_frames.fv_empty_frame((5, 6, 7))
     >>> print([D.shape for D in down], [G.shape for G in left], [G.shape for G in right])
     [(0, 5), (0, 6), (0, 7)] [(1, 0, 0), (0, 0, 0), (0, 0, 0)] [(0, 0, 0), (0, 0, 0), (0, 0, 1)]
 
@@ -253,7 +253,7 @@ def fv_empty_frame(
     >>> import t3toolbox.backend.algebra.fv_conversions as fvc
     >>> x = t3.TuckerTensorTrain.zeros((5, 6, 7), (0, 0, 0), (1, 0, 0, 1), stack_shape=(2,))
     >>> frame = fvc.t3_orthogonal_representations(x.data)[0]
-    >>> empty = padded_frames.fv_empty_frame((5, 6, 7), stack_shape=(2,))
+    >>> empty = extended_frames.fv_empty_frame((5, 6, 7), stack_shape=(2,))
     >>> print(all(a.shape == b.shape for f, g in zip(frame, empty) for a, b in zip(f, g)))
     True
     """
@@ -265,7 +265,7 @@ def fv_empty_frame(
                  for core_shapes in _frame_core_shapes(N, *stores, s['C']))
 
 
-def fv_padded_centers(
+def fv_extended_centers(
         old_centers: Optional[Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(old_nU[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(old_rL[i], old_nD[i], old_rR[i+1])')],
@@ -280,11 +280,11 @@ def fv_padded_centers(
     Annotated[Tuple[NDArray, ...], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
 ]:
-    """The centers of the old point at a padded frame: the old centers in the leading slots, zeros elsewhere.
+    """The centers of the old point at an extended frame: the old centers in the leading slots, zeros elsewhere.
 
     ``frame`` is any frame with the old frame in the leading slots of every store and the old point's coordinates
-    zero on the new slots: :py:func:`fv_padded_frame`, each pass of :py:func:`fv_aligned_padded_frame`, and its
-    result. The old point is then the point of ``(frame, fv_padded_centers(old_centers, frame))``. With
+    zero on the new slots: :py:func:`fv_extended_frame`, each pass of :py:func:`fv_aligned_extended_frame`, and its
+    result. The old point is then the point of ``(frame, fv_extended_centers(old_centers, frame))``. With
     ``old_centers=None`` the point is the zero tensor and the centers are zeros. In the frame's array type and dtype.
     The old centers have the frame's stack and mode sizes, and no rank wider than the frame's (``ValueError``
     otherwise).
@@ -295,24 +295,24 @@ def fv_padded_centers(
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.backend.algebra.fv_conversions as fvc
     >>> import t3toolbox.backend.algebra.fv_operations as fvo
-    >>> import t3toolbox.backend.algebra.padded_frames as padded_frames
+    >>> import t3toolbox.backend.algebra.extended_frames as extended_frames
     >>> import t3toolbox.backend.algebra.t3_conversions as t3c
     >>> np.random.seed(0)
     >>> x_old = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1))
     >>> old_frame, old_centers = fvc.t3_orthogonal_representations(x_old.data)
-    >>> frame = padded_frames.fv_padded_frame(old_frame, (3, 4, 3), (1, 3, 3, 1))
-    >>> centers = padded_frames.fv_padded_centers(old_centers, frame)
+    >>> frame = extended_frames.fv_extended_frame(old_frame, (3, 4, 3), (1, 3, 3, 1))
+    >>> centers = extended_frames.fv_extended_centers(old_centers, frame)
     >>> bool(np.allclose(t3c.t3_to_dense(fvo.fv_point_cores(frame, centers)), x_old.to_dense()))
     True
     """
-    s = match_types(fv_padded_centers, locals())
+    s = match_types(fv_extended_centers, locals())
     d = s['d']
     if old_centers is not None:
         for family, sites in (('nU', range(d)), ('rL', range(d)), ('nD', range(d)), ('rR', range(1, d + 1))):
             for i in sites:
                 if s['old_' + family][i] > s[family][i]:
-                    raise ValueError("fv_padded_centers: old_centers has old_%s[%d] = %d, wider than the frame's %s[%d] "
-                                     "= %d. A padded frame holds the old one, so each of its widths is at least the old "
+                    raise ValueError("fv_extended_centers: old_centers has old_%s[%d] = %d, wider than the frame's %s[%d] "
+                                     "= %d. An extended frame holds the old one, so each of its widths is at least the old "
                                      "centers'." % (family, i, s['old_' + family][i], family, i, s[family][i]))
     xnp, _, _ = get_backend(False, tree_contains_jax(frame))
     dtype = frame[0][0].dtype
@@ -325,7 +325,7 @@ def fv_padded_centers(
                  for cores, shapes in zip(old_centers, (tucker_shapes, tt_shapes)))
 
 
-def fv_padded_frame(
+def fv_extended_frame(
         old_frame: Annotated[
             Tuple[
                 Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(old_nD[i], N[i])')],
@@ -347,7 +347,7 @@ def fv_padded_frame(
     Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],  # right[0] see below
 ]:  # (nD, nU, rL, rR) = compute_orthogonal_representation_ranks(N, n, r); in each store the old rows or block
     #   bitwise, then the seeded completion
-    """The hint-free padded frame: the old frame in the leading slots, the new slots by the hint-free convention.
+    """The hint-free extended frame: the old frame in the leading slots, the new slots by the hint-free convention.
 
     The end cores ``left[d-1]`` and ``right[0]`` keep the old content, zero-padded: from a nonzero old point their
     outer legs gain no slot. From the zero tensor, whose end cores are empty, they are the unit core with a one in
@@ -356,10 +356,10 @@ def fv_padded_frame(
     The old frame has the layout of an orthogonal representation (``fv_empty_frame`` for the zero tensor), and each
     target store is at least the old frame's. The old frame's boundary legs and the target's boundary TT ranks are 1:
     a limitation of this implementation."""
-    s = match_types(fv_padded_frame, locals())
+    s = match_types(fv_extended_frame, locals())
     d, shape = s['d'], s['N']
     old_stores = (s['old_nD'], s['old_nU'], s['old_rL'], s['old_rR'])
-    _require_padded_layout('fv_padded_frame', 'old_frame', shape, s['C'], old_stores)
+    _require_extended_layout('fv_extended_frame', 'old_frame', shape, s['C'], old_stores)
     xnp, _, _ = get_backend(False, tree_contains_jax(old_frame))
     down0, up0, left0, right0 = (tuple(xnp.asarray(c) for c in cores) for cores in old_frame)
 
@@ -376,14 +376,14 @@ def fv_padded_frame(
 
     nD, nU, rL, rR = new_stores
     first = tuple(next(group[0] for group in groups if i in group) for i in range(d))   # each mode's stream key
-    factors = tuple(_padded_tucker_factor(down0[i], nD[i], i, seed) if first[i] == i else None for i in range(d))
+    factors = tuple(_extended_tucker_factor(down0[i], nD[i], i, seed) if first[i] == i else None for i in range(d))
     down = tuple(factors[first[i]] for i in range(d))                                   # one array per group
     old_nD, _, old_rL, old_rR = old_stores
-    up = tuple(_padded_core(up0[i], (rL[i], nU[i], rR[i + 1]), -2, 'up', i, seed) for i in range(d))
-    left = (tuple(_padded_core(left0[i], (rL[i], nD[i], rL[i + 1]), -1, 'left', i, seed) for i in range(d - 1))
+    up = tuple(_extended_core(up0[i], (rL[i], nU[i], rR[i + 1]), -2, 'up', i, seed) for i in range(d))
+    left = (tuple(_extended_core(left0[i], (rL[i], nD[i], rL[i + 1]), -1, 'left', i, seed) for i in range(d - 1))
             + (_end_core(left0[d - 1], (old_rL[d - 1], old_nD[d - 1], old_rL[d]), (rL[d - 1], nD[d - 1], rL[d]), -1),))
     right = ((_end_core(right0[0], (old_rR[0], old_nD[0], old_rR[1]), (rR[0], nD[0], rR[1]), -3),)
-             + tuple(_padded_core(right0[i], (rR[i], nD[i], rR[i + 1]), -3, 'right', i, seed) for i in range(1, d)))
+             + tuple(_extended_core(right0[i], (rR[i], nD[i], rR[i + 1]), -3, 'right', i, seed) for i in range(1, d)))
     return down, up, left, right
 
 
@@ -394,7 +394,7 @@ def fv_padded_frame(
 # completions) and from the new completions of the edges feeding it (step 2), with no root.
 #
 # The scan and map bodies below take positional tuples of arrays of different shapes, which a signature comment
-# cannot state; each body's docstring lists them, at site i, in these letters (tv_align_padded_frame's):
+# cannot state; each body's docstring lists them, at site i, in these letters (tv_align_extended_frame's):
 #   nD[i], nU[i], rL[i], rR[i]                          the frame's stores
 #   old_nD[i], old_nU[i], old_rL[i], old_rR[i]          their old blocks (nD0, nU0, rL0, rR0 in the code)
 #   kD[i] = nD[i] - old_nD[i], and kU, kL, kR so        their completions
@@ -783,7 +783,7 @@ def _end_core(
         out:   Annotated[Sequence[int], Spec(value='(p, q, s)')],  # the output core's widths, each at least old's
         axis:  int,                                                # -1 (left[d-1]) | -3 (right[0]): the outer leg
 ) -> Annotated[NDArray, Spec(shape='C+(p, q, s)')]:  # the old block, zero-padded; the unit core if it is empty
-    """An end core of a padded frame (the start, and after each alignment step): its old block, which spans the outer
+    """An end core of an extended frame (the start, and after each alignment step): its old block, which spans the outer
     leg, zero-padded; where the old block is empty (the zero tensor's frame) the unit core with a one in its first
     entry. Its outer leg gains no slot from a nonzero old point."""
     xnp, _, _ = get_backend(False, tree_contains_jax(A))
@@ -795,7 +795,7 @@ def _end_core(
     return xnp.broadcast_to(unit, A.shape[:-3] + tuple(out))
 
 
-def tv_align_padded_frame(
+def tv_align_extended_frame(
         frame: Annotated[
             Tuple[
                 Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
@@ -804,7 +804,7 @@ def tv_align_padded_frame(
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
             ],
             Spec(limitations='squashed')
-        ],  # a padded frame, its old blocks in the leading slots
+        ],  # an extended frame, its old blocks in the leading slots
         coordinates: Tuple[
             Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='C+(nU[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
@@ -836,11 +836,11 @@ def tv_align_padded_frame(
     The frame has the layout of an orthogonal representation; each store of the old blocks fits the output's, and each
     of the output's the frame's. The frame's boundary legs and the old and output boundary TT ranks are 1: a limitation
     of this implementation."""
-    s = match_types(tv_align_padded_frame, locals())
+    s = match_types(tv_align_extended_frame, locals())
     update = _update_stores(update)
     d, shape, C = s['d'], s['N'], s['C']
     nD, nU, rL, rR = s['nD'], s['nU'], s['rL'], s['rR']
-    _require_padded_layout('tv_align_padded_frame', 'frame', shape, C, (nD, nU, rL, rR))
+    _require_extended_layout('tv_align_extended_frame', 'frame', shape, C, (nD, nU, rL, rR))
     xnp, xmap, xscan = get_backend(False, tree_contains_jax((frame, coordinates)))
     D, U, L, R = (tuple(xnp.asarray(c) for c in cores) for cores in frame)
     V, H = (tuple(xnp.asarray(c) for c in cores) for cores in coordinates)
@@ -951,11 +951,11 @@ def _jitted(
     return jax.jit(fn, static_argnums=static_argnums)
 
 
-_STEP_STATICS = (2, 3, 4, 5, 6, 7)   # tv_align_padded_frame's old ranks, output ranks, sharing and update
+_STEP_STATICS = (2, 3, 4, 5, 6, 7)   # tv_align_extended_frame's old ranks, output ranks, sharing and update
 
 
 def _aligning_pass(
-        step: Callable,  # tv_align_padded_frame, or its jitted wrapper
+        step: Callable,  # tv_align_extended_frame, or its jitted wrapper
         frame: Tuple[
             Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='(nD[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
@@ -983,7 +983,7 @@ def _aligning_pass(
     return frame, float(movement)
 
 
-def fv_aligned_padded_frame(
+def fv_aligned_extended_frame(
         old_frame: Annotated[
             Tuple[
                 Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='(old_nD[i], N[i])')],
@@ -992,7 +992,7 @@ def fv_aligned_padded_frame(
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(old_rR[i], old_nD[i], old_rR[i+1])')],
             ],
             Spec(limitations='squashed')
-        ],  # the frame of the old point at its minimal ranks; fv_empty_frame for the zero tensor
+        ],  # the frame of the old point, whatever its ranks; fv_empty_frame for the zero tensor
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
         hint:          Any,                                                        # opaque: handed to `project` unread
@@ -1018,23 +1018,23 @@ def fv_aligned_padded_frame(
         Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
         Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
         Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-    ],  # the aligned padded frame at the target ranks, (nD, nU, rL, rR) = compute_orthogonal_representation_ranks(N, n, r)
+    ],  # the aligned extended frame at the target ranks, (nD, nU, rL, rR) = compute_orthogonal_representation_ranks(N, n, r)
     Tuple[float, ...],  # the movement of each pass
 ]:
-    """The aligned padded frame: the hint-free start, then alignment passes against ``project(frame, hint)``.
+    """The aligned extended frame: the hint-free start, then alignment passes against ``project(frame, hint)``.
 
-    The old frame is the frame of the old point at its minimal ranks (the layout of an orthogonal representation), and
+    The old frame is the frame of the old point, whatever its ranks (the layout of an orthogonal representation), and
     each target store is at least the old frame's. It takes no stack: the loop stops on a tolerance, so each element
     would need its own number of passes; align the elements one at a time. The old frame's boundary legs and the
     target's boundary TT ranks are 1: a limitation of this implementation."""
-    s = match_types(fv_aligned_padded_frame, locals(), notes=_NO_STACK_NOTES)
+    s = match_types(fv_aligned_extended_frame, locals(), notes=_NO_STACK_NOTES)
     for name, value in (('max_passes', max_passes), ('oversampled_passes', oversampled_passes),
                         ('oversampling', oversampling)):
         if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < 0:
             raise ValueError('%s must be a non-negative int, got %r' % (name, value))
     shape = s['N']
     old_stores = (s['old_nD'], s['old_nU'], s['old_rL'], s['old_rR'])
-    _require_padded_layout('fv_aligned_padded_frame', 'old_frame', shape, (), old_stores)
+    _require_extended_layout('fv_aligned_extended_frame', 'old_frame', shape, (), old_stores)
     tucker_ranks, tt_ranks = tuple(int(n) for n in tucker_ranks), tuple(int(r) for r in tt_ranks)
     jitted = bool(use_jit) and jax_or_warn('use_jit=True')      # no jax: a warning, then eager on numpy
     if jitted:                                                  # asking for jit opts into jax: the old frame is
@@ -1045,16 +1045,16 @@ def fv_aligned_padded_frame(
     target_stores = _rank_stores(shape, tucker_ranks, tt_ranks, 'target')
     _require_contains(old_stores, target_stores)
     if max_passes == 0 or target_stores == old_stores:          # zero passes: the hint-free start at the target;
-        return fv_padded_frame(old_frame, tucker_ranks, tt_ranks, sharing, seed), ()   # or nothing to complete
+        return fv_extended_frame(old_frame, tucker_ranks, tt_ranks, sharing, seed), ()   # or nothing to complete
 
     working = ranks.oversampled_ranks(shape, tucker_ranks, tt_ranks, oversampling, sharing)
     n_over = 0 if _rank_stores(shape, *working, 'working') == target_stores else oversampled_passes
     n_over = min(n_over, max_passes - 1)                        # the cap counts the truncating pass (pass n_over)
-    step = _jitted(tv_align_padded_frame, _STEP_STATICS) if jitted else tv_align_padded_frame
+    step = _jitted(tv_align_extended_frame, _STEP_STATICS) if jitted else tv_align_extended_frame
     old = (old_tucker_ranks, old_tt_ranks)
     target = (tucker_ranks, tt_ranks)
     sharing = None if sharing is None else tuple(sharing)       # hashable: a static argument of the jitted step
-    frame = fv_padded_frame(old_frame, *working, sharing, seed)
+    frame = fv_extended_frame(old_frame, *working, sharing, seed)
     movements = []
     for it in range(n_over + 1):                                # the oversampled passes, then the truncating pass
         out = (None, None) if it < n_over else target

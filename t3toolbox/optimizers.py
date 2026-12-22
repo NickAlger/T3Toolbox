@@ -477,7 +477,7 @@ def newton_cg(
     **After a rank increase** (``start_base_point``). Rank continuation restarts Newton from ``x0`` = the previous
     level's ``x_old`` zero-padded to the new ranks. The orthonormal frame of such a point is arbitrary on the new slots,
     so the first Gauss-Newton step can miss the directions the fit needs.
-    :py:func:`~t3toolbox.fitting.padded_start` builds a start whose new slots are aligned with the misfit gradient, and ``start_base_point`` gives it to Newton (``x0`` after its
+    :py:func:`~t3toolbox.fitting.extended_start` builds a start whose new slots are aligned with the misfit gradient, and ``start_base_point`` gives it to Newton (``x0`` after its
     reduction as a base point of its layer, a ``T3BasePoint`` or a ``UT3BasePoint``; checked structurally, and in safe
     mode orthonormal, consistent, tied on a shared geometry and representing ``x0``). It needs a manifold geometry.
 
@@ -493,7 +493,7 @@ def newton_cg(
     >>> batch = fitting.ProbeBatch((), ww, data)
     >>> x_old, _ = optimizers.newton_cg(t3m.MANIFOLD, batch,
     ...                                 t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
-    >>> start, movements, seconds = fitting.padded_start(t3m.MANIFOLD, batch, x_old, (3, 4, 3), (1, 3, 3, 1))
+    >>> start, movements, seconds = fitting.extended_start(t3m.MANIFOLD, batch, x_old, (3, 4, 3), (1, 3, 3, 1))
     >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch, start.to_t3(), max_newton=5, start_base_point=start)
     >>> bool(stats['losses'][-1] < 1e-3 * stats['losses'][0])
     True
@@ -598,7 +598,7 @@ def newton_cg(
     ``stats['timing']`` carries the run's ``total``, its one-offs (``setup``, ``last_callback``), each phase summed over
     the rows (``phases``), the compile wait likewise (``compile``), CG's seconds per iteration (``cg_per_iteration``)
     and every row's record (``rows``). ``total`` is the setup, the rows' windows and the last callback, end to end. The
-    seconds of a padded start are :py:func:`~t3toolbox.fitting.padded_start`'s own. With ``verbose=True`` each row
+    seconds of an extended start are :py:func:`~t3toolbox.fitting.extended_start`'s own. With ``verbose=True`` each row
     also prints a ``time`` line, and the run ends with a closing table; a custom ``callback`` reads the row's record as
     ``NewtonInfo.timing``.
 
@@ -690,11 +690,11 @@ def newton_cg(
     >>> sw['newton_steps'] < gn['newton_steps'] / 2             # gn: Gauss-Newton with its line search
     True
 
-    **Timing a run.** The same problem one level up: the rank-2 fit ``x0`` continued at rank 3 from its padded start.
+    **Timing a run.** The same problem one level up: the rank-2 fit ``x0`` continued at rank 3 from its extended start.
     ``timing=True`` adds ``stats['timing']``; the phases tile each row's window, and the run is the untimed run:
 
     >>> import t3toolbox.fitting as fitting
-    >>> start, _, _ = fitting.padded_start(t3m.MANIFOLD, batch, x0, (3, 3, 3), (1, 3, 3, 1))
+    >>> start, _, _ = fitting.extended_start(t3m.MANIFOLD, batch, x0, (3, 3, 3), (1, 3, 3, 1))
     >>> x_new = start.to_t3()                                                   # x0 zero-padded to rank 3
     >>> level = dict(max_newton=40, hessian='exact', cg_forcing_power=1.0, start_base_point=start)
     >>> _, timed = optimizers.newton_cg(t3m.MANIFOLD, batch, x_new, timing=True, **level)

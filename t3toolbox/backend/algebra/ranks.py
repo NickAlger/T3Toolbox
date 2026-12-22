@@ -293,7 +293,7 @@ def oversampled_ranks(
     * the output is never below the input -- a non-minimal input keeps its slack, so a working structure
       built from these ranks never undercuts the structure it oversamples.
 
-    This is the one home of the working-rank rule of the padded start (iterate at the oversampled ranks,
+    This is the one home of the working-rank rule of the extended start (iterate at the oversampled ranks,
     then truncate to the target). Integer sequences give Python-int tuples. HOST integer arrays ``(d,)+C`` /
     ``(d+1,)+C`` -- ranks per stack element, as :py:func:`compute_minimal_ranks` takes them -- give HOST integer
     arrays of the same shapes, every element its own sequence call. A closed boundary bond above 1 (an unsquashed

@@ -1,9 +1,9 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""Tests for ``backend.algebra.padded_frames``: the empty frame, the seeded padded frame (the start), and one alignment step.
+"""Tests for ``backend.algebra.extended_frames``: the empty frame, the seeded extended frame (the start), and one alignment step.
 
-The plan is ``dev/archive/aligned_padded_frame_impl_plan_2026-11-09_shipped.md``; T1-T3 (the step) and T4, T6 (the
+The plan is ``dev/archive/aligned_extended_frame_impl_plan_2026-11-09_shipped.md``; T1-T3 (the step) and T4, T6 (the
 loop) follow T5.
 
 T5, the start, on the D-41 convention (Gaussian seeds in every store, slot-indexed). What is pinned here,
@@ -21,21 +21,21 @@ platform-independently:
 - **The empty frame** is the orthogonal representation of the rank-0 Tucker tensor train.
 - **Structural errors**, each isolated by its message.
 
-T1-T3, the step ``tv_align_padded_frame``, against the dense per-edge reference of ``_padded_frame_oracles.py``
+T1-T3, the step ``tv_align_extended_frame``, against the dense per-edge reference of ``_extended_frame_oracles.py``
 (no code shared with the implementation):
 
 - **T1.** The new frames (largest principal-angle sine per directed edge) and the movement against the dense update,
   for d = 1, 2, 3, 5, uneven increments, non-minimal ranks, a tangent part 10x the normal part, truncating steps, the
   empty old frame, sharing groups, a stack C, and transported stores (``update`` subsets). Every output is a valid
-  padded frame: orthonormal, the old block bitwise, the end cores and both chains ``X_old / ||X_old||``.
+  extended frame: orthonormal, the old block bitwise, the end cores and both chains ``X_old / ||X_old||``.
 - **T2.** Ungauged coordinates give the same frames; the hint's scale (1e-14 ... 1e14) changes nothing; a float32 step
   is within a small multiple of float32's unit roundoff of the float64 one.
 - **T3.** Degenerate hints (zero, rank one, an information-free increase) give valid frames; the structural
   rejections, each isolated by its message.
 
-T4 and T6, the loop ``fv_aligned_padded_frame``:
+T4 and T6, the loop ``fv_aligned_extended_frame``:
 
-- **T6.** Pass by pass against the dense loop on the same schedule (``_padded_frame_oracles.dense_loop``): two-colour
+- **T6.** Pass by pass against the dense loop on the same schedule (``_extended_frame_oracles.dense_loop``): two-colour
   with p = 0 and p = 5, 40 passes; the simultaneous schedule; the empty old frame; sharing; and with the default
   ``tol``, the same pass count. The schedule itself, recorded call by call: no oversampled phase when working =
   target; the cap counting the truncating pass; ``max_passes`` = 0, 1 and 2; target stores = old stores; the PAIR
@@ -45,7 +45,7 @@ T4 and T6, the loop ``fv_aligned_padded_frame``:
   numpy (the optimizers' jax-absent policy). Eager = jit and T13 (a), the compile count, need jax with x64 and live in
   ``tests/test_dispatch.py`` (``TestAlignedLoopJit``).
 - **T4.** Two-colour is transport of the other stores, against the dense loop (in T6's two-colour rows); the cycle
-  regression on the 243-number case of ``_padded_frame_cycle_case.py``: the simultaneous loop still moves by more than
+  regression on the 243-number case of ``_extended_frame_cycle_case.py``: the simultaneous loop still moves by more than
   0.05 after 200 passes, the alternating loop's movement falls below 1e-8.
 
 numpy-only (house testing strategy); jax dispatch is in ``tests/test_dispatch.py``.
@@ -62,15 +62,15 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.base.linalg as linalg
-import t3toolbox.backend.algebra.padded_frames as padded_frames
+import t3toolbox.backend.algebra.extended_frames as extended_frames
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.t3_conversions as t3c
 import t3toolbox.backend.algebra.tv_operations as tvo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _padded_frame_cycle_case as cycle_case
-import _padded_frame_oracles as oracles
+import _extended_frame_cycle_case as cycle_case
+import _extended_frame_oracles as oracles
 
 STORES = ('down', 'up', 'left', 'right')
 
@@ -211,10 +211,10 @@ def inside_count(old, new, axis):
     return max(0, (p3 - c) - outside)
 
 
-class PaddedFrameAsserts(unittest.TestCase):
+class ExtendedFrameAsserts(unittest.TestCase):
 
     def assert_valid(self, padded, old, expected_shapes, X_old):
-        """A valid padded frame of X_old (unstacked): the target's shapes, every core orthonormal, both chains
+        """A valid extended frame of X_old (unstacked): the target's shapes, every core orthonormal, both chains
         X_old / ||X_old|| (of norm 1 at the zero tensor), the old block bitwise with zeros beside it, the end cores zero
         on every new index unless the old frame is empty."""
         for got, want in zip(padded, expected_shapes):
@@ -260,8 +260,8 @@ class TestZeroTensor(unittest.TestCase):
             groups = () if sharing is None else sharing_module.canonical_groups(sharing, shape)
             for seed in (0, 5):
                 with self.subTest(shape=shape, tucker=tucker, tt=tt, sharing=sharing, seed=seed):
-                    empty = padded_frames.fv_empty_frame(shape)
-                    padded = padded_frames.fv_padded_frame(empty, tucker, tt, sharing=sharing, seed=seed)
+                    empty = extended_frames.fv_empty_frame(shape)
+                    padded = extended_frames.fv_extended_frame(empty, tucker, tt, sharing=sharing, seed=seed)
                     self.assertLessEqual(worst_difference(padded, convention_reference(empty, tucker, tt, sharing,
                                                                                        seed)), 1e-12)
                     for group in groups:                   # one array per group
@@ -269,8 +269,8 @@ class TestZeroTensor(unittest.TestCase):
 
     def test_stacked_is_per_element(self):
         shape, tucker, tt = (5, 6, 7), (2, 3, 2), (1, 2, 2, 1)
-        padded = padded_frames.fv_padded_frame(padded_frames.fv_empty_frame(shape, (2, 3)), tucker, tt)
-        single = padded_frames.fv_padded_frame(padded_frames.fv_empty_frame(shape), tucker, tt)
+        padded = extended_frames.fv_extended_frame(extended_frames.fv_empty_frame(shape, (2, 3)), tucker, tt)
+        single = extended_frames.fv_extended_frame(extended_frames.fv_empty_frame(shape), tucker, tt)
         for idx in np.ndindex(2, 3):
             for got, want in zip(take(padded, idx), single):
                 for g, w in zip(got, want):
@@ -288,7 +288,7 @@ class TestEmptyFrame(unittest.TestCase):
                 with self.subTest(shape=shape, C=C):
                     rank0 = t3.TuckerTensorTrain.zeros(shape, (0,) * d, (1,) + (0,) * (d - 1) + (1,), stack_shape=C)
                     want = frame_of(rank0)
-                    empty = padded_frames.fv_empty_frame(shape, C)
+                    empty = extended_frames.fv_empty_frame(shape, C)
                     self.assertEqual([[c.shape for c in cores] for cores in empty],
                                      [[c.shape for c in cores] for cores in want])
                     for core in (c for cores in empty for c in cores):
@@ -297,13 +297,13 @@ class TestEmptyFrame(unittest.TestCase):
 
     def test_no_increase_from_the_empty_frame(self):
         """The start at the zero tensor's own ranks has nothing to complete: the empty frame again."""
-        empty = padded_frames.fv_empty_frame((5, 6, 7), (2,))
-        padded = padded_frames.fv_padded_frame(empty, (0, 0, 0), (1, 0, 0, 1))
+        empty = extended_frames.fv_empty_frame((5, 6, 7), (2,))
+        padded = extended_frames.fv_extended_frame(empty, (0, 0, 0), (1, 0, 0, 1))
         self.assertEqual([[c.shape for c in cores] for cores in padded],
                          [[c.shape for c in cores] for cores in empty])
 
 
-class TestValidAtResizedPoints(PaddedFrameAsserts):
+class TestValidAtResizedPoints(ExtendedFrameAsserts):
     """Valid frames at Tucker-only, TT-only and joint increases, in-block cases, d = 1 and 4, non-minimal ranks."""
 
     CASES = {
@@ -323,20 +323,20 @@ class TestValidAtResizedPoints(PaddedFrameAsserts):
         for name, (shape, old_ranks, new_ranks) in self.CASES.items():
             with self.subTest(case=name):
                 x_old, old, expected = padded_case(shape, old_ranks, new_ranks)
-                padded = padded_frames.fv_padded_frame(old, *new_ranks)
+                padded = extended_frames.fv_extended_frame(old, *new_ranks)
                 self.assert_valid(padded, old, expected, x_old.to_dense())
 
     def test_from_the_empty_frame(self):
         """The zero tensor's start is valid too: an orthonormal frame at the target, both chains reconstructing 0."""
         shape, tucker, tt = (4, 5, 6, 3), (2, 3, 3, 2), (1, 2, 3, 2, 1)
-        empty = padded_frames.fv_empty_frame(shape)
-        padded = padded_frames.fv_padded_frame(empty, tucker, tt)
+        empty = extended_frames.fv_empty_frame(shape)
+        padded = extended_frames.fv_extended_frame(empty, tucker, tt)
         expected = frame_of(t3.TuckerTensorTrain.zeros(shape, tucker, tt))
         self.assert_valid(padded, empty, expected, np.zeros(shape))
 
     def test_no_increase_returns_the_old_frame(self):
         _, old, _ = padded_case((5, 6, 7), ((2, 3, 2), (1, 2, 2, 1)), ((2, 3, 2), (1, 2, 2, 1)))
-        for got, want in zip(padded_frames.fv_padded_frame(old, (2, 3, 2), (1, 2, 2, 1)), old):
+        for got, want in zip(extended_frames.fv_extended_frame(old, (2, 3, 2), (1, 2, 2, 1)), old):
             self.assertTrue(all(np.array_equal(g, w) for g, w in zip(got, want)))
 
     def test_sharing(self):
@@ -345,12 +345,12 @@ class TestValidAtResizedPoints(PaddedFrameAsserts):
         x_old, old, expected = padded_case((6, 6, 7), ((2, 2, 2), (1, 2, 2, 1)), new_ranks, sharing=(0, 0, 1))
         self.assertEqual([u.shape[0] for u in old[0][:2]], [4, 4])        # share() ties at the group rank 4
         self.assertTrue(np.array_equal(old[0][0], old[0][1]))             # TIED: the caller's precondition
-        padded = padded_frames.fv_padded_frame(old, *new_ranks, sharing=('a', 'a', 'b'))
+        padded = extended_frames.fv_extended_frame(old, *new_ranks, sharing=('a', 'a', 'b'))
         self.assertIs(padded[0][0], padded[0][1])
         self.assert_valid(padded, old, expected, x_old.to_dense())
 
 
-class TestConvention(PaddedFrameAsserts):
+class TestConvention(ExtendedFrameAsserts):
     """The hint-free convention (D-41): every store's new slots are the pinned completion of its keyed Gaussian stream's
     slot-indexed rows -- slot s seeded by row s of ``RandomState([seed, store tag, key])`` -- reproduced here
     independently (the stream from ``RandomState``, the completion by a sign-fixed numpy QR)."""
@@ -367,7 +367,7 @@ class TestConvention(PaddedFrameAsserts):
             for seed in (0, 3):
                 with self.subTest(shape=shape, new=new_ranks, sharing=sharing, seed=seed):
                     _, old, _ = padded_case(shape, old_ranks, new_ranks, sharing=sharing)
-                    got = padded_frames.fv_padded_frame(old, *new_ranks, sharing=sharing, seed=seed)
+                    got = extended_frames.fv_extended_frame(old, *new_ranks, sharing=sharing, seed=seed)
                     want = convention_reference(old, *new_ranks, sharing, seed)
                     self.assertLessEqual(worst_difference(got, want), 1e-12)
 
@@ -375,8 +375,8 @@ class TestConvention(PaddedFrameAsserts):
         """Another seed: the old blocks bitwise, every completed store different."""
         shape, old_ranks, new_ranks = (4, 5, 6, 3), ((2, 2, 2, 2), (1, 2, 2, 2, 1)), ((3, 3, 4, 3), (1, 3, 4, 3, 1))
         _, old, _ = padded_case(shape, old_ranks, new_ranks)
-        a = padded_frames.fv_padded_frame(old, *new_ranks, seed=0)
-        b = padded_frames.fv_padded_frame(old, *new_ranks, seed=1)
+        a = extended_frames.fv_extended_frame(old, *new_ranks, seed=0)
+        b = extended_frames.fv_extended_frame(old, *new_ranks, seed=1)
         for k in range(4):
             self.assertFalse(all(np.array_equal(x, y) for x, y in zip(a[k], b[k])), STORES[k])
 
@@ -384,8 +384,8 @@ class TestConvention(PaddedFrameAsserts):
         """One more Tucker slot at one mode: the leading rows agree to 1e-14; the other modes are untouched."""
         shape, old_ranks = (5, 6, 7), ((2, 2, 2), (1, 2, 2, 1))
         _, old, _ = padded_case(shape, old_ranks, ((3, 3, 3), (1, 3, 3, 1)))
-        down3 = padded_frames.fv_padded_frame(old, (3, 3, 3), (1, 3, 3, 1))[0]
-        down4 = padded_frames.fv_padded_frame(old, (3, 4, 3), (1, 3, 3, 1))[0]
+        down3 = extended_frames.fv_extended_frame(old, (3, 3, 3), (1, 3, 3, 1))[0]
+        down4 = extended_frames.fv_extended_frame(old, (3, 4, 3), (1, 3, 3, 1))[0]
         self.assertLessEqual(np.max(np.abs(down4[1][:3] - down3[1])), 1e-14)
         self.assertTrue(np.array_equal(down4[0], down3[0]) and np.array_equal(down4[2], down3[2]))
 
@@ -397,9 +397,9 @@ class TestConvention(PaddedFrameAsserts):
             for shape, old_ranks, new_ranks in cases:
                 with self.subTest(C=C, shape=shape):
                     x_old, old, expected = padded_case(shape, old_ranks, new_ranks, stack_shape=C)
-                    padded = padded_frames.fv_padded_frame(old, *new_ranks)
+                    padded = extended_frames.fv_extended_frame(old, *new_ranks)
                     for idx in np.ndindex(*C):
-                        single = padded_frames.fv_padded_frame(take(old, idx), *new_ranks)
+                        single = extended_frames.fv_extended_frame(take(old, idx), *new_ranks)
                         for got, want in zip(take(padded, idx), single):
                             for g, w in zip(got, want):
                                 self.assertLessEqual(np.max(np.abs(g - w)), 1e-14)
@@ -418,7 +418,7 @@ class TestStructuralErrors(unittest.TestCase):
         return tuple(tuple(cores) for cores in frame)
 
     def test_the_good_input_passes(self):
-        padded_frames.fv_padded_frame(self.old, *self.target)
+        extended_frames.fv_extended_frame(self.old, *self.target)
 
     def test_old_frame_layout(self):
         """The old frame must have an orthogonal representation's layout, read off its down and left widths. Cores
@@ -426,38 +426,38 @@ class TestStructuralErrors(unittest.TestCase):
         down, up, left, right = self.old
         cases = {
             'an up width':        (self.replaced('up', 1, np.zeros((2, 3, 2))), 'old_frame up\\[1\\]'),
-            'a right width':      (self.replaced('right', 1, np.zeros((3, 2, 2))), 'fv_padded_frame: old_frame'),
-            'inconsistent left':  (self.replaced('left', 0, np.zeros((1, 2, 3))), 'fv_padded_frame: old_frame'),
-            'left boundary bond': (self.replaced('left', 0, np.zeros((2, 2, 2))), 'fv_padded_frame: old_frame'),
-            'a stack on one core': (self.replaced('up', 2, np.zeros((1,) + up[2].shape)), 'fv_padded_frame: old_frame'),
-            'store lengths':      ((down, up, left[:2], right), 'fv_padded_frame: old_frame'),
+            'a right width':      (self.replaced('right', 1, np.zeros((3, 2, 2))), 'fv_extended_frame: old_frame'),
+            'inconsistent left':  (self.replaced('left', 0, np.zeros((1, 2, 3))), 'fv_extended_frame: old_frame'),
+            'left boundary bond': (self.replaced('left', 0, np.zeros((2, 2, 2))), 'fv_extended_frame: old_frame'),
+            'a stack on one core': (self.replaced('up', 2, np.zeros((1,) + up[2].shape)), 'fv_extended_frame: old_frame'),
+            'store lengths':      ((down, up, left[:2], right), 'fv_extended_frame: old_frame'),
         }
         for name, (frame, message) in cases.items():
             with self.subTest(case=name), self.assertRaisesRegex(ValueError, message):
-                padded_frames.fv_padded_frame(frame, *self.target)
+                extended_frames.fv_extended_frame(frame, *self.target)
 
     def test_target_below_the_old_frame(self):
         for target in [((2, 1, 2), (1, 2, 2, 1)), ((2, 2, 2), (1, 1, 2, 1))]:
             with self.subTest(target=target), self.assertRaisesRegex(ValueError, 'below the old frame'):
-                padded_frames.fv_padded_frame(self.old, *target)
+                extended_frames.fv_extended_frame(self.old, *target)
 
     def test_target_boundary_ranks(self):
         for tt in [(2, 3, 3, 1), (1, 3, 3, 2)]:
             with self.subTest(tt=tt), self.assertRaisesRegex(ValueError, 'boundary TT ranks'):
-                padded_frames.fv_padded_frame(self.old, self.target[0], tt)
+                extended_frames.fv_extended_frame(self.old, self.target[0], tt)
 
     def test_target_lengths(self):
         with self.assertRaisesRegex(ValueError, 'tucker_ranks'):
-            padded_frames.fv_padded_frame(self.old, (3, 4), (1, 3, 3, 1))
+            extended_frames.fv_extended_frame(self.old, (3, 4), (1, 3, 3, 1))
         with self.assertRaisesRegex(ValueError, 'tt_ranks'):
-            padded_frames.fv_padded_frame(self.old, (3, 4, 3), (1, 3, 1))
+            extended_frames.fv_extended_frame(self.old, (3, 4, 3), (1, 3, 1))
 
     def test_sharing(self):
         """Unequal Tucker stores within a group, in the old frame alone and in the target alone; bad labels."""
         _, tied, _ = padded_case((6, 6, 7), ((2, 2, 2), (1, 2, 2, 1)), ((4, 4, 3), (1, 4, 3, 1)), sharing=(0, 0, 1))
         _, untied, _ = padded_case((6, 6, 7), ((3, 2, 2), (1, 3, 2, 1)), ((4, 4, 3), (1, 4, 3, 1)))
         self.assertEqual([u.shape[0] for u in untied[0]], [3, 2, 2])
-        padded_frames.fv_padded_frame(tied, (4, 4, 3), (1, 4, 3, 1), sharing=(0, 0, 1))      # the good input
+        extended_frames.fv_extended_frame(tied, (4, 4, 3), (1, 4, 3, 1), sharing=(0, 0, 1))      # the good input
         cases = {
             'old frame':    (untied, ((4, 4, 3), (1, 4, 3, 1)), (0, 0, 1), 'in the old frame'),
             'target':       (tied, ((5, 4, 3), (1, 4, 3, 1)), (0, 0, 1), 'in the target'),
@@ -466,7 +466,7 @@ class TestStructuralErrors(unittest.TestCase):
         }
         for name, (old, target, sharing, message) in cases.items():
             with self.subTest(case=name), self.assertRaisesRegex(ValueError, message):
-                padded_frames.fv_padded_frame(old, *target, sharing=sharing)
+                extended_frames.fv_extended_frame(old, *target, sharing=sharing)
 
 
 
@@ -483,7 +483,7 @@ def step_case(shape, old_ranks, work_ranks, sharing=None, stack_shape=(), seed=0
     d = len(shape)
     if zero_old:
         old_ranks = EMPTY_RANKS(d)
-        old = padded_frames.fv_empty_frame(shape, stack_shape)
+        old = extended_frames.fv_empty_frame(shape, stack_shape)
         X_old = np.zeros(stack_shape + shape)
     else:
         x_old = t3.TuckerTensorTrain.randn(shape, *old_ranks, stack_shape=stack_shape)
@@ -491,7 +491,7 @@ def step_case(shape, old_ranks, work_ranks, sharing=None, stack_shape=(), seed=0
             x_old = x_old.share(sharing, max_tucker_ranks=old_ranks[0], max_tt_ranks=old_ranks[1])
             old_ranks = (x_old.tucker_ranks, x_old.tt_ranks)
         old, X_old = frame_of(x_old), x_old.to_dense()
-    start = padded_frames.fv_padded_frame(old, *work_ranks, sharing=sharing)
+    start = extended_frames.fv_extended_frame(old, *work_ranks, sharing=sharing)
     S = rng.standard_normal(stack_shape + shape)
     if tangent:
         T = t3c.t3_to_dense(tvo.tv_to_t3(old, tvo.tv_project_dense_onto_tangent_space(old, rng.standard_normal(shape))))
@@ -519,7 +519,7 @@ def stores_of(frame):
 class StepAsserts(unittest.TestCase):
 
     def assert_padded(self, F, old, X_old, stores, groups=()):
-        """A valid padded frame (unstacked): the stores, orthonormal to 1e-12, the old block bitwise in the leading
+        """A valid extended frame (unstacked): the stores, orthonormal to 1e-12, the old block bitwise in the leading
         slots, both chains X_old / ||X_old|| to 1e-12 (of norm 1 at the zero tensor), one Tucker array per group."""
         self.assertEqual(stores_of(F), tuple(tuple(int(n) for n in st) for st in stores))
         self.assertLessEqual(float(fvo.fv_frame_orthogonality_residual(F)), 1e-12)
@@ -542,7 +542,7 @@ class StepAsserts(unittest.TestCase):
 
 
 class TestStepAgainstDense(StepAsserts):
-    """T1: one step against the dense per-edge update, and valid padded frames."""
+    """T1: one step against the dense per-edge update, and valid extended frames."""
 
     CASES = {   # shape, old ranks, working ranks (the start), output ranks (None = the start's), options
         'd=1':           ((7,), None, ((1,), (1, 1)), None, {'zero_old': True}),   # see the d = 1 note below
@@ -572,7 +572,7 @@ class TestStepAgainstDense(StepAsserts):
                                                     zero_old=options.get('zero_old', False),
                                                     tangent=options.get('tangent', 0.0))
         coordinates = tvo.tv_project_dense_onto_tangent_space(start, S)
-        F, movement = padded_frames.tv_align_padded_frame(start, coordinates, *old_ranks,
+        F, movement = extended_frames.tv_align_extended_frame(start, coordinates, *old_ranks,
                                                           *(out_ranks or (None, None)), sharing=sharing, update=update)
         stores = ranks.compute_orthogonal_representation_ranks(shape, *(out_ranks or work_ranks))
         groups = () if sharing is None else sharing_module.canonical_groups(sharing, shape)
@@ -599,7 +599,7 @@ class TestStepAgainstDense(StepAsserts):
                 self.check(*args, update=update)
 
     def test_the_tangent_projection_is_the_dense_one(self):
-        """The setup's tangent vector is the dense orthogonal projection onto the padded frame's tangent space."""
+        """The setup's tangent vector is the dense orthogonal projection onto the extended frame's tangent space."""
         old, old_ranks, X_old, start, S = step_case((5, 6, 5), ((2, 3, 2), (1, 2, 2, 1)), ((3, 5, 3), (1, 3, 3, 1)))
         Z = t3c.t3_to_dense(tvo.tv_to_t3(start, tvo.tv_project_dense_onto_tangent_space(start, S)))
         self.assertLessEqual(np.linalg.norm(Z - oracles.dense_project(oracles.dense_frames(start), S)),
@@ -614,11 +614,11 @@ class TestStepAgainstDense(StepAsserts):
             with self.subTest(C=C):
                 old, _, X_old, start, S = step_case(shape, old_ranks, work_ranks, stack_shape=C)
                 coordinates = tvo.tv_project_dense_onto_tangent_space(start, S)
-                F, movement = padded_frames.tv_align_padded_frame(start, coordinates, *old_ranks, *out_ranks)
+                F, movement = extended_frames.tv_align_extended_frame(start, coordinates, *old_ranks, *out_ranks)
                 self.assertEqual(movement.shape, C)
                 stores = ranks.compute_orthogonal_representation_ranks(shape, *out_ranks)
                 for idx in np.ndindex(*C):
-                    F_e, mv_e = padded_frames.tv_align_padded_frame(element(start, idx), element(coordinates, idx),
+                    F_e, mv_e = extended_frames.tv_align_extended_frame(element(start, idx), element(coordinates, idx),
                                                                     *old_ranks, *out_ranks)
                     self.assertLessEqual(worst(element(F, idx), F_e), 1e-12)
                     self.assertLessEqual(abs(float(movement[idx]) - float(mv_e)), 1e-12)
@@ -634,7 +634,7 @@ class TestStepInvariances(StepAsserts):
         self.old, self.old_ranks, self.X_old, self.start, S = step_case(
             (5, 6, 5, 6), ((2, 3, 3, 2), (1, 2, 3, 2, 1)), ((3, 5, 5, 3), (1, 3, 5, 3, 1)), seed=3)
         self.coordinates = tvo.tv_project_dense_onto_tangent_space(self.start, S)
-        self.F, self.movement = padded_frames.tv_align_padded_frame(self.start, self.coordinates, *self.old_ranks)
+        self.F, self.movement = extended_frames.tv_align_extended_frame(self.start, self.coordinates, *self.old_ranks)
 
     def test_ungauged_coordinates(self):
         """The same tangent vector with O(1) gauge terms moved across every bond and every leaf-core edge."""
@@ -654,7 +654,7 @@ class TestStepInvariances(StepAsserts):
         Z, Zu = (t3c.t3_to_dense(tvo.tv_to_t3(self.start, v)) for v in (self.coordinates, ungauged))
         self.assertLessEqual(np.linalg.norm(Zu - Z), 1e-12 * np.linalg.norm(Z))        # the same tangent vector
         self.assertGreater(min(np.linalg.norm(a - b) for a, b in zip(V, self.coordinates[0])), 1e-1)
-        F, movement = padded_frames.tv_align_padded_frame(self.start, ungauged, *self.old_ranks)
+        F, movement = extended_frames.tv_align_extended_frame(self.start, ungauged, *self.old_ranks)
         self.assertLessEqual(worst(F, self.F), 1e-9)
         self.assertLessEqual(abs(float(movement) - float(self.movement)), 1e-9)
 
@@ -662,7 +662,7 @@ class TestStepInvariances(StepAsserts):
         for c in (1e-14, 1e-7, 1e7, 1e14):
             with self.subTest(scale=c):
                 scaled = tuple(tuple(c * a for a in cores) for cores in self.coordinates)
-                F, movement = padded_frames.tv_align_padded_frame(self.start, scaled, *self.old_ranks)
+                F, movement = extended_frames.tv_align_extended_frame(self.start, scaled, *self.old_ranks)
                 self.assertLessEqual(worst(F, self.F), 1e-9)
                 self.assertLessEqual(abs(float(movement) - float(self.movement)), 1e-9)
 
@@ -673,7 +673,7 @@ class TestStepInvariances(StepAsserts):
         shape = (5, 6, 5, 6)
         F0 = self.start
         for _ in range(4):                                               # a few passes: the frame carries information
-            F0, _ = padded_frames.tv_align_padded_frame(
+            F0, _ = extended_frames.tv_align_extended_frame(
                 F0, tvo.tv_project_dense_onto_tangent_space(F0, rng.standard_normal(shape)), *self.old_ranks)
         T_old = lambda Y: t3c.t3_to_dense(tvo.tv_to_t3(self.old, tvo.tv_project_dense_onto_tangent_space(self.old, Y)))
         S = rng.standard_normal(shape)
@@ -686,8 +686,8 @@ class TestStepInvariances(StepAsserts):
         for s in (0.0, 1e2, 1e4):
             with self.subTest(s=s):
                 g = tvo.tv_project_dense_onto_tangent_space(F0, N + s * T)
-                F64, _ = padded_frames.tv_align_padded_frame(F0, g, *self.old_ranks)
-                F32, mv32 = padded_frames.tv_align_padded_frame(cast(F0, np.float32), cast(g, np.float32),
+                F64, _ = extended_frames.tv_align_extended_frame(F0, g, *self.old_ranks)
+                F32, mv32 = extended_frames.tv_align_extended_frame(cast(F0, np.float32), cast(g, np.float32),
                                                                 *self.old_ranks)
                 self.assertTrue(all(a.dtype == np.float32 for cores in F32 for a in cores))
                 self.assertEqual(mv32.dtype, np.float32)
@@ -721,7 +721,7 @@ class TestStepDegenerateAndStructural(StepAsserts):
                 coordinates = tvo.tv_project_dense_onto_tangent_space(start, S)
                 if hint == 'zero':
                     coordinates = tuple(tuple(np.zeros_like(a) for a in cores) for cores in coordinates)
-                F, movement = padded_frames.tv_align_padded_frame(start, coordinates, *old_ranks,
+                F, movement = extended_frames.tv_align_extended_frame(start, coordinates, *old_ranks,
                                                                   *(out_ranks or (None, None)))
                 stores = ranks.compute_orthogonal_representation_ranks(shape, *(out_ranks or work_ranks))
                 self.assert_padded(F, old, X_old, stores)
@@ -736,7 +736,7 @@ class TestStepDegenerateAndStructural(StepAsserts):
         self.coordinates = tvo.tv_project_dense_onto_tangent_space(self.start, S)
 
     def step(self, frame=None, coordinates=None, old_ranks=None, out=(None, None), **kw):
-        return padded_frames.tv_align_padded_frame(self.start if frame is None else frame,
+        return extended_frames.tv_align_extended_frame(self.start if frame is None else frame,
                                                    self.coordinates if coordinates is None else coordinates,
                                                    *(old_ranks or self.old_ranks), *out, **kw)
 
@@ -782,7 +782,7 @@ class TestStepDegenerateAndStructural(StepAsserts):
         """Any collection of the letters, in any order, is one canonical set (``_STORE_LETTERS`` order), so the frames
         agree bitwise. A 2026.4.0 tuple without 'O' runs in the new meaning: ('U', 'L') updates the up and the left
         stores and transports the down store, whose completion keeps its span; ('D', 'L') moves it."""
-        self.assertEqual(padded_frames._update_stores(('R', 'U', 'D')), ('D', 'U', 'R'))
+        self.assertEqual(extended_frames._update_stores(('R', 'U', 'D')), ('D', 'U', 'R'))
         F, movement = self.step(update=('U', 'L'))
         for update in (('L', 'U'), ['U', 'L'], {'U', 'L'}, frozenset(('U', 'L'))):
             with self.subTest(update=update):
@@ -814,20 +814,20 @@ class TestStepDegenerateAndStructural(StepAsserts):
     def test_frame_and_coordinate_shapes(self):
         down, up, left, right = self.start
         bad_frame = (down, up[:1] + (np.zeros((2, 3, 2)),) + up[2:], left, right)
-        with self.assertRaisesRegex(ValueError, 'tv_align_padded_frame: frame'):
+        with self.assertRaisesRegex(ValueError, 'tv_align_extended_frame: frame'):
             self.step(frame=bad_frame)
         wide_up = (down, up[:1] + (np.zeros(up[1].shape[:1] + (up[1].shape[1] + 1,) + up[1].shape[2:]),) + up[2:],
                    left, right)
         V, H = self.coordinates
         wide_V = V[:1] + (np.zeros((V[1].shape[0] + 1, V[1].shape[1])),) + V[2:]
-        with self.assertRaisesRegex(ValueError, 'tv_align_padded_frame: frame up\\[1\\]'):    # fits, not the layout
+        with self.assertRaisesRegex(ValueError, 'tv_align_extended_frame: frame up\\[1\\]'):    # fits, not the layout
             self.step(frame=wide_up, coordinates=(wide_V, H))
         V, H = self.coordinates
-        with self.assertRaisesRegex(ValueError, 'tv_align_padded_frame: coordinates.V\\[0\\]'):
+        with self.assertRaisesRegex(ValueError, 'tv_align_extended_frame: coordinates.V\\[0\\]'):
             self.step(coordinates=((np.zeros((1, 5)),) + V[1:], H))
-        with self.assertRaisesRegex(ValueError, 'tv_align_padded_frame: coordinates.H'):
+        with self.assertRaisesRegex(ValueError, 'tv_align_extended_frame: coordinates.H'):
             self.step(coordinates=(V, H[:3]))
-        with self.assertRaisesRegex(ValueError, 'tv_align_padded_frame: coordinates'):      # a stack the frame lacks
+        with self.assertRaisesRegex(ValueError, 'tv_align_extended_frame: coordinates'):      # a stack the frame lacks
             self.step(coordinates=tuple(tuple(c[None] for c in cores) for cores in self.coordinates))
 
     def test_unequal_group_stores(self):
@@ -836,17 +836,17 @@ class TestStepDegenerateAndStructural(StepAsserts):
         old, old_ranks, _, start, S = step_case(shape, ((2, 2, 2, 2), (1, 2, 2, 2, 1)),
                                                 ((4, 4, 4, 4), (1, 4, 5, 4, 1)), sharing=(0, 0, 1, 1))
         coordinates = tvo.tv_project_dense_onto_tangent_space(start, S)
-        step = lambda **kw: padded_frames.tv_align_padded_frame(start, coordinates, **kw)
+        step = lambda **kw: extended_frames.tv_align_extended_frame(start, coordinates, **kw)
         good = dict(old_tucker_ranks=old_ranks[0], old_tt_ranks=old_ranks[1], sharing=(0, 0, 1, 1))
         step(**good)
         with self.assertRaisesRegex(ValueError, 'unequal Tucker stores .* \\(old\\)'):
             step(**dict(good, old_tucker_ranks=(2, 1, 2, 2)))
         with self.assertRaisesRegex(ValueError, 'unequal Tucker stores .* \\(output\\)'):
             step(**dict(good, tucker_ranks=(4, 3, 4, 4), tt_ranks=(1, 4, 5, 4, 1)))
-        uneven = padded_frames.fv_padded_frame(old, (4, 4, 5, 4), (1, 4, 5, 4, 1))      # Tucker stores 5, 4 in (2, 3)
+        uneven = extended_frames.fv_extended_frame(old, (4, 4, 5, 4), (1, 4, 5, 4, 1))      # Tucker stores 5, 4 in (2, 3)
         uneven_coordinates = tvo.tv_project_dense_onto_tangent_space(uneven, S)
         with self.assertRaisesRegex(ValueError, 'unequal Tucker stores .* \\(frame\\)'):
-            padded_frames.tv_align_padded_frame(uneven, uneven_coordinates, *old_ranks, (4, 4, 4, 4), (1, 4, 5, 4, 1),
+            extended_frames.tv_align_extended_frame(uneven, uneven_coordinates, *old_ranks, (4, 4, 4, 4), (1, 4, 5, 4, 1),
                                                 sharing=(0, 0, 1, 1))
 
 
@@ -883,7 +883,7 @@ class TestLoopAgainstDense(StepAsserts):
                 old, old_ranks, X_old, _, S = step_case(shape, old_ranks or EMPTY_RANKS(len(shape)), target,
                                                         sharing=sharing, zero_old=old_ranks is None, seed=7)
                 seen = []
-                F, movements = padded_frames.fv_aligned_padded_frame(
+                F, movements = extended_frames.fv_aligned_extended_frame(
                     old, *target, S, recording_project(seen), sharing=sharing, oversampling=p, max_passes=passes,
                     tol=0.0, alternate=alternate)
                 self.assertIsInstance(movements, tuple)
@@ -895,7 +895,7 @@ class TestLoopAgainstDense(StepAsserts):
                     oracles.dense_frames(old), oracles.dense_frames(seen[0]), S,
                     ranks.compute_orthogonal_representation_ranks(shape, *working),
                     ranks.compute_orthogonal_representation_ranks(shape, *target),
-                    padded_frames.ALIGN_OVERSAMPLED_PASSES, passes, 0.0, alternate, groups)
+                    extended_frames.ALIGN_OVERSAMPLED_PASSES, passes, 0.0, alternate, groups)
                 for k, (Fk, Dk) in enumerate(zip(seen[1:] + [F], frames)):
                     self.assertLessEqual(max(oracles.distances(oracles.dense_frames(Fk), Dk).values()), 1e-9,
                                          'pass %d' % k)
@@ -912,7 +912,7 @@ class TestLoopAgainstDense(StepAsserts):
             with self.subTest(case=name):
                 old, _, _, _, S = step_case(shape, old_ranks, target, sharing=sharing, seed=7)
                 seen = []
-                _, movements = padded_frames.fv_aligned_padded_frame(
+                _, movements = extended_frames.fv_aligned_extended_frame(
                     old, *target, S, recording_project(seen), sharing=sharing, oversampling=p, max_passes=passes,
                     alternate=alternate)
                 working = ranks.oversampled_ranks(shape, *target, p, sharing)
@@ -921,7 +921,7 @@ class TestLoopAgainstDense(StepAsserts):
                     oracles.dense_frames(old), oracles.dense_frames(seen[0]), S,
                     ranks.compute_orthogonal_representation_ranks(shape, *working),
                     ranks.compute_orthogonal_representation_ranks(shape, *target),
-                    padded_frames.ALIGN_OVERSAMPLED_PASSES, passes, padded_frames.ALIGN_TOL, alternate, groups)
+                    extended_frames.ALIGN_OVERSAMPLED_PASSES, passes, extended_frames.ALIGN_TOL, alternate, groups)
                 self.assertEqual(len(movements), len(moves))
                 self.assertLess(len(movements), passes)                           # it did stop early
                 self.assertLessEqual(max(abs(float(a) - b) for a, b in zip(movements, moves)), 1e-9)
@@ -932,9 +932,9 @@ class TestLoopAgainstDense(StepAsserts):
         shape, old_ranks, target = (4, 5, 4), ((2, 2, 2), (1, 2, 2, 1)), ((3, 4, 3), (1, 3, 3, 1))
         old, _, _, _, S = step_case(shape, old_ranks, target, stack_shape=(2,))
         project = lambda frame, Y: tvo.tv_project_dense_onto_tangent_space(frame, Y)
-        with self.assertRaisesRegex(ValueError, 'fv_aligned_padded_frame: old_frame(.|\\n)*one at a time'):
-            padded_frames.fv_aligned_padded_frame(old, *target, S, project)
-        _, movements = padded_frames.fv_aligned_padded_frame(element(old, 0), *target, S[0], project, max_passes=3)
+        with self.assertRaisesRegex(ValueError, 'fv_aligned_extended_frame: old_frame(.|\\n)*one at a time'):
+            extended_frames.fv_aligned_extended_frame(old, *target, S, project)
+        _, movements = extended_frames.fv_aligned_extended_frame(element(old, 0), *target, S[0], project, max_passes=3)
         self.assertTrue(all(type(m) is float for m in movements))
 
 
@@ -949,14 +949,14 @@ class TestLoopSchedule(unittest.TestCase):
 
     def run_recorded(self, **kw):
         """(frame, movements, [(update, output Tucker ranks or None)] per pass)."""
-        real, calls = padded_frames.tv_align_padded_frame, []
+        real, calls = extended_frames.tv_align_extended_frame, []
 
         @functools.wraps(real)              # the real step reads its annotations through its own name, now this one
         def step(*args, **kwargs):
             calls.append((args[7], args[4]))                             # positional: (update, output Tucker ranks)
             return real(*args, **kwargs)
-        with unittest.mock.patch.object(padded_frames, 'tv_align_padded_frame', step):
-            F, movements = padded_frames.fv_aligned_padded_frame(self.old, *self.target, self.S, self.project, **kw)
+        with unittest.mock.patch.object(extended_frames, 'tv_align_extended_frame', step):
+            F, movements = extended_frames.fv_aligned_extended_frame(self.old, *self.target, self.S, self.project, **kw)
         return F, movements, calls
 
     def test_working_equals_target_has_no_oversampled_phase(self):
@@ -999,12 +999,12 @@ class TestLoopSchedule(unittest.TestCase):
                 self.assertEqual(stores_of(F), ranks.compute_orthogonal_representation_ranks(self.shape, *self.target))
 
     def test_zero_passes_is_the_start_at_the_target(self):
-        """No projection, no step, empty movements; the frame is fv_padded_frame at the target, bitwise."""
-        start = padded_frames.fv_padded_frame(self.old, *self.target, seed=3)
+        """No projection, no step, empty movements; the frame is fv_extended_frame at the target, bitwise."""
+        start = extended_frames.fv_extended_frame(self.old, *self.target, seed=3)
         for p in (0, 5):
             with self.subTest(oversampling=p):
-                with unittest.mock.patch.object(padded_frames, 'tv_align_padded_frame') as step:
-                    F, movements = padded_frames.fv_aligned_padded_frame(
+                with unittest.mock.patch.object(extended_frames, 'tv_align_extended_frame') as step:
+                    F, movements = extended_frames.fv_aligned_extended_frame(
                         self.old, *self.target, None, raising_project, oversampling=p, max_passes=0, seed=3)
                 step.assert_not_called()
                 self.assertEqual(movements, ())
@@ -1012,24 +1012,24 @@ class TestLoopSchedule(unittest.TestCase):
                     self.assertTrue(all(np.array_equal(g, w) for g, w in zip(got, want)))
 
     def test_the_working_start_uses_the_seed(self):
-        """The first frame the loop projects at is fv_padded_frame at the working ranks with the loop's seed, bitwise;
+        """The first frame the loop projects at is fv_extended_frame at the working ranks with the loop's seed, bitwise;
         another seed moves it."""
-        working = ranks.oversampled_ranks(self.shape, *self.target, padded_frames.ALIGN_OVERSAMPLING)
+        working = ranks.oversampled_ranks(self.shape, *self.target, extended_frames.ALIGN_OVERSAMPLING)
         for seed in (3, 0):
             with self.subTest(seed=seed):
                 seen = []
-                padded_frames.fv_aligned_padded_frame(self.old, *self.target, self.S, recording_project(seen),
+                extended_frames.fv_aligned_extended_frame(self.old, *self.target, self.S, recording_project(seen),
                                                       max_passes=1, seed=seed)
-                want = padded_frames.fv_padded_frame(self.old, *working, seed=seed)
+                want = extended_frames.fv_extended_frame(self.old, *working, seed=seed)
                 for got, w in zip(seen[0], want):
                     self.assertTrue(all(np.array_equal(g, x) for g, x in zip(got, w)))
-        self.assertFalse(np.array_equal(padded_frames.fv_padded_frame(self.old, *working, seed=3)[0][0],
-                                        padded_frames.fv_padded_frame(self.old, *working, seed=0)[0][0]))
+        self.assertFalse(np.array_equal(extended_frames.fv_extended_frame(self.old, *working, seed=3)[0][0],
+                                        extended_frames.fv_extended_frame(self.old, *working, seed=0)[0][0]))
 
     def test_nothing_to_complete(self):
         """Target stores equal to the old stores: no pass, empty movements, the old frame (values, bitwise)."""
-        with unittest.mock.patch.object(padded_frames, 'tv_align_padded_frame') as step:
-            F, movements = padded_frames.fv_aligned_padded_frame(
+        with unittest.mock.patch.object(extended_frames, 'tv_align_extended_frame') as step:
+            F, movements = extended_frames.fv_aligned_extended_frame(
                 self.old, (2, 2, 2, 2), (1, 2, 2, 2, 1), None, raising_project)
         step.assert_not_called()
         self.assertEqual(movements, ())
@@ -1040,8 +1040,8 @@ class TestLoopSchedule(unittest.TestCase):
         """The number of passes the loop runs when the step returns the prescribed movements in turn."""
         moves = iter(prescribed)
         fake = lambda frame, coordinates, *args, **kws: (frame, np.asarray(next(moves), float))
-        with unittest.mock.patch.object(padded_frames, 'tv_align_padded_frame', side_effect=fake):
-            _, movements = padded_frames.fv_aligned_padded_frame(self.old, *self.target, None, lambda F, h: None, **kw)
+        with unittest.mock.patch.object(extended_frames, 'tv_align_extended_frame', side_effect=fake):
+            _, movements = extended_frames.fv_aligned_extended_frame(self.old, *self.target, None, lambda F, h: None, **kw)
         return len(movements)
 
     def test_the_stop_rule(self):
@@ -1077,8 +1077,8 @@ class TestLoopSchedule(unittest.TestCase):
         def fake(frame, coordinates, *args):
             updates.append(args[5])
             return frame, np.asarray(next(moves))
-        with unittest.mock.patch.object(padded_frames, 'tv_align_padded_frame', side_effect=fake):
-            padded_frames.fv_aligned_padded_frame(self.old, *self.target, None, lambda F, h: None)
+        with unittest.mock.patch.object(extended_frames, 'tv_align_extended_frame', side_effect=fake):
+            extended_frames.fv_aligned_extended_frame(self.old, *self.target, None, lambda F, h: None)
         self.assertEqual(updates, [('D', 'U', 'L', 'R'), ('D', 'U', 'L', 'R'), ('D', 'U', 'L', 'R'), ('D', 'L'),
                                    ('U', 'R')])
 
@@ -1088,7 +1088,7 @@ class TestLoopSchedule(unittest.TestCase):
         import warnings
         import t3toolbox.backend.base.common as common
         kw = dict(max_passes=4, tol=0.0)
-        F, movements = padded_frames.fv_aligned_padded_frame(self.old, *self.target, self.S, self.project, **kw)
+        F, movements = extended_frames.fv_aligned_extended_frame(self.old, *self.target, self.S, self.project, **kw)
         saved = common.jax_available
         common.jax_available = False
         try:
@@ -1097,7 +1097,7 @@ class TestLoopSchedule(unittest.TestCase):
                     common._JAX_WARNED.discard('use_jit=True')
                     with warnings.catch_warnings(record=True) as w:
                         warnings.simplefilter('always')
-                        F_n, movements_n = padded_frames.fv_aligned_padded_frame(
+                        F_n, movements_n = extended_frames.fv_aligned_extended_frame(
                             self.old, *self.target, self.S, self.project, use_jit=use_jit, **kw)
                     self.assertEqual(any('use_jit=True' in str(m.message) for m in w), use_jit)
                     self.assertTrue(all(isinstance(c, np.ndarray) for cores in F_n for c in cores))
@@ -1111,18 +1111,18 @@ class TestLoopSchedule(unittest.TestCase):
         for kw, message in ((dict(max_passes=-1), 'max_passes'), (dict(max_passes=True), 'max_passes'),
                             (dict(oversampled_passes=-1), 'oversampled_passes'), (dict(oversampling=-1), 'non-negative')):
             with self.subTest(**{k: repr(v) for k, v in kw.items()}), self.assertRaisesRegex(ValueError, message):
-                padded_frames.fv_aligned_padded_frame(self.old, *self.target, self.S, self.project, **kw)
+                extended_frames.fv_aligned_extended_frame(self.old, *self.target, self.S, self.project, **kw)
         with self.assertRaisesRegex(ValueError, 'below the old frame'):
-            padded_frames.fv_aligned_padded_frame(self.old, (2, 1, 2, 2), (1, 2, 2, 2, 1), self.S, self.project)
+            extended_frames.fv_aligned_extended_frame(self.old, (2, 1, 2, 2), (1, 2, 2, 2, 1), self.S, self.project)
         with self.assertRaisesRegex(ValueError, 'oversampling must be a non-negative int'):      # checked even when
-            padded_frames.fv_aligned_padded_frame(self.old, *self.target, self.S, self.project,  # zero passes do not
+            extended_frames.fv_aligned_extended_frame(self.old, *self.target, self.S, self.project,  # zero passes do not
                                                   oversampling=-1, max_passes=0)                 # read it
         with self.assertRaisesRegex(ValueError, 'target boundary TT ranks'):
-            padded_frames.fv_aligned_padded_frame(self.old, self.target[0], (2, 3, 3, 2, 1), self.S, self.project)
+            extended_frames.fv_aligned_extended_frame(self.old, self.target[0], (2, 3, 3, 2, 1), self.S, self.project)
 
 
 class TestLoopCycle(unittest.TestCase):
-    """T4: the cycle regression on the 243-number case (``_padded_frame_cycle_case.py``): with p = 0 the simultaneous
+    """T4: the cycle regression on the 243-number case (``_extended_frame_cycle_case.py``): with p = 0 the simultaneous
     loop still moves by more than 0.05 after 200 passes (a period-2 cycle); the two-colour loop converges."""
 
     def setUp(self):
@@ -1130,7 +1130,7 @@ class TestLoopCycle(unittest.TestCase):
         self.project = tvo.tv_project_dense_onto_tangent_space
 
     def run_loop(self, **kw):
-        return padded_frames.fv_aligned_padded_frame(self.old, cycle_case.TUCKER_RANKS, cycle_case.TT_RANKS,
+        return extended_frames.fv_aligned_extended_frame(self.old, cycle_case.TUCKER_RANKS, cycle_case.TT_RANKS,
                                                      cycle_case.S, self.project, oversampling=0,
                                                      seed=cycle_case.SEED, **kw)
 
