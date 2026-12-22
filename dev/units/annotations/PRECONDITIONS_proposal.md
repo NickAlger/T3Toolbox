@@ -28,8 +28,18 @@ in the open; an agent that wants a new one has to change the function's type; an
   - On the frontend, arguments at different frames `F` and `G` have different ranks unless said otherwise. `ranks='nDv, nUv, rLv, rRv'`
     names them, where the signature has to speak of them or say that some are equal. (Today a class's name alone always has the
     class's letters, so the matcher has to learn this.)
-  - _Proposed, not yet confirmed_: `d`, `N` and the stacks `K` and `C` are shared; `stacks='Kv, Cv'` for `transport`, whose stacks may
-    differ; `ranks=` also for a sum of two T3s.
+  - Shared between `F` and `G`: `d`, `N`, and the stack `C` (the maintainer, firm). `K` by default too, with exceptions (he left it to
+    the session). `stacks='Kv, Cv'` names the exceptions, as in `transport`; `ranks=` serves a sum of two T3s as well.
+- **What belongs to one point shares a letter too**, `Spec(point='X')` beside `frame='F'`. It covers a silent wrong answer: the companion
+  of a shared geometry (`shared_data=`), made at another point, gave results 7 % and 50 % off, and nothing checks it (finding S1, U15).
+  Also: a base point that must represent a given T3 (`local_model(base_point=)`, checked); the frame and the centers of a base point; the
+  `held` sampling variables, which belong to a sample too; singular-value weights, which belong to the cores `t3svd` returned.
+- **A boundary leg of size 1 is written `1` in the shape**, `C+(1, n[0], r[1])`. To be revisited with the graded boundary messages (U9).
+- **The static check fails only on a contradiction**: "only fail if we are certain that the input is wrong. If there is uncertainty,
+  let it pass" (the maintainer).
+- **Numbers are real.** Complex ones are not supported, and are no question for this design: "a huge amount of work which we may
+  or may not take up for a later release far in the future".
+- **How a function says it preserves a property** (`reverse`) waits until the trial shows how many need it.
 - Contingent properties are written with the guards of the language, `properties='orthogonal(tt[0]) if assume_orthogonal'`.
 - The hand-written `_require_...` helpers go where the two checks can take them over without weakening anything; what is left is
   hoisted into the function bodies, as in the matcher arc.
@@ -38,15 +48,9 @@ in the open; an agent that wants a new one has to change the function's type; an
 ## Proposed
 
 - **Words from a closed list**, from what the code checks today: orthogonal, orthonormal frame, tied, minimal ranks, gauged.
-- **What belongs to one point shares a letter too**: `Spec(point='X')`, beside `frame='F'`. It is the one kind of precondition the first
-  list missed. Cases: the companion of a shared geometry (`shared_data=`; made at another point it gives a wrong answer, 7 % and 50 % off
-  in two cases, and nothing checks it: finding S1, U15); a base point that must represent a given T3 (`local_model(base_point=)`,
-  checked); the frame and the centers of a base point; the `held` sampling variables, which also belong to a sample; singular-value
-  weights, which belong to the cores `t3svd` returned.
-- **Conditions on single values** (an index within its mode, a weight that is not zero, an entry that is finite, a real dtype): not
-  properties in this sense. Real is a dtype, for `tags=` (with the ruling on complex cores, U13); the rest stay checks in the body or
-  caveats.
-- **Shapes stay in the shape**: unstacked is a shape with no `C`; a boundary leg of size 1 needs `r[0]=1`, a small gap in the language.
+- **Conditions on single values** (an index within its mode, a weight that is not zero, an entry that is finite): not properties in
+  this sense; they stay checks in the body or caveats.
+- **Unstacked is a shape with no `C`**, not a word.
 - **The checker**: `check_properties(f, locals())`, the line after `match_types`, in the frontend and in safe mode only. It reads the
   same annotations; each word names the residual function the library already has; the message gives the residual and the
   tolerance. `match_types` cannot do it: it remembers results by shape.
@@ -55,14 +59,13 @@ in the open; an agent that wants a new one has to change the function's type; an
 ## Difficulties to settle
 
 1. **Unknown is not wrong.** A covector in a vector's slot is a conflict of two stated things. Here the usual case is that nothing
-   is stated about the value. So the static check has three answers: guaranteed, contradicted, not known; and "not known" is a
-   list to read, not a failure.
+   is stated about the value. So the static check has three answers: guaranteed, contradicted, not known; only the second fails (agreed).
 2. **Pressure outward.** If "not known" failed, the easy way to silence it would be to add the precondition to the caller, then to its
    callers: the spreading this is meant to stop.
 3. **Objects forget.** `base_point(x)` guarantees an orthonormal frame, but `T3BasePoint` does not promise one (rightly: a
    property built into a class is imposed on every function). The check can follow a value within one body, not through an object
    that was passed in.
-4. **Functions that preserve a property** (`reverse`, `stack_frame`, `to_jax`): a guarantee that holds if the input had it.
+4. **Functions that preserve a property** (`reverse`, `stack_frame`, `to_jax`): a guarantee that holds if the input had it. Left for the trial.
 5. **What a contingent property is worth.** `assume_orthogonal` (`t3svd`) and `already_left_orthogonal` (`t3_orthogonal_representations`)
    are the two today. Found on 2026-12-21: nothing checked the second, and a false claim returned a frame that is not orthonormal; safe mode now
    checks both. The optimizers use neither: `ManifoldGeometryOps.base_point`

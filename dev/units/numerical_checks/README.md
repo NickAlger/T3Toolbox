@@ -29,7 +29,7 @@ Sources: `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `LF` 
 | 10 | Ten gauge-moving methods on the tensor class: carry or drop (S11, fourth case) | SR S11 | no | D |
 | 11 | float32 end to end (a patch exists for pre-refactor code) | 08 §5d | no | D then B |
 | 12 | The local model's same-frame guard is partly structural now (compared in every mode and under `jit`), while `docs/numerical_contracts.md` and the catalog call it numerical (04 §6 item 11) | `dev/archive/refactor_notes_2026-12-20/04_DESIGN_data_space_and_packing.md` §6 | no | D/Doc |
-| 13 | **Complex cores give a wrong `norm()`, silently**: 881 by orthogonalization, 350 without, true 1103, on one random T3 (2026-12-21; an earlier note said not reproduced). `inner` is the bilinear form, with no conjugation; `t3svd` and `+` are right. Refuse complex cores, or support them (which inner product?) | U4 | ran | D |
+| 13 | **Complex cores give a wrong `norm()`, silently**: 881 by orthogonalization, 350 without, true 1103, on one random T3 (2026-12-21; an earlier note said not reproduced). `inner` is the bilinear form, with no conjugation; `t3svd` and `+` are right. The maintainer, 2026-12-21: complex numbers are not supported, and may or may not be, far in the future; assume real. Left: should complex cores raise? | U4 | ran | D (one line) |
 | 14 | A float32 SVD in a padded-frame test once failed to converge under test mode; not seen again (LF of the matcher arc) | U4 | no | I |
 
 ## Read first
