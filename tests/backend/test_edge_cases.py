@@ -7,8 +7,9 @@ import numpy as np
 import t3toolbox as t3t
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_tangent_vectors as ubv
-from t3toolbox.backend.algebra import sharing, stacking, t3_operations, ut3_linalg, ut3_operations, utv_operations
+from t3toolbox.backend.algebra import ranks, sharing, stacking, t3_operations, ut3_linalg, ut3_operations, utv_operations
 from t3toolbox.backend.base import common, corewise as cw
+from t3toolbox.backend.sampling import data_preparation, packing, probing, ut3_sampling
 
 T3, UT3, M = t3t.TuckerTensorTrain, t3t.UniformTuckerTensorTrain, t3m.MANIFOLD
 
@@ -75,6 +76,42 @@ class TestT3s(unittest.TestCase):
             got = jax.jit(lambda s: (y * s).to_dense())(jax.numpy.array(2.0))
             np.testing.assert_allclose(got, 2.0 * np.asarray(x.to_dense()), rtol=1e-4)
         self.assertTrue(common.tree_contains_jax(ut3_linalg.ut3_scale(UT3.from_t3(x).data, jax.numpy.array(2.0))[0]))
+
+
+class TestRanksAndLegs(unittest.TestCase):
+    def test_a_boundary_vector_for_each_element_of_a_stack(self):
+        """The rank functions read only whether a leg is open."""
+        np.random.seed(0)
+        x = T3.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 3), stack_shape=(4,))
+        a, b = np.random.randn(4, 2), np.random.randn(4, 3)
+        self.assertEqual(x.has_minimal_ranks(left_boundary=a, right_boundary=b), x.has_minimal_ranks())
+        self.assertEqual(ranks.compute_minimal_ranks((5, 6), (9, 9), (2, 9, 3), left_boundary=a, right_boundary=b[0]),
+                         ((5, 5), (1, 5, 1)))
+        with self.assertRaisesRegex(ValueError, 'one stack'):
+            ranks.compute_minimal_ranks((5, 6), (2, 2), np.ones((3, 4), int))
+
+    def test_the_zipper_boundary_with_a_vector_for_each_frame(self):
+        mask_x, mask_y = np.ones((3, 2, 2), bool), np.ones((2, 2), bool)
+        b = np.array([[1.0, 2.0], [3.0, 4.0]])
+        got = ut3_linalg.ut3_zipper_boundary(b, mask_x, mask_y, 'left', np.zeros(1))
+        np.testing.assert_array_equal(got, np.broadcast_to(np.einsum('ca,cb->cab', b, b), (3, 2, 2, 2)))
+
+
+class TestSamplingData(unittest.TestCase):
+    def test_no_length(self):
+        w = [np.ones((2, N)) for N in (3, 4)]
+        with self.assertRaisesRegex(ValueError, 'got None'):
+            data_preparation.probe_rescale_direction((1,), w, w, None)
+
+    def test_a_uniform_probe_with_an_open_right_leg_unpacked(self):
+        """As the docstrings say: the leg moved off the end first."""
+        np.random.seed(0)
+        x = T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 3))
+        ux, w = UT3.from_t3(x), [np.random.randn(4, N) for N in x.shape]
+        z = ut3_sampling.ut3_probe(ux.data, packing.pack_vectors(w), right_boundary=None)
+        ragged = probing.t3_probe(x.data, w, right_boundary=None)
+        for got, expected in zip(packing.unpack_vectors(np.moveaxis(z, -1, 1), x.shape), ragged):
+            np.testing.assert_allclose(got, np.moveaxis(expected, -1, 0), atol=1e-12)
 
 
 class TestTangents(unittest.TestCase):

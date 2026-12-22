@@ -33,15 +33,6 @@ __all__ = [
 ]
 
 
-# The ranks of a structure: a sequence of integers, or integer arrays with a stack C of their own, one rank per
-# element (masks summed on the uniform layer). The rank functions take either, and return the form they were given.
-_TUCKER_RANKS = 'value=(n[0],...,n[d-1]) | int, shape=(d,)+C'
-_TT_RANKS = 'value=(r[0],...,r[d]) | int, shape=(d+1,)+C'
-# Only whether a boundary argument is None is read here: a closing vector may have any size.
-_LEFT = "'ones' | None | (a,) | C+(a,)"
-_RIGHT = "'ones' | None | (b,) | C+(b,)"
-
-
 def normalize_max_ranks(
         spec:    Union[None, int, Sequence[Optional[int]]],  # a sequence has length members
         length:  int,                                        # d for Tucker ranks, d+1 for TT ranks
@@ -77,10 +68,10 @@ def compute_minimal_ranks(
         use_jax:  bool = False,                                         # jax arrays for array ranks
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(a,)')]
         ] = 'ones',  # only whether it is None is read
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(b,)')]
         ] = 'ones',  # only whether it is None is read
 ) -> Tuple[
     Union[
@@ -133,6 +124,9 @@ def compute_minimal_ranks(
 
     tucker_ranks = xnp.array(tucker_ranks)
     tt_ranks = xnp.array(tt_ranks)
+    if tucker_ranks.shape[1:] != tt_ranks.shape[1:]:
+        raise ValueError('compute_minimal_ranks: tucker_ranks have the stack %s and tt_ranks the stack %s; give both as '
+                         'integers, or both as arrays with one stack' % (tucker_ranks.shape[1:], tt_ranks.shape[1:]))
 
     if groups is not None:
         for group in sharing_module.nontrivial_groups(groups):
@@ -264,10 +258,10 @@ def oversampled_ranks(
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(a,)')]
         ] = 'ones',  # only whether it is None is read
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(b,)')]
         ] = 'ones',  # only whether it is None is read
 ) -> Tuple[
     Union[
@@ -420,10 +414,10 @@ def _grow_capped_edges(
         sharing:   Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a kind-0 candidate is a whole group
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(a,)')]
         ] = 'ones',  # only whether it is None is read
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(b,)')]
         ] = 'ones',  # only whether it is None is read
 ) -> Tuple[
     Annotated[Tuple[int, ...], Spec(value='(m[0],...,m[d-1])')],  # the new Tucker ranks
@@ -475,10 +469,10 @@ def compute_continuation_ranks(
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(a,)')]
         ] = 'ones',  # only whether it is None is read
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(b,)')]
         ] = 'ones',  # only whether it is None is read
 ) -> Tuple[
     Annotated[Tuple[int, ...], Spec(value='(m[0],...,m[d-1])')],  # the new Tucker ranks
@@ -652,10 +646,10 @@ def compute_raw_sweep_ranks(
         use_jax:  bool = False,                                         # jax arrays for array ranks
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(a,)')]
         ] = 'ones',  # only whether it is None is read
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(b,)')]
         ] = 'ones',  # only whether it is None is read
 
         assume_orthogonal: bool = False,  # no orthogonalization before the pass, as in t3svd
@@ -772,10 +766,10 @@ def compute_orthogonal_representation_ranks(
         use_jax: bool = False,  # not read
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(a,)')]
         ] = 'ones',  # only whether it is None is read
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(b,)')]
         ] = 'ones',  # only whether it is None is read
 ) -> Tuple[
     Union[
@@ -858,10 +852,10 @@ def compute_manifold_dim(
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(a,)')]
         ] = 'ones',  # only whether it is None is read
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(b,)')]
         ] = 'ones',  # only whether it is None is read
 ) -> int:
     '''Dimension of the fixed-rank Tucker tensor train manifold for the given structure.
@@ -921,10 +915,10 @@ def frame_has_minimal_ranks(
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(a,)')]
         ] = 'ones',  # only whether it is None is read
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(b,)')]
         ] = 'ones',  # only whether it is None is read
 ) -> bool:
     '''True if a T3Frame with these (redundant) ranks is structurally minimal.

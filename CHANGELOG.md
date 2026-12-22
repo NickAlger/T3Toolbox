@@ -22,6 +22,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   the point's own ranks then returned a frame that was not orthonormal. The point's own frame now stands in the leading slots, whatever its
   ranks; target ranks below them are refused. The alignment takes a frame of any ranks. Target ranks that no manifold has are lowered to the
   nearest, with a warning (`ranks.manifold_ranks`): there are none such for a rank at a short end of the chain.
+- **A truncated product keeps wide boundary legs.** `t3m` with a truncation closed them with ones; `'form_then_round'` and `'inplace_fused'`
+  now keep them, multiplied and never truncated, as `*` does. `'swap'` refuses them. For the old result, `squash_tails` both operands first.
 - **One thing for a whole stack is asked for.** One set of weights for a stack of T3s (`t3_absorb_weights`, `t3_weighted_norm`,
   `t3_weighted_inner` and their uniform twins) and one tensor projected at a stack of frames (`project_ambient`) have an axis of size 1 where
   it is repeated: `T3Weights.stack((w,))`, `TuckerTensorTrain.stack((z,))`. With no stack at all they were repeated unasked in some of these functions

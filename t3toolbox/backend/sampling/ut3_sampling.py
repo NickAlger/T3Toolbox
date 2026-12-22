@@ -147,7 +147,8 @@ def ut3_probe(
     """Probe a uniform Tucker tensor train (all modes but one contracted, for each mode in turn): the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.probing.t3_probe`, one call of the engine on ``x`` wanting ``z``. ``ww`` is packed,
     and so is the result: :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with
-    ``x[2]`` gives the ragged twin's ``d`` arrays."""
+    ``x[2]`` gives the ragged twin's ``d`` arrays. With an open right leg the mode axis is not the last: move the leg
+    first, ``np.moveaxis(z, -1, 1)``."""
     match_types(ut3_probe, locals(), given={'F': packing._box(order, 'ut3_probe')},
                 notes=packing._notes('uniform', 'probing.t3_probe', order=order, x=x, ww=ww))
     (z,) = sampling_variables.sampling_variables('probe', x, ww, ('z',), order=order,

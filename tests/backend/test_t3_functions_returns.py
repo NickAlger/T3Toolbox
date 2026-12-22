@@ -102,18 +102,24 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
     def test_truncating_products(self):
         left, right = 'orthogonal(tt[d-1])', 'orthogonal(tt[0])'
         for C in ((), (2,)):
-            x, y = (t3.TuckerTensorTrain.randn((4, 5, 6), n, r, stack_shape=C).data
-                    for n, r in (((2, 3, 2), (2, 3, 3, 3)), ((2, 1, 2), (2, 2, 3, 2))))
-            for cap in (3, 50):
-                for form, z in ((left,  t3la.t3m_form_then_round(x, y, max_tt_ranks=cap)),
-                                (left,  t3la.t3m_inplace_fused(x, y, max_tt_ranks=cap)),
-                                (right, t3la.t3m_swap(x, y, max_tt_ranks=cap)),
-                                (left,  t3la.t3m_swap(x, y, max_tt_ranks=cap, oversample=2))):
-                    z, exact = t3.TuckerTensorTrain(*z), t3.TuckerTensorTrain(*t3la.t3_mult(x, y))
-                    self.assertTrue(_properties.holds(form, z))
-                    self.assertTrue(_properties.holds('squashed', z))
-                    self.assertTrue(all(np.less_equal(z.tucker_ranks, exact.tucker_ranks)))
-                    self.assertTrue(all(np.less_equal(z.tt_ranks, exact.tt_ranks)))
+            for wide in (False, True):
+                rx, ry = ((2, 3, 3, 3), (2, 2, 3, 2)) if wide else ((1, 3, 3, 1), (1, 2, 3, 1))
+                x, y = (t3.TuckerTensorTrain.randn((4, 5, 6), n, r, stack_shape=C).data
+                        for n, r in (((2, 3, 2), rx), ((2, 1, 2), ry)))
+                for cap in (3, 50):
+                    results = [(left, t3la.t3m_form_then_round(x, y, max_tt_ranks=cap)),
+                               (left, t3la.t3m_inplace_fused(x, y, max_tt_ranks=cap))]
+                    if not wide:                # by swaps: legs of size 1 only
+                        results += [(right, t3la.t3m_swap(x, y, max_tt_ranks=cap)),
+                                    (left,  t3la.t3m_swap(x, y, max_tt_ranks=cap, oversample=2))]
+                    exact = t3.TuckerTensorTrain(*t3la.t3_mult(x, y))
+                    for form, z in results:
+                        z = t3.TuckerTensorTrain(*z)
+                        with self.subTest(C=C, wide=wide, cap=cap, form=form):
+                            self.assertTrue(_properties.holds(form, z))
+                            self.assertEqual(z.tt_ranks[::3], exact.tt_ranks[::3])      # the legs
+                            self.assertTrue(all(np.less_equal(z.tucker_ranks, exact.tucker_ranks)))
+                            self.assertTrue(all(np.less_equal(z.tt_ranks, exact.tt_ranks)))
 
 
 if __name__ == '__main__':

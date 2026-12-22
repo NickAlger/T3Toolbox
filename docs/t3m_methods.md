@@ -60,14 +60,12 @@ Any combination; default none = exact product:
 - `rtol`/`atol` **require unstacked input** (different stack elements could truncate to different
   ranks, which one stacked object cannot represent); **max-rank truncation is stacking-compatible**.
 
-**Boundary bonds.** A `TuckerTensorTrain` may carry boundary TT ranks `r0, rd != 1` (e.g. a `segment`,
-a `resize`, or a train built from a TT with open ends). The rule is: an **exact** product (`t3_mult`,
-the `*` operator) keeps the Kronecker structure on every bond, boundary bonds included (`r0 = r0_x · r0_y`),
-because a downstream operation may rely on that algebraic structure; a **truncating** product has no
-structure to preserve, so all three `t3m` methods canonicalize both operands' boundary bonds to 1 on entry
-(`squash_tails`) and the result always has `r0 = rd = 1`. Before 2026.2.0 `inplace_fused` and `swap` did not
-squash, so an unsquashed trailing bond escaped `max_tt_ranks` (and `swap` contracted the two trailing bonds
-against each other).
+**Boundary legs.** A `TuckerTensorTrain` may have boundary TT ranks `r0, rd != 1` (a `segment`, a train built from a TT
+with open ends): they are legs of the tensor ([boundary_legs.md](boundary_legs.md)). The product is taken at each pair of leg
+indices, so its legs are `r0 = r0_x · r0_y` and `rd = rd_x · rd_y`, the first operand's index varying slowest, and truncation keeps
+them whole: a cap at an end of `max_tt_ranks` is not read. `form_then_round` rounds with the legs open, and the fused sweep starts
+from the identity on the pair of left legs. The swap method cannot: its chain pairs the two operands' right legs with each other. A
+truncated product by `swap` therefore raises `ValueError` on a wide leg; use another method, or close the legs with `squash_tails`.
 
 ## The quality guarantee (joint truncation)
 

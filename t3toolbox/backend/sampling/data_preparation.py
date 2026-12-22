@@ -393,6 +393,8 @@ def _read_lengths(
 ) -> Annotated[List[Union[numbers.Real, NDArray]], Spec(len='m')]:  # one length per jet variable
     '''``length`` read as one length per jet variable: one number (or a 0-d array) for every variable, or ``m`` of
     them. A ``ValueError`` otherwise.'''
+    if length is None:      # numpy reads it as a nan
+        raise ValueError('%s: length is one number, or one per jet variable (%d); got None' % (name, m))
     if np.ndim(length) == 0:
         return [length] * m
     if np.ndim(length) == 1 and len(length) == m:
@@ -645,7 +647,7 @@ def probe_rescale_modes(
         The data: ``len=d``, ``elm_shape=F+X+(Ni,)``, ``X`` the sample stack ``W`` and any stack after it (``W + C`` for
         the data of a fit).
     scales: tuple or list of NDArray
-        One positive scale per mode coordinate: ``len=d``, ``elm_shape=(Ni,)``.
+        One nonzero scale per mode coordinate: ``len=d``, ``elm_shape=(Ni,)``.
 
     Returns
     -------
@@ -738,7 +740,7 @@ def apply_rescale_modes(
     y: NDArray
         The data: ``shape=F+X``, ``X`` the sample stack ``W`` and any stack after it (``W + C`` for the data of a fit).
     scales: tuple or list of NDArray
-        One positive scale per mode coordinate: ``len=d``, ``elm_shape=(Ni,)``.
+        One nonzero scale per mode coordinate: ``len=d``, ``elm_shape=(Ni,)``.
 
     Returns
     -------

@@ -652,10 +652,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
             sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(r[0],)')]
             ] = 'ones',  # only whether it is None is read
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(r[d],)')]
             ] = 'ones',  # only whether it is None is read
     ) -> Tuple[
         Union[
@@ -2320,7 +2320,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         'TuckerTensorTrain',
         Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
         Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
-    ]:  # no truncation asked: m[i] = n[i] n_other[i], q[i] = r[i] r_other[i]; else no larger, and q[0] = q[d] = 1
+    ]:  # no truncation asked: m[i] = n[i] n_other[i], q[i] = r[i] r_other[i]; else no larger, but q[0] and q[d] the same
         """Elementwise (Hadamard) product ``self ⊙ other`` with optional rank truncation.
 
         Like ``self * other`` (whose ranks multiply: ``n_x·n_y`` Tucker, ``r_x·r_y`` TT) but able to
@@ -2337,11 +2337,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Truncation (any combination; default none ⇒ exact full product): ``max_tucker_ranks`` /
         ``max_tt_ranks`` (a scalar caps every position, or a per-position sequence) and ``rtol`` /
         ``atol`` (per-step relative/absolute tolerances). With no truncation asked, every method returns the
-        exact product, as ``*`` does, its boundary TT bonds multiplied like the others. With any truncation
-        asked, every method first closes both operands' boundary legs with ones (:doc:`/boundary_legs`), so
-        the result has ``r0 = rd = 1`` even if the operands did not: a truncating product has no Kronecker
-        structure to preserve there (``docs/t3m_methods.md``). To close with other vectors, use
-        ``x.squash_tails(a, b).t3m(y.squash_tails(a2, b2))``.
+        exact product, as ``*`` does. The boundary TT ranks are multiplied like the others and are not truncated: a
+        boundary leg wider than 1 is a leg of the tensor (:doc:`/boundary_legs`), and a cap at an end of
+        ``max_tt_ranks`` is not read. A truncated product by ``'swap'`` needs boundary legs of size 1 (``ValueError``
+        otherwise). To close the legs, use ``x.squash_tails(a, b).t3m(y.squash_tails(a2, b2))``.
 
         ``oversample`` (``method='swap'`` only, ``>= 1``, default ``1`` = off): relaxes the
         intermediate ranks/tolerances by this factor during the swaps and runs a final ``t3svd``

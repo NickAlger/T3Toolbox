@@ -158,15 +158,6 @@ def _given(
     return 'a %s%s' % (type(value).__name__, ' (ragged)' if form == 'ragged' else '')
 
 
-def _is_member(
-        value: Any,  # a member of a per-mode object, an apply or entries y or full weight
-) -> bool:  # an array (numpy or jax, a tracer included) or a number (a 0-d array)
-    '''What may stand where one array is due: a numpy or jax array, or a number (a Python number or a numpy numeric or
-    boolean scalar, read as a 0-d array, which then passes or fails by its shape like any other). Anything else, a
-    numpy string scalar or an object whose ``.shape`` is not its array's among them, is not.'''
-    return is_ndarray(value) or isinstance(value, (numbers.Number, np.number, np.bool_))
-
-
 _UNPACK = '; for one packed array use packing.unpack_vectors(packed, mode_sizes)'      # the fix a packed array is told
 
 
@@ -323,6 +314,9 @@ def unpack_vectors(
     inverse of :py:func:`pack_vectors` up to what packing does not keep: the widths are given (``mode_sizes``, a
     uniform tensor's ``shape``), and input jets whose jet sizes differed by mode come back with the largest, the extra
     coefficients zero.
+
+    The mode is the last axis. A uniform probe with an open right leg (``right_boundary=None``) has that leg after the mode,
+    and is not of this form: move the leg first (``np.moveaxis(z, -1, 1)``).
 
     The padding is not read. On numpy each array is a view of ``packed`` (copy it before writing into it); on jax a
     new array.

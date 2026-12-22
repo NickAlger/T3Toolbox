@@ -365,21 +365,23 @@ def t3m_form_then_round(
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
-]:  # no truncation asked: m[i] = nx[i] ny[i], q[i] = rx[i] ry[i]; else no larger, q[0] = q[d] = 1, and left-orthogonal
+]:  # no truncation asked: m[i] = nx[i] ny[i], q[i] = rx[i] ry[i]; else no larger, but q[0], q[d] the same, and left-orthogonal
     '''Elementwise product ``x ⊙ y`` -- method (a): form the full product, then round.
 
     Forms the full Khatri-Rao/Kronecker product (:py:func:`t3_mult`, multiplied ranks) and, if any
     truncation is requested, rounds it with :py:func:`t3svd`; with no truncation it returns the exact
     full product directly. The forming step is embarrassingly parallel (no sweep) but materializes the
     whole product -- see ``docs/ttm_t3m_ht_note.tex`` for the cost trade-off vs the fused / swap methods.
-    Stack-aware with max-rank truncation; ``rtol``/``atol`` require unstacked.
+    Stack-aware with max-rank truncation; ``rtol``/``atol`` require unstacked. The boundary legs are kept, multiplied, and
+    not truncated: a cap at an end of ``max_tt_ranks`` is not read.
     '''
     match_types(t3m_form_then_round, locals())
     product = t3_mult(x, y)
     if max_tucker_ranks is None and max_tt_ranks is None and rtol is None and atol is None:
         return product
     rounded, _, _ = ragged_t3svd.t3svd(
-        product, max_tt_ranks=max_tt_ranks, max_tucker_ranks=max_tucker_ranks, rtol=rtol, atol=atol)
+        product, max_tt_ranks=max_tt_ranks, max_tucker_ranks=max_tucker_ranks, rtol=rtol, atol=atol,
+        left_boundary=None, right_boundary=None)    # the boundary legs are kept
     return rounded
 
 
@@ -401,7 +403,7 @@ def t3m_inplace_fused(
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
-]:  # no truncation asked: m[i] = nx[i] ny[i], q[i] = rx[i] ry[i]; else no larger, q[0] = q[d] = 1, and left-orthogonal
+]:  # no truncation asked: m[i] = nx[i] ny[i], q[i] = rx[i] ry[i]; else no larger, but q[0], q[d] the same, and left-orthogonal
     '''Elementwise product ``x ⊙ y`` -- method (b): a fused left-to-right sweep that truncates as it
     goes, never materializing the full product (the workhorse; see ``docs/ttm_t3m_ht_note.tex``).
 
@@ -411,7 +413,8 @@ def t3m_inplace_fused(
     on the fly, then does the **joint** per-site T3 truncation (the Tucker rank, weighted by the
     canonical environment, then the TT bond) -- both truncations are optimal because the right side is
     right-canonical. ``O(d·r⁴)``, memory ``O(r̃·n²·r²)`` (one site). Stack-aware with max-rank
-    truncation; ``rtol``/``atol`` require unstacked. No truncation requested -> the exact full product.
+    truncation; ``rtol``/``atol`` require unstacked. No truncation requested -> the exact full product. The boundary
+    legs are kept, multiplied, and not truncated: a cap at an end of ``max_tt_ranks`` is not read.
     '''
     s = match_types(t3m_inplace_fused, locals())
     if max_tucker_ranks is None and max_tt_ranks is None and rtol is None and atol is None:
@@ -425,11 +428,6 @@ def t3m_inplace_fused(
     mtr = ranks.normalize_max_ranks(max_tucker_ranks, d)
     mrr = ranks.normalize_max_ranks(max_tt_ranks, d + 1)
 
-    # A truncating product canonicalizes the boundary bonds to 1 (docs/t3m_methods.md): the sweep below
-    # never SVDs the last bond, so an unsquashed rd on either operand would survive as rd_x*rd_y, uncapped.
-    Gx = tt_operations.tt_squash_tails(Gx)
-    Gy = tt_operations.tt_squash_tails(Gy)
-
     # Right-orthogonalize each central TT (the product's central TT is then implicitly right-canonical).
     Gx = orth.tt_right_orthogonalize(Gx)
     Gy = orth.tt_right_orthogonalize(Gy)
@@ -437,7 +435,9 @@ def t3m_inplace_fused(
     stack = s['C']
     out_tucker = []
     out_tt = []
-    carry = xnp.ones(stack + (1, 1, 1))  # left center: [center_bond, r_x, r_y], all 1 at the boundary
+    # left center: [center_bond, r_x, r_y]. The product's left leg is the pair of the operands' legs, x's varying slowest
+    r0x, r0y = Gx[0].shape[-3], Gy[0].shape[-3]
+    carry = xnp.broadcast_to(xnp.eye(r0x * r0y, dtype=Gx[0].dtype).reshape(r0x * r0y, r0x, r0y), stack + (r0x * r0y, r0x, r0y))
     for ii in range(d):
         Gxi, Gyi, Bxi, Byi = Gx[ii], Gy[ii], Bx[ii], By[ii]
         t = carry.shape[-3]
@@ -477,7 +477,7 @@ def t3m_inplace_fused(
             carry = (xnp.einsum('...r,...rc->...rc', sc, Vc)
                      .reshape(stack + (rnew, cA, cB)))                          # next carry [rnew, r_x, r_y]
         else:
-            out_tt.append(site.reshape(stack + (t, ntil, C2)))  # C2 == 1 at the right boundary
+            out_tt.append(site.reshape(stack + (t, ntil, C2)))  # C2: the right leg, kept whole
 
     return tuple(out_tucker), tuple(out_tt)
 
@@ -632,7 +632,7 @@ def t3m_swap(
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
-]:  # no truncation asked: m[i] = nx[i] ny[i], q[i] = rx[i] ry[i]; else no larger, q[0] = q[d] = 1, and right-orthogonal, or
+]:  # no truncation asked: m[i] = nx[i] ny[i], q[i] = rx[i] ry[i]; else no larger, for legs of size 1 only, and right-orthogonal, or
    #   left-orthogonal where the t3svd cleanup runs
     '''Elementwise product ``x ⊙ y`` -- method (c): the swap-based TTM generalization, for
     ``r ≫ d`` (huge TT bonds, few modes); ``O(d²·r³)`` compute, ``O(r̃²)`` memory.
@@ -654,7 +654,8 @@ def t3m_swap(
     recovers ``t3svd`` quality; a per-position
     ``max_tt_ranks`` sequence also triggers the cleanup (the swaps cannot honor per-position
     bonds). Stack-aware with max-rank truncation; ``rtol``/``atol`` require unstacked. No
-    truncation requested -> the exact full product.
+    truncation requested -> the exact full product. A truncated product needs boundary legs of size 1 (``ValueError``
+    otherwise), a limitation of this method.
     '''
     s = match_types(t3m_swap, locals())
     if max_tucker_ranks is None and max_tt_ranks is None and rtol is None and atol is None:
@@ -675,11 +676,13 @@ def t3m_swap(
     rtol_in = None if rtol is None else rtol / oversample
     atol_in = None if atol is None else atol / oversample
 
-    # A truncating product canonicalizes the boundary bonds to 1 (docs/t3m_methods.md): the seam
-    # contraction pairs the two operands' trailing bonds against each other, which is only the
-    # represented-tensor product when both are 1.
-    Gx = tt_operations.tt_squash_tails(Gx)
-    Gy = tt_operations.tt_squash_tails(Gy)
+    # The seam contraction below pairs the two operands' right legs with each other, and y's left leg ends up at the
+    # right end of the chain: this is the product only where every leg has size 1.
+    legs = {(G[0].shape[-3], G[-1].shape[-1]) for G in (Gx, Gy)}
+    if legs != {(1, 1)}:
+        raise ValueError("t3m_swap: a truncated product by swaps needs boundary legs of size 1, a limitation of this method; got legs "
+                         "(left, right) of sizes %s. The methods 'inplace_fused' and 'form_then_round' keep wide legs; "
+                         "squash_tails closes them." % sorted(legs))
 
     # Leaves -> root (fold Tucker weight into the central TTs), then build/gauge the chain.
     Bx, Gx = ragged_orth.t3_down_orthogonalize_tucker_cores((Bx, Gx))

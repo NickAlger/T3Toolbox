@@ -262,7 +262,12 @@ def ut3_zipper_boundary(
             raise ValueError('an open %s boundary leg is contracted between the operands, so its real lengths '
                              'must agree; got %d and %d' % (side, E_x.shape[-2], E_y.shape[-2]))
         return np.einsum('...ka,...kb->...ab', E_x, E_y).astype(like.dtype)    # HOST: static structure
-    v_x = ut3_masking.ut3_boundary_vector(boundary, mask_x, side, like)
+    if not isinstance(boundary, str) and boundary.ndim > 1:         # one per element of C: the same for all of K
+        xnp, _, _ = get_backend(False, tree_contains_jax(boundary))
+        boundary_x = xnp.broadcast_to(boundary, mask_x.shape[:-1] + boundary.shape[-1:])
+    else:
+        boundary_x = boundary
+    v_x = ut3_masking.ut3_boundary_vector(boundary_x, mask_x, side, like)
     v_y = ut3_masking.ut3_boundary_vector(boundary, mask_y, side, like)
     return v_x[..., :, None] * v_y[..., None, :]
 
