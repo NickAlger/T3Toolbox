@@ -34,9 +34,8 @@ in the open; an agent that wants a new one has to change the function's type; an
   of a shared geometry (`shared_data=`), made at another point, gave results 7 % and 50 % off, and nothing checks it (finding S1, U15).
   Also: a base point that must represent a given T3 (`local_model(base_point=)`, checked); the frame and the centers of a base point; the
   `held` sampling variables, which belong to a sample too; singular-value weights, which belong to the cores `t3svd` returned.
-- **A boundary leg of size 1 is said on the T3**, whose property it is (the maintainer): `1` in a shape that is written out,
-  `C+(1, n[0], r[1])`; else `sizes='rL[0] = 1 if not left_open'`. `left_open` and `right_open` are the tags the matcher sets today. A function
-  of two T3s in different environments will need a tag for each; to be revisited with the graded boundary messages (U9).
+- **A boundary leg of size 1 is said on the T3**, whose property it is (the maintainer), when the language can: with `sizes=`, later. A function
+  of two T3s in different environments will need an open/closed tag for each; to be revisited with the graded boundary messages (U9).
 - **One `Spec` may wrap the classes of both layers** where nothing differs between them; "if there is some small difference, it should be
   written out twice with the difference stated".
 - **"Tied" is one word** for a point and for a vector; the class says which test. **A property of a frame is said once**, on the first
@@ -58,10 +57,10 @@ in the open; an agent that wants a new one has to change the function's type; an
   blocking us from providing known type information because of other type information that is unknown, that is a problem" (the
   maintainer, on the return of `retract`).
 
-- **Facts about sizes that are not given exactly have a field, `sizes=`** (the maintainer: "You have convinced me that it is worth it"),
-  `Spec(sizes='m[i] <= nD[i], q[0] = rL[0], q[d] = rR[d]')`. Comments beside signatures
-  state such facts about 200 times (a rough search: about 68 bounds, 82 end ranks, 75 sizes given by others), and nothing reads them.
-  Begin with `=` and `<=` between sizes; what does not fit stays a comment.
+- **`sizes=` waits** (the maintainer: "Let's drop sizes for the first pass. Maybe we will add it later. Keep it simple for this first
+  version"). The idea, for later: `Spec(sizes='m[i] <= nD[i], q[0] = rL[0], q[d] = rR[d]')`, for facts about sizes that are not given
+  exactly; comments beside signatures state about 200 (a rough search). Until then they stay comments, and a leg of size 1 stays a check
+  in the code and a comment, or a `1` in a shape that is written out.
 
 ## Proposed
 
@@ -93,6 +92,9 @@ in the open; an agent that wants a new one has to change the function's type; an
    Safe mode pays it; unsafe mode and `jit` do not.
 
 ## First step
+
+The plan of stage 1: `plan_stage1_2026-12-21.html`.
+
 
 `manifold.py` alone (all the cases but `assume_orthogonal`), to see how the signatures read: drafted 2026-12-21,
 `manifold_draft_2026-12-21.html`, with his decisions.

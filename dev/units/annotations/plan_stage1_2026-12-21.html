@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan: properties in signatures, stage 1</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 70rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Properties in signatures: plan for stage 1</h1>
+<p class="meta">For Nick. 21 December 2026. The language, one checker, and <code>manifold.py</code>. Nothing is built yet.</p>
+<p class="ask"><strong>What I need from you:</strong> a yes to the plan, and a look at the three decisions at the end. Each has a default I would follow.</p>
+<h2>Goal</h2>
+<p>A signature in <code>manifold.py</code> says which arguments are at one frame and what must hold of them, and one line checks it. The hand-written checks it replaces go. Nothing that is refused today is accepted afterwards. You then judge the file before anything else changes.</p>
+<h2>The language: three new fields of <code>Spec</code></h2><table><thead><tr><th>Field</th><th>Says</th><th>Checked in stage 1</th></tr></thead><tbody><tr><td><code>frame='F'</code></td><td>arguments with one letter are at one frame</td><td>Yes. Same structure in every mode; same numbers in safe mode, as today.</td></tr><tr><td><code>properties='...'</code></td><td>words from a closed list, with commas between them. A word may end in <code>if entrywise</code>, <code>if not entrywise</code> or <code>if x</code>.</td><td>On arguments: "orthonormal frame", and "tied" for a point. On returns: stated only; the test suite checks them in stage 2.</td></tr><tr><td><code>point='X'</code></td><td>arguments with one letter belong to one point</td><td>No. Stated only. A test for a shared geometry's companion is still to be designed (U15).</td></tr></tbody></table><p>The words: <code>orthonormal frame</code>, <code>orthogonal(tt[i])</code>, <code>tied</code>, <code>gauged</code>, <code>minimal ranks</code>. Any other word is a <code>SyntaxError</code> when the module is imported. One <code>Spec</code> may wrap the classes of both layers.</p><h2>The checker</h2><pre><code>def riesz(self, g: Annotated[Union[T3Cotangent, UT3Cotangent], Spec(frame=&#x27;F&#x27;, properties=&#x27;orthonormal frame&#x27;)], ...
+) -&gt; Annotated[Union[T3Tangent, UT3Tangent], Spec(frame=&#x27;F&#x27;, properties=&#x27;gauged&#x27;)]:
+    match_types(ManifoldGeometry.riesz, locals(), notes=...)         # shapes, as now
+    safety.check_properties(ManifoldGeometry.riesz, locals())        # frames and properties: passes or raises</code></pre><p>It lives in <code>safety.py</code>, which already holds the tolerances and safe mode. It uses the residuals the classes already have. A frame's residual is remembered, and two tangents holding the same frame object are not compared, so the common case should cost about what it does now. I will measure it.</p>
+<h2>The pieces, one commit each</h2><table><thead><tr><th>#</th><th>Piece</th><th>Where</th><th>About</th></tr></thead><tbody><tr><td>1</td><td>The three fields: read, refused when misspelled, described in the docs</td><td><code>type_patterns.py</code>, <code>docs/type_patterns.md</code></td><td>150 lines</td></tr><tr><td>2</td><td><code>check_properties</code>, with its tests</td><td><code>safety.py</code></td><td>100 lines</td></tr><tr><td>3</td><td>The signatures of <code>manifold.py</code>; the replaced checks removed</td><td><code>manifold.py</code></td><td>fewer lines of code than now, longer signatures</td></tr><tr><td>4</td><td>The tools that read signatures learn the new fields</td><td><code>tests/_signature_comments.py</code> and its neighbours</td><td>small</td></tr></tbody></table><p>Of the six helpers in the file, I expect three to go entirely: <code>_require_at</code>, <code>_require_orthogonal_frame</code> and <code>_require_point</code> (its structural part moves into the partition check). The others:</p><table><thead><tr><th>Helper</th><th>Why it stays, or may stay</th></tr></thead><tbody><tr><td><code>_require_tied_vector</code></td><td>A vector's test needs the companion, which is worked out inside the function, after gauging.</td></tr><tr><td><code>_tied_check</code></td><td><code>COREWISE</code> uses it for a point and for a vector. The point's half can go.</td></tr><tr><td><code>_require_type</code></td><td>Goes if the matcher's own refusal of a wrong class is as clear. To be seen.</td></tr></tbody></table><h2>How it is checked</h2><table><thead><tr><th>Claim</th><th>Test</th></tr></thead><tbody><tr><td>Nothing is weakened</td><td>For every function, on both layers, each stated condition is broken in turn: safe mode refuses, unsafe mode does not. The same test is run on the old code first, so that a difference shows.</td></tr><tr><td>The matcher reads everything else as before</td><td>The patterns it reads from every signature in the library are compared before and after.</td></tr><tr><td>The numbers do not change</td><td>The affected tests, the full suite at the end, and CI.</td></tr><tr><td>It is not slower</td><td>Time per call of <code>inner</code>, <code>riesz</code> and <code>retract</code>, before and after.</td></tr></tbody></table><h2>Left out on purpose</h2><p><code>sizes=</code> (legs of size 1 and "at most" stay checks and comments, as now); <code>limitations=</code> (decision 1); checking returns; the static check; the list of preconditions; separate ranks for <code>F</code> and <code>G</code> without writing them out; every other file.</p>
+<h2>When I would stop and come back to you</h2><ul>
+<li>A check cannot be replaced without weakening it, beyond those named above.</li>
+<li>The language needs a word or a rule that is not on this page.</li>
+<li>Piece 1 grows well past its size: a sign that the design is wrong.</li></ul>
+<h2>Decisions for you</h2><table><thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead><tbody><tr><td>1</td><td>Is <code>limitations=</code> in the first version?</td><td>No. Nothing in <code>manifold.py</code> would use it. It comes with the optimizers, where the first real ones are.</td><td>Add the field now, unused.</td><td>None</td></tr><tr><td>2</td><td>The shared <code>retract</code> asks for an orthonormal frame, the plain one does not. If tests show it is not needed, may I drop it?</td><td>Yes, with the evidence in the commit. It fits your rule against preconditions that are not needed.</td><td>State it as it is, and look later.</td><td>One word in a signature</td></tr><tr><td>3</td><td>May the wording of refusals change?</td><td>Yes. One checker means one wording. It still names the function, the argument, what is wrong and the way out.</td><td>Keep each sentence, which needs a text for each function.</td><td>Small</td></tr></tbody></table></main></body></html>
