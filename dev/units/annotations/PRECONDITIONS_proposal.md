@@ -34,14 +34,21 @@ in the open; an agent that wants a new one has to change the function's type; an
   of a shared geometry (`shared_data=`), made at another point, gave results 7 % and 50 % off, and nothing checks it (finding S1, U15).
   Also: a base point that must represent a given T3 (`local_model(base_point=)`, checked); the frame and the centers of a base point; the
   `held` sampling variables, which belong to a sample too; singular-value weights, which belong to the cores `t3svd` returned.
-- **A boundary leg of size 1 is written `1` in the shape**, `C+(1, n[0], r[1])`. To be revisited with the graded boundary messages (U9).
+- **A boundary leg of size 1 is said on the T3**, whose property it is (the maintainer): `1` in a shape that is written out,
+  `C+(1, n[0], r[1])`; else `sizes='rL[0] = 1 if not left_open'`. `left_open` and `right_open` are the tags the matcher sets today. A function
+  of two T3s in different environments will need a tag for each; to be revisited with the graded boundary messages (U9).
+- **One `Spec` may wrap the classes of both layers** where nothing differs between them; "if there is some small difference, it should be
+  written out twice with the difference stated".
+- **"Tied" is one word** for a point and for a vector; the class says which test. **A property of a frame is said once**, on the first
+  argument at that frame.
 - **The static check fails only on a contradiction**: "only fail if we are certain that the input is wrong. If there is uncertainty,
   let it pass" (the maintainer).
 - **Numbers are real.** Complex ones are not supported, and are no question for this design: "a huge amount of work which we may
   or may not take up for a later release far in the future".
-- **How a function says it preserves a property** (`reverse`) waits until the trial shows how many need it. The trial has a first case:
-  `MANIFOLD.retract` returns minimal ranks if `x` has them, and then exactly `x`'s ranks (2026-12-21: 131 of 131 random points, and not
-  in 98 of 129 points whose ranks were not minimal).
+- **A property that is preserved**: `properties='minimal ranks if x'`, the result has it if `x` has it. First case: `MANIFOLD.retract`
+  (131 of 131 random points; without minimal ranks 98 of 129 results were not minimal). Others, in prose today: the rank adjustment sweep and
+  orthonormal Tucker cores, `resize` and tied factors. Not covered, and left in comments: a condition on two arguments (absorbing
+  weights), and a property that changes on the way (`reverse`).
 - Contingent properties are written with the guards of the language, `properties='orthogonal(tt[0]) if assume_orthogonal'`.
 - The hand-written `_require_...` helpers go where the two checks can take them over without weakening anything; what is left is
   hoisted into the function bodies, as in the matcher arc.
@@ -76,7 +83,7 @@ in the open; an agent that wants a new one has to change the function's type; an
 3. **Objects forget.** `base_point(x)` guarantees an orthonormal frame, but `T3BasePoint` does not promise one (rightly: a
    property built into a class is imposed on every function). The check can follow a value within one body, not through an object
    that was passed in.
-4. **Functions that preserve a property** (`reverse`, `stack_frame`, `to_jax`): a guarantee that holds if the input had it. Left for the trial.
+4. **Functions that preserve a property** (`reverse`, `stack_frame`, `to_jax`): a guarantee that holds if the input had it.
 5. **What a contingent property is worth.** `assume_orthogonal` (`t3svd`) and `already_left_orthogonal` (`t3_orthogonal_representations`)
    are the two today. Found on 2026-12-21: nothing checked the second, and a false claim returned a frame that is not orthonormal; safe mode now
    checks both. The optimizers use neither: `ManifoldGeometryOps.base_point`
@@ -88,4 +95,4 @@ in the open; an agent that wants a new one has to change the function's type; an
 ## First step
 
 `manifold.py` alone (all the cases but `assume_orthogonal`), to see how the signatures read: drafted 2026-12-21,
-`manifold_draft_2026-12-21.html`, waiting for the maintainer's reaction.
+`manifold_draft_2026-12-21.html`, with his decisions.
