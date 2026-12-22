@@ -2347,6 +2347,11 @@ def ut3_orthogonal_representations(
     True
     '''
     match_types(ut3_orthogonal_representations, locals())
+    if already_left_orthogonal and safety_mod.checks_active(x.data[:2]):
+        safety_mod.require(x.is_left_orthogonal(safety_mod.effective_rtol(x.data[:2])).all(),
+                           'ut3_orthogonal_representations(already_left_orthogonal=True) requires a left-orthogonal x (is_left_orthogonal()), as '
+                           't3svd returns, and this one is not. Leave out already_left_orthogonal, or run in unsafe mode '
+                           '(safety.unsafe()).')
     frame_data, coordinate_data = ufv_conversions.ut3_orthogonal_representations(
         x.data, already_left_orthogonal=already_left_orthogonal, left_boundary=left_boundary,
         right_boundary=right_boundary)

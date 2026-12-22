@@ -147,7 +147,7 @@ always, in both modes).
 | `COREWISE.inner(t1, t2)` | — (the same core shapes, structural; Euclidean by design, no frame) | |
 | `COREWISE.norm(t)` | — | |
 | `MANIFOLD.riesz` (`Π`, on a covector) | **ORTH** | |
-| `MANIFOLD.retract(x, v)` | **FRAMES** (`v` at `x`'s frame) **+ ORTH** (gauge-invariant) | minimal (strict rank preservation — without it, retract drops numerically-redundant rank) |
+| `MANIFOLD.retract(x, v)` | **FRAMES** (`v` at `x`'s frame); it depends on the tensor `x + v` only, so any frame and gauge will do | minimal (strict rank preservation — without it, retract drops numerically-redundant rank) |
 | `MANIFOLD.project_ambient(frame, grad)` | **ORTH** | — |
 | `MANIFOLD.transport(v, new_frame)` | **ORTH** (the new frame) | — |
 | `MANIFOLD.randn` | **ORTH** (via the Riesz map) | minimal (for a *true* Gaussian on `T_xM`) |
@@ -158,6 +158,11 @@ always, in both modes).
 The input is claimed to be right-orthogonal (`is_right_orthogonal`), so that the orthogonalization can be
 skipped. Safe mode checks the claim, on both layers: on another input the truncation is poor and the
 singular values are not the tensor's.
+
+### `t3_orthogonal_representations(already_left_orthogonal=True)`
+
+The input is claimed to be left-orthogonal (`is_left_orthogonal`), as `t3svd` returns, so that the left sweep can be
+skipped. Safe mode checks the claim, on both layers: on another input the frame is not orthonormal.
 
 ### The shared (SF-T3) surface
 

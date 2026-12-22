@@ -386,6 +386,24 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
                     self.assertLessEqual(relerr(right.t3svd(max_tt_ranks=2, assume_orthogonal=True)[0].to_dense(),
                                                 right.t3svd(max_tt_ranks=2)[0].to_dense()), TOL)
 
+    def test_already_left_orthogonal_is_checked_in_safe_mode(self):
+        import t3toolbox.tangent_vectors as bvf
+        import t3toolbox.uniform_tangent_vectors as ubv
+        for ss in ((), (2,)):
+            x = t3.TuckerTensorTrain.randn((6, 7, 8), (3, 4, 3), (1, 3, 3, 1), stack_shape=ss)
+            for y, f in ((x, bvf.t3_orthogonal_representations),
+                         (ut3.UniformTuckerTensorTrain.from_t3(x), ubv.ut3_orthogonal_representations)):
+                with self.subTest(stack=ss, layer=type(y).__name__):
+                    left = y.t3svd()[0]
+                    right = left.rank_adjustment_sweep('right_to_left')          # the other form
+                    for bad in (y, right):
+                        with self.assertRaisesRegex(ValueError, 'requires a left-orthogonal x'):
+                            f(bad, already_left_orthogonal=True)
+                    with safety.unsafe():
+                        self.assertFalse(np.all(f(y, already_left_orthogonal=True).frame.is_orthogonal()))
+                    p = f(left, already_left_orthogonal=True)
+                    self.assertTrue(np.all(p.frame.is_orthogonal()) and np.all(p.is_consistent()))
+
     def test_is_left_right_orthogonal(self):
         for shape, tr, ttr, ss in self._cases():
             with self.subTest(shape=shape, stack=ss):

@@ -33,8 +33,8 @@ orthogonal frame and gauges its operands, and `MANIFOLD.norm` checks the orthogo
   are numerically equal, not when they are the same object. An identity test would fail a jit round
   trip and would force the frame into jax `aux_data` (a recompile per frame); the value test lets the
   frame be a pytree leaf.
-- **`retract` needs an orthogonal frame only, not gauged coordinates**: it is gauge-invariant (the gauge
-  relabels the coordinates, not the represented step).
+- **`MANIFOLD.retract` needs neither an orthogonal frame nor gauged coordinates**: its result depends on the
+  tensor `x + v` only, and that tensor is the same however the frame and the coordinates write it.
 - **`MANIFOLD.riesz` and `T3Tangent.gauged` need an orthogonal frame**: only then are the gauge
   projections the HS-orthogonal one and the tangent-preserving one.
 - **`fitting.LocalModel`** checks same-frame per call, and on a shared manifold geometry that a step is a tied

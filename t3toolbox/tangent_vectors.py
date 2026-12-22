@@ -2194,7 +2194,8 @@ def t3_orthogonal_representations(
     has that leg of size 1. An open leg (``None``) is kept: the result is a frame of the tensor with that leg open
     (:doc:`/boundary_legs`, "Frames of open tensors"). ``already_left_orthogonal=True`` skips the left sweep and keeps
     the input's Tucker basis, for a T3-SVD result (:py:func:`t3svd_orthogonal_representations`); the left leg must
-    then be open, or of size 1 and closed with ones, and ``ValueError`` is raised otherwise.
+    then be open, or of size 1 and closed with ones, and ``ValueError`` is raised otherwise. Safe mode checks that ``x``
+    is left-orthogonal (:py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_left_orthogonal`).
 
     Examples
     --------
@@ -2224,6 +2225,11 @@ def t3_orthogonal_representations(
     True
     '''
     match_types(t3_orthogonal_representations, locals())
+    if already_left_orthogonal and safety.checks_active(x.data):
+        safety.require(x.is_left_orthogonal(safety.effective_rtol(x.data)).all(),
+                       't3_orthogonal_representations(already_left_orthogonal=True) requires a left-orthogonal x (is_left_orthogonal()), as '
+                       't3svd returns, and this one is not. Leave out already_left_orthogonal, or run in unsafe mode '
+                       '(safety.unsafe()).')
     frame, centers = fv_conversions.t3_orthogonal_representations(
         x.data, already_left_orthogonal=already_left_orthogonal, left_boundary=left_boundary,
         right_boundary=right_boundary,

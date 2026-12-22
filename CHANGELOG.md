@@ -11,6 +11,9 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **`t3svd(assume_orthogonal=True)` checks its input in safe mode.** Both `TuckerTensorTrain.t3svd` and
   `UniformTuckerTensorTrain.t3svd` raise a `ValueError` on an input that is not right-orthogonal, where the truncation
   was silently worse. Leave the argument out, or run in unsafe mode.
+- **`t3_orthogonal_representations(already_left_orthogonal=True)` checks its input in safe mode**, and so does
+  `ut3_orthogonal_representations`: a `ValueError` on an input that is not left-orthogonal, where the frame returned was
+  not orthonormal.
 - **A regularizer is a `Regularizer`.** `local_model`, `point_objective` and the optimizers refuse any other object with a
   `TypeError`; an object with the same methods was accepted before, and a wrong one failed inside the run. Subclass
   `Regularizer` to write your own.
