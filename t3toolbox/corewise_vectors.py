@@ -190,9 +190,13 @@ class _CorewiseCoordinates(common.ExplicitEquality):
         """Scaled by a scalar."""
         if _is_tensor(scalar):
             raise TypeError(_NOT_A_TENSOR.format('v * x'))
+        if np.ndim(scalar) != 0:
+            raise TypeError('v * s takes a scalar s, for a %s v; got %s of shape %s'
+                            % (type(self).__name__, type(scalar).__name__, np.shape(scalar)))
         return self._like(cw.corewise_scale(self.coordinates, scalar))
 
     __rmul__ = __mul__
+    __array_ufunc__ = None  # an array on the left, s * v, defers to __rmul__ and is not broadcast by numpy
 
     def __truediv__(
             self,
@@ -605,9 +609,13 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
         """Scaled by a scalar."""
         if _is_tensor(scalar):
             raise TypeError(_NOT_A_TENSOR.format('v * x'))
+        if np.ndim(scalar) != 0:
+            raise TypeError('v * s takes a scalar s, for a %s v; got %s of shape %s'
+                            % (type(self).__name__, type(scalar).__name__, np.shape(scalar)))
         return self._like(cw.corewise_scale(self.coordinates, scalar))
 
     __rmul__ = __mul__
+    __array_ufunc__ = None  # an array on the left, s * v, defers to __rmul__ and is not broadcast by numpy
 
     def __truediv__(
             self,

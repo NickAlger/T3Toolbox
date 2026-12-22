@@ -31,7 +31,7 @@ with t3t.safe(rtol_double=1e-6):
 
 with t3t.safe(rtol_double=1e-6):
     print(t3t.safety.comparison_rtol(frame.data))
-    print(noisy.is_orthogonal(), noisy.is_orthogonal(atol=t3t.safety.effective_rtol(noisy.data)))
+    print(noisy.is_orthogonal(), noisy.is_orthogonal(atol=1e-9))
     with t3t.safe():
         print(t3t.safety.effective_rtol(frame.data))
 

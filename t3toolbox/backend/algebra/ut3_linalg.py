@@ -35,6 +35,7 @@ __all__ = [
     'ut3_inner_product',
     'ut3_norm_orthogonalized',
     'ut3_norm',
+    'ut3_distance',
     'ut3_inner',
     'ut3_weighted_norm',
     'ut3_weighted_inner',
@@ -597,6 +598,58 @@ def ut3_inner(
     if jax_available and tree_contains_jax((x[:2], y[:2])):
         return _inner_jax(x[2], x[3], y[2], y[3])(x[0], x[1], y[0], y[1])
     return _inner_value(x, y)
+
+
+def ut3_distance(
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nx, N)',      real='(mnx[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rx, nx, rx)', real='(mrx[i], mnx[i], mrx[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nx,)',   value='mnx')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(rx,)', value='mrx')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        y: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(ny, N)',      real='(mny[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(ry, ny, ry)', real='(mry[i], mny[i], mry[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(ny,)',   value='mny')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(ry,)', value='mry')],
+                ],
+                Spec(name='masks')
+            ],
+        ],  # at x's padded width N; its n and r may be other widths
+) -> Annotated[NDArray, Spec(shape='C')]:
+    """The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_distance`: ``||x - y||`` with the boundary legs open. The legs
+    are compared real slot by real slot, wherever these are."""
+    match_types(ut3_distance, locals())
+    x, y = ut3_masking._real_slots_first(x), ut3_masking._real_slots_first(y)
+    count = lambda z, end: np.asarray(z[3][1][end]).sum(axis=-1)
+    for side, end in (('left', 0), ('right', -1)):
+        if not np.array_equal(count(x, end), count(y, end)):
+            raise ValueError('the %s boundary legs have sizes %s and %s, so these are tensors of different shapes; squash_tails closes '
+                             'the legs' % (side, count(x, end), count(y, end)))
+    rx, ry = x[1].shape[-1], y[1].shape[-1]
+    tucker, tt, shape, (tkm, ttm) = ut3_add(x, ut3_scale(y, -1.0))
+    xnp, _, _ = get_backend(True, tree_contains_jax((tucker, tt)))
+    m, r = min(rx, ry), rx + ry           # the sum's legs are x's slots, then y's: slot by slot they are one leg
+    one = np.zeros((r, r))                # maps the leg: slot k of either to slot k
+    one[np.arange(m), np.arange(m)] = one[np.arange(m), rx + np.arange(m)] = 1.0
+    one = xnp.asarray(one, dtype=tt.dtype)
+    first = xnp.einsum('jk,...kib->...jib', one, tt[0] * ttm[0][..., :, None, None])
+    tt = xnp.concatenate([first[None], tt[1:]], axis=0)
+    last = xnp.einsum('...aik,jk->...aij', tt[-1] * ttm[-1][..., None, None, :], one)
+    tt = xnp.concatenate([tt[:-1], last[None]], axis=0)
+    ends = np.array(ttm)
+    for end in (0, -1):
+        ends[end] = prefix_mask(count(x, end), r)
+    return ut3_norm((tucker, tt, shape, (tkm, ends)), left_boundary=None, right_boundary=None)
 
 
 def ut3_weighted_norm(

@@ -848,13 +848,14 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def has_numerically_minimal_ranks(
             self,
-            rtol: float = 1e-9,
+            rtol: Optional[float] = None,
 
             left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
             right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
-    ) -> Annotated[Union[bool, NDArray], Spec(tags='HOST bool', shape='C')]:  # one False for the whole stack where the
-                                                                                #   ranks are not structurally minimal
+    ) -> Annotated[Union[bool, NDArray], Spec(tags='HOST bool', shape='C')]:
         """True if the ranks are **numerically** minimal: no stored rank is numerically redundant.
+
+        ``rtol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`).
 
         Distinct from :py:meth:`has_minimal_ranks`, which is **structural** (ranks equal the structural
         minimum). A tensor can be structurally minimal yet have a near-zero singular value at some rank
@@ -882,9 +883,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
         False False
         """
         match_types(TuckerTensorTrain.has_numerically_minimal_ranks, locals())
+        if rtol is None:
+            rtol = safety.comparison_rtol(self.data)
         boundaries = dict(left_boundary=left_boundary, right_boundary=right_boundary)
         if self.ranks != self.get_minimal_ranks(self.shape, self.tucker_ranks, self.tt_ranks, **boundaries):
-            return False                                 # structural redundancy => numerical redundancy
+            return np.zeros(self.stack_shape, dtype=bool)[()]     # structural redundancy => numerical redundancy
         if self.stack_shape:                             # per element: t3svd(rtol=) needs an unstacked train
             out = np.empty(self.stack_shape, dtype=bool)
             for idx in np.ndindex(*self.stack_shape):
@@ -896,10 +899,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
         truncated = self.t3svd(rtol=rtol, **boundaries)[0]
         return (self.tucker_ranks, self.tt_ranks) == (truncated.tucker_ranks, truncated.tt_ranks)
 
-    def is_left_orthogonal(self, atol: float = 1e-9) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+    def is_left_orthogonal(self, atol: Optional[float] = None) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True (per stack element) if this T3 is in **left-orthogonal form**: every Tucker core
         down-orthogonal and every TT core except the last left-orthogonal (the last TT core is the center
         remainder).
+
+        ``atol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`).
 
         Non-enforcing convenience checker (max-abs deviation from the identities ``<= atol``; see
         :py:func:`~t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonality_residual`). A
@@ -928,12 +933,16 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(stacked.is_left_orthogonal().shape, stacked.is_left_orthogonal())
         (2,) [ True False]
         """
+        if atol is None:
+            atol = safety.comparison_rtol(self.data)
         return ragged_orthogonalization.t3_orthogonality_residual(self.data, 'left') <= atol
 
-    def is_right_orthogonal(self, atol: float = 1e-9) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+    def is_right_orthogonal(self, atol: Optional[float] = None) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True (per stack element) if this T3 is in **right-orthogonal form**: every Tucker core
         down-orthogonal and every TT core except the first right-orthogonal (the first TT core is the
         center remainder).
+
+        ``atol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`).
 
         Non-enforcing convenience checker (see :py:meth:`is_left_orthogonal`). The result of
         ``rank_adjustment_sweep('right_to_left')`` is right-orthogonal when its input's Tucker cores were
@@ -941,14 +950,18 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ``t3svd(..., assume_orthogonal=True)`` needs. **Per-stack-element bool array** (scalar when unstacked);
         reduce with ``.all()``.
         """
+        if atol is None:
+            atol = safety.comparison_rtol(self.data)
         return ragged_orthogonalization.t3_orthogonality_residual(self.data, 'right') <= atol
 
     def has_shared_tucker_factors(
             self,
             sharing:  Annotated[Sequence, Spec(len='d')],  # one hashable group label per mode
-            rtol:     float = 1e-9,                        # relative tolerance on the factor deviation
+            rtol:     Optional[float] = None,                        # relative tolerance on the factor deviation
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True (per stack element) if the Tucker factors are tied within every sharing group.
+
+        ``rtol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`).
 
         Non-enforcing convenience checker (relative factor deviation ``<= rtol``; see
         :py:func:`~t3toolbox.backend.algebra.sharing.tucker_sharing_residual`). Structural problems -- wrong
@@ -971,6 +984,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True
         """
         match_types(TuckerTensorTrain.has_shared_tucker_factors, locals())
+        if rtol is None:
+            rtol = safety.comparison_rtol(self.data)
         sharing = tuple(sharing)
         return backend_sharing.tucker_factors_shared(self.tucker_cores, sharing, rtol=rtol)
 
@@ -2055,7 +2070,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             (self + other).to_dense() = self.to_dense() + other.to_dense()
 
         - ``TuckerTensorTrain + NDArray -> NDArray``
-            self + other = self.to_dense() + other
+            self + other = self.to_dense() + other, the boundary legs closed with ones
 
         - ``TuckerTensorTrain + scalar -> TuckerTensorTrain``
             (self + other).to_dense() = self.to_dense() + other * np.ones(self.stack_shape + self.shape)
@@ -2423,8 +2438,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         The mathematical (tensor-level) equality check. The difference is formed as a T3 (ranks add)
         and its norm taken through orthogonalization -- numerically stable exactly when
-        ``self ~= other``, the optimization-residual case. Structural mismatches (shape / d / stack)
-        raise, as for subtraction. The representation-level (bitwise) check is
+        ``self ~= other``, the optimization-residual case. The boundary legs are legs of the tensors (:doc:`/boundary_legs`):
+        they are compared open. Structural mismatches (shape / d / stack / the sizes of the legs) raise. The representation-level (bitwise) check is
         :py:meth:`corewise_equal`; ``==`` is intentionally not defined -- say which you mean.
         """
         _refuse_other_layer('TuckerTensorTrain.allclose', self, other)
@@ -2432,10 +2447,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
         if rtol is None:
             rtol = safety.comparison_rtol(self.data, other.data)
         atol = 0.0 if atol is None else atol
-        diff = (self - other).norm()
+        diff = ragged_linalg.t3_distance(self.data, other.data)
         use_jax = common.tree_contains_jax((self.data, other.data))
         xnp, _, _ = common.get_backend(False, use_jax)
-        ref = xnp.maximum(self.norm(), other.norm())
+        ref = xnp.maximum(*(x.norm(left_boundary=None, right_boundary=None) for x in (self, other)))
         return diff <= atol + rtol * ref
 
     def corewise_equal(
@@ -5201,7 +5216,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         return TuckerTensorTrain(*result[0])
 
     def continuation_ranks(
-            self,
+            self: Annotated['TuckerTensorTrain', Spec(properties='tied if sharing')],  # no stack: a limitation
+
             tau:          float = 10.0,          # grow an edge only if kappa_i < kappa_max / tau  (tau > 1)
             n_chunk:      int   = 1,             # rank increment added to each grown edge
             kappa_guard:  float = 1e12,          # absolute safety cap: never grow an edge with kappa_i >= this
@@ -5322,6 +5338,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
                 'Different stack elements could continue to different ranks. Unstack first, then call '
                 'continuation_ranks for each unstacked Tucker tensor train.'
             )
+        safety.check_numerical_properties(TuckerTensorTrain.continuation_ranks, locals())
         _, ss_tucker, ss_tt = self.t3svd(rtol=rtol, atol=atol, sharing=sharing,
                                          left_boundary=left_boundary, right_boundary=right_boundary)
         return ranks.compute_continuation_ranks(
@@ -5591,12 +5608,14 @@ class T3Weights(common.ExplicitEquality):
     def has_shared_tucker_weights(
             self,
             sharing:  Annotated[Sequence, Spec(len='d')],  # one hashable group label per mode
-            rtol:     float = 1e-9,                        # relative tolerance on the Tucker-weight deviation
+            rtol:     Optional[float] = None,                        # relative tolerance on the Tucker-weight deviation
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True (per stack element) if the Tucker weights are equal within every sharing group --
         i.e. these weights are COMPATIBLE with the sharing partition: absorbing them into a tied
         T3 keeps it tied (Tucker weights scale the factors; equal group weights scale a shared
         factor identically). TT-bond weights are unconstrained (they never touch the factors).
+
+        ``rtol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`).
 
         Non-enforcing checker (see :py:func:`~t3toolbox.backend.algebra.sharing.t3_tucker_weights_sharing_residual`):
         absorbing group-unequal weights is legitimate -- it just unties the result. Weights built
@@ -5622,6 +5641,8 @@ class T3Weights(common.ExplicitEquality):
         True
         """
         match_types(T3Weights.has_shared_tucker_weights, locals())
+        if rtol is None:
+            rtol = safety.comparison_rtol(self.data)
         sharing = tuple(sharing)
         return backend_sharing.t3_tucker_weights_shared(self.data, sharing, rtol=rtol)
 
@@ -5774,7 +5795,7 @@ def t3_weighted_norm(
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Weighted Hilbert-Schmidt norm ``||absorb_weights(x, weights)||`` (returns an array of shape
     ``stack_shape``; a scalar when unstacked). ``use_orthogonalization`` passes through to the backend
-    (the kwarg its backend and uniform twins always had)."""
+    (the kwarg its backend and uniform twins always had). A wide boundary leg is read against ones."""
     match_types(t3_weighted_norm, locals(), notes={'weights': ragged_operations._ONE_FOR_A_STACK})
     return ragged_linalg.t3_weighted_norm(x.data, weights.data,
                                           use_orthogonalization=use_orthogonalization)

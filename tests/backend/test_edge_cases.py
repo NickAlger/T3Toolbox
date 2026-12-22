@@ -9,7 +9,7 @@ import t3toolbox.fitting as t3f
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as t3o
 import t3toolbox.uniform_tangent_vectors as ubv
-from t3toolbox.backend.algebra import (fv_conversions, ranks, sharing, stacking, t3_operations, t3_svd, tv_operations, ufv_conversions, ufv_masking,
+from t3toolbox.backend.algebra import (fv_conversions, ranks, sharing, stacking, t3_linalg, t3_operations, t3_svd, tv_operations, ufv_conversions, ufv_masking,
                                        ut3_conversions, ut3_linalg, ut3_masking, ut3_operations, ut3_svd, utv_operations)
 from t3toolbox.backend.base import common, corewise as cw
 from t3toolbox.backend.optimization import fitting, geometry
@@ -173,6 +173,95 @@ class TestPrecision(unittest.TestCase):
                 for name, result in results.items():
                     with self.subTest(C=C, layer=type(x).__name__, operation=name):
                         self.assertEqual({a.dtype for a in leaves(result) if a.dtype.kind == 'f'}, {np.dtype(np.float32)})
+
+
+class TestTheFrontend(unittest.TestCase):
+    def setUp(self):
+        np.random.seed(0)
+
+    def test_allclose_compares_open_legs(self):
+        """A boundary leg is a leg of the tensor. Two that agree only once the leg is summed are not equal."""
+        for C in ((), (2,)):
+            x = T3.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 3), stack_shape=C)
+            same = x.t3svd(left_boundary=None, right_boundary=None)[0]
+            swapped = T3(x.tucker_cores, (x.tt_cores[0][..., ::-1, :, :],) + x.tt_cores[1:])
+            np.testing.assert_allclose(swapped.to_dense(), x.to_dense(), atol=1e-12)
+            for f in (lambda z: z, lambda z: UT3.from_t3(z, n=5, r=5)):
+                with self.subTest(C=C, layer=type(f(x)).__name__):
+                    self.assertTrue(np.all(f(x).allclose(f(same))))
+                    self.assertFalse(np.any(f(x).allclose(f(swapped))))
+                    with self.assertRaisesRegex(ValueError, 'boundary legs'):
+                        f(x).allclose(f(x.squash_tails()))
+            y = T3.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 3), stack_shape=C)
+            open_ = dict(left_boundary=None, right_boundary=None)
+            expected = np.linalg.norm((x.to_dense(**open_) - y.to_dense(**open_)).reshape(C + (-1,)), axis=-1)
+            np.testing.assert_allclose(t3_linalg.t3_distance(x.data, y.data), expected)
+            np.testing.assert_allclose(ut3_linalg.ut3_distance(UT3.from_t3(x, r=4).data, UT3.from_t3(y, n=5).data), expected)
+
+    def test_checkers_follow_the_precision(self):
+        x = T3.randn((20, 21, 22), (8, 9, 8), (1, 8, 8, 1))
+        x = T3(*(tuple(c.astype(np.float32) for c in f) for f in x.data))
+        for y in (x, UT3.from_t3(x)):
+            with self.subTest(type(y).__name__):
+                self.assertTrue(y.t3svd()[0].is_left_orthogonal())
+                self.assertFalse(y.t3svd()[0].is_left_orthogonal(atol=1e-12))
+                self.assertTrue(M.base_point(y).frame.is_orthogonal())
+                self.assertTrue(M.randn(M.base_point(y).frame).is_gauged())
+        self.assertEqual(T3.randn((5, 6), (5, 6), (1, 9, 1), stack_shape=(3,)).has_numerically_minimal_ranks().shape, (3,))
+
+    def test_a_companion_is_of_this_geometry_and_this_point(self):
+        tied = lambda: (lambda x: T3((x.tucker_cores[0],) * 3, x.tt_cores))(T3.randn((6, 6, 6), (2, 2, 2), (1, 2, 2, 1)))
+        x, y = tied(), tied()
+        for f in (lambda z: z, UT3.from_t3):
+            S = t3m.shared(M, (0, 0, 1))
+            p = S.base_point(f(x))
+            S.randn(p, shared_data=S.shared_frame_data(p))
+            for wrong, message in ((t3m.shared(M, (0, 0, 0)).shared_frame_data(p), 'sharing groups'),
+                                   (S.shared_frame_data(S.base_point(f(y))), 'another base point')):
+                with self.assertRaisesRegex(ValueError, message):
+                    S.randn(p, shared_data=wrong)
+
+    def test_a_vector_times_an_array(self):
+        x = T3.randn((5, 5, 5), (5, 5, 5), (1, 5, 5, 1))
+        for y in (x, UT3.from_t3(x)):
+            for v in (t3m.COREWISE.randn(y), M.randn(M.base_point(y).frame)):
+                for product in (lambda: v * np.arange(5.0), lambda: np.arange(5.0) * v):
+                    with self.subTest(type(v).__name__), self.assertRaisesRegex(TypeError, 'scalar'):
+                        product()
+                self.assertIs(type(np.float64(2.0) * v), type(v))
+
+    def test_small_refusals_and_one_mode(self):
+        x = T3.randn((5, 6), (2, 2), (1, 2, 1))
+        with self.assertRaisesRegex(ValueError, 'method='):
+            M.project_ambient(M.base_point(x).frame, x, method='t3svd')
+        one, z = T3.randn((5,), (2,), (1, 1)), T3.randn((5,), (3,), (1, 1))
+        expected = M.project_ambient(M.base_point(one).frame, z).to_dense()
+        got = M.project_ambient(M.base_point(UT3.from_t3(one)).frame, UT3.from_t3(z)).to_t3tangent().to_dense()
+        np.testing.assert_allclose(got, expected, atol=1e-12)
+        ux = UT3.from_t3(x)
+        listed = UT3(ux.tucker_supercore, ux.tt_supercore, list(ux.shape), ux.masks)
+        self.assertTrue(listed.corewise_equal(ux))
+
+    def test_legs_of_other_lengths_across_a_stack_closed_with_ones(self):
+        parts = [UT3.from_t3(T3.randn((5, 6, 7), (2, 2, 2), (r, 2, 2, 1)), n=3, r=3) for r in (1, 2)]
+        x = UT3.stack(parts)
+        np.testing.assert_allclose(x.sum(), [p.sum() for p in parts])
+        with self.assertRaisesRegex(ValueError, 'one length'):
+            x.entries(np.zeros((3, 4), int), left_boundary=None)
+
+    def test_the_reference_refuses_what_does_not_fit(self):
+        import t3toolbox.backend.reference.sampling_definitions as ref
+        x = T3.randn((5, 6), (2, 3), (1, 2, 1))
+        p = M.base_point(x)
+        frame, w = p.frame.data, [np.random.randn(2, 5), np.random.randn(2, 6)]
+        D, U, L, R = frame
+        ref.z('apply', frame, w, centers=p.centers)
+        bad = [lambda: ref.z('apply', ((D[0], D[1][:1]), U, L, R), w, centers=p.centers), lambda: ref.z('apply', frame, [w[0], w[1][:1]], centers=p.centers),
+               lambda: ref.y_norm_sq('apply', frame, w, y=np.ones(5)), lambda: ref.nu_tilde('apply', frame, w, w_tilde=np.ones(1)),
+               lambda: ref.Jp_norm_sq('apply', frame, w, coordinates=M.randn(p.frame, (2,)).coordinates)]
+        for k, f in enumerate(bad):
+            with self.subTest(k), self.assertRaises(ValueError):
+                f()
 
 
 class TestTangents(unittest.TestCase):

@@ -294,21 +294,21 @@ rtol 1e-6: accepted
 ```
 
 The default `rtol` of `allclose` follows the current tolerance
-([`comparison_rtol`](#t3toolbox.safety.comparison_rtol)). The checkers `is_orthogonal` and
-`is_gauged` do not: their `atol` is `1e-9` unless you pass one. And `safe()` with no arguments
+([`comparison_rtol`](#t3toolbox.safety.comparison_rtol)), and so does that of the checkers, such as
+`is_orthogonal`, `is_gauged` and `has_shared_tucker_factors`. And `safe()` with no arguments
 means the default tolerances, not those of an enclosing block:
 
 ```python
 with t3t.safe(rtol_double=1e-6):
     print(t3t.safety.comparison_rtol(frame.data))
-    print(noisy.is_orthogonal(), noisy.is_orthogonal(atol=t3t.safety.effective_rtol(noisy.data)))
+    print(noisy.is_orthogonal(), noisy.is_orthogonal(atol=1e-9))
     with t3t.safe():
         print(t3t.safety.effective_rtol(frame.data))
 ```
 
 ```text
 1e-06
-False True
+True False
 1e-09
 ```
 

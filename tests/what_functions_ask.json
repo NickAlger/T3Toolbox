@@ -381,6 +381,11 @@
     "tied"
    ]
   },
+  "manifold:SharedManifoldGeometry.shared_frame_data": {
+   "x": [
+    "orthonormal frame"
+   ]
+  },
   "manifold:SharedManifoldGeometry.transport": {
    "x": [
     "orthonormal frame",
@@ -420,6 +425,11 @@
   "tangent_vectors:t3_orthogonal_representations": {
    "x": [
     "orthogonal(tt[d-1]) if already_left_orthogonal"
+   ]
+  },
+  "tucker_tensor_train:TuckerTensorTrain.continuation_ranks": {
+   "self": [
+    "tied if sharing"
    ]
   },
   "tucker_tensor_train:TuckerTensorTrain.rank_adjustment_sweep": {

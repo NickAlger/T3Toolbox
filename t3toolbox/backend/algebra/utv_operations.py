@@ -1003,10 +1003,12 @@ def utv_project_ut3_onto_tangent_space(
         mask = frame_left_mask[0] if side == 'left' else frame_right_mask[-1]
         M = ut3_linalg.ut3_zipper_boundary(boundary, x_data[3][1][end], mask, side, other_tt2)
         return xnp.asarray(xnp.broadcast_to(M, stack + M.shape[-2:]), dtype=other_tt2.dtype)
-    zl = xnp.stack(tt_operations.tt_zipper_left_to_right(other_tt2[:-1], left_sc[:-1],
-                                                         start=start(left_boundary, 'left', 0)), axis=0)
-    zr = xnp.stack(tt_operations.tt_zipper_right_to_left(other_tt2[1:], right_sc[1:],
-                                                         start=start(right_boundary, 'right', -1)), axis=0)
+    first, last = start(left_boundary, 'left', 0), start(right_boundary, 'right', -1)
+    if len(other_tt2) == 1:                                                    # no bond between modes: the ends alone
+        zl, zr = first[None], last[None]
+    else:
+        zl = xnp.stack(tt_operations.tt_zipper_left_to_right(other_tt2[:-1], left_sc[:-1], start=first), axis=0)
+        zr = xnp.stack(tt_operations.tt_zipper_right_to_left(other_tt2[1:], right_sc[1:], start=last), axis=0)
 
     # Contract the environments into the ungauged coordinates (vectorized over d).
     env = xnp.einsum('d...ax,d...aib,d...by->d...xiy', zl, other_tt, zr)       # (d,)+stack+(rL, n_x, rR)

@@ -37,6 +37,12 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **The optimizers and the local model refuse a point with a boundary leg wider than 1**, as do the backend's `base_point` of the manifold, `ragged_minimal`,
   `uniform_minimal`, `augmented_start` and `point_objective`. On a manifold they closed it with ones; on the corewise geometry they compared
   with the data as if it were closed. Call `squash_tails` first.
+- **`allclose` of two T3s compares them with their boundary legs open**, in both layers: it compared them closed with ones, and called two T3s equal whose
+  open tensors differ. Legs of different sizes are refused. `t3_linalg.t3_distance` and `ut3_linalg.ut3_distance` are new.
+- **The checkers' default tolerance follows the precision**: `is_orthogonal`, `is_left_orthogonal`, `is_right_orthogonal`, `is_gauged`, `is_consistent`,
+  `has_numerically_minimal_ranks`, `has_shared_tucker_factors` and `has_shared_tucker_weights` use `1e-5` in single precision, where they used `1e-9`.
+- **A companion of shared factors (`shared_data=`) made for other sharing groups or, in safe mode, at another base point is refused.** It gave wrong numbers.
+- **A corewise vector times an array is refused**, as for the other vectors, and `array * v` for all of them.
 - **Shared factors on raw data**: the companion of one frame beside a stack of frames, and modes of a sharing group with different ranks or with
   their real slots in different places, are refused in `fv_shared_frame_data`, `fv_share_tucker_coordinates_corewise`, their uniform twins and
   the functions that take the companion. They gave wrong numbers.
@@ -504,6 +510,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   start's slots are put in order first.
 - **The uniform `augmented_start` on a shared geometry took a point whose factors were not tied**, and started from another tensor. Refused, as on the
   ragged layer.
+- **The uniform `project_ambient` works with a single mode, and the uniform sampling functions take a stack whose legs, closed with ones, have different
+  lengths.**
 - **`LocalModel.evaluate` takes a stack of trial vectors**, as the model's other members do.
 - **The backend geometries have `pair(frame, covector, vector)`** beside `inner`, which is the metric.
 - **A regularized local model takes a stack of points.** It was refused for a reason that no longer holds. `curvature_damping` in the backend

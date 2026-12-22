@@ -1536,14 +1536,21 @@ def _leg_axes(
 def _leg_sizes(
         stores:  Dict[str, Any],                   # D, U, L, R; or D, L on a corewise point
         masks:   Optional[Dict[str, NDArray]],     # the uniform families; None on ragged
+
+        boundaries: Tuple[Union[None, Literal['ones'], NDArray], Union[None, Literal['ones'], NDArray]],  # the two arguments
 ) -> Annotated[Tuple[int, int], Spec(value='(rL[0], rR[d])')]:  # the sizes of the left leg and the right
     '''The sizes of the chain's own legs: bond 0 of ``L`` and bond ``d`` of ``R`` (of the point's cores on a corewise
-    point); on the uniform layout the number of real slots of the end masks, which must be one across ``C``.'''
+    point); on the uniform layout the number of real slots of the end masks, which must be one across ``C`` for an open leg or a
+    vector. A leg closed with ones may have another length at each element: then the largest.'''
     if masks is None:
         L, R = stores['L'], stores.get('R', stores['L'])
         return int(np.shape(L[0])[-3]), int(np.shape(R[-1])[-1])
-    return (np.shape(ut3_masking.ut3_end_slots(np.asarray(masks['left'][0], dtype=bool), 'left'))[-2],
-            np.shape(ut3_masking.ut3_end_slots(np.asarray(masks['right'][-1], dtype=bool), 'right'))[-2])
+    sizes = []
+    for side, mask, boundary in zip(('left', 'right'), (masks['left'][0], masks['right'][-1]), boundaries):
+        mask = np.asarray(mask, dtype=bool)
+        sizes.append(int(mask.sum(axis=-1).max(initial=0)) if isinstance(boundary, str)
+                     else np.shape(ut3_masking.ut3_end_slots(mask, side))[-2])
+    return sizes[0], sizes[1]
 
 
 def _boundary_vector(
@@ -1578,8 +1585,10 @@ def _boundary_vector(
             b = xnp.reshape(b, (1,) * (nW + len(legs) + nC + 1 - np.ndim(b)) + np.shape(b))
     if setting.masks is None:
         return b
-    mask = setting.masks['left'][0] if side == 'left' else setting.masks['right'][-1]
-    E = ut3_masking.ut3_end_slots(np.asarray(mask, dtype=bool), side)            # host, C+(size, width)
+    mask = np.asarray(setting.masks['left'][0] if side == 'left' else setting.masks['right'][-1], dtype=bool)
+    if isinstance(boundary, str):                       # 1 on the real slots of each element
+        return xnp.asarray(mask.reshape((1,) * (nW + len(legs)) + mask.shape), dtype=dtype)
+    E = ut3_masking.ut3_end_slots(mask, side)            # host, C+(size, width)
     E = xnp.asarray(E.reshape((1,) * (nW + len(legs)) + E.shape), dtype=dtype)
     return xnp.sum(b[..., None] * E, axis=-2)
 
@@ -2716,7 +2725,7 @@ def sampling_variables(
     masks = _families(frame) if uniform else None
     _require_data_form(kind, uniform, s['d'], np.shape(frame[0])[-1] if uniform else None, y, full_weight, held)
     graph = _GRAPHS[kind, call]
-    sizes = _leg_sizes(stores, masks)
+    sizes = _leg_sizes(stores, masks, (left_boundary, right_boundary))
     boundaries = (left_boundary, right_boundary)
     legs = tuple((leg, size) for leg, size, boundary in zip('LR', sizes, boundaries) if boundary is None)
     seed_name = next((name for name in ('JtJp_seed', 'Jp') if held is not None and name in held), None)

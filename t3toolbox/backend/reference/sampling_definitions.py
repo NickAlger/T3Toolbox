@@ -284,6 +284,64 @@ class _Setting:
     right:  Optional[Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]]  # closes bond d; None if open
 
 
+def _check_no_stack(
+        D:       List[NDArray],
+        what:    str,                # 'centers', ...: for the message
+        tucker:  Sequence[NDArray],
+        tt:      Sequence[NDArray],
+) -> None:
+    '''Coordinates, centers and core directions have no stack here: a sum over all their entries would run over it.'''
+    if len(tucker) != len(D) or len(tt) != len(D) or any(np.ndim(a) != 2 for a in tucker) or any(np.ndim(a) != 3 for a in tt):
+        raise ValueError('the dense reference has no stack, nor on the %s: d Tucker arrays of two axes and d TT arrays of three; got '
+                         'the shapes %s and %s' % (what, [np.shape(a) for a in tucker], [np.shape(a) for a in tt]))
+
+
+def _check_the_stores(
+        D:  List[NDArray],
+        U:  List[NDArray],
+        L:  List[NDArray],
+        R:  List[NDArray],
+) -> None:
+    '''The four stores fit together, in the reference's own lines: an einsum would repeat an axis of size 1.'''
+    d = len(D)
+    sizes = [[np.shape(core) for core in store] for store in (D, U, L, R)]
+    if any(len(store) != d for store in sizes) or any(len(a) != n for store, n in zip(sizes, (2, 3, 3, 3)) for a in store):
+        raise ValueError('the dense reference: a frame without a stack has d Tucker cores of two axes and three times d TT cores of '
+                         'three; got the shapes %s' % (sizes,))
+    down, up, left, right = sizes
+    for i in range(d):
+        fits = (left[i][1] == right[i][1] == down[i][0] and up[i][0] == left[i][0] and up[i][2] == right[i][2]
+                and (i == 0 or left[i][0] == left[i - 1][2] and right[i][0] == right[i - 1][2]))
+        if not fits:
+            raise ValueError('the dense reference: the cores at site %d do not fit together: D %s, U %s, L %s, R %s'
+                             % (i, down[i], up[i], left[i], right[i]))
+
+
+def _shape_of_z(
+        S:  _Setting,
+        i:  Optional[int],  # the mode (probe); None otherwise
+) -> Tuple[int, ...]:  # the jets, the samples, the left leg if open, the mode (probe), the right leg if open
+    legs = [(core.shape[at],) if end is None else () for core, at, end in ((S.L[0], 0, S.left), (S.R[-1], 2, S.right))]
+    W = tuple(S.M[len(S.order):])
+    return tuple(S.box) + W + legs[0] + (() if i is None else (S.D[i].shape[1],)) + legs[1]
+
+
+def _checked_data(
+        S:      _Setting,
+        value:  Any,  # as given
+        what:   str,  # for the messages
+) -> Union[Tuple[NDArray, ...], NDArray]:  # of the type of z, with its shape exactly
+    '''A data-space object given by the caller, its shape compared with that of ``z``, which needs no centers.'''
+    arrays = _modes_of_data(S, value, what)
+    if S.kind != 'probe':
+        arrays = np.asarray(arrays) if not hasattr(arrays, 'shape') else arrays
+        _check_data_space(what, None, np.shape(arrays), _shape_of_z(S, None), ())
+        return arrays
+    for i, array in enumerate(arrays):
+        _check_data_space(what, i, np.shape(array), _shape_of_z(S, i), ())
+    return arrays
+
+
 def _setting(
         kind: str,  # 'probe' | 'apply' | 'entries'; another string raises
         frame: Tuple[
@@ -332,6 +390,7 @@ def _setting(
     if np.ndim(D[0]) != 2:
         raise ValueError('the dense reference has no stack C (D[0] has shape %s): apply it to each element of the '
                          'stack' % (np.shape(D[0]),))
+    _check_the_stores(D, U, L, R)
     xnp, _, _ = get_backend(False, tree_contains_jax((frame, sample)))
     if not isinstance(sample, (tuple, list)):           # the sample: a tuple or a list on every kind
         given = 'one array' if hasattr(sample, 'shape') else 'a %s' % type(sample).__name__
@@ -357,6 +416,10 @@ def _setting(
         ww = [xnp.eye(D[i].shape[-1], dtype=D[i].dtype)[index[i]] for i in range(d)]    # the unit vectors e_index
     else:
         ww = list(sample)
+    if len(ww) != d or any(np.ndim(w) < m + 1 or np.shape(w)[m:-1] != np.shape(ww[0])[m:-1] or np.shape(w)[-1] != np.shape(D[i])[1]
+                           for i, w in enumerate(ww)):
+        raise ValueError('the dense reference: the input jets are d = %d arrays F_in[i]+W+(N[i],) with one W; got the shapes %s'
+                         % (d, [np.shape(w) for w in ww]))
     clipped = [w[tuple(slice(0, f) for f in box)] for w in ww]                         # slots beyond F reach nothing
     leaf_sizes = [tuple(w.shape[:m]) for w in clipped]
     largest = [max(sizes[j] for sizes in leaf_sizes) for j in range(m)]
@@ -370,6 +433,7 @@ def _setting(
         Vc, Hc = (list(c) for c in centers)
         if len(Vc) != d or len(Hc) != d:
             raise ValueError('the centers have d = %d cores each; got %d and %d' % (d, len(Vc), len(Hc)))
+        _check_no_stack(D, 'centers', Vc, Hc)
         G = L[:d - 1] + [Hc[d - 1]]
     W = tuple(inputs[0].shape[m:-1])
     ends = []
@@ -720,6 +784,7 @@ def _frame_form(
     '''The frame's form of a direction, at each place it can be put: ``H[j]`` over ``D[j]``, or ``U[j]`` over
     ``V[j]``, with ``L`` cores before site ``j`` and ``R`` cores after it.'''
     V, H = coordinates
+    _check_no_stack(S.D, 'coordinates', V, H)
     networks = []
     for j in sites:
         networks.append((S.L[:j] + [H[j]] + S.R[j + 1:], S.D))
@@ -741,6 +806,7 @@ def _raw_form(
     '''The raw form of a direction, at each place it can be put: ``G_dot[j]`` over ``D[j]``, or ``G[j]`` over
     ``D_dot[j]``, every other TT core a ``G`` core (the point's).'''
     D_dot, G_dot = core_directions
+    _check_no_stack(S.D, 'core directions', D_dot, G_dot)
     G = _point(S, 'the raw form of a direction')
     networks = []
     for j in sites:
@@ -1067,7 +1133,7 @@ def _the_seed(
     '''The seed a tilde variable is built on: ``w_tilde`` where it is given, else the one made from the residual
     ``z - y`` and the weights.'''
     if w_tilde is not None:
-        return w_tilde
+        return _checked_data(S, w_tilde, 'the seed w_tilde')
     y = _need(y, name, 'the data y (with optional weights), or a seed w_tilde')
     return _dual_jet(S, _r(S, sample, y), block_weight, full_weight)
 
@@ -5321,7 +5387,7 @@ def y_norm_sq(
     """
     _no_index(i, 'y_norm_sq')
     S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
-    y_ = _modes_of_data(S, _need(y, 'y_norm_sq', 'the data y'), 'the data y')
+    y_ = _checked_data(S, _need(y, 'y_norm_sq', 'the data y'), 'the data y')
     xnp, _, _ = get_backend(False, tree_contains_jax((y_,)))
     parts = _map_type_of_z(S, lambda i, y_FX: xnp.sum(_weight_squared(S, block_weight, full_weight, i, y_FX.shape)
                                                       * y_FX ** 2), y_)
@@ -5404,7 +5470,7 @@ def y_block_norm_sq(
     """
     _no_index(i, 'y_block_norm_sq')
     S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
-    y_ = _modes_of_data(S, _need(y, 'y_block_norm_sq', 'the data y'), 'the data y')
+    y_ = _checked_data(S, _need(y, 'y_block_norm_sq', 'the data y'), 'the data y')
     xnp, _, _ = get_backend(False, tree_contains_jax((y_,)))
     m = len(S.order)
 

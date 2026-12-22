@@ -54,6 +54,8 @@ def manifold_dim(
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None: unshared
 ) -> int:  # dimension of the fixed-rank (shared-factor) T3 manifold
     """Get the dimension of the fixed rank T3 manifold with a given structure.
+    The boundary legs are closed with ones, whatever ``r[0]`` and ``r[d]`` (:doc:`/boundary_legs`); with open legs:
+    ``T3Frame.tangent_space_dimension``.
 
     With ``sharing`` (one hashable
     group label per mode), the dimension of the shared-factor submanifold -- Tucker factors tied
@@ -208,6 +210,8 @@ def _project_ambient(
     """The ambient projection onto the tangent space at ``frame`` (tied with a companion); no numerical checks."""
     legs = dict(shared_data=shared_data, left_boundary=left_boundary, right_boundary=right_boundary, who=who)
     if isinstance(z, t3.TuckerTensorTrain):
+        if method != 'contraction':
+            raise ValueError('%s: method= is for a dense z; a TuckerTensorTrain is contracted' % who)
         return bvf.T3Tangent(frame, tv_operations.tv_project_t3_onto_tangent_space(frame.data, z.data, **legs))
     if not is_ndarray(z):
         raise TypeError('project_ambient: z must be a TuckerTensorTrain or a dense array, got %s' % type(z).__name__)
@@ -844,6 +848,17 @@ class SharedManifoldGeometry:
             raise TypeError('SharedManifoldGeometry: every argument of one call is of one layer, ragged or uniform; '
                             'got a %s base point and a companion (shared_data=) of the %s layer. Make the companion '
                             'with shared_frame_data(x) of this base point.' % (layer, shared_data.layout))
+        groups = self.groups(x.shape)
+        if shared_data.groups != groups:
+            raise ValueError('SharedManifoldGeometry: the companion (shared_data=) is of the sharing groups %s, and this geometry has %s. '
+                             'Make it with shared_frame_data(x) of this geometry.' % (shared_data.groups, groups))
+        if safety.checks_active(x.centers, shared_data.centers):       # numerical: of this point
+            Hc = (ufv_masking.ufv_apply_coordinates_masks(x.centers, x.shape, ufv_masking.ufv_coordinate_masks(x.frame.data[5]))[1]
+                  if layer == 'uniform' else x.centers[1])
+            mine = tuple(tuple(Hc[i] for i in group) for group in groups if len(group) > 1)
+            safety.require(safety.frames_equal(shared_data.centers, mine),
+                           'SharedManifoldGeometry: the companion (shared_data=) was made at another base point. Make it with '
+                           'shared_frame_data(x) of this one, or run in unsafe mode (safety.unsafe()).')
         return shared_data
 
     @overload
@@ -881,12 +896,13 @@ class SharedManifoldGeometry:
 
     def shared_frame_data(
             self,
-            x: Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(point='X')],
+            x: Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(point='X', properties='orthonormal frame')],
     ) -> Annotated[backend_sharing.SharedFrameData, Spec(point='X')]:  # the companion: the centers' factors and their group SVD
         """The companion of the base point ``x``: the factors ``S_iᵀ`` and the SVD of their stack per group.
 
         Its ``svd_s`` is the group spectrum."""
         match_types(SharedManifoldGeometry.shared_frame_data, locals())
+        safety.check_numerical_properties(SharedManifoldGeometry.shared_frame_data, locals())
         if isinstance(x, ubv.UT3BasePoint):
             return backend_sharing.ufv_shared_frame_data(x.frame.data, x.centers, self.groups(x.shape))
         return backend_sharing.fv_shared_frame_data(x.frame.data, x.centers, self.groups(x.shape))

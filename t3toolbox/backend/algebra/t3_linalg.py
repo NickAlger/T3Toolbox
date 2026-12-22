@@ -36,6 +36,7 @@ __all__ = [
     't3_scale',
     't3_inner_product',
     't3_norm',
+    't3_distance',
     't3_mult',
     't3m_form_then_round',
     't3m_inplace_fused',
@@ -717,6 +718,31 @@ def t3m_swap(
             max_tt_ranks=max_tt_ranks, max_tucker_ranks=max_tucker_ranks, rtol=rtol, atol=atol)
         return rounded
     return tucker_cores, tt_cores
+
+
+def t3_distance(
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(nx[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rx[i], nx[i], rx[i+1])')],
+        ],
+        y: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(ny[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(ry[i], ny[i], ry[i+1])')],
+        ],  # ry[0] = rx[0] and ry[d] = rx[d]
+) -> Annotated[NDArray, Spec(shape='C')]:
+    """``||x - y||``, Hilbert-Schmidt, of two T3s as tensors with their boundary legs open: a leg is a leg of the tensor, so the
+    two must have legs of the same sizes. Accurate where the two are close: the difference is formed as one T3."""
+    s = match_types(t3_distance, locals())
+    ends = (s['rx'][0], s['rx'][s['d']]), (s['ry'][0], s['ry'][s['d']])
+    if ends[0] != ends[1]:
+        raise ValueError('the boundary legs (left, right) have sizes %s and %s, so these are tensors of different shapes; squash_tails '
+                         'closes the legs' % ends)
+    tucker, tt = t3_add(x, t3_scale(y, -1.0))
+    r0, rd = ends[0]                      # the sum's legs are x's slots, then y's: slot by slot they are one leg
+    first = tt[0][..., :r0, :, :] + tt[0][..., r0:, :, :]
+    tt = (first,) + tuple(tt[1:])
+    last = tt[-1][..., :rd] + tt[-1][..., rd:]
+    return t3_norm((tucker, tuple(tt[:-1]) + (last,)), left_boundary=None, right_boundary=None)
 
 
 def t3_plus_scalar(

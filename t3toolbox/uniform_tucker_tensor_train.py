@@ -560,6 +560,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def __post_init__(self):
         self.validate()
+        object.__setattr__(self, 'shape', tuple(int(n) for n in self.shape))         # Python ints: a static key
 
     def __repr__(self) -> str:
         ss = ', stack_shape=%s' % (self.stack_shape,) if self.stack_shape else ''
@@ -882,7 +883,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` (the uniform twin of
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.allclose`; the
         difference-and-orthogonalized-norm route, stable when ``self ~= other``). Structural
-        mismatches (shape / d / stack) raise, as for subtraction; padded widths need not match.
+        mismatches (shape / d / stack / the sizes of the boundary legs, which are compared open) raise; padded ranks need not match.
         The bitwise representation check is :py:meth:`corewise_equal`; ``==`` is intentionally
         not defined."""
         t3._refuse_other_layer('UniformTuckerTensorTrain.allclose', self, other)
@@ -890,10 +891,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         if rtol is None:
             rtol = safety.comparison_rtol(self.supercores + other.supercores)
         atol = 0.0 if atol is None else atol
-        diff = (self - other).norm()
+        diff = ut3_linalg.ut3_distance(self.data, other.data)
         use_jax = common.tree_contains_jax(self.supercores + other.supercores)
         xnp, _, _ = common.get_backend(False, use_jax)
-        ref = xnp.maximum(self.norm(), other.norm())
+        ref = xnp.maximum(*(x.norm(left_boundary=None, right_boundary=None) for x in (self, other)))
         return diff <= atol + rtol * ref
 
     def corewise_equal(
@@ -1797,17 +1798,25 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """Right-orthogonalize the TT cores."""
         return _from_data(ut3_orthogonalization.ut3_right_orthogonalize_tt_cores(self.data))
 
-    def is_left_orthogonal(self, atol: float = 1e-9) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+    def is_left_orthogonal(self, atol: Optional[float] = None) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True (per stack element) if in left-orthogonal form (Tucker supercores down-orthogonal AND TT
         supercores left-orthogonal). A :py:meth:`t3svd` result is left-orthogonal. Non-enforcing checker;
         per-element bool array (reduce with ``.all()``); see
-        :py:func:`~t3toolbox.backend.algebra.ut3_orthogonalization.ut3_orthogonality_residual`."""
+        :py:func:`~t3toolbox.backend.algebra.ut3_orthogonalization.ut3_orthogonality_residual`.
+
+        ``atol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`)."""
+        if atol is None:
+            atol = safety.comparison_rtol(self.supercores)
         return ut3_orthogonalization.ut3_orthogonality_residual(self.data, 'left') <= atol
 
-    def is_right_orthogonal(self, atol: float = 1e-9) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+    def is_right_orthogonal(self, atol: Optional[float] = None) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True (per stack element) if in right-orthogonal form (Tucker supercores down-orthogonal AND TT
         supercores right-orthogonal). Non-enforcing per-element checker (reduce with ``.all()``); verify
-        before ``t3svd(..., assume_orthogonal=True)``."""
+        before ``t3svd(..., assume_orthogonal=True)``.
+
+        ``atol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`)."""
+        if atol is None:
+            atol = safety.comparison_rtol(self.supercores)
         return ut3_orthogonalization.ut3_orthogonality_residual(self.data, 'right') <= atol
 
     def minimal_ranks(
@@ -1938,13 +1947,15 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     def has_shared_tucker_factors(
             self,
             sharing:  Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
-            rtol:     float = 1e-9,                        # relative tolerance on the factor deviation
+            rtol:     Optional[float] = None,                        # relative tolerance on the factor deviation
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True (per stack element) if the MASKED Tucker factors are tied within every sharing group --
         the uniform twin of :py:meth:`TuckerTensorTrain.has_shared_tucker_factors` (padding is
         don't-care garbage and is ignored). Non-enforcing checker; structural problems (wrong
         ``sharing`` length, unequal mode sizes or Tucker rank masks within a group) raise
         unconditionally. Reduce with ``.all()`` for a single verdict.
+
+        ``rtol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`).
 
         Examples
         --------
@@ -1961,6 +1972,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         False
         """
         match_types(UniformTuckerTensorTrain.has_shared_tucker_factors, locals())
+        if rtol is None:
+            rtol = safety.comparison_rtol(self.supercores)
         return backend_sharing.ut3_tucker_factors_shared(self.data, sharing, rtol=rtol)
 
     def rank_adjustment_sweep(
@@ -2372,12 +2385,14 @@ class UT3Weights(common.ExplicitEquality):
     def has_shared_tucker_weights(
             self,
             sharing:  Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
-            rtol:     float = 1e-9,                        # relative tolerance on the Tucker-weight deviation
+            rtol:     Optional[float] = None,                        # relative tolerance on the Tucker-weight deviation
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True (per stack element) if the MASKED Tucker weights are equal within every sharing
         group -- the uniform twin of
         :py:meth:`~t3toolbox.tucker_tensor_train.T3Weights.has_shared_tucker_weights` (padding is
         don't-care; unequal group rank masks raise). Non-enforcing.
+
+        ``rtol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`).
 
         Examples
         --------
@@ -2395,6 +2410,8 @@ class UT3Weights(common.ExplicitEquality):
         False
         """
         match_types(UT3Weights.has_shared_tucker_weights, locals())
+        if rtol is None:
+            rtol = safety.comparison_rtol(self.supercores)
         return backend_sharing.ut3_tucker_weights_shared(self.data, sharing, rtol=rtol)
 
     def reciprocal(self) -> Annotated['UT3Weights', Spec(properties='prefix masks if self')]:

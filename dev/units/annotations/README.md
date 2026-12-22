@@ -50,6 +50,21 @@ Sources: `M/` = `dev/archive/matcher_arc_2026-12-20/`; `OUTCOMES` = `M/workshop_
 | 23 | **DONE 2026-12-22** (`report_uniform_notation_2026-12-22.html`). **The uniform layer gets a notation of its own** (the maintainer, 2026-12-21): the array's real shape, and which mask is on each axis, instead of the ragged `len` and `elm_shape`. Today a uniform rank letter is checked against nothing: two T3s of other ranks and paddings pass under the same letters. Six signatures both ways: `uniform_notation_draft_2026-12-21.html`. It replaces the plan to teach the matcher to read the masks of the old notation, and comes before stage 2 of the properties | the maintainer | ran | D |
 | 24 | The spaces on the arrays of the engine's steps, worked out from the graphs by the audit: `tools/engine_step_spaces.patch`. The comment checker reports 71 disagreements with it: it would have to know `F_leaf` as jet axes, and that an array may belong to one site of an object in `V_i`, `X` or `X*` | the signature audit, 2026-12-22 | ran | F |
 
+## Left from the signature audit (2026-12-22)
+
+Seen, not done; none gives a wrong answer without a word.
+
+| What | Where it belongs |
+|---|---|
+| Two uniform T3s padded to different mode widths `N` are refused by `+`, `-`, `inner`, `allclose`, `ut3_weighted_inner`; nothing needs it. The how-do-I pages `errors` and `ragged_uniform` show the refusal | U18 |
+| `UT3.concatenate` and `ufv_concatenate` refuse a seam whose masks have equally many real slots in other places. `ut3_masking._real_slots_first` would settle it | U18 |
+| `minimal_ranks`, `has_minimal_ranks` have no `sharing=` | U15 |
+| `T3Weights.stack` of different ranks gives numpy's message; `sum_stack_corewise` refuses axes that `sum_stack` takes; `from_t3svd` weights do not fit an open leg wider than its rank | small |
+| A frontend `Union` of the two layers can state a property on one member only, and the check then skips the other layer, silently. A test that both members state the same properties would find it; one such case gave a wrong answer (`augmented_start`) | the checking tools |
+| A second batch in one call has a `W` of its own, and its class name says otherwise (`newton_cg(val_batch=)`) | the type language |
+| The fields of the backend's `LocalModel` are typed loosely; test doubles stand in for it | small |
+| Masks given to the uniform orthogonalizations could be typed `~C`; the docstrings say "broadcastable" | small |
+
 ## Records not to plan from
 
 - "Every public backend function calls the matcher"; automatic gauge checks (09 A11, A12): the matcher arc settled these

@@ -304,10 +304,14 @@ class UT3Frame(common.ExplicitEquality):
         (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual`)."""
         return ufv_operations.ufv_frame_orthogonality_residual(self.data)
 
-    def is_orthogonal(self, atol: float = 1e-9) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+    def is_orthogonal(self, atol: Optional[float] = None) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True, per stack element, where the frame is orthonormal to within ``atol``: the checks of
         :py:meth:`T3Frame.is_orthogonal <t3toolbox.tangent_vectors.T3Frame.is_orthogonal>`, on the real
-        entries. Reduce with ``.all()`` for one verdict."""
+        entries. Reduce with ``.all()`` for one verdict.
+
+        ``atol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`)."""
+        if atol is None:
+            atol = safety_mod.comparison_rtol(self.data)
         return self.orthogonality_residual <= atol
 
     def minimal_ranks(
@@ -348,14 +352,18 @@ class UT3Frame(common.ExplicitEquality):
 
     def has_numerically_minimal_ranks(
             self,
-            atol:            float = 1e-9,
+            atol:            Optional[float] = None,
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True, per stack element, if the frame is orthonormal and its ranks are structurally minimal
         (``is_orthogonal(atol) & has_minimal_ranks(...)``: orthonormal cores have full rank, so no SVD is
-        needed)."""
+        needed).
+
+        ``atol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`)."""
         s = match_types(UT3Frame.has_numerically_minimal_ranks, locals())
+        if atol is None:
+            atol = safety_mod.comparison_rtol(self.data)
         _require_legs_open_or_size_one('UT3Frame.has_numerically_minimal_ranks', s, self)
         return self.is_orthogonal(atol=atol) & self.has_minimal_ranks(left_boundary, right_boundary)
 
@@ -1112,8 +1120,12 @@ class UT3BasePoint(common.ExplicitEquality):
         """
         return ufv_operations.ufv_centers_consistency_residual(self.frame.data, self.centers)
 
-    def is_consistent(self, rtol: float = 1e-9) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
-        """True, per stack element, where :py:attr:`consistency_residual` is at most ``rtol``."""
+    def is_consistent(self, rtol: Optional[float] = None) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
+        """True, per stack element, where :py:attr:`consistency_residual` is at most ``rtol``.
+
+        ``rtol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`)."""
+        if rtol is None:
+            rtol = safety_mod.comparison_rtol(self.data)
         return self.consistency_residual <= rtol
 
     def unstack(self):  # an array-like tree (shaped like C) of unstacked base points
@@ -1585,6 +1597,7 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
         return self._like(cw.corewise_scale(self.coordinates, scalar))
 
     __rmul__ = __mul__
+    __array_ufunc__ = None  # an array on the left, s * v, defers to __rmul__ and is not broadcast by numpy
 
     def __truediv__(
             self: Annotated['_UniformCoordinatesAtFrame', Spec(frame='F')],
@@ -1972,12 +1985,16 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
 
     def is_gauged(
             self,
-            atol:            float = 1e-9,
+            atol:            Optional[float] = None,
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
     ) -> Annotated[NDArray, Spec(tags='bool', shape='K+C')]:
-        """True, per vector, where :py:meth:`gauge_residual` is at most ``atol``."""
+        """True, per vector, where :py:meth:`gauge_residual` is at most ``atol``.
+
+        ``atol=None``: by the precision of the arrays, 1e-9 or 1e-5 in single precision (:py:func:`t3toolbox.safety.comparison_rtol`)."""
         match_types(UT3Tangent.is_gauged, locals(), notes=tv_operations._METRIC_NOTES)
+        if atol is None:
+            atol = safety_mod.comparison_rtol(self.data)
         return self.gauge_residual(left_boundary, right_boundary) <= atol
 
     # ---- coordinates ----------------------------------------------------------------------------------------------
