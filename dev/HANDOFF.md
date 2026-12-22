@@ -16,8 +16,9 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   its `ARCHIVED.md` first). Fitting is below, the optimizers above; `newton_cg(MANIFOLD, batch, x0)`; three batch classes
   that check themselves; the T3Polynomial dry port runs.
 - **And before:** the matcher arc and the reorganisation of `dev/` (2026-12-20).
-- **Next, by the order below:** U2, the annotations and the type language, with the maintainer; the lists marked "Now,
-  beside" can run beside it.
+- **In progress: U2**, the annotations and the type language. **Read `dev/units/annotations/START_HERE.md`**: the goal and its reasons, what is
+  built (frames and properties in the signatures of `manifold.py`), and the approved plan to build next, a notation of their own for uniform
+  objects.
 
 ## The units of work
 
@@ -32,8 +33,8 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| Next | U2 The annotations and the type language | decided 2026-12-20 | nothing | with him | `units/annotations/` |
-| After U2 | U24 Preconditions, limitations and guarantees in the signatures | designed in U2 (`units/annotations/PRECONDITIONS_proposal.md`) | U2 | build, after a trial on `manifold.py` | in U2's folder until it opens |
+| **Now** | U2 The annotations and the type language | in progress; the uniform notation is planned and approved | nothing | with him, then build | `units/annotations/START_HERE.md` |
+| Within U2 | U24 Preconditions, limitations and guarantees in the signatures | stage 1 built; the rest after the uniform notation | the uniform notation | build in stages | `units/annotations/` |
 | Now, beside | U5 The contraction interpreters: speed and layout | needs its plan agreed | nothing | plan, then build | `units/contractions/` |
 | Now, beside | U6 A benchmark against 2026.5.0 at scale | ready | nothing | a list (investigation) | `units/benchmark/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |

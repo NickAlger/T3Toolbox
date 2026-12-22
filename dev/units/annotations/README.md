@@ -1,5 +1,7 @@
 # U2. The annotations and the type language
 
+**In progress. Read `START_HERE.md` first**: the goal, the reasons, what is built and what comes next.
+
 **Purpose.** Make what the signatures state (their annotations: Python's type with a `Spec` beside it,
 `docs/type_patterns.md`) match the intended mathematics wherever the two differ, since the annotations are the
 definitions later work builds on; and the first trial of the tentative guidance

@@ -84,13 +84,13 @@ ragged layer (`mn`, `mnA`, `mn_other`, `mrL`, `mm`)._
   function decides only what needs the numbers, in safe mode, in the frontend. Its name: `check_numerical_properties` (the maintainer).
 - **Masks match when their patterns are equal**, slot by slot, not when their counts are (the maintainer). Checked on the library: in 2970
   comparisons of two masks under one letter, over nine test files, never one count with two patterns. Where a function moves the
-  slots (the orthogonalizations of a T3 with gappy masks) its signature already gives the return a new letter. So: one letter, one pattern.
+  slots (the orthogonalizations of a T3 with gappy masks) its signature mostly gives the return a new letter; `ut3_pad_ranks` and
+  `ufv_compact_frame`, which change only the storage, do not and will. So: one letter, one pattern.
   The index counts too: `r[i]` and `r[i+1]` are different bonds. Masks over `C` and over `K+C` are compared along the shared stack.
 - The **count** matters for one object, not for matching two: minimal ranks, and a ragged T3 beside a uniform one.
 - **Minimal ranks** is in the language (`properties='minimal ranks'`, with `if x`). On an argument the matcher checks it, in every mode; on
   a return the test suite does. No function asks for it now but the uniform optimizers' start.
-- To settle in the design: what reading the masks costs per call (the matcher remembers results by shape, so the masks' contents
-  join the key); where the minimal-ranks arithmetic lives (`base` may not import `algebra`).
+- Reading the masks costs 1 to 3 µs a set (measured; their contents join the matcher's key). To settle: where the minimal-ranks arithmetic lives (`base` may not import `algebra`).
 
 ## Difficulties to settle
 
