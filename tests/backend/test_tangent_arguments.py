@@ -160,17 +160,19 @@ class TestAccepted(unittest.TestCase):
                                       tvo.tv_gauge_residual(frame, v, scale=np.broadcast_to(s, (4, 5, 3))))
 
     def test_one_tensor_is_projected_at_every_frame(self):
-        """``x`` with no stack, at a stack of frames: each frame's projection of the one tensor."""
+        """``x`` with axes of size 1 for a stack of frames: each frame's projection of the one tensor. With no stack: refused."""
         rng = np.random.default_rng(7)
         frame, _ = _frame_and_centers(rng, stack=(2, 3))
         x = _t3(rng, (5, 6, 7), (2, 2, 2), (1, 2, 2, 1))
         x_over_C = tuple(tuple(np.broadcast_to(c, (2, 3) + c.shape) for c in part) for part in x)
-        got, expected = tvo.tv_project_t3_onto_tangent_space(frame, x), tvo.tv_project_t3_onto_tangent_space(frame, x_over_C)
+        x_once = tuple(tuple(c[None, None] for c in part) for part in x)
+        got, expected = tvo.tv_project_t3_onto_tangent_space(frame, x_once), tvo.tv_project_t3_onto_tangent_space(frame, x_over_C)
         for a, b in zip(got[0] + got[1], expected[0] + expected[1]):
             self.assertEqual(a.shape[:2], (2, 3))
             np.testing.assert_allclose(a, b, rtol=1e-13, atol=1e-13)
-        with self.assertRaisesRegex(ValueError, r'^tv_project_t3_onto_tangent_space: x has the stack \(3,\)'):
-            tvo.tv_project_t3_onto_tangent_space(frame, tuple(tuple(c[0] for c in part) for part in x_over_C))
+        for bad in (x, tuple(tuple(c[0] for c in part) for part in x_over_C)):
+            with self.assertRaisesRegex(ValueError, r'^tv_project_t3_onto_tangent_space: x'):
+                tvo.tv_project_t3_onto_tangent_space(frame, bad)
 
     def test_a_tangents_dense_tensor_is_its_t3s(self):
         rng = np.random.default_rng(6)
