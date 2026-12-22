@@ -115,7 +115,7 @@ False
 What to expect in float64: an exact operation (sums, products, lossless `t3svd`, conversions)
 agrees with its dense oracle to a relative error of about `1e-15` to `1e-13`. In float32 expect
 about `1e-7` to `1e-5`; see [Float32 and jax](#float32-and-jax). The `allclose` of T3s and tangent
-vectors defaults to a relative tolerance of `1e-9` for numpy arrays and `1e-5` for jax arrays
+vectors defaults to a relative tolerance of `1e-9` for float64 arrays and `1e-5` for float32 arrays
 ([`comparison_rtol`](#t3toolbox.safety.comparison_rtol)); the `is_*` checkers default to
 `atol=1e-9` whatever the arrays.
 
@@ -451,22 +451,21 @@ True
 ```
 
 The checkers do not compute a distance, and their residuals stay near float32 roundoff, about
-`1e-6`. But their default `atol=1e-9` is for float64, so pass `atol=1e-5` to `is_orthogonal`,
-`is_gauged` and `is_left_orthogonal` on float32 objects:
+`1e-6`. Their default tolerance follows the precision of the arrays, so `is_orthogonal`, `is_gauged`
+and `is_left_orthogonal` need nothing extra on float32 objects; a tolerance meant for float64 fails there:
 
 ```python
 frame = t3t.MANIFOLD.base_point(x.to_jax()).frame
-print(frame.is_orthogonal(), frame.is_orthogonal(atol=1e-5))
+print(frame.is_orthogonal(), frame.is_orthogonal(atol=1e-9))
 ```
 
 ```text
-False True
+True False
 ```
 
-The `allclose` default follows whether the arrays are jax arrays, not their dtype: `1e-5` for jax,
-`1e-9` for numpy ([`comparison_rtol`](#t3toolbox.safety.comparison_rtol)). With 64-bit jax, or
-with float32 numpy arrays, pass `rtol` yourself. And `np.allclose`, elementwise with an absolute
-floor, is no test of a float32 result: use the relative error.
+The default of `allclose` follows the precision too: `1e-5` for float32 arrays, `1e-9` for float64,
+numpy or jax ([`comparison_rtol`](#t3toolbox.safety.comparison_rtol)). And `np.allclose`, elementwise
+with an absolute floor, is no test of a float32 result: use the relative error.
 
 ## Check the properties operations rely on
 

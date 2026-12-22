@@ -52,26 +52,29 @@ Most important first.
 ## Deciding what it says
 
 The signature follows the mathematics. Where the code does something else, that difference is worth a decision and not only a record.
-These questions, roughly in this order, have settled most cases:
 
-- **What is the function, in a line of mathematics, and what does that need?** Work it out before reading the body.
-- **Should this argument exist?** A puzzling input is sometimes one the function does not need.
-- **What is the object?** Where a type seems to depend on another argument, the cases are often one object written in several ways, or
-  different things that share a slot.
-- **Is a form accepted on purpose?** Then the type says so. A Python number for an array with no axes, or a list for a tuple, is a judgement
-  about friction for the user; an acceptance nobody can explain is more likely an accident.
-- **Does a shared letter hold?** One letter on two arguments is a requirement. If the function is right when the two differ, they need two letters.
+**When in doubt, write it out.** What a short form leaves unsaid, a reader has to know or guess. A class named alone, for example, shares its
+stacks with the other arguments; where the function takes any stacks, as `ManifoldGeometry.transport` does, the letters are written out.
 
 **Stacks.** A letter names what the stack is a collection of. Different letters are independent, and the result has both. The same letter on two
-arguments means equal sizes, matched one to one. One thing for a whole stack is written `~C`, and is an axis of size 1 in the call.
+arguments means equal sizes, matched one to one: a requirement, so if the function is right when the two differ, they need two letters. One thing
+for a whole stack is written `~C`, and is an axis of size 1 in the call.
 
-**Needs.** What must hold of an argument beyond its shape stands in its type as `properties=`, also in the backend, which checks no numbers: there the signature
-is all a user has to go by. What only this implementation needs is `limitations=`, in the same words. A need belongs to the function that has it, not to its callers,
-and is stated once it has been measured: break it on small random inputs and compare with a dense calculation. `tests/what_functions_ask.json` lists what every
-function asks for, so a new need shows up in a diff.
+**Needs.** What must hold of an argument beyond its shape stands in its type as `properties=`, also in the backend, which checks no numbers: there the
+signature is all a user has to go by. What only this implementation needs is `limitations=`, in the same words. A need belongs to the function that has it,
+not to its callers, and is stated once it has been measured: break it on small random inputs and compare with a dense calculation.
+`tests/what_functions_ask.json` lists what every function asks for, so a new need shows up in a diff.
 
-**Boundary legs.** `left_boundary=` and `right_boundary=` say what lies beyond the legs. A function that closes a wide leg without being asked, where a user could tell
-from the result, is wrong however its signature reads.
+**What is passed on.** A property that the result has when the argument has it is stated on the return, `orthonormal frame if old_frame`, and not
+asked of the argument.
+
+**Both layers.** A body that only takes its cores site by site usually works on ragged and uniform arrays alike: `RaggedOrUniform`.
+
+**Boundary legs.** `left_boundary=` and `right_boundary=` say what lies beyond the legs. A function that closes a wide leg without being asked, where a user
+could tell from the result, is wrong however its signature reads.
+
+**What the code cannot show**, such as that one set of weights may serve a whole stack, is also said in words in the docstring, for whoever changes the
+signature later.
 
 ## Layout
 

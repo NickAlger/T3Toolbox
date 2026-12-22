@@ -5,7 +5,7 @@
 **Purpose.** Make what the signatures state (their annotations: Python's type with a `Spec` beside it,
 `docs/type_patterns.md`) match the intended mathematics wherever the two differ, since the annotations are the
 definitions later work builds on; and the first trial of the tentative guidance
-(`dev/GUIDANCE_tentative_what_a_signature_says.md`).
+(`dev/units/annotations/GUIDANCE_tentative_what_a_signature_says.md`).
 
 The maintainer, 2026-12-20: "after the mini-arc, we will have a more detailed session where we look more carefully at
 the annotations and language and try to align things with the intended mathematics where there are differences; this
@@ -27,7 +27,7 @@ Sources: `M/` = `dev/archive/matcher_arc_2026-12-20/`; `OUTCOMES` = `M/workshop_
 |---|---|---|---|---|
 | 1 | `typ.Any` in signatures: 293 lines (not imports); 37 in the dense reference, 33 in `sampling_variables.py`, the rest scattered (the optimization ones were typed in U1) | `M/PLAN.md` §10; the arc's report, "Noticed" | grep | D per case, then B |
 | 2 | Record that the rule of check-in 2 for inputs outside the stated type ("never refused on a default") is withdrawn and the tentative guidance stands in its place. The maintainer answered "Yes" on 2026-12-20; recorded in `M/ARCHIVED.md` and here | `M/AUDIT_kept_looseness_2026-12-20.html` Q3; OUTCOMES last section | — | done (record) |
-| 3 | The tentative guidance on trial over the next units; then a home in `docs/contributor/`, or edits. The maintainer: "The tentative guidance is subject to change as we work through the units" (2026-12-20) | `dev/GUIDANCE_tentative_what_a_signature_says.md` | read | D at the end of the trial |
+| 3 | The tentative guidance on trial over the next units; then a home in `docs/contributor/`, or edits. The maintainer: "The tentative guidance is subject to change as we work through the units" (2026-12-20) | `dev/units/annotations/GUIDANCE_tentative_what_a_signature_says.md` | read | D at the end of the trial |
 | 4 | The stacks of a corewise vector. The classes have one stack; the maintainer's model is that the point carries `C` and a perturbation `K+C`; the masks of a stacked uniform corewise vector are undecided. "Note it for later" (2026-12-18). Full note in `carried_over.md` | SR "The stacks of a corewise vector"; OUTCOMES 2026-12-18 | read `corewise_vectors.py` | D then B |
 | 5 | T6, the `K` stack of tangents independent of the frame stack `C`: closed as settled (kept, `tangent_stack_shape=`) by the maintainer on 2026-12-20, "but these are subject to re-consideration in graded boundary messages units" | SR T6 | read | closed; may be reopened in U8/U9 |
 | 6 | `stack_frame` (both layers, cotangents too) fails on leaves whose frames are already stacked (`ValueError ... disagree on C`): a stated limitation, or support it | LF line 855 | ran | D then F/Doc |
@@ -76,7 +76,7 @@ Seen, not done; none gives a wrong answer without a word.
 
 ## Read first
 
-`dev/GUIDANCE_tentative_what_a_signature_says.md`; `docs/type_patterns.md`; `docs/contributor/signature_style.md`;
+`dev/units/annotations/GUIDANCE_tentative_what_a_signature_says.md`; `docs/type_patterns.md`; `docs/contributor/signature_style.md`;
 `dev/archive/matcher_arc_2026-12-20/workshop_2026-12-14/OUTCOMES.md` (the decisions of the arc, in his words, dated);
 `dev/archive/matcher_arc_2026-12-20/AUDIT_kept_looseness_2026-12-20.html`; `carried_over.md`.
 

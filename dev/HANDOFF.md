@@ -57,14 +57,6 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 Beside the units: `dev/paper/` (the math notes' deferred glossary rows and the reference paper) and `dev/parked/`
 (ideas waiting on a use case).
 
-## Guidance on trial
-
-`dev/GUIDANCE_tentative_what_a_signature_says.md`: how to decide what a signature states, written from seven cases
-talked through with the maintainer on 2026-12-20. Tentative: "Let's make this guidance tentative and see how it goes
-over the next couple arcs. If things go well we can adopt it and move it into docs/contributor/. If issues arise we can
-edit it", and "subject to change as we work through the units". It replaces the matcher arc's earlier rule for inputs
-outside the stated type. U2 is its first trial.
-
 ## Standing facts
 
 - The check after a change is `tools/run_gate.sh affected` (add `docs-check` when docs or docstrings changed); four

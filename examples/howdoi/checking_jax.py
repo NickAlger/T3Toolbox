@@ -23,4 +23,4 @@ print(z64.allclose(s, rtol=1e-4))            # float64 distance: the true error,
 print((z64 - s).norm() / s.norm() < 1e-5)
 
 frame = t3t.MANIFOLD.base_point(x.to_jax()).frame
-print(frame.is_orthogonal(), frame.is_orthogonal(atol=1e-5))
+print(frame.is_orthogonal(), frame.is_orthogonal(atol=1e-9))

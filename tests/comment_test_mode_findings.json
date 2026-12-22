@@ -32,6 +32,7 @@
   "t3toolbox.backend.algebra.ufv_operations:ufv_point_coordinates | the tool cannot ask a stated property: LookupError: coordinates are gauged at a frame, and no argument is one",
   "t3toolbox.backend.algebra.utv_operations:_orthogonal_gauge_projection | the tool cannot ask a stated property: LookupError: tied coordinates are those their shared geometry leaves alone: ask with the base point",
   "t3toolbox.backend.algebra.utv_operations:utv_orthogonal_gauge_projection | the tool cannot ask a stated property: LookupError: tied coordinates are those their shared geometry leaves alone: ask with the base point",
-  "t3toolbox.backend.algebra.utv_operations:utv_project_ut3_onto_tangent_space | the tool cannot ask a stated property: LookupError: tied coordinates are those their shared geometry leaves alone: ask with the base point"
+  "t3toolbox.backend.algebra.utv_operations:utv_project_ut3_onto_tangent_space | the tool cannot ask a stated property: LookupError: tied coordinates are those their shared geometry leaves alone: ask with the base point",
+  "t3toolbox.fitting:LocalModel.batch | LocalModel.batch: the arguments do not determine the numbers of axes of F, F_in, W. A value in given settles it: given={'F': ...}."
  ]
 }

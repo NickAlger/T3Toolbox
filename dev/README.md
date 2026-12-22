@@ -7,8 +7,6 @@ Not user documentation (that is `docs/`), not part of the package, not rendered.
 - **`units/`**: one folder per unit of remaining work, each with a `README.md` (its purpose, kind of session,
   dependencies, items, what to read first, its questions) and, often, `carried_over.md` and the working files of that
   unit.
-- **`GUIDANCE_tentative_what_a_signature_says.md`**: guidance on trial; it moves to `docs/contributor/` or is edited when
-  the trial ends.
 - **`paper/`**: the math notes' deferred rows and the reference paper's scope (long horizon).
 - **`parked/`**: ideas waiting on a use case.
 - **`archive/`**: dated, finished or superseded notes, kept for the record.

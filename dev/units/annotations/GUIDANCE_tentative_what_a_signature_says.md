@@ -1,5 +1,7 @@
 # Deciding what a signature says
 
+_Trial over, 2026-12-22: adopted, condensed, as "Deciding what it says" in `docs/contributor/signature_style.md`. This page is the record._
+
 _Tentative guidance (the maintainer, 2026-12-20): "Let's make this guidance tentative and see how it goes over the next couple arcs.
 If things go well we can adopt it and move it into docs/contributor/. If issues arise we can edit it." Written after walking through
 seven concrete cases with him (the matcher arc's decision record, sections dated 2026-12-20, in
