@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signature audit: the pilot</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+@media (max-width: 700px) { main { padding: 1rem .8rem 3rem; } table { font-size: .84rem; } th, td { padding: .35rem .4rem; overflow-wrap: break-word; } pre { font-size: .72rem; padding: .6rem; } h1 { font-size: 1.4rem; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The signature audit: what the pilot found</h1>
+<p class="meta">For Nick. 22 December 2026. Two agents, four files, 438 functions.</p>
+<p class="ask"><strong>What I need from you:</strong> answers to the four questions, a yes or no on the list of plain bugs, and a go-ahead for the other twelve agents.</p>
+<h2>In short</h2>
+<p>The audit is worth doing. Beside about 120 signatures made truer, it found nine places where a call goes wrong without a word, or accepts something that makes no sense. Most came from running a function and its twin on the same input. I reproduced the ones marked <strong>ran</strong> myself.</p>
+<h2>Four questions</h2>
+<h3>1. May a function close a wide boundary leg without being asked?</h3>
+<p>A point can have legs that are still open. Three functions close them with ones and do not say so in their results.</p><table><thead><tr><th>Function</th><th>What happens</th></tr></thead><tbody><tr><td><code>is_consistent</code> (both layers), <strong>ran</strong></td><td>I changed one center by something that cancels when the leg is summed. The open tensor changed by 0.32 in its largest entry. The answer was still "consistent".</td></tr><tr><td><code>T3BasePoint.padded</code></td><td>An old point with legs (2, 3) comes back with legs (1, 1).</td></tr><tr><td><code>T3Frame.random_orthogonal</code>, <strong>ran</strong></td><td>Asked for end ranks 2 and 3, it returns 1 and 1.</td></tr></tbody></table><p><strong>What I would do:</strong> no, it may not. The consistency check compares with the legs open: nothing changes at size 1. <code>padded</code> asks for a <code>squashed</code> point, since the padded frames have that limitation already. <code>random_orthogonal</code> keeps the legs it was asked for. <strong>The alternative:</strong> say it in the docstrings and leave the change to the boundary work (U8). <strong>To reverse:</strong> easy.</p>
+<h3>2. May one unstacked operand stand for the same thing at every stack element?</h3>
+<p>Two weights are combined, one with a stack <code>C</code>, the other with none. The ragged Kronecker product allows it. The uniform one mixes up the modes and the stack: wrong entries with 3 modes and a stack of 3, a numpy error with a stack of 2 (<strong>ran</strong>). The function that joins weights refuses it.</p>
+<p><strong>What I would do:</strong> yes, where it works today: repair the uniform Kronecker product, and leave the join as it is. <strong>The alternative:</strong> one stack for both, everywhere. A simpler type, but the ragged product would refuse calls that work. <strong>To reverse:</strong> easy to narrow later, hard to widen.</p>
+<h3>3. Should a backend signature state a need about numbers that the backend never checks?</h3>
+<p>The lift needs an orthonormal frame: without one its error is 3.3, relative, against 1e-15 with one. The docstring says so and the type does not. By your rule the backend checks no numbers.</p>
+<p><strong>What I would do:</strong> yes, state it. The signature says what the mathematics needs, and the list of what functions ask for becomes complete. The frontend checks, as now. <strong>The alternative:</strong> the backend stays silent, and a reader finds it in the docstring. <strong>To reverse:</strong> remove the words.</p>
+<h3>4. What should <code>align_padded</code> do about its old ranks?</h3>
+<p>It wants a padded frame of a point, and that point's ranks. <code>T3BasePoint.padded</code> quietly reduces the point to minimal ranks first. So someone who passes the ranks of the point they started from gets a frame that is not orthonormal, with no error (<strong>ran</strong>):</p><table><thead><tr><th>Old ranks given</th><th>Orthonormality error of the result</th></tr></thead><tbody><tr><td>The user's own, not minimal</td><td>0.9</td></tr><tr><td>The minimal ones</td><td>1e-15</td></tr></tbody></table><p><strong>What I would do:</strong> in safe mode, check that the old blocks of the frame are orthonormal at the ranks given. That is the need itself, and it catches this case. <strong>The alternative:</strong> <code>padded</code> also returns the old ranks, as the uniform one does. Clearer to use, but it changes what it returns. Both could be done. <strong>To reverse:</strong> easy.</p>
+<h2>Plain bugs: I would fix these, each with a test</h2><table><thead><tr><th>Function</th><th>Now</th><th>After</th></tr></thead><tbody><tr><td><code>UT3Frame.stack</code>, <code>UT3BasePoint.stack</code>, <strong>ran</strong></td><td>Points of shapes (5, 7) and (7, 5) are stacked, with the first shape for both. The norm of the second falls from 5.12 to 4.18.</td><td>Refused, as the uniform T3 does</td></tr><tr><td>Ragged <code>sum_tangents</code>, <strong>ran</strong></td><td>An axis past the tangents' stack sums over base points</td><td>Refused, as the uniform one does</td></tr><tr><td>Uniform <code>sum_tangents</code>, <strong>ran</strong></td><td>Several axes give a Python error</td><td>Accepted, as the ragged one does</td></tr><tr><td><code>v * s</code>, <strong>ran</strong></td><td>An array in place of a scalar can give another tensor (uniform)</td><td>Refused, as <code>v / s</code> does. An array of shape (1,), which works now, would be refused too.</td></tr><tr><td><code>T3BasePoint.stack</code></td><td>Takes tangents, and returns a base point</td><td>Refused</td></tr><tr><td><code>unit</code>, <strong>ran</strong></td><td>Part of an index sets several ones: norm 1.41</td><td>Refused</td></tr><tr><td><code>ufv_concatenate</code> (raw data)</td><td>Joins pieces that are not frames</td><td>Refused, as the ragged one does</td></tr><tr><td>Uniform <code>probe</code> of a tangent</td><td>Its type allows <code>right_boundary=None</code>, which it always refuses</td><td>The type says so, as a limitation</td></tr></tbody></table><h2>Put aside, each in its unit's notes</h2><table><thead><tr><th>What</th><th>Where</th></tr></thead><tbody><tr><td>The lift for shared factors could work with open wide legs (measured on the ragged layer). It refuses them, and suggests an argument it does not have.</td><td>U8, boundaries; the message now</td></tr><tr><td>Weights belong to one frame, and nothing says so or checks it</td><td>U16, weights</td></tr><tr><td>Joining uniform frames refuses equal ranks stored in other slots</td><td>U18, gaps between the layers</td></tr><tr><td>Types on the fields of <code>LiftFactors</code></td><td>With the audit of <code>fitting.py</code></td></tr><tr><td>Three facts the language cannot say, such as "the sum is gauged if both are"</td><td>The notes on the language</td></tr></tbody></table><h2>What the agents changed</h2><p>Only signatures, comments and tests; I read both diffs. The full suite ran on the merged code: 2,756 tests passed and one page failed, on the wording of an error, now fixed. The check of what functions return showed faults only in my tool and in one change of mine, now fixed, and the files concerned pass again. The work is merged. CI has not finished on it.</p>
+<h2>What I would change in the instructions</h2><table><thead><tr><th>From the pilot</th><th>Change</th></tr></thead><tbody><tr><td>A property stated of raw data was never checked, silently. My tool's fault.</td><td>Fixed. The tool checks it, or says that it cannot.</td></tr><tr><td>Running both twins on one input found most of the bugs</td><td>Make it a step of its own</td></tr><tr><td>Unclear: does a promise about a return assume good arguments?</td><td>Say it: yes</td></tr><tr><td>Unclear: may an agent state on the frontend a limitation that the backend already enforces?</td><td>Say it: yes, that is "obvious"</td></tr><tr><td>The long proposal page was wasteful to read</td><td>Ten lines of decisions instead</td></tr><tr><td>Tests over two minutes, shared classes, lists that several agents edit</td><td>A line on each</td></tr></tbody></table><h2>The other twelve</h2><p>The pilot used 784,000 tokens for 8,300 lines. The rest, about 56,000 lines, would use <strong>about 5 million</strong> at that rate, more than the 4 million I first said. I would run three or four at a time, since the laptop has four cores, and merge each group before the next starts, so that a mistake in the instructions costs one group.</p></main></body></html>
