@@ -7,6 +7,16 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **Boundary legs are not closed unasked.** `T3Frame.random_orthogonal` and its uniform twin return the end ranks they were asked for,
+  where they returned 1. `consistency_residual` and `is_consistent` of a base point compare the tensors with their legs open: a point whose
+  centers agreed only once a leg was summed was called consistent. `T3BasePoint.padded` and its uniform twin refuse a point with a wide leg,
+  which they closed with ones: call `squash_tails` first. Nothing changes where both legs have size 1.
+- **Refused, where the answer was wrong or meaningless**: `UT3Frame.stack` and `UT3BasePoint.stack` of different mode sizes; stacking
+  anything but base points with `T3BasePoint.stack`; an axis of `T3Tangent.sum_tangents` outside the tangents' stack; `v * s` with an array `s`
+  (also of shape `(1,)`); part of an index, or one in the padding, in `T3Tangent.unit`; pieces of `ufv_concatenate` that are not frames.
+- **`fv_kronecker_weights` takes two weights with one stack.** One with no stack beside one with a stack is refused; the uniform function gave wrong
+  numbers for it.
+
 - **`TuckerTensorTrain.__mul__` has no `use_jax` argument.** It was not read.
 - **`t3svd(assume_orthogonal=True)` checks its input in safe mode.** Both `TuckerTensorTrain.t3svd` and
   `UniformTuckerTensorTrain.t3svd` raise a `ValueError` on an input that is not right-orthogonal, where the truncation
@@ -452,6 +462,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **`UT3Tangent.sum_tangents` takes several axes**, as the ragged one does.
 - **The uniform `MANIFOLD.retract` takes an open right leg wider than the padded left rank.** It raised a `ValueError` about
   padding, for example at a base point with wide open legs made by `UT3BasePoint.from_t3basepoint` with its default padding.
 - **`load` takes the name given to `save`.** `x.save('my_t3')` writes `my_t3.npz`, and `load('my_t3')` now finds it. A

@@ -193,6 +193,9 @@ def fv_coordinates_unit(
     d, stack = s['d'], s['stack']
     tucker = [np.zeros(stack + (s['nU'][j], s['N'][j])) for j in range(d)]
     tt = [np.zeros(stack + (s['rL'][j], s['nD'][j], s['rR'][j + 1])) for j in range(d)]
+    if len(within_index) != (3 if use_tt_coordinate else 2):
+        raise ValueError('fv_coordinates_unit: the index within a %s slot has %d entries, one for each axis; got %r'
+                         % (('TT', 3, within_index) if use_tt_coordinate else ('Tucker', 2, within_index)))
     (tt if use_tt_coordinate else tucker)[i][(Ellipsis,) + tuple(within_index)] = 1.0
     if use_jax:
         tucker = [to_jax(c) for c in tucker]
@@ -505,6 +508,18 @@ def _tt_left_orthogonal_form(
     return tt_orthogonalization.tt_left_orthogonalize(tuple(tt_cores))
 
 
+def _with_legs_in_the_modes(
+        tt_cores: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(r[i], x[i], r[i+1])')],
+) -> Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(q[i], y[i], q[i+1])')]:  # q[0] = q[d] = 1
+    """The same TT with its boundary legs open: each is moved into the mode axis of its end core, so that the tensor keeps them."""
+    cores = list(tt_cores)
+    C, (a, x, b) = cores[0].shape[:-3], cores[0].shape[-3:]
+    cores[0] = cores[0].reshape(C + (1, a * x, b))
+    a, x, b = cores[-1].shape[-3:]
+    cores[-1] = cores[-1].reshape(C + (a, x * b, 1))
+    return tuple(cores)
+
+
 def _largest_magnitude(
         A:            NDArray,  # shape=C+(core axes)
         n_core_axes:  int,      # the number of trailing core axes
@@ -637,7 +652,8 @@ def _centers_residual_of(
     point_tt = tuple(LL) + (Hc[-1],)                                    # the point's TT cores (fv_point_cores)
     P_absorbed = _tt_absorb_down_factors(point_tt, factors)
     R_absorbed = (None,) + _tt_absorb_down_factors(RR, factors[1:])    # R_absorbed[j] stands over site j >= 1
-    base_point = _tt_left_orthogonal_form(P_absorbed)
+    form = lambda chain: _tt_left_orthogonal_form(_with_legs_in_the_modes(chain))       # the tensors with their legs open
+    base_point = form(P_absorbed)
     nums = []
     for ii in range(d):
         if len(Vc) > 0:   # Vc[i] under U[i]; L over D to the left, R over D to the right
@@ -649,12 +665,12 @@ def _centers_residual_of(
             R_xk = _tucker_down_factors((xnp.concatenate([Vc[ii] / scale_V, DD[ii] / scale_D], axis=-2),))[0]
             U_axb = xnp.einsum('...aub,...xu->...axb', UU[ii], R_xk[..., :nU]) * scale_V[..., None]
             P_axb = xnp.einsum('...aib,...xi->...axb', point_tt[ii], R_xk[..., nU:]) * scale_D[..., None]
-            with_Vc = _tt_left_orthogonal_form(P_absorbed[:ii] + (U_axb,) + R_absorbed[ii + 1:])
-            base_at_site = _tt_left_orthogonal_form(P_absorbed[:ii] + (P_axb,) + P_absorbed[ii + 1:])
+            with_Vc = form(P_absorbed[:ii] + (U_axb,) + R_absorbed[ii + 1:])
+            base_at_site = form(P_absorbed[:ii] + (P_axb,) + P_absorbed[ii + 1:])
             nums.append(_tt_difference_norm(with_Vc, base_at_site))
         if ii < d - 1:    # Hc[i] over D[i]; L over D to the left, R over D to the right (the last is the point)
             Hc_axb = _tt_absorb_down_factors((Hc[ii],), (factors[ii],))[0]
-            with_Hc = _tt_left_orthogonal_form(P_absorbed[:ii] + (Hc_axb,) + R_absorbed[ii + 1:])
+            with_Hc = form(P_absorbed[:ii] + (Hc_axb,) + R_absorbed[ii + 1:])
             nums.append(_tt_difference_norm(with_Hc, base_point))
     norm = _tt_left_orthogonal_norm(base_point)
     if not nums:          # d = 1 and no Vc: the one center is the point, and there is nothing to compare
@@ -708,8 +724,8 @@ def fv_centers_consistency_residual(
     (one of them at doubled ranks), so the work grows like ``d**2``. In the mode sizes it is linear (SVDs of the
     Tucker cores).
 
-    Any cores are accepted: nothing here assumes the frame is orthogonal. A boundary leg wider than one is closed
-    with ones on every term. Where the residual cannot be had it is ``nan``, which fails every threshold, and never
+    Any cores are accepted: nothing here assumes the frame is orthogonal. The tensors are
+    compared with their boundary legs open: a point is what it is whatever closes it later. Where the residual cannot be had it is ``nan``, which fails every threshold, and never
     0: for a stack element with a ``nan`` or an ``inf`` in a core that is read; where a norm is not representable in
     the dtype; and where the orthogonalization overflows or fails. The other stack elements keep their residual.
 
@@ -923,11 +939,14 @@ def fv_zero_point_frame(
 # The frame's center factors, and the lift factors of the exact Riemannian Hessian
 # --------------------------------------------------------------------------------------------------
 def fv_center_factors(
-        frame: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-            Annotated[RaggedOrUniform, Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-            Annotated[RaggedOrUniform, Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        frame: Annotated[
+            Tuple[
+                Annotated[RaggedOrUniform, Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+                Annotated[RaggedOrUniform, Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+                Annotated[RaggedOrUniform, Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            ],
+            Spec(properties='orthonormal frame')
         ],
         centers: Tuple[
             Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
@@ -1019,11 +1038,14 @@ class LiftFactors:
 
 
 def fv_lift_factors(
-        frame: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        frame: Annotated[
+            Tuple[
+                Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            ],
+            Spec(properties='orthonormal frame')
         ],
         centers: Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
@@ -1187,32 +1209,26 @@ def fv_concatenate_weights(
 
 def fv_kronecker_weights(
         weights_A: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='SA+(nDA[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='SA+(nUA[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='SA+(rLA[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='SA+(rRA[i+1],)')],
-        ],  # SA is C or ()
+            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nDA[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nUA[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rLA[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rRA[i+1],)')],
+        ],
         weights_B: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='SB+(nDB[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='SB+(nUB[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='SB+(rLB[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='SB+(rRB[i+1],)')],
-        ],  # SB is C or ()
+            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nDB[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nUB[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rLB[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rRB[i+1],)')],
+        ],
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='down_weights',  len='d', elm_shape='C+(nDA[i]*nDB[i],)')],
     Annotated[Tuple[NDArray, ...], Spec(name='up_weights',    len='d', elm_shape='C+(nUA[i]*nUB[i],)')],
     Annotated[Tuple[NDArray, ...], Spec(name='left_weights',  len='d', elm_shape='C+(rLA[i]*rLB[i],)')],
     Annotated[Tuple[NDArray, ...], Spec(name='right_weights', len='d', elm_shape='C+(rRA[i+1]*rRB[i+1],)')],
-]:  # C is SA or SB, the one that is not ()
+]:
     """Per-edge Kronecker product of two frame-weight 4-tuples (the Hadamard combine; ranks multiply).
-    Last-axis outer product over the stack (A-major); NOT np.kron.
-
-    Each operand's weights have the stack ``C``, or none: weights with no stack are the same for every element of
-    the stack, so a product with stacked weights has the stack ``C``."""
-    s = match_types(fv_kronecker_weights, locals())
-    if () not in (s['SA'], s['SB']) and s['SA'] != s['SB']:
-        raise ValueError('fv_kronecker_weights: weights_A have the stack %s and weights_B the stack %s; each operand\'s '
-                         'weights have one stack C, or none.' % (s['SA'], s['SB']))
+    Last-axis outer product over the stack (A-major); NOT np.kron."""
+    match_types(fv_kronecker_weights, locals())
     xnp, _, _ = get_backend(False, tree_contains_jax((weights_A, weights_B)))
 
     def kv(a, b):

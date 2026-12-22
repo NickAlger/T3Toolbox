@@ -1,5 +1,25 @@
 {
  "properties": {
+  "backend.algebra.fv_operations:fv_center_factors": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.algebra.fv_operations:fv_lift_factors": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.algebra.ufv_operations:ufv_lift_factors": {
+   "frame_data": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.algebra.ufv_operations:ufv_tied_lift_factors": {
+   "frame_data": [
+    "orthonormal frame"
+   ]
+  },
   "fitting:padded_start": {
    "x_old": [
     "tied if sharing"
@@ -234,6 +254,16 @@
   },
   "optimizers:newton_cg": {
    "start_base_point": [
+    "squashed"
+   ]
+  },
+  "tangent_vectors:T3BasePoint.padded": {
+   "x_old": [
+    "squashed"
+   ]
+  },
+  "uniform_tangent_vectors:UT3BasePoint.padded": {
+   "x_old": [
     "squashed"
    ]
   }

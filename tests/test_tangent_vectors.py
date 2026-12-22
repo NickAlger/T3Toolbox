@@ -438,12 +438,12 @@ class TestTangentVectors(unittest.TestCase):
     @staticmethod
     def _center_terms(frame, centers):
         """The dense tensor of every center alone in its slot (Tucker slots, then TT slots), and the point ``P``
-        (``Hc[d-1]`` in its slot), for one unstacked frame, contracted here: boundary legs closed with ones."""
+        (``Hc[d-1]`` in its slot), for one unstacked frame, contracted here, the boundary legs open."""
         def dense(tucker, tt):
-            out = np.ones(tt[0].shape[0])
+            out = np.eye(tt[0].shape[0])
             for B, G in zip(tucker, tt):
                 out = np.einsum('...a,anb,nN->...Nb', out, G, B)
-            return out @ np.ones(out.shape[-1])
+            return out                                                       # (r0, N0, ..., N(d-1), rd)
         D, U, L, R = frame
         V, H = centers
         d = len(D)
@@ -467,7 +467,7 @@ class TestTangentVectors(unittest.TestCase):
                     expected = max(np.linalg.norm(T - P) for T in terms) / max(1.0, np.linalg.norm(P))
                     self.assertGreater(expected, 1e-3)
                     self.assertLess(abs(float(residual[idx]) - expected) / expected, 1e-12)
-                    np.testing.assert_allclose(np.asarray(p.to_t3().to_dense())[idx], P,
+                    np.testing.assert_allclose(np.asarray(p.to_t3().to_dense(left_boundary=None, right_boundary=None))[idx], P,
                                                atol=1e-12 * np.linalg.norm(P))
                 self.assertFalse(p.is_consistent().any())
 

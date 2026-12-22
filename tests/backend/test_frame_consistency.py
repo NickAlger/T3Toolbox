@@ -50,8 +50,8 @@ _STACKS = [(), (3,), (2, 2)]
 
 
 # ---------------------------------------------------------------------------------- the definitions, densely
-def _dense(tucker_cores, tt_cores):   # C + (N0, ..., N(d-1)); a tail is summed over its index
-    return t3_conversions.t3_to_dense((tuple(tucker_cores), tuple(tt_cores)))
+def _dense(tucker_cores, tt_cores):   # C + (r0, N0, ..., N(d-1), rd): the boundary legs open
+    return t3_conversions.t3_to_dense((tuple(tucker_cores), tuple(tt_cores)), left_boundary=None, right_boundary=None)
 
 
 def _norm_over_modes(T, n_stack):     # shape = C

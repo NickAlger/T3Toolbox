@@ -550,7 +550,7 @@ class UT3Frame(common.ExplicitEquality):
         match_types(UT3Frame.random_orthogonal, locals())
         x = ut3.UniformTuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks,
                                                stack_shape=tuple(stack_shape), use_jax=use_jax)
-        return ut3_orthogonal_representations(x).frame
+        return ut3_orthogonal_representations(x, left_boundary=None, right_boundary=None).frame
 
     @staticmethod
     def random_orthogonal_like(
@@ -667,8 +667,8 @@ class UT3Frame(common.ExplicitEquality):
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
-            ] = 'ones',
+                Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+            ] = 'ones',  # not None: PackedVectors has no place for an open right leg, a limitation
     ) -> Annotated[
         'UT3Cotangent',
         Spec(frame='F'),
@@ -712,8 +712,8 @@ class UT3Frame(common.ExplicitEquality):
         UT3Cotangent True
         """
         match_types(UT3Frame.probe_transpose, locals(), given={'F': packing._box(order, 'UT3Frame.probe_transpose')},
-                    notes=ut3._sample_notes(self.shape, self.N, order, ww=ww, c=c))
-        ut3._require_right_leg_closed(right_boundary, 'UT3Frame.probe_transpose')
+                    notes={**ut3._sample_notes(self.shape, self.N, order, ww=ww, c=c),
+                           'right_boundary': ut3._NO_OPEN_RIGHT_LEG})
         coordinates = utv_sampling.utv_probe_transpose(self.data, ww.array, c.array, order=order,
                                                        sum_over_samples=sum_over_samples,
                                                        left_boundary=left_boundary, right_boundary=right_boundary)
@@ -1130,7 +1130,7 @@ class UT3BasePoint(common.ExplicitEquality):
     ) -> 'UT3BasePoint':
         """Stack a nested tuple of base points into one; the inverse of :py:meth:`unstack`."""
         frame_data, centers = utv_operations.utv_stack_frame_stack(stacking.apply_func_to_leaf_subtrees(
-            xx, lambda p: (p.frame.data, p.centers), None))
+            xx, lambda p: bvf._of_class(p, UT3BasePoint, 'UT3BasePoint.stack') and (p.frame.data, p.centers), None))
         return UT3BasePoint(_frame_of(frame_data), tuple(centers))
 
     def reverse(
@@ -1262,7 +1262,10 @@ class UT3BasePoint(common.ExplicitEquality):
 
     @staticmethod
     def padded(
-            x_old: Annotated['ut3.UniformTuckerTensorTrain', Spec(point='X', properties='tied if sharing')],  # reduced to minimal ranks here; rank 0: zero
+            x_old: Annotated[
+                'ut3.UniformTuckerTensorTrain',
+                Spec(point='X', properties='tied if sharing', limitations='squashed')
+            ],  # reduced to minimal ranks here; rank 0: zero
 
             tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # target: per mode, or HOST int (d,)+C
             tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # target: per bond, or HOST int (d+1,)+C
@@ -1575,6 +1578,9 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
             scalar:  Annotated[Union[float, NDArray], Spec(shape='()')],
     ) -> Annotated['_UniformCoordinatesAtFrame', Spec(frame='F')]:  # of this class
         """Scaled by a scalar."""
+        if np.ndim(scalar) != 0:
+            raise TypeError('v * s takes a scalar s, for a %s v; got %s of shape %s'
+                            % (type(self).__name__, type(scalar).__name__, np.shape(scalar)))
         return self._like(cw.corewise_scale(self.coordinates, scalar))
 
     __rmul__ = __mul__
@@ -1632,12 +1638,19 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
             index:  Tuple[bool, int, Sequence[int]],  # use_tt_coordinate, the site i, the index within the padded slot
     ) -> Annotated['_UniformCoordinatesAtFrame', Spec(frame='F')]:  # of this class, K = ()
         """Coordinates zero except one entry, 1: in the TT slot ``i`` if ``use_tt_coordinate``, else the Tucker slot
-        ``i``, at the index within the padded slot (on every stack element). The entry is meaningful in a real slot."""
+        ``i``, at the index within the padded slot (on every stack element), which must be a real slot of the frame."""
         match_types(_UniformCoordinatesAtFrame.unit, locals(), who='%s.unit' % cls.__name__)
         z = cls.zeros(frame)
         V, H = (np.array(to_numpy(a)) for a in z.coordinates)
         use_tt, i, within = index
+        if len(within) != (3 if use_tt else 2):
+            raise ValueError('%s.unit: the index within a %s slot has %d entries, one for each axis; got %r'
+                             % ((cls.__name__,) + (('TT', 3, within) if use_tt else ('Tucker', 2, within))))
         (H if use_tt else V)[(i, Ellipsis) + tuple(within)] = 1.0   # i = site (leading axis); ... = stack
+        masked = masking.ufv_apply_coordinates_masks((V, H), frame.shape, masking.ufv_coordinate_masks(frame.masks.data))
+        if not all(np.array_equal(a, b) for a, b in zip(masked, (V, H))):
+            raise ValueError('%s.unit: the index %r is in the padding at some stack element; an entry is a real slot of its frame'
+                             % (cls.__name__, index))
         if frame.contains_jax:
             V, H = to_jax(V), to_jax(H)
         return cls(frame, (V, H))
@@ -1717,7 +1730,7 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
     # ---- stacks ---------------------------------------------------------------------------------------------------
     def sum_tangents(
             self: Annotated['_UniformCoordinatesAtFrame', Spec(frame='F')],
-            axis: Optional[int] = None,  # one of the axes of K; None: all
+            axis: Union[None, int, Sequence[int]] = None,  # one or several of the axes of K; None: all
     ) -> Annotated[
         '_UniformCoordinatesAtFrame',
         Spec(frame='F'),
@@ -2076,8 +2089,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
-            ] = 'ones',
+                Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+            ] = 'ones',  # not None: PackedVectors has no place for an open right leg, a limitation
     ) -> Annotated[
         'ut3.PackedVectors',
         Spec(name='array',      space='P⊗V_i*', shape='(d,)+F+W+K+C+[(rL[0],)]+(N,)', real='(N[i],)'),
@@ -2112,8 +2125,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         True
         """
         match_types(UT3Tangent.probe, locals(), given={'F': packing._box(order, 'UT3Tangent.probe')},
-                    notes=ut3._sample_notes(self.shape, self.frame.N, order, ww=ww))
-        ut3._require_right_leg_closed(right_boundary, 'UT3Tangent.probe')
+                    notes={**ut3._sample_notes(self.shape, self.frame.N, order, ww=ww),
+                           'right_boundary': ut3._NO_OPEN_RIGHT_LEG})
         z = utv_sampling.utv_probe(self.frame.data, self.coordinates, ww.array, order=order,
                                    left_boundary=left_boundary, right_boundary=right_boundary)
         return ut3.PackedVectors(z, self.shape)

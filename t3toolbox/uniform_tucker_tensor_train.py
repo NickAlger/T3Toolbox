@@ -321,6 +321,10 @@ def _real_slots(
     return real.reshape((len(mode_sizes),) + (1,) * (ndim - 2) + (N,))
 
 
+_NO_OPEN_RIGHT_LEG = ('A PackedVectors keeps the mode edge last, and an open right leg follows the edge; close the leg with a vector, or call '
+                      'the backend (ut3_sampling, utv_sampling) on .data, which returns (d,)+F+W+[K]+C+[(r0,)]+(N,)+(rd,).')
+
+
 def _require_right_leg_closed(
         right_boundary:  Union[NDArray, None, Literal['ones']],  # the argument as given
         who:             str,                                    # the method, for the message
@@ -328,9 +332,7 @@ def _require_right_leg_closed(
     """A probe-kind object of the uniform frontend is a :py:class:`PackedVectors`, which keeps the mode edge last, so it
     has no place for an open right leg, which follows the edge. Structural: a ``ValueError`` in every mode."""
     if right_boundary is None:
-        raise ValueError('%s: a PackedVectors keeps the mode edge last, and an open right leg follows the edge; close '
-                         'the leg with a vector, or call the backend (ut3_sampling, utv_sampling) on .data, which '
-                         'returns (d,)+F+W+[K]+C+[(r0,)]+(N,)+(rd,)' % who)
+        raise ValueError('%s: %s' % (who, _NO_OPEN_RIGHT_LEG))
 
 
 def _packed_fix(

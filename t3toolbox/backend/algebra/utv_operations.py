@@ -196,7 +196,7 @@ def utv_sum_tangent_stack(
             Annotated[NDArray, Spec(name='H', shape='(d,)+S+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
         ],  # S = K + C
         n_tangent:  int,                   # the number of axes of K
-        axis:       Optional[int] = None,  # 0-based index within K (None: the whole tangent stack)
+        axis:       Union[None, int, Sequence[int]] = None,  # one or several of the axes of K (None: all)
 ) -> Tuple[
     Annotated[NDArray, Spec(name='V', shape='(d,)+T+(nU, N)',      real='(mnU[i], N[i])')],
     Annotated[NDArray, Spec(name='H', shape='(d,)+T+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
@@ -213,9 +213,11 @@ def utv_sum_tangent_stack(
     else:
         # numpy semantics within K: a negative axis counts from the last TANGENT axis (the raw `1 + axis`
         # sent axis=-1 to array axis 0, the mode index)
-        if not -n_tangent <= axis < n_tangent:
-            raise ValueError('sum_tangents: axis %d out of range for %d tangent-stack axes' % (axis, n_tangent))
-        k_axes = (1 + axis % n_tangent,)
+        axes = axis if isinstance(axis, (tuple, list)) else (axis,)
+        for k in axes:
+            if not -n_tangent <= k < n_tangent:
+                raise ValueError('sum_tangents: axis %d out of range for %d tangent-stack axes' % (k, n_tangent))
+        k_axes = tuple(1 + k % n_tangent for k in axes)
     new_tkv = xnp.sum(tkv, axis=k_axes)
     new_ttv = xnp.sum(ttv, axis=k_axes)
     return new_tkv, new_ttv

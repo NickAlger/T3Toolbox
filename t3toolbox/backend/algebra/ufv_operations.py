@@ -33,6 +33,7 @@ import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.sharing as sharing_module
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.algebra.algebra_types import UNIFORM_FRAME
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
@@ -178,6 +179,12 @@ def ufv_stack_axes(
     shape = first[n_supercores]
     d     = first[0].shape[0]
     template = ufv_leaf_structure(d, n_supercores)
+
+    shapes = []
+    stacking.apply_func_to_leaf_subtrees(xx, lambda leaf: shapes.append(tuple(leaf[n_supercores])), template)
+    if len(set(shapes)) > 1:
+        raise ValueError('a stack has one shape: the mode sizes N of its elements must be the same; got %s'
+                         % sorted(set(shapes)))
 
     sc_tree   = stacking.apply_func_to_leaf_subtrees(xx, lambda leaf: tuple(leaf[:n_supercores]), template)
     mask_tree = stacking.apply_func_to_leaf_subtrees(xx, lambda leaf: tuple(leaf[n_supercores + 1]), template)
@@ -483,6 +490,8 @@ def ufv_concatenate(
     """
     if len(frames) < 1:
         raise ValueError('ufv_concatenate needs at least one piece; got none')
+    for k, f in enumerate(frames):
+        match_types('ufv_concatenate', **{'frames[%d]' % k: (f, UNIFORM_FRAME)})
     stacks = {tuple(f[0].shape[1:-2]) for f in frames}
     if len(stacks) > 1:
         raise ValueError('ufv_concatenate: the pieces have different stacks C %s' % sorted(stacks))
@@ -905,21 +914,24 @@ def _real_values(
 
 
 def ufv_lift_factors(
-        frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        frame_data: Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+                Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+                Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+                Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+                Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
+                Annotated[
+                    Tuple[
+                        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                    ],
+                    Spec(name='masks')
                 ],
-                Spec(name='masks')
             ],
+            Spec(properties='orthonormal frame')
         ],
         centers: Tuple[
             Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
@@ -1065,21 +1077,24 @@ def _real_group_levels(
 
 
 def ufv_tied_lift_factors(
-        frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        frame_data: Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+                Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+                Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+                Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+                Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
+                Annotated[
+                    Tuple[
+                        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                    ],
+                    Spec(name='masks')
                 ],
-                Spec(name='masks')
             ],
+            Spec(properties='orthonormal frame')
         ],
         centers: Tuple[
             Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
@@ -1443,35 +1458,35 @@ def ufv_concatenate_weights(
 
 def ufv_kronecker_weights(
         weights_A: Tuple[
-            Annotated[NDArray, Spec(name='down_weight_supercore',  shape='(d,)+SA+(nDA,)', real='(mnDA[i],)')],
-            Annotated[NDArray, Spec(name='up_weight_supercore',    shape='(d,)+SA+(nUA,)', real='(mnUA[i],)')],
-            Annotated[NDArray, Spec(name='left_weight_supercore',  shape='(d,)+SA+(rLA,)', real='(mrLA[i],)')],
-            Annotated[NDArray, Spec(name='right_weight_supercore', shape='(d,)+SA+(rRA,)', real='(mrRA[i+1],)')],
+            Annotated[NDArray, Spec(name='down_weight_supercore',  shape='(d,)+C+(nDA,)', real='(mnDA[i],)')],
+            Annotated[NDArray, Spec(name='up_weight_supercore',    shape='(d,)+C+(nUA,)', real='(mnUA[i],)')],
+            Annotated[NDArray, Spec(name='left_weight_supercore',  shape='(d,)+C+(rLA,)', real='(mrLA[i],)')],
+            Annotated[NDArray, Spec(name='right_weight_supercore', shape='(d,)+C+(rRA,)', real='(mrRA[i+1],)')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',  tags='HOST bool', shape='(d,)+SA+(nDA,)', value='mnDA')],
-                    Annotated[NDArray, Spec(name='up_mask',    tags='HOST bool', shape='(d,)+SA+(nUA,)', value='mnUA')],
-                    Annotated[NDArray, Spec(name='left_mask',  tags='HOST bool', shape='(d,)+SA+(rLA,)', value='mrLA')],
-                    Annotated[NDArray, Spec(name='right_mask', tags='HOST bool', shape='(d,)+SA+(rRA,)', value='mrRA[i+1]')],
+                    Annotated[NDArray, Spec(name='down_mask',  tags='HOST bool', shape='(d,)+C+(nDA,)', value='mnDA')],
+                    Annotated[NDArray, Spec(name='up_mask',    tags='HOST bool', shape='(d,)+C+(nUA,)', value='mnUA')],
+                    Annotated[NDArray, Spec(name='left_mask',  tags='HOST bool', shape='(d,)+C+(rLA,)', value='mrLA')],
+                    Annotated[NDArray, Spec(name='right_mask', tags='HOST bool', shape='(d,)+C+(rRA,)', value='mrRA[i+1]')],
                 ],
                 Spec(name='masks')
             ],
-        ],  # SA is C or ()
+        ],
         weights_B: Tuple[
-            Annotated[NDArray, Spec(name='down_weight_supercore',  shape='(d,)+SB+(nDB,)', real='(mnDB[i],)')],
-            Annotated[NDArray, Spec(name='up_weight_supercore',    shape='(d,)+SB+(nUB,)', real='(mnUB[i],)')],
-            Annotated[NDArray, Spec(name='left_weight_supercore',  shape='(d,)+SB+(rLB,)', real='(mrLB[i],)')],
-            Annotated[NDArray, Spec(name='right_weight_supercore', shape='(d,)+SB+(rRB,)', real='(mrRB[i+1],)')],
+            Annotated[NDArray, Spec(name='down_weight_supercore',  shape='(d,)+C+(nDB,)', real='(mnDB[i],)')],
+            Annotated[NDArray, Spec(name='up_weight_supercore',    shape='(d,)+C+(nUB,)', real='(mnUB[i],)')],
+            Annotated[NDArray, Spec(name='left_weight_supercore',  shape='(d,)+C+(rLB,)', real='(mrLB[i],)')],
+            Annotated[NDArray, Spec(name='right_weight_supercore', shape='(d,)+C+(rRB,)', real='(mrRB[i+1],)')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',  tags='HOST bool', shape='(d,)+SB+(nDB,)', value='mnDB')],
-                    Annotated[NDArray, Spec(name='up_mask',    tags='HOST bool', shape='(d,)+SB+(nUB,)', value='mnUB')],
-                    Annotated[NDArray, Spec(name='left_mask',  tags='HOST bool', shape='(d,)+SB+(rLB,)', value='mrLB')],
-                    Annotated[NDArray, Spec(name='right_mask', tags='HOST bool', shape='(d,)+SB+(rRB,)', value='mrRB[i+1]')],
+                    Annotated[NDArray, Spec(name='down_mask',  tags='HOST bool', shape='(d,)+C+(nDB,)', value='mnDB')],
+                    Annotated[NDArray, Spec(name='up_mask',    tags='HOST bool', shape='(d,)+C+(nUB,)', value='mnUB')],
+                    Annotated[NDArray, Spec(name='left_mask',  tags='HOST bool', shape='(d,)+C+(rLB,)', value='mrLB')],
+                    Annotated[NDArray, Spec(name='right_mask', tags='HOST bool', shape='(d,)+C+(rRB,)', value='mrRB[i+1]')],
                 ],
                 Spec(name='masks')
             ],
-        ],  # SB is C or ()
+        ],
 ) -> Tuple[
     Annotated[NDArray, Spec(name='down_weight_supercore',  shape='(d,)+C+(nDA*nDB,)', real='(mnDA[i]⊗mnDB[i],)')],
     Annotated[NDArray, Spec(name='up_weight_supercore',    shape='(d,)+C+(nUA*nUB,)', real='(mnUA[i]⊗mnUB[i],)')],
@@ -1486,7 +1501,7 @@ def ufv_kronecker_weights(
         ],
         Spec(name='masks')
     ],
-]:  # C is SA or SB
+]:
     """Per-edge Kronecker product of two frame-weight 4-tuples (the Hadamard combine; ranks multiply).
 
     Kronecker the weights, Kronecker the masks -- one operation applied twice, since the Kronecker product

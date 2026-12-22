@@ -469,7 +469,7 @@ class T3Frame(common.ExplicitEquality):
         """
         match_types(T3Frame.random_orthogonal, locals())
         x = t3.TuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks, stack_shape=stack_shape, use_jax=use_jax)
-        return t3_orthogonal_representations(x).frame
+        return t3_orthogonal_representations(x, left_boundary=None, right_boundary=None).frame
 
     @staticmethod
     def random_orthogonal_like(
@@ -1085,7 +1085,7 @@ class T3BasePoint(common.ExplicitEquality):
     ) -> 'T3BasePoint':  # the tree's levels before the points' own stack
         """Stack a nested tuple of base points into one; the inverse of :py:meth:`unstack`."""
         frame, centers = tv_operations.tv_stack_frame_stack(
-            stacking.apply_func_to_leaf_subtrees(xx, lambda p: p.data, None))
+            stacking.apply_func_to_leaf_subtrees(xx, lambda p: _of_class(p, T3BasePoint, 'T3BasePoint.stack').data, None))
         return T3BasePoint(T3Frame(*frame), centers)
 
     def reverse(
@@ -1180,7 +1180,10 @@ class T3BasePoint(common.ExplicitEquality):
 
     @staticmethod
     def padded(
-            x_old: Annotated['t3.TuckerTensorTrain', Spec(point='X', properties='tied if sharing')],  # reduced to minimal ranks here; rank 0: the zero tensor
+            x_old: Annotated[
+                't3.TuckerTensorTrain',
+                Spec(point='X', properties='tied if sharing', limitations='squashed')
+            ],  # reduced to minimal ranks here; rank 0: the zero tensor
 
             tucker_ranks:  Annotated[Sequence[int], Spec(value='(new_n[0],...,new_n[d-1])')],  # the target's
             tt_ranks:      Annotated[Sequence[int], Spec(value='(new_r[0],...,new_r[d])')],    # the target's; 1 at both ends
@@ -1307,6 +1310,17 @@ def _require_equal_frames(frame_a: T3Frame, frame_b: T3Frame, who: str) -> None:
     if frame_a is not frame_b and not safety.frames_equal_or_skip(frame_a.data, frame_b.data):
         raise ValueError('%s: the two are at different frames. Coordinates combine at the same frame; run inside '
                          'safety.unsafe() to skip this numerical check.' % who)
+
+
+def _of_class(
+        x,           # a leaf of a tree
+        cls:  type,  # what it must be
+        who:  str,   # the caller, for the message
+):  # x
+    """``x``, which must be a ``cls``: a leaf of a tree about to be stacked."""
+    if type(x) is not cls:
+        raise TypeError('%s stacks %s objects; got a %s' % (who, cls.__name__, type(x).__name__))
+    return x
 
 
 def _flatten_leaves(tree, cls) -> List:
@@ -1463,6 +1477,9 @@ class _CoordinatesAtFrame(common.ExplicitEquality):
             scalar:  Annotated[Union[float, NDArray], Spec(shape='()')],
     ) -> Annotated['_CoordinatesAtFrame', Spec(frame='F')]:  # of this class
         """Scaled by a scalar."""
+        if np.ndim(scalar) != 0:
+            raise TypeError('v * s takes a scalar s, for a %s v; got %s of shape %s'
+                            % (type(self).__name__, type(scalar).__name__, np.shape(scalar)))
         return self._like(cw.corewise_scale(self.coordinates, scalar))
 
     __rmul__ = __mul__
@@ -1610,7 +1627,11 @@ class _CoordinatesAtFrame(common.ExplicitEquality):
         Spec(name='coordinates.H',           len='d', elm_shape='T+(rL[i], nD[i], rR[i+1])')
     ]:  # of this class; T: K + C without the summed axes of K
         """The sum over the stack ``K`` (``axis`` indexes within ``K``; default all of it)."""
-        return self._like(cw.corewise_stack_sum(self.coordinates, axis, len(self.tangent_stack_shape)))
+        n_tangent = len(self.tangent_stack_shape)
+        for k in () if axis is None else axis if isinstance(axis, (tuple, list)) else (axis,):
+            if not -n_tangent <= k < n_tangent:
+                raise ValueError('sum_tangents: axis %d out of range for %d tangent-stack axes' % (k, n_tangent))
+        return self._like(cw.corewise_stack_sum(self.coordinates, axis, n_tangent))
 
     def unstack_tangents(self):  # of this class if K = (), else a nested tuple of them
         """Unstack over ``K`` into a nested tuple shaped like ``K``; every leaf holds the same frame object."""
