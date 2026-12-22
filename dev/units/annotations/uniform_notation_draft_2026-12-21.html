@@ -142,17 +142,17 @@ class UT3Masks:
         start:  Optional[int] = None,  # Python slice start (None -&gt; 0; negatives wrap)
         stop:   Optional[int] = None,  # Python slice stop  (None -&gt; d; negatives wrap)
 ) -&gt; Tuple[
-    Annotated[NDArray, Spec(name=&#x27;tucker_supercore&#x27;, shape=&#x27;(e,)+C+(n, N)&#x27;,    real=&#x27;(mq[i], M[i])&#x27;)],
-    Annotated[NDArray, Spec(name=&#x27;tt_supercore&#x27;,     shape=&#x27;(e,)+C+(r, n, r)&#x27;, real=&#x27;(ms[i], mq[i], ms[i+1])&#x27;)],
+    Annotated[NDArray, Spec(name=&#x27;tucker_supercore&#x27;, shape=&#x27;(e,)+C+(n, N)&#x27;,    real=&#x27;(mm[i], M[i])&#x27;)],
+    Annotated[NDArray, Spec(name=&#x27;tt_supercore&#x27;,     shape=&#x27;(e,)+C+(r, n, r)&#x27;, real=&#x27;(mq[i], mm[i], mq[i+1])&#x27;)],
     Annotated[Tuple[int, ...], Spec(name=&#x27;shape&#x27;, value=&#x27;(M[0],...,M[e-1])&#x27;)],
     Annotated[
         Tuple[
-            Annotated[NDArray, Spec(name=&#x27;tucker_edge_mask&#x27;, tags=&#x27;HOST bool&#x27;, shape=&#x27;(e,)+C+(n,)&#x27;,   value=&#x27;mq&#x27;)],
-            Annotated[NDArray, Spec(name=&#x27;tt_edge_mask&#x27;,     tags=&#x27;HOST bool&#x27;, shape=&#x27;(e+1,)+C+(r,)&#x27;, value=&#x27;ms&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;tucker_edge_mask&#x27;, tags=&#x27;HOST bool&#x27;, shape=&#x27;(e,)+C+(n,)&#x27;,   value=&#x27;mm&#x27;)],
+            Annotated[NDArray, Spec(name=&#x27;tt_edge_mask&#x27;,     tags=&#x27;HOST bool&#x27;, shape=&#x27;(e+1,)+C+(r,)&#x27;, value=&#x27;mq&#x27;)],
         ],
         Spec(name=&#x27;masks&#x27;)
     ],
-]:  # e = stop - start; M[i] = N[start+i], mq[i] = mn[start+i], ms[i] = mr[start+i]</code></pre><h2 id="c4">4. A point as a frame: new masks</h2><h3>Now</h3><pre><code>def ut3_orthogonal_representations(
+]:  # e = stop - start; M[i] = N[start+i], mm[i] = mn[start+i], mq[i] = mr[start+i]</code></pre><h2 id="c4">4. A point as a frame: new masks</h2><h3>Now</h3><pre><code>def ut3_orthogonal_representations(
         data: Tuple[
             Annotated[NDArray, Spec(name=&#x27;tucker_supercore&#x27;, len=&#x27;d&#x27;, elm_shape=&#x27;C+(n[i], N[i])&#x27;)],
             Annotated[NDArray, Spec(name=&#x27;tt_supercore&#x27;,     len=&#x27;d&#x27;, elm_shape=&#x27;C+(r[i], n[i], r[i+1])&#x27;)],
