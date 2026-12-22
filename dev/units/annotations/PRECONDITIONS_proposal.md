@@ -25,9 +25,11 @@ in the open; an agent that wants a new one has to change the function's type; an
   In the backend there is no class to fall back on, and the `elm_shape`s let "a human mathematician who knows nothing about our
   library" see at a glance what is required; long lines are an accepted downside. On the frontend "the user can look at the
   documentation for the class with one click and learn the shapes".
-  - So on the frontend two different letters have ranks of their own (today a class's name alone always has the class's letters, so
-    the matcher has to learn this). Shared all the same: `d`, `N` and, _proposed, not yet confirmed_, the stacks `K` and `C`.
-  - Still written out on the frontend: `transport`, whose two stacks may differ; and classes with no frame (a sum of two T3s).
+  - On the frontend, arguments at different frames `F` and `G` have different ranks unless said otherwise. `ranks='nDv, nUv, rLv, rRv'`
+    names them, where the signature has to speak of them or say that some are equal. (Today a class's name alone always has the
+    class's letters, so the matcher has to learn this.)
+  - _Proposed, not yet confirmed_: `d`, `N` and the stacks `K` and `C` are shared; `stacks='Kv, Cv'` for `transport`, whose stacks may
+    differ; `ranks=` also for a sum of two T3s.
 - Contingent properties are written with the guards of the language, `properties='orthogonal(tt[0]) if assume_orthogonal'`.
 - The hand-written `_require_...` helpers go where the two checks can take them over without weakening anything; what is left is
   hoisted into the function bodies, as in the matcher arc.
@@ -36,7 +38,14 @@ in the open; an agent that wants a new one has to change the function's type; an
 ## Proposed
 
 - **Words from a closed list**, from what the code checks today: orthogonal, orthonormal frame, tied, minimal ranks, gauged.
-- **A base point that represents a given T3** (fitting) is the other relation between arguments; no notation proposed yet.
+- **What belongs to one point shares a letter too**: `Spec(point='X')`, beside `frame='F'`. It is the one kind of precondition the first
+  list missed. Cases: the companion of a shared geometry (`shared_data=`; made at another point it gives a wrong answer, 7 % and 50 % off
+  in two cases, and nothing checks it: finding S1, U15); a base point that must represent a given T3 (`local_model(base_point=)`,
+  checked); the frame and the centers of a base point; the `held` sampling variables, which also belong to a sample; singular-value
+  weights, which belong to the cores `t3svd` returned.
+- **Conditions on single values** (an index within its mode, a weight that is not zero, an entry that is finite, a real dtype): not
+  properties in this sense. Real is a dtype, for `tags=` (with the ruling on complex cores, U13); the rest stay checks in the body or
+  caveats.
 - **Shapes stay in the shape**: unstacked is a shape with no `C`; a boundary leg of size 1 needs `r[0]=1`, a small gap in the language.
 - **The checker**: `check_properties(f, locals())`, the line after `match_types`, in the frontend and in safe mode only. It reads the
   same annotations; each word names the residual function the library already has; the message gives the residual and the
