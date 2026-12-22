@@ -109,6 +109,7 @@
   "t3toolbox.backend.optimization.optimizers:newton_cg": "intended: as adam",
   "t3toolbox.backend.reference.sampling_definitions:nu_L_dot": "intended: bond d is rL[d] in the frame's form (coordinates alone) and rR[d] in the raw form (core_directions); one annotation states both with q and a note",
   "t3toolbox.backend.sampling.sampling_variables:_point_cores": "intended: the point's bonds are rL up to bond d-1 and rR at bond d, written rG with a note, as fv_point_cores",
+  "t3toolbox.fitting:LocalModel.retract": "intended: an SVD keeps a rank no input determines; the note says what it is (at most the point's ranks), as ManifoldGeometry.retract",
   "t3toolbox.fitting:_minimal": "intended: the minimal ranks, which the reduction finds",
   "t3toolbox.fitting:augmented_start": "intended: the start's frame has the rank stores of an orthonormal frame at the target ranks n, r, as compute_orthogonal_representation_ranks; the docstring says what they are",
   "t3toolbox.fitting:prepare_fit": "intended: as ragged_minimal, on both layers",

@@ -36,7 +36,7 @@ runs eager on numpy with a one-time warning (the jax-absent policy, ``backend.ba
     >>> # x_opt, stats = optimizers.newton_cg(MANIFOLD, batch, ux0)          # uniform
 """
 import warnings
-from typing import Annotated, Any, Callable, Optional, Tuple, Union
+from typing import Annotated, Any, Callable, Dict, Optional, Tuple, Union
 
 import numpy as np
 
@@ -95,8 +95,8 @@ def _rewrap(
 
 def _same_kind_and_order(
         batch:  Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],
-        other:  Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],  # a drawn or validation one
-        who:    str,  # for the message
+        other:  Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],  # a drawn or validation one, of its own W
+        who:    str,                                                                     # for the message
 ) -> None:
     """One kind and one jet shape per fit: each batch is read under its own, so a second batch of another kind or
     order would fit another objective with no error. Structural (two static tuples); a ``ValueError`` naming both."""
@@ -108,11 +108,16 @@ def _same_kind_and_order(
 
 
 def _frontend_draw(
-        draw:   Optional[Callable],                                         # the user's draw(rng) -> (batch, gamma), or None
-        batch:  Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],   # the full batch
-        x0:     Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # the reduced start
+        draw: Optional[
+            Callable[[np.random.Generator], Tuple[Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch], float]]
+        ],  # the user's draw(rng) -> (batch, gamma), or None
+
+        batch:  Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],  # the full batch
+        x0:     Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],               # the reduced start
         who:    str,
-) -> Optional[Callable]:                                                    # draw, each batch handed over as its .data
+) -> Optional[
+    Callable[[np.random.Generator], Tuple[Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch], float]]
+]:  # draw, each batch handed over as its .data
     """A user's draw returns the pair ``(batch, gamma)``, the drawn batch and the scale of its estimate of the full
     misfit (a ``TypeError`` otherwise). Each batch is handed over as its ``.data``, after its types and form against
     x0 (:py:func:`~t3toolbox.fitting.prepare_batch`) and its kind and jet shape against the full batch's (a draw of another kind or order would fit another
@@ -156,9 +161,10 @@ def gradient_descent(
                 Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n,)',   value='mn'),
                 Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r,)', value='mr')
             ],
-        ],  # initial point; no stack: a limitation
+        ],  # initial point; no stack: a limitation; on a manifold geometry squashed (and uniform: d >= 2), limitations
 
-        regularizer:   Optional[Regularizer] = None,  # e.g. optimizers.IdentityRegularizer(λ)
+        regularizer: Optional[Regularizer] = None,  # e.g. optimizers.IdentityRegularizer(λ)
+
         g0_reference:  Optional[str] = None,    # the stop's ‖g0‖: None = the geometry's own ('zero' on manifolds); 'zero'
                                                 #   | 'warm_start'
         g0norm:        Optional[float] = None,  # explicit ‖g0‖ for the stop (wins; > 0)
@@ -179,9 +185,9 @@ def gradient_descent(
             Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
             Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
         ],
-    ],  # x_opt, in x0's representation: n_opt[i] <= n[i], r_opt[i] <= r[i] (x0 is reduced to minimal ranks on a
-        #   manifold geometry, and a manifold retraction may lower a rank)
-    dict,  # stats
+    ],  # x_opt, in x0's representation; its ranks are x0's on a corewise geometry, and on a manifold one the minimal ranks x0 is
+        #   reduced to (squashed, prefix masks); tied if the geometry is shared
+    Dict[str, Any],  # stats
 ]:
     """Fit by steepest descent (Cauchy step + Armijo line search) on ``geometry``: minimize the least-squares objective on
     ``batch`` (plus ``regularizer``'s ``ρ(x)``).
@@ -218,7 +224,7 @@ def gradient_descent(
 def mc_sgd(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # MANIFOLD intended
 
-        batch:       Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],  # its full data
+        batch: Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],  # its full data
 
         x0: Union[
             Annotated[
@@ -234,17 +240,18 @@ def mc_sgd(
                 Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n,)',   value='mn'),
                 Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r,)', value='mr')
             ],
-        ],  # initial point; no stack: a limitation
-        rng:         np.random.Generator,                                                     # passed to the draw
-        batch_size:  int,                                                                     # samples per minibatch (the default
-                                                                                 #   flat draw's; unread with a draw)
+        ],  # initial point; no stack: a limitation; on a manifold geometry squashed (and uniform: d >= 2), limitations
 
+        rng:          np.random.Generator,           # passed to the draw
+        batch_size:   int,                           # samples per minibatch (the default flat draw's; unread with a draw)
         regularizer:  Optional[Regularizer] = None,  # e.g. optimizers.IdentityRegularizer(λ); not scaled
-        draw:         Optional[Callable] = None,  # draw(rng) -> (a batch, its scale); None = the flat draw
-        use_jit:      bool = False,               # jit the per-step kernel: auto-converts x0 and the batch to jax -> a
-                                                  #   jax-backed float32 result; warns + runs eager if jax absent
-        **kwargs,                                 # forwarded to backend.optimization.optimizers.mc_sgd (max_iter,
-                                                  #   check_every, ...)
+        draw: Optional[
+            Callable[[np.random.Generator], Tuple[Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch], float]]
+        ] = None,  # draw(rng) -> (a batch, its scale); None = the flat draw
+
+        use_jit: bool = False,  # jit the per-step kernel: auto-converts x0 and the batch to jax -> a jax-backed float32 result;
+                                #   warns + runs eager if jax absent
+        **kwargs,               # forwarded to backend.optimization.optimizers.mc_sgd (max_iter, check_every, ...)
 ) -> Tuple[
     Union[
         Annotated[
@@ -260,9 +267,9 @@ def mc_sgd(
             Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
             Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
         ],
-    ],  # x_opt, in x0's representation: n_opt[i] <= n[i], r_opt[i] <= r[i] (x0 is reduced to minimal ranks on a
-        #   manifold geometry, and a manifold retraction may lower a rank)
-    dict,  # stats
+    ],  # x_opt, in x0's representation; its ranks are x0's on a corewise geometry, and on a manifold one the minimal ranks x0 is
+        #   reduced to (squashed, prefix masks); tied if the geometry is shared
+    Dict[str, Any],  # stats
 ]:
     """Manifold Cauchy SGD -- minibatched, tuning-free Cauchy step. Ragged or uniform ``x0`` (see
     :py:func:`gradient_descent`). Each step builds a model afresh on a drawn batch: its misfit times the draw's
@@ -279,7 +286,7 @@ def mc_sgd(
 def adam(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # COREWISE intended
 
-        batch:       Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],  # its full data
+        batch: Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],  # its full data
 
         x0: Union[
             Annotated[
@@ -295,16 +302,18 @@ def adam(
                 Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n,)',   value='mn'),
                 Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r,)', value='mr')
             ],
-        ],  # initial point; no stack: a limitation
-        rng:         np.random.Generator,                                                     # passed to the draw
-        batch_size:  int,                                                                     # samples per minibatch (the default
-                                                                                 #   flat draw's; unread with a draw)
+        ],  # initial point; no stack: a limitation; on a manifold geometry squashed (and uniform: d >= 2), limitations
 
+        rng:          np.random.Generator,           # passed to the draw
+        batch_size:   int,                           # samples per minibatch (the default flat draw's; unread with a draw)
         regularizer:  Optional[Regularizer] = None,  # e.g. optimizers.IdentityRegularizer(λ); not scaled
-        draw:         Optional[Callable] = None,  # draw(rng) -> (a batch, its scale); None = the flat draw
-        use_jit:      bool = False,               # jit the per-step kernel: auto-converts x0 and the batch to jax -> a
-                                                  #   jax-backed float32 result; warns + runs eager if jax absent
-        **kwargs,                                 # forwarded to backend.optimization.optimizers.adam (lr, max_iter, ...)
+        draw: Optional[
+            Callable[[np.random.Generator], Tuple[Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch], float]]
+        ] = None,  # draw(rng) -> (a batch, its scale); None = the flat draw
+
+        use_jit: bool = False,  # jit the per-step kernel: auto-converts x0 and the batch to jax -> a jax-backed float32 result;
+                                #   warns + runs eager if jax absent
+        **kwargs,               # forwarded to backend.optimization.optimizers.adam (lr, max_iter, ...)
 ) -> Tuple[
     Union[
         Annotated[
@@ -320,9 +329,9 @@ def adam(
             Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
             Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
         ],
-    ],  # x_opt, in x0's representation: n_opt[i] <= n[i], r_opt[i] <= r[i] (x0 is reduced to minimal ranks on a
-        #   manifold geometry, and a manifold retraction may lower a rank)
-    dict,  # stats
+    ],  # x_opt, in x0's representation; its ranks are x0's on a corewise geometry, and on a manifold one the minimal ranks x0 is
+        #   reduced to (squashed, prefix masks); tied if the geometry is shared
+    Dict[str, Any],  # stats
 ]:
     """Adam over the cores -- the dependency-free first-order method for the corewise geometry, the one it is
     supported on. On a manifold geometry it runs with a ``RuntimeWarning``: ill-advised and unsupported (its moments
@@ -362,7 +371,8 @@ def newton_cg(
                 Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n,)',   value='mn'),
                 Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r,)', value='mr')
             ],
-        ],  # initial point (zero is fine on a manifold); no stack: a limitation
+        ],  # initial point (zero is fine on a manifold); no stack: a limitation; on a manifold geometry squashed (and uniform:
+            #   d >= 2), limitations
 
         regularizer: Optional[Regularizer] = None,  # e.g. optimizers.IdentityRegularizer(λ)
 
@@ -370,9 +380,9 @@ def newton_cg(
         error_table:  bool = True,   # with verbose: False prints each row's header lines, no table
         val_batch: Optional[
             Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch]
-        ] = None,  # a validation batch, of batch's kind and order -> a train|val table
+        ] = None,  # a validation batch, of batch's kind and order and its own W -> a train|val table
 
-        callback: Optional[Callable] = None,  # custom callback(NewtonInfo) each iter (overrides `verbose`)
+        callback: Optional[Callable[[bopt.NewtonInfo], None]] = None,  # called each iteration (overrides `verbose`)
 
         use_jit: bool = False,  # jit the inner CG: auto-converts x0 and the batch to jax -> a jax-backed float32 result;
                                 #   warns + runs eager if jax absent
@@ -400,7 +410,8 @@ def newton_cg(
 
         start_base_point: Optional[
             Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(limitations='squashed')]
-        ] = None,  # x0 (after its reduction) as a base point of its layer, for iteration 0
+        ] = None,  # x0 (after its reduction) as a base point of its layer, for iteration 0: its frame orthonormal, tied if the
+                   #   geometry is shared
 
         timing: bool = False,  # True: stats['timing'], the seconds by phase (changes no number)
 
@@ -423,9 +434,9 @@ def newton_cg(
             Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
             Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
         ],
-    ],  # x_opt, in x0's representation: n_opt[i] <= n[i], r_opt[i] <= r[i] (x0 is reduced to minimal ranks on a
-        #   manifold geometry, and a manifold retraction may lower a rank)
-    dict,  # stats
+    ],  # x_opt, in x0's representation; its ranks are x0's on a corewise geometry, and on a manifold one the minimal ranks x0 is
+        #   reduced to (squashed, prefix masks); tied if the geometry is shared
+    Dict[str, Any],  # stats
 ]:
     """Inexact Riemannian Newton-CG with a line search or a trust region -- the manifold workhorse. Ragged or
     uniform ``x0`` (see :py:func:`gradient_descent`). See :py:func:`t3toolbox.backend.optimization.optimizers.newton_cg`.
