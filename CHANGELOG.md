@@ -443,6 +443,8 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **The uniform `MANIFOLD.retract` takes an open right leg wider than the padded left rank.** It raised a `ValueError` about
+  padding, for example at a base point with wide open legs made by `UT3BasePoint.from_t3basepoint` with its default padding.
 - **`load` takes the name given to `save`.** `x.save('my_t3')` writes `my_t3.npz`, and `load('my_t3')` now finds it. A
   saved `TuckerTensorTrain` or `UniformTuckerTensorTrain` records its class, and loading it as another says so.
 - **`T3Tangent.from_vector` and `T3Cotangent.from_vector` copy the vector**, as `TuckerTensorTrain.from_vector` does; the

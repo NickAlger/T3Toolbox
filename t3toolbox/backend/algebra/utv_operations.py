@@ -437,8 +437,8 @@ def utv_retract(
     coordinates, :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_coordinates`), as a doubled-rank UT3
     (:py:func:`utv_to_ut3`). It is truncated by the mask-truncated uniform T3-SVD to the point's ranks, read off the
     frame masks: the Tucker ``down`` ranks and the interior ``left`` ranks. The boundary legs are kept open, so the
-    result has the point's legs. The output is a UT3 at the frame's padded widths, one retracted point per stack
-    element.
+    result has the point's legs. The output is a UT3 at the frame's padded widths ``nD`` and ``rL`` (the right leg's
+    size, if that is larger than ``rL``), one retracted point per stack element.
 
     **Varying ranks across ``C``** work for free: the per-``C`` frame ranks are the per-element truncation
     targets. **The ``K`` (tangent) stack:** the frame ranks have stack ``C`` while the shifted UT3 has stack
@@ -470,7 +470,9 @@ def utv_retract(
     # ut3svd slices its output to the max rank it kept; the retracted point must live at the FRAME's padded
     # dims (the docstring's promise, and what the optimizers' loop-invariant masks need) -- a slack-padded
     # x0 (from_t3(x, n=, r=) above the real ranks) used to crash every uniform manifold optimizer at step 2.
-    return ut3_operations.ut3_pad_ranks(new_data, frame_data[0].shape[-2], frame_data[2].shape[-1])
+    # The last bond is the right leg, which is R's and may be wider than L's padding.
+    return ut3_operations.ut3_pad_ranks(new_data, frame_data[0].shape[-2],
+                                        max(frame_data[2].shape[-1], new_data[1].shape[-1]))
 
 
 def _add_point_coordinates(
