@@ -18,7 +18,11 @@ missing, typing that is wrong, and requirements that are not the function's own.
   the intended pattern, and encouraged. So a function that has them and computes the answer in the stated environment is right, and is no finding. Do not
   add them to more functions in this audit; that may come later. A function that has no such argument and assumes an environment anyway
   is a finding.
-- **A stack broadcasts only where the type says so**, `~C`. An operand with no stack does not stand for the same thing at every stack element.
+- **Stacks.** A stack letter names what the stack is a collection of (`W` samples, `K` tangents, `C` points), and the signature decides what happens, never the
+  sizes. Different letters are independent, and the output has both. One letter on two arguments means equal sizes, matched one to one, never a product.
+  The parts of one object have exactly one stack. One thing used for a whole stack is allowed where the type declares it, `~C`, as an axis of size
+  1 in the call. A function that takes an operand with no stack beside a stacked one, without declaring it, is a finding; so is one whose meaning depends
+  on a coincidence of sizes.
 - **A signature states the needs about numbers too** (`orthonormal frame`, `tied`, ...), also in the backend, which checks none of them (very firm).
   "The signature states the mathematical definition", and in the backend it is all a user has to go by. State it beside the raw data:
   `Annotated[Tuple[...], Spec(properties='orthonormal frame')]`.

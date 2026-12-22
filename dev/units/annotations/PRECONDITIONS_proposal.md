@@ -96,10 +96,11 @@ in the open; an agent that wants a new one has to change the function's type; an
   uniformly increase the ranks 5->10->15"); the return states `minimal ranks`. The alignment likewise. "Padded" is left to zeros in arrays.
 - Aligning takes a frame of any ranks; the docstrings that ask for the old point "at its minimal ranks" are wrong.
 
-- **Different stacks** (the maintainer thinking aloud, 2026-12-22; a rule is proposed to him, not yet agreed): "if different objects with different stacks makes sense,
-  then we allow it, and the output has stacks of both", as `W` and `C` in sampling. He is "wary of two different things with the same stack, like C1, C2", since a
-  product of the two "is almost certainly not intended"; and does not want "two parts of the same object broadcasting stacks silently without
-  declaration".
+- **Different stacks** (agreed, 2026-12-22). A stack letter names what the stack is a collection of, and the signature decides what happens, never the sizes.
+  Different kinds of things have different letters and the output has both (`W` and `C` give `W+C`). The same kind has one letter: equal sizes, matched one to
+  one, never a product. The parts of one object have exactly one stack. One thing used for a whole stack is allowed where the type declares it, `~C`, and is
+  visible in the call as an axis of size 1; no stack at all is refused there. To apply: `project_ambient`'s ambient tensor is `K+~C`, and one set of weights
+  for a stack of T3s is `~C`.
 
 ## Proposed
 
