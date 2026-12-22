@@ -268,10 +268,12 @@ def ufv_coordinate_masks_over_stack(
 
 
 def _masks_over_stack(
-        masks:        Sequence[NDArray],  # a family of masks, each (len,)+C+(size,), HOST bool
-        frame_stack:  Sequence[int],      # C, the stack the masks carry
-        out_stack:    Sequence[int],      # K + C, the stack of the arrays the masks are for (K leading, possibly empty)
-) -> Tuple[NDArray, ...]:                 # the same family, each (len,)+K+C+(size,), HOST bool (a read-only broadcast view)
+        masks:        Annotated[Sequence[NDArray], Spec(tags='HOST bool', len='m', elm_shape='(L[i],)+C+(w[i],)')],
+        frame_stack:  Annotated[Sequence[int], Spec(value='C')],
+        out_stack:    Annotated[Sequence[int], Spec(value='K+C')],  # the stack of the arrays the masks are for
+) -> Annotated[
+    Tuple[NDArray, ...], Spec(tags='HOST bool', len='m', elm_shape='(L[i],)+K+C+(w[i],)')
+]:  # read-only broadcast views
     """Broadcast a mask family (constant) over an extra leading tangent stack ``K`` -- the shared half of
     :py:func:`ufv_coordinate_masks_over_stack`, for masks that are already gauge-shifted (a geometry's held
     coordinate masks) or that need no shift (a point's ``(down, left)`` pair). ``K = ()`` returns views of the
