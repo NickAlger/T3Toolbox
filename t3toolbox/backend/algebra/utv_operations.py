@@ -586,11 +586,9 @@ def utv_corewise_inner(
     def masked(v):   # (tkv, ttv) masked (stack = K + C)
         real = _supercore_real_slots(lambda c: ufv_masking.ufv_apply_coordinates_masks(c, shape, masks), v)
         return tuple(xnp.where(m, sc, xnp.zeros((), dtype=sc.dtype)) for sc, m in zip(v, real))
-    masked_a, masked_b = masked(coordinates_a), masked(coordinates_b)
-    total = 0.0
-    for sa, sb in zip(masked_a, masked_b):
-        total = total + xnp.sum(sa * sb, axis=(0,) + tuple(range(1 + n_stack, sa.ndim)))
-    return total
+    V_part, H_part = (xnp.sum(sa * sb, axis=(0,) + tuple(range(1 + n_stack, sa.ndim)))
+                      for sa, sb in zip(masked(coordinates_a), masked(coordinates_b)))
+    return V_part + H_part
 
 
 def _require_legs_open_or_size_one(

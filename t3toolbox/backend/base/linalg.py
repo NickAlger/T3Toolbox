@@ -716,7 +716,7 @@ def pad_safe_svd(
     # -- one SVD of the small augmented core (static (M, 2M)) -------------------------------------
     B_xm = xnp.einsum('...nx,...nm->...xm', Q_nx, A)                # surplus rows bitwise zero
     normA = xnp.sqrt(xnp.sum(A * A, axis=(-2, -1)))
-    c = 4.0 * normA + (normA == 0.0)                                # 4x margin -- load-bearing, see above
+    c = xnp.asarray(4.0 * normA + (normA == 0.0), dtype=A.dtype)    # 4x margin -- load-bearing, see above
     pin_block = c[..., None, None] * (t_x[..., :, None] * xnp.eye(M, dtype=A.dtype))
     W1_xk, Sa_k, _ = _svd(xnp, xnp.concatenate([B_xm, pin_block], axis=-1))
 

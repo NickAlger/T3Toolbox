@@ -274,7 +274,8 @@ def corewise_stack_dot(
             raise TypeError('corewise: expected a list/tuple of arrays matching X, got %s' % type(Y).__name__)
         if len(X) != len(Y):
             raise ValueError('corewise: core-tuple length mismatch, %d vs %d' % (len(X), len(Y)))
-        return sum((corewise_stack_dot(x, y, n_stack, m) for x, y, m in zip(X, Y, _mask_children(X, mask))), 0.0)
+        parts = [corewise_stack_dot(x, y, n_stack, m) for x, y, m in zip(X, Y, _mask_children(X, mask))]
+        return sum(parts[1:], parts[0]) if parts else 0.0          # from the first part: 0.0 + a float32 is float64 on numpy 1
     else:
         _require_one_shape(X, Y)
         return xnp.sum(_selected(X, mask) * _selected(Y, mask), axis=tuple(range(n_stack, xnp.ndim(X))))
