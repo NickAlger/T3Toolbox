@@ -424,6 +424,18 @@ def tv_to_t3(
     return tuple(x_tucker_cores), tuple(x_tt_cores)
 
 
+def _over_stack(
+        core:    NDArray,          # its stack axes, each of the size in stack or 1, then its own axes
+        stack:   Tuple[int, ...],
+        n_core:  int,              # the number of the core's own axes
+) -> NDArray:  # the core with that stack
+    """A core repeated along the stack axes where it has size 1."""
+    if core.shape[:-n_core] == tuple(stack):
+        return core
+    xnp, _, _ = get_backend(False, tree_contains_jax(core))
+    return xnp.broadcast_to(core, tuple(stack) + core.shape[-n_core:])
+
+
 def tv_project_t3_onto_tangent_space(
         frame: Annotated[
             Tuple[
@@ -435,9 +447,9 @@ def tv_project_t3_onto_tangent_space(
             Spec(properties='orthonormal frame, tied if shared_data')
         ],
         x: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='stack+(nZ[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='stack+(rZ[i], nZ[i], rZ[i+1])')],
-        ],  # stack is K+C, or none: one tensor for every frame
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='K+~C+(nZ[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='K+~C+(rZ[i], nZ[i], rZ[i+1])')],
+        ],  # an axis of size 1 in ~C: one tensor for that axis of the frames
         shared_data: Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (fv_shared_frame_data)
 
         left_boundary:   Union[None, Literal['ones']] = 'ones',  # None needs rZ[0] = rL[0]; 'ones' needs rL[0] = 1
@@ -449,7 +461,7 @@ def tv_project_t3_onto_tangent_space(
         Annotated[Tuple[NDArray, ...], Spec(name='gauged H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
     ],
     Spec(properties='gauged, tied if shared_data')
-]:  # K is none when x has no stack
+]:
     """Orthogonal projection of a Tucker tensor train onto the tangent space at an orthogonal frame.
 
     Each boundary leg of the frame must be open (``None``) or of size 1 (``'ones'``). With ``'ones'`` the leg of
@@ -458,8 +470,8 @@ def tv_project_t3_onto_tangent_space(
 
     Returns gauged coordinates representing the orthogonal projection of ``x`` *directly* onto the
     tangent space (a linear subspace); it does not subtract the base point. The frame must be an
-    orthogonal representation (minimal rank is *not* required). Stack-aware: ``x`` may carry a stack ``K`` beyond the
-    frame's ``C``, one projection each, or no stack, one tensor projected at every frame. Uniform twin:
+    orthogonal representation (minimal rank is *not* required). Stack-aware: ``x`` has a stack ``K + C``, ``K``
+    tensors for each frame; an axis of size 1 in place of one of ``C`` is one tensor projected at every frame along it. Uniform twin:
     :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_project_ut3_onto_tangent_space`.
 
     The ungauged core -- the inner product of ``x`` with every frame term -- is the frame transpose of
@@ -469,10 +481,7 @@ def tv_project_t3_onto_tangent_space(
     s = match_types(tv_project_t3_onto_tangent_space, locals(), who=who, notes=_METRIC_NOTES)
     who = who or 'tv_project_t3_onto_tangent_space'
     _require_legs_open_or_size_one(who, s)
-    C, stack = s['C'], s['stack']
-    if stack and (len(stack) < len(C) or stack[len(stack) - len(C):] != C):
-        raise ValueError('%s: x has the stack %s and the frame the stack C = %s; x is one tensor for every frame (no '
-                         'stack), or a stack K + C, one per tangent.' % (who, stack, C))
+    x = tuple(tuple(_over_stack(c, s['K'] + s['C'], n) for c in cores) for cores, n in zip(x, (2, 3)))
     return _orthogonal_gauge_projection(
         frame, t3_linalg._inner_product_frame_transpose(frame, x, left_boundary, right_boundary), shared_data)
 
@@ -487,7 +496,7 @@ def tv_project_dense_onto_tangent_space(
             ],
             Spec(properties='orthonormal frame, tied if shared_data')
         ],
-        Z:            Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
+        Z:            Annotated[NDArray, Spec(shape='K+~C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
         shared_data:  Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (fv_shared_frame_data)
 
         left_boundary:   Union[None, Literal['ones']] = 'ones',  # 'ones' needs rL[0] = 1
@@ -505,8 +514,8 @@ def tv_project_dense_onto_tangent_space(
     Contraction-only: contracts ``Z`` directly against the frame's orthonormal frames -- no SVD and no
     large intermediate Tucker tensor train (unlike densifying ``Z`` with the T3-SVD first). Returns
     gauged coordinates representing the orthogonal projection of ``Z`` *directly* onto the tangent space
-    (a linear subspace); it does not subtract the base point. Stack-aware: ``Z`` may carry a stack ``K`` beyond
-    the frame's ``C``, one projection each. Ragged path only (uniform deferred).
+    (a linear subspace); it does not subtract the base point. Stack-aware: ``Z`` has a stack ``K + C``, ``K``
+    tensors for each frame; an axis of size 1 in place of one of ``C`` is one tensor projected at every frame along it. Ragged path only (uniform deferred).
 
     Requires an **orthogonal** frame: the canonical conditions (D row-orthonormal, L/R left/right-
     canonical, U outer-orthonormal) make each surrounding frame an isometry -- so a bare contraction
@@ -541,6 +550,7 @@ def tv_project_dense_onto_tangent_space(
 
     # Left sweep: EL[i] is Z with modes 0..i-1 absorbed into the left bond r_i (modes i..d-1 still
     # open), shape stack + (r_i, N_i, N_{i+1}, ..., N_{d-1}, rd).
+    Z = _over_stack(Z, stack, Z.ndim - ns)
     EL = [Z.reshape(stack + (r0,) + Ns + (rd,))]
     for ii in range(d - 1):
         cur = EL[ii]

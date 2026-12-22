@@ -492,12 +492,16 @@ class TestWeightsConsistencyGuards(unittest.TestCase):
         c = float(t3.t3_weighted_inner(self.x, self.W, self.x, self.W, use_orthogonalization=False))
         self.assertLess(abs(c - a * a), 1e-6 * (a * a + 1))
 
-    def test_stack_mismatch_raises_but_broadcast_is_kept(self):
+    def test_one_set_of_weights_for_a_stack_is_asked_for(self):
         x3 = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1), stack_shape=(3,))
-        y = t3.t3_absorb_weights(x3, self.W)                 # () weights broadcast over the stack: kept
-        self.assertEqual(y.stack_shape, (3,))
-        n3 = t3.t3_weighted_norm(x3, self.W)
-        self.assertEqual(np.shape(n3), (3,))
+        one = t3.T3Weights.stack((self.W,))                  # an axis of size 1: one set of weights for the stack
+        y, n3 = t3.t3_absorb_weights(x3, one), t3.t3_weighted_norm(x3, one)
+        for k, xk in enumerate(x3.unstack()):
+            expected = t3.t3_absorb_weights(xk, self.W).to_dense()
+            np.testing.assert_allclose(y.to_dense()[k], expected, atol=1e-10)
+            np.testing.assert_allclose(n3[k], np.linalg.norm(expected), rtol=1e-8)
+        with self.assertRaisesRegex(ValueError, 'axes of size 1'):
+            t3.t3_absorb_weights(x3, self.W)                 # no stack: not repeated without being asked
         x2 = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1), stack_shape=(2,))
         W2 = t3.T3Weights.from_t3svd(x2)                     # stack (2,) weights ...
         with self.assertRaises(ValueError):

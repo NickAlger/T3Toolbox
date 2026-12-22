@@ -22,8 +22,15 @@ All notable changes to T3Toolbox are documented here. The format follows
   the point's own ranks then returned a frame that was not orthonormal. The point's own frame now stands in the leading slots, whatever its
   ranks; target ranks below them are refused. The alignment takes a frame of any ranks. Target ranks that no manifold has are lowered to the
   nearest, with a warning (`ranks.manifold_ranks`): there are none such for a rank at a short end of the chain.
-- **`fv_kronecker_weights` takes two weights with one stack.** One with no stack beside one with a stack is refused; the uniform function gave wrong
-  numbers for it.
+- **One thing for a whole stack is asked for.** One set of weights for a stack of T3s (`t3_absorb_weights`, `t3_weighted_norm`,
+  `t3_weighted_inner` and their uniform twins) and one tensor projected at a stack of frames (`project_ambient`) have an axis of size 1 where
+  it is repeated: `T3Weights.stack((w,))`, `TuckerTensorTrain.stack((z,))`. With no stack at all they were repeated unasked in some of these functions
+  and refused in others; now all refuse it.
+- **More that does not fit is refused**: trees of uneven branches in `stacking.stack`, which dropped entries, and trees of different structure in
+  `corewise_map`; a uniform stack of different mode sizes; coordinates that do not fit their frame in `utv_concatenate` and
+  `utv_stack_frame_stack`; tied modes with different real slots in `utv_retract`, which gave a wrong tensor.
+- **`t3_kronecker_weights` and `fv_kronecker_weights` take two weights with one stack.** One with no stack beside one with a stack is
+  refused; the uniform function gave wrong numbers for it.
 
 - **`TuckerTensorTrain.__mul__` has no `use_jax` argument.** It was not read.
 - **`t3svd(assume_orthogonal=True)` checks its input in safe mode.** Both `TuckerTensorTrain.t3svd` and

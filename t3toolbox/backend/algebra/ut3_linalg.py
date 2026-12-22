@@ -608,16 +608,16 @@ def ut3_weighted_norm(
             ],
         ],
         weights: Tuple[
-            Annotated[NDArray, Spec(name='tucker_weight_supercore', shape='(d,)+S+(n,)',   real='(mn[i],)')],
-            Annotated[NDArray, Spec(name='tt_weight_supercore',     shape='(d+1,)+S+(r,)', real='(mr[i],)')],
+            Annotated[NDArray, Spec(name='tucker_weight_supercore', shape='(d,)+~C+(n,)',   real='(mn[i],)')],
+            Annotated[NDArray, Spec(name='tt_weight_supercore',     shape='(d+1,)+~C+(r,)', real='(mr[i],)')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+S+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+S+(r,)', value='mr')],
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+~C+(n,)',   value='mn')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+~C+(r,)', value='mr')],
                 ],
                 Spec(name='masks')
             ],
-        ],  # S is C or (); masks equal to x's
+        ],  # an axis of size 1: one set of weights for that axis of the stack; masks equal to x's
         use_orthogonalization: bool = True,  # for numerical stability
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Weighted Hilbert-Schmidt norm of a uniform Tucker tensor train -- the norm of the fully-weighted
@@ -654,16 +654,16 @@ def ut3_weighted_inner(
             ],
         ],
         weights_A: Tuple[
-            Annotated[NDArray, Spec(name='tucker_weight_supercore', shape='(d,)+SA+(nA,)',   real='(mnA[i],)')],
-            Annotated[NDArray, Spec(name='tt_weight_supercore',     shape='(d+1,)+SA+(rA,)', real='(mrA[i],)')],
+            Annotated[NDArray, Spec(name='tucker_weight_supercore', shape='(d,)+~C+(nA,)',   real='(mnA[i],)')],
+            Annotated[NDArray, Spec(name='tt_weight_supercore',     shape='(d+1,)+~C+(rA,)', real='(mrA[i],)')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+SA+(nA,)',   value='mnA')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+SA+(rA,)', value='mrA')],
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+~C+(nA,)',   value='mnA')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+~C+(rA,)', value='mrA')],
                 ],
                 Spec(name='masks')
             ],
-        ],  # SA is C or (); masks equal to x_A's
+        ],  # an axis of size 1: one set of weights for that axis of the stack; masks equal to x_A's
         x_B: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nB, N)',      real='(mnB[i], N[i])')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rB, nB, rB)', real='(mrB[i], mnB[i], mrB[i+1])')],
@@ -677,16 +677,16 @@ def ut3_weighted_inner(
             ],
         ],
         weights_B: Tuple[
-            Annotated[NDArray, Spec(name='tucker_weight_supercore', shape='(d,)+SB+(nB,)',   real='(mnB[i],)')],
-            Annotated[NDArray, Spec(name='tt_weight_supercore',     shape='(d+1,)+SB+(rB,)', real='(mrB[i],)')],
+            Annotated[NDArray, Spec(name='tucker_weight_supercore', shape='(d,)+~C+(nB,)',   real='(mnB[i],)')],
+            Annotated[NDArray, Spec(name='tt_weight_supercore',     shape='(d+1,)+~C+(rB,)', real='(mrB[i],)')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+SB+(nB,)',   value='mnB')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+SB+(rB,)', value='mrB')],
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+~C+(nB,)',   value='mnB')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+~C+(rB,)', value='mrB')],
                 ],
                 Spec(name='masks')
             ],
-        ],  # SB is C or (); masks equal to x_B's
+        ],  # an axis of size 1: one set of weights for that axis of the stack; masks equal to x_B's
         use_orthogonalization: bool = True,  # for numerical stability
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Weighted Hilbert-Schmidt inner product ``<absorb(A, weights_A), absorb(B, weights_B)>`` of two

@@ -542,16 +542,16 @@ def ut3_absorb_weights(
             ],
         ],
         weights: Tuple[
-            Annotated[NDArray, Spec(name='tucker_weight_supercore', shape='(d,)+S+(n,)',   real='(mn[i],)')],
-            Annotated[NDArray, Spec(name='tt_weight_supercore',     shape='(d+1,)+S+(r,)', real='(mr[i],)')],
+            Annotated[NDArray, Spec(name='tucker_weight_supercore', shape='(d,)+~C+(n,)',   real='(mn[i],)')],
+            Annotated[NDArray, Spec(name='tt_weight_supercore',     shape='(d+1,)+~C+(r,)', real='(mr[i],)')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+S+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+S+(r,)', value='mr')],
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+~C+(n,)',   value='mn')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+~C+(r,)', value='mr')],
                 ],
                 Spec(name='masks')
             ],
-        ],  # S is C or (); masks equal to x's
+        ],  # an axis of size 1: one set of weights for that axis of the stack; masks equal to x's
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
@@ -589,11 +589,8 @@ def ut3_absorb_weights(
     pads both to the common ``(n, r)``, so only the masks show it: a weight whose mask calls slot ``i`` padding
     carries a canonical zero there, and absorbing it would zero a *real* slot of ``x``.
     """
-    s = match_types(ut3_absorb_weights, locals(),
+    match_types(ut3_absorb_weights, locals(),
                     notes={'weights': "The weights' edges are the edges of x, so their padding and masks are the same."})
-    if s['S'] not in ((), s['C']):
-        raise ValueError('ut3_absorb_weights: weights have the stack %s and x has the stack %s; the weights have the stack '
-                         'of x, or none (one set of weights for the whole stack)' % (s['S'], s['C']))
     xnp, _, _ = get_backend(True, tree_contains_jax((x[:2], weights[:2])))
     tucker_supercore, tt_supercore, shape, masks = x
     tucker_weight_supercore, tt_weight_supercore, _ = weights

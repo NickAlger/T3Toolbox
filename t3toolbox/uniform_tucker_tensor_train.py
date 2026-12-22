@@ -2571,8 +2571,14 @@ def _weights_from_data(
 
 
 def ut3_absorb_weights(
-        x:        'UniformTuckerTensorTrain',
-        weights:  'UT3Weights',                # with x's masks
+        x: 'UniformTuckerTensorTrain',
+        weights: Annotated[
+            'UT3Weights',
+            Spec(name='tucker_weight_supercore', shape='(d,)+~C+(n,)',   real='(mn[i],)'),
+            Spec(name='tt_weight_supercore',     shape='(d+1,)+~C+(r,)', real='(mr[i],)'),
+            Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+~C+(n,)',   value='mn'),
+            Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+~C+(r,)', value='mr')
+        ],  # with x's masks; an axis of size 1: one set of weights for that axis of the stack
 ) -> 'UniformTuckerTensorTrain':
     """Contract diagonal edge weights into ``x``'s supercores (shape-preserving): the returned
     ``UniformTuckerTensorTrain`` represents the fully-weighted network, with ``x``'s masks unchanged.
@@ -2583,8 +2589,14 @@ def ut3_absorb_weights(
 
 
 def ut3_weighted_norm(
-        x:        'UniformTuckerTensorTrain',
-        weights:  'UT3Weights',                # with x's masks
+        x: 'UniformTuckerTensorTrain',
+        weights: Annotated[
+            'UT3Weights',
+            Spec(name='tucker_weight_supercore', shape='(d,)+~C+(n,)',   real='(mn[i],)'),
+            Spec(name='tt_weight_supercore',     shape='(d+1,)+~C+(r,)', real='(mr[i],)'),
+            Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+~C+(n,)',   value='mn'),
+            Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+~C+(r,)', value='mr')
+        ],  # with x's masks; an axis of size 1: one set of weights for that axis of the stack
 
         use_orthogonalization: bool = True,  # for numerical stability
 ) -> Annotated[NDArray, Spec(shape='C')]:
@@ -2606,10 +2618,10 @@ def ut3_weighted_inner(
         ],
         weights_A: Annotated[
             'UT3Weights',
-            Spec(name='tucker_weight_supercore', shape='(d,)+C+(nA,)',   real='(mnA[i],)'),
-            Spec(name='tt_weight_supercore',     shape='(d+1,)+C+(rA,)', real='(mrA[i],)'),
-            Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+C+(nA,)',   value='mnA'),
-            Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+C+(rA,)', value='mrA')
+            Spec(name='tucker_weight_supercore', shape='(d,)+~C+(nA,)',   real='(mnA[i],)'),
+            Spec(name='tt_weight_supercore',     shape='(d+1,)+~C+(rA,)', real='(mrA[i],)'),
+            Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+~C+(nA,)',   value='mnA'),
+            Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+~C+(rA,)', value='mrA')
         ],  # with x_A's masks
         x_B: Annotated[
             'UniformTuckerTensorTrain',
@@ -2621,10 +2633,10 @@ def ut3_weighted_inner(
         ],
         weights_B: Annotated[
             'UT3Weights',
-            Spec(name='tucker_weight_supercore', shape='(d,)+C+(nB,)',   real='(mnB[i],)'),
-            Spec(name='tt_weight_supercore',     shape='(d+1,)+C+(rB,)', real='(mrB[i],)'),
-            Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+C+(nB,)',   value='mnB'),
-            Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+C+(rB,)', value='mrB')
+            Spec(name='tucker_weight_supercore', shape='(d,)+~C+(nB,)',   real='(mnB[i],)'),
+            Spec(name='tt_weight_supercore',     shape='(d+1,)+~C+(rB,)', real='(mrB[i],)'),
+            Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+~C+(nB,)',   value='mnB'),
+            Spec(name='masks.tt_edge_mask',      tags='HOST bool', shape='(d+1,)+~C+(rB,)', value='mrB')
         ],  # with x_B's masks
 
         use_orthogonalization: bool = True,  # for numerical stability

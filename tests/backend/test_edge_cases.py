@@ -93,6 +93,28 @@ class TestTangents(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'n_tangent = 3'):
             utv_operations.utv_sum_tangent_stack((V, H), 3)
 
+    def test_one_tensor_projected_at_a_stack_of_frames(self):
+        """Asked for by an axis of size 1 in the tensor's stack; a tensor with no stack is refused. Beside a stack K of tensors too."""
+        x = T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1), stack_shape=(3,))
+        frames = M.base_point(x).frame, M.base_point(UT3.from_t3(x)).frame
+        each = [M.base_point(xk).frame for xk in x.unstack()]
+        for K in ((), (2,)):
+            z = T3.randn((5, 6, 7), (2, 2, 3), (1, 3, 2, 1), stack_shape=K + (1,))
+            z0 = T3(*(tuple(c.reshape(K + c.shape[len(K) + 1:]) for c in f) for f in z.data))
+            for frame, zz, z_bare in zip(frames, (z, UT3.from_t3(z)), (z0, UT3.from_t3(z0))):
+                with self.subTest(K=K, layer=type(frame).__name__):
+                    got = M.project_ambient(frame, zz)
+                    self.assertEqual((got.tangent_stack_shape, got.frame_stack_shape), (K, (3,)))
+                    dense = np.asarray(got.to_dense())
+                    for k, fk in enumerate(each):
+                        np.testing.assert_allclose(dense[..., k, :, :, :], M.project_ambient(fk, z0).to_dense(), atol=1e-10)
+                    with self.assertRaises(ValueError):
+                        M.project_ambient(frame, z_bare)
+            z_dense, projected = z.to_dense(), M.project_ambient(frames[0], z)
+            np.testing.assert_allclose(M.project_ambient(frames[0], z_dense).to_dense(), projected.to_dense(), atol=1e-10)
+            with self.assertRaises(ValueError):
+                M.project_ambient(frames[0], z0.to_dense())
+
     def test_the_shared_retraction_on_raw_data(self):
         """Tied modes keep their real slots in the same places, or are refused; and the up slots may be padded wider than the down ones."""
         S = t3m.shared(M, (0, 0, 1))

@@ -175,10 +175,10 @@ def _project_ambient(
         z: Union[
             Annotated[
                 't3.TuckerTensorTrain',
-                Spec(name='tucker_cores', len='d', elm_shape='stack+(nZ[i], N[i])'),
-                Spec(name='tt_cores',     len='d', elm_shape='stack+(rZ[i], nZ[i], rZ[i+1])'),
+                Spec(name='tucker_cores', len='d', elm_shape='K+~C+(nZ[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='K+~C+(rZ[i], nZ[i], rZ[i+1])'),
             ],
-            Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
+            Annotated[NDArray, Spec(shape='K+~C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
         ],  # a T3 or a dense tensor; the stack K+C, or a T3 with none
 
         method:          str,
@@ -209,11 +209,11 @@ def _project_ambient_uniform(
         frame: ubv.UT3Frame,
         z: Annotated[
             ut3.UniformTuckerTensorTrain,
-            Spec(name='tucker_supercore',       shape='(d,)+K+C+(nZ, NZ)',     real='(mnZ[i], N[i])'),
-            Spec(name='tt_supercore',           shape='(d,)+K+C+(rZ, nZ, rZ)', real='(mrZ[i], mnZ[i], mrZ[i+1])'),
+            Spec(name='tucker_supercore',       shape='(d,)+K+~C+(nZ, NZ)',     real='(mnZ[i], N[i])'),
+            Spec(name='tt_supercore',           shape='(d,)+K+~C+(rZ, nZ, rZ)', real='(mrZ[i], mnZ[i], mrZ[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(nZ,)',   value='mnZ'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(rZ,)', value='mrZ')
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+~C+(nZ,)',   value='mnZ'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+~C+(rZ,)', value='mrZ')
         ],
 
         method:          Optional[str],
@@ -536,17 +536,17 @@ class ManifoldGeometry:
             z: Union[
                 Annotated[
                     't3.TuckerTensorTrain',
-                    Spec(name='tucker_cores', len='d', elm_shape='stack+(nZ[i], N[i])'),
-                    Spec(name='tt_cores',     len='d', elm_shape='stack+(rZ[i], nZ[i], rZ[i+1])'),
+                    Spec(name='tucker_cores', len='d', elm_shape='K+~C+(nZ[i], N[i])'),
+                    Spec(name='tt_cores',     len='d', elm_shape='K+~C+(rZ[i], nZ[i], rZ[i+1])'),
                 ],
-                Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
+                Annotated[NDArray, Spec(shape='K+~C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
                 Annotated[
                     ut3.UniformTuckerTensorTrain,
-                    Spec(name='tucker_supercore',       shape='(d,)+K+C+(nZ, NZ)',     real='(mnZ[i], N[i])'),
-                    Spec(name='tt_supercore',           shape='(d,)+K+C+(rZ, nZ, rZ)', real='(mrZ[i], mnZ[i], mrZ[i+1])'),
+                    Spec(name='tucker_supercore',       shape='(d,)+K+~C+(nZ, NZ)',     real='(mnZ[i], N[i])'),
+                    Spec(name='tt_supercore',           shape='(d,)+K+~C+(rZ, nZ, rZ)', real='(mrZ[i], mnZ[i], mrZ[i+1])'),
                     Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                    Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(nZ,)',   value='mnZ'),
-                    Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(rZ,)', value='mrZ')
+                    Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+~C+(nZ,)',   value='mnZ'),
+                    Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+~C+(rZ,)', value='mrZ')
                 ],
             ],  # a T3 or a dense tensor (ragged), a uniform T3 (uniform); the stack K+C, or a ragged T3 with none
 
@@ -1047,17 +1047,17 @@ class SharedManifoldGeometry:
             z: Union[
                 Annotated[
                     't3.TuckerTensorTrain',
-                    Spec(name='tucker_cores', len='d', elm_shape='stack+(nZ[i], N[i])'),
-                    Spec(name='tt_cores',     len='d', elm_shape='stack+(rZ[i], nZ[i], rZ[i+1])'),
+                    Spec(name='tucker_cores', len='d', elm_shape='K+~C+(nZ[i], N[i])'),
+                    Spec(name='tt_cores',     len='d', elm_shape='K+~C+(rZ[i], nZ[i], rZ[i+1])'),
                 ],
-                Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
+                Annotated[NDArray, Spec(shape='K+~C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
                 Annotated[
                     ut3.UniformTuckerTensorTrain,
-                    Spec(name='tucker_supercore',       shape='(d,)+K+C+(nZ, NZ)',     real='(mnZ[i], N[i])'),
-                    Spec(name='tt_supercore',           shape='(d,)+K+C+(rZ, nZ, rZ)', real='(mrZ[i], mnZ[i], mrZ[i+1])'),
+                    Spec(name='tucker_supercore',       shape='(d,)+K+~C+(nZ, NZ)',     real='(mnZ[i], N[i])'),
+                    Spec(name='tt_supercore',           shape='(d,)+K+~C+(rZ, nZ, rZ)', real='(mrZ[i], mnZ[i], mrZ[i+1])'),
                     Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                    Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(nZ,)',   value='mnZ'),
-                    Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(rZ,)', value='mrZ')
+                    Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+~C+(nZ,)',   value='mnZ'),
+                    Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+~C+(rZ,)', value='mrZ')
                 ],
             ],  # a T3 or a dense tensor (ragged), a uniform T3 (uniform); the stack K+C, or a ragged T3 with none
 

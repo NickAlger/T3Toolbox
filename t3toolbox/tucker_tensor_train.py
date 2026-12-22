@@ -5725,16 +5725,15 @@ def t3_absorb_weights(
         x: 'TuckerTensorTrain',
         weights: Annotated[
             'T3Weights',
-            Spec(name='tucker_weights', len='d',   elm_shape='S+(n[i],)'),
-            Spec(name='tt_weights',     len='d+1', elm_shape='S+(r[i],)')
-        ],  # S is x's stack C, or () for one set of weights for the whole stack
+            Spec(name='tucker_weights', len='d',   elm_shape='~C+(n[i],)'),
+            Spec(name='tt_weights',     len='d+1', elm_shape='~C+(r[i],)')
+        ],  # an axis of size 1: one set of weights for that axis of the stack
 ) -> 'TuckerTensorTrain':
     """Contract diagonal edge weights into ``x``'s cores (shape-preserving): the returned
     ``TuckerTensorTrain`` represents the fully-weighted network. ``weights`` must match ``x``'s ranks;
     its stack must equal ``x``'s or be ``()`` (broadcast). See
     :py:func:`t3toolbox.backend.algebra.t3_operations.t3_absorb_weights` for the side-conventions."""
-    s = match_types(t3_absorb_weights, locals())
-    ragged_linalg._require_weights_stack('t3_absorb_weights', 'weights', 'x', s['S'], s['C'])
+    match_types(t3_absorb_weights, locals(), notes={'weights': ragged_operations._ONE_FOR_A_STACK})
     return TuckerTensorTrain(*ragged_operations.t3_absorb_weights(x.data, weights.data))
 
 
@@ -5742,17 +5741,16 @@ def t3_weighted_norm(
         x: 'TuckerTensorTrain',
         weights: Annotated[
             'T3Weights',
-            Spec(name='tucker_weights', len='d',   elm_shape='S+(n[i],)'),
-            Spec(name='tt_weights',     len='d+1', elm_shape='S+(r[i],)')
-        ],  # S is x's stack C, or () for one set of weights for the whole stack
+            Spec(name='tucker_weights', len='d',   elm_shape='~C+(n[i],)'),
+            Spec(name='tt_weights',     len='d+1', elm_shape='~C+(r[i],)')
+        ],  # an axis of size 1: one set of weights for that axis of the stack
 
         use_orthogonalization: bool = True,  # for numerical stability (as the backend / uniform twins)
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Weighted Hilbert-Schmidt norm ``||absorb_weights(x, weights)||`` (returns an array of shape
     ``stack_shape``; a scalar when unstacked). ``use_orthogonalization`` passes through to the backend
     (the kwarg its backend and uniform twins always had)."""
-    s = match_types(t3_weighted_norm, locals())
-    ragged_linalg._require_weights_stack('t3_weighted_norm', 'weights', 'x', s['S'], s['C'])
+    match_types(t3_weighted_norm, locals(), notes={'weights': ragged_operations._ONE_FOR_A_STACK})
     return ragged_linalg.t3_weighted_norm(x.data, weights.data,
                                           use_orthogonalization=use_orthogonalization)
 
@@ -5765,9 +5763,9 @@ def t3_weighted_inner(
         ],
         weights_A: Annotated[
             'T3Weights',
-            Spec(name='tucker_weights', len='d',   elm_shape='SA+(nA[i],)'),
-            Spec(name='tt_weights',     len='d+1', elm_shape='SA+(rA[i],)')
-        ],  # SA is C, or () for one set of weights for the whole stack
+            Spec(name='tucker_weights', len='d',   elm_shape='~C+(nA[i],)'),
+            Spec(name='tt_weights',     len='d+1', elm_shape='~C+(rA[i],)')
+        ],  # an axis of size 1: one set of weights for that axis of the stack
         x_B: Annotated[
             'TuckerTensorTrain',
             Spec(name='tucker_cores', len='d', elm_shape='C+(nB[i], N[i])'),
@@ -5775,18 +5773,16 @@ def t3_weighted_inner(
         ],
         weights_B: Annotated[
             'T3Weights',
-            Spec(name='tucker_weights', len='d',   elm_shape='SB+(nB[i],)'),
-            Spec(name='tt_weights',     len='d+1', elm_shape='SB+(rB[i],)')
-        ],  # SB is C, or () for one set of weights for the whole stack
+            Spec(name='tucker_weights', len='d',   elm_shape='~C+(nB[i],)'),
+            Spec(name='tt_weights',     len='d+1', elm_shape='~C+(rB[i],)')
+        ],  # an axis of size 1: one set of weights for that axis of the stack
 
         use_orthogonalization: bool = True,  # for numerical stability (as the backend / uniform twins)
 ) -> Annotated[NDArray, Spec(shape='C')]:  # the weighted Hilbert-Schmidt inner product
     """Weighted Hilbert-Schmidt inner product of two weighted Tucker tensor trains
     ``<absorb_weights(x_A, weights_A), absorb_weights(x_B, weights_B)>``. Operands share physical shape;
     ranks/weights may differ."""
-    s = match_types(t3_weighted_inner, locals())
-    ragged_linalg._require_weights_stack('t3_weighted_inner', 'weights_A', 'x_A', s['SA'], s['C'])
-    ragged_linalg._require_weights_stack('t3_weighted_inner', 'weights_B', 'x_B', s['SB'], s['C'])
+    match_types(t3_weighted_inner, locals(), notes={'weights_A': ragged_operations._ONE_FOR_A_STACK, 'weights_B': ragged_operations._ONE_FOR_A_STACK})
     return ragged_linalg.t3_weighted_inner(x_A.data, weights_A.data, x_B.data, weights_B.data,
                                            use_orthogonalization=use_orthogonalization)
 

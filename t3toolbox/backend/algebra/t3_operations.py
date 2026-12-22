@@ -362,15 +362,19 @@ def t3_sum(
     return S
 
 
+_ONE_FOR_A_STACK = ('One set of weights for a whole stack of T3s has axes of size 1 there: T3Weights.stack((w,)) for a stack of one '
+                    'axis.')
+
+
 def t3_absorb_weights(
         x0: Tuple[
             Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],
         weights: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='S+(n[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='S+(r[i],)')],
-        ],  # S is C or ()
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='~C+(n[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='~C+(r[i],)')],
+        ],  # an axis of size 1: one set of weights for that axis of the stack
 ) -> Annotated[
     Tuple[
         Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -381,9 +385,9 @@ def t3_absorb_weights(
     """Contract diagonal edge weights into a Tucker tensor train's cores (shape-preserving).
 
     ``weights = (tucker_weights, tt_weights)`` with ``tucker_weights`` len=d, elm_shape
-    ``S+(n[i],)`` and ``tt_weights`` len=d+1, elm_shape ``S+(r[i],)`` -- one diagonal
-    (stored as its vector) per internal edge. The weights' stack ``S`` is the T3's stack ``C``, one set of
-    weights per T3, or ``()``, one set shared by the whole stack. The result is a plain ``(tucker_cores, tt_cores)``
+    ``~C+(n[i],)`` and ``tt_weights`` len=d+1, elm_shape ``~C+(r[i],)`` -- one diagonal
+    (stored as its vector) per internal edge. The weights have the T3's stack ``C``, one set of
+    weights per T3; an axis of size 1 there is one set for that whole axis. The result is a plain ``(tucker_cores, tt_cores)``
     whose dense value is the fully-weighted network. Side-convention (library-decided):
 
     - **Tucker weights → the Tucker cores** (the rank leg): ``'...i,...io->...io'``.
@@ -393,10 +397,7 @@ def t3_absorb_weights(
 
     jax-ness is inferred.
     """
-    s = match_types(t3_absorb_weights, locals())
-    if s['S'] not in ((), s['C']):
-        raise ValueError('t3_absorb_weights: the weights have the stack %s and the T3 x0 has the stack %s; the weights '
-                         'have the T3\'s stack, or none (one set of weights for the whole stack).' % (s['S'], s['C']))
+    match_types(t3_absorb_weights, locals(), notes={'weights': _ONE_FOR_A_STACK})
     xnp, _, _ = get_backend(False, tree_contains_jax((x0, weights)))
     tucker_cores0, tt_cores0 = x0
     tucker_weights, tt_weights = weights
@@ -439,33 +440,26 @@ def t3_concatenate_weights(
 
 def t3_kronecker_weights(
         weights_A: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='SA+(nA[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='SA+(rA[i],)')],
-        ],  # SA is C or ()
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='C+(nA[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='C+(rA[i],)')],
+        ],
         weights_B: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='SB+(nB[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='SB+(rB[i],)')],
-        ],  # SB is C or ()
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='C+(nB[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='C+(rB[i],)')],
+        ],
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_weights', len='d', elm_shape='C+(nA[i]*nB[i],)')],
     Annotated[Tuple[NDArray, ...], Spec(name='tt_weights',     len='d+1', elm_shape='C+(rA[i]*rB[i],)')],
-]:  # C is SA or SB, the one that is not ()
+]:
     """Per-edge Kronecker product of two weight tuples (the Hadamard ``*`` combine: ranks multiply). The
     weights of ``A ⊙ B`` (elementwise product of the represented tensors) are the Kronecker products of the
     edge weights (verified). This is a **last-axis outer product over the stack ``C``** --
     ``(wA ⊗ wB)[..., a*rB + b] = wA[..., a]·wB[..., b]`` (A-major) -- **not** ``np.kron`` (which would
-    Kronecker the stack axes too). The A-major order must match the Hadamard core-combine's.
-
-    Each operand's weights have the stack ``C``, or none: weights with no stack are the same for every element of
-    the stack, as :py:func:`t3_absorb_weights` takes them, so a product with stacked weights has the stack ``C``."""
+    Kronecker the stack axes too). The A-major order must match the Hadamard core-combine's."""
     s = match_types(t3_kronecker_weights, locals())
-    if () not in (s['SA'], s['SB']) and s['SA'] != s['SB']:
-        raise ValueError('t3_kronecker_weights: weights_A have the stack %s and weights_B the stack %s; each operand\'s '
-                         'weights have one stack C, or none.' % (s['SA'], s['SB']))
-    C = s['SA'] or s['SB']
 
-    def kron_vec(a, b):  # C+(rA,) or (rA,), C+(rB,) or (rB,) -> C+(rA*rB,), A-major
-        return (a[..., :, None] * b[..., None, :]).reshape(C + (a.shape[-1] * b.shape[-1],))
+    def kron_vec(a, b):  # C+(rA,), C+(rB,) -> C+(rA*rB,), A-major
+        return (a[..., :, None] * b[..., None, :]).reshape(s['C'] + (a.shape[-1] * b.shape[-1],))
 
     (twA, ttA), (twB, ttB) = weights_A, weights_B
     tucker = tuple(kron_vec(a, b) for a, b in zip(twA, twB))

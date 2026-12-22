@@ -740,36 +740,21 @@ def t3_plus_scalar(
     return xs
 
 
-def _require_weights_stack(
-        who:      str,                                          # the function, for its refusal
-        weights:  str,                                          # the weights' argument
-        x:        str,                                          # the T3's argument
-        S:        Annotated[Tuple[int, ...], Spec(value='S')],  # the weights' stack
-        C:        Annotated[Tuple[int, ...], Spec(value='C')],  # the T3's stack
-) -> None:
-    """Weights have their T3's stack, or none (one set of weights for the whole stack), as
-    :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_absorb_weights` takes them."""
-    if S not in ((), C):
-        raise ValueError('%s: %s have the stack %s and the T3 %s has the stack %s; the weights have the T3\'s stack, '
-                         'or none (one set of weights for the whole stack).' % (who, weights, S, x, C))
-
-
 def t3_weighted_norm(
         x0: Tuple[
             Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],
         weights: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='S+(n[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='S+(r[i],)')],
-        ],  # S is C or ()
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='~C+(n[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='~C+(r[i],)')],
+        ],  # an axis of size 1: one set of weights for that axis of the stack
         use_orthogonalization: bool = True,  # for numerical stability
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Weighted Hilbert-Schmidt norm of a Tucker tensor train: ``t3_norm(absorb(x0, weights))`` -- the norm
     of the fully-weighted network. The plain norm squares the inserted diagonals (so ``diag(1/sigma)``
     penalises by ``1/sigma^2``)."""
-    s = match_types(t3_weighted_norm, locals())
-    _require_weights_stack('t3_weighted_norm', 'weights', 'x0', s['S'], s['C'])
+    match_types(t3_weighted_norm, locals(), notes={'weights': t3_ops._ONE_FOR_A_STACK})
     return t3_norm(t3_ops.t3_absorb_weights(x0, weights), use_orthogonalization=use_orthogonalization)
 
 
@@ -779,24 +764,22 @@ def t3_weighted_inner(
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rA[i], nA[i], rA[i+1])')],
         ],
         weights_A: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='SA+(nA[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='SA+(rA[i],)')],
-        ],  # SA is C or ()
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='~C+(nA[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='~C+(rA[i],)')],
+        ],  # an axis of size 1: one set of weights for that axis of the stack
         x0_B: Tuple[
             Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(nB[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rB[i], nB[i], rB[i+1])')],
         ],
         weights_B: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='SB+(nB[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='SB+(rB[i],)')],
-        ],  # SB is C or ()
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='~C+(nB[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='~C+(rB[i],)')],
+        ],  # an axis of size 1: one set of weights for that axis of the stack
         use_orthogonalization: bool = True,  # for numerical stability
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Weighted Hilbert-Schmidt inner product ``<absorb(A), absorb(B)>`` of two weighted Tucker tensor
     trains. A and B must share physical shape (same ambient space); ranks/weights may differ."""
-    s = match_types(t3_weighted_inner, locals())
-    _require_weights_stack('t3_weighted_inner', 'weights_A', 'x0_A', s['SA'], s['C'])
-    _require_weights_stack('t3_weighted_inner', 'weights_B', 'x0_B', s['SB'], s['C'])
+    match_types(t3_weighted_inner, locals(), notes={'weights_A': t3_ops._ONE_FOR_A_STACK, 'weights_B': t3_ops._ONE_FOR_A_STACK})
     return t3_inner_product(t3_ops.t3_absorb_weights(x0_A, weights_A),
                             t3_ops.t3_absorb_weights(x0_B, weights_B),
                             use_orthogonalization=use_orthogonalization)

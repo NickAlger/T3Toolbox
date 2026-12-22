@@ -935,13 +935,13 @@ def utv_project_ut3_onto_tangent_space(
             Spec(properties='orthonormal frame, tied if shared_data')
         ],
         x_data: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(nZ, NZ)',     real='(mnZ[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(rZ, nZ, rZ)', real='(mrZ[i], mnZ[i], mrZ[i+1])')],
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+~C+(nZ, NZ)',     real='(mnZ[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+~C+(rZ, nZ, rZ)', real='(mrZ[i], mnZ[i], mrZ[i+1])')],
             Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(nZ,)',   value='mnZ')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(rZ,)', value='mrZ')],
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+~C+(nZ,)',   value='mnZ')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+~C+(rZ,)', value='mrZ')],
                 ],
                 Spec(name='masks')
             ],
@@ -979,6 +979,9 @@ def utv_project_ut3_onto_tangent_space(
     s = match_types(utv_project_ut3_onto_tangent_space, locals(), who=who, notes=tv_operations._METRIC_NOTES)
     _require_legs_open_or_size_one(who or 'utv_project_ut3_onto_tangent_space', s, frame_data[5])
     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame_data)
+    # an axis of size 1 in x's stack: one tensor for that axis of the frames
+    over = lambda a, n: tv_operations._over_stack(a, a.shape[:1] + s['K'] + s['C'], n)
+    x_data = (over(x_data[0], 2), over(x_data[1], 3), x_data[2], tuple(over(m, 1) for m in x_data[3]))
     other_tk, other_tt = ut3_masking.ut3_apply_masks(x_data)
     # x may be padded to another mode width than the frame: its real entries are the first N[i] slots of each mode,
     # as the frame's are, so its mode axis is brought to the frame's width (zeros added, or zero padding dropped)
@@ -1471,7 +1474,7 @@ def utv_concatenate(
         pieces: Sequence[Tuple[
             Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, NDArray, NDArray, NDArray]],
             Tuple[NDArray, NDArray],
-        ]],  # (frame .data, (V, H)) pairs, in order, each a frame and coordinates at it; one stack K + C
+        ]],  # (frame .data, (V, H)) pairs, in order, each a frame and coordinates at it, all with one stack
 ) -> Tuple[
     Tuple[
         Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
