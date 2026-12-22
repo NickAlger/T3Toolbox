@@ -8,6 +8,7 @@ masks decide, ``safety.check_numerical_properties`` where the numbers do.
 refuses, unsafe mode does not, and what needs no condition is accepted. It uses public functions only, so it says what is
 refused whatever does the checking.
 """
+import typing
 import unittest
 from typing import Annotated, Optional, Union
 
@@ -233,6 +234,44 @@ class TestWhatShapesAndMasksDecide(unittest.TestCase):
         one_bad = next(u for (_, good), u in zip(xs, uniform) if not good)
         with self.assertRaisesRegex(ValueError, 'must have minimal ranks'):
             self.minimal(ut3.UniformTuckerTensorTrain.stack(all_good + [one_bad]))
+
+    def test_minimal_ranks_with_sharing(self):
+        """An argument named ``sharing`` makes them the shared ones: the bounds of a shared Tucker rank add over its group."""
+        def shared(x: Annotated[t3.TuckerTensorTrain, Spec(properties='minimal ranks')], sharing=None):
+            return match_types(shared, locals())
+        x = t3.TuckerTensorTrain.randn((6, 6, 6), (4, 4, 2), (1, 2, 2, 1))       # n[0] = 4 is more than r[0]*r[1] = 2
+        self.assertEqual(compute_minimal_ranks(x.shape, *x.ranks, sharing=('a', 'a', 'b')), x.ranks)
+        shared(x, ('a', 'a', 'b'))
+        with self.assertRaisesRegex(ValueError, r'n\[0\] = 4 is more than r\[0\]\*r\[1\] allows'):
+            shared(x)
+
+    def test_squashed(self):
+        """Both boundary legs of size 1: a T3, a frame and a base point, of both layers, an object or its data."""
+        P = Annotated[Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, bvf.T3Frame, ubv.UT3Frame, bvf.T3BasePoint,
+                            ubv.UT3BasePoint], Spec(limitations='squashed')]
+
+        def f(x: P):
+            return match_types(f, locals())
+
+        def raw(x: Annotated[typing.Tuple[
+                Annotated[typing.Sequence[np.ndarray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+                Annotated[typing.Sequence[np.ndarray], Spec(name='tt_cores', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ], Spec(limitations='squashed')]):
+            return match_types(raw, locals())
+        for legs in ((1, 1), (3, 1), (1, 2)):
+            for stack in ((), (2,)):
+                x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (legs[0], 2, 2, legs[1]), stack_shape=stack)
+                p = t3m.MANIFOLD.base_point(x, left_boundary=None, right_boundary=None)
+                ux, up = ut3.UniformTuckerTensorTrain.from_t3(x), ubv.UT3BasePoint.from_t3basepoint(p)
+                for call in (lambda: f(x), lambda: f(p), lambda: f(p.frame), lambda: f(ux), lambda: f(up), lambda: f(up.frame),
+                             lambda: raw(x.data), lambda: raw(tuple(map(list, x.data)))):
+                    with self.subTest(legs=legs, stack=stack), safety.unsafe():
+                        if legs == (1, 1):
+                            call()
+                        else:
+                            with self.assertRaisesRegex(ValueError, 'must be squashed, a limitation of this implementation: its '
+                                                                    'boundary legs have sizes %d and %d' % legs):
+                                call()
 
     def test_prefix_masks(self):
         x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)), n=4, r=3)

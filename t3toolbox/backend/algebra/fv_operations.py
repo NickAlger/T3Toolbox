@@ -763,11 +763,11 @@ def _haar_rows(
 
 def fv_zero_point_frame(
         frame: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-        ],  # C = () (a limitation)
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
+        ],  # no stack: a limitation
         groups:  Tuple[Tuple[int, ...], ...] = (),  # sharing partition (canonical_groups); () = unshared
         seed:    int = ZERO_FRAME_SEED,             # the Haar stream seed: a fixed convention
 ) -> Tuple[
@@ -814,9 +814,8 @@ def fv_zero_point_frame(
     the QR is reproducible to ~1e-15 across BLAS builds.
 
     The result has the template's dtype and backend (numpy or jax, inferred). The draws themselves are
-    host numpy by design -- a convention, not data. A **stacked** template (stack ``C != ()``) raises
-    ``NotImplementedError``: the zero-point frame exists for the optimizers' reference, and the optimizers
-    take an unstacked point (``backend.optimization.optimizers._require_unstacked``).
+    host numpy by design -- a convention, not data. A template has no stack, a limitation: the
+    zero-point frame exists for the optimizers' reference, and the optimizers take a point with no stack.
 
     Examples
     --------
@@ -855,11 +854,6 @@ def fv_zero_point_frame(
     True
     '''
     s = match_types(fv_zero_point_frame, locals())
-    if s['C']:
-        raise NotImplementedError(
-            "fv_zero_point_frame: a STACKED template (stack C = %r) is not supported. The zero-point frame "
-            "exists for the optimizers' Newton reference, and the optimizers take an unstacked point "
-            "(backend.optimization.optimizers._require_unstacked); build it per stack element." % (s['C'],))
     down = frame[0]
     d, N, nD, nU, rL, rR = s['d'], s['N'], s['nD'], s['nU'], s['rL'], s['rR']
 

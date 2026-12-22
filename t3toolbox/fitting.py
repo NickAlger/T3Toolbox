@@ -1070,8 +1070,9 @@ def prepare_fit(
         x0:        Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
         who:       str,                                                         # the optimizer, for the messages
 
-        start_base_point: Optional[Union[bvf.T3BasePoint, ubv.UT3BasePoint]] = None,  # manifold only: x0, reduced, as
-                                                                                      #   a base point of its layer
+        start_base_point: Optional[
+            Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(limitations='squashed')]
+        ] = None,  # manifold only: x0, reduced, as a base point of its layer
 ) -> Tuple[
     bgeo.GeometryOps,  # the backend geometry
     Union[
@@ -1123,7 +1124,9 @@ def local_model(
         regularizer:        Optional[Regularizer] = None,
         hessian:            str = 'gauss_newton',                                       # or 'exact'
         curvature_damping:  Optional[float] = None,                                     # exact only; None: the default
-        base_point:         Optional[Union[bvf.T3BasePoint, ubv.UT3BasePoint]] = None,  # manifold only: x as one
+        base_point: Optional[
+            Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(limitations='squashed')]
+        ] = None,  # manifold only: x as one
         misfit_scale:       Optional[float] = None,                                     # gamma: gamma misfit + rho
 ) -> LocalModel:                                                                        # tangents in and out
     '''The local model of the least-squares fit on ``batch`` at ``x`` through ``geometry`` (:py:class:`LocalModel`).
@@ -1167,7 +1170,8 @@ def local_model(
     Traceback (most recent call last):
     ValueError: ...
     '''
-    match_types(local_model, locals(), given=fb._jets_given(batch), first=('x',), notes=_width_note(batch, x))
+    match_types(local_model, locals(), given=fb._jets_given(batch), first=('x',),
+                notes={**_width_note(batch, x), 'base_point': bgeo._CLOSE_FIRST})
     _require_geometry(geometry)
     uniform, manifold = isinstance(x, ut3.UniformTuckerTensorTrain), _is_manifold(geometry)
     if base_point is not None and not manifold:

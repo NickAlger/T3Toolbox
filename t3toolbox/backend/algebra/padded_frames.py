@@ -110,13 +110,9 @@ def _require_padded_layout(
             Tuple[int, ...], Tuple[int, ...], Tuple[int, ...], Tuple[int, ...]
         ],  # the frame's stores nD, nU, rL, rR, from its caller's parse
 ) -> None:
-    """``ValueError`` unless a frame has the layout this file works with: boundary legs of size 1, a limitation of the
-    implementation; and the stores an orthogonal representation has at the frame's own down and left widths."""
+    """``ValueError`` unless a frame has the layout this file works with, the stores of an orthogonal representation at the
+    frame's own down and left widths."""
     nD, nU, rL, rR = stores
-    if rL[0] != 1 or rR[-1] != 1:
-        raise ValueError('%s: %s has the boundary legs rL[0] = %d and rR[d] = %d. The padded frames are built for '
-                         'boundary legs of size 1 only, a limitation of this implementation.'
-                         % (who, name, rL[0], rR[-1]))
     expected = ranks.compute_orthogonal_representation_ranks(shape, nD, rL)
     if expected == tuple(stores):
         return
@@ -329,11 +325,14 @@ def fv_padded_centers(
 
 
 def fv_padded_frame(
-        old_frame: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(old_nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(old_rL[i], old_nU[i], old_rR[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(old_rL[i], old_nD[i], old_rL[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(old_rR[i], old_nD[i], old_rR[i+1])')],
+        old_frame: Annotated[
+            Tuple[
+                Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(old_nD[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(old_rL[i], old_nU[i], old_rR[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(old_rL[i], old_nD[i], old_rL[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(old_rR[i], old_nD[i], old_rR[i+1])')],
+            ],
+            Spec(limitations='squashed')
         ],
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
@@ -796,11 +795,14 @@ def _end_core(
 
 
 def tv_align_padded_frame(
-        frame: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        frame: Annotated[
+            Tuple[
+                Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            ],
+            Spec(limitations='squashed')
         ],  # a padded frame, its old blocks in the leading slots
         coordinates: Tuple[
             Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='C+(nU[i], N[i])')],
@@ -981,11 +983,14 @@ def _aligning_pass(
 
 
 def fv_aligned_padded_frame(
-        old_frame: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='(old_nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(old_rL[i], old_nU[i], old_rR[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(old_rL[i], old_nD[i], old_rL[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(old_rR[i], old_nD[i], old_rR[i+1])')],
+        old_frame: Annotated[
+            Tuple[
+                Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='(old_nD[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(old_rL[i], old_nU[i], old_rR[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(old_rL[i], old_nD[i], old_rL[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(old_rR[i], old_nD[i], old_rR[i+1])')],
+            ],
+            Spec(limitations='squashed')
         ],  # the frame of the old point at its minimal ranks; fv_empty_frame for the zero tensor
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1

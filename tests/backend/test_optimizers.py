@@ -1640,7 +1640,8 @@ class _FloatCountBatch(bfit.ApplyBatch):
 class TestStackedPointIsRejected(unittest.TestCase):
     """Stacked points: the optimizers reject them, and so does any regularized objective.
 
-    Two separate limitations, both raising NotImplementedError rather than failing obscurely.
+    Two separate limitations: the optimizers' types have no stack (``ValueError``), and a regularizer refuses one
+    (``NotImplementedError``).
 
     (1) Optimizing a stacked point is not supported at all -- the objective is an array of shape ``C``
     and every optimizer reduces it with a Python ``float()``. Before the guard this surfaced as a
@@ -1672,7 +1673,7 @@ class TestStackedPointIsRejected(unittest.TestCase):
                            ('mc_sgd', lambda: problem.mc_sgd(x0, rng, 8, max_iter=2)),
                            ('adam', lambda: problem.adam(x0, rng, 8, max_iter=2))):
             with self.subTest(optimizer=name):
-                with self.assertRaises(NotImplementedError):
+                with self.assertRaisesRegex(ValueError, 'a point with no stack, a limitation'):
                     call()
 
     def test_a_stacked_local_model_still_works(self):
@@ -1698,7 +1699,7 @@ class TestStackedPointIsRejected(unittest.TestCase):
                             ('objective', lambda: problem.objective(self.A.data)),
                             ('newton_cg', lambda: problem.newton_cg(self.A.data, max_newton=1))):
             with self.subTest(entry=label):
-                with self.assertRaises(NotImplementedError):
+                with self.assertRaises(ValueError if label == 'newton_cg' else NotImplementedError):
                     call()
 
     def test_a_regularizer_is_one_of_the_librarys_class(self):

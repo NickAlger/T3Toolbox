@@ -299,7 +299,7 @@ class TestUniformMinimalRank(unittest.TestCase):
     def test_nonminimal_x0_rejected(self):
         x0 = self._x0((2, 2, 2), (1, 3, 3, 1))          # TT bond rank 3 unrealizable for a 2x2x2 core
         self.assertFalse(bool(np.all(x0.has_minimal_ranks())))
-        with self.assertRaisesRegex(ValueError, 'requires a minimal-rank point'):
+        with self.assertRaisesRegex(ValueError, 'x0_data must have minimal ranks, a limitation(.|\\n)*uniform_minimal'):
             bgeo.UniformManifoldGeometryOps.from_point(x0.data)
         bgeo.UniformCorewiseGeometryOps.from_point(x0.data)          # additive: no retraction to desync
 
@@ -313,7 +313,7 @@ class TestUniformMinimalRank(unittest.TestCase):
         self.assertNotEqual([int(n) for n in ranks.compute_minimal_ranks(shape, tk, tt)[0]], list(tk))
         x0 = self._x0(tk, tt)
         bgeo.UniformManifoldGeometryOps.from_point(x0.data, sharing)
-        with self.assertRaisesRegex(ValueError, 'requires a minimal-rank point'):
+        with self.assertRaisesRegex(ValueError, 'x0_data must have minimal ranks, a limitation(.|\\n)*uniform_minimal'):
             bgeo.UniformManifoldGeometryOps.from_point(x0.data)
 
     def test_a_local_model_at_a_nonminimal_point(self):

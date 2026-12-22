@@ -944,14 +944,15 @@ class Spec:
 
     A ``Spec`` of the fields below says what holds of an object as a whole, and stands beside its class, or beside the
     ``Union`` of the ragged and the uniform class: ``Annotated['T3Tangent', Spec(frame='F', properties='orthonormal frame')]``.
-    It has none of the fields above, and :py:func:`match_types` does not read it
-    (:py:func:`~t3toolbox.safety.check_numerical_properties` does):
+    It has none of the fields above. :py:func:`match_types` checks what shapes and masks decide, and
+    :py:func:`~t3toolbox.safety.check_numerical_properties` what needs the numbers:
 
     - ``frame``: a letter; objects with one letter are at one frame (a frame is itself);
     - ``point``: a letter; objects with one letter belong to one point. Stated only, not checked;
     - ``properties``: words from a closed list (:py:data:`PROPERTIES`), with commas between them; each may end in a
       condition, ``if entrywise``, ``if not entrywise``, or, on a return, ``if x``: it has the property if ``x`` has.
-      On an argument it is what must hold, on a return what does.
+      On an argument it is what must hold, on a return what does;
+    - ``limitations``: the same words, of an argument: what the implementation asks for and the mathematics does not.
 
     The Python type says the rest (:py:func:`signature_patterns`). Words on the letters (``n[i] = nD[i] + nU[i]``) are
     not type information: they go in a comment beside the annotation, or in the docstring. Fields that do not go
@@ -979,6 +980,7 @@ class Spec:
     frame:       typ.Optional[str] = None
     point:       typ.Optional[str] = None
     properties:  typ.Optional[str] = None
+    limitations: typ.Optional[str] = None
 
     def __new__(cls, *args, **fields):
         if args:
@@ -1003,11 +1005,12 @@ class Spec:
 #: The words of ``Spec(properties=)``. ``orthogonal(tt[i])``: every other core is orthogonal towards TT core ``i``, so
 #: ``orthogonal(tt[d-1])`` is left-orthogonal form and ``orthogonal(tt[0])`` right-orthogonal form; ``orthogonal(tucker[i])``
 #: likewise. ``tied``: tied within each sharing group, the Tucker factors of a point, or a vector. ``minimal ranks`` and
-#: ``prefix masks`` (the real slots of every mask come first) are read from shapes and masks: :py:func:`match_types` checks them.
+#: ``prefix masks`` (the real slots of every mask come first) are read from shapes and masks, and so is ``squashed`` (both boundary
+#: legs have size 1, as ``squash_tails`` leaves them): :py:func:`match_types` checks them. ``Spec(limitations=)`` has the same words.
 PROPERTIES = ('orthonormal frame', 'orthogonal(tt[i])', 'orthogonal(tucker[i])', 'tied', 'gauged', 'minimal ranks',
-              'prefix masks')
+              'prefix masks', 'squashed')
 
-_STATEMENT = ('frame', 'point', 'properties')
+_STATEMENT = ('frame', 'point', 'properties', 'limitations')
 _PROPERTY = re.compile(r'(?P<word>orthogonal\((?:tt|tucker)\[[\w+\- ]+\]\)|[a-z]+(?: (?!if )[a-z]+)*)'
                        r'(?: if (?P<negated>not )?(?P<condition>(?!not$)\w+))?')
 
@@ -1024,6 +1027,7 @@ class Statement(typ.NamedTuple):
     frame:       typ.Optional[str]
     point:       typ.Optional[str]
     properties:  typ.Tuple[Property, ...]
+    limitations: typ.Tuple[Property, ...] = ()       # of an argument: required by the implementation, not by the mathematics
 
 
 def _is_statement(spec: Spec) -> bool:
@@ -1040,21 +1044,23 @@ def _read_statement(spec: Spec) -> Statement:
         refuse("each field is a string, as the language writes it: frame='F'")
     others = [f.name for f in dataclasses.fields(spec) if f.name not in _STATEMENT and getattr(spec, f.name) is not None]
     if others:
-        refuse('frame, point and properties are of an object as a whole, and %s of an array: write a Spec for each'
+        refuse('frame, point, properties and limitations are of an object as a whole, and %s of an array: write a Spec for each'
                % ' and '.join(others))
     for field in ('frame', 'point'):
         letter = getattr(spec, field)
         if letter is not None and not letter.isidentifier():
             refuse("%s is a letter, %s='F'" % (field, field))
-    found = []
-    for text in _split_top(spec.properties, ',') if spec.properties is not None else ():
-        m = _PROPERTY.fullmatch(text.strip())
-        word = m and re.sub(r'\[.*\]', '[i]', m['word'])
-        if word not in PROPERTIES:
-            refuse('%r is not a property. The properties are %s; one may end in a condition, "gauged if not entrywise"'
-                   % (text.strip(), ', '.join(PROPERTIES)))
-        found.append(Property(m['word'], m['condition'], bool(m['negated'])))
-    return Statement(spec.frame, spec.point, tuple(found))
+    def read(field):
+        found = []
+        for text in _split_top(field, ',') if field is not None else ():
+            m = _PROPERTY.fullmatch(text.strip())
+            if (m and re.sub(r'\[.*\]', '[i]', m['word'])) not in PROPERTIES:
+                refuse('%r is not a property. The properties are %s; one may end in a condition, "gauged if not entrywise"'
+                       % (text.strip(), ', '.join(PROPERTIES)))
+            found.append(Property(m['word'], m['condition'], bool(m['negated'])))
+        return tuple(found)
+
+    return Statement(spec.frame, spec.point, read(spec.properties), read(spec.limitations))
 
 
 def _without_statements(annotation, namespace: typ.Dict[str, typ.Any]):
@@ -1081,8 +1087,10 @@ def _statements(annotation, namespace) -> typ.List[typ.Tuple[typ.Tuple[type, ...
     if not specs:
         return _statements(typ.get_args(annotation)[0], namespace)
     classes = tuple(_evaluated(c, namespace) for c in _union_members(_evaluated(typ.get_args(annotation)[0], namespace)))
+    if len(specs) == 1 and all(typ.get_origin(c) is tuple for c in classes) and specs[0].frame is specs[0].point is None:
+        return [((tuple, list), _read_statement(specs[0]))]                      # the data of an object, spelled out
     if len(specs) > 1 or not all(isinstance(c, type) and dataclasses.is_dataclass(c) for c in classes):
-        raise SyntaxError('%r stands beside a class, or a Union of classes, and once; the Python type beside it is %s'
+        raise SyntaxError('%r stands beside a class, a Union of classes or (without a frame or a point) a tuple of parts, and once; the Python type beside it is %s'
                           % (specs[0], typ.get_args(annotation)[0]))
     return [(classes, _read_statement(specs[0]))]
 
@@ -1102,40 +1110,60 @@ def _letters_by_frame(choices, annotation, namespace: typ.Dict[str, typ.Any]):
     return out
 
 
-def _above_minimal(fields: typ.Tuple) -> typ.Optional[str]:
+def _above_minimal(fields: typ.Sequence, sharing: typ.Optional[typ.Sequence]) -> typ.Optional[str]:
     """The first rank of a T3, ``(tucker_cores, tt_cores)`` or ``(tucker_supercore, tt_supercore, shape, masks)``, that is larger
     than its neighbours allow, in words; ``None`` if its ranks are minimal. A boundary leg keeps its size, and bounds the
-    ranks beside it."""
+    ranks beside it. ``sharing``: a group label for each mode, the bounds of a shared Tucker rank add over its group."""
     if len(fields) == 2:
         N = [B.shape[-1] for B in fields[0]]
         n = [np.array(B.shape[-2]) for B in fields[0]]
         r = [np.array(G.shape[-3]) for G in fields[1]] + [np.array(G.shape[-1]) for G in fields[1][-1:]]
     else:
-        N, (n, r) = fields[2], (mask.sum(axis=-1) for mask in fields[3])
+        N, (n, r) = fields[2], (np.asarray(mask).sum(axis=-1) for mask in fields[3])
     d = len(N)
+    groups = [[j for j in range(d) if j == i or sharing is not None and sharing[j] == sharing[i]] for i in range(d)]
     for i in range(d):
-        for name, rank, bounds in (('n[%d]' % i, n[i], (('N[%d]' % i, N[i]), ('r[%d]*r[%d]' % (i, i + 1), r[i] * r[i + 1]))),
-                                   ('r[%d]' % i, r[i], (('n[%d]*r[%d]' % (i, i + 1), n[i] * r[i + 1]),) if i > 0 else ()),
-                                   ('r[%d]' % (i + 1), r[i + 1], (('r[%d]*n[%d]' % (i, i), r[i] * n[i]),) if i < d - 1 else ())):
-            for text, bound in bounds:
-                if np.any(rank > bound):
-                    k = np.argmax(np.ravel(rank > bound))            # the first stack element that breaks it
-                    return '%s = %d is more than %s = %d' % (name, np.ravel(rank)[k], text,
-                                                             np.ravel(np.broadcast_to(bound, np.shape(rank)))[k])
+        products = ' + '.join('r[%d]*r[%d]' % (j, j + 1) for j in groups[i])
+        bounds = [('n[%d]' % i, n[i], 'N[%d]' % i, N[i]),
+                  ('n[%d]' % i, n[i], products, sum(np.minimum(N[j], r[j] * r[j + 1]) for j in groups[i]))]
+        if i > 0:
+            bounds.append(('r[%d]' % i, r[i], 'n[%d]*r[%d]' % (i, i + 1), n[i] * r[i + 1]))
+        if i < d - 1:
+            bounds.append(('r[%d]' % (i + 1), r[i + 1], 'r[%d]*n[%d]' % (i, i), r[i] * n[i]))
+        for name, rank, text, bound in bounds:
+            above = np.ravel(rank > bound)
+            if above.any():                          # shown for the first stack element that breaks it
+                return '%s = %d is more than %s allows' % (name, np.ravel(rank)[np.argmax(above)], text)
     return None
 
 
-def _with_gaps(fields: typ.Tuple) -> typ.Optional[str]:
+def _wide_legs(fields: typ.Sequence, sharing=None) -> typ.Optional[str]:
+    """Says which sizes the boundary legs of a T3 or a frame have, or of an object that holds a frame first; ``None`` if both
+    are 1 (0 for a rank-0 end)."""
+    if isinstance(fields[0], (tuple, list)) and (len(fields[0]) == 6 or isinstance(fields[0][0], (tuple, list))):
+        return _wide_legs(fields[0])
+    first, last = (fields[1], fields[1]) if len(fields) == 2 or len(fields[3]) == 2 else (fields[2], fields[3])
+    if len(fields) in (2, 4) and isinstance(first, (tuple, list)):                # ragged
+        legs = first[0].shape[-3], last[-1].shape[-1]
+    else:
+        masks = fields[-1]                                                        # (mn, mr), or (mnD, mnU, mrL, mrR)
+        legs = tuple(int(np.asarray(m).sum(axis=-1).max(initial=0)) for m in (masks[1 if len(masks) == 2 else 2][0], masks[-1][-1]))
+    return None if max(legs) <= 1 else 'its boundary legs have sizes %d and %d' % legs
+
+
+def _with_gaps(fields: typ.Sequence, sharing=None) -> typ.Optional[str]:
     """Says that a mask among the arrays of an object has a slot of padding before a real one; ``None`` if none has."""
     for value in fields:
-        if isinstance(value, tuple) and _with_gaps(value):
+        if isinstance(value, (tuple, list)) and _with_gaps(value):
             return _with_gaps(value)
         if type(value) is np.ndarray and value.dtype == bool and np.any(value[..., 1:] & ~value[..., :-1]):
             return 'a mask has a slot of padding before a real one'
     return None
 
 
-_STRUCTURAL = {'minimal ranks': _above_minimal, 'prefix masks': _with_gaps}   # property -> why an object has it not, or None
+# property -> (how a refusal says it, the function that says why an object has it not, or None)
+_STRUCTURAL = {'minimal ranks': ('have minimal ranks', _above_minimal), 'prefix masks': ('have prefix masks', _with_gaps),
+               'squashed': ('be squashed', _wide_legs)}
 
 
 def is_asked_for(p: Property, names: typ.Mapping[str, typ.Any], who: str, argument: str) -> bool:
@@ -1150,15 +1178,17 @@ def is_asked_for(p: Property, names: typ.Mapping[str, typ.Any], who: str, argume
 
 
 def _check_structural_properties(function, values, fields: typ.Mapping[str, typ.Any], who: str) -> None:
-    """The properties of the arguments that shapes and masks decide (:py:data:`_STRUCTURAL`). ``fields``: the objects among
-    the arguments, taken apart."""
+    """The properties and limitations of the arguments that shapes and masks decide (:py:data:`_STRUCTURAL`). ``fields``: the
+    arguments, an object taken apart. An argument named ``sharing`` is the group label of each mode."""
     for name, found in signature_statements(function).items():
         for classes, statement in found if name in fields else ():
-            for p in statement.properties if isinstance(values[name], classes) else ():
+            for p in statement.properties + statement.limitations if isinstance(values[name], classes) else ():
                 if p.word in _STRUCTURAL and is_asked_for(p, values, who, name):
-                    why = _STRUCTURAL[p.word](fields[name])
+                    must, why_not = _STRUCTURAL[p.word]
+                    why = why_not(fields[name], values.get('sharing'))
                     if why is not None:
-                        raise _Refusal(ValueError, (name,), '%s must have %s: %s.' % (name, p.word, why))
+                        raise _Refusal(ValueError, (name,), '%s must %s%s: %s.' % (
+                            name, must, ', a limitation of this implementation' if p in statement.limitations else '', why))
 
 
 _STATEMENTS: 'weakref.WeakKeyDictionary' = weakref.WeakKeyDictionary()    # function -> what its signature states
@@ -2592,7 +2622,7 @@ def match_types(
                     raise _refused(refusal, who, notes) from None
             taken[name] = (value, pattern)
         arguments = {**taken, **arguments}
-        structural = {name: value for name, (value, _) in taken.items() if name in objects} if stated else {}
+        structural = {name: value for name, (value, _) in taken.items() if name in stated}
     if first:                                        # the arguments named first are read first: a conflict blames a later one
         unknown = [name for name in first if name not in arguments]
         if unknown:

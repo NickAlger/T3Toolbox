@@ -140,8 +140,23 @@ def _frontend_draw(
 def gradient_descent(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
 
-        batch:  Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],
-        x0:     Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point
+        batch: Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],
+
+        x0: Union[
+            Annotated[
+                t3.TuckerTensorTrain,
+                Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')
+            ],
+            Annotated[
+                ut3.UniformTuckerTensorTrain,
+                Spec(name='tucker_supercore',       shape='(d,)+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='tt_supercore',           shape='(d,)+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r,)', value='mr')
+            ],
+        ],  # initial point; no stack: a limitation
 
         regularizer:   Optional[Regularizer] = None,  # e.g. optimizers.IdentityRegularizer(λ)
         g0_reference:  Optional[str] = None,    # the stop's ‖g0‖: None = the geometry's own ('zero' on manifolds); 'zero'
@@ -153,16 +168,16 @@ def gradient_descent(
     Union[
         Annotated[
             t3.TuckerTensorTrain,
-            Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])'),
-            Spec(name='tt_cores',     len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])')
+            Spec(name='tucker_cores', len='d', elm_shape='(n_opt[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='(r_opt[i], n_opt[i], r_opt[i+1])')
         ],
         Annotated[
             ut3.UniformTuckerTensorTrain,
-            Spec(name='tucker_supercore',       shape='(d,)+C+(n_opt, N)',            real='(mn_opt[i], N[i])'),
-            Spec(name='tt_supercore',           shape='(d,)+C+(r_opt, n_opt, r_opt)', real='(mr_opt[i], mn_opt[i], mr_opt[i+1])'),
+            Spec(name='tucker_supercore',       shape='(d,)+(n_opt, N)',            real='(mn_opt[i], N[i])'),
+            Spec(name='tt_supercore',           shape='(d,)+(r_opt, n_opt, r_opt)', real='(mr_opt[i], mn_opt[i], mr_opt[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n_opt,)',   value='mn_opt'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r_opt,)', value='mr_opt')
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
         ],
     ],  # x_opt, in x0's representation: n_opt[i] <= n[i], r_opt[i] <= r[i] (x0 is reduced to minimal ranks on a
         #   manifold geometry, and a manifold retraction may lower a rank)
@@ -204,7 +219,22 @@ def mc_sgd(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # MANIFOLD intended
 
         batch:       Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],  # its full data
-        x0:          Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],               # initial point
+
+        x0: Union[
+            Annotated[
+                t3.TuckerTensorTrain,
+                Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')
+            ],
+            Annotated[
+                ut3.UniformTuckerTensorTrain,
+                Spec(name='tucker_supercore',       shape='(d,)+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='tt_supercore',           shape='(d,)+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r,)', value='mr')
+            ],
+        ],  # initial point; no stack: a limitation
         rng:         np.random.Generator,                                                     # passed to the draw
         batch_size:  int,                                                                     # samples per minibatch (the default
                                                                                  #   flat draw's; unread with a draw)
@@ -219,16 +249,16 @@ def mc_sgd(
     Union[
         Annotated[
             t3.TuckerTensorTrain,
-            Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])'),
-            Spec(name='tt_cores',     len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])')
+            Spec(name='tucker_cores', len='d', elm_shape='(n_opt[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='(r_opt[i], n_opt[i], r_opt[i+1])')
         ],
         Annotated[
             ut3.UniformTuckerTensorTrain,
-            Spec(name='tucker_supercore',       shape='(d,)+C+(n_opt, N)',            real='(mn_opt[i], N[i])'),
-            Spec(name='tt_supercore',           shape='(d,)+C+(r_opt, n_opt, r_opt)', real='(mr_opt[i], mn_opt[i], mr_opt[i+1])'),
+            Spec(name='tucker_supercore',       shape='(d,)+(n_opt, N)',            real='(mn_opt[i], N[i])'),
+            Spec(name='tt_supercore',           shape='(d,)+(r_opt, n_opt, r_opt)', real='(mr_opt[i], mn_opt[i], mr_opt[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n_opt,)',   value='mn_opt'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r_opt,)', value='mr_opt')
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
         ],
     ],  # x_opt, in x0's representation: n_opt[i] <= n[i], r_opt[i] <= r[i] (x0 is reduced to minimal ranks on a
         #   manifold geometry, and a manifold retraction may lower a rank)
@@ -250,7 +280,22 @@ def adam(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # COREWISE intended
 
         batch:       Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],  # its full data
-        x0:          Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],               # initial point
+
+        x0: Union[
+            Annotated[
+                t3.TuckerTensorTrain,
+                Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')
+            ],
+            Annotated[
+                ut3.UniformTuckerTensorTrain,
+                Spec(name='tucker_supercore',       shape='(d,)+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='tt_supercore',           shape='(d,)+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r,)', value='mr')
+            ],
+        ],  # initial point; no stack: a limitation
         rng:         np.random.Generator,                                                     # passed to the draw
         batch_size:  int,                                                                     # samples per minibatch (the default
                                                                                  #   flat draw's; unread with a draw)
@@ -264,16 +309,16 @@ def adam(
     Union[
         Annotated[
             t3.TuckerTensorTrain,
-            Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])'),
-            Spec(name='tt_cores',     len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])')
+            Spec(name='tucker_cores', len='d', elm_shape='(n_opt[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='(r_opt[i], n_opt[i], r_opt[i+1])')
         ],
         Annotated[
             ut3.UniformTuckerTensorTrain,
-            Spec(name='tucker_supercore',       shape='(d,)+C+(n_opt, N)',            real='(mn_opt[i], N[i])'),
-            Spec(name='tt_supercore',           shape='(d,)+C+(r_opt, n_opt, r_opt)', real='(mr_opt[i], mn_opt[i], mr_opt[i+1])'),
+            Spec(name='tucker_supercore',       shape='(d,)+(n_opt, N)',            real='(mn_opt[i], N[i])'),
+            Spec(name='tt_supercore',           shape='(d,)+(r_opt, n_opt, r_opt)', real='(mr_opt[i], mn_opt[i], mr_opt[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n_opt,)',   value='mn_opt'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r_opt,)', value='mr_opt')
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
         ],
     ],  # x_opt, in x0's representation: n_opt[i] <= n[i], r_opt[i] <= r[i] (x0 is reduced to minimal ranks on a
         #   manifold geometry, and a manifold retraction may lower a rank)
@@ -301,8 +346,23 @@ def adam(
 def newton_cg(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # MANIFOLD intended
 
-        batch:  Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],
-        x0:     Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point (zero is fine on a manifold)
+        batch: Union[_fitting.ProbeBatch, _fitting.ApplyBatch, _fitting.EntriesBatch],
+
+        x0: Union[
+            Annotated[
+                t3.TuckerTensorTrain,
+                Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')
+            ],
+            Annotated[
+                ut3.UniformTuckerTensorTrain,
+                Spec(name='tucker_supercore',       shape='(d,)+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='tt_supercore',           shape='(d,)+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n,)',   value='mn'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r,)', value='mr')
+            ],
+        ],  # initial point (zero is fine on a manifold); no stack: a limitation
 
         regularizer: Optional[Regularizer] = None,  # e.g. optimizers.IdentityRegularizer(λ)
 
@@ -338,9 +398,9 @@ def newton_cg(
         tr_radius0:         Optional[float] = None,  # trust region only: Δ0 > 0; None = the GN Cauchy length
         *,
 
-        start_base_point: Optional[Union[bvf.T3BasePoint, ubv.UT3BasePoint]] = None,  # x0 (after its reduction) as a
-                                                                                       #   base point of its layer, for
-                                                                                       #   iteration 0
+        start_base_point: Optional[
+            Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(limitations='squashed')]
+        ] = None,  # x0 (after its reduction) as a base point of its layer, for iteration 0
 
         timing: bool = False,  # True: stats['timing'], the seconds by phase (changes no number)
 
@@ -352,16 +412,16 @@ def newton_cg(
     Union[
         Annotated[
             t3.TuckerTensorTrain,
-            Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])'),
-            Spec(name='tt_cores',     len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])')
+            Spec(name='tucker_cores', len='d', elm_shape='(n_opt[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='(r_opt[i], n_opt[i], r_opt[i+1])')
         ],
         Annotated[
             ut3.UniformTuckerTensorTrain,
-            Spec(name='tucker_supercore',       shape='(d,)+C+(n_opt, N)',            real='(mn_opt[i], N[i])'),
-            Spec(name='tt_supercore',           shape='(d,)+C+(r_opt, n_opt, r_opt)', real='(mr_opt[i], mn_opt[i], mr_opt[i+1])'),
+            Spec(name='tucker_supercore',       shape='(d,)+(n_opt, N)',            real='(mn_opt[i], N[i])'),
+            Spec(name='tt_supercore',           shape='(d,)+(r_opt, n_opt, r_opt)', real='(mr_opt[i], mn_opt[i], mr_opt[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n_opt,)',   value='mn_opt'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r_opt,)', value='mr_opt')
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n_opt,)',   value='mn_opt'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r_opt,)', value='mr_opt')
         ],
     ],  # x_opt, in x0's representation: n_opt[i] <= n[i], r_opt[i] <= r[i] (x0 is reduced to minimal ranks on a
         #   manifold geometry, and a manifold retraction may lower a rank)

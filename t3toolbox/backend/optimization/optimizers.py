@@ -67,39 +67,9 @@ _NEWTON_HESSIAN_MODES = bfit._HESSIAN_MODES + ('switch',)       # newton_cg's: '
 # --------------------------------------------------------------------------------------------------
 # Optimizers
 # --------------------------------------------------------------------------------------------------
-def _require_unstacked(
-        geom: bgeo.GeometryOps,
-        x0: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        ],  # the initial point; uniform: the bare supercore pair
-        who: str,  # the optimizer name, for the message
-) -> None:
-    """Structural guard: **optimizing a STACKED point is not supported.**
-
-    A stacked point carries a batch of base points ``C``, so every objective the optimizers consume is
-    an array of shape ``C``, one value per element -- but their convergence tests, Armijo line searches
-    and plateau detection all reduce it with a Python ``float()``. Left alone the failure is a
-    ``TypeError`` (or a broadcast error) from deep inside the loop, and for ``adam`` only once its loss
-    logging first fires, tens of iterations in. Raise at entry instead.
-
-    Fit the stack elements separately (``backend.algebra.stacking.unstack``), or build the local model directly
-    -- :py:func:`local_model` and the frontend ``fitting.LocalModel`` DO support a stacked point
-    and return a shape-``C`` objective, so rolling your own loop over a stacked fit works. It is only
-    the library optimizers' scalar reductions that do not. (A **regularizer** on a stacked point is a
-    separate matter and raises on that path too --
-    ``regularization.require_regularizer``.) A possible future
-    feature.
-
-    Structural (a shape question), so it raises in both safety modes and is jit-safe."""
-    stack = tuple(geom.stack_shape(x0))
-    if stack:
-        raise NotImplementedError(
-            "%s: optimizing a STACKED point (stack C = %r) is not supported. The objective is an array "
-            "of shape C -- one value per stack element -- and the optimizers' convergence tests and line "
-            "searches reduce it to a scalar. Fit the elements separately (backend.algebra.stacking.unstack), or "
-            "drive your own loop from local_model / fitting.LocalModel, which do support a "
-            "stacked point." % (who, stack))
+_NO_STACK = {'x0': "The optimizers take a point with no stack, a limitation of this implementation: their stopping tests and line searches "
+                   'need one objective value, and a stack has one for each element. Fit the elements separately '
+                   '(backend.algebra.stacking.unstack), or drive your own loop from local_model, which takes a stack.'}
 
 
 def _array_leaves(
@@ -362,8 +332,8 @@ def gradient_descent(
         geom: bgeo.GeometryOps,
         batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],
         x0: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
         ],  # initial cores (B, G); uniform: the bare supercore pair
         regularizer:              Optional[Regularizer] = None,
         n_iter:                   int = 100,
@@ -376,8 +346,8 @@ def gradient_descent(
         g0norm:                   Optional[float] = None,  # explicit ‖g_0‖ for the stop (wins; > 0)
 ) -> Tuple[
     Tuple[
-        Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])')],
-        Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])')],
+        Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n_opt[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r_opt[i], n_opt[i], r_opt[i+1])')],
     ],  # x_cores, the last point: n_opt[i] <= n[i], r_opt[i] <= r[i] (a manifold retraction may lower a rank)
     dict,  # stats
 ]:
@@ -399,8 +369,7 @@ def gradient_descent(
     :py:func:`newton_cg` -- by default the gradient norm at the zero tensor of ``x0``'s ranks on a manifold
     geometry, the warm-start ``‖g(x0)‖`` on a corewise one. ``g0norm``, a number, is the reference itself, as
     ``g0norm_newton`` is :py:func:`newton_cg`'s: given, it wins and nothing is resolved."""
-    match_types(gradient_descent, locals(), given=bfit._jets_given(batch), first=('x0',))
-    _require_unstacked(geom, x0, 'gradient_descent')
+    match_types(gradient_descent, locals(), given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
     olsf = str(on_line_search_failure).lower()
     if olsf not in ('stop', 'accept'):
         raise ValueError("on_line_search_failure must be 'stop' or 'accept'; got %r" % (on_line_search_failure,))
@@ -446,8 +415,8 @@ def mc_sgd(
         geom: bgeo.GeometryOps,
         batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
         x0: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
         ],  # initial cores (B, G); uniform: the bare supercore pair
         rng:          np.random.Generator,        # passed to the draw each step
         batch_size:   int,                        # samples per minibatch (the default flat draw's; unread with a draw)
@@ -461,8 +430,8 @@ def mc_sgd(
         use_jit:      bool = False,               # jit the per-step kernel (gradient + Cauchy step + retract) when jax
 ) -> Tuple[
     Tuple[
-        Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])')],
-        Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])')],
+        Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n_opt[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r_opt[i], n_opt[i], r_opt[i+1])')],
     ],  # x_cores, the last point: n_opt[i] <= n[i], r_opt[i] <= r[i] (a manifold retraction may lower a rank)
     dict,  # stats
 ]:
@@ -480,8 +449,7 @@ def mc_sgd(
     minibatches; the full-batch stop check stays on the host), auto-converting numpy inputs to jax first
     (:py:func:`_prepare_jit_inputs`) -- so the
     **default** draw then slices the on-device batch (a custom ``draw`` should return jax batches to stay on device)."""
-    match_types(mc_sgd, locals(), given=bfit._jets_given(batch), first=('x0',))
-    _require_unstacked(geom, x0, 'mc_sgd')
+    match_types(mc_sgd, locals(), given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
     x0, batch = _prepare_jit_inputs(use_jit, x0, batch)
     draw = draw if draw is not None else bfit.flat_draw(batch, batch_size)
     a_smooth = 1.0 - math.exp(-1.0 / smooth_tau)
@@ -507,8 +475,8 @@ def adam(
         geom: bgeo.GeometryOps,
         batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
         x0: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
         ],  # initial cores (B, G); uniform: the bare supercore pair
         rng:          np.random.Generator,        # passed to the draw each step
         batch_size:   int,                        # samples per minibatch (the default flat draw's; unread with a draw)
@@ -522,8 +490,8 @@ def adam(
         use_jit:      bool = False,               # jit the per-step kernel (gradient + Adam update + retract) when jax
 ) -> Tuple[
     Tuple[
-        Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])')],
-        Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])')],
+        Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n_opt[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r_opt[i], n_opt[i], r_opt[i+1])')],
     ],  # x_cores, the last point: n_opt[i] <= n[i], r_opt[i] <= r[i] (a manifold retraction may lower a rank)
     dict,  # stats
 ]:
@@ -539,8 +507,7 @@ def adam(
     ``use_jit`` jits the per-step kernel (``lr_t``/``t`` flow in as traced args, so the schedule does not force a
     recompile), auto-converting numpy inputs to jax first (:py:func:`_prepare_jit_inputs`). ``stats['losses']`` is
     the full-batch objective (:py:func:`point_objective`) every 50 steps."""
-    match_types(adam, locals(), given=bfit._jets_given(batch), first=('x0',))
-    _require_unstacked(geom, x0, 'adam')
+    match_types(adam, locals(), given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
     x0, batch = _prepare_jit_inputs(use_jit, x0, batch)
     b1, b2 = betas
 
@@ -1243,8 +1210,8 @@ def newton_cg(
         geom: bgeo.GeometryOps,
         batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # uniform: packed, pack_batch
         x0: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
         ],  # initial cores (B, G); uniform: the bare supercore pair
         regularizer: Optional[Regularizer] = None,
 
@@ -1288,8 +1255,8 @@ def newton_cg(
         switch_track:             Optional[str] = None,    # None = 'countable'; 'countable' | 'all': the rows that track
 ) -> Tuple[
     Tuple[
-        Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])')],
-        Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])')],
+        Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n_opt[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r_opt[i], n_opt[i], r_opt[i+1])')],
     ],  # x_cores, the last point: n_opt[i] <= n[i], r_opt[i] <= r[i] (a manifold retraction may lower a rank)
     dict,  # stats
 ]:
@@ -1475,9 +1442,8 @@ def newton_cg(
     >>> gn['newton_steps'] > 2 * ex['newton_steps']     # Gauss-Newton is linear here; exact has the Newton tail
     True
     """
-    match_types(newton_cg, locals(), given=bfit._jets_given(batch), first=('x0',))
+    match_types(newton_cg, locals(), given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
     t_entry = time.perf_counter() if timing else None                   # timing: the run's first reading
-    _require_unstacked(geom, x0, 'newton_cg')
     olsf = str(on_line_search_failure).lower()
     if olsf not in ('stop', 'accept'):
         raise ValueError("on_line_search_failure must be 'stop' or 'accept'; got %r" % (on_line_search_failure,))

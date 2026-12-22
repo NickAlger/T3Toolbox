@@ -445,7 +445,9 @@ All notable changes to T3Toolbox are documented here. The format follows
   what to write.
 - **Signatures can state what holds of an object as a whole**: `Spec(frame='F', point='X', properties='orthonormal frame, tied')`,
   and `safety.check_numerical_properties(f, locals())` checks, in safe mode, those that need the numbers; `match_types` checks
-  `minimal ranks`, `prefix masks` and the structure of a frame, in every mode. The geometries of
+  `minimal ranks`, `prefix masks`, `squashed` (boundary legs of size 1) and the structure of a frame, in every mode.
+  `Spec(limitations=)` takes the same words, for what the implementation asks and the mathematics does not. A stacked start of an
+  optimizer is now a `ValueError`, where it was a `NotImplementedError`. The geometries of
   `t3toolbox.manifold` do so; what they refuse is unchanged, and some refusals are worded differently.
 
 ### Fixed

@@ -472,11 +472,16 @@ def riesz(
 | `gauged` | a tangent | its coordinates satisfy the gauge conditions |
 | `minimal ranks` | a T3 | its ranks are the structural minimum, its boundary legs as they are (with sharing, the shared one) |
 | `prefix masks` | a uniform object | on every edge the real slots come first, and the padding after them |
+| `squashed` | a T3, a frame, a base point | both boundary legs have size 1, as `squash_tails` leaves them |
 
 A property may end in a condition: `gauged if not entrywise` reads the argument `entrywise`, and on a return
 `minimal ranks if x` says that the result has the property if the argument `x` has it.
 
-What shapes and masks decide, `match_types` checks, in every mode: `minimal ranks`, `prefix masks`, and that arguments at one
+`limitations=` takes the same words, on an argument: what the implementation asks for and the mathematics does not,
+`Spec(limitations='squashed')`. It is checked in the same way, and a search for it lists what could be lifted. A property or a
+limitation may also stand beside the raw data of an object, `Annotated[Tuple[...], Spec(limitations='squashed')]`.
+
+What shapes and masks decide, `match_types` checks, in every mode: `minimal ranks`, `prefix masks`, `squashed`, and that arguments at one
 frame `F` have one structure. An argument at another frame `G`, named by its class alone, has ranks of its own (`rL_G`, `nD_G`);
 the two frames share `N` and the stacks. What needs the numbers, `safety.check_numerical_properties(f, locals())` checks in safe
 mode, on the next line: that the arguments at one frame are at the same one, `orthonormal frame` and `tied`. The rest is stated for

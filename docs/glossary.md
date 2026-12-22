@@ -184,7 +184,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   factor. `None` means unshared. [Shared Tucker factors](sharing.md)
 - **squash tails** (`squash_tails`). Contract the closing vectors (ones by default) into the end cores, so the closed
   boundary bonds become 1; the closed tensor is unchanged. On a frame, base point or tangent, into every core that
-  carries the tensor's legs; the result is not orthonormal on a wide leg. [Boundary legs](boundary_legs.md)
+  carries the tensor's legs; the result is not orthonormal on a wide leg. An object whose two boundary legs have size 1 is
+  **squashed**. [Boundary legs](boundary_legs.md)
 - **stack** (also: stacking, batching). Three meanings: (1) the leading `stack_shape` axes on one object's cores;
   (2) `backend/algebra/stacking.py`'s conversion between a tree of objects and one stacked object; (3) the uniform supercore.
   [Three meanings](batching_and_stacking.md#1-stacking-means-three-different-things)

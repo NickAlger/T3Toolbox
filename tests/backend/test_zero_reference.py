@@ -174,12 +174,12 @@ class TestZeroPointFrame(unittest.TestCase):
         sharing group needs one factor shape."""
         stacked = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1),
                                                                 stack_shape=(2,))).frame.data
-        with self.assertRaisesRegex(NotImplementedError, '_require_unstacked'):
+        with self.assertRaisesRegex(ValueError, 'axes'):
             fvo.fv_zero_point_frame(stacked)
         ux = ut3.UniformTuckerTensorTrain.from_t3(
             t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,)))
         uframe = ufc.ut3_orthogonal_representations(ux.data)[0]
-        with self.assertRaisesRegex(NotImplementedError, '_require_unstacked'):
+        with self.assertRaisesRegex(ValueError, 'axes'):
             ufo.ufv_zero_point_frame(uframe)
         with self.assertRaises(ValueError):                                 # modes 0 and 1: ranks 2 vs 3
             fvo.fv_zero_point_frame(_template((6, 6, 5), (2, 3, 2), (1, 3, 2, 1)), ((0, 1), (2,)))

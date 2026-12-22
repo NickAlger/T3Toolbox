@@ -51,4 +51,5 @@ assumes. [Boundary legs](boundary_legs.md)
 
 Some restrictions come from the implementation and not from the mathematics, and are said to be so where they occur.
 Fitting and the optimizers work at boundary size 1 today, for example, and the uniform layer has no tangent at
-`d = 1`. These are not preconditions of any tier.
+`d = 1`. These are not preconditions of any tier. A signature states one as `Spec(limitations='squashed')`, in the words of
+[properties](type_patterns.md#7-in-a-signature), or leaves the stack out of a shape and says so beside it.
