@@ -147,7 +147,7 @@ def t3_apply_ambient_transpose(
             if i == 0:
                 factors.append(c_flat[..., None] * w_flat)               # C + (m, N0)
             else:
-                factors.append(w_flat * xnp.ones(C + (1, 1)))            # materialize C + (m, Ni)
+                factors.append(w_flat * xnp.ones(C + (1, 1), dtype=w.dtype))            # materialize C + (m, Ni)
     else:
         # canonical rank 1, stack W + C: c folded into F_0 as  F_0[W, C, 0, n] = c[W, C] * w0[W, n].
         c_exp = c.reshape(W + C + (1, 1))                    # W + C + (1, 1)
@@ -157,7 +157,7 @@ def t3_apply_ambient_transpose(
             if i == 0:
                 factors.append(c_exp * w_exp)                            # W + C + (1, N0)
             else:
-                factors.append(w_exp * xnp.ones(C + (1, 1)))             # materialize W + C + (1, Ni)
+                factors.append(w_exp * xnp.ones(C + (1, 1), dtype=w.dtype))             # materialize W + C + (1, Ni)
 
     return tuple(factors)
 

@@ -460,7 +460,8 @@ def tt_zipper_tangent_left_to_right(
     zippers_in = xnp.stack(tuple(zippers[:d])) if is_uniform else tuple(zippers[:d])
 
     rA0, rB0 = (s.pads['coresA']['rA'], s.pads['coresB']['rB']) if is_uniform else (s['rA'][0], s['rB'][0])
-    Zdot0 = xnp.zeros(s['K'] + s['C'] + (rA0, rB0))
+    Zdot0 = xnp.zeros(s['K'] + s['C'] + (rA0, rB0), 
+                      dtype=xnp.result_type(coresA[0], coresB[0], coresA_dot[0], coresB_dot[0]))
     Zdot_f, (ZZdot_first,) = xscan(_tt_zipper_tangent_step, Zdot0,
                                    (zippers_in, coresA, coresB, coresA_dot, coresB_dot))
     return tuple(ZZdot_first) + (Zdot_f,)

@@ -146,6 +146,33 @@ class TestSamplingData(unittest.TestCase):
             ask(D, U, L, R, shape, (masks[0][:, :1],) + masks[1:])
 
 
+class TestPrecision(unittest.TestCase):
+    def test_single_precision_is_kept(self):
+        """No operation makes float64 numbers of numpy T3s in float32."""
+        np.random.seed(0)
+        single = lambda tree: tuple(tuple(np.asarray(c, np.float32) for c in f) if isinstance(f, tuple) else f.astype(np.float32) for f in tree)
+        leaves = lambda o: ([o] if hasattr(o, 'dtype') else [a for q in o for a in leaves(q)] if isinstance(o, (tuple, list))
+                            else leaves(o.data) if hasattr(o, 'data') else [])
+        for C in ((), (2,)):
+            x, y, big = (T3(*single(T3.randn((6, 6, 5), n, r, stack_shape=C).data)) for n, r in
+                         [((2, 2, 2), (1, 2, 2, 1))] * 2 + [((3, 3, 3), (1, 3, 3, 1))])
+            for x, y, big in ((x, y, big), tuple(UT3.from_t3(z) for z in (x, y, big))):
+                p, q = M.base_point(x), M.base_point(y)
+                v = M.randn(p.frame)
+                v = type(v)(v.frame, single(v.coordinates))
+                results = dict(add=x + y, sub=x - y, scale=2.0 * x, inner=x.inner(y), norm=x.norm(), dense=x.to_dense(), svd=big.t3svd(max_tt_ranks=2),
+                               sweep=big.rank_adjustment_sweep(), point=p, tangent_dense=v.to_dense(), tangent_inner=M.inner(v, v),
+                               retract=M.retract(p, v), project=M.project_ambient(p.frame, y), transport=M.transport(v, q.frame))
+                if C:
+                    results['sum_stack'] = x.sum_stack()
+                if isinstance(x, T3):
+                    results.update(plus=x + 1.0, times=x * y, t3m=x.t3m(y, max_tt_ranks=3), v=v.to_t3(), from_tt=T3.from_tensor_train(x.tt_cores),
+                                   canonical=T3.from_canonical(x.tucker_cores))
+                for name, result in results.items():
+                    with self.subTest(C=C, layer=type(x).__name__, operation=name):
+                        self.assertEqual({a.dtype for a in leaves(result) if a.dtype.kind == 'f'}, {np.dtype(np.float32)})
+
+
 class TestTangents(unittest.TestCase):
     def setUp(self):
         np.random.seed(0)

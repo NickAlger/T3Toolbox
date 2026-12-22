@@ -143,7 +143,7 @@ def ut3_add(
 
     z_tk = xnp.concatenate([tk_x, tk_y], axis=-2)
 
-    Z = lambda a, b, c: xnp.zeros((d,) + stack + (a, b, c))
+    Z = lambda a, b, c: xnp.zeros((d,) + stack + (a, b, c), dtype=xnp.result_type(tt_x, tt_y))
     z_tt = xnp.block([
         [[tt_x,            Z(rx, nx, ry)], [Z(rx, ny, rx), Z(rx, ny, ry)]],
         [[Z(ry, nx, rx),   Z(ry, nx, ry)], [Z(ry, ny, rx), tt_y]],
@@ -200,7 +200,7 @@ def ut3_sum_stack(
 
     n, N = tk.shape[-2:]
     rL, nt, rR = tt.shape[-3:]
-    I_S = xnp.eye(S)
+    I_S = xnp.eye(S, dtype=tt.dtype)
 
     new_tk = tk.reshape((d, S, n, N)).reshape((d, S * n, N))                       # merge S into Tucker rank
     tt_dSaib = tt.reshape((d, S, rL, nt, rR))

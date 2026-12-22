@@ -78,14 +78,15 @@ def t3_add(
 
     tt_cores_z = []
 
+    dtype = xnp.result_type(*tt_cores_x, *tt_cores_y)
     for i in range(s['d']):
         G000 = tt_cores_x[i]
-        G001 = xnp.zeros(C + (rx[i], nx[i], ry[i + 1]))
-        G010 = xnp.zeros(C + (rx[i], ny[i], rx[i + 1]))
-        G011 = xnp.zeros(C + (rx[i], ny[i], ry[i + 1]))
-        G100 = xnp.zeros(C + (ry[i], nx[i], rx[i + 1]))
-        G101 = xnp.zeros(C + (ry[i], nx[i], ry[i + 1]))
-        G110 = xnp.zeros(C + (ry[i], ny[i], rx[i + 1]))
+        G001 = xnp.zeros(C + (rx[i], nx[i], ry[i + 1]), dtype=dtype)
+        G010 = xnp.zeros(C + (rx[i], ny[i], rx[i + 1]), dtype=dtype)
+        G011 = xnp.zeros(C + (rx[i], ny[i], ry[i + 1]), dtype=dtype)
+        G100 = xnp.zeros(C + (ry[i], nx[i], rx[i + 1]), dtype=dtype)
+        G101 = xnp.zeros(C + (ry[i], nx[i], ry[i + 1]), dtype=dtype)
+        G110 = xnp.zeros(C + (ry[i], ny[i], rx[i + 1]), dtype=dtype)
         G111 = tt_cores_y[i]
         Gz = xnp.block([[[G000, G001], [G010, G011]], [[G100, G101], [G110, G111]]])
         tt_cores_z.append(Gz)
@@ -145,7 +146,7 @@ def t3_sum_stack(
     KS = tuple(stack_shape[k] for k in kept_axes) # kept stack shape
     S = math.prod([stack_shape[a] for a in summed_axes]) # total size of summed stack axes
 
-    I_ss = xnp.eye(S)
+    I_ss = xnp.eye(S, dtype=xnp.result_type(*tucker_cores, *tt_cores))
 
     def _gather_summed_axes(core):  # a core, its summed stack axes gathered into one after the kept ones
         own_axes = list(range(m, core.ndim))
@@ -269,7 +270,7 @@ def t3_inner_product(
     tucker_cores_y, tt_cores_y = y
 
     r0 = s['rx'][0] if s['left_open'] else 1        # the left leg, contracted between x and y; 1 at a closed end
-    M_sp = xnp.broadcast_to(xnp.eye(r0), s['C'] + (r0, r0))
+    M_sp = xnp.broadcast_to(xnp.eye(r0, dtype=xnp.result_type(*tt_cores_x, *tt_cores_y)), s['C'] + (r0, r0))
     for Bx_ai, Gx_sat, By_bi, Gy_pbq in zip(tucker_cores_x, tt_cores_x, tucker_cores_y, tt_cores_y):
         tmp_ab = xnp.einsum('...ai,...bi->...ab', Bx_ai, By_bi)
         tmp_sbt = xnp.einsum('...sat,...ab->...sbt', Gx_sat, tmp_ab)
@@ -739,6 +740,7 @@ def t3_plus_scalar(
     use_jax = tree_contains_jax(x)
 
     y0 = t3_constructors.t3_ones(p['N'], p['C'], use_jax=use_jax)
+    y0 = tuple(tuple(c.astype(like.dtype) for c, like in zip(ones, cores)) for ones, cores in zip(y0, x))
     y = t3_scale(y0, s)
     xs = t3_add(x, y)
     return xs
@@ -1153,8 +1155,8 @@ def t3_inner_product_corewise_hessian_from_sweep(
         G2d = tuple(contractions.contract('Cazb,KCzu->KCaub', z_tt[ii], zBd[ii]) for ii in range(d))
     if d == 1:      # no chain: the boundary environments do not move
         KC = s['K'] + s['C']
-        ZLd = (xnp.zeros(KC + ZL[0].shape[-2:]),)
-        ZRd = (xnp.zeros(KC + ZR[0].shape[-2:]),)
+        ZLd = (xnp.zeros(KC + ZL[0].shape[-2:], dtype=ZL[0].dtype),)
+        ZRd = (xnp.zeros(KC + ZR[0].shape[-2:], dtype=ZL[0].dtype),)
     else:
         ZLd = tt_operations.tt_zipper_tangent_left_to_right(G2[:-1], tt_cores[:-1], G2d[:-1], tt_dirs[:-1],
                                                             zippers=ZL)

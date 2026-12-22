@@ -187,8 +187,9 @@ def t3_from_tensor_train(
     use_jax = tree_contains_jax(tt_cores)
     xnp, _, _ = get_backend(False, use_jax)
 
+    dtype = xnp.result_type(*tt_cores)
     tucker_cores = tuple(
-        xnp.tensordot(xnp.ones(s['C']), xnp.eye(N), axes=[(), ()]) for N in s['N']
+        xnp.tensordot(xnp.ones(s['C'], dtype=dtype), xnp.eye(N, dtype=dtype), axes=[(), ()]) for N in s['N']
     )
     return tucker_cores, tuple(tt_cores)
 
@@ -207,9 +208,10 @@ def t3_from_canonical(
 
     #
     n = s['k']  # canonical_rank
-    I = xnp.eye(n)
+    dtype = xnp.result_type(*factors)
+    I = xnp.eye(n, dtype=dtype)
     I3 = xnp.einsum('ij,jk,ki->ijk', I, I, I) # 3D tensor with ones on the superdiagonal and zeros elsewhere
-    G = xnp.tensordot(xnp.ones(s['C']), I3, axes=[(), ()])
+    G = xnp.tensordot(xnp.ones(s['C'], dtype=dtype), I3, axes=[(), ()])
 
     tt_cores = tuple(G for _ in range(s['d']))
     tucker_cores = tuple(factors)

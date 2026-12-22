@@ -366,9 +366,9 @@ def _ut3svd_step(
     M = G.swapaxes(-2, -1).reshape(stack_shape + (r * r, n))
     U, ss_frame, Vt = xnp.linalg.svd(M, full_matrices=False)
     nb = ss_frame.shape[-1]
-    U = xnp.concatenate([U, xnp.zeros(stack_shape + (r * r, n - nb))], axis=-1)
-    ss_frame = xnp.concatenate([ss_frame, xnp.zeros(stack_shape + (n - nb,))], axis=-1)
-    Vt = xnp.concatenate([Vt, xnp.zeros(stack_shape + (n - nb, n))], axis=-2)
+    U = xnp.concatenate([U, xnp.zeros(stack_shape + (r * r, n - nb), dtype=G.dtype)], axis=-1)
+    ss_frame = xnp.concatenate([ss_frame, xnp.zeros(stack_shape + (n - nb,), dtype=G.dtype)], axis=-1)
+    Vt = xnp.concatenate([Vt, xnp.zeros(stack_shape + (n - nb, n), dtype=G.dtype)], axis=-2)
     U = U * frame_mask.reshape(stack_shape + (1, -1))
     ss_frame = ss_frame * frame_mask
     Vt = Vt * frame_mask.reshape(stack_shape + (-1, 1))
@@ -424,9 +424,9 @@ def _ut3svd_step_pad_safe(
     M = G.swapaxes(-2, -1).reshape(stack_shape + (r * r, n))
     U, ss_frame, Vt = linalg.pad_safe_svd(M, row1, col1)         # K = min(r*r, n) columns
     nb = ss_frame.shape[-1]
-    U = xnp.concatenate([U, xnp.zeros(stack_shape + (r * r, n - nb))], axis=-1)
-    ss_frame = xnp.concatenate([ss_frame, xnp.zeros(stack_shape + (n - nb,))], axis=-1)
-    Vt = xnp.concatenate([Vt, xnp.zeros(stack_shape + (n - nb, n))], axis=-2)
+    U = xnp.concatenate([U, xnp.zeros(stack_shape + (r * r, n - nb), dtype=G.dtype)], axis=-1)
+    ss_frame = xnp.concatenate([ss_frame, xnp.zeros(stack_shape + (n - nb,), dtype=G.dtype)], axis=-1)
+    Vt = xnp.concatenate([Vt, xnp.zeros(stack_shape + (n - nb, n), dtype=G.dtype)], axis=-2)
     U = U * frame_mask.reshape(stack_shape + (1, -1))
     ss_frame = ss_frame * frame_mask
     Vt = Vt * frame_mask.reshape(stack_shape + (-1, 1))
@@ -575,16 +575,18 @@ def ut3svd_supercores(
 
     # keep everything the same shape, for consistency with masks
     n2 = frame_supercore.shape[-2]
-    frame_supercore = xnp.concatenate([frame_supercore, xnp.zeros((d,) + stack_shape + (n - n2, N))], axis=-2)
-    tt_supercore = xnp.concatenate([tt_supercore, xnp.zeros((d,) + stack_shape + (r, n - n2, r))], axis=-2)
+    frame_supercore = xnp.concatenate(
+        [frame_supercore, xnp.zeros((d,) + stack_shape + (n - n2, N), dtype=frame_supercore.dtype)], axis=-2)
+    tt_supercore = xnp.concatenate(
+        [tt_supercore, xnp.zeros((d,) + stack_shape + (r, n - n2, r), dtype=tt_supercore.dtype)], axis=-2)
 
     _, ss_tt00, _ = xnp.linalg.svd(tt_supercore[0].reshape(stack_shape + (r, n * r)), full_matrices=False)
-    ss_tt0 = xnp.concatenate([ss_tt00, xnp.zeros(stack_shape + (r - ss_tt00.shape[-1],))], axis=-1)
+    ss_tt0 = xnp.concatenate([ss_tt00, xnp.zeros(stack_shape + (r - ss_tt00.shape[-1],), dtype=tt_supercore.dtype)], axis=-1)
     ss_tt0 = ss_tt0 * tt_masks[0]
 
-    Y0 = xnp.eye(r)
+    Y0 = xnp.eye(r, dtype=tt_supercore.dtype)
     if stack_shape:
-        Y0 = xnp.tensordot(xnp.ones(stack_shape), Y0, axes=[(), ()])
+        Y0 = xnp.tensordot(xnp.ones(stack_shape, dtype=tt_supercore.dtype), Y0, axes=[(), ()])
 
     if step_masks is None:
         Yf, (new_frame_cores, new_tt_cores, frame_singular_values, tt_singular_values0) = xscan(
@@ -793,18 +795,20 @@ def _ut3svd_shared_supercores(
 
     # keep everything the same shape, for consistency with masks
     n2 = frame_supercore.shape[-2]
-    frame_supercore = xnp.concatenate([frame_supercore, xnp.zeros((d,) + stack_shape + (n - n2, N))], axis=-2)
-    tt_supercore = xnp.concatenate([tt_supercore, xnp.zeros((d,) + stack_shape + (r, n - n2, r))], axis=-2)
+    frame_supercore = xnp.concatenate(
+        [frame_supercore, xnp.zeros((d,) + stack_shape + (n - n2, N), dtype=frame_supercore.dtype)], axis=-2)
+    tt_supercore = xnp.concatenate(
+        [tt_supercore, xnp.zeros((d,) + stack_shape + (r, n - n2, r), dtype=tt_supercore.dtype)], axis=-2)
 
     # boundary spectrum of the right-orthogonalized tensor's first core (as the ragged sweep reports)
     _, ss_tt00, _ = xnp.linalg.svd(tt_supercore[0].reshape(stack_shape + (r, n * r)), full_matrices=False)
-    ss_tt0 = xnp.concatenate([ss_tt00, xnp.zeros(stack_shape + (r - ss_tt00.shape[-1],))], axis=-1)
+    ss_tt0 = xnp.concatenate([ss_tt00, xnp.zeros(stack_shape + (r - ss_tt00.shape[-1],), dtype=tt_supercore.dtype)], axis=-1)
     ss_tt0 = ss_tt0 * tt_masks[0]
 
     # ---- phase 1: TT-bond rounding scan (Tucker steps deliberately skipped) ----
-    Y0 = xnp.eye(r)
+    Y0 = xnp.eye(r, dtype=tt_supercore.dtype)
     if stack_shape:
-        Y0 = xnp.tensordot(xnp.ones(stack_shape), Y0, axes=[(), ()])
+        Y0 = xnp.tensordot(xnp.ones(stack_shape, dtype=tt_supercore.dtype), Y0, axes=[(), ()])
     if ph is None:
         Yf, (rounded_tt, ss_tt_scan) = xscan(_ut3svd_shared_step, Y0, (tt_supercore, tt_masks[1:]))
     else:
@@ -842,8 +846,8 @@ def _ut3svd_shared_supercores(
             Y, ss, _ = linalg.pad_safe_svd(
                 M, ph['n0m'][group[0]], np.concatenate(col_blocks, axis=-1))
         q = ss.shape[-1]
-        Y = xnp.concatenate([Y, xnp.zeros(stack_shape + (n, n - q))], axis=-1)
-        ss = xnp.concatenate([ss, xnp.zeros(stack_shape + (n - q,))], axis=-1)
+        Y = xnp.concatenate([Y, xnp.zeros(stack_shape + (n, n - q), dtype=tt_supercore.dtype)], axis=-1)
+        ss = xnp.concatenate([ss, xnp.zeros(stack_shape + (n - q,), dtype=tt_supercore.dtype)], axis=-1)
         group_mask = frame_masks[group[0]]      # the cap mask; equal at every group mode (validated)
         Y = Y * group_mask.reshape(stack_shape + (1, -1))
         ss = ss * group_mask

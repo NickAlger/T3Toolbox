@@ -336,7 +336,7 @@ def utv_to_ut3(
         sharing_module._validate_group_tucker_rank_masks(frame_masks[0], shared_data.groups)     # slot by slot
         ddots = sharing_module.fv_tied_ambient_directions((tkv, ttv), shared_data)
         width = max(down_sc.shape[-2], up_sc.shape[-2])     # the second blocks' Tucker width: V's nU, or a tied one's nD
-        rows = lambda a: xnp.concatenate([a, xnp.zeros(a.shape[:-2] + (width - a.shape[-2], a.shape[-1]))], axis=-2)
+        rows = lambda a: xnp.concatenate([a, xnp.zeros(a.shape[:-2] + (width - a.shape[-2], a.shape[-1]), dtype=a.dtype)], axis=-2)
         slots = lambda m: np.concatenate([m, np.zeros(m.shape[:-1] + (width - m.shape[-1],), bool)], axis=-1)
         d0 = down_sc.shape[0]
         ss_v = tkv.shape[1:-2]                              # K + C
@@ -375,7 +375,7 @@ def utv_to_ut3(
                                 sc.shape[:1] + tuple(ss[:n_K]) + sc.shape[1:])
 
     D = bcast(down_sc); U = bcast(up_sc); L = bcast(left_sc); R = bcast(right_sc)
-    Z = lambda nd, a, b, c: xnp.zeros((nd,) + ss + (a, b, c))   # nd cores of a (a, b, c) zero block
+    Z = lambda nd, a, b, c: xnp.zeros((nd,) + ss + (a, b, c), dtype=up_sc.dtype)   # nd cores of a (a, b, c) zero block
 
     # ---- Tucker supercore: [D ; V] along the Tucker-rank axis (-2). Fully vectorized over d. ----
     tucker_supercore = xnp.concatenate([D, tkv], axis=-2)       # (d,)+ss+(nD+nU, N)
@@ -840,7 +840,8 @@ def utv_oblique_gauge_projection(
     ss = tkv.shape[1:-2]                                                       # coordinate stack K+C
     rL, rR = left_sc.shape[-1], right_sc.shape[-1]
 
-    _, (proj_stack, H_stack) = xscan(_utv_oblique_gauge_step, xnp.zeros(ss + (rL, rR)), (left_sc, right_sc, ttv))
+    X0 = xnp.zeros(ss + (rL, rR), dtype=xnp.result_type(left_sc, right_sc, ttv))
+    _, (proj_stack, H_stack) = xscan(_utv_oblique_gauge_step, X0, (left_sc, right_sc, ttv))
     new_ttv = xnp.concatenate([proj_stack[:-1], H_stack[-1:]], axis=0)         # last core: un-projected
 
     return new_tkv, new_ttv

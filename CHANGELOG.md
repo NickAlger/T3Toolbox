@@ -503,6 +503,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   start's slots are put in order first.
 - **A regularized local model takes a stack of points.** It was refused for a reason that no longer holds. `curvature_damping` in the backend
   takes one number for each of them.
+- **Single precision is kept.** Sums of T3s, `sum_stack`, the retraction and the T3 of a tangent, the uniform T3-SVD and others returned some cores in
+  float64 from numpy cores in float32.
 - **`UT3Tangent.sum_tangents` takes several axes**, as the ragged one does.
 - **The uniform `MANIFOLD.retract` takes an open right leg wider than the padded left rank.** It raised a `ValueError` about
   padding, for example at a base point with wide open legs made by `UT3BasePoint.from_t3basepoint` with its default padding.

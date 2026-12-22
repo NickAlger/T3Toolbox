@@ -384,7 +384,7 @@ def tv_to_t3(
     H = tt_coordinates[0]
     U = up_tt_cores[0]
     L = left_tt_cores[0]
-    Z = xnp.zeros(KC + (rL[0], nV[0], rL[1]))
+    Z = xnp.zeros(KC + (rL[0], nV[0], rL[1]), dtype=U.dtype)
     G_top = xnp.concatenate([H, L], axis=-1)
     G_bot = xnp.concatenate([U, Z], axis=-1)
     G = xnp.concatenate([G_top, G_bot], axis=-2)
@@ -396,10 +396,10 @@ def tv_to_t3(
         R = right_tt_cores[ii]
         U = up_tt_cores[ii]
         H = tt_coordinates[ii]
-        Z001 = xnp.zeros(KC + (rR[ii], nD[ii], rL[ii + 1]))
-        Z100 = xnp.zeros(KC + (rR[ii], nV[ii], rR[ii + 1]))
-        Z101 = xnp.zeros(KC + (rR[ii], nV[ii], rL[ii + 1]))
-        Z111 = xnp.zeros(KC + (rL[ii], nV[ii], rL[ii + 1]))
+        Z001 = xnp.zeros(KC + (rR[ii], nD[ii], rL[ii + 1]), dtype=U.dtype)
+        Z100 = xnp.zeros(KC + (rR[ii], nV[ii], rR[ii + 1]), dtype=U.dtype)
+        Z101 = xnp.zeros(KC + (rR[ii], nV[ii], rL[ii + 1]), dtype=U.dtype)
+        Z111 = xnp.zeros(KC + (rL[ii], nV[ii], rL[ii + 1]), dtype=U.dtype)
         G_top = xnp.concatenate([
             xnp.concatenate([R, Z001], axis=-1),
             xnp.concatenate([H, L], axis=-1),
@@ -415,7 +415,7 @@ def tv_to_t3(
     H = tt_coordinates[-1]
     R = right_tt_cores[-1]
     U = up_tt_cores[-1]
-    Z = xnp.zeros(KC + (rR[num_cores - 1], nV[num_cores - 1], rR[num_cores]))
+    Z = xnp.zeros(KC + (rR[num_cores - 1], nV[num_cores - 1], rR[num_cores]), dtype=U.dtype)
     G_top = xnp.concatenate([R, H], axis=-3)
     G_bot = xnp.concatenate([Z, U], axis=-3)
     G = xnp.concatenate([G_top, G_bot], axis=-2)
