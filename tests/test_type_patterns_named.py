@@ -406,7 +406,7 @@ class TestSamplingObjects(_Objects):
                      y=([zi[:, :, :1] for zi in z], S.PROBE_DATA))
         self.refused(ValueError, r'ya has shape \(3, 2, 6, 5\)', **known, ya=(np.ones(F + W + (5,)), S.APPLY_DATA))
         self.refused(ValueError, r'ye has shape \(6, 8, 1\)', **known, ye=(np.ones(W + C + (1,)), S.ENTRIES_DATA))
-        self.refused(ValueError, r'block and the counts of the arguments disagree on d', **known,
+        self.refused(ValueError, r'block and x.tucker_cores disagree on d', **known,
                      block=(np.ones((4,) + F), S.PROBE_BLOCK_WEIGHT))
         self.refused(ValueError, r'block_a and given disagree on F', **known,
                      block_a=(np.ones((3, 3)), S.APPLY_BLOCK_WEIGHT))
@@ -555,7 +555,7 @@ class TestWorkedExamples(_Objects):
              (r_[:2] + [np.ones((3, 6, 9, 7, 12))], None, None, None)),
             (TypeError, 'r is ragged and full_weight is uniform', (r_, None, ut3.PackedVectors.pack(full).array, None)),
             (ValueError, 'block_weight and given disagree on F', (r_, np.ones((3, 2)), None, None)),
-            (ValueError, r'block_weight and the counts of the arguments disagree on d',
+            (ValueError, r'block_weight and r disagree on d',
              (r_, np.ones((4, 3)), None, None)),
             (ValueError, r'minibatch_scale has shape \(2,\)', (r_, None, None, np.ones(2))),
             (TypeError, 'block_weight must be one of', (r_, [np.ones(3)] * 3, None, None)),

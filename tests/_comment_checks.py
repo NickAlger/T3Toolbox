@@ -98,12 +98,9 @@ def _array_leaves(pattern, part=None, parts=1) -> typ.Iterator[_Leaf]:
 
 
 def _view(leaf: Leaf) -> typ.Tuple[bool, bool, typ.List]:
-    """(per mode, written in the old uniform spelling (d,)+..., the terms after that leading axis)."""
-    terms = list(leaf.expr)
-    old = leaf.keyword == 'shape' and bool(terms) and isinstance(terms[0], Axes) and \
-        [(a.name, a.index) for a in terms[0].axes] == [('d', None)]
-    per_mode = old or (leaf.keyword == 'elm_shape' and leaf.length == ('d', 0))
-    return per_mode, old, terms[1:] if old else terms
+    """(per mode, a uniform array ``shape=(d,)+...``, whose sizes are padded widths with no index, the terms after the mode
+    axis)."""
+    return leaf.length == ('d', 0), leaf.keyword == 'shape' and leaf.length is not None, list(leaf.expr)
 
 
 def _last_axis(terms):
@@ -114,7 +111,7 @@ def _last_axis(terms):
 
 
 def _is(axis, letters, old: bool) -> bool:
-    """Whether an axis is a member [i] of one of ``letters`` (in the old uniform spelling, the bare letter)."""
+    """Whether an axis is a member [i] of one of ``letters`` (in a uniform array, the bare letter)."""
     return axis is not None and axis.name in letters and (axis.index == ('i', 0) or old and axis.index is None)
 
 
@@ -191,7 +188,7 @@ def name_problems(variable: str, member: bool, kind: typ.Optional[str], leaves: 
     out = []
     for lf in leaves:
         per_mode, old, terms = _view(lf.leaf)
-        length = lf.leaf.length if lf.leaf.keyword == 'elm_shape' else None
+        length = lf.leaf.length
         if member or index == 'one':
             if lf.leaf.keyword != 'shape' or old:
                 out.append('%s: %s, so one array' % (variable, 'one member' if member else 'one per call'))

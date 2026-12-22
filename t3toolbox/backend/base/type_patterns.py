@@ -170,10 +170,14 @@ class Bracket(typ.NamedTuple):
 
 class Leaf(typ.NamedTuple):
     """A body that is matched against one value: ``shape=``, ``len=, elm_shape=``, ``value=``, ``len=, elm_value=``,
-    ``len=``."""
+    ``len=``. A ``shape=`` whose first axis is the modes, ``(d,)+C+(n, N)``, is a uniform array: its ``length`` is that
+    axis and its ``expr`` the terms after it, where a size with no index is a padded width."""
     keyword:  str                                               # 'shape' | 'elm_shape' | 'value' | 'elm_value' | 'len'
-    length:   typ.Optional[typ.Tuple[typ.Optional[str], int]]   # d+1 is ('d', 1); 3 is (None, 3); None without len=
+    length:   typ.Optional[typ.Tuple[typ.Optional[str], int]]   # d+1 is ('d', 1); 3 is (None, 3); None without a length
     expr:     typ.Optional[typ.Tuple]                           # the terms; None for 'len'
+    real:     typ.Optional[typ.Tuple] = None    # uniform: which slots of each last axis are real, for mode i: a mask,
+                                                #   mr[i+1], masks joined (a Sum) or multiplied, or a size, N[i]
+    mask:     typ.Union[None, Axis, Sum] = None                 # uniform: the mask that this array is
 
 
 class Constant(typ.NamedTuple):
@@ -232,6 +236,7 @@ class TypePattern:
     families:      typ.Tuple[typ.Tuple[str, int], ...] = ()   # the families indexed from d: (family, 1 if it
                                                               #   reaches member d, so d+1 members, else 0)
     reads_values:  bool = False                               # a value= body somewhere: the cache keys integers
+    reads_masks:   bool = False                               # a mask somewhere: the cache keys its slots
     flags:         typ.Tuple[str, ...] = ()                   # the tags its guards read: [W if not sum_over_samples]
 
     def renamed(self, **letters: str) -> 'TypePattern':
@@ -330,7 +335,7 @@ def _split_top(s: str, separator: str) -> typ.List[str]:
     return out
 
 
-_TOKEN = re.compile(r'\s*(\.\.\.|%s|\d+|[+\-~*()\[\],])' % _NAME)
+_TOKEN = re.compile(r'\s*(\.\.\.|%s|\d+|[+\-~*()\[\],⊕⊗])' % _NAME)
 
 
 def _tokens(expr: str, text: str) -> typ.List[typ.Optional[str]]:   # the tokens, then None for the end
@@ -381,14 +386,15 @@ def _read_axis(tokens, k: int, per_mode: bool, text: str) -> typ.Tuple[Axis, int
     raise _declaration_error(text, 'cannot read the index of %s' % token, base)
 
 
-def _read_size(tokens, k: int, per_mode: bool, text: str) -> typ.Tuple[typ.Union[Axis, Sum], int]:
-    """One axis between commas: a size, or a sum of products of sizes."""
+def _read_size(tokens, k: int, per_mode: bool, text: str, signs: str = '+*') -> typ.Tuple[typ.Union[Axis, Sum], int]:
+    """One axis between commas: a size, or a sum of products of sizes. With ``signs='⊕⊗'``, a mask, or masks joined and
+    multiplied."""
     axis, k = _read_axis(tokens, k, per_mode, text)
     products = [[axis]]
-    while tokens[k] in ('+', '*'):
+    while tokens[k] is not None and tokens[k] in signs:
         operation = tokens[k]
         axis, k = _read_axis(tokens, k + 1, per_mode, text)
-        if operation == '+':
+        if operation == signs[0]:
             products.append([axis])
         else:
             products[-1].append(axis)
@@ -461,6 +467,69 @@ def _read_expr(expr: str, per_mode: bool, text: str) -> typ.Tuple:
         k = _expect(tokens, k, '+', text)
 
 
+def _is_mask(axis) -> bool:
+    """Whether an entry of ``real=`` names a mask, ``mr[i]``, and not a size, ``N[i]``: a mask's name begins with m."""
+    return isinstance(axis.name, str) and axis.name[0] == 'm'
+
+
+def _read_real(real: str, text: str) -> typ.Tuple:
+    """``real='(mr[i], N[i])'``: for mode i, which slots of each of the last axes are real."""
+    tokens, entries, k = _tokens(real, text), [], 1
+    if tokens[0] != '(' or tokens[-2] != ')':
+        raise _declaration_error(text, "real= is one entry for each of the last axes, in parentheses: real='(mn[i], N[i])'")
+    while tokens[k] != ')':
+        entry, k = _read_size(tokens, k, True, text, '⊕⊗')
+        parts = list(itertools.chain(*entry.products)) if isinstance(entry, Sum) else [entry]
+        if any(a.index is None or a.index[0] != 'i' for a in parts) or (len(parts) > 1 and not all(map(_is_mask, parts))):
+            raise _declaration_error(text, 'an entry of real= is a mask, mn[i] (its name begins with m), masks joined or '
+                                           'multiplied, mn[i]⊕mk[i], or a size, N[i]', _axis_text(entry, '⊕', '⊗'))
+        entries.append(entry)
+        if tokens[k] != ')':
+            k = _expect(tokens, k, ',', text)
+    return tuple(entries)
+
+
+def _read_mask(value: str, text: str) -> typ.Union[Axis, Sum]:
+    """``value='mr'`` beside a shape: the mask that the array is. ``mr`` is short for ``mr[i]`` at mode ``i``."""
+    entry, k = _read_size(_tokens(value, text), 0, True, text, '⊕⊗')
+    parts = list(itertools.chain(*entry.products)) if isinstance(entry, Sum) else [entry]
+    if _tokens(value, text)[k] is not None or any(not _is_mask(a) or (a.index or 'i')[0] != 'i' for a in parts):
+        raise _declaration_error(text, "beside a shape, value= says which mask the array is: value='mn', 'mn⊕mk', 'mr[i+1]'")
+    whole = lambda a: a._replace(index=a.index or ('i', 0))
+    return Sum(tuple(tuple(map(whole, p)) for p in entry.products)) if isinstance(entry, Sum) else whole(entry)
+
+
+def _edges(expr: typ.Tuple) -> typ.Tuple:
+    """The axes that ``real=`` speaks of: the last parentheses, before a leg in brackets, ``(N,)+[(r[d],)]``."""
+    terms = expr[:-1] if isinstance(expr[-1], Bracket) else expr
+    return terms[-1].axes if terms and isinstance(terms[-1], Axes) else ()
+
+
+def _read_shape(shape: str, real: typ.Optional[str], mask: typ.Optional[str], text: str) -> Leaf:
+    """``shape=``, with ``real=`` or a mask's ``value=`` beside it. The first axis is the modes if it is written ``d`` or
+    ``d+1`` and others follow, or if there is a ``real=`` or a ``value=``."""
+    first, rest = _cut(shape, '+')
+    m = re.fullmatch(r'\(\s*(%s(?:\s*[+-]\s*\d+)?)\s*,\s*\)' % _NAME, first)
+    if not rest and m and re.match(r'd\s*[+-]', m[1]) and not (real or mask):
+        return Leaf('shape', _read_length(m[1], text), ())                         # d+1 numbers
+    if not (rest and m and (real or mask or re.match(r'd\b', m[1]))):
+        if real or mask:
+            raise _declaration_error(text, "real=, or value= beside a shape, is of an array whose first axis is the modes: "
+                                           "shape='(d,)+C+(n, N)'")
+        return Leaf('shape', None, _read_expr(shape, False, text))
+    expr = _read_expr(rest, True, text)
+    last = _edges(expr)
+    indexed = [a for t in expr if isinstance(t, Axes) for x in t.axes
+               for a in (itertools.chain(*x.products) if isinstance(x, Sum) else (x,)) if a.index is not None]
+    if indexed or any(isinstance(t, Whole) for t in expr):
+        raise _declaration_error(text, 'the shape of an array whose first axis is the modes has padded widths, which are the '
+                                       'same for every mode: n, not n[i]')
+    if real is not None and len(_read_real(real, text)) != len(last) or mask is not None and len(last) != 1:
+        raise _declaration_error(text, 'real= has one entry for each axis of the last parentheses, and a mask one axis there')
+    return Leaf('shape', _read_length(m[1], text), expr, None if real is None else _read_real(real, text),
+                None if mask is None else _read_mask(mask, text))
+
+
 def _read_length(field: str, text: str) -> typ.Tuple[typ.Optional[str], int]:
     m = re.fullmatch(r'(%s|\d+)\s*(?:([+-])\s*(\d+))?' % _NAME, field.strip())
     if m is None:
@@ -486,8 +555,13 @@ def _read_body(fields: typ.List[str], text: str) -> typ.Union[Leaf, Given]:
         keyword, rest = _keyword(fields[1])
         if len(fields) == 2 and keyword in ('elm_shape', 'elm_value'):
             return Leaf(keyword, length, _read_expr(rest, True, text))
-    elif len(fields) == 1 and keyword in ('shape', 'value', None):
-        return Leaf(keyword or 'shape', None, _read_expr(rest, False, text))
+    elif len(fields) == 2 and keyword == 'shape' and _keyword(fields[1])[0] in ('real', 'value'):
+        beside, said = _keyword(fields[1])
+        return _read_shape(rest, *((said, None) if beside == 'real' else (None, said)), text)
+    elif len(fields) == 1 and keyword in ('shape', None):
+        return _read_shape(rest, None, None, text)
+    elif len(fields) == 1 and keyword == 'value':
+        return Leaf('value', None, _read_expr(rest, False, text))
     raise _declaration_error(text, 'cannot read the body: one of shape=, len=, len= with elm_shape= or elm_value=, '
                                    'value=, a tuple of parts, None, a quoted string', ', '.join(fields))
 
@@ -611,9 +685,9 @@ def tuple_pattern(
 
 # ---------------------------------------------------------------------------------------------- the canonical text
 
-def _axis_text(axis: typ.Union[Axis, Sum]) -> str:
+def _axis_text(axis: typ.Union[Axis, Sum], plus: str = '+', times: str = '*') -> str:
     if isinstance(axis, Sum):
-        return '+'.join('*'.join(map(_axis_text, product)) for product in axis.products)
+        return plus.join(times.join(map(_axis_text, product)) for product in axis.products)
     if axis.index is None:
         return str(axis.name)
     base, offset = axis.index
@@ -644,6 +718,13 @@ def _body_text(body, tags: typ.Tuple[str, ...] = ()) -> str:
     if isinstance(body, Alternatives):
         return ' | '.join('%s %s' % (body.cls, member.text) if body.cls and isinstance(member.body, Parts) else member.text
                           for member in body.members)
+    if isinstance(body, Leaf) and body.keyword == 'shape' and body.length is not None:
+        fields = ['shape=' + '+'.join(['(%s,)' % _length_text(body.length)] + list(map(_term_text, body.expr)))]
+        if body.real is not None:
+            fields.append('real=' + '(%s%s)' % (', '.join(_axis_text(a, '⊕', '⊗') for a in body.real), ',' if len(body.real) == 1 else ''))
+        if body.mask is not None:                    # mr stands for mr[i]
+            fields.append('value=' + _axis_text(body.mask, '⊕', '⊗').replace('[i]', ''))
+        return ', '.join(fields)
     if isinstance(body, Leaf):
         fields = [] if body.length is None else ['len=' + _length_text(body.length)]
         if body.expr is not None:
@@ -735,6 +816,7 @@ def _make_pattern(name, space, tags, note, body, source: str) -> TypePattern:
     flags = dict.fromkeys(t.guard for leaf in leaves for t in leaf.expr or () if isinstance(t, Bracket) and t.guard)
     return _PATTERNS.setdefault(text, TypePattern(text, name, space, tags, note, body, names, families,
                                                   any(leaf.keyword in ('value', 'elm_value') for leaf in leaves),
+                                                  any(leaf.mask is not None for leaf in leaves),
                                                   tuple(flags)))
 
 
@@ -751,8 +833,11 @@ def _names(body, source: str) -> typ.Tuple[typ.Tuple, typ.Tuple]:
         per_mode = leaf.length is not None and leaf.length[0] == 'd'      # a sequence of d+k: [i+j] reaches d+k-1+j
         if leaf.length is not None and leaf.length[0] is not None:
             use(leaf.length[0], 'size')
-        for term in _sizes(leaf):
+        padded = leaf.keyword == 'shape' and leaf.length is not None      # its sizes are padded widths: names of their own
+        for term in itertools.chain(_sizes(leaf), (a for a in leaf.real or () if isinstance(a, Axis) and not _is_mask(a))):
             far = None
+            if padded and isinstance(term, Axis) and term.index is None:
+                continue
             if isinstance(term, Group):
                 use(term.name, 'mode group' if term.per_mode else 'group')
                 far = min(leaf.length[1] - 1, 0) if term.per_mode and per_mode else None
@@ -776,7 +861,9 @@ def _names(body, source: str) -> typ.Tuple[typ.Tuple, typ.Tuple]:
 
 
 def _renamed(pattern: TypePattern, table: typ.Dict[str, str]) -> TypePattern:
-    used = {name for name, _ in pattern.names}
+    leaves = list(_leaves(pattern.body))
+    widths = {a.name for leaf in leaves if leaf.length is not None for a in _sizes(leaf) if isinstance(a, Axis)}
+    used = {name for name, _ in pattern.names} | {name for name in widths if isinstance(name, str)}
     for old, new in table.items():
         if old in ('d', 'i') or new in ('d', 'i') or not _is_name(new):
             raise _declaration_error(pattern.text, 'cannot rename %s to %s: d and i keep their names' % (old, new))
@@ -788,6 +875,8 @@ def _renamed(pattern: TypePattern, table: typ.Dict[str, str]) -> TypePattern:
     def axis_(axis):
         if isinstance(axis, Sum):
             return Sum(tuple(tuple(axis_(factor) for factor in product) for product in axis.products))
+        if isinstance(axis.name, str) and axis.name[0] == 'm' and axis.name not in table and axis.name[1:] in table:
+            return axis._replace(name='m' + table[axis.name[1:]])                # mn goes with n
         return axis._replace(name=table.get(axis.name, axis.name))
 
     def term_(term):
@@ -800,7 +889,8 @@ def _renamed(pattern: TypePattern, table: typ.Dict[str, str]) -> TypePattern:
     def body_(body):
         if isinstance(body, Leaf):
             length = body.length and (table.get(body.length[0], body.length[0]), body.length[1])
-            return Leaf(body.keyword, length, body.expr and tuple(term_(term) for term in body.expr))
+            return Leaf(body.keyword, length, body.expr and tuple(term_(term) for term in body.expr),
+                        body.real and tuple(map(axis_, body.real)), body.mask and axis_(body.mask))
         if isinstance(body, Alternatives):
             return Alternatives(tuple(pattern_(member) for member in body.members), body.cls)
         if isinstance(body, Parts):
@@ -832,6 +922,11 @@ class Spec:
       ``'C+(r[i], n[i], r[i+1])'`` (one array whose first axis is that sequence, where the Python type is one array);
     - ``value``: integers, as the sizes they are, ``'(N[0],...,N[d-1])'``;
     - ``len`` and ``elm_value``: a sequence of tuples of integers;
+    - ``shape`` with ``real``: a uniform array, whose first axis is the modes. ``shape`` is the array's own,
+      ``'(d,)+C+(r, n, r)'``, with the padded widths, and ``real`` says for mode ``i`` which slots of the last axes are real:
+      ``'(mr[i], mn[i], mr[i+1])'``, a mask for each (its name begins with m), or a size, ``N[i]``, the first ``N[i]``;
+    - ``shape`` with ``value``: a mask, ``Spec(tags='HOST bool', shape='(d,)+C+(n,)', value='mn')``. Masks of one name are
+      equal slot by slot; ``mn⊕mk`` are masks joined and ``mn⊗mk`` multiplied;
     - ``len`` alone: an ordered collection of which only the length is stated (a tuple, a list, a string, a range,
       an array of one axis or more; not a set or a generator);
     - ``name`` alone, beside a tuple of parts: the name of a part that is itself a tuple of parts,
@@ -876,6 +971,7 @@ class Spec:
     elm_shape:  typ.Optional[str] = None
     value:      typ.Optional[str] = None
     elm_value:  typ.Optional[str] = None
+    real:       typ.Optional[str] = None
     frame:       typ.Optional[str] = None
     point:       typ.Optional[str] = None
     properties:  typ.Optional[str] = None
@@ -1031,6 +1127,12 @@ def _spec_members(
     if any(not isinstance(field, (str, type(None))) for field in dataclasses.astuple(spec)):
         refuse("each field is a string, as the language writes it: len='3'")
     stated = [field for field in _BODIES if getattr(spec, field) is not None]
+    mask = spec.value if stated == ['shape', 'value'] else None        # beside a shape, value= names a mask
+    stated = ['shape'] if mask is not None else stated
+    if spec.real is not None and (stated != ['shape'] or mask is not None):
+        refuse("real= goes with the shape of an array of numbers: shape='(d,)+C+(n, N)', real='(mn[i], N[i])'")
+    if mask is not None and set((spec.tags or '').split()) != {'HOST', 'bool'}:
+        refuse("value= beside a shape says which mask the array is: a mask has tags='HOST bool'")
     if len(stated) > 1:
         refuse('%s do not go together: write one of %s' % (' and '.join(stated), ', '.join(_BODIES)))
     if not stated and spec.len is None and spec.name is not None and spec.space is None and spec.tags is None:
@@ -1055,8 +1157,10 @@ def _spec_members(
         texts = _split_top(spec.shape, '|') if keyword == 'shape' else [getattr(spec, keyword)]
         if 'None' in texts:
             refuse('None is said by the Python type, Union[None, Annotated[...]]')
-        expressions = [_read_expr(text, per_member, repr(spec)) for text in texts]
-    members = tuple(_make_pattern(None, None, tags, None, Leaf(keyword, length, e), repr(spec)) for e in expressions)
+        expressions = [_read_expr(text, per_member, repr(spec)) for text in texts] if keyword != 'shape' else texts
+    bodies = [_read_shape(e, spec.real, mask, repr(spec)) if keyword == 'shape' else Leaf(keyword, length, e)
+              for e in expressions]
+    members = tuple(_make_pattern(None, None, tags, None, body, repr(spec)) for body in bodies)
     if len(members) > 1:
         _make_pattern(None, None, (), None, Alternatives(members), repr(spec))       # refused if not told apart
     return members
@@ -1304,7 +1408,7 @@ def _read_signature(
                 choices = _annotation_choices(annotation, namespace)
                 patterns[name] = choices[0][1]
                 if any(isinstance(term, Sum) for _, pattern in choices for leaf in _leaves(pattern.body)
-                       for term in _terms(leaf)):
+                       for term in itertools.chain(_terms(leaf), leaf.real or (), (leaf.mask,))):
                     raise SyntaxError('a size worked out from others (n[i]+ny[i]) is for a return; in a parameter each '
                                       'size is a name')
                 if choices[0][0] is not None:
@@ -1449,6 +1553,8 @@ class _Occurrence(typ.NamedTuple):
     items:    typ.Tuple              # the pattern's terms, every bracket in or out: Axis, Group, Whole
     index:    typ.Optional[int]      # the position in a ragged sequence; None outside one
     uniform:  typ.Optional[int]      # for a uniform array, the length of its mode axis: its family axes are pads
+    leaf:     typ.Optional[Leaf] = None    # for an array whose shape= has a mode axis: its pattern, its sizes are widths
+    array:    typ.Any = None               # and the array, if it is a mask
 
 
 _GIVEN = _Source(None, 'given', '', '')
@@ -1689,7 +1795,15 @@ def _read_leaf(argument, path, value, pattern: TypePattern, tags, forms, occurre
     leaf, text = pattern.body, pattern.text
     items = None if leaf.expr is None else _present(leaf.expr, tags, text)
     if leaf.keyword == 'shape':
-        occurrences.append(_array_occurrence(argument, path, value, items, None, pattern))
+        whole = _array_occurrence(argument, path, value, items, None, pattern)
+        if leaf.length is not None:                  # its first axis is the modes
+            if len(whole.shape) == 0:
+                raise _Refusal(TypeError, (argument,), '%s must be one array whose first axis is the modes; got %s  [%s]'
+                               % (path, _describe(value), text))
+            counts.append((leaf.length, whole.shape[0], whole.source))
+            whole = whole._replace(shape=whole.shape[1:], uniform=whole.shape[0], leaf=leaf,
+                                   array=None if leaf.mask is None else np.asarray(value))
+        occurrences.append(whole)
         return
     if leaf.keyword == 'value':
         occurrences.append(_integers(argument, path, value, items, None, text))
@@ -1908,7 +2022,7 @@ def _by_axes(argument: str, path: str, value, members, pattern: TypePattern, tag
 
 # ---------------------------------------------------------------------------------------------- sizes
 
-def _bind_sizes(occurrence: _Occurrence, solved, block_of, values, pads, loose, later, sums) -> None:
+def _bind_sizes(occurrence: _Occurrence, solved, block_of, values, pads, widths, loose, later, sums) -> None:
     """Step 5, for one occurrence: walk its shape along its terms; the first sighting of a name binds it."""
     source, shape, index, position, k = occurrence.source, occurrence.shape, occurrence.index, 0, 0
     items = occurrence.items
@@ -1921,6 +2035,8 @@ def _bind_sizes(occurrence: _Occurrence, solved, block_of, values, pads, loose, 
                     raise _Refusal(ValueError, (source.argument,),
                                    '%s %s: axis %d is %d, where its pattern says %d  [%s]'
                                    % (source.path, source.has, position, size, item.name, source.text))
+            elif item.index is None and occurrence.leaf is not None:
+                _bind(widths, (item.name, None), size, source, 'the padded width %s' % item.name)
             elif item.index is None:
                 _bind(values, (item.name, None), size, source)
             elif occurrence.uniform is not None and item.index[0] == 'i':      # a padded axis of a uniform array
@@ -1938,7 +2054,8 @@ def _bind_sizes(occurrence: _Occurrence, solved, block_of, values, pads, loose, 
             position, k = position + 1, k + 1
         elif isinstance(item, Sum):                  # checked when every size is known
             if occurrence.uniform is None or not any(axis.index for axis in itertools.chain(*item.products)):
-                sums.append((item, index, position, source, shape[position]))      # a padded width is no such sum
+                sums.append((item, index, position, source, shape[position],       # a padded width is no such sum
+                             values if occurrence.leaf is None else widths))
             position, k = position + 1, k + 1
         elif isinstance(item, Whole):
             for member in range(solved['d'] + item.bond):
@@ -1958,19 +2075,19 @@ def _bind_sizes(occurrence: _Occurrence, solved, block_of, values, pads, loose, 
             position, k = position + solved[name], k + run
 
 
-def _check_sums(sums, values, d) -> None:
+def _check_sums(sums, d) -> None:
     """Each axis that is a sum or a product of sizes, against those sizes."""
-    def size(axis, index):
+    def size(axis, index, values):
         if isinstance(axis.name, int):
             return axis.name
         base, offset = axis.index or (None, None)
         member = None if base is None else offset + {'i': index, 'd': d, '': 0}[base]
         return values.get((axis.name, member), (None,))[0]
 
-    for item, index, position, source, got in sums:
-        products = [[size(axis, index) for axis in product] for product in item.products]
+    for item, index, position, source, got, values in sums:
+        products = [[size(axis, index, values) for axis in product] for product in item.products]
         if any(n is None for product in products for n in product):
-            unknown = [_axis_text(a) for p in item.products for a in p if size(a, index) is None]
+            unknown = [_axis_text(a) for p in item.products for a in p if size(a, index, values) is None]
             raise _Refusal(ValueError, (source.argument,), '%s: the arguments do not determine %s, which the size %s is '
                            'worked out from  [%s]' % (source.path, unknown[0], _axis_text(item), source.text))
         due = sum(map(math.prod, products))
@@ -1998,6 +2115,80 @@ def _bind_loose(loose, values) -> None:
         elif (name, None) not in values:
             together[name] = (tuple(b if a == 1 else a for a, b in zip(known[0], got)), source)
     values.update({(name, None): entry for name, entry in together.items()})
+
+
+def _bind_masks(occurrences) -> typ.Dict:
+    """Step 5, the masks: one name is one pattern of slots at each member, compared along the stacks they share. Returns
+    name -> {member: (the mask there, where it was read)}."""
+    def bind(entry, mode, mask, source):
+        kept, known = known_masks.setdefault(entry.name, {}).setdefault(mode + entry.index[1], (mask, source))
+        differ(entry, mode, mask, source, kept, known)
+
+    def differ(entry, mode, mask, source, due, known):
+        try:
+            equal = np.array_equal(*np.broadcast_arrays(mask, due))
+        except ValueError:                           # of other widths
+            equal = False
+        if not equal:
+            label = (_axis_text(entry, '⊕', '⊗').replace('[i]', '') if isinstance(entry, Sum) else '%s[%d]' % (entry.name, mode + entry.index[1]))
+            raise _Refusal(ValueError, (source.argument, known.argument), '%s and %s disagree on the mask %s%s: which slots are '
+                           'real.\n    %s  %s\n    %s  %s' % (source.path, known.path, label, ' at mode %d' % mode if
+                                                           isinstance(entry, Sum) else '', _slots(mask), source.path,
+                                                           _slots(due), known.path))
+
+    known_masks, masks = {}, [o for o in occurrences if o.leaf.mask is not None]
+    for o in (o for o in masks if isinstance(o.leaf.mask, Axis)):
+        for mode in range(o.uniform):
+            bind(o.leaf.mask, mode, o.array[mode], o.source)
+    for o in (o for o in masks if isinstance(o.leaf.mask, Sum)):
+        for mode in range(o.uniform):                # one of whose parts no argument shows is not compared
+            parts = [[known_masks.get(a.name, {}).get(mode + a.index[1]) for a in p] for p in o.leaf.mask.products]
+            if all(part is not None for p in parts for part in p):
+                due = _joined([functools.reduce(_multiplied, [part[0] for part in p]) for p in parts])
+                differ(o.leaf.mask, mode, o.array[mode], o.source, due, parts[0][0][1])
+    return known_masks
+
+
+def _joined(masks: typ.List) -> np.ndarray:          # mA ⊕ mB: end to end, the padding included
+    stack = np.broadcast_shapes(*[m.shape[:-1] for m in masks])
+    return np.concatenate([np.broadcast_to(m, stack + m.shape[-1:]) for m in masks], axis=-1)
+
+
+def _multiplied(a, b) -> np.ndarray:                 # mA ⊗ mB: the Kronecker product
+    product = a[..., :, None] & b[..., None, :]
+    return product.reshape(product.shape[:-2] + (-1,))
+
+
+def _slots(mask) -> str:                             # a mask, for a refusal
+    if mask.ndim == 1 and mask.size <= 40:
+        return ''.join('1' if real else '0' for real in mask)
+    return 'a mask of shape %s, with %d real slots' % (mask.shape, int(mask.sum()))
+
+
+def _check_real(occurrences, masks, values) -> None:
+    """Each ``real=``, against the array's own axes: a mask is as long as its axis, a size at most that."""
+    for o in (o for o in occurrences if o.leaf.real is not None):
+        end = len(o.shape) - (isinstance(o.leaf.expr[-1], Bracket) and isinstance(o.items[-1], Axis) and
+                              o.items[-1].index == ('d', 0))                       # a right leg, where it is open
+        for width, entry in zip(o.shape[end - len(o.leaf.real):end], o.leaf.real):
+            for mode in range(o.uniform):
+                if isinstance(entry, Axis) and not _is_mask(entry):
+                    size, known = values.get((entry.name, mode + entry.index[1]), (0, None))
+                    if size > width:
+                        raise _Refusal(ValueError, (o.source.argument, known.argument), '%s %s: an axis of width %d, where %s[%d] '
+                                       '= %d slots are real (from %s). A padded width is at least every true size.  [%s]'
+                                       % (o.source.path, o.source.has, width, entry.name, mode + entry.index[1], size,
+                                          known.path, o.source.text))
+                    continue
+                parts = [[masks.get(a.name, {}).get(mode + a.index[1]) for a in p]
+                         for p in (entry.products if isinstance(entry, Sum) else ((entry,),))]
+                if all(part is not None for p in parts for part in p):
+                    due = sum(math.prod(part[0].shape[-1] for part in p) for p in parts)
+                    if due != width:
+                        known = parts[0][0][1]
+                        raise _Refusal(ValueError, (o.source.argument, known.argument), '%s %s: an axis of width %d, where its '
+                                       'mask %s has %d slots (from %s)  [%s]' % (o.source.path, o.source.has, width,
+                                       _axis_text(entry, '⊕', '⊗'), due, known.path, o.source.text))
 
 
 def _match(given: typ.Mapping, arguments: typ.Mapping) -> 'TypeMatch':
@@ -2069,7 +2260,7 @@ def _steps(arguments, patterns, kinds, beyond_d, static, tags) -> 'TypeMatch':
         _read_leaf(argument, path, value, member, tags, forms, per_leaf[slot], counts)
 
     # step 5: the sizes. What is known beforehand is bound first: the values given, then the lengths just solved
-    values, pads, loose, later, sums = {}, {}, [], [], []
+    values, pads, widths, loose, later, sums = {}, {}, {}, [], [], []
     for name, value in static.items():
         if isinstance(value, bool):
             continue
@@ -2083,13 +2274,15 @@ def _steps(arguments, patterns, kinds, beyond_d, static, tags) -> 'TypeMatch':
             _bind(values, (name, None), n, _COUNTS)
     for group in per_leaf:
         for occurrence in group:
-            _bind_sizes(occurrence, solved, block_of, values, pads, loose, later, sums)
+            _bind_sizes(occurrence, solved, block_of, values, pads, widths, loose, later, sums)
     d = values.get(('d', None), (None,))[0]
     for item, size, source in later:                 # an axis at r[d]: a member of r if some axis gave d; else the
         key = (_axis_text(item), None) if d is None else (item.name, d + item.index[1])    # size under 'r[d]'
         _bind(values, key, size, source)
     _bind_loose(loose, values)
-    _check_sums(sums, values, d)
+    _check_sums(sums, d)
+    padded = [o for group in per_leaf for o in group if o.leaf is not None]
+    _check_real(padded, _bind_masks(padded), values)
     for (argument, family), (pad, source) in pads.items():      # a pad is at least every true size that is known
         for (name, member), (true, true_source) in values.items():
             if name == family and member is not None and true > pad:
@@ -2115,6 +2308,10 @@ def _steps(arguments, patterns, kinds, beyond_d, static, tags) -> 'TypeMatch':
     argument_pads = {}
     for (argument, family), (pad, _) in pads.items():
         argument_pads.setdefault(argument, {})[family] = pad
+    for occurrence in padded:
+        for name in (a.name for a in _sizes(occurrence.leaf) if isinstance(a, Axis) and isinstance(a.name, str)):
+            if (name, None) in widths:
+                argument_pads.setdefault(occurrence.source.argument, {})[name] = widths[(name, None)][0]
     readonly = types.MappingProxyType
     return TypeMatch(readonly(sizes), readonly(tags), readonly({a: readonly(p) for a, p in argument_pads.items()}),
                      readonly(took))
@@ -2184,7 +2381,15 @@ def _signature(value, with_values: bool):
 
 def _argument_key(value, pattern: TypePattern):
     """The key of one argument: along a tuple of parts, so that integers are keyed by their values only in the parts
-    that read them (a uniform T3's ``shape``, not its masks)."""
+    that read them (a uniform T3's ``shape``), and masks by their slots."""
+    if pattern.reads_masks:
+        body = pattern.body
+        if type(body) is Alternatives and type(value) in (tuple, _Fields):
+            body = next((m.body for m in body.members if type(m.body) is Parts), body)
+        if type(body) is Parts and type(value) in (tuple, _Fields) and len(value) == len(body.names):
+            return (type(value) is _Fields, tuple([_argument_key(v, p) for v, p in zip(value, body.patterns)]))
+        if type(value) is np.ndarray:
+            return (value.shape, value.dtype.kind, value.tobytes())
     if pattern.reads_values and type(pattern.body) is Parts and type(value) is tuple \
             and len(value) == len(pattern.body.names):
         return tuple([_argument_key(v, p) for v, p in zip(value, pattern.body.patterns)])

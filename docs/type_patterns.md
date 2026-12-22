@@ -69,6 +69,7 @@ says the form (section 5) and the alternatives `None` and quoted strings, and a 
 | `shape=` expr (the keyword may be left out) | one array; a Python number is an array of shape `()` | `shape=K+C+(a, b)` |
 | `len=` L `, elm_shape=` expr | a tuple or a list of arrays; `i` is the position | `len=d, elm_shape=C+(r[i], n[i], r[i+1])` |
 | `(` names `)`, `each len=` L (or `lens` L, L), `elm_shapes` expr, expr | a tuple of named parts, each a sequence of arrays | `(V, H), each len=d, elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])` |
+| `shape=` expr `, real=` ... or `, value=` ... | a uniform array, or a mask (section 5) | `shape=(d,)+C+(n, N), real=(mn[i], N[i])` |
 | `value=` expr | a sequence of integers (a tuple, a list, a `range`, a numpy or concrete jax integer array; not booleans, and not a traced value), read as a shape would be | `value=(N[0],...,N[d-1])`, `value=C` |
 | `len=` L `, elm_value=` expr | a sequence of integer tuples | `len=d, elm_value=(rL[i], nD[i], rR[i+1])` |
 | `len=` L | an ordered collection with a length (a tuple, a list, a string, a range, an array of one axis or more; not a set or a generator); only its length is read | `len=d+1` |
@@ -227,6 +228,43 @@ width only (it may not exceed it); that it is the number of real slots is for th
 ```
 
 The padded widths of two arguments are not compared with each other.
+
+### A notation of its own for uniform objects
+
+_The library's uniform signatures are being moved from `len`, `elm_shape` to this notation._
+
+An edge of a tensor network carries an index set. A ragged object gives it as a size; a uniform object gives it as a padded
+width and a mask that says which slots are real. So a uniform array states its own shape, and which mask is on each axis:
+
+| Written | Means |
+|---|---|
+| `shape='(d,)+C+(r, n, r)'` | the array's shape. Its first axis is the modes; `n` and `r`, with no index, are padded widths, the same for every mode |
+| `real='(mr[i], mn[i], mr[i+1])'` | for mode `i`, which slots of each of the last axes are real: a mask, whose name begins with `m`, or a size, `N[i]`, for the first `N[i]` |
+| `value='mr'`, on a boolean array | this array is the mask `mr`: its entry `i` is `mr[i]`. `value='mr[i+1]'` is shifted by one |
+| `mnA⊕mnB` | masks joined end to end, the padding included. The widths add, `(nA+nB,)` |
+| `mnA⊗mnB` | their Kronecker product, in that order. The widths multiply, `(nA*nB,)` |
+
+A mask is named `m` and the letter its rank has on a ragged object: `mn`, `mrL`, `mn_other`. In one call, a letter is one padded
+width and a name is one mask, slot by slot; a mask over the stack `C` serves an array over `K+C`. Joined and multiplied masks
+are for returns.
+
+```python
+>>> from t3toolbox.backend.base.type_patterns import tuple_pattern
+>>> FACTORS = tuple_pattern(tucker_supercore='shape=(d,)+C+(n, N), real=(mn[i], N[i])',
+...                         shape='value=(N[0],...,N[d-1])',
+...                         tucker_edge_mask='HOST bool, shape=(d,)+C+(n,), value=mn')
+>>> a, b = np.array([[True, True, False]] * 2), np.array([[True, False, True]] * 2)
+>>> s = match_types('my_function', x=((np.zeros((2, 3, 6)), (4, 5), a), FACTORS))
+>>> dict(s.sizes), dict(s.pads['x'])
+({'d': 2, 'C': (), 'N': (4, 5)}, {'n': 3, 'N': 6})
+>>> match_types('my_function', x=((np.zeros((2, 3, 6)), (4, 5), a), FACTORS), y=((np.zeros((2, 3, 6)), (4, 5), b), FACTORS))
+Traceback (most recent call last):
+    ...
+ValueError: my_function: y.tucker_edge_mask and x.tucker_edge_mask disagree on the mask mn[0]: which slots are real.
+    101  y.tucker_edge_mask
+    110  x.tucker_edge_mask
+
+```
 
 ## 6. What `match_types` returns, and what it refuses
 

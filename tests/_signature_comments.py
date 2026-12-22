@@ -486,7 +486,7 @@ def _read(body: str, stack_word: str, alone: bool, role: str) -> typ.Tuple[typ.L
                  and not (name[0].isupper() or name == 'stack')]
         if lower:
             raise SyntaxError('a word read as a group: %s' % ', '.join(lower))
-        if alone and isinstance(pattern.body, Leaf) and not re.search(r'\b(?:shape|len|value)\s*=', body):
+        if alone and isinstance(pattern.body, Leaf) and not pattern.body.length and not re.search(r'\b(?:shape|len|value)\s*=', body):
             groups = all(isinstance(term, Group) for term in pattern.body.expr)
             if groups or len(pattern.body.expr) == 1:          # 'K+C', '(Na, Rb)': a shape, or the value itself?
                 raise Unreadable('a bare %s with no keyword: a shape or a value? %s'

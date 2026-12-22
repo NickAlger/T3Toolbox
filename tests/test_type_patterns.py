@@ -697,7 +697,7 @@ class TestNumbersOfAxes(unittest.TestCase):
         s = match_types('f', r=([zeros(3, 20), zeros(3, 21)], 'len=d, elm_shape=F+(N[i],)'),
                         b=(zeros(2, 3), 'shape=(d,)+F'))
         self.assertEqual((s['d'], s['F']), (2, (3,)))
-        with self.assertRaisesRegex(ValueError, r'^f: b and the counts of the arguments disagree on d'):
+        with self.assertRaisesRegex(ValueError, r'^f: b and r disagree on d'):
             match_types('f', r=([zeros(3, 20), zeros(3, 21)], 'len=d, elm_shape=F+(N[i],)'),
                         b=(zeros(4, 3), 'shape=(d,)+F'))
         self.assertEqual(match_types('f', b=(zeros(4, 3), 'shape=(d,)+F'))['d'], 4)
@@ -1059,7 +1059,7 @@ class TestSpec(unittest.TestCase):
                 (dict(elm_value='(a,)'), "len='d'"),
                 (dict(shape='C+(a,)', len='d'), "elm_shape='...'"),
                 (dict(value='(a,)', len='d'), "elm_value='...'"),
-                (dict(shape='C', value='C'), 'shape and value do not go together'),
+                (dict(shape='C', value='C'), "a mask has tags='HOST bool'"),
                 (dict(shape='C', len='d', elm_shape='C'), 'shape and elm_shape do not go together'),
                 (dict(), 'states no shape'),
                 (dict(name='x', space='X'), 'states no shape'),
