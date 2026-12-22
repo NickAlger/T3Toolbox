@@ -31,6 +31,7 @@ import operator
 import string
 import typing as typ
 from fractions import Fraction
+from types import ModuleType
 
 from t3toolbox.backend.base.common import *
 
@@ -88,7 +89,7 @@ __all__ = [
 @functools.lru_cache(maxsize=None)
 def _pairwise_path(
         subscripts: str,    # the einsum string, e.g. 'trs,rWCa,Caib,sWCb->tWCi'
-) -> tuple:                 # a numpy `optimize=` path: ('einsum_path', (i,j), ...) -- all 2-operand steps
+) -> typ.Tuple[typ.Union[str, typ.Tuple[int, int]], ...]:  # numpy's `optimize=`: ('einsum_path', (i,j), ...), 2-operand steps
     '''A greedy pairwise contraction path for numpy: at each step contract the operand pair sharing the
     MOST indices (so no outer products), 2 operands at a time (every step BLAS-eligible). Keyed only on
     the subscript string (index sharing is size-independent), so it is computed once per distinct
@@ -107,7 +108,7 @@ def _pairwise_path(
 
 
 def _grouped_einsum(
-        xnp,                            # numpy or jax.numpy (from get_backend)
+        xnp:        ModuleType,         # numpy or jax.numpy (from get_backend)
         use_jax:    bool,               # is the computation on jax arrays?
         subscripts: str,                # the einsum string
         *operands:  NDArray,
@@ -147,8 +148,11 @@ class _Underdetermined(Exception):
 
 def _parse_grouped_subscripts(
         subscripts: str,    # grouped einsum string, e.g. 'WCo,WCa->Cao' (whitespace allowed)
-) -> tuple:                 # (input_terms, output_term, marked): tuple of str without the marks, str, and per
-                            #   input term the frozenset of its groups marked '~'
+) -> typ.Tuple[
+    typ.Tuple[str, ...],                 # the input terms, without the marks
+    str,                                 # the output term
+    typ.Tuple[typ.FrozenSet[str], ...],  # per input term, its groups marked '~'
+]:
     '''Validates and splits a grouped-einsum string. Uppercase = group, lowercase = single axis;
     explicit '->' required; '...' forbidden (an uppercase group subsumes it); no symbol may repeat
     within one term; every output symbol must appear in some input term. A '~' before a group of an
@@ -342,9 +346,9 @@ def _solve_group_lengths(
 
 @functools.lru_cache(maxsize=None)
 def _expanded_subscripts(
-        subscripts:  str,                   # grouped einsum string (whitespace already stripped is NOT required)
-        ndims:       typ.Tuple[int, ...],   # ndim of each operand
-        lens_items:  tuple,                 # sorted ((group, length), ...) from the len_<G> kwargs
+        subscripts:  str,                                  # grouped einsum string (whitespace allowed)
+        ndims:       typ.Tuple[int, ...],                  # ndim of each operand
+        lens_items:  typ.Tuple[typ.Tuple[str, int], ...],  # sorted ((group, length), ...) from the len_<G> kwargs
 ) -> typ.Tuple[
     str,                                                                       # the ordinary einsum string
     typ.Tuple[typ.Tuple[typ.Tuple[str, typ.Optional[int], bool], ...], ...],   # the operands' axes, for the size check:
@@ -399,7 +403,7 @@ def _expanded_subscripts(
 def _checked_subscripts(
         subscripts: str,                                    # grouped einsum string
         shapes:     typ.Tuple[typ.Tuple[int, ...], ...],    # the shape of each operand
-        lens_items: tuple,                                  # sorted ((group, length), ...) from the len_<G> kwargs
+        lens_items: typ.Tuple[typ.Tuple[str, int], ...],    # sorted ((group, length), ...) from the len_<G> kwargs
 ) -> str:                                                   # the ordinary einsum string of `_expanded_subscripts`
     '''The expansion, once every axis is checked to have one size on all the operands that carry it. A size
     of 1 against another size is refused unless that operand's term marks the group '~'; the result then has
@@ -415,8 +419,11 @@ def _size_clash(
         einsum:  str,                                                                       # the expanded string
         axes:    typ.Tuple[typ.Tuple[typ.Tuple[str, typ.Optional[int], bool], ...], ...],   # of `_expanded_subscripts`
         shapes:  typ.Tuple[typ.Tuple[int, ...], ...],                                       # the shape of each operand
-) -> typ.Optional[tuple]:                                                                   # None, or the axis and two
-                                                                                            #   clashing (operand, size)
+) -> typ.Optional[typ.Tuple[
+    typ.Tuple[str, typ.Optional[int], bool],    # the axis, as in axes
+    typ.Tuple[int, int],                        # an operand and its size there
+    typ.Tuple[int, int],                        # another operand and another size
+]]:                                             # None: no clash
     '''The first axis with two sizes on two operands, where neither is a size of 1 on a marked axis.'''
     terms = einsum.split('->')[0].split(',')
     found = {}      # einsum letter -> (operand, size): the first operand where its size is not 1
@@ -776,7 +783,7 @@ def _placed_in_box(
         part:   NDArray,                    # shape=P+..., P no larger than box - offset on any axis
         offset: typ.Tuple[int, ...],        # where slot (0, ..., 0) of part goes
         box:    typ.Tuple[int, ...],        # order + 1
-        xnp,
+        xnp:    ModuleType,
 ) -> NDArray:                               # shape=box+...: part at offset, zeros elsewhere
     m = len(box)
     widths = [(o, f - o - size) for o, f, size in zip(offset, box, part.shape[:m])]
@@ -788,7 +795,7 @@ def _placed_in_box(
 def _shifted_up(
         x_jet:  NDArray,    # shape=(n_slots,)+...
         shift:  int,        # 0 <= shift <= n_slots
-        xnp,
+        xnp:    ModuleType,
 ) -> NDArray:               # same shape. Slot t holds what slot t-shift held; the first `shift` slots hold zero
     if shift == 0:
         return x_jet
@@ -838,7 +845,7 @@ def _jet_scan(
         carrier:            int,
         partner:            int,
         partner_jet:        NDArray,                # shape=(n+1,)+...: scanned along its jet axis
-        xscan,                                      # the scan of get_backend(True, use_jax)
+        xscan:              typ.Callable,           # the scan of get_backend(True, use_jax)
 ) -> NDArray:                                       # the sum over the partner's coefficients of the step's contraction
     '''`over_orders='scan'`: the partner's coefficient 0 against the carried jet as it starts, by one
     `contract` call (which gives the sum its shape and its dtype); then a scan over the other coefficients,
@@ -855,13 +862,13 @@ def _jet_scan(
 
 
 def jet_contract(
-        subscripts:   str,                  # a literal grouped string over P, W, K, C, e.g. 'PWCa,Caib,PWCi->PWCb';
-                                            # P (the jet axes) leads every term that has it
-        *operands:    NDArray,              # one array per input term; each with its own sizes along P
-        lens:         GroupLengths,         # the axis counts of P, W, K, C: the whole record, at every call
-        order:        typ.Tuple[int, ...],  # the output's jet shape, len=lens.P; the box is order + 1. No default
-        over_orders:  str,                  # 'scan' | 'loop': how a full partner is taken one coefficient at a time
-) -> NDArray:                               # the output term's shape; its P axes, if it has them, are order + 1
+        subscripts:   str,                          # a literal grouped string over P, W, K, C, e.g. 'PWCa,Caib,PWCi->PWCb';
+                                                    # P (the jet axes) leads every term that has it
+        *operands:    NDArray,                      # one array per input term; each with its own sizes along P
+        lens:         GroupLengths,                 # the axis counts of P, W, K, C: the whole record, at every call
+        order:        typ.Tuple[int, ...],          # the output's jet shape, len=lens.P; the box is order + 1. No default
+        over_orders:  typ.Literal['scan', 'loop'],  # how a full partner is taken one coefficient at a time
+) -> NDArray:                                       # the output term's shape; its P axes, if it has them, are order + 1
     """``contract``, with the jet group ``P`` multiplying as truncated polynomials.
 
     A jet in ``m`` variables (``m = lens.P``) stacks a variable over its Taylor coefficients: the ``m``

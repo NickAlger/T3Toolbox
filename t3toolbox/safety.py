@@ -64,10 +64,11 @@ False
 import contextlib
 import contextvars
 import typing as typ
+from types import ModuleType
 
 import numpy as np
 
-from t3toolbox.backend.base.common import jax_available, tree_contains_jax
+from t3toolbox.backend.base.common import NDArray, jax_available, tree_contains_jax
 from t3toolbox.backend.base.type_patterns import _STRUCTURAL, Property, is_asked_for, signature_statements
 
 __all__ = [
@@ -102,12 +103,16 @@ _DEFAULT = SafetyTolerances(DEFAULT_RTOL_NUMPY, DEFAULT_RTOL_JAX)
 _safety = contextvars.ContextVar('t3_safety', default=_DEFAULT)   # a SafetyTolerances (safe) or None (unsafe)
 
 
-def current_safety():
+def current_safety() -> typ.Optional[SafetyTolerances]:
     '''The ambient :py:class:`SafetyTolerances` (safe mode) or ``None`` (unsafe mode).'''
     return _safety.get()
 
 
-def _tolerances(who, rtol_numpy, rtol_jax):  # -> SafetyTolerances, or None (unsafe mode) when both are None
+def _tolerances(
+        who:         str,                  # the calling function, for the message
+        rtol_numpy:  typ.Optional[float],  # both positive, or both None
+        rtol_jax:    typ.Optional[float],
+) -> typ.Optional[SafetyTolerances]:  # None (unsafe mode) when both are None
     if rtol_numpy is None and rtol_jax is None:
         return None                             # the ContextVar's own None-means-unsafe convention
     for name, v in (('rtol_numpy', rtol_numpy), ('rtol_jax', rtol_jax)):
@@ -117,7 +122,10 @@ def _tolerances(who, rtol_numpy, rtol_jax):  # -> SafetyTolerances, or None (uns
     return SafetyTolerances(rtol_numpy, rtol_jax)
 
 
-def set_default_safety(rtol_numpy=DEFAULT_RTOL_NUMPY, rtol_jax=DEFAULT_RTOL_JAX):
+def set_default_safety(
+        rtol_numpy:  typ.Optional[float] = DEFAULT_RTOL_NUMPY,  # both positive, or both None: unsafe mode
+        rtol_jax:    typ.Optional[float] = DEFAULT_RTOL_JAX,
+) -> None:
     '''Set the safety tolerances for the current context. Prefer the :py:func:`safe` / :py:func:`unsafe`
     context managers for scoped changes; use this for a script-level default.
 
@@ -132,7 +140,10 @@ def set_default_safety(rtol_numpy=DEFAULT_RTOL_NUMPY, rtol_jax=DEFAULT_RTOL_JAX)
 
 
 @contextlib.contextmanager
-def safe(rtol_numpy=DEFAULT_RTOL_NUMPY, rtol_jax=DEFAULT_RTOL_JAX):
+def safe(
+        rtol_numpy:  typ.Optional[float] = DEFAULT_RTOL_NUMPY,  # both positive, or both None: unsafe mode
+        rtol_jax:    typ.Optional[float] = DEFAULT_RTOL_JAX,
+) -> typ.Iterator[None]:
     '''Context manager: run numerical precondition checks within the block, at these tolerances (two positive numbers;
     both ``None`` is unsafe mode, as in :py:func:`set_default_safety`).'''
     token = _safety.set(_tolerances('safe', rtol_numpy, rtol_jax))
@@ -143,7 +154,7 @@ def safe(rtol_numpy=DEFAULT_RTOL_NUMPY, rtol_jax=DEFAULT_RTOL_JAX):
 
 
 @contextlib.contextmanager
-def unsafe():
+def unsafe() -> typ.Iterator[None]:
     '''Context manager: skip numerical precondition checks within the block (performance / jit).'''
     token = _safety.set(None)
     try:
@@ -152,7 +163,9 @@ def unsafe():
         _safety.reset(token)
 
 
-def effective_rtol(*inputs):
+def effective_rtol(
+        *inputs: typ.Any,  # arrays, or nested tuples and lists of them
+) -> typ.Optional[float]:  # None: unsafe mode
     '''The tolerance to use for a check on these inputs (``rtol_jax`` if any input is a jax array, else
     ``rtol_numpy``), or ``None`` in unsafe mode. Pass the operand data trees, e.g. ``effective_rtol(frame.data)``.'''
     tols = _safety.get()
@@ -161,7 +174,9 @@ def effective_rtol(*inputs):
     return tols.rtol_jax if tree_contains_jax(inputs) else tols.rtol_numpy
 
 
-def comparison_rtol(*inputs):
+def comparison_rtol(
+        *inputs: typ.Any,  # arrays, or nested tuples and lists of them
+) -> float:
     '''The default tolerance for the named equality checks (``allclose`` and friends): the
     ambient jax-aware tolerance, falling back to the defaults in unsafe mode. A pure comparison is
     mode-agnostic (like :py:func:`frames_equal`), so unlike :py:func:`effective_rtol` this never
@@ -173,7 +188,7 @@ def comparison_rtol(*inputs):
 _trace_probe = None  # a committed jax array; lazily built (fallback trace detector, see _inside_jax_trace)
 
 
-def _inside_jax_trace():
+def _inside_jax_trace() -> bool:
     '''True iff we are inside a **jit** trace, independent of the inputs (the committed-array probe).
 
     Needed because a numerical check can operate on **closed-over concrete** arrays (not tracers): inside
@@ -199,7 +214,9 @@ def _inside_jax_trace():
         return False
 
 
-def is_tracing(*arrays):
+def is_tracing(
+        *arrays: typ.Any,  # arrays; a nested tuple of them is not looked into
+) -> bool:
     '''True if we are inside a jax transform: any argument is a tracer (catches jit / grad / vmap
     operands), **or** we are inside a jit trace with only closed-over concrete operands (the probe --
     see :py:func:`_inside_jax_trace`).'''
@@ -211,7 +228,9 @@ def is_tracing(*arrays):
     return _inside_jax_trace()
 
 
-def checks_active(*inputs):
+def checks_active(
+        *inputs: typ.Any,  # arrays, or nested tuples and lists of them
+) -> bool:
     '''True iff numerical precondition checks should run here: **safe mode AND not under a jax trace.**
 
     Pass the operand arrays/trees so tracing is detected; a check site computes its (possibly expensive)
@@ -223,14 +242,21 @@ def checks_active(*inputs):
     return _safety.get() is not None and not is_tracing(*_flatten_arrays(inputs))
 
 
-def require(condition, message):
+def require(
+        condition:  typ.Union[bool, NDArray],  # one truth value, not one for each stack element
+        message:    str,
+) -> None:
     '''Raise ``ValueError(message)`` if ``condition`` is falsy. Call only inside a :py:func:`checks_active`
     guard, so the (possibly expensive) condition is not computed in unsafe mode / under a trace.'''
     if not condition:
         raise ValueError(message)
 
 
-def frames_equal(data1, data2, rtol=None):
+def frames_equal(
+        data1:  typ.Any,                     # a nested tuple of arrays, the real content only
+        data2:  typ.Any,                     # the same
+        rtol:   typ.Optional[float] = None,  # entry by entry, relative to data2's; None: the ambient tolerance
+) -> bool:
     '''Numerical equality of two frames given as nested core tuples (e.g. ``T3Frame.data``).
 
     The honest "same tangent space" test: two frames are the same iff their cores are equal. It accepts
@@ -246,7 +272,10 @@ def frames_equal(data1, data2, rtol=None):
     return _arrays_allclose(_flatten_arrays(data1), _flatten_arrays(data2), rtol)
 
 
-def frames_equal_or_skip(data1, data2):
+def frames_equal_or_skip(
+        data1:  typ.Any,  # as in frames_equal
+        data2:  typ.Any,
+) -> bool:
     '''The convenience guard for "same frame": ``True`` when checks are inactive (unsafe / under a trace)
     or when the frames are numerically equal (jax-aware tolerance) -- so a call site reads::
 
@@ -337,13 +366,13 @@ def check_numerical_properties(
                                   % (who, name, p.word))
 
 
-def _frames(frame):  # the module of a frame's layer (they import this one)
+def _frames(frame: typ.Any) -> ModuleType:  # the module of a frame's layer (they import this one)
     import t3toolbox.tangent_vectors as ragged
     import t3toolbox.uniform_tangent_vectors as uniform
     return uniform if isinstance(frame, uniform.UT3Frame) else ragged
 
 
-def _require_canonical(x, p: Property, who: str, argument: str) -> None:
+def _require_canonical(x: typ.Any, p: Property, who: str, argument: str) -> None:
     '''Safe mode: the T3 ``x`` is in right- (``orthogonal(tt[0])``) or left-orthogonal form (``orthogonal(tt[d-1])``).'''
     arrays = x.data[:2]
     if checks_active(arrays):
@@ -354,7 +383,7 @@ def _require_canonical(x, p: Property, who: str, argument: str) -> None:
                                               'R' if p.condition is None else 'Leave out %s, or r' % p.condition))
 
 
-def _require_tied(x, sharing, who: str, argument: str) -> None:
+def _require_tied(x: typ.Any, sharing: typ.Sequence, who: str, argument: str) -> None:
     '''Safe mode: the Tucker cores of ``x`` (a T3, a base point's frame, a corewise vector) are equal within each group.'''
     import t3toolbox.backend.algebra.sharing as backend_sharing
     if hasattr(x, 'centers'):                        # a base point: its Tucker factors are the frame's down cores
@@ -372,14 +401,14 @@ def _require_tied(x, sharing, who: str, argument: str) -> None:
                 'backend.algebra.sharing.tucker_tie_factors) and a tied vector with its randn or riesz, or run in unsafe mode (safety.unsafe()).' % (who, argument))
 
 
-def _arrays_allclose(flat1, flat2, rtol):
+def _arrays_allclose(flat1: typ.Sequence[NDArray], flat2: typ.Sequence[NDArray], rtol: float) -> bool:
     if len(flat1) != len(flat2):
         return False
     return all(a.shape == b.shape and np.allclose(np.asarray(a), np.asarray(b), rtol=rtol, atol=0.0)
                for a, b in zip(flat1, flat2))
 
 
-def _flatten_arrays(tree):
+def _flatten_arrays(tree: typ.Any) -> typ.List[typ.Any]:  # the leaves of nested tuples and lists
     out = []
     if isinstance(tree, (tuple, list)):
         for sub in tree:

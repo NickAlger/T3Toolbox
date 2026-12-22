@@ -9,7 +9,7 @@ tuples of cores (``NDArrayTree``), with no dense-tensor semantics -- "corewise" 
 marker for exactly this. Gotcha: ``corewise_dot``/``corewise_norm`` collapse EVERY axis (stacks
 included) to a scalar; the ``corewise_stack_*`` variants keep a leading stack.
 """
-from typing import Annotated, List, Optional, Sequence, Tuple, Union
+from typing import Annotated, Callable, List, Optional, Sequence, Tuple, Union
 import numpy as np
 
 from t3toolbox.backend.base.common import *
@@ -95,8 +95,8 @@ def corewise_sub(
 
 
 def corewise_scale(
-        X: NDArrayTree,  # any nested tree of ints/floats/arrays
-        s,               # scalar multiplier
+        X:  NDArrayTree,                 # any nested tree of ints/floats/arrays
+        s:  Union[int, float, NDArray],  # scalar multiplier
 ) -> NDArrayTree:  # s*X. same tree structure as X
     '''Scale nested objects, X,s -> s*X.
 
@@ -131,9 +131,9 @@ def corewise_zeros_like(
 
 
 def corewise_map(
-        f,                  # callable applied to matching leaves: f(leaf_X0, leaf_X1, ...) -> leaf
-        *Xs:  NDArrayTree,  # one or more identically-structured trees
-) -> NDArrayTree:           # tree of f-results, same structure as the inputs
+        f:    Callable[..., Union[int, float, NDArray]],  # applied to matching leaves: f(leaf_X0, leaf_X1, ...) -> leaf
+        *Xs:  NDArrayTree,                                # one or more identically-structured trees
+) -> NDArrayTree:  # tree of f-results, same structure as the inputs
     '''Apply ``f`` elementwise over the leaves of one or more identically-structured trees (the general
     tree map the corewise ops are special cases of; used e.g. for an Adam moment update over the cores).
 
@@ -299,9 +299,9 @@ def corewise_stack_scale(
 
 
 def corewise_stack_sum(
-        X:        NDArrayTree,  # tree; each leaf shape = stack_shape + (core dims)
-        axis,                   # stack axis/axes (None -> all; negatives wrap rel. to n_stack)
-        n_stack:  int,          # number of leading stack axes axis is normalized against
+        X:        NDArrayTree,                      # tree; each leaf shape = stack_shape + (core dims)
+        axis:     Union[int, Sequence[int], None],  # stack axis/axes (None -> all; negatives wrap rel. to n_stack)
+        n_stack:  int,                              # number of leading stack axes axis is normalized against
 ) -> NDArrayTree:  # same tree structure as X, summed stack axes removed
     '''Sum each leaf over stack axes, vectorized.
 
@@ -326,7 +326,7 @@ def corewise_stack_sum(
 
 
 def corewise_norm(
-        X,  # any nested tree of ints/floats/arrays
+        X: NDArrayTree,  # any nested tree of ints/floats/arrays
 
         mask: Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves (as corewise_dot)
 ) -> NDArray:  # ||X||, a scalar (collapses EVERY axis, stacks included); over the entries inside mask
@@ -376,8 +376,8 @@ def corewise_stack_norm(
 
 
 def corewise_err(
-        X_true,  # reference tree of ints/floats/arrays
-        X,       # same tree structure as X_true
+        X_true:  NDArrayTree,  # reference tree of ints/floats/arrays
+        X:       NDArrayTree,  # same tree structure as X_true
 
         mask: Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves (as corewise_dot)
 ) -> NDArray:  # ||X_true - X||, a scalar; over the entries inside mask
@@ -385,8 +385,8 @@ def corewise_err(
 
 
 def corewise_relerr(
-        X_true,  # reference tree of ints/floats/arrays
-        X,       # same tree structure as X_true
+        X_true:  NDArrayTree,  # reference tree of ints/floats/arrays
+        X:       NDArrayTree,  # same tree structure as X_true
 
         mask: Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves (as corewise_dot)
 ) -> NDArray:  # ||X_true - X|| / ||X_true||, a scalar; over the entries inside mask
@@ -446,9 +446,9 @@ def corewise_equal(
 
 
 def _mask_children(
-        X:     Sequence,               # a tuple/list node of a tree
+        X:     Sequence[NDArrayTree],  # a tuple/list node of a tree
         mask:  Optional[NDArrayTree],  # None, or the matching node of a mask tree
-) -> Sequence:  # one mask (or None) per child of X
+) -> Sequence[Optional[NDArrayTree]]:  # one mask (or None) per child of X
     """The masks of ``X``'s children: all ``None`` without a mask; else ``mask``'s own children, which must
     match ``X``'s (a ``ValueError`` otherwise)."""
     if mask is None:

@@ -43,7 +43,7 @@ def pad_or_truncate(
         array:      NDArray,
         pad_width:  Sequence[Tuple[int, int]],  # (before, after) for each axis of array; a negative width truncates
         mode:       str = 'constant',
-        **kwargs
+        **kwargs:   Any,                        # of numpy.pad
 ) -> NDArray:
     '''Pad and/or truncate an array per axis, using signed ``(before, after)`` widths.
 
@@ -89,10 +89,10 @@ def pad_or_truncate(
 
 def truncated_svd(
         A:         Annotated[NDArray, Spec(shape='stack+(N, M)')],
-        min_rank:  int = None,    # a floor on the kept rank r
-        max_rank:  int = None,    # a cap on the kept rank r
-        rtol:      float = None,  # relative tail tolerance; requires stack = ()
-        atol:      float = None,  # absolute tail tolerance; requires stack = ()
+        min_rank:  Optional[int] = None,    # a floor on the kept rank r
+        max_rank:  Optional[int] = None,    # a cap on the kept rank r
+        rtol:      Optional[float] = None,  # relative tail tolerance; requires stack = ()
+        atol:      Optional[float] = None,  # absolute tail tolerance; requires stack = ()
 ) -> Tuple[
     Annotated[NDArray, Spec(name='U',  shape='stack+(N, r)')],
     Annotated[NDArray, Spec(name='ss', shape='stack+(r,)')],
@@ -236,10 +236,10 @@ def truncated_svd(
 
 def left_svd(
         G0_i_a_j:  Annotated[NDArray, Spec(shape='stack+(i, a, j)')],
-        min_rank:  int = None,    # a floor on the kept rank x
-        max_rank:  int = None,    # a cap on the kept rank x
-        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
-        atol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        min_rank:  Optional[int] = None,    # a floor on the kept rank x
+        max_rank:  Optional[int] = None,    # a cap on the kept rank x
+        rtol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        atol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires stack = ()
 ) -> Tuple[
     Annotated[NDArray, Spec(name='U',  shape='stack+(i, a, x)')],
     Annotated[NDArray, Spec(name='ss', shape='stack+(x,)')],
@@ -275,10 +275,10 @@ def left_svd(
 
 def right_svd(
         G0_i_a_j:  Annotated[NDArray, Spec(shape='stack+(i, a, j)')],
-        min_rank:  int = None,    # a floor on the kept rank x
-        max_rank:  int = None,    # a cap on the kept rank x
-        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
-        atol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        min_rank:  Optional[int] = None,    # a floor on the kept rank x
+        max_rank:  Optional[int] = None,    # a cap on the kept rank x
+        rtol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        atol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires stack = ()
 ) -> Tuple[
     Annotated[NDArray, Spec(name='U',  shape='stack+(i, x)')],
     Annotated[NDArray, Spec(name='ss', shape='stack+(x,)')],
@@ -315,10 +315,10 @@ def right_svd(
 
 def up_svd(
         G0_i_a_j:  Annotated[NDArray, Spec(shape='stack+(i, a, j)')],
-        min_rank:  int = None,    # a floor on the kept rank x
-        max_rank:  int = None,    # a cap on the kept rank x
-        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
-        atol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        min_rank:  Optional[int] = None,    # a floor on the kept rank x
+        max_rank:  Optional[int] = None,    # a cap on the kept rank x
+        rtol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        atol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires stack = ()
 ) -> Tuple[
     Annotated[NDArray, Spec(name='U',  shape='stack+(i, x, j)')],
     Annotated[NDArray, Spec(name='ss', shape='stack+(x,)')],
@@ -357,10 +357,10 @@ def up_svd(
 def left_svd_pair(
         G0_i_a_j:  Annotated[NDArray, Spec(shape='stack+(i, a, j)')],
         G1_j_b_k:  Annotated[NDArray, Spec(shape='stack+(j, b, k)')],
-        min_rank:  int = None,    # a floor on the kept rank x
-        max_rank:  int = None,    # a cap on the kept rank x
-        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
-        atol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        min_rank:  Optional[int] = None,    # a floor on the kept rank x
+        max_rank:  Optional[int] = None,    # a cap on the kept rank x
+        rtol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        atol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires stack = ()
 ) -> Tuple[
     Annotated[NDArray, Spec(name='new_G0', shape='stack+(i, a, x)')],
     Annotated[NDArray, Spec(name='new_G1', shape='stack+(x, b, k)')],
@@ -403,10 +403,10 @@ def left_svd_pair(
 def right_svd_pair(
         G0_i_a_j:  Annotated[NDArray, Spec(shape='stack+(i, a, j)')],
         G1_j_b_k:  Annotated[NDArray, Spec(shape='stack+(j, b, k)')],
-        min_rank:  int = None,    # a floor on the kept rank x
-        max_rank:  int = None,    # a cap on the kept rank x
-        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
-        atol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        min_rank:  Optional[int] = None,    # a floor on the kept rank x
+        max_rank:  Optional[int] = None,    # a cap on the kept rank x
+        rtol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        atol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires stack = ()
 ) -> Tuple[
     Annotated[NDArray, Spec(name='new_G0', shape='stack+(i, a, x)')],
     Annotated[NDArray, Spec(name='new_G1', shape='stack+(x, b, k)')],
@@ -447,10 +447,10 @@ def right_svd_pair(
 def up_svd_pair(
         G_i_a_j:   Annotated[NDArray, Spec(shape='stack+(i, a, j)')],
         B_a_o:     Annotated[NDArray, Spec(shape='stack+(a, o)')],
-        min_rank:  int = None,    # a floor on the kept rank x
-        max_rank:  int = None,    # a cap on the kept rank x
-        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
-        atol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        min_rank:  Optional[int] = None,    # a floor on the kept rank x
+        max_rank:  Optional[int] = None,    # a cap on the kept rank x
+        rtol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        atol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires stack = ()
 ) -> Tuple[
     Annotated[NDArray, Spec(name='new_G', shape='stack+(i, x, j)')],
     Annotated[NDArray, Spec(name='new_B', shape='stack+(x, o)')],
@@ -496,10 +496,10 @@ def up_svd_pair(
 def down_svd_pair(
         G_i_a_j:   Annotated[NDArray, Spec(shape='stack+(i, a, j)')],
         B_a_o:     Annotated[NDArray, Spec(shape='stack+(a, o)')],
-        min_rank:  int = None,    # a floor on the kept rank x
-        max_rank:  int = None,    # a cap on the kept rank x
-        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
-        atol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        min_rank:  Optional[int] = None,    # a floor on the kept rank x
+        max_rank:  Optional[int] = None,    # a cap on the kept rank x
+        rtol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        atol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires stack = ()
 ) -> Tuple[
     Annotated[NDArray, Spec(name='new_G', shape='stack+(i, x, j)')],
     Annotated[NDArray, Spec(name='new_B', shape='stack+(x, o)')],
@@ -550,7 +550,7 @@ def down_svd_pair(
 ######################################
 
 @functools.lru_cache(maxsize=None)
-def _haar_sketch(M: int) -> np.ndarray:
+def _haar_sketch(M: int) -> Annotated[NDArray, Spec(tags='HOST float', shape='(M, M)')]:  # orthogonal
     '''Fixed Haar-orthonormal sketch, one per width ``M`` (host numpy, fixed seed -- a jit constant).
 
     The QR sign fix makes the distribution Haar; Haar (``kappa = 1``) rather than plain Gaussian
@@ -722,8 +722,8 @@ def pad_safe_svd(
 
 
 def filtered_reciprocal(
-        s:    Annotated[NDArray, Spec(shape='stack+C+(k,)')],  # singular values; descending
-        eps:  Optional[Annotated[NDArray, Spec(shape='~C')]],  # damping; None is the exact clipped 1/s
+        s:    Annotated[NDArray, Spec(shape='stack+C+(k,)')],                # singular values; descending
+        eps:  Optional[Annotated[Union[float, NDArray], Spec(shape='~C')]],  # damping; None is the exact clipped 1/s
 
         rcond: Optional[Union[float, NDArray]] = None,  # relative clip: None | shape=() | shape=stack+C+(1,);
                                                         #   None is dtype eps * k
@@ -779,7 +779,7 @@ def filtered_reciprocal(
 
 def damped_pseudo_inverse(
         M:    Annotated[NDArray, Spec(shape='stack+C+(m, n)')],
-        eps:  Optional[Annotated[NDArray, Spec(shape='~C')]],  # damping; None is the clipped (minimum-norm) pinv
+        eps:  Optional[Annotated[Union[float, NDArray], Spec(shape='~C')]],  # damping; None is the clipped (minimum-norm) pinv
 
         rcond: Optional[Union[float, NDArray]] = None,  # relative clip: None | shape=() | shape=stack+C+(1,);
                                                         #   None is dtype eps * max(m, n)
