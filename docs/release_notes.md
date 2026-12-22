@@ -125,7 +125,7 @@ for level in range(max_levels):
 On the first level there is no previous point, so leave out `padded_from` and every `padded_*` option: the
 optimizer rejects `padded_*` options given without `padded_from`. The new frame functions (`T3Frame.padded`,
 `fv_aligned_padded_frame` and their uniform twins, `T3Tangent.align_padded`, `backend.optimization.optimizers.padded_start`)
-are for custom optimizers. See [`aligned_padded_frame.md`](aligned_padded_frame.md) for the method, the measured
+are for custom optimizers. See [`aligned_padded_frame.md`](aligned_extended_frame.md) for the method, the measured
 results, and the jit-or-eager costs.
 
 ## Upgrading from 2026.2.0
