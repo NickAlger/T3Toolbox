@@ -35,24 +35,28 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 |---|---|---|---|---|---|
 | **Now** | U2 The annotations and the type language | in progress; the uniform notation is built | nothing | with him, then build | `units/annotations/START_HERE.md` |
 | Within U2 | U24 Preconditions, limitations and guarantees in the signatures | stage 1 built; the rest is next | nothing | build in stages | `units/annotations/` |
-| Now, beside | U5 The contraction interpreters: speed and layout | needs its plan agreed | nothing | plan, then build | `units/contractions/` |
-| Now, beside | U6 A benchmark against 2026.5.0 at scale | ready | nothing | a list (investigation) | `units/benchmark/` |
+| **Next, 1** | U18 Gaps between the layers, and conveniences | not planned | nothing | a triage, then a list | `units/layer_gaps/` |
+| Next, 2: its mechanical part (items 8, 9, 10, 14, 15) | U17 Rewrites toward the mathematics | not planned | nothing | sketches shown, then a list | `units/readability/` |
+| Next, 3: what the audit of U2 left | U13 Gauges, closeness and tolerances | not planned | better after U2 | plan, then build | `units/numerical_checks/` |
+| Next, 4 | U16 Weights and regularizers: the experimental folder | not planned | nothing | a decision, then a list | `units/weights/` |
+| Then, with U14 | U8 Boundary conventions across the library | not planned | U2 | with him, then a list | `units/boundary_conventions/` |
+| With U8 | U14 Rank 0, `d = 1` and non-minimal points | not planned | nothing | a ruling, then a list | `units/degenerate_chains/` |
+| Performance, with U6 and U10 | U5 The contraction interpreters: speed and layout | needs its plan agreed | nothing | plan, then build | `units/contractions/` |
+| Performance | U6 A benchmark against 2026.5.0 at scale | ready | nothing | a list (investigation) | `units/benchmark/` |
+| Performance | U10 Performance options (plan, chunking, sharding, traced masks, tuning) | not planned; his scope is larger than listed | U6, U7; U9 for sites | with him, then build | `units/performance_options/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
-| After U2 | U8 Boundary conventions across the library | not planned | U2 | with him, then a list | `units/boundary_conventions/` |
 | After U8 | U9 The engine at its boundaries (graded boundary messages, open legs) | designed in part (`SEGMENTS_AND_ENVIRONMENTS.md`) | U8, U6, U2 | with him, then build in slices | `units/engine_boundaries/` |
 | After U9 | U11 Per-site data: the packed layout | not planned | U9 | with him, then build | `units/packed_layout/` |
 | When he chooses | U7 What padding may hold | not planned | nothing | a decision, then a list | `units/padding/` |
-| After U7 | U10 Performance options (plan, chunking, sharding, traced masks, tuning) | not planned; his scope is larger than listed | U6, U7; U9 for sites | with him, then build | `units/performance_options/` |
-| After U2, interleaved | U13 Gauges, closeness and tolerances | not planned | better after U2 | plan, then build | `units/numerical_checks/` |
-| After U2, interleaved | U14 Rank 0, `d = 1` and non-minimal points | not planned | nothing | a ruling, then a list | `units/degenerate_chains/` |
 | After U2, interleaved | U15 Shared factors: what "tied" promises | not planned | nothing | plan, then build | `units/shared_factors/` |
-| After U2, interleaved | U16 Weights and regularizers: the experimental folder | not planned | nothing | a decision, then a list | `units/weights/` |
-| After U2, beside | U17 Rewrites toward the mathematics | not planned | nothing | sketches shown, then a list | `units/readability/` |
-| After U2, beside | U18 Gaps between the layers, and conveniences | not planned | nothing | a triage, then a list | `units/layer_gaps/` |
 | Late | U19 The API surface and names | not started | U2, most building | with him | `units/api_surface/` |
 | Late, by page | U21 How-do-I pages | the sampling pages can be written now | the unit each page names | writer and critic, then him | `units/howdoi/` |
 | Late | U22 Release documentation (P19) | not started | every interface-changing unit | with him | `units/release_docs/` |
 | Last | U23 Release mechanics | — | everything | his decisions | `units/release/` |
+
+**The order, as the maintainer set it on 2026-12-22.** The smaller, mostly mechanical units first: U18, the mechanical part of U17, U13, U16. U14 goes with
+U8, "because whether d=1 (or even d=0) make sense is connected to how the T3s are seen in their environments". U5, U6 and U10 are one chunk of work on
+performance: "the decisions made in U5 will inform what we can do in U10, and things we may want to do in U10 might require U5 work".
 
 Beside the units: `dev/paper/` (the math notes' deferred glossary rows and the reference paper) and `dev/parked/`
 (ideas waiting on a use case).

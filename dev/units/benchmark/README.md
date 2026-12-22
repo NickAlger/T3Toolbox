@@ -4,6 +4,8 @@
 jets, the redesign), on CPU and GPU, with T3Polynomial (the main known consumer) running on the branch. The
 maintainer's rule: architecture is not settled by small CPU tests.
 
+**One chunk of work with U5, U6 and U10** (the maintainer, 2026-12-22): the decisions of U5 inform what U10 can do, and U10 may need work in U5.
+
 **Kind of session.** Independent investigation. **Size:** medium. **Depends on:** nothing (U1's dry port of
 T3Polynomial ran on 2026-12-21). **Waiting on it:** U9 (open legs need measurements), U10
 (performance options).

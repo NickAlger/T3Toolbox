@@ -5,6 +5,8 @@ formulas), then the degenerate cases fixed to follow it. The maintainer's firm g
 correctly (numerical rank below structural rank, non-minimal structural rank, boundary bonds not 1; rank continuation
 warm-starts at the degenerate point with no jitter).
 
+**Goes with U8** (the maintainer, 2026-12-22): "whether d=1 (or even d=0) make sense is connected to how the T3s are seen in their environments".
+
 **Kind of session.** A ruling with the maintainer, then independent work through a list. **Size:** medium. **Depends
 on:** nothing.
 

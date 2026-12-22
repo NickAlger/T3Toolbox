@@ -6,6 +6,8 @@
 the order fixed): possibly the largest single speed win. The interpreters are deliberate designs, so a plan comes
 first.
 
+**One chunk of work with U5, U6 and U10** (the maintainer, 2026-12-22): the decisions of U5 inform what U10 can do, and U10 may need work in U5.
+
 **Kind of session.** A planning session with the maintainer, then independent work. **Size:** medium. **Depends on:**
 nothing (the order lives inside `jet_contract` and touches no step string of the engine). **Waiting on it:** the
 contractions how-do-I page (U21).

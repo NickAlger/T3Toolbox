@@ -10,6 +10,8 @@ for control by the user and will be tunable. Another big part of this unit of wo
 automatically tunes the options based on measurements." The items below are what the notes hold; the scope is his to
 set when the unit starts.
 
+**One chunk of work with U5, U6 and U10** (the maintainer, 2026-12-22): the decisions of U5 inform what U10 can do, and U10 may need work in U5.
+
 **Kind of session.** Interactive design with the maintainer ("hooks and defaults"), then independent work. **Size:**
 large. **Depends on:** U6 (measurements), U7 (padding); U9's design for the sites option.
 **Waiting on it:** the performance how-do-I pages (U21).
