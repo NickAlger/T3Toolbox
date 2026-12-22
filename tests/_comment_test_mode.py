@@ -58,7 +58,7 @@ import numpy as np
 
 import _signature_comments
 from t3toolbox import safety
-from t3toolbox.backend.base.type_patterns import (Alternatives, Sum, _class_fields, _Fields, _fields_of, _leaves, _object_of,
+from t3toolbox.backend.base.type_patterns import (Alternatives, Parts, Sum, _class_fields, _Fields, _fields_of, _leaves, _object_of,
                                                   _terms, is_asked_for, match_types, signature_statements, type_pattern)
 
 ENV = 'T3TOOLBOX_TYPE_TEST_MODE'
@@ -261,10 +261,21 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
             return
         tolerance = 1e-3 if any(a.dtype.itemsize < 8 for a in arrays) else 1e-7
         sharing = values.get('sharing', getattr(values.get('self'), 'sharing', None))
+        groups = getattr(values.get('shared_data'), 'groups', None)
+        if sharing is None and groups is not None:   # the companion of a shared frame says which modes are tied
+            sharing = [next(k for k, group in enumerate(groups) if i in group) for i in range(sum(map(len, groups)))]
+        size = max([1.0] + [float(np.max(np.abs(np.asarray(a)), initial=0.0)) for a in _leaves_of(list(values.values()))
+                            if getattr(a.dtype, 'kind', '') == 'f'])           # what rounding in the answer is relative to
         flags = {'sharing': sharing, **values}
         at = {}                                      # frame letter -> the frame of an argument
 
-        def has(word, x):
+        def is_coordinates(comment):                 # a pair (V, H), by the names its signature gives the parts
+            return any(isinstance(p.body, Parts) and len(p.body.names) == 2 and not p.body.names[0].startswith('tucker_core')
+                       for p in (comment.patterns if comment else ()))
+
+        def has(word, x, comment):
+            if word == 'tied' and isinstance(x, (tuple, list)) and is_coordinates(comment):
+                raise LookupError('tied coordinates are those their shared geometry leaves alone: ask with the base point')
             if isinstance(x, (tuple, list)):         # raw data: the object it is
                 frame = next((v for v in values.values() if isinstance(v, tuple)
                               and (len(v) == 6 or len(v) == 4 and isinstance(v[0], tuple))), None)
@@ -272,13 +283,13 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
                     raise LookupError('coordinates are gauged at a frame, and no argument is one')
                 x = _properties.as_object(x, frame if word == 'gauged' else None)
             if word == 'tied' and sharing is None:
-                return True
+                raise LookupError('tied: no argument says which modes share')
             if word == 'tied' and hasattr(x, 'frame') and not hasattr(x, 'centers'):         # a tangent: projecting it changes nothing
                 point = next(v for v in values.values() if hasattr(v, 'centers'))
                 y = values['self'].project_tied(point, x, left_boundary=None, right_boundary=None)
                 return float(np.max(np.asarray((x - y).coordinate_norm()))) <= tolerance * (
                     1.0 + float(np.max(np.asarray(x.coordinate_norm()))))
-            return _properties.holds(word, x, sharing, tolerance, values.get('ii'))
+            return _properties.holds(word, x, sharing, tolerance * (size if word == 'gauged' else 1.0), values.get('ii'))
 
         for name, found in signature_statements(function).items():
             for classes, statement in found if not name.startswith('return') else ():
@@ -297,11 +308,11 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
                 for p in statement.properties:
                     given = flags.get(p.condition)
                     if hasattr(given, 'data') or isinstance(given, tuple) and p.condition != 'sharing':      # it has it if the argument has
-                        if not has(p.word, given):
+                        if not has(p.word, given, spec.inputs.get(p.condition)):
                             continue
                     elif not is_asked_for(p, flags, spec.who, target):
                         continue
-                    if not has(p.word, y):
+                    if not has(p.word, y, next((c for c in spec.returns if c.target == '->' + target[6:]), None)):
                         _record(spec, 'returns refused', '%s: %s does not have what its type states: %s'
                                 % (spec.who, target, p.word), None)
     except Exception as e:                           # noqa: BLE001 (the tool never raises)
