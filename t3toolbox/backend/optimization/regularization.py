@@ -48,36 +48,54 @@ class Regularizer:
     geometry), as the model's members require; ``x_cores`` = ``(tucker_cores, tt_cores)``."""
     def value(
             self,
-            geom:     GeometryOps,
-            x_cores:  Tuple[RaggedOrUniform, RaggedOrUniform],  # any point
-    ) -> NDArray:  # ρ(X), for point_objective and the line search
+            geom: GeometryOps,
+            x_cores: Tuple[
+                Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            ],  # any point
+    ) -> Annotated[NDArray, Spec(shape='C')]:  # ρ(X), for point_objective and the line search
         raise NotImplementedError
 
     def gradient(
             self,
-            geom:     GeometryOps,
-            frame:    Tuple,
-            centers:  Optional[Tuple[RaggedOrUniform, RaggedOrUniform]],
-            aux:      Optional[SharedFrameData] = None,  # geom.precompute(frame, centers)
-    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: g_R = dρ, a covector at frame
+            geom:   GeometryOps,
+            frame:  Tuple,  # of the geometry: a manifold frame or a corewise point, either layer
+            centers: Optional[Tuple[
+                Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+            ]],  # the point at a manifold frame; None on a point
+            aux: Optional[SharedFrameData] = None,  # geom.precompute(frame, centers)
+    ) -> Tuple[
+        Annotated[RaggedOrUniform, Spec(name='V', space='X*', len='d', elm_shape='C+(nU[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+    ]:  # g_R = dρ, a covector at frame
         raise NotImplementedError
 
     def hessian(
             self,
             geom:   GeometryOps,
-            frame:  Tuple,
-            p:      Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at frame
-            aux:    Optional[SharedFrameData] = None,
-    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: H_R p, a covector at frame
+            frame:  Tuple,  # as gradient
+            p: Tuple[
+                Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+            ],  # a vector at frame; on a manifold geometry gauged, and tied if it is shared
+            aux: Optional[SharedFrameData] = None,
+    ) -> Tuple[
+        Annotated[RaggedOrUniform, Spec(name='V', space='X*', len='d', elm_shape='K+C+(nU[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+    ]:  # H_R p, a covector at frame
         raise NotImplementedError
 
     def quadratic(
             self,
             geom:   GeometryOps,
-            frame:  Tuple,
-            p:      Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at frame
-            aux:    Optional[SharedFrameData] = None,
-    ) -> NDArray:  # ⟨H_R p, p⟩, for gn_quadratic
+            frame:  Tuple,  # as gradient
+            p: Tuple[
+                Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+            ],  # a vector at frame; on a manifold geometry gauged, and tied if it is shared
+            aux: Optional[SharedFrameData] = None,
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:  # ⟨H_R p, p⟩, for gn_quadratic
         raise NotImplementedError
 
 
@@ -95,7 +113,7 @@ class IdentityRegularizer(Regularizer):
     single gauged tangent term) is in ``docs/contributor/fitting_internals.md`` §"The base point as a tangent"."""
     strength: float                        # λ >= 0  (0 disables the regularizer)
 
-    def value(self, geom, x_cores):
+    def value(self, geom, x_cores):   # the types of these four: Regularizer's
         return 0.5 * self.strength * geom.point_norm_sq(x_cores)
 
     def gradient(self, geom, frame, centers, aux=None):   # T*: λ·v_X, the lowered point (point_tangent is gauged)
@@ -110,18 +128,13 @@ class IdentityRegularizer(Regularizer):
 
 def require_regularizer(
         regularizer:  Regularizer,                                 # what the caller gave as one
-        stack_shape:  Annotated[Sequence[int], Spec(value='C')],   # from geom.stack_shape(x) / frame.stack_shape
+        stack_shape:  Annotated[Sequence[int], Spec(value='C')],   # geom.stack_shape(x); must be (): a limitation
         who:          str,                                         # the calling operation, for the message
 ) -> None:
     """Structural guards of a regularized fit: the regularizer is a :py:class:`Regularizer` (a ``TypeError``), and the
-    point has no stack: a regularized fit of a STACKED point is not implemented -- raise, do not silently mis-weight.
+    point has no stack (a ``NotImplementedError``).
 
-    The data misfit keeps the frame stack ``C`` (``kind.sumsq`` returns one value per stack element)
-    while every regularizer scalar collapses it -- ``point_norm_sq`` and ``inner`` sum every axis. So
-    ``objective = misfit + rho`` would broadcast the WHOLE-STACK regularization total onto each
-    element, inflating the effective ``lambda`` by about ``|C|`` and doing it unevenly (the
-    smallest-norm element takes the largest relative penalty). The regularizer *gradient* is per-element
-    correct, which is what makes the inconsistency easy to miss.
+    The refusal is a limitation: the terms keep the stack ``C``, one value per element, as the data misfit does.
 
     Structural (a shape question), so it raises in both safety modes and is jit-safe -- shapes are
     concrete at trace time. Unstacked fits, the overwhelmingly common case, are unaffected."""
