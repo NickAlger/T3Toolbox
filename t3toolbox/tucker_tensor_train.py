@@ -2436,10 +2436,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """True where the REPRESENTED tensors are numerically equal, per stack element:
         ``||self - other|| <= atol + rtol * max(||self||, ||other||)``.
 
-        The mathematical (tensor-level) equality check. The difference is formed as a T3 (ranks add)
+        The mathematical (tensor-level) equality check: whether ``x.to_dense() - y.to_dense()`` is small, without forming
+        them. So the boundary legs are closed with ones, as there, and may have different sizes (:doc:`/boundary_legs`). The difference is formed as a T3 (ranks add)
         and its norm taken through orthogonalization -- numerically stable exactly when
-        ``self ~= other``, the optimization-residual case. The boundary legs are legs of the tensors (:doc:`/boundary_legs`):
-        they are compared open. Structural mismatches (shape / d / stack / the sizes of the legs) raise. The representation-level (bitwise) check is
+        ``self ~= other``, the optimization-residual case. Structural mismatches (shape / d / stack) raise, as for
+        subtraction. The representation-level (bitwise) check is
         :py:meth:`corewise_equal`; ``==`` is intentionally not defined -- say which you mean.
         """
         _refuse_other_layer('TuckerTensorTrain.allclose', self, other)
@@ -2447,10 +2448,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
         if rtol is None:
             rtol = safety.comparison_rtol(self.data, other.data)
         atol = 0.0 if atol is None else atol
-        diff = ragged_linalg.t3_distance(self.data, other.data)
+        diff = (self - other).norm()
         use_jax = common.tree_contains_jax((self.data, other.data))
         xnp, _, _ = common.get_backend(False, use_jax)
-        ref = xnp.maximum(*(x.norm(left_boundary=None, right_boundary=None) for x in (self, other)))
+        ref = xnp.maximum(self.norm(), other.norm())
         return diff <= atol + rtol * ref
 
     def corewise_equal(

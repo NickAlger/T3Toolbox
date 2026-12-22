@@ -883,7 +883,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` (the uniform twin of
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.allclose`; the
         difference-and-orthogonalized-norm route, stable when ``self ~= other``). Structural
-        mismatches (shape / d / stack / the sizes of the boundary legs, which are compared open) raise; padded ranks need not match.
+        mismatches (shape / d / stack) raise, as for subtraction; the padded ranks and the boundary legs, closed with ones, need not match.
         The bitwise representation check is :py:meth:`corewise_equal`; ``==`` is intentionally
         not defined."""
         t3._refuse_other_layer('UniformTuckerTensorTrain.allclose', self, other)
@@ -891,10 +891,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         if rtol is None:
             rtol = safety.comparison_rtol(self.supercores + other.supercores)
         atol = 0.0 if atol is None else atol
-        diff = ut3_linalg.ut3_distance(self.data, other.data)
+        diff = (self - other).norm()
         use_jax = common.tree_contains_jax(self.supercores + other.supercores)
         xnp, _, _ = common.get_backend(False, use_jax)
-        ref = xnp.maximum(*(x.norm(left_boundary=None, right_boundary=None) for x in (self, other)))
+        ref = xnp.maximum(self.norm(), other.norm())
         return diff <= atol + rtol * ref
 
     def corewise_equal(

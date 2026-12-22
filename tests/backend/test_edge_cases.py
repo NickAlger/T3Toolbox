@@ -179,24 +179,16 @@ class TestTheFrontend(unittest.TestCase):
     def setUp(self):
         np.random.seed(0)
 
-    def test_allclose_compares_open_legs(self):
-        """A boundary leg is a leg of the tensor. Two that agree only once the leg is summed are not equal."""
+    def test_allclose_is_about_the_dense_tensors(self):
+        """Whether x.to_dense() - y.to_dense() is small: the legs closed with ones, and of any sizes."""
         for C in ((), (2,)):
-            x = T3.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 3), stack_shape=C)
-            same = x.t3svd(left_boundary=None, right_boundary=None)[0]
-            swapped = T3(x.tucker_cores, (x.tt_cores[0][..., ::-1, :, :],) + x.tt_cores[1:])
-            np.testing.assert_allclose(swapped.to_dense(), x.to_dense(), atol=1e-12)
+            x, y = (T3.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 3), stack_shape=C) for _ in range(2))
             for f in (lambda z: z, lambda z: UT3.from_t3(z, n=5, r=5)):
+                total = f(x) + f(y)
                 with self.subTest(C=C, layer=type(f(x)).__name__):
-                    self.assertTrue(np.all(f(x).allclose(f(same))))
-                    self.assertFalse(np.any(f(x).allclose(f(swapped))))
-                    with self.assertRaisesRegex(ValueError, 'boundary legs'):
-                        f(x).allclose(f(x.squash_tails()))
-            y = T3.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 3), stack_shape=C)
-            open_ = dict(left_boundary=None, right_boundary=None)
-            expected = np.linalg.norm((x.to_dense(**open_) - y.to_dense(**open_)).reshape(C + (-1,)), axis=-1)
-            np.testing.assert_allclose(t3_linalg.t3_distance(x.data, y.data), expected)
-            np.testing.assert_allclose(ut3_linalg.ut3_distance(UT3.from_t3(x, r=4).data, UT3.from_t3(y, n=5).data), expected)
+                    self.assertTrue(np.all(total.allclose(total.t3svd()[0])))
+                    self.assertTrue(np.all(f(x).allclose(f(x.squash_tails()))))
+                    self.assertFalse(np.any(f(x).allclose(f(y))))
 
     def test_checkers_follow_the_precision(self):
         x = T3.randn((20, 21, 22), (8, 9, 8), (1, 8, 8, 1))

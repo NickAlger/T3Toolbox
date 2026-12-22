@@ -36,6 +36,7 @@ Sources: `GBM` = `dev/units/engine_boundaries/graded_boundary_messages.md`; `SEG
 | 7 | The uniform `from_point` message on wide boundary legs speaks of minimal rank (LF S14) | LF | ran 2026-12-21: fixed, it names the boundary legs | done |
 | 8 | T2, a rule for the boundary ranks of every result: closed as settled by `docs/boundary_legs.md` (the maintainer, 2026-12-20), "but these are subject to re-consideration in graded boundary messages units" | SR T2 | — | closed; may reopen |
 | 9 | **FIXED 2026-12-22 (`6a97c5a8b`).** **The uniform `retract` fails when an open right leg is wider than the padded left width.** `utv_retract` pads the result to `rL` (`ut3_pad_ranks(..., frame_data[2].shape[-1])`), but at bond `d` the leg is `R`'s. `T3.randn((9,8,7),(3,3,2),(4,3,2,6))`, its base point with both legs open, `UT3BasePoint.from_t3basepoint(p)` with the default padding, then `retract`: `ValueError: ut3_pad_ranks: target dims ... must be >=`. Fine on the ragged layer, and from a uniform T3's own `base_point`, where `rL = rR` | U2, the uniform notation | ran | F |
+| 10 | `allclose` of two T3s is "a kind of proxy for norm(x.to_dense()-y.to_dense()) being small" (the maintainer, 2026-12-22), so it closes the legs with ones, and says so. "When we work on the boundary legs, it may gain boundary arguments." With open legs the two must have legs of one size, and the difference identifies them slot by slot | U2 | ran | F |
 
 ## Records not to plan from
 
