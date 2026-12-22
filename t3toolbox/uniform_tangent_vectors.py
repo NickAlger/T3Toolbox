@@ -426,7 +426,7 @@ class UT3Frame(common.ExplicitEquality):
             nU:     Optional[int] = None,  # padded up rank    (default max(nU[i]))
             rL:     Optional[int] = None,  # padded left rank  (default max(rL[i]))
             rR:     Optional[int] = None,  # padded right rank (default max(rR[i]))
-    ) -> 'UT3Frame':
+    ) -> Annotated['UT3Frame', Spec(properties='prefix masks')]:
         """Pack a ragged :py:class:`~t3toolbox.tangent_vectors.T3Frame` into a uniform frame.
 
         A ragged frame's ranks are shared across its stack ``C``, so the masks are the same on every stack element.
@@ -1228,7 +1228,8 @@ class UT3BasePoint(common.ExplicitEquality):
 
     @staticmethod
     def padded(
-            x_old:         'ut3.UniformTuckerTensorTrain',                             # reduced to minimal ranks here; rank 0: zero
+            x_old: Annotated['ut3.UniformTuckerTensorTrain', Spec(properties='tied if sharing')],  # reduced to minimal ranks here; rank 0: zero
+
             tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # target: per mode, or HOST int (d,)+C
             tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # target: per bond, or HOST int (d+1,)+C
 
@@ -1782,10 +1783,10 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
 
     # ---- the gauge ------------------------------------------------------------------------------------------------
     def gauged(
-            self,
+            self: Annotated['UT3Tangent', Spec(properties='orthonormal frame')],
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
-    ) -> 'UT3Tangent':
+    ) -> Annotated['UT3Tangent', Spec(properties='gauged')]:
         """The same vector in gauged coordinates (the oblique projection along the gauge directions). Needs an
         orthonormal frame, checked in safe mode. Each boundary leg must be open (``None``) or of size 1 (``'ones'``,
         the default) (:doc:`/boundary_legs`).
@@ -1804,6 +1805,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         UT3Tangent True True
         """
         match_types(UT3Tangent.gauged, locals(), notes=tv_operations._METRIC_NOTES)
+        safety_mod.check_numerical_properties(UT3Tangent.gauged, locals())
         return self._gauged(left_boundary, right_boundary, 'UT3Tangent.gauged')
 
     def _gauged(
@@ -1812,8 +1814,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             right_boundary:  Union[None, Literal['ones']],
             who:             str,
     ) -> 'UT3Tangent':
-        """:py:meth:`gauged`, naming ``who`` in its errors."""
-        _require_orthogonal_frame(self.frame, who)
+        """:py:meth:`gauged`, naming ``who`` in its errors, at a frame its caller has checked."""
         return UT3Tangent(self.frame, utv_operations.utv_oblique_gauge_projection(
             self.frame.data, self.coordinates, left_boundary, right_boundary, who=who))
 
@@ -1869,7 +1870,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         return xnp.sqrt(self._coordinate_dot(self))
 
     def normalized(
-            self,
+            self: Annotated['UT3Tangent', Spec(properties='orthonormal frame')],
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
     ) -> 'UT3Tangent':
@@ -1890,13 +1891,14 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         [1. 1.]
         """
         match_types(UT3Tangent.normalized, locals(), notes=tv_operations._METRIC_NOTES)
+        safety_mod.check_numerical_properties(UT3Tangent.normalized, locals())
         norm = self._gauged(left_boundary, right_boundary, 'UT3Tangent.normalized').coordinate_norm()
         n_stack = len(self.stack_shape)
         scale = lambda sc: sc * (1.0 / norm).reshape((1,) + self.stack_shape + (1,) * (sc.ndim - 1 - n_stack))
         return UT3Tangent(self.frame, tuple(scale(sc) for sc in self.coordinates))
 
     def allclose(
-            self,
+            self: Annotated['UT3Tangent', Spec(properties='orthonormal frame')],
             other: 'UT3Tangent',
 
             rtol:            Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
@@ -1922,6 +1924,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         True False
         """
         self._check_same_frame(other, 'UT3Tangent.allclose')
+        safety_mod.check_numerical_properties(UT3Tangent.allclose, locals())
         a = self._gauged(left_boundary, right_boundary, 'UT3Tangent.allclose')
         b = other._gauged(left_boundary, right_boundary, 'UT3Tangent.allclose')
         if rtol is None:
@@ -2215,7 +2218,7 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
     _ragged_class = bvf.T3Cotangent
 
     def pair(
-            self,
+            self: Annotated['UT3Cotangent', Spec(properties='orthonormal frame')],
             v:               UT3Tangent,
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
@@ -2243,6 +2246,7 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
         True
         """
         self._check_same_frame(v, 'UT3Cotangent.pair', UT3Tangent)
+        safety_mod.check_numerical_properties(UT3Cotangent.pair, locals())
         return self._coordinate_dot(v._gauged(left_boundary, right_boundary, 'UT3Cotangent.pair'))
 
     def coordinate_dot(self, v: UT3Tangent) -> Annotated[NDArray, Spec(shape='K+C')]:
@@ -2252,7 +2256,7 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
         return self._coordinate_dot(v)
 
     def allclose(
-            self,
+            self: Annotated['UT3Cotangent', Spec(properties='orthonormal frame')],
             other: 'UT3Cotangent',
 
             rtol:            Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
@@ -2264,7 +2268,7 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
         (``||Π(g - h)|| <= atol + rtol * max(||Π g||, ||Π h||)``). Both at the same frame, which must be orthonormal
         (checked in safe mode). The boundary arguments are those of :py:meth:`pair`."""
         self._check_same_frame(other, 'UT3Cotangent.allclose')
-        _require_orthogonal_frame(self.frame, 'UT3Cotangent.allclose')
+        safety_mod.check_numerical_properties(UT3Cotangent.allclose, locals())
         project = lambda g: UT3Tangent(self.frame, utv_operations.utv_orthogonal_gauge_projection(
             self.frame.data, g.coordinates, left_boundary=left_boundary, right_boundary=right_boundary,
             who='UT3Cotangent.allclose'))
@@ -2296,12 +2300,12 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
 
 
 def ut3_orthogonal_representations(
-        x:                        ut3.UniformTuckerTensorTrain,
+        x: Annotated[ut3.UniformTuckerTensorTrain, Spec(properties='orthogonal(tt[d-1]) if already_left_orthogonal')],
         already_left_orthogonal:  bool = False,  # x's TT cores are left-orthogonal and its Tucker cores orthonormal
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
-) -> UT3BasePoint:  # x at an orthonormal frame
+) -> Annotated[UT3BasePoint, Spec(properties='orthonormal frame')]:  # x at an orthonormal frame
     '''``x`` with an orthonormal frame at it: the frame and ``x``'s centers. The uniform twin of
     :py:func:`~t3toolbox.tangent_vectors.t3_orthogonal_representations`, element by element, with the same
     boundary arguments (a closing vector has the leg's real length). The masks of the frame are prefix masks from the
@@ -2323,11 +2327,7 @@ def ut3_orthogonal_representations(
     True
     '''
     match_types(ut3_orthogonal_representations, locals())
-    if already_left_orthogonal and safety_mod.checks_active(x.data[:2]):
-        safety_mod.require(x.is_left_orthogonal(safety_mod.effective_rtol(x.data[:2])).all(),
-                           'ut3_orthogonal_representations(already_left_orthogonal=True) requires a left-orthogonal x (is_left_orthogonal()), as '
-                           't3svd returns, and this one is not. Leave out already_left_orthogonal, or run in unsafe mode '
-                           '(safety.unsafe()).')
+    safety_mod.check_numerical_properties(ut3_orthogonal_representations, locals())
     frame_data, coordinate_data = ufv_conversions.ut3_orthogonal_representations(
         x.data, already_left_orthogonal=already_left_orthogonal, left_boundary=left_boundary,
         right_boundary=right_boundary)

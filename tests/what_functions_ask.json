@@ -1,0 +1,241 @@
+{
+ "properties": {
+  "fitting:padded_start": {
+   "x_old": [
+    "tied if sharing"
+   ]
+  },
+  "manifold:CorewiseGeometry.retract": {
+   "x": [
+    "tied if sharing"
+   ],
+   "v": [
+    "tied if sharing"
+   ]
+  },
+  "manifold:ManifoldGeometry.inner": {
+   "u": [
+    "orthonormal frame"
+   ]
+  },
+  "manifold:ManifoldGeometry.norm": {
+   "v": [
+    "orthonormal frame"
+   ]
+  },
+  "manifold:ManifoldGeometry.project_ambient": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "manifold:ManifoldGeometry.randn": {
+   "frame": [
+    "orthonormal frame if not entrywise"
+   ]
+  },
+  "manifold:ManifoldGeometry.riesz": {
+   "g": [
+    "orthonormal frame"
+   ]
+  },
+  "manifold:ManifoldGeometry.transport": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "manifold:SharedManifoldGeometry.inner": {
+   "u": [
+    "orthonormal frame"
+   ]
+  },
+  "manifold:SharedManifoldGeometry.norm": {
+   "v": [
+    "orthonormal frame"
+   ]
+  },
+  "manifold:SharedManifoldGeometry.project_ambient": {
+   "x": [
+    "orthonormal frame",
+    "tied"
+   ]
+  },
+  "manifold:SharedManifoldGeometry.project_tied": {
+   "x": [
+    "orthonormal frame",
+    "tied"
+   ]
+  },
+  "manifold:SharedManifoldGeometry.randn": {
+   "x": [
+    "orthonormal frame",
+    "tied"
+   ]
+  },
+  "manifold:SharedManifoldGeometry.retract": {
+   "x": [
+    "orthonormal frame",
+    "tied"
+   ],
+   "v": [
+    "tied"
+   ]
+  },
+  "manifold:SharedManifoldGeometry.riesz": {
+   "x": [
+    "orthonormal frame",
+    "tied"
+   ]
+  },
+  "manifold:SharedManifoldGeometry.transport": {
+   "x": [
+    "orthonormal frame",
+    "tied"
+   ]
+  },
+  "tangent_vectors:T3BasePoint.padded": {
+   "x_old": [
+    "tied if sharing"
+   ]
+  },
+  "tangent_vectors:T3Cotangent.allclose": {
+   "self": [
+    "orthonormal frame"
+   ]
+  },
+  "tangent_vectors:T3Cotangent.pair": {
+   "self": [
+    "orthonormal frame"
+   ]
+  },
+  "tangent_vectors:T3Tangent.allclose": {
+   "self": [
+    "orthonormal frame"
+   ]
+  },
+  "tangent_vectors:T3Tangent.gauged": {
+   "self": [
+    "orthonormal frame"
+   ]
+  },
+  "tangent_vectors:T3Tangent.normalized": {
+   "self": [
+    "orthonormal frame"
+   ]
+  },
+  "tangent_vectors:t3_orthogonal_representations": {
+   "x": [
+    "orthogonal(tt[d-1]) if already_left_orthogonal"
+   ]
+  },
+  "tucker_tensor_train:TuckerTensorTrain.rank_adjustment_sweep": {
+   "self": [
+    "tied if sharing"
+   ]
+  },
+  "tucker_tensor_train:TuckerTensorTrain.resize": {
+   "self": [
+    "tied if sharing"
+   ]
+  },
+  "tucker_tensor_train:TuckerTensorTrain.t3svd": {
+   "self": [
+    "tied if sharing",
+    "orthogonal(tt[0]) if assume_orthogonal"
+   ]
+  },
+  "uniform_tangent_vectors:UT3BasePoint.padded": {
+   "x_old": [
+    "tied if sharing"
+   ]
+  },
+  "uniform_tangent_vectors:UT3Cotangent.allclose": {
+   "self": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform_tangent_vectors:UT3Cotangent.pair": {
+   "self": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform_tangent_vectors:UT3Tangent.allclose": {
+   "self": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform_tangent_vectors:UT3Tangent.gauged": {
+   "self": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform_tangent_vectors:UT3Tangent.normalized": {
+   "self": [
+    "orthonormal frame"
+   ]
+  },
+  "uniform_tangent_vectors:ut3_orthogonal_representations": {
+   "x": [
+    "orthogonal(tt[d-1]) if already_left_orthogonal"
+   ]
+  },
+  "uniform_tucker_tensor_train:UniformTuckerTensorTrain.rank_adjustment_sweep": {
+   "self": [
+    "tied if sharing"
+   ]
+  },
+  "uniform_tucker_tensor_train:UniformTuckerTensorTrain.t3svd": {
+   "self": [
+    "tied if sharing",
+    "orthogonal(tt[0]) if assume_orthogonal"
+   ]
+  }
+ },
+ "limitations": {
+  "backend.algebra.padded_frames:fv_aligned_padded_frame": {
+   "old_frame": [
+    "squashed"
+   ]
+  },
+  "backend.algebra.padded_frames:fv_padded_frame": {
+   "old_frame": [
+    "squashed"
+   ]
+  },
+  "backend.algebra.padded_frames:tv_align_padded_frame": {
+   "frame": [
+    "squashed"
+   ]
+  },
+  "backend.algebra.ufv_operations:ufv_zero_point_frame": {
+   "frame_data": [
+    "prefix masks"
+   ]
+  },
+  "backend.optimization.geometry:UniformManifoldGeometryOps.from_frame": {
+   "frame_data": [
+    "squashed"
+   ]
+  },
+  "backend.optimization.geometry:UniformManifoldGeometryOps.from_point": {
+   "x0_data": [
+    "squashed",
+    "minimal ranks"
+   ]
+  },
+  "fitting:local_model": {
+   "base_point": [
+    "squashed"
+   ]
+  },
+  "fitting:prepare_fit": {
+   "start_base_point": [
+    "squashed"
+   ]
+  },
+  "optimizers:newton_cg": {
+   "start_base_point": [
+    "squashed"
+   ]
+  }
+ }
+}

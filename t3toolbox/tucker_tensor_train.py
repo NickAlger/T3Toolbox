@@ -1197,6 +1197,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             self,
     ) -> Annotated[
         'TuckerTensorTrain',
+        Spec(properties='minimal ranks if self'),
         Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], M[i])'),
         Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
     ]:  # M[i] = N[d-1-i], m[i] = n[d-1-i], q[i] = r[d-i]
@@ -1295,7 +1296,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         return TuckerTensorTrain(*data_preparation.t3_unscale_modes(self.data, scales))
 
     def resize(
-            self,
+            self: Annotated['TuckerTensorTrain', Spec(properties='tied if sharing')],
             new_shape:         Annotated[Sequence[int], Spec(value='(new_N[0],...,new_N[d-1])')],
             new_tucker_ranks:  Annotated[Sequence[int], Spec(value='(new_n[0],...,new_n[d-1])')],
             new_tt_ranks:      Annotated[Sequence[int], Spec(value='(new_r[0],...,new_r[d])')],
@@ -1352,14 +1353,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         sharing = None if sharing is None else tuple(sharing)
         tucker_cores, tt_cores = self.data
 
-        if sharing is not None and safety.checks_active(self.data):
-            atol_check = safety.effective_rtol(self.data)
-            residual = backend_sharing.tucker_sharing_residual(self.tucker_cores, sharing)
-            safety.require(bool((residual <= atol_check).all()),
-                           'resize(sharing=...) requires the Tucker factors to be tied within each '
-                           'sharing group (the resized group factor is ONE shared array). Tie them '
-                           'first (backend.algebra.sharing.tucker_tie_factors), or run in unsafe mode '
-                           '(safety.unsafe()).')
+        safety.check_numerical_properties(TuckerTensorTrain.resize, locals())
 
         new_tucker_cores = ragged_operations.tucker_change_core_shapes(tucker_cores, new_shape, new_tucker_ranks)
         new_tt_cores = tt_operations.tt_change_core_shapes(tt_cores, new_tucker_ranks, new_tt_ranks)
@@ -3394,6 +3388,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             ii: int,
     ) -> Annotated[
         'TuckerTensorTrain',
+        Spec(properties='orthogonal(tucker[ii]), minimal ranks if self'),
         Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
         Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
     ]:  # q[0] = r[0], q[d] = r[d]
@@ -3456,6 +3451,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             ii: int,
     ) -> Annotated[
         'TuckerTensorTrain',
+        Spec(properties='orthogonal(tt[ii]), minimal ranks if self'),
         Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
         Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
     ]:  # m[i] = min(n[i], N[i]); q[0] = r[0], q[d] = r[d]
@@ -4826,7 +4822,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ##############################################################
 
     def t3svd(
-            self,
+            self: Annotated['TuckerTensorTrain', Spec(properties='tied if sharing, orthogonal(tt[0]) if assume_orthogonal')],
             max_tt_ranks:       Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
             max_tucker_ranks:   Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,
             rtol:               float = None,
@@ -4840,6 +4836,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ) -> Tuple[
         Annotated[
             'TuckerTensorTrain',
+            Spec(properties='orthogonal(tt[d-1]), tied if sharing'),
             Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
             Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
         ],  # new_x; q[0] = 1 at a closed end, else r[0]; q[d] likewise
@@ -5087,19 +5084,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
                 'Different elements of the stack could end out having different shapes.\n' +
                 'First unstack, then call t3svd for each unstacked Tucker tensor train.'
             )
-        if sharing is not None and safety.checks_active(self.data):
-            atol_check = safety.effective_rtol(self.data)
-            residual = backend_sharing.tucker_sharing_residual(self.tucker_cores, sharing)
-            safety.require(bool((residual <= atol_check).all()),
-                           't3svd(sharing=...) requires the Tucker factors to be tied within each '
-                           'sharing group (grouped truncation picks ONE basis per group). Tie them '
-                           'first (backend.algebra.sharing.tucker_tie_factors), or run in unsafe mode '
-                           '(safety.unsafe()).')
-        if assume_orthogonal and safety.checks_active(self.data):
-            safety.require(self.is_right_orthogonal(safety.effective_rtol(self.data)).all(),
-                           't3svd(assume_orthogonal=True) requires a right-orthogonal input '
-                           '(is_right_orthogonal()), and this one is not. Leave out assume_orthogonal, or run in '
-                           'unsafe mode (safety.unsafe()).')
+        safety.check_numerical_properties(TuckerTensorTrain.t3svd, locals())
 
         result = ragged_t3svd.t3svd(
             self.data,
@@ -5320,7 +5305,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             left_boundary=left_boundary, right_boundary=right_boundary)
 
     def rank_adjustment_sweep(
-            self,
+            self: Annotated['TuckerTensorTrain', Spec(properties='tied if sharing')],
             direction:  str = 'right_to_left',                                # 'right_to_left' | 'left_to_right'
             sharing:    Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 
@@ -5328,6 +5313,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Annotated[
         'TuckerTensorTrain',
+        Spec(properties='minimal ranks if self, tied if sharing'),
         Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
         Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
     ]:  # q[0] = 1 at a closed end, else r[0]; q[d] likewise
@@ -5399,14 +5385,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """
         match_types(TuckerTensorTrain.rank_adjustment_sweep, locals())
         sharing = None if sharing is None else tuple(sharing)
-        if sharing is not None and safety.checks_active(self.data):
-            atol_check = safety.effective_rtol(self.data)
-            residual = backend_sharing.tucker_sharing_residual(self.tucker_cores, sharing)
-            safety.require(bool((residual <= atol_check).all()),
-                           'rank_adjustment_sweep(sharing=...) requires the Tucker factors to be '
-                           'tied within each sharing group. Tie them first '
-                           '(backend.algebra.sharing.tucker_tie_factors), or run in unsafe mode '
-                           '(safety.unsafe()).')
+        safety.check_numerical_properties(TuckerTensorTrain.rank_adjustment_sweep, locals())
         return TuckerTensorTrain(*ragged_t3svd.t3_rank_adjustment_sweep(
             self.data, direction, sharing=sharing, left_boundary=left_boundary, right_boundary=right_boundary))
 

@@ -68,7 +68,7 @@ import typing as typ
 import numpy as np
 
 from t3toolbox.backend.base.common import jax_available, tree_contains_jax
-from t3toolbox.backend.base.type_patterns import _STRUCTURAL, is_asked_for, signature_statements
+from t3toolbox.backend.base.type_patterns import _STRUCTURAL, Property, is_asked_for, signature_statements
 
 __all__ = [
     'SafetyTolerances',
@@ -269,7 +269,7 @@ def check_numerical_properties(
         function:  typ.Callable,                     # the calling function, whose signature states the properties
         values:    typ.Mapping[str, typ.Any],        # its arguments: locals(), before any is reassigned
 
-        sharing: typ.Optional[typ.Sequence] = None,  # the group label of each mode, for "tied"; None: nothing is shared
+        sharing: typ.Optional[typ.Sequence] = None,  # the group label of each mode, for "tied"; None: that of an argument of this name
 ) -> None:
     '''Check what a signature states of the numbers in its arguments, ``Spec(frame='F', properties='orthonormal frame')``, or
     raise a ``ValueError`` that names the function, the argument and the way out. In safe mode, and not under a jax trace.
@@ -277,7 +277,8 @@ def check_numerical_properties(
     say: that two frames have one structure, ``minimal ranks``, ``prefix masks``.
 
     - ``frame='F'``: the arguments with one letter are at one frame: its cores are equal in each.
-    - ``properties=``: ``orthonormal frame`` and ``tied``. A property whose condition does not hold is not asked for:
+    - ``properties=``: ``orthonormal frame``, ``tied``, and ``orthogonal(tt[0])``, ``orthogonal(tt[d-1])``: a T3 in right- or
+      left-orthogonal form. A property whose condition does not hold is not asked for:
       ``if entrywise`` reads the argument of that name, ``if sharing`` the argument of this function.
 
     **Not checked here**: that a :py:class:`~t3toolbox.tangent_vectors.T3Tangent` is tied, which needs the base point's
@@ -310,6 +311,7 @@ def check_numerical_properties(
     ValueError: cosine, the arguments u and v: the two are at different frames. ...
     '''
     who, at = function.__qualname__, {}              # at: letter -> (argument, frame)
+    sharing = values.get('sharing') if sharing is None else sharing
     for name, found in signature_statements(function).items():
         value = values.get(name)
         stated = next((s for classes, s in found if isinstance(value, classes)), None)
@@ -325,6 +327,8 @@ def check_numerical_properties(
                 continue
             if p.word == 'orthonormal frame':
                 _frames(frame)._require_orthogonal_frame(frame, who)
+            elif p.word in ('orthogonal(tt[0])', 'orthogonal(tt[d-1])'):
+                _require_canonical(value, p, who, name)
             elif p.word == 'tied':
                 _require_tied(value, sharing, who, name)
             else:
@@ -336,6 +340,17 @@ def _frames(frame):  # the module of a frame's layer (they import this one)
     import t3toolbox.tangent_vectors as ragged
     import t3toolbox.uniform_tangent_vectors as uniform
     return uniform if isinstance(frame, uniform.UT3Frame) else ragged
+
+
+def _require_canonical(x, p: Property, who: str, argument: str) -> None:
+    '''Safe mode: the T3 ``x`` is in right- (``orthogonal(tt[0])``) or left-orthogonal form (``orthogonal(tt[d-1])``).'''
+    arrays = x.data[:2]
+    if checks_active(arrays):
+        side = 'right' if p.word == 'orthogonal(tt[0])' else 'left'
+        good = getattr(x, 'is_%s_orthogonal' % side)(effective_rtol(arrays)).all()
+        require(good, '%s%s requires %s in %s-orthogonal form (is_%s_orthogonal()), and it is not. %sun in unsafe mode '
+                      '(safety.unsafe()).' % (who, '' if p.condition is None else '(%s=True)' % p.condition, argument, side, side,
+                                              'R' if p.condition is None else 'Leave out %s, or r' % p.condition))
 
 
 def _require_tied(x, sharing, who: str, argument: str) -> None:
@@ -352,8 +367,8 @@ def _require_tied(x, sharing, who: str, argument: str) -> None:
         residual = (backend_sharing.tucker_sharing_residual(data[0], sharing) if len(data) == 2 else
                     backend_sharing.ut3_sharing_residual(data, sharing))
         require(bool((residual <= effective_rtol(data[0] if len(data) == 2 else data[:2])).all()),
-                '%s requires %s tied within each sharing group. Make a tied point with the geometry\'s base_point and a '
-                'tied vector with its randn or riesz, or run in unsafe mode (safety.unsafe()).' % (who, argument))
+                '%s requires %s tied within each sharing group. Make a tied point with the geometry\'s base_point (or '
+                'backend.algebra.sharing.tucker_tie_factors) and a tied vector with its randn or riesz, or run in unsafe mode (safety.unsafe()).' % (who, argument))
 
 
 def _arrays_allclose(flat1, flat2, rtol):

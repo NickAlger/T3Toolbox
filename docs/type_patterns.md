@@ -484,7 +484,7 @@ limitation may also stand beside the raw data of an object, `Annotated[Tuple[...
 What shapes and masks decide, `match_types` checks, in every mode: `minimal ranks`, `prefix masks`, `squashed`, and that arguments at one
 frame `F` have one structure. An argument at another frame `G`, named by its class alone, has ranks of its own (`rL_G`, `nD_G`);
 the two frames share `N` and the stacks. What needs the numbers, `safety.check_numerical_properties(f, locals())` checks in safe
-mode, on the next line: that the arguments at one frame are at the same one, `orthonormal frame` and `tied`. The rest is stated for
+mode, on the next line: that the arguments at one frame are at the same one, `orthonormal frame`, `tied`, and left- and right-orthogonal form. The rest is stated for
 the reader; its docstring says which.
 
 ## 8. Exact contractions

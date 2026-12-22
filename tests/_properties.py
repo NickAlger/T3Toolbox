@@ -1,0 +1,108 @@
+# Authors: Nick Alger and Blake Christierson
+# Copyright: MIT License (2026)
+# https://github.com/NickAlger/T3Toolbox
+"""What the words of ``Spec(properties=)`` mean, written out for the tests: each a plain contraction on the ragged cores of one
+stack element, sharing nothing with the library's own checkers. A test helper (not a test file).
+
+:py:func:`holds` says whether an object has a property. ``tests/_comment_test_mode.py`` asks it of every stated return."""
+import re
+import typing as typ
+
+import numpy as np
+
+from t3toolbox.backend.algebra.ranks import compute_minimal_ranks
+
+
+def elements(x) -> typ.List:
+    """The stack elements of an object, each a ragged one; of a uniform object by its real slots."""
+    kind = type(x).__name__
+    ragged = x.to_t3() if kind == 'UniformTuckerTensorTrain' else getattr(x, 'to_' + kind[1:].lower())() if kind[:3] == 'UT3' else x
+    out = []
+
+    def walk(node):
+        if isinstance(node, (tuple, list)):
+            for child in node:
+                walk(child)
+        elif getattr(node, 'stack_shape', ()):
+            walk(node.unstack())
+        else:
+            out.append(node)
+    walk(ragged)
+    return out
+
+
+def _deviation(M) -> float:
+    return float(np.max(np.abs(M - np.eye(len(M))), initial=0.0))
+
+
+def _rows(B):         return _deviation(np.einsum('no,mo->nm', B, B))         # noqa: E704  a Tucker core
+def _left(G):         return _deviation(np.einsum('anb,anc->bc', G, G))       # noqa: E704  left-orthogonal
+def _right(G):        return _deviation(np.einsum('anb,cnb->ac', G, G))       # noqa: E704  right-orthogonal
+def _up(G):           return _deviation(np.einsum('anb,amb->nm', G, G))       # noqa: E704  towards its Tucker core
+
+
+def _orthogonal_towards(x, family: str, k: int) -> float:
+    """The largest deviation from: every core of the T3 ``x`` but this one is orthogonal towards it."""
+    B, G = ([np.asarray(c, float) for c in cores] for cores in x.data)
+    d = len(B)
+    return max([0.0] + [_rows(B[i]) for i in range(d) if (family, i) != ('tucker', k)]
+               + [_left(G[i]) for i in range(k)] + [_right(G[i]) for i in range(k + 1, d)]
+               + ([_up(G[k])] if family == 'tucker' else []))
+
+
+def _orthonormal_frame(frame) -> float:
+    down, up, left, right = ([np.asarray(c, float) for c in cores] for cores in frame.data)
+    return max(map(max, ([_rows(D) for D in down], [_up(U) for U in up], [_left(L) for L in left], [_right(R) for R in right])))
+
+
+def _groups(sharing) -> typ.List[typ.List[int]]:
+    return [[i for i, other in enumerate(sharing) if other == label] for label in dict.fromkeys(sharing)]
+
+
+def _untied(factors, sharing) -> float:
+    """The largest relative difference between the factors of one group."""
+    out = [0.0]
+    for first, *others in _groups(sharing):
+        a = np.asarray(factors[first], float)
+        for i in others:
+            b = np.asarray(factors[i], float)
+            if a.shape != b.shape:
+                return np.inf
+            out.append(float(np.linalg.norm(a - b) / (np.linalg.norm(a) or 1.0)))
+    return max(out)
+
+
+def _with_gaps(x) -> bool:
+    masks = getattr(x, 'masks', None) or x.frame.masks
+    return any(np.any(np.asarray(m)[..., 1:] & ~np.asarray(m)[..., :-1]) for m in masks.data)
+
+
+def holds(word: str, x, sharing=None, tolerance: float = 1e-8, i_d: typ.Optional[int] = None) -> bool:
+    """Whether the object ``x`` has the property. ``sharing``: the group label of each mode, for ``tied`` and for the minimal ranks
+    of a shared point."""
+    if word == 'prefix masks':
+        return not _with_gaps(x) if type(x).__name__[0] == 'U' else True
+    if word == 'gauged':
+        return bool(np.all(np.asarray(x.is_gauged(atol=tolerance * (1.0 + float(np.max(np.asarray(x.coordinate_norm()), initial=0.0)))))))
+    if word == 'tied' and type(x).__name__ in ('T3Tangent', 'UT3Tangent'):
+        raise LookupError('a tied tangent is one its shared geometry leaves alone: ask with its base point')
+    out = []
+    for e in elements(getattr(x, 'frame', x) if word == 'orthonormal frame' else x):
+        point = e.to_t3() if type(e).__name__ == 'T3BasePoint' else e
+        if word == 'orthonormal frame':
+            out.append(_orthonormal_frame(e) <= tolerance)
+        elif word.startswith('orthogonal('):
+            family, index = re.fullmatch(r'orthogonal\((tt|tucker)\[(.*)\]\)', word).groups()
+            out.append(_orthogonal_towards(e, family, eval(index, {'d': len(e.shape), 'i': i_d, 'ii': i_d})) <= tolerance)
+        elif word == 'tied':
+            factors = e.coordinates[0] if hasattr(e, 'coordinates') else point.data[0]
+            out.append(_untied(factors, sharing) <= tolerance)
+        elif word == 'minimal ranks':
+            r = (point.tucker_ranks, point.tt_ranks)
+            out.append(compute_minimal_ranks(point.shape, *r, sharing=sharing, left_boundary=None, right_boundary=None) == r)
+        elif word == 'squashed':
+            r = (e.data[1] if len(e.data) == 2 else e.data[2])[0].shape[0], (e.data[1] if len(e.data) == 2 else e.data[3])[-1].shape[-1]
+            out.append(max(r) <= 1)
+        else:
+            raise LookupError(word)
+    return all(out)

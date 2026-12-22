@@ -1198,7 +1198,7 @@ def signature_statements(
         function:  typ.Callable,                     # a function, or a wrapper of one that has __wrapped__
 ) -> typ.Mapping[str, typ.Tuple[typ.Tuple[typ.Tuple[type, ...], Statement], ...]]:
     """What a signature says of its arguments and its return as whole objects, ``Spec(frame=, point=, properties=)``:
-    parameter (``'return'`` for the return) -> (the classes, the :py:class:`Statement`) for each class that has one of
+    parameter (``'return'`` for the return, ``'return[0]'`` for an element of a tuple) -> (the classes, the :py:class:`Statement`) for each class that has one of
     its own. A parameter of which nothing is said is left out. Read once per function.
 
     Examples
@@ -1215,6 +1215,12 @@ def signature_statements(
         found = {}
         for name, annotation in inner.__annotations__.items():
             try:
+                if name == 'return' and typ.get_origin(annotation) is tuple:       # one entry for each element
+                    for k, part in enumerate(typ.get_args(annotation)):
+                        stated = tuple(_statements(part, inner.__globals__)) if part is not Ellipsis else ()
+                        if stated:
+                            found['return[%d]' % k] = stated
+                    continue
                 stated = tuple(_statements(annotation, inner.__globals__))
             except SyntaxError as e:
                 raise SyntaxError('%s, the annotation of %s: %s' % (inner.__qualname__, name, e)) from None

@@ -70,6 +70,13 @@ in the open; an agent that wants a new one has to change the function's type; an
 - **`squashed`** (the maintainer's word, 2026-12-22): both boundary legs have size 1, as `squash_tails` leaves them. Structural, read from
   shapes or masks. **No stack stays a shape with no `C`**, as a limitation too: written out without it, no word.
 
+- **Built 2026-12-22**: `match_types` decides the structural words (`minimal ranks`, `prefix masks`, `squashed`) and the structure of a
+  frame; `check_numerical_properties` the numbers; the suite asks every stated return for its properties (`tests/_properties.py`);
+  the committed list is `tests/what_functions_ask.json`. The structural half of "tied" stayed where it was, in every mode, by hand: it
+  depends on the geometry's sharing, which the matcher does not see.
+- **No static check for contradictions (proposed, 2026-12-22).** Every word says something an object has, and none says what it has not, so
+  no two statements contradict each other with certainty, and `F` and `G` may be the same frame. The check would find nothing.
+
 ## Proposed
 
 - **Words from a closed list**, from what the code checks today: orthogonal, orthonormal frame, tied, minimal ranks, gauged.

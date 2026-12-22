@@ -601,7 +601,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             N:  Optional[int] = None,  # padded mode size   (default max(N[i])); pass to force a larger pad
             n:  Optional[int] = None,  # padded Tucker rank (default max(n[i]))
             r:  Optional[int] = None,  # padded TT rank     (default max(r[i]))
-    ) -> 'UniformTuckerTensorTrain':
+    ) -> Annotated['UniformTuckerTensorTrain', Spec(properties='prefix masks')]:
         """Pack a ragged :py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain` into a uniform one.
 
         The cores, the boundary legs included, are padded as they are (:doc:`/boundary_legs`; close the legs
@@ -637,6 +637,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
     ) -> Annotated[
         'UniformTuckerTensorTrain',
+        Spec(properties='minimal ranks if self, prefix masks if self'),
         Spec(name='tucker_supercore',       shape='(d,)+C+(m, M)',    real='(mm[i], M[i])'),
         Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(M[0],...,M[d-1])'),
@@ -652,6 +653,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             stop:   int,  # one past the last site
     ) -> Annotated[
         'UniformTuckerTensorTrain',
+        Spec(properties='prefix masks if self'),
         Spec(name='tucker_supercore',       shape='(e,)+C+(m, M)',    real='(mm[i], M[i])'),
         Spec(name='tt_supercore',           shape='(e,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  len='e'),
@@ -709,6 +711,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Annotated[
         'UniformTuckerTensorTrain',
+        Spec(properties='prefix masks if self'),
         Spec(name='tucker_supercore',       shape='(d,)+C+(n, N)',    real='(mn[i], N[i])'),
         Spec(name='tt_supercore',           shape='(d,)+C+(q, n, q)', real='(mq[i], mn[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
@@ -1711,6 +1714,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
     ) -> Annotated[
         'UniformTuckerTensorTrain',
+        Spec(properties='prefix masks if self'),
         Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
         Spec(name='tt_supercore',           shape='(d,)+C+(r, m, r)', real='(mr[i], mm[i], mr[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
@@ -1724,6 +1728,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
     ) -> Annotated[
         'UniformTuckerTensorTrain',
+        Spec(properties='prefix masks if self'),
         Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
         Spec(name='tt_supercore',           shape='(d,)+C+(r, m, r)', real='(mr[i], mm[i], mr[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
@@ -1737,6 +1742,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
     ) -> Annotated[
         'UniformTuckerTensorTrain',
+        Spec(properties='prefix masks if self'),
         Spec(name='tucker_supercore',       shape='(d,)+C+(n, N)',    real='(mn[i], N[i])'),
         Spec(name='tt_supercore',           shape='(d,)+C+(q, n, q)', real='(mq[i], mn[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
@@ -1750,6 +1756,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
     ) -> Annotated[
         'UniformTuckerTensorTrain',
+        Spec(properties='prefix masks if self'),
         Spec(name='tucker_supercore',       shape='(d,)+C+(n, N)',    real='(mn[i], N[i])'),
         Spec(name='tt_supercore',           shape='(d,)+C+(q, n, q)', real='(mq[i], mn[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
@@ -1843,7 +1850,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     # ----------------------------------------------------------------- T3-SVD
     def t3svd(
-            self,
+            self: Annotated['UniformTuckerTensorTrain', Spec(properties='tied if sharing, orthogonal(tt[0]) if assume_orthogonal')],
 
             max_tt_ranks: Union[
                 None, int, Annotated[Union[Sequence[Union[None, int, NDArray]], NDArray], Spec(len='d+1')]
@@ -1860,6 +1867,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     ) -> Tuple[
         Annotated[
             'UniformTuckerTensorTrain',
+            Spec(properties='orthogonal(tt[d-1]), tied if sharing, prefix masks'),
             Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
             Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
@@ -1889,18 +1897,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         (:doc:`/boundary_legs`). With ``assume_orthogonal=True``, a closed right leg of more than one real slot
         raises ``ValueError``: closing it would void the right-orthogonality of the last core."""
         match_types(UniformTuckerTensorTrain.t3svd, locals())
-        if sharing is not None and safety.checks_active(self.data[:2]):
-            atol_check = safety.effective_rtol(self.data[:2])
-            residual = backend_sharing.ut3_sharing_residual(self.data, sharing)
-            safety.require(bool((residual <= atol_check).all()),
-                           't3svd(sharing=...) requires the Tucker factors to be tied within each '
-                           'sharing group (grouped truncation picks ONE basis per group). Tie them '
-                           'first, or run in unsafe mode (safety.unsafe()).')
-        if assume_orthogonal and safety.checks_active(self.data[:2]):
-            safety.require(self.is_right_orthogonal(safety.effective_rtol(self.data[:2])).all(),
-                           't3svd(assume_orthogonal=True) requires a right-orthogonal input '
-                           '(is_right_orthogonal()), and this one is not. Leave out assume_orthogonal, or run in '
-                           'unsafe mode (safety.unsafe()).')
+        safety.check_numerical_properties(UniformTuckerTensorTrain.t3svd, locals())
         new_data, ss_tucker, ss_tt = ut3_svd.ut3svd(
             self.data, max_tucker_ranks=max_tucker_ranks, max_tt_ranks=max_tt_ranks,
             assume_orthogonal=assume_orthogonal, sharing=sharing,
@@ -1936,7 +1933,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         return backend_sharing.ut3_tucker_factors_shared(self.data, sharing, rtol=rtol)
 
     def rank_adjustment_sweep(
-            self,
+            self: Annotated['UniformTuckerTensorTrain', Spec(properties='tied if sharing')],
             direction:  Literal['right_to_left', 'left_to_right'] = 'right_to_left',
             sharing:    Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 
@@ -1944,6 +1941,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Annotated[
         'UniformTuckerTensorTrain',
+        Spec(properties='minimal ranks if self, tied if sharing, prefix masks'),
         Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
         Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
@@ -1988,13 +1986,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         slot at the end the input is orthogonal at voids that orthogonality, so the result may not be minimal.
         """
         match_types(UniformTuckerTensorTrain.rank_adjustment_sweep, locals())
-        if sharing is not None and safety.checks_active(self.data[:2]):
-            atol_check = safety.effective_rtol(self.data[:2])
-            residual = backend_sharing.ut3_sharing_residual(self.data, sharing)
-            safety.require(bool((residual <= atol_check).all()),
-                           'rank_adjustment_sweep(sharing=...) requires the Tucker factors to be tied '
-                           'within each sharing group. Tie them first, or run in unsafe mode '
-                           '(safety.unsafe()).')
+        safety.check_numerical_properties(UniformTuckerTensorTrain.rank_adjustment_sweep, locals())
         return _from_data(ut3_svd.ut3_rank_adjustment_sweep(self.data, direction, sharing=sharing,
                                                             left_boundary=left_boundary,
                                                             right_boundary=right_boundary))

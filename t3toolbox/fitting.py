@@ -1206,18 +1206,19 @@ def padded_start(
         x_old: Union[
             Annotated[
                 t3.TuckerTensorTrain,
-                Spec(name='tucker_cores', len='d', elm_shape='C+(old_n[i], N[i])'),
-                Spec(name='tt_cores',     len='d', elm_shape='C+(old_r[i], old_n[i], old_r[i+1])')
+                Spec(properties='tied if sharing'),
+                Spec(name='tucker_cores', len='d', elm_shape='(old_n[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='(old_r[i], old_n[i], old_r[i+1])')
             ],
             Annotated[
                 ut3.UniformTuckerTensorTrain,
-                Spec(name='tucker_supercore',       shape='(d,)+C+(old_n, N)',            real='(mold_n[i], N[i])'),
-                Spec(name='tt_supercore',           shape='(d,)+C+(old_r, old_n, old_r)', real='(mold_r[i], mold_n[i], mold_r[i+1])'),
+                Spec(name='tucker_supercore',       shape='(d,)+(old_n, N)',            real='(mold_n[i], N[i])'),
+                Spec(name='tt_supercore',           shape='(d,)+(old_r, old_n, old_r)', real='(mold_r[i], mold_n[i], mold_r[i+1])'),
                 Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(old_n,)',   value='mold_n'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(old_r,)', value='mold_r')
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(old_n,)',   value='mold_n'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(old_r,)', value='mold_r')
             ],
-        ],  # the old point, C = (); rank 0 = the zero tensor
+        ],  # the old point; rank 0 = the zero tensor; no stack: a limitation
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
 
@@ -1263,7 +1264,7 @@ def padded_start(
     ((3, 4, 3), True, True)
     >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch, start.to_t3(), start_base_point=start)
     """
-    match_types(padded_start, locals(), given={**fb._jets_given(batch), 'C': ()}, first=('x_old',),
+    match_types(padded_start, locals(), given=fb._jets_given(batch), first=('x_old',),
                 notes={'x_old': 'It takes no stack: the alignment stops on a tolerance, so each element needs its own '
                                 'number of passes. Start the elements one at a time.'})
     if not _is_manifold(geometry):
@@ -1273,11 +1274,7 @@ def padded_start(
     uniform = isinstance(x_old, ut3.UniformTuckerTensorTrain)
     tucker, tt = np.asarray(x_old.tucker_ranks), np.asarray(x_old.tt_ranks)
     if not (np.any(tucker == 0) or np.any(tt[1:-1] == 0)):          # the zero tensor as it is (a reduction breaks at
-        arrays = x_old.supercores if uniform else x_old.data[0]     #   rank 0)
-        if sharing is not None and safety.checks_active(*arrays):
-            safety.require(bool(np.all(x_old.has_shared_tucker_factors(sharing))),
-                           'padded_start: x_old does not have tied Tucker factors under the geometry\'s sharing (share '
-                           'it first: x_old.share(sharing))')
+        safety.check_numerical_properties(padded_start, locals(), sharing=sharing)            #   rank 0)
         x_old = _minimal(x_old, sharing)
     (frame, centers), movements, seconds = fb.padded_start(
         bbatch, x_old.data, tucker_ranks, tt_ranks, sharing=sharing, oversampling=oversampling,

@@ -453,7 +453,7 @@ class T3Frame(common.ExplicitEquality):
             tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
             stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
             use_jax:       bool = False,
-    ) -> 'T3Frame':
+    ) -> Annotated['T3Frame', Spec(properties='orthonormal frame')]:
         """A random orthonormal frame: the frame of ``TuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks)``.
 
         A rank above what the rest of the network can support does not raise: the frame then carries it as slack
@@ -1151,7 +1151,8 @@ class T3BasePoint(common.ExplicitEquality):
 
     @staticmethod
     def padded(
-            x_old:         't3.TuckerTensorTrain',                     # reduced to minimal ranks here; rank 0: the zero tensor
+            x_old: Annotated['t3.TuckerTensorTrain', Spec(properties='tied if sharing')],  # reduced to minimal ranks here; rank 0: the zero tensor
+
             tucker_ranks:  Annotated[Sequence[int], Spec(len='d')],    # target
             tt_ranks:      Annotated[Sequence[int], Spec(len='d+1')],  # target (boundary 1)
 
@@ -1669,10 +1670,10 @@ class T3Tangent(_CoordinatesAtFrame):
 
     # ---- the gauge ------------------------------------------------------------------------------------------------
     def gauged(
-            self,
+            self: Annotated['T3Tangent', Spec(properties='orthonormal frame')],
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
-    ) -> 'T3Tangent':
+    ) -> Annotated['T3Tangent', Spec(properties='gauged')]:
         """The same vector in gauged coordinates (the oblique projection along the gauge directions).
 
         Needs an orthonormal frame, checked in safe mode. Each boundary leg must be open (``None``: the gauge of the
@@ -1693,7 +1694,7 @@ class T3Tangent(_CoordinatesAtFrame):
         True
         """
         match_types(T3Tangent.gauged, locals(), notes=tv_operations._METRIC_NOTES)
-        _require_orthogonal_frame(self.frame, 'T3Tangent.gauged')
+        safety.check_numerical_properties(T3Tangent.gauged, locals())
         return T3Tangent(self.frame, tv_operations.tv_oblique_gauge_projection(
             self.frame.data, self.coordinates, left_boundary, right_boundary, who='T3Tangent.gauged'))
 
@@ -1740,7 +1741,7 @@ class T3Tangent(_CoordinatesAtFrame):
         return cw.corewise_stack_norm(self.coordinates, len(self.stack_shape))
 
     def normalized(
-            self,
+            self: Annotated['T3Tangent', Spec(properties='orthonormal frame')],
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
     ) -> 'T3Tangent':
@@ -1748,14 +1749,14 @@ class T3Tangent(_CoordinatesAtFrame):
         coordinates (as :py:meth:`~t3toolbox.manifold.ManifoldGeometry.norm`, with the same boundary arguments). Needs
         an orthonormal frame, checked in safe mode."""
         match_types(T3Tangent.normalized, locals(), notes=tv_operations._METRIC_NOTES)
-        _require_orthogonal_frame(self.frame, 'T3Tangent.normalized')
+        safety.check_numerical_properties(T3Tangent.normalized, locals())
         norm = cw.corewise_stack_norm(tv_operations.tv_oblique_gauge_projection(
             self.frame.data, self.coordinates, left_boundary, right_boundary, who='T3Tangent.normalized'),
             len(self.stack_shape))
         return T3Tangent(self.frame, cw.corewise_stack_scale(self.coordinates, 1.0 / norm))
 
     def allclose(
-            self,
+            self: Annotated['T3Tangent', Spec(properties='orthonormal frame')],
             other: 'T3Tangent',
 
             rtol:            Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
@@ -1783,7 +1784,7 @@ class T3Tangent(_CoordinatesAtFrame):
         """
         match_types(T3Tangent.allclose, locals(), notes=tv_operations._METRIC_NOTES)
         _require_equal_frames(self.frame, other.frame, 'T3Tangent.allclose')
-        _require_orthogonal_frame(self.frame, 'T3Tangent.allclose')
+        safety.check_numerical_properties(T3Tangent.allclose, locals())
         a = T3Tangent(self.frame, tv_operations.tv_oblique_gauge_projection(
             self.frame.data, self.coordinates, left_boundary, right_boundary, who='T3Tangent.allclose'))
         b = T3Tangent(self.frame, tv_operations.tv_oblique_gauge_projection(
@@ -2098,7 +2099,7 @@ class T3Cotangent(_CoordinatesAtFrame):
     ]
 
     def pair(
-            self,
+            self: Annotated['T3Cotangent', Spec(properties='orthonormal frame')],
             v:               T3Tangent,
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
@@ -2125,7 +2126,7 @@ class T3Cotangent(_CoordinatesAtFrame):
         """
         match_types(T3Cotangent.pair, locals(), notes=tv_operations._METRIC_NOTES)
         _require_equal_frames(self.frame, v.frame, 'T3Cotangent.pair')
-        _require_orthogonal_frame(self.frame, 'T3Cotangent.pair')
+        safety.check_numerical_properties(T3Cotangent.pair, locals())
         gauged = tv_operations.tv_oblique_gauge_projection(self.frame.data, v.coordinates, left_boundary,
                                                            right_boundary, who='T3Cotangent.pair')
         return cw.corewise_stack_dot(self.coordinates, gauged, len(self.stack_shape))
@@ -2138,7 +2139,7 @@ class T3Cotangent(_CoordinatesAtFrame):
         return cw.corewise_stack_dot(self.coordinates, v.coordinates, len(self.stack_shape))
 
     def allclose(
-            self,
+            self: Annotated['T3Cotangent', Spec(properties='orthonormal frame')],
             other: 'T3Cotangent',
 
             rtol:            Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
@@ -2151,7 +2152,7 @@ class T3Cotangent(_CoordinatesAtFrame):
         orthonormal (checked in safe mode). The boundary arguments are those of :py:meth:`pair`."""
         match_types(T3Cotangent.allclose, locals(), notes=tv_operations._METRIC_NOTES)
         _require_equal_frames(self.frame, other.frame, 'T3Cotangent.allclose')
-        _require_orthogonal_frame(self.frame, 'T3Cotangent.allclose')
+        safety.check_numerical_properties(T3Cotangent.allclose, locals())
         legs = dict(left_boundary=left_boundary, right_boundary=right_boundary, who='T3Cotangent.allclose')
         a = tv_operations.tv_orthogonal_gauge_projection(self.frame.data, self.coordinates, **legs)
         b = tv_operations.tv_orthogonal_gauge_projection(self.frame.data, other.coordinates, **legs)
@@ -2164,12 +2165,12 @@ class T3Cotangent(_CoordinatesAtFrame):
 
 
 def t3_orthogonal_representations(
-        x:                        t3.TuckerTensorTrain,
+        x: Annotated[t3.TuckerTensorTrain, Spec(properties='orthogonal(tt[d-1]) if already_left_orthogonal')],
         already_left_orthogonal:  bool = False,  # x's TT cores are left-orthogonal and its Tucker cores orthonormal
 
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
-) -> T3BasePoint:  # x at an orthonormal frame
+) -> Annotated[T3BasePoint, Spec(properties='orthonormal frame')]:  # x at an orthonormal frame
     '''``x`` with an orthonormal frame at it: the frame and ``x``'s centers.
 
     Computed by sweeps: the Tucker cores down, a left sweep, a right sweep, then the up cores. Every core of the
@@ -2214,11 +2215,7 @@ def t3_orthogonal_representations(
     True
     '''
     match_types(t3_orthogonal_representations, locals())
-    if already_left_orthogonal and safety.checks_active(x.data):
-        safety.require(x.is_left_orthogonal(safety.effective_rtol(x.data)).all(),
-                       't3_orthogonal_representations(already_left_orthogonal=True) requires a left-orthogonal x (is_left_orthogonal()), as '
-                       't3svd returns, and this one is not. Leave out already_left_orthogonal, or run in unsafe mode '
-                       '(safety.unsafe()).')
+    safety.check_numerical_properties(t3_orthogonal_representations, locals())
     frame, centers = fv_conversions.t3_orthogonal_representations(
         x.data, already_left_orthogonal=already_left_orthogonal, left_boundary=left_boundary,
         right_boundary=right_boundary,

@@ -14,7 +14,9 @@ wrapper binds the call's arguments by name and
    ``match_types`` call;
 2. calls the function;
 3. if it returned, matches the inputs and the stated returns together, so that a return's sizes are compared with
-   the inputs'.
+   the inputs';
+4. asks a returned object for the frame and the properties its type states (``_properties.py``), in the first
+   :py:data:`_MAX_ASKED` calls of each function.
 
 A function with ``typing.overload`` stubs has one case for each: its call is matched, as above, against the first
 case whose parameters fit it as well (an object fits a parameter that names its class), and a call that fits none is
@@ -55,8 +57,9 @@ import typing as typ
 import numpy as np
 
 import _signature_comments
+from t3toolbox import safety
 from t3toolbox.backend.base.type_patterns import (Alternatives, Sum, _class_fields, _Fields, _fields_of, _leaves, _object_of,
-                                                  _terms, match_types, type_pattern)
+                                                  _terms, is_asked_for, match_types, signature_statements, type_pattern)
 
 ENV = 'T3TOOLBOX_TYPE_TEST_MODE'
 MAX_COMBINATIONS = 64
@@ -188,8 +191,12 @@ def wrap(func: typ.Callable, comments: typ.List[_signature_comments.Comment]) ->
     checks += [(cases[0], functools.partial(_case, cases))] if cases else []
     WRAPPED[name] = checks[0][0]
 
+    stated = _stated_of_returns(func)
+
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
+        if _ASKING[0]:                               # a call of the tool's own, while it asks for a property
+            return func(*args, **kwargs)
         _CALLS[name] += 1
         states = []
         for spec, before in checks:
@@ -206,10 +213,95 @@ def wrap(func: typ.Callable, comments: typ.List[_signature_comments.Comment]) ->
             raise
         for spec, state in states:
             _after(spec, state, result=result)
+        if stated:
+            _ask_properties(func, checks[0][0] if checks else spec_of(None), stated, args, kwargs, result)
         return result
 
     wrapper.__t3toolbox_type_test_mode__ = True
     return wrapper
+
+
+_ASKING = [False]
+_ASKED: typ.Counter = collections.Counter()          # function -> the calls whose return was asked for its properties
+_MAX_ASKED = 100                                     # for each function and process: the numbers of a call cost more than its shapes
+
+
+def _stated_of_returns(func) -> typ.Dict[str, typ.Tuple]:
+    """What the signature states of the return as an object, by element: frames and properties."""
+    try:
+        return {target: found for target, found in signature_statements(func).items() if target.startswith('return')}
+    except (SyntaxError, NameError, AttributeError):
+        return {}
+
+
+def _leaves_of(value):
+    if isinstance(value, (tuple, list)):
+        for v in value:
+            yield from _leaves_of(v)
+    elif dataclasses.is_dataclass(value) and not isinstance(value, type):
+        yield from _leaves_of([getattr(value, f.name) for f in dataclasses.fields(value)])
+    elif hasattr(value, 'dtype'):
+        yield value
+
+
+def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None:
+    """Each property that the signature states of the return (``_properties.holds``), and that it is at the frame of the argument
+    with its letter. Not asked: in unsafe mode, where the arguments may break their own types; under a trace; of numbers that
+    are not finite."""
+    if _ASKED[spec.name] >= _MAX_ASKED or safety.current_safety() is None:
+        return
+    _ASKING[0] = True
+    try:
+        import _properties
+        bound = spec.signature.bind(*args, **kwargs)
+        bound.apply_defaults()
+        values = bound.arguments
+        arrays = [a for a in _leaves_of([result] + list(values.values())) if getattr(a.dtype, 'kind', '') == 'f']
+        if safety.is_tracing(*arrays) or not all(np.all(np.isfinite(np.asarray(a))) for a in arrays):
+            return
+        tolerance = 1e-3 if any(a.dtype.itemsize < 8 for a in arrays) else 1e-7
+        sharing = values.get('sharing', getattr(values.get('self'), 'sharing', None))
+        flags = {'sharing': sharing, **values}
+        at = {}                                      # frame letter -> the frame of an argument
+
+        def has(word, x):
+            if word == 'tied' and sharing is None:
+                return True
+            if word == 'tied' and hasattr(x, 'frame') and not hasattr(x, 'centers'):         # a tangent: projecting it changes nothing
+                point = next(v for v in values.values() if hasattr(v, 'centers'))
+                y = values['self'].project_tied(point, x)
+                return float(np.max(np.asarray((x - y).coordinate_norm()))) <= tolerance * (
+                    1.0 + float(np.max(np.asarray(x.coordinate_norm()))))
+            return _properties.holds(word, x, sharing, tolerance, values.get('ii'))
+
+        for name, found in signature_statements(function).items():
+            for classes, statement in found if not name.startswith('return') else ():
+                if isinstance(values.get(name), classes):
+                    at.setdefault(statement.frame, getattr(values[name], 'frame', values[name]))
+        _ASKED[spec.name] += 1
+        for target, found in stated.items():
+            y = _element(result, '->' + target[6:])
+            for classes, statement in found:
+                if not isinstance(y, classes):
+                    continue
+                if statement.frame in at and statement.frame is not None:
+                    frame = getattr(y, 'frame', y)
+                    if frame is not at[statement.frame] and not np.all(np.asarray(frame.allclose(at[statement.frame]))):
+                        _record(spec, 'returns refused', '%s: %s is not at the frame %s' % (spec.who, target, statement.frame), None)
+                for p in statement.properties:
+                    given = flags.get(p.condition)
+                    if p.condition is not None and hasattr(given, 'data'):                   # it has it if the argument has
+                        if not has(p.word, given):
+                            continue
+                    elif not is_asked_for(p, flags, spec.who, target):
+                        continue
+                    if not has(p.word, y):
+                        _record(spec, 'returns refused', '%s: %s does not have what its type states: %s'
+                                % (spec.who, target, p.word), None)
+    except Exception as e:                           # noqa: BLE001 (the tool never raises)
+        _record(spec, 'not checkable', 'the tool failed on a property: %s: %s' % (type(e).__name__, e), None)
+    finally:
+        _ASKING[0] = False
 
 
 def _key(value):
