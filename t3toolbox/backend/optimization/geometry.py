@@ -111,10 +111,13 @@ DEFAULT_CURVATURE_DAMPING = 1e-6    # the exact Hessian's lift damping, RELATIVE
 # The math the geometries bind (named, so a raw-.data user can find and reuse it)
 # --------------------------------------------------------------------------------------------------
 def t3_left_orthogonal_norm_sq(
-        x_cores: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        ],  # LEFT-orthogonal: fv_point_cores, or a retracted point
+        x_cores: Annotated[
+            Tuple[
+                Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            ],
+            Spec(properties='orthogonal(tt[d-1])')
+        ],  # fv_point_cores, or a retracted point
 ) -> Annotated[NDArray, Spec(shape='C')]:  # ‖X‖²_HS, per element of the stack
     """``‖X‖²_HS = ‖last TT core‖²`` -- exact for a left-orthogonal T3 (the point's cores at a frame or a
     ``t3svd`` retraction output), so no dense tensor and no re-orthogonalization. The left-orthogonal
@@ -193,12 +196,15 @@ def _lift_sigma_min(
 
 
 def _manifold_curvature_data(
-        frame: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-        ],  # orthonormal
+        frame: Annotated[
+            Tuple[
+                Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+                Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            ],
+            Spec(properties='orthonormal frame', limitations='squashed')
+        ],  # tied if shared_data
         centers: Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
@@ -206,7 +212,7 @@ def _manifold_curvature_data(
         misfit_riemannian_gradient: Tuple[
             Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='C+(nU[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
-        ],  # gauged coordinates of grad f
+        ],  # grad f
         curvature_damping:  float,                                             # RELATIVE: eps = it * ||X||_HS, >= 0
         shared_data:        Optional[sharing_module.SharedFrameData] = None,   # shared: the frame's companion
 ) -> ManifoldCurvatureData:
@@ -216,7 +222,7 @@ def _manifold_curvature_data(
     ``misfit_riemannian_gradient`` is the shared (tied) gradient, so ``z`` is the shared ``grad f`` and the normal part
     ``A^T r - grad f`` is the shared manifold's. The frame's boundary legs must have size 1 (the optimizers work
     there; ``ValueError`` otherwise)."""
-    match_types(_manifold_curvature_data, locals())
+    match_types(_manifold_curvature_data, locals(), who='ManifoldGeometryOps.curvature_precompute')
     if shared_data is None:
         lift_factors = fv_operations.fv_lift_factors(frame, centers, curvature_damping,
                                                      who='ManifoldGeometryOps.curvature_precompute')
@@ -332,12 +338,15 @@ class ManifoldGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
             ],
     ) -> Tuple[
-        Tuple[
-            Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-            Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-            Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-            Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-        ],
+        Annotated[
+            Tuple[
+                Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+                Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+                Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+                Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            ],
+            Spec(properties='orthonormal frame, squashed')
+        ],  # tied if x_cores is
         Tuple[
             Annotated[Tuple[NDArray, ...], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
             Annotated[Tuple[NDArray, ...], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
@@ -384,7 +393,7 @@ class ManifoldGeometryOps(GeometryOps):
     ) -> Tuple[
         Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(nD[i], N[i])')],
         Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(rG[i], nD[i], rG[i+1])')],
-    ]:  # left-orthogonal; rG[i] = rL[i] for i < d, rG[d] = rR[d]
+    ]:  # orthogonal(tt[d-1]) at an orthonormal frame; rG[i] = rL[i] for i < d, rG[d] = rR[d]
         """The point's cores ``(D, (L[0], ..., L[d-2], Hc[d-1]))``
         (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_cores`). What a base point *is* belongs to the
         geometry, so consumers (the regularizer, diagnostics) ask for the point rather than indexing the tuples. A
@@ -399,7 +408,7 @@ class ManifoldGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
                 Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-            ],
+            ],  # if self.groups: orthonormal and tied
             centers: Tuple[
                 Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
                 Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
@@ -415,21 +424,27 @@ class ManifoldGeometryOps(GeometryOps):
 
     def riesz(
             self,
-            frame: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-                Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-                Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-            ],
+            frame: Annotated[
+                Tuple[
+                    Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+                    Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+                    Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+                    Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+                ],
+                Spec(properties='orthonormal frame', limitations='squashed')
+            ],  # tied if self.groups
             coordinates: Tuple[
                 Annotated[Sequence[NDArray], Spec(name='V', space='X*', len='d', elm_shape='K+C+(nU[i], N[i])')],
                 Annotated[Sequence[NDArray], Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
             ],  # a covector
             aux: Optional[sharing_module.SharedFrameData] = None,   # this frame's precompute companion
-    ) -> Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(name='gauged V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='gauged H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
-    ]:
+    ) -> Annotated[
+        Tuple[
+            Annotated[Tuple[NDArray, ...], Spec(name='gauged V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[Tuple[NDArray, ...], Spec(name='gauged H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        Spec(properties='gauged')
+    ]:  # tied if self.groups
         """The Riesz map ``T* -> T``: the vector that represents the covector with these coordinates, its gauged
         coordinates ``Pi gamma`` (``Pi`` the orthogonal projection onto the gauged coordinates; onto the tied ones
         when shared). ``aux`` is this frame's :py:meth:`precompute` companion, which a shared geometry needs (a
@@ -447,7 +462,7 @@ class ManifoldGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
                 Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-            ],
+            ],  # if self.groups: orthonormal and tied
             centers: Tuple[
                 Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
                 Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
@@ -457,10 +472,13 @@ class ManifoldGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
             ],  # a vector
             aux: Optional[sharing_module.SharedFrameData] = None,   # this frame's precompute companion
-    ) -> Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='K+C+(m[i], N[i])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')],
-    ]:  # m[i] <= nD[i]; q[i] <= rL[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
+    ) -> Annotated[
+        Tuple[
+            Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='K+C+(m[i], N[i])')],
+            Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')],
+        ],
+        Spec(properties='orthogonal(tt[d-1])')
+    ]:  # m[i] <= nD[i]; q[i] <= rL[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]; tied if self.groups
         """The manifold retraction of the point ``(frame, centers)`` along ``coordinates``: shift the doubled-rank
         embedding and truncate back to the frame ranks (the grouped ``t3svd`` when shared). ``aux`` is this frame's
         :py:meth:`precompute` companion; ``None`` recomputes it."""
@@ -523,10 +541,13 @@ class ManifoldGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
                 Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
             ],
-    ) -> Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(name='tucker_coordinates', space='X', len='d', elm_shape='C+(nU[i], N[i])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='tt_coordinates',     space='X', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
-    ]:  # gauged
+    ) -> Annotated[
+        Tuple[
+            Annotated[Tuple[NDArray, ...], Spec(name='tucker_coordinates', space='X', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[Tuple[NDArray, ...], Spec(name='tt_coordinates',     space='X', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        Spec(properties='gauged')
+    ]:  # zero, except Hc[d-1] in the last of the TT coordinates
         """The point as a gauged tangent ``v_X`` at its frame -- the regularizer's gradient direction
         (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_coordinates`). A frame of another form raises
         (structural)."""
@@ -557,12 +578,15 @@ class ManifoldGeometryOps(GeometryOps):
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
             ],  # the STRUCTURE to copy; no stack: a limitation
     ) -> Tuple[
-        Tuple[
-            Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='(nD[i], N[i])')],
-            Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
-            Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
-            Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        ],
+        Annotated[
+            Tuple[
+                Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='(nD[i], N[i])')],
+                Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
+                Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
+                Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
+            ],
+            Spec(properties='orthonormal frame')
+        ],  # tied if self.groups
         Tuple[
             Annotated[Tuple[NDArray, ...], Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
             Annotated[Tuple[NDArray, ...], Spec(name='Hc', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
@@ -606,12 +630,15 @@ class ManifoldGeometryOps(GeometryOps):
     # ---- the exact Hessian (hessian='exact' only) -------------------------------------------------
     def curvature_precompute(
             self,
-            frame: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-                Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-                Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-            ],
+            frame: Annotated[
+                Tuple[
+                    Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+                    Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+                    Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+                    Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+                ],
+                Spec(properties='orthonormal frame')
+            ],  # tied if self.groups; if d > 1, squashed: a limitation
             centers: Tuple[
                 Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
                 Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
@@ -656,11 +683,14 @@ class ManifoldGeometryOps(GeometryOps):
 
     def lift(
             self,
-            frame: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-                Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-                Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            frame: Annotated[
+                Tuple[
+                    Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+                    Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+                    Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+                    Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+                ],
+                Spec(properties='orthonormal frame')
             ],
             coordinates: Tuple[
                 Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
@@ -835,7 +865,7 @@ class CorewiseGeometryOps(GeometryOps):
             frame: Tuple[
                 Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
                 Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-            ],  # the point (B, G)
+            ],  # the point (B, G); tied if self.groups
             centers: None,  # a corewise frame has none
             coordinates: Tuple[
                 Annotated[Sequence[NDArray], Spec(name='B_dot', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
@@ -1077,22 +1107,25 @@ def _uniform_lift_sigma_min(
 
 
 def _uniform_manifold_curvature_data(
-        frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        frame_data: Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+                Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+                Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+                Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+                Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
+                Annotated[
+                    Tuple[
+                        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                    ],
+                    Spec(name='masks')
                 ],
-                Spec(name='masks')
             ],
-        ],  # orthonormal
+            Spec(properties='orthonormal frame', limitations='squashed')
+        ],  # tied if shared_data
         centers: Tuple[
             Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
             Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
@@ -1100,7 +1133,7 @@ def _uniform_manifold_curvature_data(
         misfit_riemannian_gradient: Tuple[
             Annotated[NDArray, Spec(name='V', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
             Annotated[NDArray, Spec(name='H', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
-        ],  # gauged coordinates of grad f
+        ],  # grad f
         curvature_damping:  float,                                             # RELATIVE: eps = it * ||X||_HS, >= 0
         shared_data:        Optional[sharing_module.SharedFrameData] = None,   # shared: the frame's uniform companion
 ) -> ManifoldCurvatureData:
@@ -1113,7 +1146,7 @@ def _uniform_manifold_curvature_data(
     and the real-slot ``sigma_min``. The fields are the ragged :py:class:`ManifoldCurvatureData`'s, supercore-valued;
     ``point`` and ``z`` are plain-UT3 ``.data`` (their masks ride as static structure under jax). The frame's
     boundary legs must have size 1, as for the ragged twin."""
-    match_types(_uniform_manifold_curvature_data, locals())
+    match_types(_uniform_manifold_curvature_data, locals(), who='UniformManifoldGeometryOps.curvature_precompute')
     if shared_data is None:
         lift_factors = ufv_operations.ufv_lift_factors(frame_data, centers, curvature_damping,
                                                        who='UniformManifoldGeometryOps.curvature_precompute')
@@ -1260,22 +1293,25 @@ class UniformManifoldGeometryOps(GeometryOps):
                 Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
             ],  # at this geometry's rank
     ) -> Tuple[
-        Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+                Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+                Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+                Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+                Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
+                Annotated[
+                    Tuple[
+                        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                    ],
+                    Spec(name='masks')
                 ],
-                Spec(name='masks')
             ],
-        ],
+            Spec(properties='orthonormal frame, prefix masks, squashed')
+        ],  # tied if x_sc is
         Tuple[
             Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
             Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
@@ -1325,7 +1361,7 @@ class UniformManifoldGeometryOps(GeometryOps):
     ) -> Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
         Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rG, nD, rG)', real='(mrG[i], mnD[i], mrG[i+1])')],
-    ]:  # left-orthogonal; rG[i] = rL[i] for i < d, rG[d] = rR[d]
+    ]:  # orthogonal(tt[d-1]) at an orthonormal frame; rG[i] = rL[i] for i < d, rG[d] = rR[d]
         """The point's cores as a bare supercore pair (the first two of
         :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`). A frame of another form raises
         (structural)."""
@@ -1349,7 +1385,7 @@ class UniformManifoldGeometryOps(GeometryOps):
                     ],
                     Spec(name='masks')
                 ],
-            ],
+            ],  # if self.groups: orthonormal and tied
             centers: Tuple[
                 Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
                 Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
@@ -1364,31 +1400,37 @@ class UniformManifoldGeometryOps(GeometryOps):
 
     def riesz(
             self,
-            frame_data: Tuple[
-                Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-                Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-                Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-                Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-                Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+            frame_data: Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+                    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+                    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+                    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+                    Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
+                    Annotated[
+                        Tuple[
+                            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                        ],
+                        Spec(name='masks')
                     ],
-                    Spec(name='masks')
                 ],
-            ],
+                Spec(properties='orthonormal frame', limitations='squashed')
+            ],  # tied if self.groups
             var_sc: Tuple[
                 Annotated[NDArray, Spec(name='V', space='X*', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
                 Annotated[NDArray, Spec(name='H', space='X*', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
             ],  # a covector
             aux: Optional[sharing_module.SharedFrameData] = None,   # this frame's precompute companion
-    ) -> Tuple[
-        Annotated[NDArray, Spec(name='gauged V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
-        Annotated[NDArray, Spec(name='gauged H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
-    ]:
+    ) -> Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='gauged V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+            Annotated[NDArray, Spec(name='gauged H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        ],
+        Spec(properties='gauged')
+    ]:  # tied if self.groups
         """The Riesz map ``Pi`` (see :py:meth:`ManifoldGeometryOps.riesz`; the tied post-pass when shared, which
         needs ``aux``, this frame's :py:meth:`precompute` companion); bare pair in and out, read through the frame's
         masks."""
@@ -1415,7 +1457,7 @@ class UniformManifoldGeometryOps(GeometryOps):
                     ],
                     Spec(name='masks')
                 ],
-            ],
+            ],  # d >= 2: a limitation; if self.groups: orthonormal and tied
             centers: Tuple[
                 Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
                 Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
@@ -1428,7 +1470,7 @@ class UniformManifoldGeometryOps(GeometryOps):
     ) -> Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(nD, N)',    real='(mm[i], N[i])')],
         Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(q, nD, q)', real='(mq[i], mm[i], mq[i+1])')],
-    ]:  # q = rL, or the right leg's size if larger; no more real slots than the point
+    ]:  # q = rL, or the right leg's size if larger; no more real slots than the point; orthogonal(tt[d-1]); tied if self.groups
         """The manifold retraction of the point ``(frame_data, centers)`` (the tied embedding + grouped SVD when
         shared); bare pair out."""
         match_types(UniformManifoldGeometryOps.retract, locals())
@@ -1509,10 +1551,13 @@ class UniformManifoldGeometryOps(GeometryOps):
                 Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
                 Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
             ],
-    ) -> Tuple[
-        Annotated[NDArray, Spec(name='tucker_coordinates', space='X', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_coordinates',     space='X', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
-    ]:  # gauged
+    ) -> Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_coordinates', space='X', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_coordinates',     space='X', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        ],
+        Spec(properties='gauged')
+    ]:  # zero, except Hc[d-1] in the last of the TT coordinates
         """The point as a gauged tangent ``v_X`` at its frame
         (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_coordinates`). A frame of another form raises
         (structural)."""
@@ -1546,7 +1591,28 @@ class UniformManifoldGeometryOps(GeometryOps):
 
     def zero_base_point(
             self,
-            frame_data: Tuple[
+            frame_data: Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+(nD, N)',      real='(mnD[i], N[i])')],
+                    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+                    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+                    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+                    Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
+                    Annotated[
+                        Tuple[
+                            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+(nD,)',   value='mnD')],
+                            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+(nU,)',   value='mnU')],
+                            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+(rL,)', value='mrL')],
+                            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+(rR,)', value='mrR')],
+                        ],
+                        Spec(name='masks')
+                    ],
+                ],
+                Spec(limitations='prefix masks')
+            ],  # the STRUCTURE to copy; no stack: a limitation
+    ) -> Tuple[
+        Annotated[
+            Tuple[
                 Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+(nD, N)',      real='(mnD[i], N[i])')],
                 Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
                 Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
@@ -1561,24 +1627,9 @@ class UniformManifoldGeometryOps(GeometryOps):
                     ],
                     Spec(name='masks')
                 ],
-            ],  # the STRUCTURE to copy; no stack: a limitation
-    ) -> Tuple[
-        Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+(nD, N)',      real='(mnD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+(rR,)', value='mrR')],
-                ],
-                Spec(name='masks')
             ],
-        ],
+            Spec(properties='orthonormal frame, prefix masks')
+        ],  # tied if self.groups
         Tuple[
             Annotated[NDArray, Spec(name='Vc', shape='(d,)+(nU, N)',      real='(mnU[i], N[i])')],
             Annotated[NDArray, Spec(name='Hc', shape='(d,)+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
@@ -1635,22 +1686,25 @@ class UniformManifoldGeometryOps(GeometryOps):
     # ---- the exact Hessian (hessian='exact' only) -------------------------------------------------
     def curvature_precompute(
             self,
-            frame_data: Tuple[
-                Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-                Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-                Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-                Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-                Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+            frame_data: Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+                    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+                    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+                    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+                    Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
+                    Annotated[
+                        Tuple[
+                            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                        ],
+                        Spec(name='masks')
                     ],
-                    Spec(name='masks')
                 ],
-            ],
+                Spec(properties='orthonormal frame')
+            ],  # tied if self.groups; if d > 1, squashed: a limitation
             centers: Tuple[
                 Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
                 Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
@@ -1691,21 +1745,24 @@ class UniformManifoldGeometryOps(GeometryOps):
 
     def lift(
             self,
-            frame_data: Tuple[
-                Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-                Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-                Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-                Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-                Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+            frame_data: Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+                    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+                    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+                    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+                    Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
+                    Annotated[
+                        Tuple[
+                            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                        ],
+                        Spec(name='masks')
                     ],
-                    Spec(name='masks')
                 ],
+                Spec(properties='orthonormal frame')
             ],
             var_sc: Tuple[
                 Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
@@ -2019,7 +2076,7 @@ class UniformCorewiseGeometryOps(GeometryOps):
                     ],
                     Spec(name='masks')
                 ],
-            ],  # the point (B_sc, G_sc, shape, masks)
+            ],  # the point (B_sc, G_sc, shape, masks); tied if self.groups
             centers: None,  # a corewise frame has none
             var_sc: Tuple[
                 Annotated[NDArray, Spec(name='B_dot', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],

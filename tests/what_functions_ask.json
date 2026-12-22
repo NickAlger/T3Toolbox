@@ -123,6 +123,51 @@
     "tied if shared_data"
    ]
   },
+  "backend.optimization.geometry:ManifoldGeometryOps.curvature_precompute": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.optimization.geometry:ManifoldGeometryOps.lift": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.optimization.geometry:ManifoldGeometryOps.riesz": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.optimization.geometry:UniformManifoldGeometryOps.curvature_precompute": {
+   "frame_data": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.optimization.geometry:UniformManifoldGeometryOps.lift": {
+   "frame_data": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.optimization.geometry:UniformManifoldGeometryOps.riesz": {
+   "frame_data": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.optimization.geometry:_manifold_curvature_data": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.optimization.geometry:_uniform_manifold_curvature_data": {
+   "frame_data": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.optimization.geometry:t3_left_orthogonal_norm_sq": {
+   "x_cores": [
+    "orthogonal(tt[d-1])"
+   ]
+  },
   "fitting:augmented_start": {
    "x_old": [
     "tied if sharing"
@@ -334,6 +379,11 @@
     "prefix masks"
    ]
   },
+  "backend.optimization.geometry:ManifoldGeometryOps.riesz": {
+   "frame": [
+    "squashed"
+   ]
+  },
   "backend.optimization.geometry:UniformManifoldGeometryOps.from_frame": {
    "frame_data": [
     "squashed"
@@ -343,6 +393,26 @@
    "x0_data": [
     "squashed",
     "minimal ranks"
+   ]
+  },
+  "backend.optimization.geometry:UniformManifoldGeometryOps.riesz": {
+   "frame_data": [
+    "squashed"
+   ]
+  },
+  "backend.optimization.geometry:UniformManifoldGeometryOps.zero_base_point": {
+   "frame_data": [
+    "prefix masks"
+   ]
+  },
+  "backend.optimization.geometry:_manifold_curvature_data": {
+   "frame": [
+    "squashed"
+   ]
+  },
+  "backend.optimization.geometry:_uniform_manifold_curvature_data": {
+   "frame_data": [
+    "squashed"
    ]
   },
   "fitting:local_model": {
