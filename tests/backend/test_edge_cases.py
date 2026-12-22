@@ -7,7 +7,8 @@ import numpy as np
 import t3toolbox as t3t
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_tangent_vectors as ubv
-from t3toolbox.backend.algebra import ranks, sharing, stacking, t3_operations, tv_operations, ufv_masking, ut3_linalg, ut3_operations, utv_operations
+from t3toolbox.backend.algebra import (fv_conversions, ranks, sharing, stacking, t3_operations, t3_svd, tv_operations, ufv_conversions, ufv_masking,
+                                       ut3_conversions, ut3_linalg, ut3_masking, ut3_operations, ut3_svd, utv_operations)
 from t3toolbox.backend.base import common, corewise as cw
 from t3toolbox.backend.sampling import data_preparation, packing, probing, ut3_sampling
 
@@ -229,6 +230,88 @@ class TestSharedFactors(unittest.TestCase):
         down[1] = down[1][[0, 2, 1]]
         with self.assertRaisesRegex(ValueError, 'rank masks'):
             sharing.ufv_shared_frame_data((D, U, L, R, shape, (down,) + masks[1:]), p.centers, self.GROUPS)
+
+
+class TestSVDs(unittest.TestCase):
+    """Inputs that a sweep read wrongly: factors tied only to rounding, real slots with gaps between them, caps of odd forms."""
+
+    def setUp(self):
+        np.random.seed(0)
+
+    def assertSameTensor(self, a, b, tol=1e-10):
+        self.assertLess(np.linalg.norm(np.asarray(a) - np.asarray(b)), tol * np.linalg.norm(b))
+
+    def test_factors_tied_to_rounding(self):
+        """The bases of two orthonormal factors that differ by rounding may differ by a rotation."""
+        for eps in (0.0, 1e-15, 1e-12):
+            for _ in range(4):
+                Q = np.linalg.qr(np.random.randn(6, 2))[0].T
+                x = T3.randn((6, 6, 5), (2, 2, 2), (1, 2, 2, 1))
+                x = T3((Q, Q + eps * np.random.randn(2, 6), x.tucker_cores[2]), x.tt_cores)
+                for y in (x, UT3.from_t3(x)):
+                    with self.subTest(eps=eps, layer=type(y).__name__):
+                        self.assertSameTensor(y.t3svd(sharing=(0, 0, 1))[0].to_dense(), x.to_dense())
+
+    def _scattered(self, u):
+        """The uniform T3 with the slots of each kind of edge in another order: real slots with gaps."""
+        tk, tt, shape, (tkm, ttm) = u.data
+        n, r = np.random.permutation(tk.shape[-2]), np.random.permutation(tt.shape[-1])
+        return tk[..., n, :], tt[..., r, :, :][..., n, :][..., r], shape, (tkm[..., n], ttm[..., r])
+
+    def test_real_slots_with_gaps(self):
+        legs = dict(left_boundary=None, right_boundary=None)
+        dense = lambda data: ubv._ut3_from_data(data).to_dense(**legs)
+        for C in ((), (2,)):
+            for _ in range(3):
+                x = UT3.from_t3(T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 3, 2), stack_shape=C), n=5, r=5)
+                right = self._scattered(x.down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores())
+                left = self._scattered(x.down_orthogonalize_tucker_cores().left_orthogonalize_tt_cores())
+                self.assertSameTensor(dense(ut3_svd.ut3svd(right, assume_orthogonal=True, **legs)[0]), dense(right))
+                for direction in ('left_to_right', 'right_to_left'):
+                    self.assertSameTensor(dense(ut3_svd.ut3_rank_adjustment_sweep(right, direction, **legs)), dense(right))
+                frame, centers = ufv_conversions.ut3_orthogonal_representations(left, already_left_orthogonal=True, **legs)
+                p = ubv.UT3BasePoint(ubv.UT3Frame(*frame[:5], ubv.UT3FrameMasks(*frame[5])), centers)
+                self.assertLess(np.max(p.frame.orthogonality_residual), 1e-10)
+                self.assertSameTensor(p.to_ut3().to_dense(**legs), dense(left))
+        x, y = (UT3.from_t3(T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)), n=4, r=3) for _ in range(2))
+        self.assertSameTensor((x + y).rank_adjustment_sweep().to_dense(), x.to_dense() + y.to_dense())
+
+    def test_tied_modes_with_slots_in_different_places(self):
+        x = T3.randn((6, 6, 5), (2, 2, 2), (1, 2, 2, 1))
+        tk, tt, shape, (tkm, ttm) = UT3.from_t3(T3((x.tucker_cores[0],) * 2 + x.tucker_cores[2:], x.tt_cores), n=3).data
+        tk, tt, tkm = tk.copy(), tt.copy(), tkm.copy()
+        order = [0, 2, 1]
+        tk[1], tt[1], tkm[1] = tk[1][order], tt[1][:, order], tkm[1][order]
+        for f in (ut3_svd.ut3svd, ut3_svd.ut3_rank_adjustment_sweep):
+            with self.assertRaisesRegex(ValueError, 'rank masks'):
+                f((tk, tt, shape, (tkm, ttm)), sharing=(0, 0, 1))
+
+    def test_caps(self):
+        x = T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1), stack_shape=(3, 3))
+        ux = UT3.from_t3(x)
+        with self.assertRaisesRegex(ValueError, 'one per element of the stack'):
+            ux.t3svd(max_tucker_ranks=np.ones((3, 3), int))
+        self.assertEqual(ux.t3svd(max_tucker_ranks=np.ones((3, 3, 3), int))[0].tucker_ranks.max(), 1)
+        for y in (x, ux):                                   # a cap below 1 keeps rank 1
+            self.assertSameTensor(y.t3svd(max_tt_ranks=0)[0].to_dense(), y.t3svd(max_tt_ranks=1)[0].to_dense())
+        T = np.random.randn(5, 6, 7)
+        self.assertEqual([B.shape[0] for B in t3_svd.dense_tucker_svd(T, max_ranks=2)[0][0]], [2, 2, 2])
+        self.assertEqual([G.shape[2] for G in t3_svd.dense_ttsvd(T, max_ranks=2)[0]], [2, 2, 1])
+
+    def test_masks_hold_their_ranks(self):
+        with self.assertRaisesRegex(ValueError, 'too small'):
+            ut3_masking.ut3_make_masks(np.array([5, 2]), np.array([1, 2, 1]), 3, 2)
+        with self.assertRaisesRegex(ValueError, 'too small'):
+            ufv_masking.ufv_make_frame_masks(*(np.array(r) for r in ([5, 2], [2, 2], [1, 2, 1], [1, 2, 1])), 3, 2, 2, 2)
+
+    def test_a_term_of_a_frame_with_edges_of_different_widths(self):
+        x = T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+        p = ubv.UT3BasePoint.from_t3basepoint(M.base_point(x), nD=4, nU=3, rL=3, rR=5)
+        for index in ((True, 1), (False, 0), (False, 2)):
+            tucker, tt = fv_conversions.fv_to_t3(index, p.frame.data[:4], p.centers)
+            got = ut3_conversions.ut3_to_dense((tucker, tt, x.shape, ut3_masking.ut3_make_masks(
+                np.full(3, tucker.shape[-2]), np.array([1] + [tt.shape[-1]] * 2 + [1]), tucker.shape[-2], tt.shape[-1])))
+            self.assertSameTensor(got, x.to_dense())
 
 
 if __name__ == '__main__':

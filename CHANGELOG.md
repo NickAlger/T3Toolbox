@@ -30,6 +30,9 @@ All notable changes to T3Toolbox are documented here. The format follows
   float64 are now checked at `1e-9`.
 - **The zero tensor rounded with `rtol > 0` has rank 1.** It kept all its ranks.
 - **`corewise_add`, `corewise_sub`, `corewise_dot` and `corewise_stack_dot` refuse leaves of different shapes**, which numpy repeated.
+- **`ut3_svd.ut3svd_supercores` has no `squash_tails_first`**: it keeps the boundary legs open. Squash them first to close them.
+- **Rank caps and padded widths of the uniform layer**: a cap array has the stack's shape or is one number, a cap below 1 keeps rank 1 as on the ragged
+  layer, and masks for a rank above the padded width are refused, where they were cut.
 - **Shared factors on raw data**: the companion of one frame beside a stack of frames, and modes of a sharing group with different ranks or with
   their real slots in different places, are refused in `fv_shared_frame_data`, `fv_share_tucker_coordinates_corewise`, their uniform twins and
   the functions that take the companion. They gave wrong numbers.
@@ -488,6 +491,10 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **The T3-SVD with shared factors gave another tensor when the factors were tied only up to rounding** and had orthonormal rows, with errors as
+  large as the tensor: the factors were orthogonalized one by one before the tie was made exact. It is made exact first.
+- **Uniform T3s with gaps between their real slots, as after `x + y`, were read wrongly** by `rank_adjustment_sweep`, by
+  `t3svd(assume_orthogonal=True)` and by the orthogonal representation of a left-orthogonal T3: another tensor came back.
 - **`UT3Tangent.sum_tangents` takes several axes**, as the ragged one does.
 - **The uniform `MANIFOLD.retract` takes an open right leg wider than the padded left rank.** It raised a `ValueError` about
   padding, for example at a base point with wide open legs made by `UT3BasePoint.from_t3basepoint` with its default padding.

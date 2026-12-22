@@ -136,6 +136,8 @@ def ut3_orthogonal_representations(
         fv_conversions.require_left_orthogonality_kept(
             left_boundary, int(np.asarray(data[3][1][0]).sum(axis=-1).max(initial=0)))
     data = ut3_operations.ut3_squash_tails(data, left_boundary, right_boundary)
+    if already_left_orthogonal:                      # no sweep re-bases the bonds first, and the next one reads prefixes
+        data = ut3_operations._real_slots_first(data, ends=False)
     tk_sc, tt_sc, shape, (tkm, ttm) = data
     masked_tk, masked_tt = ut3_masking.ut3_apply_masks(data)   # zero the garbage before the SVD sweep
 

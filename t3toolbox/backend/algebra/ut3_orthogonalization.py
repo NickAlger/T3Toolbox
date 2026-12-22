@@ -53,6 +53,8 @@ def ut3_orthogonality_residual(
     '''
     match_types(ut3_orthogonality_residual, locals())
     side = side.lower()
+    if side not in ('left', 'right'):
+        raise ValueError("side must be 'left' or 'right'; got %r" % (side,))
     use_jax = tree_contains_jax(data[:2])
     xnp, _, _ = get_backend(True, use_jax)
 
@@ -70,10 +72,8 @@ def ut3_orthogonality_residual(
     interior = tt_mask[1:-1]                                              # interior bonds 1..d-1
     if side == 'left':                                                    # modes 0..d-2, right bonds
         M = xnp.einsum('...aib,...aic->...bc', tt_sc[:-1], tt_sc[:-1])
-    elif side == 'right':                                                 # modes 1..d-1, left bonds
+    else:                                                                 # modes 1..d-1, left bonds
         M = xnp.einsum('...aib,...cib->...ac', tt_sc[1:], tt_sc[1:])
-    else:
-        raise ValueError("side must be 'left' or 'right'; got %r" % (side,))
     resid_tt = xnp.max(xnp.abs(M - xnp.eye(r) * interior[..., None, :]), axis=(0, -2, -1))   # -> stack_shape
     return xnp.maximum(resid, resid_tt)
 

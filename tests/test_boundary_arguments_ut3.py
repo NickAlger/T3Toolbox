@@ -20,7 +20,6 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.backend.algebra.t3_linalg as t3_linalg
-import t3toolbox.backend.algebra.ut3_svd as ut3_svd
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
@@ -370,9 +369,6 @@ class TestOrthogonalityClaims(_Case):
                 y0 = t.t3svd(max_tt_ranks=2, right_boundary=None)[0]
                 np.testing.assert_allclose(y.to_dense(right_boundary=None), y0.to_dense(right_boundary=None),
                                            atol=1e-10)
-        masked = u.apply_masks().supercores                                      # the raw sweep takes masked cores
-        with self.assertRaisesRegex(ValueError, 'squash_tails_first=False'):
-            ut3_svd.ut3svd_supercores(masked, u.masks.data, skip_orthogonalization=True)
 
     def test_uniform_rank_adjustment_with_a_wide_closed_leg_keeps_the_tensor(self):
         # Closing the leg voids the orthogonality at that end; the sweep is lossless without it.

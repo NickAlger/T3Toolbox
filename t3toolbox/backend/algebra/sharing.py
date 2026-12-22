@@ -196,7 +196,7 @@ def groups_to_labels(
 
 
 def _validate_group_tucker_ranks(
-        tucker_cores:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='stack+(n[i], N[i])')],
+        tucker_cores:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='stack+(n[i], N[i])')],
         groups:        Tuple[Tuple[int, ...], ...],  # static; from validate_sharing
 ) -> None:
     '''Structural check: tied factors need equal Tucker ranks within each group (always raises).'''
@@ -499,9 +499,9 @@ class SharedFrameData:
     row_splits:  Tuple[Tuple[int, ...], ...]      # static; per nontrivial group: row offsets of the stacked S^T blocks, len=k+1
     centers:     Tuple[Tuple[NDArray, ...], ...]  # per nontrivial group: the center cores H_i, each C+(rLi, nDi, rR(i+1))
 
-    svd_U:   Annotated[Tuple[NDArray, ...], Spec(len='g', elm_shape='C+(h[i], q[i])')]  # the thin SVD of M_g, one for each of the g
-    svd_s:   Annotated[Tuple[NDArray, ...], Spec(len='g', elm_shape='C+(q[i],)')]       #   nontrivial groups. h[i]: the sum of nU over the
-    svd_Vt:  Annotated[Tuple[NDArray, ...], Spec(len='g', elm_shape='C+(q[i], w[i])')]  #   group; w[i]: its nD; svd_s: its spectrum s_g
+    svd_U:   Annotated[Tuple[NDArray, ...], Spec(len='g', elm_shape='C+(h[i], e[i])')]  # the thin SVD of M_g, one for each of the g
+    svd_s:   Annotated[Tuple[NDArray, ...], Spec(len='g', elm_shape='C+(e[i],)')]       #   nontrivial groups. h[i]: the sum of nU over the
+    svd_Vt:  Annotated[Tuple[NDArray, ...], Spec(len='g', elm_shape='C+(e[i], w[i])')]  #   group; w[i]: its nD; svd_s: its spectrum s_g
 
     layout:      Literal['ragged', 'uniform'] = 'ragged'  # static; which of fv_ or ufv_shared_frame_data made it. The arrays
                                                           #   have one form in both: on the uniform layer they are slices of

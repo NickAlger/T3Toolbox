@@ -69,6 +69,7 @@ def _orthogonal_towards(x, family: str, k: int) -> float:
     """The largest deviation from: every core of the T3 ``x`` but this one is orthogonal towards it."""
     B, G = ([np.asarray(c, float) for c in cores] for cores in x.data)
     d = len(B)
+    k = k % d
     return max([0.0] + [_rows(B[i]) for i in range(d) if (family, i) != ('tucker', k)]
                + [_left(G[i]) for i in range(k)] + [_right(G[i]) for i in range(k + 1, d)]
                + ([_up(G[k])] if family == 'tucker' else []))

@@ -253,19 +253,16 @@ def _t3svd_shared(
                 'max_tucker_ranks must be equal within a sharing group (one shared rank per '
                 'group); group %r has caps %r' % (group, caps))
 
-    x = (x[0], tt_operations.tt_squash_tails(x[1], left_boundary, right_boundary))
-    if not assume_orthogonal:
-        x = ragged_orth.t3_down_orthogonalize_tucker_cores(x)
-        x = (x[0], orth.tt_right_orthogonalize(x[1]))
-
-    # Insurance: make the ties structural (per-mode orthogonalization of bit-identical tied
-    # factors is bit-identical, so this is a no-op on exactly-tied input; on input tied only to
-    # roundoff it repairs the drift at roundoff level).
+    # Tied to rounding is tied here. The tie is made exact before the factors are orthogonalized, one by one: the
+    # bases of two factors that differ by rounding may differ by a rotation, and a copy made after that is another tensor.
     tucker_cores = list(x[0])
     for group in nontrivial:
         for ii in group[1:]:
             tucker_cores[ii] = tucker_cores[group[0]]
-    x = (tuple(tucker_cores), x[1])
+    x = (tuple(tucker_cores), tt_operations.tt_squash_tails(x[1], left_boundary, right_boundary))
+    if not assume_orthogonal:
+        x = ragged_orth.t3_down_orthogonalize_tucker_cores(x)
+        x = (x[0], orth.tt_right_orthogonalize(x[1]))
 
     # ---- phase 1: TT rounding (bond sweep only; Tucker steps deliberately skipped) ----
     G0 = x[1][0]
@@ -491,16 +488,8 @@ def t3_share_tucker_factors(
 
 def dense_tucker_svd(
         T: Annotated[NDArray, Spec(shape='(N[0],...,N[d-1])')],  # no stack: a limitation
-        min_ranks: Union[
-            None,
-            Annotated[Sequence[Optional[int]], Spec(len='d')],
-            Annotated[NDArray, Spec(tags='int', shape='(d,)')]
-        ] = None,
-        max_ranks: Union[
-            None,
-            Annotated[Sequence[Optional[int]], Spec(len='d')],
-            Annotated[NDArray, Spec(tags='int', shape='(d,)')]
-        ] = None,
+        min_ranks:  Union[None, int, Annotated[Union[Sequence[Optional[int]], NDArray], Spec(len='d')]] = None,
+        max_ranks:  Union[None, int, Annotated[Union[Sequence[Optional[int]], NDArray], Spec(len='d')]] = None,
         rtol:  Optional[float] = None,  # tail tolerance, as in truncated_svd
         atol:  Optional[float] = None,  # tail tolerance, as in truncated_svd
 ) -> Tuple[
@@ -585,6 +574,7 @@ def dense_tucker_svd(
     True
     '''
     s = match_types(dense_tucker_svd, locals())
+    min_ranks, max_ranks = (ranks.normalize_max_ranks(caps, T.ndim) for caps in (min_ranks, max_ranks))
     bases = []
     singular_values_of_matricizations = []
     C = T
@@ -592,8 +582,8 @@ def dense_tucker_svd(
         C_swap = C.swapaxes(ii,0)
         old_shape_swap = C_swap.shape
 
-        min_rank = None if min_ranks is None else min_ranks[ii]
-        max_rank = None if max_ranks is None else max_ranks[ii]
+        min_rank = min_ranks[ii]
+        max_rank = max_ranks[ii]
 
         C_swap_mat = C_swap.reshape((old_shape_swap[0], -1))
         U, ss, Vt = linalg.truncated_svd(
@@ -611,16 +601,8 @@ def dense_tucker_svd(
 
 def dense_ttsvd(
         T: Annotated[NDArray, Spec(shape='(N[0],...,N[d-1])')],  # no stack: a limitation
-        min_ranks: Union[
-            None,
-            Annotated[Sequence[Optional[int]], Spec(len='d+1')],
-            Annotated[NDArray, Spec(tags='int', shape='(d+1,)')]
-        ] = None,
-        max_ranks: Union[
-            None,
-            Annotated[Sequence[Optional[int]], Spec(len='d+1')],
-            Annotated[NDArray, Spec(tags='int', shape='(d+1,)')]
-        ] = None,
+        min_ranks:  Union[None, int, Annotated[Union[Sequence[Optional[int]], NDArray], Spec(len='d+1')]] = None,
+        max_ranks:  Union[None, int, Annotated[Union[Sequence[Optional[int]], NDArray], Spec(len='d+1')]] = None,
         rtol:  Optional[float] = None,  # tail tolerance, as in truncated_svd
         atol:  Optional[float] = None,  # tail tolerance, as in truncated_svd
 ) -> Tuple[
@@ -705,6 +687,7 @@ def dense_ttsvd(
     True
     '''
     match_types(dense_ttsvd, locals())
+    min_ranks, max_ranks = (ranks.normalize_max_ranks(caps, T.ndim + 1) for caps in (min_ranks, max_ranks))
     use_jax = common.is_jax_ndarray(T)
     xnp, xmap, xscan = common.get_backend(False, use_jax)
 
@@ -717,8 +700,8 @@ def dense_ttsvd(
     for ii in range(len(nn)-1):
         rL = X.shape[0]
 
-        min_rank = None if min_ranks is None else min_ranks[ii+1]
-        max_rank = None if max_ranks is None else max_ranks[ii+1]
+        min_rank = min_ranks[ii+1]
+        max_rank = max_ranks[ii+1]
 
         U, ss, Vt = linalg.truncated_svd(
             X.reshape((rL * nn[ii], -1)), min_rank, max_rank, rtol, atol,

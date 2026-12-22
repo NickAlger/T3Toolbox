@@ -42,7 +42,12 @@ def _cap_ranks(
     if spec is None:
         return current
     spec = ranks.normalize_max_ranks(spec, length)  # tuple, entries int|array|None
-    capped = [current[i] if spec[i] is None else np.minimum(current[i], spec[i]) for i in range(length)]
+    for cap in spec:
+        if cap is not None and np.shape(cap) not in ((), current.shape[1:]):
+            raise ValueError('a rank cap is one number, or one per element of the stack %s; got an array of shape %s'
+                             % (current.shape[1:], np.shape(cap)))
+    capped = [current[i] if spec[i] is None else np.minimum(current[i], np.maximum(spec[i], 1))    # at least rank 1 is kept
+              for i in range(length)]
     return np.stack(capped)
 
 
@@ -50,60 +55,6 @@ def _leg_size(
         end_mask: Annotated[NDArray, Spec(tags='HOST bool', shape='C+(r,)')],  # one boundary row of a tt_edge_mask
 ) -> int:  # its most real slots over the stack
     return int(np.asarray(end_mask).sum(axis=-1).max(initial=0))
-
-
-def _close_or_compact_ends(
-        data: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
-        ],
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]],
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]],
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, n, q)', real='(mq[i], mn[i], mq[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
-            ],
-            Spec(name='masks')
-        ],
-    ],
-    Spec(properties='squashed if data, prefix masks if data')
-]:  # the same open tensor; a closed leg squashed to slot 0, an open leg's real slots moved to a prefix
-    """The boundary legs in the form the sweeps take: a closed leg is contracted into its end core
-    (:py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails`); an open leg keeps its real slots,
-    in order, moved to the front of the padded leg (the sweeps read the end masks as prefixes)."""
-    data = ut3_operations.ut3_squash_tails(data, left_boundary, right_boundary)
-    tk, tt, shape, (tkm, ttm) = data
-    xnp, _, _ = get_backend(True, tree_contains_jax((tk, tt)))
-    r = tt.shape[-1]
-    new_ttm = np.array(ttm)
-    for side, b, end in (('left', left_boundary, 0), ('right', right_boundary, -1)):
-        if b is not None or np.array_equal(ttm[end], prefix_mask(ttm[end].sum(axis=-1), r)):
-            continue
-        E_Ckr = ut3_masking.ut3_end_slots(ttm[end], side)
-        k = E_Ckr.shape[-2]
-        P_Cjr = np.concatenate([E_Ckr, np.zeros(E_Ckr.shape[:-2] + (r - k, r))], axis=-2).astype(tt.dtype)
-        if side == 'left':
-            G0_Cjib = contractions.contract('Cjs,Csib->Cjib', P_Cjr, tt[0])
-            tt = xnp.concatenate([G0_Cjib[None], tt[1:]], axis=0)
-        else:
-            Gf_Caij = contractions.contract('Cais,Cjs->Caij', tt[-1], P_Cjr)
-            tt = xnp.concatenate([tt[:-1], Gf_Caij[None]], axis=0)
-        new_ttm[end] = prefix_mask(np.full(ttm[end].shape[:-1], k), r)
-    return tk, tt, shape, (tkm, new_ttm)
 
 
 def ut3svd(
@@ -183,7 +134,9 @@ def ut3svd(
     if assume_orthogonal and data[0].shape[0] > 1:
         tt_operations.tt_require_open_or_size_one(right_boundary, _leg_size(data[3][1][-1]), 'right',
                                                   'ut3svd(assume_orthogonal=True)')
-    data = _close_or_compact_ends(data, left_boundary, right_boundary)
+    if sharing is not None:                          # the slots of tied factors correspond place by place
+        sharing_module._validate_group_tucker_rank_masks(data[3][0], sharing_module.validate_sharing(sharing, data[2]))
+    data = ut3_operations._real_slots_first(ut3_operations.ut3_squash_tails(data, left_boundary, right_boundary))
     masked_tucker, masked_tt = ut3_masking.ut3_apply_masks(data)   # guards: masks must be host
     shape = data[2]                                                     # static int tuple
     tucker_mask, tt_mask = data[3]                                      # HOST bool rank masks
@@ -208,7 +161,7 @@ def ut3svd(
     cap_masks = ut3_masking.ut3_make_masks(capped_tucker, capped_tt, n, r)
     if groups is None:
         (out_tucker, out_tt), ss_tucker, ss_tt = ut3svd_supercores(
-            (masked_tucker, masked_tt), cap_masks, squash_tails_first=False,
+            (masked_tucker, masked_tt), cap_masks,
             skip_orthogonalization=assume_orthogonal, content=(shape, tucker_mask, tt_mask))
         raw_tucker, raw_tt = ranks.compute_raw_sweep_ranks(
             shape, tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1), capped_tucker, capped_tt,
@@ -295,7 +248,9 @@ def ut3_rank_adjustment_sweep(
     result may then not be minimal.
     """
     match_types(ut3_rank_adjustment_sweep, locals())
-    data = _close_or_compact_ends(data, left_boundary, right_boundary)
+    if sharing is not None:                          # the slots of tied factors correspond place by place
+        sharing_module._validate_group_tucker_rank_masks(data[3][0], sharing_module.validate_sharing(sharing, data[2]))
+    data = ut3_operations._real_slots_first(ut3_operations.ut3_squash_tails(data, left_boundary, right_boundary))
     if np.any(np.moveaxis(data[3][0].sum(axis=-1), 0, -1) > np.asarray(data[2])):   # n_i > N_i, which the TT steps cannot see
         data = ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores(data)
     if direction == 'right_to_left':
@@ -366,7 +321,7 @@ def _reduce_left_to_right(
     no_caps = ut3_masking.ut3_make_masks(n_in, r_in, n, r)
     if groups is None:
         (out_tucker, out_tt), _, _ = ut3svd_supercores(
-            (masked_tucker, masked_tt), no_caps, squash_tails_first=False, skip_orthogonalization=True,
+            (masked_tucker, masked_tt), no_caps, skip_orthogonalization=True,
             content=(shape, tucker_mask, tt_mask))
     else:
         (out_tucker, out_tt), _, _ = _ut3svd_shared_supercores(
@@ -552,8 +507,7 @@ def ut3svd_supercores(
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mcn')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mcr')],
         ],  # prefix truncation masks
-        squash_tails_first:      bool = True,
-        skip_orthogonalization:  bool = False,  # the cores are not orthogonalized first
+        skip_orthogonalization: bool = False,  # the cores are not orthogonalized first
 
         content: Optional[
             Tuple[
@@ -579,8 +533,7 @@ def ut3svd_supercores(
 
     ``skip_orthogonalization=True`` assumes the input is already right-orthogonal (Tucker down-orthogonal,
     TT right-orthogonal -- the gauge the L->R scan needs) and skips the orthogonalization passes. Silently
-    wrong if the input is not in that form (not checked). With ``squash_tails_first`` it raises ``ValueError``
-    when the right leg (its real slots in ``content``, else in the cap mask) is wider than one slot.
+    wrong if the input is not in that form (not checked). The boundary legs are kept open.
     """
     match_types(ut3svd_supercores, locals())
     use_jax = tree_contains_jax(cores)
@@ -588,14 +541,6 @@ def ut3svd_supercores(
 
     frame_supercore, tt_supercore = cores
     frame_masks, tt_masks = rank_truncation_masks
-
-    if skip_orthogonalization and squash_tails_first and tt_supercore.shape[0] > 1:
-        right_mask = tt_masks[-1] if content is None else content[2][-1]
-        tt_operations.tt_require_open_or_size_one(
-            'ones', _leg_size(right_mask), 'right', 'ut3svd_supercores(skip_orthogonalization=True)',
-            open_hint='squash_tails_first=False')
-    if squash_tails_first:
-        tt_supercore = tt_operations.tt_squash_tails(tt_supercore)
 
     d = frame_supercore.shape[0]
     stack_shape = frame_supercore.shape[1:-2]
@@ -606,8 +551,7 @@ def ut3svd_supercores(
     if content is not None:
         shape_c, tkm_c, ttm_c = content
         stack_c = tkm_c.shape[1:-1]
-        one_r = prefix_mask(np.ones((1,) + stack_c, dtype=int), r)     # squash -> boundary rank 1
-        ttm_sq = np.concatenate([one_r, ttm_c[1:-1], one_r], axis=0) if squash_tails_first else ttm_c
+        ttm_sq = ttm_c
         step_masks, n0_c, rr_c = _raw_sweep_step_masks(shape_c, tkm_c, ttm_sq, frame_masks, tt_masks,
                                                           skip_orthogonalization)
 
@@ -783,6 +727,13 @@ def _ut3svd_shared_supercores(
     n, N = frame_supercore.shape[-2:]
     r = tt_supercore.shape[-1]
 
+    # tied to rounding is tied: made exact BEFORE the factors are orthogonalized, as the ragged sweep says why
+    ref_index = np.arange(d)
+    for group in groups:
+        for jj in group:
+            ref_index[jj] = group[0]
+    frame_supercore = frame_supercore[ref_index]
+
     # -- pad-safe content recurrences (HOST), phase by phase --
     ph = None
     if content is not None:
@@ -844,14 +795,6 @@ def _ut3svd_shared_supercores(
     n2 = frame_supercore.shape[-2]
     frame_supercore = xnp.concatenate([frame_supercore, xnp.zeros((d,) + stack_shape + (n - n2, N))], axis=-2)
     tt_supercore = xnp.concatenate([tt_supercore, xnp.zeros((d,) + stack_shape + (r, n - n2, r))], axis=-2)
-
-    # tie insurance (the ragged re-assign, as a static gather): copy the group reference factor to
-    # every group mode -- exact on tied input, roundoff repair otherwise
-    ref_index = np.arange(d)
-    for group in groups:
-        for jj in group:
-            ref_index[jj] = group[0]
-    frame_supercore = frame_supercore[np.asarray(ref_index)]
 
     # boundary spectrum of the right-orthogonalized tensor's first core (as the ragged sweep reports)
     _, ss_tt00, _ = xnp.linalg.svd(tt_supercore[0].reshape(stack_shape + (r, n * r)), full_matrices=False)

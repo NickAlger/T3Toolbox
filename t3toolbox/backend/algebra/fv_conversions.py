@@ -112,8 +112,11 @@ def fv_to_t3(
         tt = [over_K(left_tt_cores[j]) for j in range(ii)] + [over_K(up_tt_cores[ii])] + \
              [over_K(right_tt_cores[j]) for j in range(ii + 1, d)]
 
-    if s['form'] == 'uniform':
-        return xnp.stack(tucker), xnp.stack(tt)
+    if s['form'] == 'uniform':       # the frame's edges may be padded to different widths; one T3 has one for each kind
+        n, r = max(B.shape[-2] for B in tucker), max(max(G.shape[-3], G.shape[-1]) for G in tt)
+        pad = lambda a, widths: linalg.pad_or_truncate(a, [(0, 0)] * (a.ndim - len(widths))
+                                                       + [(0, w - k) for w, k in zip(widths, a.shape[-len(widths):])])
+        return xnp.stack([pad(B, (n, B.shape[-1])) for B in tucker]), xnp.stack([pad(G, (r, n, r)) for G in tt])
     return tuple(tucker), tuple(tt)
 
 

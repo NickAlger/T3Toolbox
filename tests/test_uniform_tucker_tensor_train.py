@@ -983,8 +983,8 @@ class TestUt3svdSupercores(unittest.TestCase):
     """Direct test for the exported-but-uncalled ``ut3svd_supercores`` (Phase D of the 2026-08-22
     review, finding R8-10; promoted from ``repros/R8/misc_checks.py``): the raw-supercore T3-SVD --
     dense reproduced at the input padding, real-slot singular values equal the ragged ``t3svd``'s
-    with the extra cap-width slots exactly zero, and the ``skip_orthogonalization`` /
-    ``squash_tails_first=False`` paths exact."""
+    with the extra cap-width slots exactly zero, and the ``skip_orthogonalization``
+    path exact."""
 
     def setUp(self):
         np.random.seed(0)
@@ -1010,7 +1010,7 @@ class TestUt3svdSupercores(unittest.TestCase):
             self.assertLessEqual(relerr(got[:len(rst[i])], rst[i]), 1e-7)
             self.assertLessEqual(float(np.abs(got[len(rst[i]):]).max(initial=0.0)), 1e-12)
 
-    def test_skip_orthogonalization_and_no_squash(self):
+    def test_skip_orthogonalization(self):
         x = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 3, 2), (1, 2, 3, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x, n=4, r=4)
         ro = ux.down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores()
@@ -1022,5 +1022,5 @@ class TestUt3svdSupercores(unittest.TestCase):
             self.uc.ut3_to_dense((tk2, tt2, ro.shape, ro.masks.data)), x.to_dense()), TOL)
         masked = self.um.ut3_apply_masks(ux.data)
         caps = self.um.ut3_make_masks(ux.tucker_ranks, ux.tt_ranks, ux.n, ux.r)
-        (tk3, tt3), _, _ = self.usvd.ut3svd_supercores(masked, caps, squash_tails_first=False)
+        (tk3, tt3), _, _ = self.usvd.ut3svd_supercores(masked, caps)
         self.assertLessEqual(relerr(self.uc.ut3_to_dense((tk3, tt3, ux.shape, caps)), x.to_dense()), TOL)

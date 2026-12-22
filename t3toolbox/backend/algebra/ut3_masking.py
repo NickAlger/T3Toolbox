@@ -18,6 +18,7 @@ import numpy as np
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.common import require_pads_cover
 import t3toolbox.backend.base.contractions as contractions
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
@@ -53,6 +54,7 @@ def ut3_make_masks(
     tracer under jit and breaks the layer). See ``docs/contributor/uniform_pytree_composition.md``.
     """
     match_types(ut3_make_masks, locals())
+    require_pads_cover([('n', n, int(np.max(tucker_ranks, initial=0))), ('r', r, int(np.max(tt_ranks, initial=0)))])
     # prefix_mask is np (host), not xnp: masks are static structure -- a jax mask is a tracer under jit.
     tucker_edge_mask = prefix_mask(tucker_ranks, n)   # (d,)   + stack_shape + (n,)
     tt_edge_mask     = prefix_mask(tt_ranks, r)       # (d+1,) + stack_shape + (r,)

@@ -13,6 +13,7 @@ import numpy as np
 from typing import Annotated, Sequence, Tuple, Union
 
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.common import require_pads_cover
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
@@ -124,6 +125,8 @@ def ufv_make_frame_masks(
     int tuple (not a mask), so this returns only the four rank masks. HOST numpy (masks are static
     structure -- ``np``, not ``xnp``; see ``docs/contributor/uniform_pytree_composition.md``)."""
     match_types(ufv_make_frame_masks, locals())
+    require_pads_cover([(name, width, int(np.max(ranks, initial=0))) for name, width, ranks in (
+        ('nD', nD, down_ranks), ('nU', nU, up_ranks), ('rL', rL, left_ranks), ('rR', rR, right_ranks))])
     down_mask  = prefix_mask(down_ranks, nD)
     up_mask    = prefix_mask(up_ranks, nU)
     left_mask  = prefix_mask(left_ranks, rL)
