@@ -27,6 +27,8 @@
  "UniformTuckerTensorTrain.t3svd ->[2]": "the ragged signature gives the two end legs' numbers of singular values a letter of their own, k; inside k is q",
  "UniformTuckerTensorTrain.zeros tt_ranks": "ranks are given per stack element, or as one number",
  "UniformTuckerTensorTrain.zeros tucker_ranks": "ranks are given per stack element, or as one number",
+ "ufv_coordinate_shapes ->[0]": "the shape of one supercore, with the modes and the stack; the ragged function returns one shape for each mode, without the stack",
+ "ufv_coordinate_shapes ->[1]": "the shape of one supercore, with the modes and the stack; the ragged function returns one shape for each mode, without the stack",
  "ufv_empty_frame ->[0]": "no real slots: the padded width can be more than 0, so the letter nD stays",
  "ufv_empty_frame ->[1]": "no real slots: the padded width can be more than 0, so the letter nD stays",
  "ufv_empty_frame ->[2]": "no real slots: the padded width can be more than 0, so the letter nD stays",
