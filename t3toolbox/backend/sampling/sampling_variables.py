@@ -2350,7 +2350,8 @@ def _parse_arguments(
                     **{name: (value, types[name]) for name, value in given.items()
                        if value is not None or name.endswith('_boundary')})      # an absent argument is not read
     if layout == 'uniform':
-        match_types('sampling_variables', frame=(frame, _ARGUMENT_TYPES['widths', call]))
+        widths = _ARGUMENT_TYPES['widths', call]
+        match_types('sampling_variables', **{'frame': (frame, widths)})
     if layout == 'ragged' and core_directions is not None:
         last = s['rR' if call == 'manifold' else 'rL'][s['d']]     # bond d of G: R's (a point's R is its G)
         for i in range(s['d']):                         # the right bond of G_dot[i] is G[i]'s
