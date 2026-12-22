@@ -322,7 +322,7 @@ print(np.allclose(c.to_dense(), X), c.is_left_orthogonal())
 
 ```text
 True (1, 3, 2, 1) False
-ValueError: t3svd(assume_orthogonal=True) requires a right-orthogonal input (is_right_orthogonal())
+ValueError: TuckerTensorTrain.t3svd(assume_orthogonal=True) requires the T3 itself in right-orthogonal form (is_right_orthogonal())
 False
 False False
 ```

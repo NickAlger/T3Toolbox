@@ -1941,7 +1941,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(properties='minimal ranks if self, tied if sharing, prefix masks'),
+        Spec(properties='tied if sharing, prefix masks'),
         Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
         Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),

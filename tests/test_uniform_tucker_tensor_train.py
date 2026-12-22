@@ -378,7 +378,7 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
                 with self.subTest(stack=ss, layer=type(y).__name__):
                     left = y.t3svd()[0]                          # left-orthogonal: the other form
                     for bad in (y, left):
-                        with self.assertRaisesRegex(ValueError, 'requires a right-orthogonal input'):
+                        with self.assertRaisesRegex(ValueError, 'requires the T3 itself in right-orthogonal form'):
                             bad.t3svd(max_tt_ranks=2, assume_orthogonal=True)
                     with safety.unsafe():
                         y.t3svd(max_tt_ranks=2, assume_orthogonal=True)
@@ -397,7 +397,7 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
                     left = y.t3svd()[0]
                     right = left.rank_adjustment_sweep('right_to_left')          # the other form
                     for bad in (y, right):
-                        with self.assertRaisesRegex(ValueError, 'requires a left-orthogonal x'):
+                        with self.assertRaisesRegex(ValueError, 'requires x in left-orthogonal form'):
                             f(bad, already_left_orthogonal=True)
                     with safety.unsafe():
                         self.assertFalse(np.all(f(y, already_left_orthogonal=True).frame.is_orthogonal()))

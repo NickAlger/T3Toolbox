@@ -5027,7 +5027,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> x.t3svd(max_tt_ranks=2, assume_orthogonal=True)   # doctest: +ELLIPSIS
         Traceback (most recent call last):
             ...
-        ValueError: t3svd(assume_orthogonal=True) requires a right-orthogonal input ...
+        ValueError: TuckerTensorTrain.t3svd(assume_orthogonal=True) requires the T3 itself in right-orthogonal form ...
 
         Shared Tucker factors (``sharing``): tie modes into groups; each group truncates by ONE
         SVD of its concatenated centers, coming back with a single shared basis (the same array
@@ -5313,7 +5313,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Annotated[
         'TuckerTensorTrain',
-        Spec(properties='minimal ranks if self, tied if sharing'),
+        Spec(properties='tied if sharing'),
         Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
         Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
     ]:  # q[0] = 1 at a closed end, else r[0]; q[d] likewise

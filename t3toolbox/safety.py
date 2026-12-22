@@ -328,9 +328,9 @@ def check_numerical_properties(
             if p.word == 'orthonormal frame':
                 _frames(frame)._require_orthogonal_frame(frame, who)
             elif p.word in ('orthogonal(tt[0])', 'orthogonal(tt[d-1])'):
-                _require_canonical(value, p, who, name)
+                _require_canonical(value, p, who, 'the T3 itself' if name == 'self' else name)
             elif p.word == 'tied':
-                _require_tied(value, sharing, who, name)
+                _require_tied(value, sharing, who, 'the T3 itself' if name == 'self' else name)
             else:
                 raise SyntaxError('%s, the annotation of %s: %r has no check, so an argument cannot ask for it'
                                   % (who, name, p.word))
