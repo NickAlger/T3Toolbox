@@ -741,9 +741,10 @@ class LocalModel:
 
     @property
     def frame(self) -> Annotated[Union[bvf.T3Frame, ubv.UT3Frame], Spec(properties='orthonormal frame, squashed')]:
-        '''The frontend frame the tangents live at, on a manifold model only. It is the frame of :py:attr:`base_point`,
-        ``T3Frame(D, U, L, R)`` / ``UT3Frame``, the caller's own object when :py:func:`local_model` was given
-        ``base_point=``, else derived from the backend frame. A corewise model has no frame: its vectors live at the
+        '''The frontend frame the tangents live at, on a manifold model only.
+
+        It is the frame of :py:attr:`base_point`: the caller's own object when :py:func:`local_model` was given
+        ``base_point=``, else derived from the backend frame. A corewise model has no frame; its vectors live at the
         point, :py:attr:`base_point`.'''
         if not _is_manifold(self.geometry):
             raise AttributeError('a corewise LocalModel has no frame: its vectors live at the point itself, '

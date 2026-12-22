@@ -613,14 +613,23 @@ def _t3m_move_center(
     return to
 
 
+_KEEP_WIDE_LEGS = "The methods 'inplace_fused' and 'form_then_round' keep wide legs; squash_tails closes them."
+
+
 def t3m_swap(
-        x: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(nx[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rx[i], nx[i], rx[i+1])')],
+        x: Annotated[
+            Tuple[
+                Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(nx[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rx[i], nx[i], rx[i+1])')],
+            ],
+            Spec(limitations='squashed if max_tucker_ranks, squashed if max_tt_ranks, squashed if rtol, squashed if atol')
         ],
-        y: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(ny[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(ry[i], ny[i], ry[i+1])')],
+        y: Annotated[
+            Tuple[
+                Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(ny[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(ry[i], ny[i], ry[i+1])')],
+            ],
+            Spec(limitations='squashed if max_tucker_ranks, squashed if max_tt_ranks, squashed if rtol, squashed if atol')
         ],
 
         max_tucker_ranks:  Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,
@@ -633,7 +642,7 @@ def t3m_swap(
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
-]:  # no truncation asked: m[i] = nx[i] ny[i], q[i] = rx[i] ry[i]; else no larger, for squashed x and y only (a limitation), and right-orthogonal, or
+]:  # no truncation asked: m[i] = nx[i] ny[i], q[i] = rx[i] ry[i]; else no larger, and right-orthogonal, or
    #   left-orthogonal where the t3svd cleanup runs
     '''Elementwise product ``x ⊙ y`` -- method (c): the swap-based TTM generalization, for
     ``r ≫ d`` (huge TT bonds, few modes); ``O(d²·r³)`` compute, ``O(r̃²)`` memory.
@@ -658,7 +667,7 @@ def t3m_swap(
     truncation requested -> the exact full product. A truncated product needs boundary legs of size 1 (``ValueError``
     otherwise), a limitation of this method.
     '''
-    s = match_types(t3m_swap, locals())
+    s = match_types(t3m_swap, locals(), notes={'x': _KEEP_WIDE_LEGS, 'y': _KEEP_WIDE_LEGS})
     if max_tucker_ranks is None and max_tt_ranks is None and rtol is None and atol is None:
         return t3_mult(x, y)
     if oversample < 1:
@@ -678,12 +687,7 @@ def t3m_swap(
     atol_in = None if atol is None else atol / oversample
 
     # The seam contraction below pairs the two operands' right legs with each other, and y's left leg ends up at the
-    # right end of the chain: this is the product only where every leg has size 1.
-    legs = {(G[0].shape[-3], G[-1].shape[-1]) for G in (Gx, Gy)}
-    if legs != {(1, 1)}:
-        raise ValueError("t3m_swap: a truncated product by swaps needs boundary legs of size 1, a limitation of this method; got legs "
-                         "(left, right) of sizes %s. The methods 'inplace_fused' and 'form_then_round' keep wide legs; "
-                         "squash_tails closes them." % sorted(legs))
+    # right end of the chain: this is the product only where every leg has size 1, which the signature asks for.
 
     # Leaves -> root (fold Tucker weight into the central TTs), then build/gauge the chain.
     Bx, Gx = ragged_orth.t3_down_orthogonalize_tucker_cores((Bx, Gx))

@@ -75,7 +75,7 @@ says the form (section 5) and the alternatives `None` and quoted strings, and a 
 | `len=` L | an ordered collection with a length (a tuple, a list, a string, a range, an array of one axis or more; not a set or a generator); only its length is read | `len=d+1` |
 | member `\|` member ... | one of several; a member may be `None` or a quoted string (section 4) | `'ones' \| None \| (r[0],) \| C+(r[0],)` |
 
-A length L is `d`, `d+1`, an integer, or another name. A tuple whose parts are of different sorts is built in
+A length L is `d`, `d+1`, `d-1`, an integer, or another name. A tuple whose parts are of different sorts is built in
 code, with [`tuple_pattern`](#t3toolbox.backend.base.type_patterns.tuple_pattern).
 
 In a `Spec` the keywords of a body are its fields, `Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')`; a tuple of
@@ -468,18 +468,20 @@ def riesz(
 |---|---|---|
 | `orthonormal frame` | a frame, a base point, a tangent or cotangent (its frame) | each of the four stores is orthogonal in its direction |
 | `orthogonal(tt[i])`, `orthogonal(tucker[i])` | a T3 | every other core is orthogonal towards this one. `orthogonal(tt[d-1])` is left-orthogonal form, `orthogonal(tt[0])` right-orthogonal form |
-| `tied` | a T3, a base point, a tangent, a corewise vector | tied within each sharing group |
+| `tied` | a T3, a frame, a base point, a tangent, a corewise vector | tied within each sharing group |
 | `gauged` | a tangent | its coordinates satisfy the gauge conditions |
 | `minimal ranks` | a T3 | its ranks are the structural minimum, its boundary legs as they are (with sharing, the shared one) |
 | `prefix masks` | a uniform object | on every edge the real slots come first, and the padding after them |
 | `squashed` | a T3, a frame, a base point | both boundary legs have size 1, as `squash_tails` leaves them |
 
 A property may end in a condition: `gauged if not entrywise` reads the argument `entrywise`, and on a return
-`minimal ranks if x` says that the result has the property if the argument `x` has it.
+`minimal ranks if x` says that the result has the property if the argument `x` has it. An argument that is not a flag counts
+as given when it is not `None`: `tied if sharing`. For "a or b" the word is repeated: `squashed if rtol, squashed if atol`.
 
 `limitations=` takes the same words, on an argument: what the implementation asks for and the mathematics does not,
 `Spec(limitations='squashed')`. It is checked in the same way, and a search for it lists what could be lifted. A property or a
 limitation may also stand beside the raw data of an object, `Annotated[Tuple[...], Spec(limitations='squashed')]`.
+`frame=` and `point=` stand beside a class only; that raw centers belong to a raw frame is a comment.
 
 What shapes and masks decide, `match_types` checks, in every mode: `minimal ranks`, `prefix masks`, `squashed`, and that arguments at one
 frame `F` have one structure. An argument at another frame `G`, named by its class alone, has ranks of its own (`rL_G`, `nD_G`);

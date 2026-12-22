@@ -516,6 +516,20 @@
     "squashed"
    ]
   },
+  "backend.algebra.t3_linalg:t3m_swap": {
+   "x": [
+    "squashed if max_tucker_ranks",
+    "squashed if max_tt_ranks",
+    "squashed if rtol",
+    "squashed if atol"
+   ],
+   "y": [
+    "squashed if max_tucker_ranks",
+    "squashed if max_tt_ranks",
+    "squashed if rtol",
+    "squashed if atol"
+   ]
+  },
   "backend.algebra.ufv_operations:ufv_zero_point_frame": {
    "frame_data": [
     "prefix masks"
