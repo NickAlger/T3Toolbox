@@ -79,7 +79,7 @@ class TestRefusals(unittest.TestCase):
             ('t3_sum', 'x', ValueError, lambda: t3o.t3_sum(short)),
             ('t3_sum', 'axis', ValueError, lambda: t3o.t3_sum(x, axis=3)),
             ('t3_absorb_weights', 'weights', ValueError,
-             lambda: t3o.t3_absorb_weights(x, _weights(rng, n, r, stack=(1,)))),
+             lambda: t3o.t3_absorb_weights(x, _weights(rng, n, r, stack=(9,)))),
             ('t3_concatenate_weights', 'weights_B', ValueError,
              lambda: t3o.t3_concatenate_weights(w, _weights(rng, n[:2], r[:3], stack=(3,)))),
             ('t3_kronecker_weights', 'weights_B', ValueError,
@@ -126,14 +126,14 @@ class TestAccepted(unittest.TestCase):
                     self.assertTrue(all(np.allclose(z[k], zk) for z, zk in zip(Z, Zk)))
 
     def test_weights_shared_by_a_stack(self):
-        """Weights with no stack on a stacked T3 are the same weights for each element; a stack of 1 is refused."""
+        """An axis of size 1 in the weights' stack: the same weights for each element. Weights with no stack are refused."""
         rng = np.random.default_rng(2)
         x = _t3(rng, (4, 5), (2, 3), (2, 3, 1), stack=(3,))
-        w = _weights(rng, (2, 3), (2, 3, 1))
-        wC = tuple(tuple(np.broadcast_to(v, (3,) + v.shape) for v in part) for part in w)
+        w = _weights(rng, (2, 3), (2, 3, 1), stack=(1,))
+        wC = tuple(tuple(np.broadcast_to(v, (3,) + v.shape[1:]) for v in part) for part in w)
         shared, per_element = t3o.t3_absorb_weights(x, w), t3o.t3_absorb_weights(x, wC)
         self.assertTrue(all(np.allclose(a, b) for p, q in zip(shared, per_element) for a, b in zip(p, q)))
-        for bad in (_weights(rng, (2, 3), (2, 3, 1), stack=(1,)), _weights(rng, (2, 3), (2, 3, 2), stack=(3,))):
+        for bad in (_weights(rng, (2, 3), (2, 3, 1)), _weights(rng, (2, 3), (2, 3, 2), stack=(3,))):
             with self.assertRaisesRegex(ValueError, 'weights'):
                 t3o.t3_absorb_weights(x, bad)
 
@@ -166,21 +166,18 @@ class TestAccepted(unittest.TestCase):
                 self.assertTrue(all(np.array_equal(a, b) and np.array_equal(a, c)
                                     for a, b, c in zip(from_tuple, from_stack, computed)))
 
-    def test_kronecker_weights_with_one_operand_unstacked(self):
-        """Weights of stack () beside weights of stack C: the per-element products; two stacks C refused."""
+    def test_kronecker_weights_of_one_stack(self):
+        """The products element by element; other stacks, or none beside one, are refused."""
         rng = np.random.default_rng(6)
-        wA = _weights(rng, (2, 3), (2, 3, 1), stack=(3,))
-        wB = _weights(rng, (3, 2), (1, 2, 2))
-        for product in (t3o.t3_kronecker_weights(wA, wB), t3o.t3_kronecker_weights(wB, wA)):
-            self.assertEqual([w.shape for w in product[1]], [(3, 2), (3, 6), (3, 2)])
+        wA, wB = _weights(rng, (2, 3), (2, 3, 1), stack=(3,)), _weights(rng, (3, 2), (1, 2, 2), stack=(3,))
         product = t3o.t3_kronecker_weights(wA, wB)
-        for c in range(3):
-            element = t3o.t3_kronecker_weights(tuple(tuple(w[c] for w in part) for part in wA), wB)
-            self.assertTrue(all(np.allclose(p[c], e) for P, E in zip(product, element) for p, e in zip(P, E)))
-            self.assertTrue(all(np.allclose(e, np.kron(a, b)) for E, A, B in zip(element, wA, wB)
-                                for e, a, b in zip(E, [w[c] for w in A], B)))
-        with self.assertRaisesRegex(ValueError, r'^t3_kronecker_weights: weights_A .* weights_B'):
-            t3o.t3_kronecker_weights(wA, _weights(rng, (3, 2), (1, 2, 2), stack=(2,)))
+        self.assertEqual([w.shape for w in product[1]], [(3, 2), (3, 6), (3, 2)])
+        for Q, A, B in zip(product, wA, wB):
+            for q, a, b in zip(Q, A, B):
+                np.testing.assert_allclose(q, np.stack([np.kron(a[c], b[c]) for c in range(3)]))
+        for stack in ((2,), ()):
+            with self.assertRaisesRegex(ValueError, r'^t3_kronecker_weights: weights_B'):
+                t3o.t3_kronecker_weights(wA, _weights(rng, (3, 2), (1, 2, 2), stack=stack))
 
     def test_any_sequence_of_integers_for_sizes(self):
         """A list, a range, a numpy integer array and concrete jax integers are sizes; floats and booleans are not."""

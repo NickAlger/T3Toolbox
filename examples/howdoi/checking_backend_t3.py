@@ -12,7 +12,7 @@ import t3toolbox as t3t
 import t3toolbox.backend.base.corewise as cw
 from t3toolbox.backend.algebra import t3_linalg, t3_svd
 from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
-from t3toolbox.backend.algebra.t3_orthogonalization import t3_orthogonality_residual
+from t3toolbox.backend.algebra.t3_orthogonalization import t3_left_orthogonalize, t3_orthogonality_residual
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).data
@@ -29,4 +29,5 @@ print(cw.corewise_equal(z, s), cw.corewise_equal(x, x))
 
 print(t3_orthogonality_residual(z, 'left') < 1e-12)
 
-print(cw.corewise_relerr(s, z) > 1)  # z and s represent the same tensor
+w = t3_left_orthogonalize(x)  # the same tensor and ranks, other cores
+print(cw.corewise_relerr(x, w) > 0.5)

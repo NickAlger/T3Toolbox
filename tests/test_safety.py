@@ -101,16 +101,18 @@ class TestFramesEqual(unittest.TestCase):
 
 @unittest.skipUnless(HAS_JAX, 'jax not available')
 class TestJaxTolerance(unittest.TestCase):
-    def test_effective_rtol_picks_jax(self):
-        self.assertEqual(safety.effective_rtol((np.zeros(3),)), safety.DEFAULT_RTOL_DOUBLE)
-        self.assertEqual(safety.effective_rtol((jnp.zeros(3),)), safety.DEFAULT_RTOL_SINGLE)  # jax -> looser
+    def test_effective_rtol_of_jax_arrays(self):
+        self.assertEqual(safety.effective_rtol((jnp.zeros(3, jnp.float32),)), safety.DEFAULT_RTOL_SINGLE)
+        x = jnp.zeros(3, float)                                         # float32 unless x64 is on
+        self.assertEqual(safety.effective_rtol((x,)),
+                         safety.DEFAULT_RTOL_DOUBLE if x.dtype == np.float64 else safety.DEFAULT_RTOL_SINGLE)
 
-    def test_frames_equal_jax_uses_loose_tol(self):
-        # two jax frames differing by ~1e-7 (float32-scale noise): rejected by the numpy tol, accepted by jax
-        a = (jnp.ones((2, 3)),)
-        b = (jnp.ones((2, 3)) + 1e-7,)
-        self.assertTrue(safety.frames_equal(a, b))                      # jax-aware tol (1e-5) -> equal
-        self.assertFalse(safety.frames_equal(a, b, rtol=safety.DEFAULT_RTOL_DOUBLE))  # numpy tol -> different
+    def test_frames_equal_in_single_precision_uses_the_loose_tolerance(self):
+        # two frames differing by ~1e-7, the size of float32's rounding
+        a = (jnp.ones((2, 3), jnp.float32),)
+        b = (jnp.ones((2, 3), jnp.float32) + np.float32(1.2e-7),)
+        self.assertTrue(safety.frames_equal(a, b))                      # 1e-5: equal
+        self.assertFalse(safety.frames_equal(a, b, rtol=safety.DEFAULT_RTOL_DOUBLE))  # 1e-9: different
 
 
 @unittest.skipUnless(HAS_JAX, 'jax not available')

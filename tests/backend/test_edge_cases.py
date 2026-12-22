@@ -11,7 +11,7 @@ from t3toolbox.backend.algebra import (fv_conversions, ranks, sharing, stacking,
                                        ut3_conversions, ut3_linalg, ut3_masking, ut3_operations, ut3_svd, utv_operations)
 from t3toolbox.backend.base import common, corewise as cw
 from t3toolbox.backend.optimization import fitting, geometry
-from t3toolbox.backend.sampling import data_preparation, jets, packing, probing, sampling_variables, ut3_sampling
+from t3toolbox.backend.sampling import data_preparation, packing, probing, sampling_variables, ut3_sampling
 
 T3, UT3, M = t3t.TuckerTensorTrain, t3t.UniformTuckerTensorTrain, t3m.MANIFOLD
 
@@ -128,10 +128,6 @@ class TestSamplingData(unittest.TestCase):
         for got, expected in zip(packing.unpack_vectors(np.moveaxis(z, -1, 1), x.shape), ragged):
             np.testing.assert_allclose(got, np.moveaxis(expected, -1, 0), atol=1e-12)
 
-
-    def test_one_stack_of_samples(self):
-        with self.assertRaisesRegex(ValueError, 'disagree on W'):
-            jets.affine_jet([np.ones((7, 4)), np.ones((8, 5))], [np.ones((7, 4)), np.ones((8, 5))])
 
     def test_a_uniform_frame_has_one_width_for_each_edge(self):
         """A store or a mask of width 1 used to be repeated over the other slots."""

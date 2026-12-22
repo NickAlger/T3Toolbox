@@ -32,7 +32,6 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **`corewise_add`, `corewise_sub`, `corewise_dot` and `corewise_stack_dot` refuse leaves of different shapes**, which numpy repeated.
 - **`ut3_svd.ut3svd_supercores` has no `squash_tails_first`**: it keeps the boundary legs open. Squash them first to close them.
 - **The engine refuses a uniform frame whose stores and masks have different padded widths.** A width of 1 was repeated and gave wrong numbers.
-  `affine_jet` refuses modes with different sample stacks.
 - **Rank caps and padded widths of the uniform layer**: a cap array has the stack's shape or is one number, a cap below 1 keeps rank 1 as on the ragged
   layer, and masks for a rank above the padded width are refused, where they were cut.
 - **The optimizers and the local model on a manifold refuse a point with a boundary leg wider than 1**, as do the backend's `base_point`, `ragged_minimal`,
@@ -47,6 +46,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **More that does not fit is refused**: trees of uneven branches in `stacking.stack`, which dropped entries, and trees of different structure in
   `corewise_map`; a uniform stack of different mode sizes; coordinates that do not fit their frame in `utv_concatenate` and
   `utv_stack_frame_stack`; tied modes with different real slots in `utv_retract`, which gave a wrong tensor.
+- **The two tangents of `fv_weighted_inner` have one stack.** The second could have a trailing part of the first's.
 - **`t3_kronecker_weights` and `fv_kronecker_weights` take two weights with one stack.** One with no stack beside one with a stack is
   refused; the uniform function gave wrong numbers for it.
 

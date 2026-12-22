@@ -1291,9 +1291,9 @@ def fv_weighted_inner(
             Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
         coordinates_B: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='KB+C+(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='KB+C+(rL[i], nD[i], rR[i+1])')],
-        ],  # KB is a trailing part of K
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
         weights: Tuple[
             Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nD[i],)')],
             Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nU[i],)')],
@@ -1304,13 +1304,8 @@ def fv_weighted_inner(
 ) -> Annotated[NDArray, Spec(shape='stack')]:  # the leading n_stack axes of K+C
     """Weighted coordinate inner product ``<absorb(W,A), absorb(W,B)>`` w.r.t. one metric ``weights`` --
     the corewise stack-dot of the two weight-absorbed coordinates. The caller checks same-frame. Backend
-    twin of ``T3Tangent.weighted_inner``. ``B``'s stack is ``A``'s or a trailing part of it (the frame's ``C`` alone,
-    say): each tangent of ``A`` is paired with the ``B`` its trailing axes name."""
-    s = match_types(fv_weighted_inner, locals())
-    K, KB = s['K'], s['KB']
-    if KB != K[len(K) - len(KB):]:
-        raise ValueError('fv_weighted_inner: coordinates_A have the stack %s and coordinates_B the stack %s; the stack of '
-                         'coordinates_B is that of coordinates_A or a trailing part of it.' % (K + s['C'], KB + s['C']))
+    twin of ``T3Tangent.weighted_inner``."""
+    match_types(fv_weighted_inner, locals())
     return corewise.corewise_stack_dot(fv_absorb_weights(coordinates_A, weights),
                                        fv_absorb_weights(coordinates_B, weights), n_stack)
 

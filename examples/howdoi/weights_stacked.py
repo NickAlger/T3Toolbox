@@ -20,8 +20,9 @@ x1 = xs.unstack()[1]
 print(np.isclose(t3t.t3_weighted_norm(xs, ws)[1], t3t.t3_weighted_norm(x1, ws.unstack()[1]), atol=0))
 
 w1 = ws.unstack()[1]
-print(t3t.t3_weighted_norm(xs, w1).shape)
-print(np.isclose(t3t.t3_weighted_norm(xs, w1)[0], t3t.t3_weighted_norm(xs.unstack()[0], w1), atol=0))
+w_all = t3t.T3Weights.stack((w1,))  # stack shape (1,)
+print(t3t.t3_weighted_norm(xs, w_all).shape)
+print(np.isclose(t3t.t3_weighted_norm(xs, w_all)[0], t3t.t3_weighted_norm(xs.unstack()[0], w1), atol=0))
 
 frame = t3t.MANIFOLD.base_point(xs).frame                  # C = (2,)
 fw = t3t.T3FrameWeights.from_t3weights(ws)

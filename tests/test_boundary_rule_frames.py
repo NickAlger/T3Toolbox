@@ -464,10 +464,9 @@ class TestUniformRule(_Rule, unittest.TestCase):
                                  bool(ragged.has_minimal_ranks(**b)))
 
 
-class TestTheOptimizersCloseAT3Start(unittest.TestCase):
-    """The optimizers and the local model take no boundary arguments: a T3 start has its legs closed with ones, so a
-    start with wide legs gives what its squashed T3 gives, in both layers; a given start frame with a wide leg cannot
-    be closed silently and raises."""
+class TestTheOptimizersRefuseWideLegs(unittest.TestCase):
+    """The optimizers and the local model on a manifold take no boundary arguments, and close no leg unasked: a wide leg of a
+    T3 start, or of a given start frame, is refused in both layers, with the way out."""
 
     def setUp(self):
         import t3toolbox.fitting as fitting
@@ -478,26 +477,17 @@ class TestTheOptimizersCloseAT3Start(unittest.TestCase):
         self.layers = (('ragged', self.x, self.batch),
                        ('uniform', ut3.UniformTuckerTensorTrain.from_t3(self.x), self.batch.pack()))
 
-    def dense(self, y):
-        return (y.to_t3() if isinstance(y, ut3.UniformTuckerTensorTrain) else y).to_dense()
-
-    def test_a_wide_start_gives_what_the_squashed_start_gives(self):
+    def test_a_wide_start_is_refused(self):
         import t3toolbox.fitting as fitting
         import t3toolbox.optimizers as optimizers
         for layer, x, batch in self.layers:
-            closed = x.squash_tails()
-            with self.subTest(layer=layer, what='local_model'):
-                a = fitting.local_model(t3m.MANIFOLD, batch, x)
-                b = fitting.local_model(t3m.MANIFOLD, batch, closed)
-                self.assertAlmostEqual(float(a.objective_value), float(b.objective_value), places=8)
-            with self.subTest(layer=layer, what='newton_cg'):
-                a, _ = optimizers.newton_cg(t3m.MANIFOLD, batch, x, max_newton=3)
-                b, _ = optimizers.newton_cg(t3m.MANIFOLD, batch, closed, max_newton=3)
-                np.testing.assert_allclose(self.dense(a), self.dense(b), atol=1e-8 * np.max(np.abs(self.dense(b))))
-            with self.subTest(layer=layer, what='gradient_descent'):
-                a, _ = optimizers.gradient_descent(t3m.MANIFOLD, batch, x, n_iter=3)
-                b, _ = optimizers.gradient_descent(t3m.MANIFOLD, batch, closed, n_iter=3)
-                np.testing.assert_allclose(self.dense(a), self.dense(b), atol=1e-8 * np.max(np.abs(self.dense(b))))
+            for name, call in (('local_model', lambda x: fitting.local_model(t3m.MANIFOLD, batch, x)),
+                               ('newton_cg', lambda x: optimizers.newton_cg(t3m.MANIFOLD, batch, x, max_newton=1)),
+                               ('gradient_descent', lambda x: optimizers.gradient_descent(t3m.MANIFOLD, batch, x, n_iter=1))):
+                with self.subTest(layer=layer, what=name):
+                    with self.assertRaisesRegex(ValueError, '^%s: x0? has boundary legs of sizes 2 and 3.*squash_tails' % name):
+                        call(x)
+                    call(x.squash_tails())
 
     def test_a_given_start_base_point_with_a_wide_leg_raises(self):
         import t3toolbox.fitting as fitting

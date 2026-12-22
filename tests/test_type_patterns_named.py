@@ -101,7 +101,7 @@ class TestRaggedObjects(_Objects):
                 self.assertIs(class_pattern(cls), named)
         for cls, named in ((bvf.T3Frame, A.FRAME), (bvf.T3FrameWeights, A.FRAME_WEIGHTS)):      # their fields' names are longer
             self.assertEqual(class_pattern(cls).body.patterns, named.body.patterns)
-        self.assertIs(signature_patterns(t3.t3_absorb_weights)['weights'], A.T3_WEIGHTS.renamed(C='S'))
+        self.assertIs(signature_patterns(t3.T3Weights.reciprocal)['self'], A.T3_WEIGHTS)
 
     def test_tt_chain_in_both_forms(self):
         s = match_types('f', cores=(self.x.tt_cores, A.TT_CHAIN))

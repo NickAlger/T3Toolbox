@@ -2349,6 +2349,8 @@ def _parse_arguments(
     s = match_types('sampling_variables', given={'F': tuple(n + 1 for n in order)}, notes=notes, first=('frame',),
                     **{name: (value, types[name]) for name, value in given.items()
                        if value is not None or name.endswith('_boundary')})      # an absent argument is not read
+    if layout == 'uniform':
+        match_types('sampling_variables', frame=(frame, _ARGUMENT_TYPES['widths', call]))
     if layout == 'ragged' and core_directions is not None:
         last = s['rR' if call == 'manifold' else 'rL'][s['d']]     # bond d of G: R's (a point's R is its G)
         for i in range(s['d']):                         # the right bond of G_dot[i] is G[i]'s
@@ -2381,6 +2383,7 @@ def _annotated_types(
 #   ('frame', layout, object): a frame has four stores, a corewise point (B, G) two, and on the uniform layout
 #     either is followed by the static shape and the masks. A corewise point stands for the frame (B, G, G, G), so
 #     its row is in the frame's letters: nD and rL (there nU = nD and rR = rG = rL).
+#   ('widths', object): the uniform frame once more, in the uniform notation.
 #   ('sample', what): the input jets of the probe and apply kinds, or the index of the entries kind.
 # "ragged or uniform": one form in one call, the frame's, so that every argument is in the layout of the frame (a
 # tuple or a list of d arrays, or one array with the mode axis first).
@@ -2390,6 +2393,23 @@ _ARGUMENT_TYPES = {
     ('frame', 'ragged',  'corewise'): 'ragged or uniform, (B, G), each len=d, elm_shapes C+(nD[i], N[i]), '
                                       'C+(rL[i], nD[i], rL[i+1])',
     ('frame', 'uniform', 'manifold'): tuple_pattern(
+        D='ragged or uniform, len=d, elm_shape=C+(nD[i], N[i])',
+        U='ragged or uniform, len=d, elm_shape=C+(rL[i], nU[i], rR[i+1])',
+        L='ragged or uniform, len=d, elm_shape=C+(rL[i], nD[i], rL[i+1])',
+        R='ragged or uniform, len=d, elm_shape=C+(rR[i], nD[i], rR[i+1])',
+        shape='value=(N[0],...,N[d-1])',
+        masks=tuple_pattern(down='HOST bool, shape=(d,)+C+(nD,), value=mnD',
+                            up='HOST bool, shape=(d,)+C+(nU,), value=mnU',
+                            left='HOST bool, shape=(d+1,)+C+(rL,), value=mrL',
+                            right='HOST bool, shape=(d+1,)+C+(rR,), value=mrR')),
+    ('frame', 'uniform', 'corewise'): tuple_pattern(
+        B='ragged or uniform, len=d, elm_shape=C+(nD[i], N[i])',
+        G='ragged or uniform, len=d, elm_shape=C+(rL[i], nD[i], rL[i+1])',
+        shape='value=(N[0],...,N[d-1])',
+        masks=tuple_pattern(tucker='HOST bool, shape=(d,)+C+(nD,), value=mnD',
+                            tt='HOST bool, shape=(d+1,)+C+(rL,), value=mrL')),
+    # what the rows above do not compare, being written for both layouts: the padded widths of the stores and the masks
+    ('widths', 'manifold'): tuple_pattern(
         D='shape=(d,)+C+(nD, N), real=(mnD[i], N[i])',
         U='shape=(d,)+C+(rL, nU, rR), real=(mrL[i], mnU[i], mrR[i+1])',
         L='shape=(d,)+C+(rL, nD, rL), real=(mrL[i], mnD[i], mrL[i+1])',
@@ -2399,7 +2419,7 @@ _ARGUMENT_TYPES = {
                             up='HOST bool, shape=(d,)+C+(nU,), value=mnU',
                             left='HOST bool, shape=(d+1,)+C+(rL,), value=mrL',
                             right='HOST bool, shape=(d+1,)+C+(rR,), value=mrR')),
-    ('frame', 'uniform', 'corewise'): tuple_pattern(
+    ('widths', 'corewise'): tuple_pattern(
         B='shape=(d,)+C+(nD, N), real=(mnD[i], N[i])',
         G='shape=(d,)+C+(rL, nD, rL), real=(mrL[i], mnD[i], mrL[i+1])',
         shape='value=(N[0],...,N[d-1])',

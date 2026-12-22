@@ -143,8 +143,9 @@ except ValueError as e:
 
 ```text
 ValueError: t3_weighted_norm: weights.tucker_weights[0] and x.tucker_cores[0] disagree on n[0].
-    weights.tucker_weights[0]  has shape (3,)     so n[0] = 3   [len=d, elm_shape=S+(n[i],)]
+    weights.tucker_weights[0]  has shape (3,)     so n[0] = 3   [len=d, elm_shape=~C+(n[i],)]
     x.tucker_cores[0]          has shape (2, 10)  so n[0] = 2   [len=d, elm_shape=C+(n[i], N[i])]
+    One set of weights for a whole stack of T3s has axes of size 1 there: T3Weights.stack((w,)) for a stack of one axis.
 ```
 
 Weights act on cores, so a weighted norm depends on the representation, not only on the tensor.
@@ -329,12 +330,13 @@ print(np.isclose(t3t.t3_weighted_norm(xs, ws)[1], t3t.t3_weighted_norm(x1, ws.un
 True
 ```
 
-Unstacked weights apply to every element of the stack:
+One set of weights for every element of the stack has an axis of size 1 there. Weights with no stack are refused:
 
 ```python
 w1 = ws.unstack()[1]
-print(t3t.t3_weighted_norm(xs, w1).shape)
-print(np.isclose(t3t.t3_weighted_norm(xs, w1)[0], t3t.t3_weighted_norm(xs.unstack()[0], w1), atol=0))
+w_all = t3t.T3Weights.stack((w1,))  # stack shape (1,)
+print(t3t.t3_weighted_norm(xs, w_all).shape)
+print(np.isclose(t3t.t3_weighted_norm(xs, w_all)[0], t3t.t3_weighted_norm(xs.unstack()[0], w1), atol=0))
 ```
 
 ```text
@@ -343,8 +345,8 @@ True
 ```
 
 A metric on tangent vectors is one per base point. It has the frame stack `C`, not the stack
-`K + C` of the coordinates, and it applies to all `K` vectors at its base point. Unlike `T3Weights`,
-an unstacked metric does not broadcast over a stacked frame:
+`K + C` of the coordinates, and it applies to all `K` vectors at its base point. A metric with
+no stack is refused at a stacked frame:
 
 ```python
 frame = t3t.MANIFOLD.base_point(xs).frame                  # C = (2,)

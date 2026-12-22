@@ -127,7 +127,7 @@ class TestRefusals(unittest.TestCase):
              lambda: sharing.fv_share_tucker_coordinates(v_tied, stacked_companion)),
             ('fv_tied_ambient_directions', 'coordinates_data', ValueError,
              lambda: sharing.fv_tied_ambient_directions(v_tied, stacked_companion)),
-            ('fv_tied_lift_factors', 'shared_data.svd_s', ValueError,
+            ('fv_tied_lift_factors', 'shared_data.svd_U', ValueError,
              lambda: sharing.fv_tied_lift_factors(tied_frame, tied_centers, 0.0, stacked_companion)),
             ('fv_share_tucker_coordinates_corewise', 'coordinates_data', ValueError,
              lambda: sharing.fv_share_tucker_coordinates_corewise((x[0][:2], x[1]), companion.groups)),
@@ -191,15 +191,12 @@ class TestAccepted(unittest.TestCase):
             for part in range(2):
                 np.testing.assert_array_equal(uniform_term[part], np.stack(ragged_term[part]))
 
-    def test_one_tangent_is_paired_with_each_of_a_stack(self):
+    def test_two_tangents_have_one_stack(self):
         rng = np.random.default_rng(6)
         frame, _ = _frame_and_centers(rng, stack=(2,))
         A, B = _coordinates(rng, frame, K=(4,)), _coordinates(rng, frame)
-        B_over_K = tuple(tuple(np.broadcast_to(c, (4,) + c.shape) for c in part) for part in B)
-        for weights_stack in ((2,), ()):                                     # with no stack, C is not known
-            w = _frame_weights(rng, frame, weights_stack)
-            np.testing.assert_allclose(fvo.fv_weighted_inner(A, B, w, 2), fvo.fv_weighted_inner(A, B_over_K, w, 2),
-                                       rtol=1e-14)
+        with self.assertRaisesRegex(ValueError, r'^fv_weighted_inner: coordinates_B'):
+            fvo.fv_weighted_inner(A, B, _frame_weights(rng, frame, (2,)), 2)
 
     def test_weights_with_no_stack_are_shared_by_the_stack(self):
         rng = np.random.default_rng(7)

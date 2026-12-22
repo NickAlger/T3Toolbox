@@ -329,15 +329,17 @@ class TestAllcloseOfFramesAndCoordinates(unittest.TestCase):
                 self.assertFalse(bool(np.any(b.allclose(a, rtol=0.4))))
 
     @unittest.skipUnless(common.jax_available, 'jax not available')
-    def test_the_default_rtol_follows_the_array_type(self):
-        """A pair 1e-7 apart (relative) is not close on numpy (default 1e-9) and close on jax, whose float32 rounding
-        is of that size."""
+    def test_the_default_rtol_follows_the_precision(self):
+        """A pair 1e-7 apart (relative) is not close in double precision (default 1e-9), numpy or jax, and close in single
+        precision, whose rounding is of that size."""
+        import jax.numpy as jnp
         for name, (a, scaled) in self.pairs.items():
             with self.subTest(cls=type(a).__name__):
                 b = scaled(1.0 + 1e-7)
                 self.assertFalse(bool(np.any(a.allclose(b))))
-                self.assertTrue(bool(np.all(a.to_jax().allclose(b.to_jax()))))
-                self.assertTrue(bool(np.all(b.to_jax().allclose(a.to_jax()))))
+                x, y = a.to_jax(), b.to_jax()
+                self.assertEqual(jnp.zeros(1).dtype != np.float64, bool(np.all(x.allclose(y))))      # single unless x64 is on
+                self.assertEqual(jnp.zeros(1).dtype != np.float64, bool(np.all(y.allclose(x))))
 
     def test_a_stack_mismatch_raises(self):
         for name in ('frame', 'base_point', 'tangent', 'cotangent'):
