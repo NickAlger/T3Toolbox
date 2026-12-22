@@ -37,7 +37,7 @@ import math
 import numbers
 import time
 import warnings
-from typing import Annotated, Any, Callable, ClassVar, Dict, Iterator, List, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, Callable, ClassVar, Dict, Iterator, List, Literal, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -167,23 +167,26 @@ def _jitted(fn, static_argnums=()):
 # be compiled as one program; with use_jit the CG solve and the stochastic step are, as before P16.
 def _model_gradient(
         lm: bfit.LocalModel,
-) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: the model's gradient, 𝒥ᵀ ω² r (+ g_R)
+) -> Tuple[
+    Annotated[RaggedOrUniform, Spec(name='V', space='X*', len='d', elm_shape='C+(nU[i], N[i])')],
+    Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+]:  # the model's gradient, 𝒥ᵀ ω² r (+ g_R), a covector at its frame
     """The gradient phase: :py:attr:`LocalModel.gradient` (one query wanting ``g`` with the model's ``held``)."""
     return lm.gradient
 
 
 def _mc_sgd_step(
-        geom: bgeo.GeometryOps,  # static
+        geom:         bgeo.GeometryOps,       # static
         regularizer:  Optional[Regularizer],  # static
         cores: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        ],  # the current point; uniform: the bare supercore pair
-        batch_B: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the drawn batch
-        gamma:   Union[float, NDArray],  # the draw's misfit scale (traced under jit)
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
+        ],  # the current point; uniform: the bare supercore pair; tied if the geometry is shared; no stack: a limitation
+        batch_B:  Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the drawn batch
+        gamma:    Annotated[Union[NDArray, float], Spec(shape='()')],          # the draw's misfit scale (traced under jit)
 ) -> Tuple[
-    Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n_next[i], N[i])')],
-    Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r_next[i], n_next[i], r_next[i+1])')],
+    Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n_next[i], N[i])')],
+    Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r_next[i], n_next[i], r_next[i+1])')],
 ]:  # the retracted next point: n_next[i] <= n[i], r_next[i] <= r[i] (a manifold retraction may lower a rank)
     """One Manifold Cauchy SGD step on the drawn batch: a model built afresh there (nothing held across draws), its
     gradient's Riesz image ``g``, the tuning-free Cauchy length ``α = ‖g‖²/‖𝒥g‖²``, retract. The step objective is
@@ -201,28 +204,41 @@ def _mc_sgd_step(
 
 
 def _adam_step(
-        geom: bgeo.GeometryOps,  # static
+        geom:         bgeo.GeometryOps,       # static
         regularizer:  Optional[Regularizer],  # static
         cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        ],  # the current point; uniform: the bare supercore pair
-        m:        Tuple[RaggedOrUniform, RaggedOrUniform],  # first-moment EMA, a tree matching the cores
-        v:        Tuple[RaggedOrUniform, RaggedOrUniform],  # second-moment EMA
-        batch_B: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the drawn batch
-        gamma:    Union[float, NDArray],                    # the draw's misfit scale (traced under jit)
-        lr_t:     Union[float, NDArray],                    # the scheduled learning rate for this step (traced under jit)
-        t:        Union[int, NDArray],                      # 1-based step index (bias correction)
-        b1:       Union[float, NDArray],                    # beta_1
-        b2:       Union[float, NDArray],                    # beta_2
-        eps:      Union[float, NDArray],                    # denominator floor
+        ],  # the current point; uniform: the bare supercore pair; tied if the geometry is shared
+        m: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # first-moment EMA, a vector: a tree matching the cores
+        v: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # second-moment EMA: of the squares of the coordinates, not a vector
+        batch_B:  Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the drawn batch
+        gamma:    Annotated[Union[NDArray, float], Spec(shape='()')],          # the draw's misfit scale (traced under jit)
+
+        lr_t:  Union[float, NDArray],  # the scheduled learning rate for this step (traced under jit)
+        t:     Union[int, NDArray],    # 1-based step index (bias correction)
+        b1:    Union[float, NDArray],  # beta_1
+        b2:    Union[float, NDArray],  # beta_2
+        eps:   Union[float, NDArray],  # denominator floor
 ) -> Tuple[
     Tuple[
         Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n_next[i], N[i])')],
         Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r_next[i], n_next[i], r_next[i+1])')],
     ],  # the next point: n_next[i] <= n[i], r_next[i] <= r[i] (a manifold retraction may lower a rank)
-    Tuple[RaggedOrUniform, RaggedOrUniform],  # m
-    Tuple[RaggedOrUniform, RaggedOrUniform],  # v
+    Tuple[
+        Annotated[RaggedOrUniform, Spec(name='tucker', len='d', elm_shape='C+(n[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='tt',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    ],  # m
+    Tuple[
+        Annotated[RaggedOrUniform, Spec(name='tucker', len='d', elm_shape='C+(n[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='tt',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    ],  # v
 ]:
     """One Adam step over the cores, elementwise (so this IS per-core Adam), on a model built afresh at the drawn batch,
     its moments taken of the gradient's Riesz image. Module-level and closure-free; ``lr_t`` / ``t`` flow in as
@@ -246,7 +262,7 @@ _G0_REFERENCES = ('zero', 'warm_start')
 def _check_g0_reference(
         g0_reference:  Optional[str],  # None | 'zero' | 'warm_start' (case-insensitive)
         who:           str,            # the optimizer name, for the message
-) -> Optional[str]:  # the lower-cased selector, or None
+) -> Optional[Literal['zero', 'warm_start']]:  # the lower-cased selector, or None
     """Validate the ``g0_reference`` selector (structural: an unknown string raises in both modes)."""
     if g0_reference is None:
         return None
@@ -269,10 +285,16 @@ def _check_positive_reference(
 
 
 def _zero_reference_gnorm(
-        geom: bgeo.GeometryOps,
-        batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
-        frame0:    Tuple,  # the canonical frame at the zero tensor (geom.zero_base_point(frame)[0])
-        centers0:  Tuple[RaggedOrUniform, RaggedOrUniform],  # its centers there: zeros (geom.zero_base_point(frame)[1])
+        geom:   bgeo.GeometryOps,
+        batch:  Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
+        frame0: Union[
+            Tuple[Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]],  # D, U, L, R
+            Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # a uniform frame's .data
+        ],  # the canonical frame at the zero tensor, orthonormal, tied if shared (geom.zero_base_point(frame)[0])
+        centers0: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+        ],  # its centers there: zeros (geom.zero_base_point(frame)[1])
 ) -> float:  # ‖riesz(𝒥ᵀ ω² r(0))‖ at frame0 -- the zero reference
     """The gradient norm at the zero tensor of the frame's ranks, evaluated at the canonical zero-point frame.
 
@@ -285,16 +307,22 @@ def _zero_reference_gnorm(
 
 
 def _resolve_g0_reference(
-        geom: bgeo.GeometryOps,
-        batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
-        frame:         Tuple,          # iteration 0's local-model frame (its structure is copied)
-        g0_reference:  Optional[str],  # the validated selector (_check_g0_reference)
-        compute:       bool,           # False when g0norm_newton is given: both references are fixed
-        who:           str,            # the optimizer name, for the messages
-        hint:          str,            # what to pass instead, for the explicit-zero ValueError
+        geom:   bgeo.GeometryOps,
+        batch:  Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
+        frame: Union[
+            Tuple[Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]],  # D, U, L, R
+            Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # a uniform frame's .data
+            Tuple[Sequence[NDArray], Sequence[NDArray]],                                        # a corewise point: B, G
+            Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                      # a uniform point's .data
+        ],  # iteration 0's local-model frame (its structure is copied); no stack: a limitation
+
+        g0_reference:  Optional[Literal['zero', 'warm_start']],  # the validated selector (_check_g0_reference)
+        compute:       bool,                                     # False when g0norm_newton is given: both references are fixed
+        who:           str,                                      # the optimizer name, for the messages
+        hint:          str,                                      # what to pass instead, for the explicit-zero ValueError
 ) -> Tuple[
-    Optional[str],    # 'zero' | 'warm_start', or None (nothing to resolve: compute=False)
-    Optional[float],  # the zero reference when resolved to 'zero' and computed, else None
+    Optional[Literal['zero', 'warm_start']],  # None: nothing to resolve (compute=False)
+    Optional[float],                          # the zero reference when resolved to 'zero' and computed, else None
 ]:
     """Resolve which reference ``‖g0‖`` the relative tests use (``docs/fitting_and_optimization.md`` §5).
 
@@ -329,12 +357,13 @@ def _resolve_g0_reference(
 
 
 def gradient_descent(
-        geom: bgeo.GeometryOps,
-        batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],
+        geom:   bgeo.GeometryOps,
+        batch:  Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
-        ],  # initial cores (B, G); uniform: the bare supercore pair
+        ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks; tied if the geometry is shared;
+            #   no stack: a limitation; on a manifold geometry squashed (and uniform: d >= 2), limitations
         regularizer:              Optional[Regularizer] = None,
         n_iter:                   int = 100,
         gtol_rel:                 float = 1e-8,            # stop when ‖g‖ <= gtol_rel * ‖g_0‖
@@ -348,8 +377,9 @@ def gradient_descent(
     Tuple[
         Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n_opt[i], N[i])')],
         Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r_opt[i], n_opt[i], r_opt[i+1])')],
-    ],  # x_cores, the last point: n_opt[i] <= n[i], r_opt[i] <= r[i] (a manifold retraction may lower a rank)
-    dict,  # stats
+    ],  # x_cores, the last point: n_opt[i] <= n[i], r_opt[i] <= r[i] (a manifold retraction may lower a rank); tied if x0 is
+        #   and the geometry is shared
+    Dict[str, Any],  # stats
 ]:
     """Steepest descent with a Cauchy initial step and an **Armijo backtracking line search**, along ``−g`` with ``g``
     the Riesz image of the model's gradient (the Riemannian gradient). The step
@@ -412,16 +442,20 @@ def gradient_descent(
 
 
 def mc_sgd(
-        geom: bgeo.GeometryOps,
-        batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
+        geom:   bgeo.GeometryOps,
+        batch:  Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
-        ],  # initial cores (B, G); uniform: the bare supercore pair
-        rng:          np.random.Generator,        # passed to the draw each step
-        batch_size:   int,                        # samples per minibatch (the default flat draw's; unread with a draw)
+        ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks; tied if the geometry is shared;
+            #   no stack: a limitation; on a manifold geometry squashed (and uniform: d >= 2), limitations
+        rng:          np.random.Generator,           # passed to the draw each step
+        batch_size:   int,                           # samples per minibatch (the default flat draw's; unread with a draw)
         regularizer:  Optional[Regularizer] = None,  # not scaled on a draw
-        draw:         Optional[Callable] = None,  # draw(rng) -> (a batch, its scale); None = flat_draw(batch, batch_size)
+        draw: Optional[
+            Callable[[np.random.Generator], Tuple[Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch], float]]
+        ] = None,  # draw(rng) -> (a batch, its scale); None = flat_draw(batch, batch_size)
+
         max_iter:     int = 3000,
         check_every:  int = 25,                   # iterations between full-batch loss checks (the absolute-iteration
                                                   #   window)
@@ -432,8 +466,9 @@ def mc_sgd(
     Tuple[
         Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n_opt[i], N[i])')],
         Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r_opt[i], n_opt[i], r_opt[i+1])')],
-    ],  # x_cores, the last point: n_opt[i] <= n[i], r_opt[i] <= r[i] (a manifold retraction may lower a rank)
-    dict,  # stats
+    ],  # x_cores, the last point: n_opt[i] <= n[i], r_opt[i] <= r[i] (a manifold retraction may lower a rank); tied if x0 is
+        #   and the geometry is shared
+    Dict[str, Any],  # stats
 ]:
     """Manifold Cauchy SGD: minibatch + the tuning-free Cauchy step
     ``α = ‖g‖² / ‖𝒥g‖²`` -- no learning rate. Intended for the **manifold** geometry (its bounded
@@ -472,16 +507,20 @@ def mc_sgd(
 
 
 def adam(
-        geom: bgeo.GeometryOps,
-        batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
+        geom:   bgeo.GeometryOps,
+        batch:  Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the full batch
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
-        ],  # initial cores (B, G); uniform: the bare supercore pair
-        rng:          np.random.Generator,        # passed to the draw each step
-        batch_size:   int,                        # samples per minibatch (the default flat draw's; unread with a draw)
+        ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks; tied if the geometry is shared;
+            #   no stack: a limitation; on a manifold geometry squashed (and uniform: d >= 2), limitations
+        rng:          np.random.Generator,           # passed to the draw each step
+        batch_size:   int,                           # samples per minibatch (the default flat draw's; unread with a draw)
         regularizer:  Optional[Regularizer] = None,  # not scaled on a draw
-        draw:         Optional[Callable] = None,  # draw(rng) -> (a batch, its scale); None = flat_draw(batch, batch_size)
+        draw: Optional[
+            Callable[[np.random.Generator], Tuple[Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch], float]]
+        ] = None,  # draw(rng) -> (a batch, its scale); None = flat_draw(batch, batch_size)
+
         lr:           float = 1e-2,
         max_iter:     int = 2000,
         betas:        Tuple[float, float] = (0.9, 0.999),
@@ -492,8 +531,9 @@ def adam(
     Tuple[
         Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n_opt[i], N[i])')],
         Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r_opt[i], n_opt[i], r_opt[i+1])')],
-    ],  # x_cores, the last point: n_opt[i] <= n[i], r_opt[i] <= r[i] (a manifold retraction may lower a rank)
-    dict,  # stats
+    ],  # x_cores, the last point: n_opt[i] <= n[i], r_opt[i] <= r[i] (a manifold retraction may lower a rank); tied if x0 is
+        #   and the geometry is shared
+    Dict[str, Any],  # stats
 ]:
     """Adam over the cores -- the dependency-free first-order method for the **corewise** geometry, the one it is
     supported on (on a manifold geometry it runs, ill-advised and unsupported: its moments are taken over the core
@@ -541,7 +581,19 @@ def adam(
 # loop-carried invariant like a constant, so this costs nothing (measured in the tier-2 chunking work).
 # --------------------------------------------------------------------------------------------------
 def _cg_cond(
-        state: Tuple,  # the loop state: p, r, d, rr, i, ok, local_model, tol2, maxiter, radius and boundary
+        state: Tuple[
+            Tuple[RaggedOrUniform, RaggedOrUniform],  # p: T, the iterate
+            Tuple[RaggedOrUniform, RaggedOrUniform],  # r: T, the residual Π rhs − Π H Π p
+            Tuple[RaggedOrUniform, RaggedOrUniform],  # d: T, the direction
+            NDArray,                                  # rr: <r, r>, 0-d
+            Union[int, NDArray],                      # i: iterations run
+            NDArray,                                  # ok: 0-d bool, the last curvature was positive
+            bfit.LocalModel,                          # local_model
+            Union[float, NDArray],                    # tol2: tol squared
+            Union[int, NDArray],                      # maxiter
+            NDArray,                                  # radius: Δ, 0-d
+            NDArray,                                  # boundary: 0-d bool, stopped on ‖p‖ = Δ
+        ],  # the loop state
 ) -> NDArray:  # 0-d bool: keep iterating
     """Continue while the residual is above tolerance, the cap is unreached, curvature stayed positive, and
     the iterate has not stopped on the trust-region boundary."""
@@ -550,7 +602,19 @@ def _cg_cond(
 
 
 def _cg_body(
-        state: Tuple,  # the loop state: p, r, d, rr, i, ok, local_model, tol2, maxiter, radius and boundary
+        state: Tuple[
+            Tuple[RaggedOrUniform, RaggedOrUniform],  # p: T, the iterate
+            Tuple[RaggedOrUniform, RaggedOrUniform],  # r: T, the residual Π rhs − Π H Π p
+            Tuple[RaggedOrUniform, RaggedOrUniform],  # d: T, the direction
+            NDArray,                                  # rr: <r, r>, 0-d
+            Union[int, NDArray],                      # i: iterations run
+            NDArray,                                  # ok: 0-d bool, the last curvature was positive
+            bfit.LocalModel,                          # local_model
+            Union[float, NDArray],                    # tol2: tol squared
+            Union[int, NDArray],                      # maxiter
+            NDArray,                                  # radius: Δ, 0-d
+            NDArray,                                  # boundary: 0-d bool, stopped on ‖p‖ = Δ
+        ],  # the loop state
 ) -> Tuple:  # the same, advanced one CG iteration
     """One Steihaug-Toint CG iteration (Steihaug 1983; Nocedal & Wright, *Numerical Optimization*, Alg. 7.2) on the
     sandwiched Newton system ``Π H Π p = Π rhs`` (``H: T -> T*``, ``rhs`` in ``T*``), plain CG in gauged coordinates:
@@ -593,22 +657,25 @@ def _cg_body(
 
 
 def _cg_core(
-        local_model:  bfit.LocalModel,                               # supplies H (`hvp`, T -> T*), `riesz` and the
-                                                                #   metric (`geom.inner`)
-        rhs:          Tuple[RaggedOrUniform, RaggedOrUniform],  # T*: the right-hand side (= −g)
-        tol:          Union[float, NDArray],                    # stop at ‖Π rhs − Π H Π p‖ ≤ tol (traced under jit)
-        maxiter:      Union[int, NDArray],                      # iteration cap (traced under jit)
-        use_jit:      bool,                                     # STATIC: selects lax.while_loop vs the eager Python loop
-        radius:       Union[float, NDArray],                    # the trust-region radius Δ (‖p‖ ≤ Δ); inf = none (plain
-                                                                #   truncated CG)
+        local_model: bfit.LocalModel,  # supplies H (`hvp`, T -> T*), `riesz` and the metric (`geom.inner`); no stack: a limitation
+        rhs: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='V', space='X*', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+        ],  # the right-hand side (= −g), a covector at the model's frame
+
+        tol:      Union[float, NDArray],  # stop at ‖Π rhs − Π H Π p‖ ≤ tol (traced under jit)
+        maxiter:  Union[int, NDArray],    # iteration cap (traced under jit)
+        use_jit:  bool,                   # STATIC: selects lax.while_loop vs the eager Python loop
+        radius:   Union[float, NDArray],  # the trust-region radius Δ (‖p‖ ≤ Δ); inf = none (plain truncated CG)
 ) -> Tuple[
-    Tuple[RaggedOrUniform, RaggedOrUniform],  # p: T, the (approximate) solution, ‖p‖ ≤ radius
-    Union[int, NDArray],                      # i: CG iterations run
-    NDArray,                                  # rr: ‖Π rhs − Π H Π p‖², the squared norm of CG's (recursively updated)
-                                              #   residual
-    NDArray,                                  # ok: the last curvature <d, Π H Π d> was positive (False: stopped on
-                                              #   nonpositive curvature)
-    NDArray,                                  # boundary: stopped on the trust-region boundary ‖p‖ = Δ
+    Tuple[
+        Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+    ],  # p: the (approximate) solution, ‖p‖ ≤ radius; gauged on a manifold geometry, tied if it is shared
+    Union[int, NDArray],                   # i: CG iterations run
+    Annotated[NDArray, Spec(shape='()')],  # rr: ‖Π rhs − Π H Π p‖², the squared norm of CG's (recursively updated) residual
+    Annotated[NDArray, Spec(shape='()')],  # ok: the last curvature <d, Π H Π d> was positive (False: stopped on nonpositive curvature)
+    Annotated[NDArray, Spec(shape='()')],  # boundary: stopped on the trust-region boundary ‖p‖ = Δ
 ]:
     """Solve the Newton system ``H p = rhs`` (``H: T -> T*`` symmetric, ``rhs`` in ``T*``) by Steihaug-Toint
     conjugate gradients on the tangent space, to ``‖Π rhs − Π H Π p‖ ≤ tol`` inside the trust region
@@ -635,13 +702,25 @@ def _cg_core(
 
 
 def _cg_solve(
-        local_model:  bfit.LocalModel,                               # as _cg_core
-        rhs:          Tuple[RaggedOrUniform, RaggedOrUniform],
-        tol:          float,
-        maxiter:      int,
-        use_jit:      bool,
-        radius:       float = math.inf,
-) -> Tuple[Tuple[RaggedOrUniform, RaggedOrUniform], Union[int, NDArray], NDArray, NDArray, NDArray]:  # as _cg_core
+        local_model: bfit.LocalModel,  # as _cg_core
+        rhs: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='V', space='X*', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+        ],
+        tol:      float,
+        maxiter:  int,
+        use_jit:  bool,
+        radius:   float = math.inf,
+) -> Tuple[
+    Tuple[
+        Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+    ],  # p
+    Union[int, NDArray],                   # i
+    Annotated[NDArray, Spec(shape='()')],  # rr
+    Annotated[NDArray, Spec(shape='()')],  # ok
+    Annotated[NDArray, Spec(shape='()')],  # boundary
+]:  # as _cg_core
     """Dispatch CG to the compiled or the eager path -- the SAME core either way.
 
     Under jit the whole solve is one compiled function of ``(local_model, rhs, tol, maxiter, radius)``, so
@@ -832,7 +911,7 @@ class _PhaseClock:
             t:                    float,                    # the row's t_now: its window ends here
             trials:               Optional[int],
             accepted_retraction:  Optional[float],
-            **one_offs,                                     # row 0: setup, setup_compile (NewtonTiming's fields)
+            **one_offs:           Optional[float],          # row 0: setup, setup_compile (NewtonTiming's fields)
     ) -> NewtonTiming:
         """Close the row's window and return its record."""
         window = t - self._start                            # the loop's own wall_time: the same two readings
@@ -865,13 +944,13 @@ def _lap(
 
 
 def _timing_stats(
-        rows:      Sequence[NewtonTiming],  # the history rows' records, in order
-        history:   Sequence[dict],          # the history rows (their cg_iters)
-        one_offs:  Dict[str, Optional[float]],          # setup, setup_compile (as row 0 carries them)
-        total:     float,                   # the run's entry to the loop's exit
+        rows:      Sequence[NewtonTiming],      # the history rows' records, in order
+        history:   Sequence[Dict[str, Any]],    # the history rows (their cg_iters)
+        one_offs:  Dict[str, Optional[float]],  # setup, setup_compile (as row 0 carries them)
+        total:     float,                       # the run's entry to the loop's exit
 
         last: Tuple[Dict[str, float], Optional[Dict[str, float]]],  # the last callback's stretch (close)
-) -> dict:  # stats['timing']
+) -> Dict[str, Any]:  # stats['timing']
     """``stats['timing']``: the run's totals, by phase over the rows and one-off, and the rows' records as dicts."""
     names = [f.name for f in dc.fields(PhaseSeconds)]
     total_of = lambda field: {name: sum(getattr(getattr(row, field), name) or 0.0 for row in rows) for name in names}
@@ -953,7 +1032,7 @@ class NewtonInfo:
     gnorm:        float            # ‖g‖ = ‖riesz(g)‖ (the Riemannian gradient's norm, geom.inner)
     g0norm:       float            # ‖g₀‖ Newton-stop reference in effect (its kind: g0_reference)
     converged:    bool             # gnorm <= gtol_rel*g0norm -- this is the final line (step fields None)
-    x_cores:      Optional[Tuple] = None               # the point BEFORE the step (for a val forward)
+    x_cores:      Optional[Tuple[RaggedOrUniform, RaggedOrUniform]] = None   # the point BEFORE the step (its cores)
     lm:           Optional[bfit.LocalModel] = None          # the LocalModel at x (batch/frame/held)
     misfit:       Optional[float] = None               # ½‖ω⊙r‖² data-misfit part of the objective
     regularization: Optional[float] = None             # ρ(X) regularization part (None when no regularizer is attached)
@@ -997,7 +1076,7 @@ _NEWTON_SCALAR_FIELDS = tuple(f.name for f in dc.fields(NewtonInfo)
                               if f.name not in ('x_cores', 'lm', 'timing') + _SWITCH_FIELDS)
 
 
-def _newton_scalar_record(info: NewtonInfo) -> dict:
+def _newton_scalar_record(info: NewtonInfo) -> Dict[str, Any]:
     """The scalar subset of a :py:class:`NewtonInfo` (drops ``x_cores`` / ``lm`` / ``timing``) -- one ``history``
     row. The five ``switch_*`` fields follow, in switch mode only (``switch_fired`` is a ``bool`` on every row of a
     ``hessian='switch'`` run and ``None`` otherwise), so the rows of the other modes keep their keys."""
@@ -1024,9 +1103,9 @@ _TR_RADIUS_FLOOR_REL = 1e-12   # trust_region_floor iff Δ < this·Δ0          
 
 
 def _check_step_control(
-        step_control:  Optional[str],  # None | 'line_search' | 'trust_region' (case-insensitive)
-        hessian:       str,            # the validated mode: sets the default
-) -> str:  # the lower-cased step control
+        step_control:  Optional[str],                               # None | 'line_search' | 'trust_region' (case-insensitive)
+        hessian:       Literal['gauss_newton', 'exact', 'switch'],  # the validated mode: sets the default
+) -> Literal['line_search', 'trust_region']:  # the lower-cased step control
     """Validate ``step_control``; ``None`` is the mode's default -- ``'line_search'`` with the Gauss-Newton
     Hessian (positive semidefinite: Armijo along the retraction suffices), ``'trust_region'`` with the
     exact one (indefinite away from a minimizer: the region bounds the step) and with ``'switch'``, which ends in it."""
@@ -1063,7 +1142,7 @@ def _resolution_eps(
 
 
 def _objective_resolution(
-        lm:              'LocalModel',     # the model at the point
+        lm:              bfit.LocalModel,  # the model at the point; no stack: a limitation
         regularization:  Optional[float],  # rho(X) at the point; None when unregularized
 ) -> float:  # f_resolution + eps |rho|, or eps (|f| + |rho|)
     """The objective's floating-point resolution at the model's point, the scale below which a change of the objective
@@ -1086,9 +1165,12 @@ _TINY = float(np.finfo(np.float64).tiny)   # the smallest positive normal float 
 
 
 def _initial_radius(
-        lm:     bfit.LocalModel,                               # iteration 0's local model
-        g:      Tuple[RaggedOrUniform, RaggedOrUniform],  # T: the Riesz image of its gradient
-        gnorm:  float,                                    # ‖g‖ > 0
+        lm: bfit.LocalModel,  # iteration 0's local model
+        g: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+        ],  # the Riesz image of its gradient
+        gnorm: float,  # ‖g‖ > 0
 ) -> float:  # Δ0 > 0
     """The default initial trust-region radius: the length of the Gauss-Newton Cauchy step,
     ``‖g‖³ / ⟨H_GN g, g⟩`` (the minimizer of the GN model along ``−g``), whatever the Hessian; ``‖g‖`` when
@@ -1125,7 +1207,8 @@ _SWITCH_ROUNDING = 100.0                # the rounding gate: floor = this·_TR_R
 
 
 def _check_switch_options(
-        hessian:                  str,                    # the validated mode (_check_hessian)
+        hessian: Literal['gauss_newton', 'exact', 'switch'],  # the validated mode (_check_hessian)
+
         switch_tau:               Optional[float],        # None = _SWITCH_TAU; a number in [0, 1)
         switch_k:                 Optional[int],          # None = _SWITCH_K; an int >= 0, not a bool
         switch_cg_forcing_power:  Optional[float],        # None = _SWITCH_CG_FORCING_POWER; unchecked, as cg_forcing_power
@@ -1134,7 +1217,7 @@ def _check_switch_options(
     float,                                                # tau
     int,                                                  # k
     float,                                                # the forcing power from the switch on
-    Optional[str],                                        # the tracked rows: 'countable' | 'all'; None iff k = 0
+    Optional[Literal['countable', 'all']],                # the tracked rows; None iff k = 0
 ]]:                                                       # None outside switch mode
     """``newton_cg``'s ``switch_*`` options, checked (structural, before any work) and resolved to their values.
 
@@ -1207,12 +1290,13 @@ def _gauss_newton_view(
 
 
 def newton_cg(
-        geom: bgeo.GeometryOps,
-        batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # uniform: packed, pack_batch
+        geom:   bgeo.GeometryOps,
+        batch:  Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # uniform: packed, pack_batch
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
-        ],  # initial cores (B, G); uniform: the bare supercore pair
+        ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks; tied if the geometry is shared;
+            #   no stack: a limitation; on a manifold geometry squashed (and uniform: d >= 2), limitations
         regularizer: Optional[Regularizer] = None,
 
         max_newton:              int = 30,      # Newton iterations (history rows) -- rejected trust-region trials included
@@ -1242,9 +1326,12 @@ def newton_cg(
         cg_forcing_power:  float = 0.5,   # η = min(0.5, (‖g‖/‖g0‖)**power); larger => tighter CG, fewer Newton steps
         use_jit:           bool = False,  # jit the inner CG (lax.while_loop) when the inputs are jax; else eager
 
-        callback:          Optional[Callable] = None,  # callback(NewtonInfo) each iteration (host-side; e.g. a display)
+        callback: Optional[Callable[[NewtonInfo], None]] = None,  # called each iteration (host-side; e.g. a display)
         *,
-        start_base_point:  Optional[Tuple] = None,     # x0 as (frame, centers) for iteration 0 (structurally checked)
+        start_base_point: Optional[
+            Tuple[Tuple, Tuple]
+        ] = None,  # x0 as (frame, centers) for iteration 0 (structurally checked): an orthonormal frame, tied if the geometry is
+                   #   shared; squashed: a limitation
 
         timing: bool = False,  # NewtonInfo.timing per row, stats['timing'] per run
 
@@ -1257,8 +1344,9 @@ def newton_cg(
     Tuple[
         Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n_opt[i], N[i])')],
         Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r_opt[i], n_opt[i], r_opt[i+1])')],
-    ],  # x_cores, the last point: n_opt[i] <= n[i], r_opt[i] <= r[i] (a manifold retraction may lower a rank)
-    dict,  # stats
+    ],  # x_cores, the last point: n_opt[i] <= n[i], r_opt[i] <= r[i] (a manifold retraction may lower a rank); tied if x0 is
+        #   and the geometry is shared
+    Dict[str, Any],  # stats
 ]:
     """Inexact Riemannian Newton-CG -- the manifold workhorse. Each Newton step builds the local model once,
     solves ``H p = −g`` by (Steihaug) CG to an inexact forcing-term tolerance (the inner loop -- jit-able via
