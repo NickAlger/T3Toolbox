@@ -87,7 +87,7 @@ ragged uniform (3, 7, 6)
 [(7, 4), (7, 5), (7, 6)] True
 """
 import numbers
-from typing import Annotated, Any, Literal, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, Dict, Literal, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -139,7 +139,7 @@ def form_of(
 
 def _form(
         value: Any,  # any object
-) -> Optional[str]:  # 'ragged' | 'uniform' | None (neither form)
+) -> Optional[Literal['ragged', 'uniform']]:  # None: neither form
     '''The one reading of "the container is the form": a tuple or a list is ragged, a numpy or jax array uniform,
     anything else neither. The callers raise their own messages.'''
     if isinstance(value, (tuple, list)):
@@ -238,7 +238,7 @@ def _packed_note(
     return None
 
 
-def _packed_notes(**values: Any) -> dict:   # argument -> its value as given: the notes of those given ragged
+def _packed_notes(**values: Any) -> Dict[str, str]:  # argument -> its value as given: the notes of those given ragged
     return {name: note for name, note in ((name, _packed_note(v)) for name, v in values.items()) if note}
 
 
@@ -413,9 +413,9 @@ def _box(
 
 
 def _require_jet_slots(
-        F_in:  Tuple[Tuple[int, ...], ...],  # the jet sizes of each mode, from the parse
-        name:  str,                          # the argument, for the message
-        who:   str,                          # the function, for the message
+        F_in:  Annotated[Tuple[Tuple[int, ...], ...], Spec(len='d', elm_value='F_in[i]')],  # from the parse
+        name:  str,                                                                         # the argument, for the message
+        who:   str,                                                                         # the function, for the message
 ) -> None:
     '''Every jet axis of input jets has at least one slot: a ``ValueError`` otherwise.'''
     for i, F_in_i in enumerate(F_in):
@@ -430,8 +430,8 @@ _INDEX_RULE = "An index is numpy's multi-index: d integer arrays of one shape W,
 
 
 def _index_notes(
-        index:  Any,  # an index as given
-) -> dict:            # the note of the index's refusals
+        index: Any,  # an index as given
+) -> Dict[str, str]:  # the note of the index's refusals
     if _form(index) == 'uniform' or type(index).__name__ == 'PackedVectors':
         return {'index': 'For one array of shape (d,)+W, pass tuple(index).'}
     return {'index': _INDEX_RULE}
@@ -443,15 +443,15 @@ _CONVERTERS = {('point', 'ragged'): 'ut3_conversions.ut3_to_t3', ('point', 'unif
 
 
 def _notes(
-        layer:       str,              # 'ragged' | 'uniform': the layer of the function
-        twin:        Optional[str],    # its twin on the other layer, 'ut3_sampling.ut3_probe'; None: it has none
-        jets:        bool = True,      # False: the function takes no jet shape (an ambient transpose)
-        order:       Any = (),         # the jet shape as given: the packer of uniform input jets is told its len_P
-        c_per_mode:  bool = True,      # False: c has no mode axis (apply, entries)
-        **values:    Any,              # argument -> as given: the point or the frame ('x', 'frame', 'data'), then
-                                       #   'coordinates', 'core_directions', 'centers' and the per-mode 'ww', 'c',
-                                       #   'index'
-) -> dict:  # argument -> the sentence its refusal ends with: the way out
+        layer:       Literal['ragged', 'uniform'],  # the layer of the function
+        twin:        Optional[str],                 # its twin on the other layer, 'ut3_sampling.ut3_probe'; None: it has none
+        jets:        bool = True,                   # False: the function takes no jet shape (an ambient transpose)
+        order:       Any = (),                      # the jet shape as given: the packer of uniform input jets is told its len_P
+        c_per_mode:  bool = True,                   # False: c has no mode axis (apply, entries)
+        **values:    Any,                           # argument -> as given: the point or the frame ('x', 'frame', 'data'), then
+                                                    #   'coordinates', 'core_directions', 'centers' and the per-mode 'ww', 'c',
+                                                    #   'index'
+) -> Dict[str, str]:  # argument -> the sentence its refusal ends with: the way out
     '''The ways out a parse adds to the refusals of a sampling function's arguments, read from what was given: the one
     home of these sentences, for the typed sampling functions and for the engine's own parse
     (:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`). A point or a frame of the other
@@ -530,7 +530,7 @@ _WEIGHT_RULE = ('The full weight has the shape of z there, but that each axis of
 
 
 def _check_against_z(
-        kind:      str,                                                 # 'probe' | 'apply' | 'entries', for messages
+        kind:      Literal['probe', 'apply', 'entries'],                # for messages
         value:     Union[Sequence[NDArray], NDArray, numbers.Number],   # y or the full weight: probe len=d (read mode
                                                                         #   by mode) or packed (read whole); else one
                                                                         #   array
