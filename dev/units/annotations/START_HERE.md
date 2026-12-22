@@ -1,8 +1,9 @@
 # U2, start here: what we are doing and why
 
-Written for the next session, which was not there. **State (2026-12-22):** the uniform notation is built, all seven pieces of its
-plan (`report_uniform_notation_2026-12-22.html`), and the old uniform form is gone from the language. **Next: back to the properties**,
-below.
+Written for the next session, which was not there. **State (2026-12-22):** the uniform notation is built
+(`report_uniform_notation_2026-12-22.html`), and so is the properties work: `properties=`, `limitations=`, `frame=`, what checks them, and the
+list of what functions ask for. What was decided and built: `PRECONDITIONS_proposal.md`. Postponed: the static check for
+contradictions, and `sizes=`.
 
 ## The goal, in plain words
 
@@ -54,22 +55,11 @@ the ragged type is its image**, which also gives a test: count a uniform signatu
 - Functions of either layer's bare arrays (`RaggedOrUniform`, 190 lines) see no masks and keep the old notation.
 - Six real signatures both ways: `uniform_notation_draft_2026-12-21.html`.
 
-## What to do next: the properties
+## What is left
 
-In this order (`PRECONDITIONS_proposal.md` has the decisions, with his words):
-
-1. **Structure moves into the matcher.** The structural half of "the same frame" and of "tied" (shapes, masks, ranks) is now read by the
-   notation; what `safety.check_properties` still compares of it goes. The function is renamed `check_numerical_properties` and keeps only
-   the numbers: safe mode, frontend.
-2. **`minimal ranks`**, read from shapes or masks, checked in every mode. `base` may not import `algebra`
-   (`tests/test_import_graph.py`), and `ranks.compute_minimal_ranks` is there.
-3. **`prefix masks`** (agreed 2026-12-22): the real slots of every mask come first. Structural, mostly stated of returns, also
-   `prefix masks if x`. The measured table of which functions return it is in the proposal. One input needs it, a private sweep of the
-   shared T3-SVD.
-4. **Stage 2**: the suite checks what the returns state; a static check that fails only on a contradiction; a committed list of the
-   preconditions and limitations; `limitations=`, with the optimizers. `sizes=` stays postponed.
-
-Also: the `@overload` stubs of `transport` name classes alone; look at them again with step 1.
+- The methods of a tangent that take another at the same frame (`+`, `-`, `coordinate_dot`, `pair`) check it by hand and do not state
+  `frame='F'` yet.
+- `point='X'` is stated and not checked (the companion of a shared geometry, U15).
 
 ## Rulings on padding, made while building
 

@@ -74,8 +74,10 @@ in the open; an agent that wants a new one has to change the function's type; an
   frame; `check_numerical_properties` the numbers; the suite asks every stated return for its properties (`tests/_properties.py`);
   the committed list is `tests/what_functions_ask.json`. The structural half of "tied" stayed where it was, in every mode, by hand: it
   depends on the geometry's sharing, which the matcher does not see.
-- **No static check for contradictions (proposed, 2026-12-22).** Every word says something an object has, and none says what it has not, so
-  no two statements contradict each other with certainty, and `F` and `G` may be the same frame. The check would find nothing.
+- **The static check for contradictions is postponed** (the maintainer, 2026-12-22: "You can drop the static check for now. I think there is a
+  way to make this work, but it is low priority. We may return to this idea for a later release"). What stood in the way: every word
+  says something an object has, and none what it lacks, and `F` and `G` may be the same frame, so no two statements contradict each
+  other with certainty.
 
 ## Proposed
 
