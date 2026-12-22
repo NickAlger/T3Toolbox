@@ -10,7 +10,31 @@ import typing as typ
 
 import numpy as np
 
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.tucker_tensor_train as t3
+import t3toolbox.uniform_tangent_vectors as ubv
+import t3toolbox.uniform_tucker_tensor_train as ut3
 from t3toolbox.backend.algebra.ranks import compute_minimal_ranks
+
+
+def as_object(data, frame=None):
+    """The object that raw data is, told by its layout: ``(tucker_cores, tt_cores)``, ``(tucker_supercore, tt_supercore, shape,
+    masks)``, a frame's four stores, with ``shape`` and masks if uniform; or, given the ``frame``'s data, coordinates at it. An
+    object as it is."""
+    if not isinstance(data, (tuple, list)):
+        return data
+    if len(data) == 2 and frame is not None:
+        frame = as_object(frame)
+        return (bvf.T3Tangent if isinstance(frame, bvf.T3Frame) else ubv.UT3Tangent)(frame, tuple(data))
+    if len(data) == 2:
+        return t3.TuckerTensorTrain(*data)
+    if len(data) == 4 and isinstance(data[0], (tuple, list)):
+        return bvf.T3Frame(*data)
+    if len(data) == 4:
+        return ut3.UniformTuckerTensorTrain(*data[:3], ut3.UT3Masks(*data[3]))
+    if len(data) == 6:
+        return ubv.UT3Frame(*data[:5], ubv.UT3FrameMasks(*data[5]))
+    raise LookupError('data of %d parts: which object it is, is not known here' % len(data))
 
 
 def elements(x) -> typ.List:
@@ -80,6 +104,7 @@ def _with_gaps(x) -> bool:
 def holds(word: str, x, sharing=None, tolerance: float = 1e-8, i_d: typ.Optional[int] = None) -> bool:
     """Whether the object ``x`` has the property. ``sharing``: the group label of each mode, for ``tied`` and for the minimal ranks
     of a shared point."""
+    x = as_object(x)
     if word == 'prefix masks':
         return not _with_gaps(x) if type(x).__name__[0] == 'U' else True
     if word == 'gauged':
@@ -101,6 +126,7 @@ def holds(word: str, x, sharing=None, tolerance: float = 1e-8, i_d: typ.Optional
             r = (point.tucker_ranks, point.tt_ranks)
             out.append(compute_minimal_ranks(point.shape, *r, sharing=sharing, left_boundary=None, right_boundary=None) == r)
         elif word == 'squashed':
+            e = getattr(e, 'frame', e)
             r = (e.data[1] if len(e.data) == 2 else e.data[2])[0].shape[0], (e.data[1] if len(e.data) == 2 else e.data[3])[-1].shape[-1]
             out.append(max(r) <= 1)
         else:

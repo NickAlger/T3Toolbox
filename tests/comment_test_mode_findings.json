@@ -10,5 +10,8 @@
   "t3toolbox.optimizers:newton_cg | newton_cg: val_batch.sample.array and batch.sample.array disagree on W.",
   "t3toolbox.optimizers:newton_cg | newton_cg: val_batch.sample[#] and batch.sample[#] disagree on W."
  ],
- "returns not checkable": []
+ "returns not checkable": [
+  "t3toolbox.backend.optimization.optimizers:_gauss_newton_view | _gauss_newton_view: the arguments do not determine the numbers of axes of C, F, F_leaf, W. A value in given settles it: given={'C': ...}.",
+  "t3toolbox.backend.sampling.sampling_variables:HeldVariables.with_values | HeldVariables.with_values: the arguments do not determine the numbers of axes of C, F, F_leaf, W. A value in given settles it: given={'C': ...}."
+ ]
 }

@@ -265,6 +265,9 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
         at = {}                                      # frame letter -> the frame of an argument
 
         def has(word, x):
+            if isinstance(x, (tuple, list)):         # raw data: the object it is
+                x = _properties.as_object(x, next((values[n] for n in ('frame', 'frame_data') if n in values), None)
+                                          if word == 'gauged' else None)
             if word == 'tied' and sharing is None:
                 return True
             if word == 'tied' and hasattr(x, 'frame') and not hasattr(x, 'centers'):         # a tangent: projecting it changes nothing
@@ -290,7 +293,7 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
                         _record(spec, 'returns refused', '%s: %s is not at the frame %s' % (spec.who, target, statement.frame), None)
                 for p in statement.properties:
                     given = flags.get(p.condition)
-                    if p.condition is not None and hasattr(given, 'data'):                   # it has it if the argument has
+                    if hasattr(given, 'data') or isinstance(given, tuple) and p.condition != 'sharing':      # it has it if the argument has
                         if not has(p.word, given):
                             continue
                     elif not is_asked_for(p, flags, spec.who, target):
@@ -299,7 +302,7 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
                         _record(spec, 'returns refused', '%s: %s does not have what its type states: %s'
                                 % (spec.who, target, p.word), None)
     except Exception as e:                           # noqa: BLE001 (the tool never raises)
-        _record(spec, 'not checkable', 'the tool failed on a property: %s: %s' % (type(e).__name__, e), None)
+        _record(spec, 'returns not checkable', 'the tool cannot ask a stated property: %s: %s' % (type(e).__name__, e), None)
     finally:
         _ASKING[0] = False
 
