@@ -79,6 +79,11 @@ in the open; an agent that wants a new one has to change the function's type; an
   says something an object has, and none what it lacks, and `F` and `G` may be the same frame, so no two statements contradict each
   other with certainty.
 
+- **Four rulings after the pilot of the audit** (the maintainer, 2026-12-22), in `AUDIT_BRIEF.md`, "Rulings": no function closes a wide leg without being asked
+  ("No, absolutely not. This is a super firm no. This is exactly the kind of drift we are seeking to rectify"), with his two caveats; stacks broadcast
+  only where declared `~C`; the backend states its needs about numbers ("even more important in the backend because they do not have the checks to rely
+  on"); aligning a padded frame takes a frame of any ranks and returns a minimal one.
+
 ## Proposed
 
 - **Words from a closed list**, from what the code checks today: orthogonal, orthonormal frame, tied, minimal ranks, gauged.

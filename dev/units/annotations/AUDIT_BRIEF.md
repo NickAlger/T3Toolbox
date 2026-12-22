@@ -5,7 +5,23 @@ does not know the library can read what is required at a glance, and later work 
 missing, typing that is wrong, and requirements that are not the function's own.
 
 **Read first**, in this order: `CLAUDE.md` ("Objects, tiers, preconditions, and limitations", "Types in signatures"),
-`docs/type_patterns.md`, `docs/contributor/signature_style.md`, `dev/units/annotations/PRECONDITIONS_proposal.md` ("Agreed"). Then your files.
+`docs/type_patterns.md` (section 7 has the property words), `docs/contributor/signature_style.md`. Then the rulings below, and your files.
+
+## Rulings (the maintainer's, with their reasons)
+
+- **A function does not close a wide boundary leg unless the user asks** (very firm). If the function makes sense with the legs open, it keeps them
+  open. The user calls `squash_tails` afterwards, if at all. Arguments that already exist (`left_boundary='ones'`) stay; no new ones are
+  added. Where the output is squashed, that is a property of the return. Judgement: squashing that *is* the function's meaning is right
+  (`squash_tails`), and so is squashing done inside, on the way to an answer that is correct for the open input too, as
+  `MANIFOLD.inner` gauges its operands. The test is whether a user could tell from the results.
+- **A stack broadcasts only where the type says so**, `~C`. An operand with no stack does not stand for the same thing at every stack element.
+- **A signature states the needs about numbers too** (`orthonormal frame`, `tied`, ...), also in the backend, which checks none of them (very firm).
+  "The signature states the mathematical definition", and in the backend it is all a user has to go by. State it beside the raw data:
+  `Annotated[Tuple[...], Spec(properties='orthonormal frame')]`.
+- **Preconditions and limitations.** A property is what the mathematics needs; a limitation is what only this implementation needs, in the same words
+  (`limitations='squashed'`). No stack is a shape without `C`, with the comment `no stack: a limitation`.
+- **One object has one padding** for each kind of edge; two objects may have two, wherever the function works that way.
+- **A property of a return is stated for arguments that are what their own types say.**
 
 ## For each function, private ones included
 
@@ -13,8 +29,9 @@ missing, typing that is wrong, and requirements that are not the function's own.
    what that needs of its arguments: which spaces, which stacks (`W`, `K`, `C`), which ranks are shared and which are free, open or
    wide boundary legs, non-minimal ranks, a stack. Only then read the signature and the body.
 2. **Compare** with what the signature says, what the body checks or silently assumes, and what comments and the docstring say.
-3. **The twin.** The ragged and the uniform function of one name should ask for the same things and promise the same things. A
-   difference is a finding, unless it is on `tests/ragged_twin_differences.json` with a good reason.
+3. **The twin.** Run the ragged and the uniform function of one name on the same inputs, good and bad: wide legs, a stack beside none,
+   non-minimal ranks, gaps in the masks, a list for a tuple. Most of the pilot's bugs came from this. They should ask for the same
+   things and promise the same things; a difference is a finding, unless it is on `tests/ragged_twin_differences.json` with a good reason.
 
 What to look for:
 
@@ -34,27 +51,38 @@ your own (`to_dense`, a hand-written `einsum`). Many plausible claims about this
 
 ## What you change, and what you send back
 
-**Change** (the obvious): types that are missing or wrong, comments that become types, properties of returns that you measured. The
-numbers a function returns do not change, and no call that works is refused afterwards.
+**Change** (the obvious): types that are missing or wrong; comments that become types; properties of returns that you measured; a need about
+numbers that the docstring states and the type does not (in the backend; on the frontend a stated need is checked, so send it back); a
+limitation that is already enforced, in this function or in the one it calls, and not stated. The numbers a function returns do not change, and no
+call that works is refused afterwards.
 
 **Send back**, unchanged in the code, whatever changes which calls are accepted or what a message says to do: removing, adding or
 relabelling a requirement; a bug; a type the language cannot state, or that would need a new word; a function whose purpose you cannot state
-in a line; two readings that are both defensible. **Never add a precondition or a limitation.** Do not extend the type language, and do
+in a line; two readings that are both defensible. **Never add a requirement that the function did not have.** Do not extend the type language, and do
 not edit files outside your share, except for a test's committed list that your change makes stale (`tests/*.json`) and new tests of your own.
+
+Known traps. A tree of objects (`stack`, `unstack`) stays a comment. A class's bare name on a return claims the sizes of `self`: write the shapes out
+where they differ. A class whose fields other files use, and its field types, belong to the share that has its file: send back what you
+would change. A letter that is both a padded width and a family is read as neither. The language cannot say "gauged if both are", or a property of
+one argument inherited from another kind of object: leave a comment.
 
 Do not rename, reformat or rewrite code. Comments and alignment carry meaning: read your diff.
 
 ## Checking
 
-Run the tests of your files, one test file at a time, each under two minutes; the machine is shared and small, so no full suite, no `-n`, and no
-long scripts. Always run at the end:
+The machine is shared and small: one test file at a time, no `-n`, no full suite; the curvature tests take two to three minutes, others should not.
+At the end run:
 
     tests/test_comment_checks.py tests/test_ragged_twins.py tests/test_what_functions_ask.py tests/test_signature_comment_ratchet.py
     python tools/check_signature_columns.py
     the doctests of your files (pytest --doctest-modules FILE)
 
-and once more the tests of your files in test mode, which checks what functions return against what their signatures say:
-`T3TOOLBOX_TYPE_TEST_MODE=FOLDER pytest ...`, then `python tools/signature_comments.py check-findings FOLDER`.
+and once more the tests of your files in test mode, which checks what functions return against what their signatures say, properties
+included: `T3TOOLBOX_TYPE_TEST_MODE=FOLDER pytest FILE`, a folder for each test file, then `python tools/signature_comments.py
+check-findings FOLDER`. "Not checkable" on one of your functions means that what you stated was never compared: look into it.
+
+The committed lists have commands: `python tests/test_what_functions_ask.py`; `python tools/signature_comments.py write-baseline` and
+`write-check-findings` (then fill in the reasons of new entries by hand). Other agents edit these lists too: change only your entries.
 
 Commit in your own checkout, in small commits with plain messages. Do not push and do not merge.
 
