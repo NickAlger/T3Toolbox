@@ -8,6 +8,7 @@ Squash tails, segment/concatenate, stack/unstack, core-shape utilities, and the 
 (``t3_absorb_weights`` / ``t3_{concatenate,kronecker}_weights``).
 """
 from typing import Annotated, Any, List, Literal, Optional, Sequence, Tuple, Union
+import numpy as np
 import math
 
 import t3toolbox.backend.base.linalg as linalg
@@ -202,8 +203,6 @@ def t3_concatenate(
             raise ValueError('t3_concatenate: xx[%d] and xx[%d] do not meet at their seam: the last TT rank of xx[%d] '
                              'is %d and the first TT rank of xx[%d] is %d.'
                              % (k - 1, k, k - 1, before['r'][before['d']], k, after['r'][0]))
-    if len(xx) == 1:
-        return xx[0]
     return (sum((tuple(x[0]) for x in xx), ()), sum((tuple(x[1]) for x in xx), ()))
 
 
@@ -325,12 +324,7 @@ def t3_sum(
     use_jax = tree_contains_jax((tucker_cores, tt_cores))
     xnp, _, _ = get_backend(False, use_jax)
 
-    if axis is None:
-        axis = list(range(d))
-    elif not isinstance(axis, Sequence):
-        axis = [axis]
-    else:
-        axis = list(axis)
+    axis = list(range(d)) if axis is None else [int(ax) for ax in np.atleast_1d(np.asarray(axis, dtype=int))]
 
     for ii, ax in enumerate(axis):
         if ax < 0:

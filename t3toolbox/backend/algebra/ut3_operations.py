@@ -498,6 +498,11 @@ def ut3_stack(
     first = _first_data_leaf(xx)        # shape is shared across the stack -> read once (manual drill)
     shape = first[2]
     d = first[0].shape[0]
+    shapes = []
+    stacking.apply_func_to_leaf_subtrees(xx, lambda leaf: shapes.append(tuple(leaf[2])), ut3_leaf_structure(d))
+    if len(set(shapes)) > 1:
+        raise ValueError('ut3_stack: a stack has one shape: the mode sizes N of its elements must be the same; got %s'
+                         % sorted(set(shapes)))
 
     # Stack the supercores and the masks via SEPARATE stacking.stack calls. stacking.stack infers ONE
     # backend per call (tree_contains_jax over the whole tree), so a mixed (jax supercore + host mask) call

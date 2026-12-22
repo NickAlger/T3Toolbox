@@ -114,9 +114,9 @@ def trees_have_same_structure(
     >>> stacking.trees_have_same_structure(T, LS)
     False
     """
-    if not isinstance(tree1, Sequence): # t1 is a leaf -> t2 must be a leaf
-        return not isinstance(tree2, Sequence)
-    elif not isinstance(tree2, Sequence): # t2 is a leaf -> t1 must be a leaf
+    if not _is_branch(tree1): # t1 is a leaf -> t2 must be a leaf
+        return not _is_branch(tree2)
+    elif not _is_branch(tree2): # t2 is a leaf -> t1 must be a leaf
         return False
     else: # recurse subtrees
         if len(tree1) != len(tree2):
@@ -246,6 +246,23 @@ def stack(
 
     num_stacking_levels = len(axes)
     template = get_template(T, num_stacking_levels)
+
+    # what is read off the first branch must hold of all: nothing beyond it would be kept
+    def check(node, lengths):
+        if not lengths:
+            if not trees_have_same_structure(node, template):
+                raise ValueError('stack: the objects of a stack have one structure; one of them differs from the first')
+            return
+        if not _is_branch(node) or len(node) != lengths[0]:
+            raise ValueError('stack: at each level the tree has branches of one length; the first has %d' % lengths[0])
+        for branch in node:
+            check(branch, lengths[1:])
+
+    lengths, node = [], T
+    for _ in range(num_stacking_levels):
+        lengths.append(len(node))
+        node = node[0]
+    check(T, lengths)
 
     # 2. Recursive function to rebuild the structure
     def reconstruct(template_node, path_to_leaf):
@@ -381,23 +398,20 @@ def unstack(
     >>> print(np.linalg.norm(A - T))
     0.0
     """
-    def get_stack_info(x):
+    def stack_shapes(x):                             # each array's own: a negative axis counts from its own end
         if is_ndarray(x):
-            return x.shape, x.ndim
-        for item in x:
-            res = get_stack_info(item)
-            if res: return res
+            return [tuple(x.shape[ax] for ax in axes)]
+        return [found for item in x for found in stack_shapes(item)] if isinstance(x, (list, tuple)) else []
 
-    full_shape, ndim = get_stack_info(S)
-
-    # Normalize axes: convert negative integers to positive equivalents
-    norm_axes = [ax if ax >= 0 else ax + ndim for ax in axes]
-    stack_shape = [full_shape[ax] for ax in norm_axes]
+    found = stack_shapes(S)
+    if len(set(found)) > 1:
+        raise ValueError('unstack: the arrays have different sizes at the axes %s: %s' % (tuple(axes), sorted(set(found))))
+    stack_shape = found[0] if found else ()
 
     def slice_leaves(obj, current_indices):
         if is_ndarray(obj):
             idx = [slice(None)] * obj.ndim
-            for ax, val in zip(norm_axes, current_indices):
+            for ax, val in zip(axes, current_indices):
                 idx[ax] = val
             return obj[tuple(idx)]
         if isinstance(obj, (list, tuple)):

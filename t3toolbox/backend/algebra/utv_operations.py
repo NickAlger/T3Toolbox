@@ -37,6 +37,7 @@ import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.base.linalg as linalg
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import _supercore_real_slots, _select_real_slots
+from t3toolbox.backend.algebra.algebra_types import UNIFORM_COORDINATES, UNIFORM_FRAME
 from t3toolbox.backend.base.type_patterns import Spec, TypeMatch, match_types
 
 __all__ = [
@@ -215,6 +216,7 @@ def utv_stack_frame_stack(
     n_tangent = ufv_operations._first_data_leaf(coordinates_tree)[0].ndim - 3 # |K| of a (V, H) leaf
     axes = tuple(range(1 + n_tangent, 1 + n_tangent + n_frame))              # C after K
     coordinates = tuple(stacking.stack(coordinates_tree, axes))
+    match_types('utv_stack_frame_stack', frames=(frame_data, UNIFORM_FRAME), coordinates=(coordinates, UNIFORM_COORDINATES))
     return frame_data, coordinates
 
 
@@ -236,6 +238,8 @@ def utv_sum_tangent_stack(
     tkv, ttv = coordinates
     xnp, _, _ = get_backend(True, tree_contains_jax((tkv, ttv)))
 
+    if not 0 <= n_tangent <= tkv.ndim - 3:
+        raise ValueError('utv_sum_tangent_stack: n_tangent = %d, for coordinates with %d stack axes' % (n_tangent, tkv.ndim - 3))
     if axis is None:
         k_axes = tuple(range(1, 1 + n_tangent))
     else:
@@ -329,9 +333,11 @@ def utv_to_ut3(
     xnp, _, _ = get_backend(True, use_jax)
 
     if shared_data is not None and sharing_module.nontrivial_groups(shared_data.groups):
+        sharing_module._validate_group_tucker_rank_masks(frame_masks[0], shared_data.groups)     # slot by slot
         ddots = sharing_module.fv_tied_ambient_directions((tkv, ttv), shared_data)
-        nD_pad, nU_pad = down_sc.shape[-2], up_sc.shape[-2]
-        pad = nD_pad - nU_pad
+        width = max(down_sc.shape[-2], up_sc.shape[-2])     # the second blocks' Tucker width: V's nU, or a tied one's nD
+        rows = lambda a: xnp.concatenate([a, xnp.zeros(a.shape[:-2] + (width - a.shape[-2], a.shape[-1]))], axis=-2)
+        slots = lambda m: np.concatenate([m, np.zeros(m.shape[:-1] + (width - m.shape[-1],), bool)], axis=-1)
         d0 = down_sc.shape[0]
         ss_v = tkv.shape[1:-2]                              # K + C
         n_K0 = len(ss_v) - (down_sc.ndim - 3)
@@ -346,21 +352,16 @@ def utv_to_ut3(
         for ii in range(d0):
             if ii in mode_slot:
                 gi, jj = mode_slot[ii]
-                tkv_slices.append(ddots[gi])                             # ONE array per group, (K+C)+(nD, N)
-                up_slices.append(shared_data.centers[gi][jj])            # H_i replaces U_i, (C)+(rL, nD, rR)
-                block_masks.append(down_mask_v[ii])
+                tkv_slices.append(rows(ddots[gi]))                             # ONE array per group, (K+C)+(nD, N)
+                up_slices.append(rows(shared_data.centers[gi][jj]))            # H_i replaces U_i, (C)+(rL, nD, rR)
+                block_masks.append(slots(down_mask_v[ii]))
             else:
-                v = tkv[ii]
-                tkv_slices.append(xnp.concatenate(
-                    [v, xnp.zeros(v.shape[:-2] + (pad, v.shape[-1]))], axis=-2))
-                U = up_sc[ii]
-                up_slices.append(xnp.concatenate(
-                    [U, xnp.zeros(U.shape[:-2] + (pad, U.shape[-1]))], axis=-2))
-                block_masks.append(np.concatenate(
-                    [var_up_mask[ii], np.zeros(var_up_mask[ii].shape[:-1] + (pad,), bool)], axis=-1))
-        tkv = xnp.stack(tkv_slices, axis=0)                 # (d,)+K+C+(nD, N)
-        up_sc = xnp.stack(up_slices, axis=0)                # (d,)+C+(rL, nD, rR)
-        var_up_mask = np.stack(block_masks, axis=0)         # (d,)+K+C+(nD,), HOST
+                tkv_slices.append(rows(tkv[ii]))
+                up_slices.append(rows(up_sc[ii]))
+                block_masks.append(slots(var_up_mask[ii]))
+        tkv = xnp.stack(tkv_slices, axis=0)                 # (d,)+K+C+(width, N)
+        up_sc = xnp.stack(up_slices, axis=0)                # (d,)+C+(rL, width, rR)
+        var_up_mask = np.stack(block_masks, axis=0)         # (d,)+K+C+(width,), HOST
 
     d  = down_sc.shape[0]
     nD = down_sc.shape[-2]; N = down_sc.shape[-1]; nU = up_sc.shape[-2]
@@ -1502,6 +1503,8 @@ def utv_concatenate(
     stacks = {tuple(c[0].shape[1:-2]) for _, c in pieces}
     if len(stacks) > 1:
         raise ValueError('utv_concatenate: the pieces have different stacks K + C %s' % sorted(stacks))
+    for k, (f, c) in enumerate(pieces):
+        match_types('utv_concatenate', **{'frames[%d]' % k: (f, UNIFORM_FRAME), 'coordinates[%d]' % k: (c, UNIFORM_COORDINATES)})
     D, U, L, R = frame[:4]
     N, nD, nU, rL, rR = D.shape[-1], D.shape[-2], U.shape[-2], L.shape[-1], R.shape[-1]
     xnp, _, _ = get_backend(True, tree_contains_jax([c for _, c in pieces]))

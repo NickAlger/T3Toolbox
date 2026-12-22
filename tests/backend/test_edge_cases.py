@@ -1,0 +1,124 @@
+"""Backend functions on inputs that used to be answered wrongly without a word, or refused though they make sense. Found by the
+signature audit (2026-12-22)."""
+import unittest
+
+import numpy as np
+
+import t3toolbox as t3t
+import t3toolbox.manifold as t3m
+import t3toolbox.uniform_tangent_vectors as ubv
+from t3toolbox.backend.algebra import sharing, stacking, t3_operations, ut3_linalg, ut3_operations, utv_operations
+from t3toolbox.backend.base import common, corewise as cw
+
+T3, UT3, M = t3t.TuckerTensorTrain, t3t.UniformTuckerTensorTrain, t3m.MANIFOLD
+
+
+class TestTrees(unittest.TestCase):
+    def test_nothing_of_a_tree_is_dropped(self):
+        a, b, c = np.ones(2), 2 * np.ones(2), 3 * np.ones(2)
+        np.testing.assert_array_equal(stacking.stack(((a, b), (b, c)), (0, 1)), [[a, b], [b, c]])
+        for tree, axes in ((((a,), (b, c)), (0, 1)), (((a,), (b, c)), (0,)), (((a, b), (c, (a,))), (0,))):
+            with self.subTest(tree=len(tree)), self.assertRaisesRegex(ValueError, 'stack: '):
+                stacking.stack(tree, axes)
+
+    def test_a_negative_axis_counts_from_each_arrays_own_end(self):
+        A, B = np.arange(8.).reshape(4, 2), np.arange(60.).reshape(5, 6, 2)
+        first, second = stacking.unstack((A, B), (-1,))
+        for k, (x, y) in enumerate((first, second)):
+            np.testing.assert_array_equal(x, A[:, k])
+            np.testing.assert_array_equal(y, B[:, :, k])
+        with self.assertRaisesRegex(ValueError, 'different sizes'):
+            stacking.unstack((A, B), (0,))
+
+    def test_strings_are_leaves(self):
+        self.assertTrue(stacking.trees_have_same_structure(('ab', 1), ('c', 2)))
+        self.assertFalse(stacking.trees_have_same_structure(('ab', 1), (('c',), 2)))
+
+    def test_corewise(self):
+        X = (np.ones(2), (np.ones(3), ()))
+        for f in (lambda: cw.corewise_map(lambda a, b: a + b, (np.ones(2),) * 2, (np.ones(2),)), lambda: cw.corewise_map(max, X, X[:1])):
+            with self.assertRaisesRegex(ValueError, 'different structures'):
+                f()
+        zeros = cw.corewise_zeros_like((np.array([1.0, np.nan, np.inf]), (2, 3.0)))
+        np.testing.assert_array_equal(zeros[0], np.zeros(3))
+        self.assertEqual(zeros[1], (0, 0.0))
+        self.assertEqual(cw.corewise_stack_dot(X, X, 0), 5.0)
+        with self.assertRaisesRegex(ValueError, 'out of range'):
+            cw.corewise_stack_sum((np.ones((2, 3)),), 1, 1)
+
+
+class TestT3s(unittest.TestCase):
+    def setUp(self):
+        np.random.seed(0)
+
+    def test_a_uniform_stack_has_one_shape(self):
+        x, y = (UT3.from_t3(T3.randn(N, (2, 2), (1, 2, 1)), N=7).data for N in ((5, 7), (7, 5)))
+        with self.assertRaisesRegex(ValueError, 'one shape'):
+            ut3_operations.ut3_stack((x, y))
+        self.assertEqual(ut3_operations.ut3_stack((x, x))[0].shape[1], 2)
+
+    def test_the_axes_of_a_sum(self):
+        x = T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+        for axis in (np.array([0, 1]), [0, 1], (0, -2), np.int64(2)):
+            over = tuple(int(k) for k in np.atleast_1d(axis))
+            np.testing.assert_allclose(x.sum(axis).to_dense(), x.to_dense().sum(axis=over), atol=1e-12)
+
+    def test_one_segment_given_as_lists(self):
+        x = T3.randn((5, 6), (2, 3), (1, 2, 1)).data
+        self.assertEqual([type(f) for f in t3_operations.t3_concatenate([tuple(map(list, x))])], [tuple, tuple])
+
+    @unittest.skipUnless(common.jax_available, 'jax is not installed')
+    def test_a_uniform_t3_times_a_traced_number(self):
+        import jax
+        x = T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+        for y in (x, UT3.from_t3(x)):
+            got = jax.jit(lambda s: (y * s).to_dense())(jax.numpy.array(2.0))
+            np.testing.assert_allclose(got, 2.0 * np.asarray(x.to_dense()), rtol=1e-4)
+        self.assertTrue(common.tree_contains_jax(ut3_linalg.ut3_scale(UT3.from_t3(x).data, jax.numpy.array(2.0))[0]))
+
+
+class TestTangents(unittest.TestCase):
+    def setUp(self):
+        np.random.seed(0)
+
+    def test_the_pieces_of_a_uniform_tangent_fit_together(self):
+        f = M.base_point(UT3.from_t3(T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))).frame
+        V, H = M.randn(f).coordinates
+        utv_operations.utv_concatenate([(f.data, (V, H))])
+        for bad in ((V[..., :-1, :], H), (V[:-1], H)):
+            with self.assertRaisesRegex(ValueError, r'^utv_concatenate: '):
+                utv_operations.utv_concatenate([(f.data, bad)])
+            with self.assertRaisesRegex(ValueError, r'^utv_stack_frame_stack: '):
+                utv_operations.utv_stack_frame_stack(((f.data, bad), (f.data, bad)))
+        with self.assertRaisesRegex(ValueError, 'n_tangent = 3'):
+            utv_operations.utv_sum_tangent_stack((V, H), 3)
+
+    def test_the_shared_retraction_on_raw_data(self):
+        """Tied modes keep their real slots in the same places, or are refused; and the up slots may be padded wider than the down ones."""
+        S = t3m.shared(M, (0, 0, 1))
+        p = S.base_point(T3.randn((6, 6, 5), (2, 2, 2), (1, 2, 2, 1)))
+        v = S.randn(p)
+        expected = np.asarray(S.retract(p, v).to_dense())
+        dense = lambda out: np.asarray(ubv._ut3_from_data(out).to_dense())
+        groups = ((0, 1), (2,))
+        for nD, nU in ((3, 2), (3, 5), (2, 4), (4, 4)):
+            up, uv = ubv.UT3BasePoint.from_t3basepoint(p, nD=nD, nU=nU), ubv.UT3Tangent.from_t3tangent(v, nD=nD, nU=nU)
+            aux = sharing.ufv_shared_frame_data(up.frame.data, up.centers, groups)
+            with self.subTest(nD=nD, nU=nU):
+                out = utv_operations.utv_retract(up.frame.data, up.centers, uv.coordinates, shared_data=aux)
+                np.testing.assert_allclose(dense(out), expected, atol=1e-10)
+        up, uv = ubv.UT3BasePoint.from_t3basepoint(p, nD=3), ubv.UT3Tangent.from_t3tangent(v, nD=3)
+        aux = sharing.ufv_shared_frame_data(up.frame.data, up.centers, groups)
+        D, U, L, R, shape, masks = up.frame.data
+        D, L, R, down = (np.array(a) for a in (D, L, R, masks[0]))
+        (Vc, Hc), (V, H), move = up.centers, uv.coordinates, [0, 2, 1]
+        Hc, H = np.array(Hc), np.array(H)
+        D[1], down[1] = D[1][move], down[1][move]
+        for a in (L, R, Hc, H):
+            a[1] = a[1][:, move]
+        with self.assertRaisesRegex(ValueError, 'sharing group'):
+            utv_operations.utv_retract((D, U, L, R, shape, (down,) + masks[1:]), (Vc, Hc), (V, H), shared_data=aux)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -83,7 +83,7 @@ def ut3_scale(
     p = match_types(ut3_scale, locals())
     tk, tt, shape, masks = x
     s_C11 = s if p.took['s'] == 'shape=()' else s[..., None, None]  # a stack of numbers, against a core's two axes
-    use_jax = tree_contains_jax(x[:2])
+    use_jax = tree_contains_jax((x[:2], s))
     xnp, _, _ = get_backend(True, use_jax)
     scaled = xnp.concatenate([tk[:-1], s_C11 * tk[-1:]], axis=0)
     return scaled, tt, shape, masks

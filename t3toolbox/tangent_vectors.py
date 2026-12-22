@@ -1629,11 +1629,7 @@ class _CoordinatesAtFrame(common.ExplicitEquality):
         Spec(name='coordinates.H',           len='d', elm_shape='T+(rL[i], nD[i], rR[i+1])')
     ]:  # of this class; T: K + C without the summed axes of K
         """The sum over the stack ``K`` (``axis`` indexes within ``K``; default all of it)."""
-        n_tangent = len(self.tangent_stack_shape)
-        for k in () if axis is None else axis if isinstance(axis, (tuple, list)) else (axis,):
-            if not -n_tangent <= k < n_tangent:
-                raise ValueError('sum_tangents: axis %d out of range for %d tangent-stack axes' % (k, n_tangent))
-        return self._like(cw.corewise_stack_sum(self.coordinates, axis, n_tangent))
+        return self._like(cw.corewise_stack_sum(self.coordinates, axis, len(self.tangent_stack_shape)))
 
     def unstack_tangents(self):  # of this class if K = (), else a nested tuple of them
         """Unstack over ``K`` into a nested tuple shaped like ``K``; every leaf holds the same frame object."""

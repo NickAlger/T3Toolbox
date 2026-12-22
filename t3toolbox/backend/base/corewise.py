@@ -117,7 +117,7 @@ def corewise_scale(
 def corewise_zeros_like(
         X: NDArrayTree,  # any nested tree of ints/floats/arrays
 ) -> NDArrayTree:  # zeros with X's tree structure and leaf shapes (numpy/jax inferred from X)
-    '''Tree of zeros matching ``X``'s structure and leaf shapes/backend (``= corewise_scale(X, 0)``).
+    '''Tree of zeros matching ``X``'s structure and leaf shapes/backend. ``X``'s values are not read: a ``nan`` gives 0.
 
     Examples
     --------
@@ -127,7 +127,9 @@ def corewise_zeros_like(
     >>> print(cw.corewise_zeros_like(X))
     (array([0., 0., 0.]), (0.0, (), array([0., 0.])))
     '''
-    return corewise_scale(X, 0)
+    use_jax = tree_contains_jax(X)
+    xnp, _, _ = get_backend(False, use_jax)
+    return corewise_map(lambda x: xnp.zeros_like(x) if is_ndarray(x) else type(x)(0), X)
 
 
 def corewise_map(
@@ -148,6 +150,8 @@ def corewise_map(
     (array([1., 1.]), (9.0,))
     '''
     if isinstance(Xs[0], list) or isinstance(Xs[0], tuple):
+        if any(not isinstance(X, (list, tuple)) or len(X) != len(Xs[0]) for X in Xs):
+            raise ValueError('corewise_map: the trees have different structures')
         return tuple([corewise_map(f, *xs) for xs in zip(*Xs)])
     return f(*Xs)
 
@@ -258,11 +262,7 @@ def corewise_stack_dot(
             raise TypeError('corewise: expected a list/tuple of arrays matching X, got %s' % type(Y).__name__)
         if len(X) != len(Y):
             raise ValueError('corewise: core-tuple length mismatch, %d vs %d' % (len(X), len(Y)))
-        terms = [corewise_stack_dot(x, y, n_stack, m) for x, y, m in zip(X, Y, _mask_children(X, mask))]
-        out = terms[0]
-        for term in terms[1:]:
-            out = out + term
-        return out
+        return sum((corewise_stack_dot(x, y, n_stack, m) for x, y, m in zip(X, Y, _mask_children(X, mask))), 0.0)
     else:
         return xnp.sum(_selected(X, mask) * _selected(Y, mask), axis=tuple(range(n_stack, xnp.ndim(X))))
 
@@ -317,12 +317,12 @@ def corewise_stack_sum(
     (4,)
     '''
     if axis is None:
-        stack_axes = tuple(range(n_stack))
-    elif not isinstance(axis, (tuple, list)):
-        stack_axes = ((axis + n_stack) if axis < 0 else axis,)
-    else:
-        stack_axes = tuple((ax + n_stack) if ax < 0 else ax for ax in axis)
-    return corewise_sum(X, axis=stack_axes)
+        axis = tuple(range(n_stack))
+    axes = axis if isinstance(axis, (tuple, list)) else (axis,)
+    for ax in axes:
+        if not -n_stack <= ax < n_stack:
+            raise ValueError('corewise_stack_sum: axis %d out of range for %d stack axes' % (ax, n_stack))
+    return corewise_sum(X, axis=tuple(ax % n_stack for ax in axes))
 
 
 def corewise_norm(
