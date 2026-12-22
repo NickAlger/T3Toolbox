@@ -363,7 +363,7 @@ def gradient_descent(
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
         ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks; tied if the geometry is shared;
-            #   no stack: a limitation; on a manifold geometry squashed (and uniform: d >= 2), limitations
+            #   no stack, squashed (and on a uniform manifold geometry d >= 2): limitations
         regularizer:              Optional[Regularizer] = None,
         n_iter:                   int = 100,
         gtol_rel:                 float = 1e-8,            # stop when ‖g‖ <= gtol_rel * ‖g_0‖
@@ -448,7 +448,7 @@ def mc_sgd(
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
         ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks; tied if the geometry is shared;
-            #   no stack: a limitation; on a manifold geometry squashed (and uniform: d >= 2), limitations
+            #   no stack, squashed (and on a uniform manifold geometry d >= 2): limitations
         rng:          np.random.Generator,           # passed to the draw each step
         batch_size:   int,                           # samples per minibatch (the default flat draw's; unread with a draw)
         regularizer:  Optional[Regularizer] = None,  # not scaled on a draw
@@ -513,7 +513,7 @@ def adam(
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
         ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks; tied if the geometry is shared;
-            #   no stack: a limitation; on a manifold geometry squashed (and uniform: d >= 2), limitations
+            #   no stack, squashed (and on a uniform manifold geometry d >= 2): limitations
         rng:          np.random.Generator,           # passed to the draw each step
         batch_size:   int,                           # samples per minibatch (the default flat draw's; unread with a draw)
         regularizer:  Optional[Regularizer] = None,  # not scaled on a draw
@@ -1296,7 +1296,7 @@ def newton_cg(
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
         ],  # initial cores (B, G); uniform: the bare supercore pair, at the geometry's masks; tied if the geometry is shared;
-            #   no stack: a limitation; on a manifold geometry squashed (and uniform: d >= 2), limitations
+            #   no stack, squashed (and on a uniform manifold geometry d >= 2): limitations
         regularizer: Optional[Regularizer] = None,
 
         max_newton:              int = 30,      # Newton iterations (history rows) -- rejected trust-region trials included

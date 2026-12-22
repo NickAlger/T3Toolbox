@@ -1289,7 +1289,7 @@ def prepare_fit(
 def local_model(
         geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
         batch:     Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
-        x:         Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # on a manifold geometry squashed: a limitation
+        x:         Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # squashed: a limitation
 
         regularizer:        Optional[Regularizer] = None,
         hessian:            str = 'gauss_newton',                                                     # or 'exact'
