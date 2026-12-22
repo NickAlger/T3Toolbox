@@ -11,7 +11,7 @@
  "t3toolbox/backend/base/corewise.py": 4,
  "t3toolbox/backend/base/linalg.py": 7,
  "t3toolbox/backend/base/type_patterns.py": 2,
- "t3toolbox/backend/reference/sampling_definitions.py": 9,
+ "t3toolbox/backend/reference/sampling_definitions.py": 1,
  "t3toolbox/manifold.py": 2,
  "t3toolbox/tangent_vectors.py": 1,
  "t3toolbox/tucker_tensor_train.py": 3,

@@ -38,8 +38,6 @@ FORMS = {'raw direction': False, "the frame's direction": True}     # the table'
 
 # The table's public names that are not compared, and why.
 NOT_COMPARED = {
-    'r_block_norm_sq': "the reference's return states no pattern",
-    'y_block_norm_sq': "as r_block_norm_sq",
     'nu_dot': "a corewise point's name: the reference's corewise point is the frame (B, G, G, G), under the "
               "manifold names",
     'eta_dot': 'as nu_dot',
@@ -92,6 +90,7 @@ class TestTheTableAgainstTheReference(unittest.TestCase):
             setting = sv._Setting(d=d, order=order, box=F, F_in=F_in, W=W, C=(), sizes=SIZES, kind=kind,
                                   frame_dot=frame_dot, legs=legs)
             given = dict(F=F, W=W, F_leaf=tuple(tuple(map(min, a, F)) for a in F_in))
+            given['D'] = (d,) if kind == 'probe' else ()        # the block sums: one row of slots for each mode
             if kind != 'probe':
                 given['edge'] = ()                  # the reference's one array of apply and entries has no edge
             for name in _compared(kind):
