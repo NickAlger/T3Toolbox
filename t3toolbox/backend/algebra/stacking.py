@@ -12,7 +12,7 @@ supercore representation (``docs/batching_and_stacking.md``).
 ``tree_depth``, ``get_first_leaf`` and ``trees_have_same_structure`` are internal to the library.
 """
 import numpy as np
-from typing import Callable, Sequence, Tuple, Union
+from typing import Any, Callable, Sequence, Tuple, Union
 # from dataclasses import dataclass
 # import functools as ft
 
@@ -35,29 +35,29 @@ __all__ = [
 ]
 
 
-def _is_branch(t) -> bool:
+def _is_branch(t: Any) -> bool:
     """A tree BRANCH is a non-string sequence. ``str``/``bytes`` are sequences of themselves, so
     treating them as branches recurses forever; every tree recursion here uses this."""
     return isinstance(t, Sequence) and not isinstance(t, (str, bytes))
 
 
 def tree_depth(
-        t,  # nested tuples of leaves
+        t: Any,  # nested tuples of leaves
 ) -> int:  # nesting depth (0 for a bare leaf)
     if not _is_branch(t):
         return 0
     return tree_depth(t[0])+1
 
 def get_first_leaf(
-        xx,  # nested tuples of leaves
-):  # the first leaf, drilling down xx[0]...[0]
+        xx: Any,  # nested tuples of leaves
+) -> Any:  # the first leaf, drilling down xx[0]...[0]
     if not _is_branch(xx):
         return xx
     return get_first_leaf(xx[0])
 
 def trees_have_same_structure(
-        tree1,  # nested tuples of leaves (the structure to check)
-        tree2,  # nested tuples of leaves (the structure to check against)
+        tree1: Any,  # nested tuples of leaves (the structure to check)
+        tree2: Any,  # nested tuples of leaves (the structure to check against)
 ) -> bool:  # True iff tree1 and tree2 have identical nesting structure
     """Checks if two trees (nested sequences) have the same structure.
 
@@ -125,10 +125,10 @@ def trees_have_same_structure(
 
 
 def apply_func_to_leaf_subtrees(
-        tree,            # nested tuples; each leaf is itself a subtree shaped like leaf_structure
-        func: Callable,  # applied to each leaf-subtree
-        leaf_structure,  # nested-tuple template defining what counts as one leaf
-):
+        tree:            Any,                   # nested tuples; each leaf is itself a subtree shaped like leaf_structure
+        func:            Callable[[Any], Any],  # applied to each leaf-subtree
+        leaf_structure:  Any,                   # nested-tuple template defining what counts as one leaf
+) -> Any:  # the tree with each leaf-subtree replaced by func of it
     """Apply a function to all "leafs" in a tree.
     A "leaf" is, itself, a subtree with the structure given in leaft_structure.
 
@@ -152,9 +152,10 @@ def apply_func_to_leaf_subtrees(
 
 
 def stack(
-        T,                    # array-like tree: nested tuples of arrays, one per stack element
-        axes: Sequence[int],  # one per stacking level: the target array axis of that level
-):
+        T:     Union[NDArray, float, Tuple[Any, ...]],  # nested tuples, a level per stacking level; each leaf one object: an array or
+                                                        #   number, or nested tuples of them, of one structure and the same shapes
+        axes:  Sequence[int],                           # one per stacking level: the target array axis of that level
+) -> Union[NDArray, Tuple[Any, ...]]:  # one object of that structure, each array with the stack at axes
     """Stack array-like nested tree structure.
 
     Examples
@@ -282,9 +283,9 @@ def stack(
 
 
 def unstack(
-        S,                    # tree of arrays (or single array) carrying stack axes to split out
-        axes: Sequence[int],  # one per stacking level: the array axis unstacked into that level
-):
+        S:     Union[NDArray, Tuple[Any, ...]],  # an array, or nested tuples of arrays, all with the stack at axes
+        axes:  Sequence[int],                    # one per stacking level: the array axis unstacked into that level
+) -> Union[NDArray, Tuple[Any, ...]]:  # nested tuples, a level per axis; each leaf one object of the structure of S
     """Unstack nested sequence of arrays along specificed array axes.
 
     Examples
@@ -412,9 +413,9 @@ def unstack(
 
 
 def sum_leafs_along_axes(
-        S,                                  # tree of NDArrays (or single NDArray)
-        axes: Union[int, Tuple[int, ...]],  # array axes summed in every leaf
-):
+        S:     Union[NDArray, Tuple[Any, ...]],  # tree of NDArrays (or single NDArray)
+        axes:  Union[int, Tuple[int, ...]],      # array axes summed in every leaf
+) -> Union[NDArray, Tuple[Any, ...]]:  # the same tree, those axes gone
     """Sum leafs of a tree of NDArrays along specified axes.
 
     Examples
@@ -441,12 +442,9 @@ def sum_leafs_along_axes(
 
 
 def basic_ragged_unstack(
-        x:                               Tuple[
-            Tuple[NDArray, ...],     # stacked ragged array tuple (leading axes are the stack)
-            ...,
-        ],
-        first_leaf_num_nonstacking_axes: int,  # ndim of x[0][0] excluding stack axes -> infers stack rank
-):                                       # array-like tree of ragged array tuples
+        x:                                Tuple[Tuple[NDArray, ...], ...],  # stacked ragged array tuple (leading axes are the stack)
+        first_leaf_num_nonstacking_axes:  int,                              # ndim of x[0][0] excluding stack axes -> infers stack rank
+) -> Tuple[Any, ...]:  # array-like tree of ragged array tuples
     """Unstack stacked ragged array tuple into array-like tree
     """
     num_stacking_axes = len(x[0][0].shape) - first_leaf_num_nonstacking_axes
@@ -455,11 +453,8 @@ def basic_ragged_unstack(
 
 
 def basic_ragged_stack(
-        xx,  # array-like tree of ragged array tuples (innermost tuple = one ragged object)
-) -> Tuple[
-    Tuple[NDArray, ...],  # single ragged array tuple, tree levels stacked into leading axes
-    ...,
-]:
+        xx: Tuple[Any, ...],  # array-like tree of ragged array tuples (innermost tuple = one ragged object)
+) -> Tuple[Tuple[NDArray, ...], ...]:  # single ragged array tuple, tree levels stacked into leading axes
     """Stack array-like tree of ragged array tuples into single ragged array tuple.
     """
     use_jax = tree_contains_jax(xx)
@@ -471,12 +466,9 @@ def basic_ragged_stack(
 
 
 def basic_uniform_unstack(
-        x:                               Tuple[
-            NDArray,                     # stacked uniform array tuple (supercores; axis 0 reserved, stack follows)
-            ...,
-        ],
-        first_leaf_num_nonstacking_axes: int,  # ndim of x[0] excluding axis-0 + stack axes -> infers stack rank
-):                                       # array-like tree of uniform array tuples
+        x:                                Tuple[NDArray, ...],  # stacked uniform array tuple (supercores; axis 0 reserved, stack follows)
+        first_leaf_num_nonstacking_axes:  int,                  # ndim of x[0] excluding stack axes -> infers stack rank
+) -> Tuple[Any, ...]:  # array-like tree of uniform array tuples
     """Unstack stacked uniform array tuple into array-like tree
     """
     num_stacking_axes = len(x[0].shape) - first_leaf_num_nonstacking_axes
@@ -485,12 +477,9 @@ def basic_uniform_unstack(
 
 
 def basic_uniform_stack(
-        xx,  # array-like tree of uniform array tuples (innermost tuple = one uniform object)
-) -> Tuple[
-    NDArray,  # single uniform array tuple, tree levels stacked after axis 0
-    ...,
-]:
-    """Stack array-like tree of uniform array tuples into single ragged array tuple.
+        xx: Tuple[Any, ...],  # array-like tree of uniform array tuples (innermost tuple = one uniform object)
+) -> Tuple[NDArray, ...]:  # single uniform array tuple, tree levels stacked after axis 0
+    """Stack array-like tree of uniform array tuples into single uniform array tuple.
     """
     use_jax = tree_contains_jax(xx)
     xnp, _, _ = get_backend(False, use_jax)
@@ -501,9 +490,9 @@ def basic_uniform_stack(
 
 
 def tree_zip(
-        T1,  # nested tuples of leaves
-        T2,  # nested tuples of leaves; same structure as T1
-):  # same structure, each leaf a pair (t1, t2)
+        T1:  Any,  # nested tuples of leaves
+        T2:  Any,  # nested tuples of leaves; same structure as T1
+) -> Tuple[Any, ...]:  # same structure, each leaf a pair (t1, t2)
     """Zips two trees with the same structure.
 
     Examples

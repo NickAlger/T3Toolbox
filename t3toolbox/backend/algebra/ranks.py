@@ -42,7 +42,7 @@ _RIGHT = "'ones' | None | (b,) | C+(b,)"
 def normalize_max_ranks(
         spec:    Union[None, int, Sequence[Optional[int]]],  # a sequence has length members
         length:  int,                                        # d for Tucker ranks, d+1 for TT ranks
-) -> Tuple[Optional[int], ...]:  # length members; None where there is no cap
+) -> Annotated[Tuple[Optional[int], ...], Spec(len='length')]:  # None where there is no cap
     '''Normalize a max-rank specification to a per-position tuple.
 
     ``None`` -> no cap anywhere; a scalar caps every position uniformly; a sequence is per-position
@@ -87,7 +87,7 @@ def compute_minimal_ranks(
     Union[
         Annotated[Tuple[int, ...], Spec(name='tt ranks', value='(q[0],...,q[d])')],
         Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
-    ],  # the minimal TT ranks, in the form of tt_ranks
+    ],  # the minimal TT ranks, in the form of tucker_ranks
 ]:
     '''Find minimal ranks for a generic Tucker tensor train with a given structure.
 
@@ -225,7 +225,7 @@ def oversampled_ranks(
         Annotated[Tuple[int, ...], Spec(name='TT ranks', value='(q[0],...,q[d])')],
         Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]
     ],
-]:
+]:  # tuples if tucker_ranks and tt_ranks both are sequences, else arrays
     '''Oversampled working ranks: ``+p`` on every Tucker rank and interior bond, structurally minimal,
     never below the input.
 
@@ -614,7 +614,7 @@ def compute_raw_sweep_ranks(
     Union[
         Annotated[Tuple[int, ...], Spec(name='tt ranks', value='(q[0],...,q[d])')],
         Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
-    ],  # the TT ranks the sweep gives, in the form of tt_ranks
+    ],  # the TT ranks the sweep gives, in the form of tucker_ranks
 ]:
     '''Ranks the T3-SVD sweep produces under hard rank caps -- i.e. the ranks ``t3svd`` returns (it does
     not minimize; see :py:func:`rank_adjustment_sweep`). The sweep is down-orthogonalize,
@@ -741,7 +741,7 @@ def compute_orthogonal_representation_ranks(
         Annotated[Tuple[int, ...], Spec(name='right_ranks', value='(rR[0],...,rR[d])')],
         Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
     ],
-]:
+]:  # in the form of tucker_ranks
     '''The ranks of the frame that the orthogonal representation of a T3 with these ranks has, without computing it.
 
     The recurrence follows the sweeps of
