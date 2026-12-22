@@ -19,7 +19,7 @@ from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 from t3toolbox.backend.base.common import *
 import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.base.linalg as linalg
-from t3toolbox.backend.base.type_patterns import Spec, match_types
+from t3toolbox.backend.base.type_patterns import Spec, TypeMatch, match_types
 
 __all__ = [
     'tt_reverse',
@@ -239,9 +239,15 @@ def tt_change_core_shapes(
 
 
 def _tt_zipper_step(
-        Z:      Annotated[NDArray, Spec(shape='K+C+(a, b)')],  # the carry
-        GA_GB:  Tuple[NDArray, NDArray],                       # core i of each chain, A then B
-) -> Tuple[NDArray, Tuple[NDArray]]:  # the next carry, and Z
+        Z: Annotated[NDArray, Spec(shape='K+C+(a, b)')],  # the carry
+        GA_GB: Tuple[
+            Annotated[NDArray, Spec(name='A', shape='K+C+(a, n, a1)')],
+            Annotated[NDArray, Spec(name='B', shape='C+(b, n, b1)')],
+        ],  # core i of each chain
+) -> Tuple[
+    Annotated[NDArray, Spec(name='next carry', shape='K+C+(a1, b1)')],
+    Tuple[Annotated[NDArray, Spec(name='Z', shape='K+C+(a, b)')]],
+]:
     '''One core of the sweep of :py:func:`tt_zipper_left_to_right`. Closure-free scan body --
     ``docs/contributor/scan_body_principles.md``.'''
     xnp, _, _ = get_backend(True, tree_contains_jax((Z, GA_GB)))   # only xnp; it ignores the flag
@@ -251,8 +257,8 @@ def _tt_zipper_step(
 
 
 def _zipper_end_legs(
-        s:     'TypeMatch',  # the zipper's parse
-        bond:  int,          # 0 or d: the end
+        s:     TypeMatch,  # the zipper's parse
+        bond:  int,        # 0 or d: the end
 ) -> Tuple[int, int]:  # the sizes of the two chains' legs at that end; on a uniform chain, the pads
     if s['form'] == 'uniform':
         return s.pads['coresA']['rA'], s.pads['coresB']['rB']
@@ -266,7 +272,11 @@ def _tt_zipper_start(
         KC:        Annotated[Tuple[int, ...], Spec(value='K+C')],  # the stack of chain A
         rA:        int,                                            # chain A's leg at that end
         rB:        int,                                            # chain B's leg at that end
-        like:      Tuple[NDArray, NDArray],                        # the end core of each chain at that end
+
+        like: Tuple[
+            Annotated[NDArray, Spec(name='A', shape='K+C+(a, n, a1)')],
+            Annotated[NDArray, Spec(name='B', shape='C+(b, n, b1)')],
+        ],  # the end core of each chain at that end
 ) -> Annotated[NDArray, Spec(shape='K+C+(rA, rB)')]:
     """A zipper's first matrix at one end, ``a b^T``, from the boundary argument: ``'ones'`` closes each leg with
     ones of its own size; a vector closes both legs, so their sizes must be its size; ``None`` contracts the leg of
@@ -345,10 +355,18 @@ def tt_zipper_right_to_left(
 
 
 def _tt_zipper_tangent_step(
-        Zdot:  Annotated[NDArray, Spec(shape='K+C+(a, b)')],        # the carry
-        data:  Tuple[NDArray, NDArray, NDArray, NDArray, NDArray],  # the zipper matrix i, core i of each chain, and their
-                                                                    #   directions
-) -> Tuple[NDArray, Tuple[NDArray]]:  # the next carry, and Zdot
+        Zdot: Annotated[NDArray, Spec(shape='K+C+(a, b)')],  # the carry
+        data: Tuple[
+            Annotated[NDArray, Spec(name='Z',    shape='C+(a, b)')],
+            Annotated[NDArray, Spec(name='A',    shape='C+(a, n, a1)')],
+            Annotated[NDArray, Spec(name='B',    shape='C+(b, n, b1)')],
+            Annotated[NDArray, Spec(name='Adot', shape='K+C+(a, n, a1)')],
+            Annotated[NDArray, Spec(name='Bdot', shape='K+C+(b, n, b1)')],
+        ],  # the zipper matrix i, core i of each chain, and their directions
+) -> Tuple[
+    Annotated[NDArray, Spec(name='next carry', shape='K+C+(a1, b1)')],
+    Tuple[Annotated[NDArray, Spec(name='Zdot', shape='K+C+(a, b)')]],
+]:
     '''One core of :py:func:`tt_zipper_tangent_left_to_right`: the product rule of
     ``Z_(i+1) = Z_i A_i B_i`` (carry, A-direction and B-direction terms). Closure-free scan body --
     ``docs/contributor/scan_body_principles.md`` (``contract`` dispatches on its own operands).'''
