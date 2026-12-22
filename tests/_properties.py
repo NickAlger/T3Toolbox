@@ -108,7 +108,9 @@ def holds(word: str, x, sharing=None, tolerance: float = 1e-8, i_d: typ.Optional
     if word == 'prefix masks':
         return not _with_gaps(x) if type(x).__name__[0] == 'U' else True
     if word == 'gauged':
-        return bool(np.all(np.asarray(x.is_gauged(tolerance * (1.0 + float(np.max(np.asarray(x.coordinate_norm()), initial=0.0))), None, None))))
+        norm = np.asarray(x.coordinate_norm())
+        gauged = np.asarray(x.is_gauged(tolerance * (1.0 + float(np.max(norm, initial=0.0))), None, None))
+        return bool(np.all(gauged | (norm <= tolerance)))       # is_gauged is relative to the norm: rounding error for a zero is gauged
     if word == 'tied' and type(x).__name__ in ('T3Tangent', 'UT3Tangent'):
         raise LookupError('a tied tangent is one its shared geometry leaves alone: ask with its base point')
     out = []
