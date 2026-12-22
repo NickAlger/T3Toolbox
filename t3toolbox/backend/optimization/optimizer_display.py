@@ -41,11 +41,12 @@ chars -> columns align with no extra work). The callback is **host-side** (it re
 so it composes with ``newton_cg(use_jit=True)`` (only the inner CG jits) but not a fully-jitted outer loop.
 """
 import math
-from typing import Callable, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
 from t3toolbox.backend.base.common import *   # NDArray
+from t3toolbox.backend.base.type_patterns import Spec
 import t3toolbox.backend.optimization.optimizers as bopt
 import t3toolbox.backend.optimization.fitting as bfit
 
@@ -56,9 +57,9 @@ __all__ = ['format_newton_iter', 'make_newton_display', 'relative_errors']
 # Relative-error matrix
 # --------------------------------------------------------------------------------------------------
 def relative_errors(
-        residual_block_norm_sq:  NDArray,  # the fit's r_block_norm_sq, <r, M r> by block (its axes: the block shape)
-        data_block_norm_sq:      NDArray,  # the fit's y_block_norm_sq: <y, M y> by block, in the same shape
-) -> NDArray:  # sqrt(num/den) by block, in the same shape; NaN where the data block norm is 0
+        residual_block_norm_sq:  Annotated[Union[NDArray, float], Spec(space='ℝ', shape='block')],  # r_block_norm_sq, <r, M r>
+        data_block_norm_sq:      Annotated[Union[NDArray, float], Spec(space='ℝ', shape='block')],  # y_block_norm_sq, <y, M y>
+) -> Annotated[NDArray, Spec(space='ℝ', shape='block')]:  # sqrt(num/den); NaN where the data block norm is 0
     """Per-block relative error ``‖ω⊙r_b‖ / ‖ω⊙y_b‖ = sqrt(r_block_norm_sq / y_block_norm_sq)``, elementwise (a draw's
     scale, in both sums, cancels), in the block shape: ``(d,) + F`` for probe, ``F`` for apply, ``()`` for entries. A zero data block (no signal in that block, or a weight of zero throughout it) is
     undefined -> ``NaN`` (rendered ``—``)."""
@@ -82,7 +83,7 @@ def _cell(value: Optional[float], fmt: str, width: int) -> str:
 def _grid(
         col_labels:  Sequence[str],
         row_labels:  Sequence[str],
-        cells:       Sequence[Sequence[str]],
+        cells:       Sequence[Sequence[str]],  # a row of cells for each row label
         lead:        str = '    ',
         gap:         str = '  ',
 ) -> str:
@@ -99,7 +100,11 @@ def _grid(
     return '\n'.join(lines)
 
 
-def _format_matrix(train_err: NDArray, val_err: Optional[NDArray], fmt: str) -> str:
+def _format_matrix(
+        train_err:  Annotated[NDArray, Spec(shape='(n_mode, n_order)')],
+        val_err:    Optional[Annotated[NDArray, Spec(shape='(n_mode, n_order)')]],
+        fmt:        str,
+) -> str:
     """The 2026.5.0 table of a ``(n_mode, n_order)`` matrix, layout chosen from its shape (Decision 2a)."""
     train_err = np.asarray(train_err)
     nm, no = train_err.shape
@@ -136,9 +141,10 @@ def _format_matrix(train_err: NDArray, val_err: Optional[NDArray], fmt: str) -> 
 
 
 def _format_columns(
-        train_err:   NDArray,        # lead + column axes
-        val_err:     Optional[NDArray],
+        train_err:   Annotated[NDArray, Spec(shape='block')],  # lead + column axes
+        val_err:     Optional[Annotated[NDArray, Spec(shape='block')]],
         fmt:         str,
+
         lead:        int,            # 1: the first axis is the rows; 0: rows train/val
         col_labels:  Sequence[str],  # one per column, the column axes unfolded row-major
         row_label:   str,            # the row label's format (lead 1)
@@ -165,10 +171,10 @@ def _format_columns(
 
 
 def _format_table(
-        train_err:  NDArray,                           # relative errors in the block shape
-        val_err:    Optional[NDArray],                 # the same shape, or None
+        train_err:  Annotated[NDArray, Spec(shape='block')],  # relative errors: block is (d,)+F probe, F apply, () entries
+        val_err:    Optional[Annotated[NDArray, Spec(shape='block')]],
         fmt:        str,
-        order:      Optional[Tuple[int, ...]] = None,  # the jet shape (D4); None: labelled by position
+        order:      Optional[Tuple[int, ...]] = None,         # the jet shape (D4); None: labelled by position
 ) -> str:
     """The relative-error table of arrays in the block shape (``(d,) + F`` probe, ``F`` apply, ``()``
     entries). With the jet shape ``order`` (``m = len(order)``), the leading ``ndim - m`` axes (none or one) are the
@@ -312,8 +318,8 @@ def _format_timing(
     """The ``time`` line of a timed row: its window split by phase, in seconds -- the row's own work in run order, then
     the previous row's callback and the remainder.
 
-    ``model`` is the local model's build, its parts in brackets (an overriding ``Problem.local_model`` is timed whole,
-    in ``frame``); ``grad`` the misfit transpose to the lift diagnostics; ``ref`` the reference ``‖g0‖`` (row 0); ``cg``
+    ``model`` is the local model's build, its parts in brackets; ``grad`` the misfit transpose to the lift
+    diagnostics; ``ref`` the reference ``‖g0‖`` (row 0); ``cg``
     the CG solve, with its seconds per CG iteration less its compile wait; ``forms`` the step's scalars; ``trials`` the
     retractions and objectives tried (``×n`` trials; on a backtracked row, ``accepted`` is the accepted trial's
     retraction); ``track`` the switch's tracking product; ``cb`` the previous row's callback; ``rest`` the window's
@@ -400,12 +406,12 @@ def _format_timing_table(
 
 
 def format_newton_iter(
-        info:         "bopt.NewtonInfo",                 # the per-iteration diagnostics from newton_cg
-        train_err:    Optional[NDArray],                 # training relative errors in the block shape; None: no table
-        val_err:      Optional[NDArray] = None,          # validation relative errors, the same shape, or None
+        info:         "bopt.NewtonInfo",                                         # the per-iteration diagnostics from newton_cg
+        train_err:    Optional[Annotated[NDArray, Spec(shape='block')]],         # training relative errors; None: no table
+        val_err:      Optional[Annotated[NDArray, Spec(shape='block')]] = None,  # validation relative errors, or None
         fmt:          str = '%.1e',
-        order:        Optional[Tuple[int, ...]] = None,  # the jet shape (D4); None: axes labelled by position
-        error_table:  bool = True,                       # False: the header lines only
+        order:        Optional[Tuple[int, ...]] = None,                          # the jet shape (D4); None: axes labelled by position
+        error_table:  bool = True,                                               # False: the header lines only
 ) -> str:  # the formatted header line or lines, and the relative-error table
     """Format one Newton iteration as a header line (a ``time`` line under it on a timed row) and the relative-error
     table (pure -- returns a string). The errors have the block shape (``(d,) + F`` probe, ``F`` apply, ``()``
@@ -533,24 +539,27 @@ def format_newton_iter(
 # --------------------------------------------------------------------------------------------------
 # The callback builder
 # --------------------------------------------------------------------------------------------------
-def _host(value: Union[float, NDArray]) -> NDArray:
+def _host(
+        value: Annotated[Union[NDArray, float], Spec(space='ℝ', shape='block')],
+) -> Annotated[NDArray, Spec(space='ℝ', shape='block')]:
     """A block-sum value on the host, float64."""
     return np.asarray(value, dtype=float)
 
 
 def make_newton_display(
         batch: Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch],  # the training data: the denominators
+
         val_batch: Optional[
             Union[bfit.ProbeBatch, bfit.ApplyBatch, bfit.EntriesBatch]
-        ] = None,  # validation data, laid out like batch -> a train|val table
+        ] = None,  # validation data, laid out like batch, of its own W -> a train|val table
 
-        print_fn:     Optional[Callable] = print,  # where to send each row's text (None = silent)
+        print_fn:     Optional[Callable[[str], Any]] = print,  # where to send each row's text (None = silent)
         fmt:          str = '%.1e',
-        record:       bool = True,                 # accumulate per-row records (scalars + error arrays)
-        error_table:  bool = True,                 # False: print the header lines only (the records are unchanged)
+        record:       bool = True,                             # accumulate per-row records (scalars + error arrays)
+        error_table:  bool = True,                             # False: print the header lines only (the records are unchanged)
 ) -> Tuple[
-    Callable,  # the callback for newton_cg
-    list,      # the records, filled as it runs
+    Callable[["bopt.NewtonInfo"], None],  # the callback for newton_cg
+    List[Dict[str, Any]],                 # the records, filled as it runs
 ]:
     """Build a ``callback(NewtonInfo)`` (+ its ``records`` list) that displays each Newton iteration.
 

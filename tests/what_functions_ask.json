@@ -280,6 +280,11 @@
     "orthogonal(tt[d-1])"
    ]
   },
+  "fitting:_minimal": {
+   "x": [
+    "tied if sharing"
+   ]
+  },
   "fitting:augmented_start": {
    "x_old": [
     "tied if sharing"
@@ -560,6 +565,11 @@
   },
   "backend.optimization.geometry:_uniform_manifold_curvature_data": {
    "frame_data": [
+    "squashed"
+   ]
+  },
+  "fitting:_minimal": {
+   "x": [
     "squashed"
    ]
   },
