@@ -10,6 +10,7 @@ import unittest
 
 import numpy as np
 
+import t3toolbox as t3t
 import t3toolbox.safety as safety
 
 try:
@@ -23,16 +24,16 @@ except ImportError:
 class TestSafetyMode(unittest.TestCase):
     def test_default_is_safe(self):
         s = safety.current_safety()
-        self.assertEqual(s, safety.SafetyTolerances(safety.DEFAULT_RTOL_NUMPY, safety.DEFAULT_RTOL_JAX))
+        self.assertEqual(s, safety.SafetyTolerances(safety.DEFAULT_RTOL_DOUBLE, safety.DEFAULT_RTOL_SINGLE))
         self.assertIsNotNone(s)
 
     def test_context_managers_scope_and_restore(self):
         self.assertIsNotNone(safety.current_safety())
         with safety.unsafe():
             self.assertIsNone(safety.current_safety())
-            with safety.safe(rtol_numpy=1e-12, rtol_jax=1e-6):     # nesting
-                self.assertEqual(safety.current_safety().rtol_numpy, 1e-12)
-                self.assertEqual(safety.current_safety().rtol_jax, 1e-6)
+            with safety.safe(rtol_double=1e-12, rtol_single=1e-6):     # nesting
+                self.assertEqual(safety.current_safety().rtol_double, 1e-12)
+                self.assertEqual(safety.current_safety().rtol_single, 1e-6)
             self.assertIsNone(safety.current_safety())             # inner restored
         self.assertIsNotNone(safety.current_safety())              # outer restored
 
@@ -45,10 +46,25 @@ class TestSafetyMode(unittest.TestCase):
                     pass
         self.assertIsNotNone(safety.current_safety())
 
-    def test_effective_rtol_numpy(self):
-        self.assertEqual(safety.effective_rtol((np.zeros(3),)), safety.DEFAULT_RTOL_NUMPY)
+    def test_effective_rtol_double(self):
+        self.assertEqual(safety.effective_rtol((np.zeros(3),)), safety.DEFAULT_RTOL_DOUBLE)
         with safety.unsafe():
             self.assertIsNone(safety.effective_rtol((np.zeros(3),)))
+
+    def test_the_tolerance_follows_the_precision(self):
+        """Of the arrays, numpy or jax; the looser one for a mixture; what is not a floating-point array is passed over."""
+        double, single = safety.DEFAULT_RTOL_DOUBLE, safety.DEFAULT_RTOL_SINGLE
+        f8, f4, i4, b = np.zeros(2), np.zeros(2, np.float32), np.zeros(2, np.int32), np.zeros(2, bool)
+        for data, rtol in ((f8, double), (f4, single), ((f8, (f4,)), single), ((f8, i4, b, 3, 'x', None), double), ((), double)):
+            self.assertEqual(safety.effective_rtol(data), rtol)
+            self.assertEqual(safety.comparison_rtol(data), rtol)
+
+    def test_a_numpy_frame_in_single_precision_is_used(self):
+        np.random.seed(0)
+        x = t3t.TuckerTensorTrain.randn((10, 11, 12), (4, 5, 4), (1, 4, 4, 1))
+        x32 = t3t.TuckerTensorTrain(*(tuple(c.astype(np.float32) for c in f) for f in x.data))
+        v = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x32).frame)
+        self.assertGreater(t3t.MANIFOLD.norm(v), 0)
 
     def test_checks_active(self):
         a = np.zeros(3)
@@ -86,15 +102,15 @@ class TestFramesEqual(unittest.TestCase):
 @unittest.skipUnless(HAS_JAX, 'jax not available')
 class TestJaxTolerance(unittest.TestCase):
     def test_effective_rtol_picks_jax(self):
-        self.assertEqual(safety.effective_rtol((np.zeros(3),)), safety.DEFAULT_RTOL_NUMPY)
-        self.assertEqual(safety.effective_rtol((jnp.zeros(3),)), safety.DEFAULT_RTOL_JAX)  # jax -> looser
+        self.assertEqual(safety.effective_rtol((np.zeros(3),)), safety.DEFAULT_RTOL_DOUBLE)
+        self.assertEqual(safety.effective_rtol((jnp.zeros(3),)), safety.DEFAULT_RTOL_SINGLE)  # jax -> looser
 
     def test_frames_equal_jax_uses_loose_tol(self):
         # two jax frames differing by ~1e-7 (float32-scale noise): rejected by the numpy tol, accepted by jax
         a = (jnp.ones((2, 3)),)
         b = (jnp.ones((2, 3)) + 1e-7,)
         self.assertTrue(safety.frames_equal(a, b))                      # jax-aware tol (1e-5) -> equal
-        self.assertFalse(safety.frames_equal(a, b, rtol=safety.DEFAULT_RTOL_NUMPY))  # numpy tol -> different
+        self.assertFalse(safety.frames_equal(a, b, rtol=safety.DEFAULT_RTOL_DOUBLE))  # numpy tol -> different
 
 
 @unittest.skipUnless(HAS_JAX, 'jax not available')

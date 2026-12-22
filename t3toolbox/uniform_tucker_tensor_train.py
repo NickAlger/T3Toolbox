@@ -225,7 +225,7 @@ class PackedVectors(common.ExplicitEquality):
                 Spec(name='array',      shape='(d,)+stack+(N_other,)', real='(N[i],)'),
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],
-            rtol:   Optional[float] = None,        # None: the ambient jax-aware default (safety.comparison_rtol)
+            rtol:   Optional[float] = None,        # None: the ambient default (safety.comparison_rtol)
             atol:   Optional[float] = None,        # None: 0.0
     ) -> Annotated[NDArray, Spec(tags='bool', shape='()')]:  # one verdict for the whole object, its stacks included (a
                                                             #   norm-relative test over the real slots); numpy or jax,
@@ -238,7 +238,7 @@ class PackedVectors(common.ExplicitEquality):
         of shape ``()``, numpy or jax as the arrays are, and runs under ``jax.jit``; reduce it with ``bool(...)``.
         Structural mismatches raise, as for a ``UniformTuckerTensorTrain``: ``other`` not a ``PackedVectors``
         (``TypeError``), other mode sizes, or arrays whose shapes differ but in ``N`` (``ValueError``). ``rtol=None`` is
-        the ambient jax-aware default (:py:func:`t3toolbox.safety.comparison_rtol`), ``atol=None`` zero. The bitwise
+        the ambient default (:py:func:`t3toolbox.safety.comparison_rtol`), ``atol=None`` zero. The bitwise
         check is :py:meth:`corewise_equal`; ``==`` is not defined.
 
         >>> import numpy as np
@@ -852,7 +852,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                 Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r_other,)', value='mr_other')
             ],
 
-            rtol:  Optional[float] = None,  # None: the ambient jax-aware default (safety.comparison_rtol)
+            rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  Optional[float] = None,  # None: 0.0
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
         """True where the REPRESENTED tensors are numerically equal, per stack element:
@@ -2429,7 +2429,7 @@ class UT3Weights(common.ExplicitEquality):
             self,
             other: 'UT3Weights',  # with self's masks
 
-            rtol:  Optional[float] = None,  # None: the ambient jax-aware default (safety.comparison_rtol)
+            rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  Optional[float] = None,  # None: 0.0
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
         """True where the MASKED edge-weight vectors are numerically equal, per stack element

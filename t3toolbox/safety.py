@@ -9,7 +9,8 @@ The library distinguishes (see ``docs/contributor/numerical_contract_catalog.md`
   modes, at construction. These are *not* governed by this module.
 - **preconditions** -- the operation is numerically wrong without them, but a violation is not
   *malformedness*. These run **only in safe mode**, and every one of them is **numerical**
-  (same-frame, orthogonal frame, gauged coordinates, tied factors): compared at a jax-aware tolerance,
+  (same-frame, orthogonal frame, gauged coordinates, tied factors): compared at a tolerance that follows
+  the precision of the numbers,
   and **eager-only** (a tracer cannot be branched on, so they skip under a jax trace).
 
 **Minimal ranks are NOT among them** -- not in either flavour. Minimal rank was measured, op by op,
@@ -24,12 +25,10 @@ why excess rank is inert.
 Safe vs unsafe is an ambient setting (a :py:class:`contextvars.ContextVar`): a
 :py:class:`SafetyTolerances` pair is **safe mode**; ``None`` is **unsafe mode**. The default is **safe**.
 
-**Two tolerances, numpy vs jax.** The library mixes numpy and jax arrays deliberately (jax for autodiff
-prototyping, *not* jit), and jax runs float32 by default -- so its residuals are far looser than numpy's
-float64 (e.g. an orthogonality residual of ~1e-7 vs ~1e-15). A single tolerance would false-fail every jax
-input. So a precondition check picks ``rtol_jax`` when ``tree_contains_jax(inputs)`` else ``rtol_numpy``,
-using the same numpy/jax dispatch as the rest of the codebase. (If you enable ``jax_enable_x64`` you can
-tighten ``rtol_jax`` via :py:func:`safe`.)
+**Two tolerances, for double and single precision.** An orthonormal frame computed in float64 is orthonormal to
+~1e-15, one computed in float32 to ~1e-7, so one tolerance cannot serve both. A check uses ``rtol_single`` when any
+floating-point array among its inputs has less than double precision, else ``rtol_double``. Whether the arrays are numpy
+or jax does not matter; jax computes in float32 unless ``jax_enable_x64`` is set.
 
 Numerical checks are **eager-only** -- skipped under a jax trace (you cannot branch on a tracer, and jit is
 for performance, which is unsafe by definition). The contract: validate eagerly in safe mode, then jit
@@ -40,10 +39,12 @@ Examples
 --------
 >>> import numpy as np
 >>> import t3toolbox.safety as safety
->>> print(safety.current_safety())                          # default: safe (numpy, jax tolerances)
-SafetyTolerances(rtol_numpy=1e-09, rtol_jax=1e-05)
->>> print(safety.effective_rtol((np.zeros(3),)))            # numpy input -> numpy rtol
+>>> print(safety.current_safety())                          # default: safe (double, single)
+SafetyTolerances(rtol_double=1e-09, rtol_single=1e-05)
+>>> print(safety.effective_rtol((np.zeros(3),)))            # float64
 1e-09
+>>> print(safety.effective_rtol((np.zeros(3), np.zeros(2, np.float32))))   # some float32
+1e-05
 >>> with safety.unsafe():
 ...     print(safety.current_safety(), safety.checks_active(np.zeros(3)))
 None False
@@ -68,13 +69,13 @@ from types import ModuleType
 
 import numpy as np
 
-from t3toolbox.backend.base.common import NDArray, jax_available, tree_contains_jax
+from t3toolbox.backend.base.common import NDArray, jax_available
 from t3toolbox.backend.base.type_patterns import _STRUCTURAL, Property, is_asked_for, signature_statements
 
 __all__ = [
     'SafetyTolerances',
-    'DEFAULT_RTOL_NUMPY',
-    'DEFAULT_RTOL_JAX',
+    'DEFAULT_RTOL_DOUBLE',
+    'DEFAULT_RTOL_SINGLE',
     'safe',
     'unsafe',
     'current_safety',
@@ -89,17 +90,17 @@ __all__ = [
     'check_numerical_properties',
 ]
 
-DEFAULT_RTOL_NUMPY = 1e-9        # numpy float64
-DEFAULT_RTOL_JAX = 1e-5          # jax defaults to float32 (no x64) -> far looser residuals
+DEFAULT_RTOL_DOUBLE = 1e-9       # float64
+DEFAULT_RTOL_SINGLE = 1e-5       # float32 and below: far looser residuals
 
 
 class SafetyTolerances(typ.NamedTuple):
-    '''The two precondition-check tolerances; the one used is chosen by ``tree_contains_jax(inputs)``.'''
-    rtol_numpy: float
-    rtol_jax: float
+    '''The two precondition-check tolerances; the one used follows the precision of the arrays checked.'''
+    rtol_double: float
+    rtol_single: float
 
 
-_DEFAULT = SafetyTolerances(DEFAULT_RTOL_NUMPY, DEFAULT_RTOL_JAX)
+_DEFAULT = SafetyTolerances(DEFAULT_RTOL_DOUBLE, DEFAULT_RTOL_SINGLE)
 _safety = contextvars.ContextVar('t3_safety', default=_DEFAULT)   # a SafetyTolerances (safe) or None (unsafe)
 
 
@@ -109,22 +110,22 @@ def current_safety() -> typ.Optional[SafetyTolerances]:
 
 
 def _tolerances(
-        who:         str,                  # the calling function, for the message
-        rtol_numpy:  typ.Optional[float],  # both positive, or both None
-        rtol_jax:    typ.Optional[float],
+        who:          str,                  # the calling function, for the message
+        rtol_double:  typ.Optional[float],  # both positive, or both None
+        rtol_single:  typ.Optional[float],
 ) -> typ.Optional[SafetyTolerances]:  # None (unsafe mode) when both are None
-    if rtol_numpy is None and rtol_jax is None:
+    if rtol_double is None and rtol_single is None:
         return None                             # the ContextVar's own None-means-unsafe convention
-    for name, v in (('rtol_numpy', rtol_numpy), ('rtol_jax', rtol_jax)):
+    for name, v in (('rtol_double', rtol_double), ('rtol_single', rtol_single)):
         if v is None or not (float(v) > 0):
             raise ValueError('%s: %s must be a positive number, or BOTH tolerances None for '
-                             'unsafe mode; got rtol_numpy=%r, rtol_jax=%r' % (who, name, rtol_numpy, rtol_jax))
-    return SafetyTolerances(rtol_numpy, rtol_jax)
+                             'unsafe mode; got rtol_double=%r, rtol_single=%r' % (who, name, rtol_double, rtol_single))
+    return SafetyTolerances(rtol_double, rtol_single)
 
 
 def set_default_safety(
-        rtol_numpy:  typ.Optional[float] = DEFAULT_RTOL_NUMPY,  # both positive, or both None: unsafe mode
-        rtol_jax:    typ.Optional[float] = DEFAULT_RTOL_JAX,
+        rtol_double:  typ.Optional[float] = DEFAULT_RTOL_DOUBLE,  # both positive, or both None: unsafe mode
+        rtol_single:  typ.Optional[float] = DEFAULT_RTOL_SINGLE,
 ) -> None:
     '''Set the safety tolerances for the current context. Prefer the :py:func:`safe` / :py:func:`unsafe`
     context managers for scoped changes; use this for a script-level default.
@@ -136,17 +137,17 @@ def set_default_safety(
     Scope: a ``contextvars`` variable, so the setting applies to the **current context** -- the calling
     thread, or the current asyncio task and the tasks it spawns afterwards. Threads started before or
     independently see the module default (safe); set it in each thread, or use the context managers.'''
-    _safety.set(_tolerances('set_default_safety', rtol_numpy, rtol_jax))
+    _safety.set(_tolerances('set_default_safety', rtol_double, rtol_single))
 
 
 @contextlib.contextmanager
 def safe(
-        rtol_numpy:  typ.Optional[float] = DEFAULT_RTOL_NUMPY,  # both positive, or both None: unsafe mode
-        rtol_jax:    typ.Optional[float] = DEFAULT_RTOL_JAX,
+        rtol_double:  typ.Optional[float] = DEFAULT_RTOL_DOUBLE,  # both positive, or both None: unsafe mode
+        rtol_single:  typ.Optional[float] = DEFAULT_RTOL_SINGLE,
 ) -> typ.Iterator[None]:
     '''Context manager: run numerical precondition checks within the block, at these tolerances (two positive numbers;
     both ``None`` is unsafe mode, as in :py:func:`set_default_safety`).'''
-    token = _safety.set(_tolerances('safe', rtol_numpy, rtol_jax))
+    token = _safety.set(_tolerances('safe', rtol_double, rtol_single))
     try:
         yield
     finally:
@@ -163,26 +164,36 @@ def unsafe() -> typ.Iterator[None]:
         _safety.reset(token)
 
 
+def _is_single(
+        data: typ.Any,  # arrays, or nested tuples and lists of them; what is not a floating-point array is passed over
+) -> bool:  # some floating-point array has less than double precision
+    if isinstance(data, (list, tuple)):
+        return any(_is_single(x) for x in data)
+    dtype = getattr(data, 'dtype', None)
+    return dtype is not None and np.issubdtype(dtype, np.floating) and dtype.itemsize < 8
+
+
 def effective_rtol(
         *inputs: typ.Any,  # arrays, or nested tuples and lists of them
 ) -> typ.Optional[float]:  # None: unsafe mode
-    '''The tolerance to use for a check on these inputs (``rtol_jax`` if any input is a jax array, else
-    ``rtol_numpy``), or ``None`` in unsafe mode. Pass the operand data trees, e.g. ``effective_rtol(frame.data)``.'''
+    '''The tolerance to use for a check on these inputs (``rtol_single`` if any floating-point array
+    among them has less than double precision, else ``rtol_double``), or ``None`` in unsafe mode. Pass the operand
+    data trees, e.g. ``effective_rtol(frame.data)``.'''
     tols = _safety.get()
     if tols is None:
         return None
-    return tols.rtol_jax if tree_contains_jax(inputs) else tols.rtol_numpy
+    return tols.rtol_single if _is_single(inputs) else tols.rtol_double
 
 
 def comparison_rtol(
         *inputs: typ.Any,  # arrays, or nested tuples and lists of them
 ) -> float:
     '''The default tolerance for the named equality checks (``allclose`` and friends): the
-    ambient jax-aware tolerance, falling back to the defaults in unsafe mode. A pure comparison is
+    ambient tolerance for their precision, falling back to the defaults in unsafe mode. A pure comparison is
     mode-agnostic (like :py:func:`frames_equal`), so unlike :py:func:`effective_rtol` this never
     returns ``None``.'''
     tols = _safety.get() or _DEFAULT
-    return tols.rtol_jax if tree_contains_jax(inputs) else tols.rtol_numpy
+    return tols.rtol_single if _is_single(inputs) else tols.rtol_double
 
 
 _trace_probe = None  # a committed jax array; lazily built (fallback trace detector, see _inside_jax_trace)
@@ -264,11 +275,11 @@ def frames_equal(
     different frame. Contract: callers pass **real content only** -- a padded representation (the
     uniform layer) masks its supercores first (``ufv_apply_frame_masks``), so don't-care padding never
     participates; this function itself is representation-agnostic and mask-ignorant.
-    ``rtol`` defaults to the ambient jax-aware tolerance (falling back to the defaults if
+    ``rtol`` defaults to the ambient tolerance for their precision (falling back to the defaults if
     unsafe -- this is a pure comparison, mode-agnostic).'''
     if rtol is None:
         tols = _safety.get() or _DEFAULT
-        rtol = tols.rtol_jax if tree_contains_jax((data1, data2)) else tols.rtol_numpy
+        rtol = tols.rtol_single if _is_single((data1, data2)) else tols.rtol_double
     return _arrays_allclose(_flatten_arrays(data1), _flatten_arrays(data2), rtol)
 
 
@@ -277,7 +288,7 @@ def frames_equal_or_skip(
         data2:  typ.Any,
 ) -> bool:
     '''The convenience guard for "same frame": ``True`` when checks are inactive (unsafe / under a trace)
-    or when the frames are numerically equal (jax-aware tolerance) -- so a call site reads::
+    or when the frames are numerically equal (at the tolerance for their precision) -- so a call site reads::
 
         if not (b1 is b2 or safety.frames_equal_or_skip(b1.data, b2.data)):
             raise ValueError('tangents are in different tangent spaces')
@@ -290,7 +301,7 @@ def frames_equal_or_skip(
     flat1, flat2 = _flatten_arrays(data1), _flatten_arrays(data2)
     if is_tracing(*flat1, *flat2):
         return True                                              # under a trace -> skip
-    rtol = tols.rtol_jax if tree_contains_jax((data1, data2)) else tols.rtol_numpy
+    rtol = tols.rtol_single if _is_single((data1, data2)) else tols.rtol_double
     return _arrays_allclose(flat1, flat2, rtol)
 
 

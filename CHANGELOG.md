@@ -24,6 +24,12 @@ All notable changes to T3Toolbox are documented here. The format follows
   nearest, with a warning (`ranks.manifold_ranks`): there are none such for a rank at a short end of the chain.
 - **A truncated product keeps wide boundary legs.** `t3m` with a truncation closed them with ones; `'form_then_round'` and `'inplace_fused'`
   now keep them, multiplied and never truncated, as `*` does. `'swap'` refuses them. For the old result, `squash_tails` both operands first.
+- **The tolerance of a check follows the precision of the numbers**, not whether they are numpy or jax arrays: `1e-5` if an array is in single
+  precision, else `1e-9`. A numpy T3 in float32 was refused by every check on its own frame. `rtol_numpy` and `rtol_jax` of `safety.safe`,
+  `set_default_safety` and `SafetyTolerances` are `rtol_double` and `rtol_single`, and the `DEFAULT_RTOL_` constants likewise. Jax arrays in
+  float64 are now checked at `1e-9`.
+- **The zero tensor rounded with `rtol > 0` has rank 1.** It kept all its ranks.
+- **`corewise_add`, `corewise_sub`, `corewise_dot` and `corewise_stack_dot` refuse leaves of different shapes**, which numpy repeated.
 - **One thing for a whole stack is asked for.** One set of weights for a stack of T3s (`t3_absorb_weights`, `t3_weighted_norm`,
   `t3_weighted_inner` and their uniform twins) and one tensor projected at a stack of frames (`project_ambient`) have an axis of size 1 where
   it is repeated: `T3Weights.stack((w,))`, `TuckerTensorTrain.stack((z,))`. With no stack at all they were repeated unasked in some of these functions

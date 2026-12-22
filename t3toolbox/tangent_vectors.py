@@ -617,7 +617,7 @@ class T3Frame(common.ExplicitEquality):
             self,
             other: 'T3Frame',
 
-            rtol:  Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
+            rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  Optional[float] = None,  # None: 0.0
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True, per stack element, where the two frames have numerically equal cores.
@@ -1166,7 +1166,7 @@ class T3BasePoint(common.ExplicitEquality):
             self,
             other: 'T3BasePoint',
 
-            rtol:  Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
+            rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  Optional[float] = None,  # None: 0.0
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True, per stack element, where the frames and the centers are numerically equal (as
@@ -1866,7 +1866,7 @@ class T3Tangent(_CoordinatesAtFrame):
             self:  Annotated['T3Tangent', Spec(frame='F', properties='orthonormal frame')],
             other: Annotated['T3Tangent', Spec(frame='F')],
 
-            rtol:            Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
+            rtol:            Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:            float = 0.0,
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
@@ -2255,7 +2255,7 @@ class T3Cotangent(_CoordinatesAtFrame):
             self:  Annotated['T3Cotangent', Spec(frame='F', properties='orthonormal frame')],
             other: Annotated['T3Cotangent', Spec(frame='F')],
 
-            rtol:            Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
+            rtol:            Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:            float = 0.0,
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
@@ -2373,7 +2373,7 @@ class T3FrameWeights(common.ExplicitEquality):
             self,
             other: 'T3FrameWeights',
 
-            rtol:  Optional[float] = None,  # None: the ambient jax-aware default (safety.comparison_rtol)
+            rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  Optional[float] = None,  # None: 0.0
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
         """True where the four weight families are numerically equal, per stack element (norm-based:

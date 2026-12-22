@@ -391,7 +391,7 @@ class UT3Frame(common.ExplicitEquality):
             self,
             other: 'UT3Frame',  # of the same padded widths and masks
 
-            rtol:  Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
+            rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  Optional[float] = None,  # None: 0.0
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True, per stack element, where the two frames have numerically equal cores: their real entries, with
@@ -1222,7 +1222,7 @@ class UT3BasePoint(common.ExplicitEquality):
             self,
             other: 'UT3BasePoint',  # of the same padded widths and masks
 
-            rtol:  Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
+            rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  Optional[float] = None,  # None: 0.0
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True, per stack element, where the frames and the centers are numerically equal on their real entries (as
@@ -2045,7 +2045,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             self:  Annotated['UT3Tangent', Spec(frame='F', properties='orthonormal frame')],
             other: Annotated['UT3Tangent', Spec(frame='F')],
 
-            rtol:            Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
+            rtol:            Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:            float = 0.0,
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
@@ -2410,7 +2410,7 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
             self:  Annotated['UT3Cotangent', Spec(frame='F', properties='orthonormal frame')],
             other: Annotated['UT3Cotangent', Spec(frame='F')],
 
-            rtol:            Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
+            rtol:            Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:            float = 0.0,
             left_boundary:   Union[None, Literal['ones']] = 'ones',
             right_boundary:  Union[None, Literal['ones']] = 'ones',
@@ -2782,7 +2782,7 @@ class UT3FrameWeights(common.ExplicitEquality):
             self,
             other: 'UT3FrameWeights',  # with self's masks
 
-            rtol:  Optional[float] = None,  # None: the ambient jax-aware default (safety.comparison_rtol)
+            rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  Optional[float] = None,  # None: 0.0
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
         """True where the MASKED weight supercores are numerically equal, per stack element

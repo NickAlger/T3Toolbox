@@ -2403,7 +2403,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
                 Spec(name='tt_cores',     len='d', elm_shape='C+(r_other[i], n_other[i], r_other[i+1])')
             ],
 
-            rtol:  Optional[float] = None,  # None: the ambient jax-aware default (safety.comparison_rtol)
+            rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  Optional[float] = None,  # None: 0.0
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
         """True where the REPRESENTED tensors are numerically equal, per stack element:
@@ -5624,7 +5624,7 @@ class T3Weights(common.ExplicitEquality):
             self,
             other: 'T3Weights',
 
-            rtol:  Optional[float] = None,  # None: the ambient jax-aware default (safety.comparison_rtol)
+            rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  Optional[float] = None,  # None: 0.0
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
         """True where the edge-weight vectors are numerically equal, per stack element:

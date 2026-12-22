@@ -43,7 +43,7 @@ ulp), and a tolerance inside `==` would not be an equivalence relation. The name
   same-FRAME / same-tangent-space question is `safety.frames_equal`; for tangents it checks the
   same-frame precondition first and compares the vectors (gauged first); for a `T3Cotangent`, the
   Riesz images. Default
-  `rtol` is the ambient jax-aware tolerance (`safety.comparison_rtol`).
+  `rtol` is the ambient tolerance for the arrays' precision (`safety.comparison_rtol`).
 - **`a.corewise_equal(b)`** (trains and weights, ragged and uniform; on frames, base points, tangents and
   cotangents of either layer, compare `.data` with `corewise.corewise_equal`) -- bitwise
   equality of the stored representation (shape, masks, and
@@ -69,8 +69,8 @@ Checkers are **per stack element** (they return a verdict of shape `stack_shape`
 precondition requires **all** elements to pass. The checks are cheap in loops: the underlying
 residual (`T3Frame.orthogonality_residual`) is cached on the frozen frame, so a fixed frame reused
 across an inner loop is contracted once. The tolerance
-is jax-aware (`rtol_jax`, looser, when any operand is a jax array — jax defaults to float32 — else
-`rtol_numpy`).
+follows the precision of the numbers: `rtol_single`, looser, when any operand has an array in float32 (jax's default),
+else `rtol_double`.
 
 ### The gauge check: relative to the own norm
 

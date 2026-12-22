@@ -103,8 +103,8 @@ if safety.checks_active(frame.data):
 - **The frontend checks; the backend does not.** The backend offers the checkers and residual
   functions and runs none of them; a raw-`.data` user guards with the same public checkers.
 - **`checks_active` first**, so the condition is not even computed in unsafe mode or inside a trace.
-  `effective_rtol` picks `rtol_jax` (looser; jax runs float32 by default) when any operand is a jax
-  array, else `rtol_numpy`. A good message names the way out (the unchecked variant, or unsafe mode).
+  `effective_rtol` picks `rtol_single` (looser) when any operand has an array in single precision (jax's
+  default), else `rtol_double`. A good message names the way out (the unchecked variant, or unsafe mode).
 - **Checkers are per stack element** (a verdict of shape `stack_shape`), so a precondition reduces with
   `.all()`. The structural `has_minimal_ranks` is a scalar in the ragged layer
   ([`batching_and_stacking.md`](../batching_and_stacking.md) §9).

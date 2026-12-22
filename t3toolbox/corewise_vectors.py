@@ -204,7 +204,7 @@ class _CorewiseCoordinates(common.ExplicitEquality):
             self,
             other: '_CorewiseCoordinates',  # of this class
 
-            rtol:  Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
+            rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  float = 0.0,
     ) -> Annotated[NDArray, Spec(tags='bool', shape='K+C')]:
         """True, per stack element, where ``||self - other|| <= atol + rtol * max(||self||, ||other||)``, the
@@ -624,7 +624,7 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
                 Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+M+(r,)', value='mr')
             ],  # of this class; S is K+C, with self's masks over it (its own may have more of S than C)
 
-            rtol:  Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
+            rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  float = 0.0,
     ) -> Annotated[NDArray, Spec(tags='bool', shape='K+C')]:
         """True, per stack element, where ``||self - other|| <= atol + rtol * max(||self||, ||other||)``, the

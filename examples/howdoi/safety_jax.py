@@ -18,11 +18,11 @@ print(t3t.safety.effective_rtol(frame.data))
 print(1e-9 < float(frame.orthogonality_residual) < 1e-5)
 u = t3t.MANIFOLD.randn(frame)  # checked, and accepted
 
-with t3t.safe(rtol_jax=1e-9):
+with t3t.safe(rtol_single=1e-9):
     try:
         t3t.MANIFOLD.randn(frame)
     except ValueError:
-        print('rtol_jax 1e-9: ValueError')
+        print('rtol_single 1e-9: ValueError')
 
 print('eager:', t3t.safety.checks_active(frame.data))
 

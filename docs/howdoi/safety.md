@@ -14,9 +14,9 @@ functions never check. Structural problems (shapes and ranks that do not fit) ra
 | To | [Write](#turn-the-checks-off-and-on) |
 |---|---|
 | Skip the checks in a block | [`with t3t.unsafe():`](#t3toolbox.safety.unsafe) |
-| Check again inside such a block, or with other tolerances | [`with t3t.safe(rtol_numpy=..., rtol_jax=...):`](#t3toolbox.safety.safe) |
+| Check again inside such a block, or with other tolerances | [`with t3t.safe(rtol_double=..., rtol_single=...):`](#t3toolbox.safety.safe) |
 | Skip them for the rest of the script | [`t3t.safety.set_default_safety(None, None)`](#t3toolbox.safety.set_default_safety) |
-| Check again, or change the tolerances, for the rest of the script | [`t3t.safety.set_default_safety(rtol_numpy, rtol_jax)`](#t3toolbox.safety.set_default_safety) |
+| Check again, or change the tolerances, for the rest of the script | [`t3t.safety.set_default_safety(rtol_double, rtol_single)`](#t3toolbox.safety.set_default_safety) |
 | See the current mode | [`t3t.safety.current_safety()`](#t3toolbox.safety.current_safety): the two tolerances, or `None` when unsafe |
 | Ask whether a check would run on some arrays | [`t3t.safety.checks_active(*arrays)`](#t3toolbox.safety.checks_active): safe mode and not under a jax trace |
 | Get the tolerance a check on some arrays uses | [`t3t.safety.effective_rtol(*arrays)`](#t3toolbox.safety.effective_rtol) |
@@ -72,7 +72,7 @@ except ValueError as e:
 ```
 
 ```text
-SafetyTolerances(rtol_numpy=1e-09, rtol_jax=1e-05)
+SafetyTolerances(rtol_double=1e-09, rtol_single=1e-05)
 ValueError: +: the two are at different frames. Coordinates combine at the same frame; run inside safety.unsafe() to skip this numerical check.
 ```
 
@@ -166,7 +166,7 @@ print(t3t.safety.current_safety())
 
 ```text
 None
-SafetyTolerances(rtol_numpy=1e-09, rtol_jax=1e-05)
+SafetyTolerances(rtol_double=1e-09, rtol_single=1e-05)
 ```
 
 ### Structural problems always raise
@@ -248,8 +248,8 @@ and those of the shared geometry in
 
 Complete program: [safety_tolerances.py](../../examples/howdoi/safety_tolerances.py)
 
-A check compares a residual with a tolerance: `1e-9` for numpy arrays, and the looser `1e-5` for
-jax arrays, because jax computes in float32 unless 64-bit mode is on.
+A check compares a residual with a tolerance: `1e-9` for numbers in double precision, and the looser
+`1e-5` as soon as one array is in single precision, numpy or jax. (Jax computes in float32 unless 64-bit mode is on.)
 [`effective_rtol`](#t3toolbox.safety.effective_rtol) returns the one a check on some arrays uses:
 
 ```python
@@ -260,7 +260,7 @@ np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 frame = t3t.MANIFOLD.base_point(x).frame
 
-print(t3t.safety.DEFAULT_RTOL_NUMPY, t3t.safety.DEFAULT_RTOL_JAX)
+print(t3t.safety.DEFAULT_RTOL_DOUBLE, t3t.safety.DEFAULT_RTOL_SINGLE)
 print(t3t.safety.effective_rtol(frame.data))
 ```
 
@@ -270,8 +270,8 @@ print(t3t.safety.effective_rtol(frame.data))
 ```
 
 Loosen a tolerance for data you know is less accurate. Here the Tucker cores of a frame are off by
-about `1e-7`, perhaps from a file saved in single precision. The default tolerance refuses the
-frame, and [`safe`](#t3toolbox.safety.safe) with a looser `rtol_numpy` accepts it:
+about `1e-7`, perhaps because they were computed in single precision and converted. The default tolerance refuses the
+frame, and [`safe`](#t3toolbox.safety.safe) with a looser `rtol_double` accepts it:
 
 ```python
 D, U, L, R = frame.data
@@ -282,7 +282,7 @@ try:
     t3t.MANIFOLD.randn(noisy)
 except ValueError:
     print('rtol 1e-9: ValueError')
-with t3t.safe(rtol_numpy=1e-6):
+with t3t.safe(rtol_double=1e-6):
     u = t3t.MANIFOLD.randn(noisy)
     print('rtol 1e-6: accepted')
 ```
@@ -299,7 +299,7 @@ The default `rtol` of `allclose` follows the current tolerance
 means the default tolerances, not those of an enclosing block:
 
 ```python
-with t3t.safe(rtol_numpy=1e-6):
+with t3t.safe(rtol_double=1e-6):
     print(t3t.safety.comparison_rtol(frame.data))
     print(noisy.is_orthogonal(), noisy.is_orthogonal(atol=t3t.safety.effective_rtol(noisy.data)))
     with t3t.safe():
@@ -312,7 +312,7 @@ False True
 1e-09
 ```
 
-[`set_default_safety(rtol_numpy, rtol_jax)`](#t3toolbox.safety.set_default_safety) changes the
+[`set_default_safety(rtol_double, rtol_single)`](#t3toolbox.safety.set_default_safety) changes the
 tolerances for the rest of the script. Both must be positive numbers, or both `None`:
 
 ```python
@@ -330,8 +330,8 @@ one None: ValueError
 
 Complete program: [safety_jax.py](../../examples/howdoi/safety_jax.py)
 
-On jax arrays, outside `jit`, the checks run with the jax tolerance. A frame computed in float32 is
-orthogonal only to below `1e-6`, which `1e-5` accepts and the numpy tolerance would refuse:
+On jax arrays, outside `jit`, the checks run with the tolerance for their precision. A frame computed in float32 is
+orthogonal only to below `1e-6`, which `1e-5` accepts and the tolerance for double precision would refuse:
 
 ```python
 import numpy as np
@@ -345,17 +345,17 @@ print(t3t.safety.effective_rtol(frame.data))
 print(1e-9 < float(frame.orthogonality_residual) < 1e-5)
 u = t3t.MANIFOLD.randn(frame)  # checked, and accepted
 
-with t3t.safe(rtol_jax=1e-9):
+with t3t.safe(rtol_single=1e-9):
     try:
         t3t.MANIFOLD.randn(frame)
     except ValueError:
-        print('rtol_jax 1e-9: ValueError')
+        print('rtol_single 1e-9: ValueError')
 ```
 
 ```text
 1e-05
 True
-rtol_jax 1e-9: ValueError
+rtol_single 1e-9: ValueError
 ```
 
 Under `jit` the values are not known while the function is traced, so every check is skipped,
@@ -629,8 +629,8 @@ Everything used on this page.
 [`unsafe`](#t3toolbox.safety.unsafe),
 [`set_default_safety`](#t3toolbox.safety.set_default_safety),
 [`current_safety`](#t3toolbox.safety.current_safety),
-[`DEFAULT_RTOL_NUMPY`](#t3toolbox.safety.DEFAULT_RTOL_NUMPY),
-[`DEFAULT_RTOL_JAX`](#t3toolbox.safety.DEFAULT_RTOL_JAX),
+[`DEFAULT_RTOL_DOUBLE`](#t3toolbox.safety.DEFAULT_RTOL_DOUBLE),
+[`DEFAULT_RTOL_SINGLE`](#t3toolbox.safety.DEFAULT_RTOL_SINGLE),
 [`effective_rtol`](#t3toolbox.safety.effective_rtol),
 [`comparison_rtol`](#t3toolbox.safety.comparison_rtol),
 [`checks_active`](#t3toolbox.safety.checks_active),
