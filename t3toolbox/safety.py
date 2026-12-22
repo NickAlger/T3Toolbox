@@ -321,7 +321,8 @@ def check_numerical_properties(
         if stated.frame is not None:
             first, other = at.setdefault(stated.frame, (name, frame))
             if other is not frame:
-                _frames(frame)._require_equal_frames(other, frame, '%s, the arguments %s and %s' % (who, first, name))
+                _frames(frame)._require_equal_frames(other, frame, who if 'self' in (first, name) else
+                                                    '%s, the arguments %s and %s' % (who, first, name))
         for p in stated.properties + stated.limitations:
             if p.word in _STRUCTURAL or not is_asked_for(p, {'sharing': sharing, **values}, who, name):
                 continue
