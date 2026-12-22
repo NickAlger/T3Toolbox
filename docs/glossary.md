@@ -251,6 +251,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **ambient projection** (`project_ambient`). Project an ambient tensor (a T3 or a dense array) onto the tangent
   space at a frame; applied to an ambient gradient it gives the Riemannian gradient.
   [The geometries](numerical_contracts.md#the-geometries-the-semantic-innernorm-live-here)
+- **augmented frame** (`fv_augmented_frame`). A frame of `x0` (= `x_old` zero-padded) that keeps `x_old`'s frame bitwise in
+  the old block of every store and fills the new block with an orthonormal completion.
+  [The augmented frame](aligned_augmented_frame.md#the-augmented-frame)
 - **base point** (`T3BasePoint`, `UT3BasePoint`; also: point). The T3 at which a tangent space is attached, held as its
   orthonormal frame and its **centers**; `to_t3` gives the point (uniform: `to_ut3`). In the derivative examples, "base points X" are sample locations instead.
   [A tangent is a sum of terms](frame_variations.md#a-tangent-is-a-sum-of-2d-terms)
@@ -371,9 +374,6 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **orthogonal representation** (`t3_orthogonal_representations`, `ut3_…`; `t3svd_orthogonal_representations`). A point
   factored into an orthonormal frame plus its **centers**: a `T3BasePoint`. The `t3svd_` form
   uses the T3-SVD gauge and also returns the singular values. [Frame-coordinates](frame_variations.md)
-- **augmented frame** (`fv_augmented_frame`). A frame of `x0` (= `x_old` zero-padded) that keeps `x_old`'s frame bitwise in
-  the old block of every store and fills the new block with an orthonormal completion.
-  [The augmented frame](aligned_augmented_frame.md#the-augmented-frame)
 - **pair** (`T3Cotangent.pair`, `T3CorewiseCotangent.pair`). A covector applied to a vector: at a frame, the vector
   gauged, then the coordinate dot (independent of the vector's coordinates); in the core space, the dot of all
   entries. [Gauge a vector, or represent a covector](howdoi/tangent_vectors.md#gauge-a-vector-or-represent-a-covector)
@@ -549,6 +549,10 @@ different pages are collected at the end, in [Symbols](#symbols).
   `f(retract(αp)) ≤ f + c_armijo·α·⟨g, p⟩`, for up to 40 trials in `newton_cg` and 50 in `gradient_descent`. `'stop'`
   ends the run when all fail; `'accept'` takes the last trial.
   [Practical guidance](fitting_and_optimization.md#5-practical-guidance-from-the-field)
+- **augmented start** (`augmented_start`; `newton_cg(start_base_point=)`). The start of a fit continued at higher ranks:
+  `x_old` at the target ranks, at its aligned augmented frame with the misfit gradient as hint; Newton takes it as
+  `start_base_point`.
+  [In the optimizers](aligned_augmented_frame.md#continuing-a-fit-at-higher-ranks)
 - **Cauchy step**. The step length `α = ‖g‖² / ‖𝒥g‖²` that minimizes the Gauss-Newton quadratic along `−g`;
   `gradient_descent` starts from it and `mc_sgd` takes it. [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
 - **cone reference**. `‖Π_{T(F)} g(0)‖`: the misfit-gradient norm at the zero tensor of `x0`'s ranks, on the frame
@@ -636,10 +640,6 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **oversampled ranks** (`oversampled_ranks`; also: working ranks). The ranks plus `p` on every Tucker rank and
   interior bond, made structurally minimal and never below the input: the alignment's ranks before truncation.
   [The schedule](aligned_augmented_frame.md#the-schedule)
-- **augmented start** (`augmented_start`; `newton_cg(start_base_point=)`). The start of a fit continued at higher ranks:
-  `x_old` at the target ranks, at its aligned augmented frame with the misfit gradient as hint; Newton takes it as
-  `start_base_point`.
-  [In the optimizers](aligned_augmented_frame.md#continuing-a-fit-at-higher-ranks)
 - **phase timing** (`newton_cg(timing=True)`; `PhaseSeconds`, `NewtonTiming`, `stats['timing']`; also: phase, window,
   one-offs, compile wait, compile column). Splits each row's `wall_time` window into phases (the model build's parts,
   the gradient, the reference, CG, the step's forms, the trials, the tracking product, the remainder), with jax's
