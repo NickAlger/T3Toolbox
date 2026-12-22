@@ -46,8 +46,12 @@ __all__ = [
 
 
 def manifold_dim(
-        s:        Sequence[Sequence[int]],     # (shape, tucker_ranks, tt_ranks), or x.structure, which adds the stack
-        sharing:  Optional[Sequence] = None,   # one hashable group label per mode; None: unshared
+        s: Tuple[
+            Annotated[Sequence[int], Spec(name='shape',        value='(N[0],...,N[d-1])')],
+            Annotated[Sequence[int], Spec(name='tucker_ranks', value='(n[0],...,n[d-1])')],
+            Annotated[Sequence[int], Spec(name='tt_ranks',     value='(r[0],...,r[d])')],
+        ],  # or x.structure, which has the stack after them
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None: unshared
 ) -> int:  # dimension of the fixed-rank (shared-factor) T3 manifold
     """Get the dimension of the fixed rank T3 manifold with a given structure.
 
@@ -121,7 +125,7 @@ _CONVERSIONS = (
 )
 
 
-def _layer_of(obj) -> Tuple[Optional[str], str]:   # (its layer or None, how to convert it to the other)
+def _layer_of(obj: object) -> Tuple[Optional[Literal['ragged', 'uniform']], str]:   # its layer, if any, and how to convert it to the other
     for cls, layer, conversion in _CONVERSIONS:
         if isinstance(obj, cls):
             return layer, conversion
@@ -130,7 +134,7 @@ def _layer_of(obj) -> Tuple[Optional[str], str]:   # (its layer or None, how to 
     return None, ''
 
 
-def _layer(who: str, *args) -> str:   # 'ragged' or 'uniform'
+def _layer(who: str, *args: object) -> Literal['ragged', 'uniform']:
     """The layer of a call: every argument of one layer (structural, every mode), else a ``TypeError`` naming the
     conversions. An argument of neither layer is left to the member's own type checks."""
     found = [(type(a).__name__,) + _layer_of(a) for a in args]
@@ -143,7 +147,15 @@ def _layer(who: str, *args) -> str:   # 'ragged' or 'uniform'
     return layers.pop() if layers else 'ragged'
 
 
-def _gauged_coordinates(v, left_boundary, right_boundary, who: str):
+def _gauged_coordinates(
+        v:               Union[bvf.T3Tangent, ubv.UT3Tangent],
+        left_boundary:   Union[None, Literal['ones']],  # 'ones' needs rL[0] = 1
+        right_boundary:  Union[None, Literal['ones']],  # 'ones' needs rR[d] = 1
+        who:             str,
+) -> Tuple[
+    Annotated[RaggedOrUniform, Spec(name='gauged V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+    Annotated[RaggedOrUniform, Spec(name='gauged H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+]:
     """``v``'s coordinates gauged, ragged or uniform ``(V, H)`` (the frame's orthonormality is the caller's check; the
     backend checks the boundary legs, naming ``who``)."""
     if isinstance(v, ubv.UT3Tangent):
@@ -166,7 +178,13 @@ def _ragged_base_point(
     return bvf.T3BasePoint(bvf.T3Frame(*frame), centers)
 
 
-def _uniform_tangent(frame, coordinates) -> ubv.UT3Tangent:  # backend (V, H) -> a tangent at frame
+def _uniform_tangent(
+        frame: ubv.UT3Frame,
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        ],
+) -> ubv.UT3Tangent:  # the tangent at frame
     return ubv.UT3Tangent(frame, tuple(coordinates))
 
 
@@ -179,12 +197,12 @@ def _project_ambient(
                 Spec(name='tt_cores',     len='d', elm_shape='K+~C+(rZ[i], nZ[i], rZ[i+1])'),
             ],
             Annotated[NDArray, Spec(shape='K+~C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
-        ],  # a T3 or a dense tensor; the stack K+C, or a T3 with none
+        ],  # a T3 or a dense tensor; an axis of size 1 in ~C: one z for that axis of the frames
 
-        method:          str,
-        shared_data,                                  # the companion, or None
-        left_boundary:   Union[None, Literal['ones']],
-        right_boundary:  Union[None, Literal['ones']],
+        method:          Literal['contraction', 't3svd'],
+        shared_data:     Optional[backend_sharing.SharedFrameData],  # the companion, or None
+        left_boundary:   Union[None, Literal['ones']],               # None needs rZ[0] = rL[0]; 'ones' needs rL[0] = 1
+        right_boundary:  Union[None, Literal['ones']],               # None needs rZ[d] = rR[d]; 'ones' needs rR[d] = 1
         who:             str,
 ) -> bvf.T3Tangent:
     """The ambient projection onto the tangent space at ``frame`` (tied with a companion); no numerical checks."""
@@ -216,11 +234,11 @@ def _project_ambient_uniform(
             Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+~C+(rZ,)', value='mrZ')
         ],
 
-        method:          Optional[str],
-        shared_data,                                  # the uniform companion, or None
+        method:          Optional[str],                              # as given; only None is not refused
+        shared_data:     Optional[backend_sharing.SharedFrameData],  # the uniform companion, or None
         who:             str,
-        left_boundary:   Union[None, Literal['ones']],
-        right_boundary:  Union[None, Literal['ones']],
+        left_boundary:   Union[None, Literal['ones']],               # None needs rZ[0] = rL[0]; 'ones' needs rL[0] = 1
+        right_boundary:  Union[None, Literal['ones']],               # None needs rZ[d] = rR[d]; 'ones' needs rR[d] = 1
 ) -> ubv.UT3Tangent:
     """The ambient projection on the uniform layer (tied with a companion); no numerical checks."""
     if method is not None:
@@ -307,7 +325,7 @@ class ManifoldGeometry:
             right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Annotated[
         Union[bvf.T3BasePoint, ubv.UT3BasePoint],
-        Spec(point='X', properties='orthonormal frame')
+        Spec(point='X', properties='orthonormal frame, squashed if x, prefix masks if x')
     ]:  # of x's layer
         """``x`` with an orthonormal frame at it: :py:func:`~t3toolbox.tangent_vectors.t3_orthogonal_representations`,
         or on the uniform layer :py:func:`~t3toolbox.uniform_tangent_vectors.ut3_orthogonal_representations`,
@@ -331,8 +349,8 @@ class ManifoldGeometry:
                 Union[bvf.T3Cotangent, ubv.UT3Cotangent],
                 Spec(frame='F', properties='orthonormal frame')
             ],
-            left_boundary:   Union[None, Literal['ones']] = 'ones',
-            right_boundary:  Union[None, Literal['ones']] = 'ones',
+            left_boundary:   Union[None, Literal['ones']] = 'ones',  # 'ones' needs rL[0] = 1
+            right_boundary:  Union[None, Literal['ones']] = 'ones',  # 'ones' needs rR[d] = 1
     ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged')]:  # of g's layer
         """The vector that represents the covector ``g``: ``inner(riesz(g), v) = g.pair(v)`` for every ``v``.
 
@@ -380,8 +398,8 @@ class ManifoldGeometry:
                 Spec(frame='F', properties='orthonormal frame')
             ],
             v:               Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F')],
-            left_boundary:   Union[None, Literal['ones']] = 'ones',
-            right_boundary:  Union[None, Literal['ones']] = 'ones',
+            left_boundary:   Union[None, Literal['ones']] = 'ones',  # 'ones' needs rL[0] = 1
+            right_boundary:  Union[None, Literal['ones']] = 'ones',  # 'ones' needs rR[d] = 1
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The inner product of the two vectors' tensors: both gauged, then the coordinate dot. Same frame.
 
@@ -426,8 +444,8 @@ class ManifoldGeometry:
                 Union[bvf.T3Tangent, ubv.UT3Tangent],
                 Spec(frame='F', properties='orthonormal frame')
             ],
-            left_boundary:   Union[None, Literal['ones']] = 'ones',
-            right_boundary:  Union[None, Literal['ones']] = 'ones',
+            left_boundary:   Union[None, Literal['ones']] = 'ones',  # 'ones' needs rL[0] = 1
+            right_boundary:  Union[None, Literal['ones']] = 'ones',  # 'ones' needs rR[d] = 1
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The norm of the vector's tensor: gauged, then the coordinate norm. The boundary arguments are those of
         :py:meth:`inner`.
@@ -476,13 +494,13 @@ class ManifoldGeometry:
     ) -> Union[
         Annotated[
             't3.TuckerTensorTrain',
-            Spec(properties='orthogonal(tt[d-1]), minimal ranks if x'),
+            Spec(properties='orthogonal(tt[d-1]), squashed if x, minimal ranks if x'),
             Spec(name='tucker_cores', len='d', elm_shape='K+C+(m[i], N[i])'),
             Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')
         ],
         Annotated[
             ut3.UniformTuckerTensorTrain,
-            Spec(properties='orthogonal(tt[d-1]), minimal ranks if x'),
+            Spec(properties='orthogonal(tt[d-1]), squashed if x, minimal ranks if x, prefix masks'),
             Spec(name='tucker_supercore',       shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
             Spec(name='tt_supercore',           shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
@@ -496,7 +514,7 @@ class ManifoldGeometry:
         On a frame of more than minimal rank it is a first-order retraction that drops the redundant rank. ``v`` must
         be at ``x``'s frame: core shapes (and on the uniform layer the masks) are checked in every mode, values in safe
         mode. The result depends on the tensor ``x + v`` only, so the frame need not be orthonormal. The uniform
-        retraction needs ``d >= 2``.
+        retraction needs ``d >= 2``, a limitation.
 
         Examples
         --------
@@ -548,11 +566,11 @@ class ManifoldGeometry:
                     Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+~C+(nZ,)',   value='mnZ'),
                     Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+~C+(rZ,)', value='mrZ')
                 ],
-            ],  # a T3 or a dense tensor (ragged), a uniform T3 (uniform); the stack K+C, or a ragged T3 with none
+            ],  # a T3 or a dense tensor (ragged), or a uniform T3; an axis of size 1 in ~C: one z for that axis of the frames
 
-            method:          Optional[str] = None,                  # ragged, dense z: 'contraction' (None) or 't3svd'
-            left_boundary:   Union[None, Literal['ones']] = 'ones',
-            right_boundary:  Union[None, Literal['ones']] = 'ones',
+            method:          Optional[Literal['contraction', 't3svd']] = None,  # ragged, dense z; None: 'contraction'
+            left_boundary:   Union[None, Literal['ones']] = 'ones',             # None needs rZ[0] = rL[0]; 'ones' needs rL[0] = 1
+            right_boundary:  Union[None, Literal['ones']] = 'ones',             # None needs rZ[d] = rR[d]; 'ones' needs rR[d] = 1
     ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged')]:
         """The orthogonal projection of the tensor ``z`` onto the tangent space at ``frame``.
 
@@ -644,14 +662,15 @@ class ManifoldGeometry:
                 Union[bvf.T3Frame, ubv.UT3Frame],
                 Spec(frame='F', properties='orthonormal frame')
             ],  # the new frame
-            left_boundary:   Union[None, Literal['ones']] = 'ones',
-            right_boundary:  Union[None, Literal['ones']] = 'ones',
+            left_boundary:   Union[None, Literal['ones']] = 'ones',  # None needs rLv[0] = rL[0]; 'ones' needs rL[0] = 1
+            right_boundary:  Union[None, Literal['ones']] = 'ones',  # None needs rRv[d] = rR[d]; 'ones' needs rR[d] = 1
     ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged')]:
         """Projective transport: ``v``'s tensor projected onto the tangent space at ``frame``.
 
         ``v`` is read through its tensor (``to_t3``), which asks nothing of its frame. The boundary arguments are
         those of :py:meth:`project_ambient`, with ``v``'s tensor as ``z``: with ``'ones'`` the new frame's leg has size
-        1 and ``v``'s leg is closed with ones; with ``None`` the leg is open on both and the sizes must agree.
+        1 and ``v``'s leg is closed with ones; with ``None`` the leg is open on both and the sizes must agree. The uniform
+        transport needs ``d >= 2``, a limitation.
 
         Examples
         --------
@@ -695,10 +714,10 @@ class ManifoldGeometry:
                 Spec(frame='F', properties='orthonormal frame if not entrywise')
             ],
             tangent_stack_shape:  Annotated[Sequence[int], Spec(value='K')] = (),
-            entrywise:            bool = False,                             # True: the white-noise coordinates themselves
-            zero_padding:         Optional[bool] = None,                    # uniform only; None: True. False: the raw draw
-            left_boundary:        Union[None, Literal['ones']] = 'ones',
-            right_boundary:       Union[None, Literal['ones']] = 'ones',
+            entrywise:            bool = False,                           # True: the white-noise coordinates themselves
+            zero_padding:         Optional[bool] = None,                  # uniform only; None: True. False: the raw draw
+            left_boundary:        Union[None, Literal['ones']] = 'ones',  # 'ones' needs rL[0] = 1, unless entrywise
+            right_boundary:       Union[None, Literal['ones']] = 'ones',  # 'ones' needs rR[d] = 1, unless entrywise
     ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged if not entrywise')]:
         """A standard Gaussian vector on the tangent space at ``frame``, with a stack ``K``.
 
@@ -794,11 +813,11 @@ class SharedManifoldGeometry:
     def __repr__(self) -> str:
         return 'shared(MANIFOLD, %r)' % (self.sharing,)
 
-    def groups(self, shape: Sequence[int]) -> Tuple[Tuple[int, ...], ...]:
+    def groups(self, shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')]) -> Tuple[Tuple[int, ...], ...]:
         """The canonical partition of the modes, checked against the mode sizes ``shape`` (structural)."""
         return backend_sharing.validate_sharing(self.sharing, shape)
 
-    def _require_partition(self, x, who: str) -> None:
+    def _require_partition(self, x: Union[bvf.T3BasePoint, ubv.UT3BasePoint], who: str) -> None:
         """Structural, every mode: the partition is one of ``x``'s modes, and a group's Tucker cores have one shape."""
         groups = self.groups(x.shape)
         if isinstance(x, ubv.UT3BasePoint):
@@ -810,7 +829,11 @@ class SharedManifoldGeometry:
                 raise ValueError('%s: the Tucker cores of a sharing group must have one shape (tied factors have one '
                                  'shared rank); group %r has %r' % (who, group, shapes))
 
-    def _companion(self, x, shared_data):
+    def _companion(
+            self,
+            x:            Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(point='X')],
+            shared_data:  Optional[Annotated[backend_sharing.SharedFrameData, Spec(point='X')]],
+    ) -> Annotated[backend_sharing.SharedFrameData, Spec(point='X')]:
         """The companion of ``x``: ``shared_data`` if given, which must be of ``x``'s layer (structural, every mode)."""
         if shared_data is None:                  # x is parsed by the caller: the backend, not shared_frame_data
             if isinstance(x, ubv.UT3BasePoint):
@@ -834,7 +857,10 @@ class SharedManifoldGeometry:
 
             left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
             right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
-    ) -> Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(properties='orthonormal frame, tied')]:  # x, tied
+    ) -> Annotated[
+        Union[bvf.T3BasePoint, ubv.UT3BasePoint],
+        Spec(properties='orthonormal frame, tied, squashed if x, prefix masks if x')
+    ]:  # x, tied
         """``x`` with an orthonormal frame at it, after tying its factors by the mean over each group.
 
         A tied ``x`` is a fixed point of the tying, bit for bit. The boundary arguments are those of
@@ -882,10 +908,11 @@ class SharedManifoldGeometry:
                 Union[bvf.T3BasePoint, ubv.UT3BasePoint],
                 Spec(point='X', frame='F', properties='orthonormal frame, tied')
             ],
-            g:               Annotated[Union[bvf.T3Cotangent, ubv.UT3Cotangent], Spec(frame='F')],
-            shared_data:     Optional[Annotated[backend_sharing.SharedFrameData, Spec(point='X')]] = None,  # x's companion
-            left_boundary:   Union[None, Literal['ones']] = 'ones',
-            right_boundary:  Union[None, Literal['ones']] = 'ones',
+            g:            Annotated[Union[bvf.T3Cotangent, ubv.UT3Cotangent], Spec(frame='F')],
+            shared_data:  Optional[Annotated[backend_sharing.SharedFrameData, Spec(point='X')]] = None,  # x's companion
+
+            left_boundary:   Union[None, Literal['ones']] = 'ones',  # 'ones' needs rL[0] = 1
+            right_boundary:  Union[None, Literal['ones']] = 'ones',  # 'ones' needs rR[d] = 1
     ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged, tied')]:
         """The tied vector that represents the covector ``g`` restricted to the tied tangent space at ``x``. The
         boundary arguments are those of :py:meth:`ManifoldGeometry.riesz`."""
@@ -916,8 +943,8 @@ class SharedManifoldGeometry:
                 Spec(frame='F', properties='orthonormal frame')
             ],
             v:               Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F')],
-            left_boundary:   Union[None, Literal['ones']] = 'ones',
-            right_boundary:  Union[None, Literal['ones']] = 'ones',
+            left_boundary:   Union[None, Literal['ones']] = 'ones',  # 'ones' needs rL[0] = 1
+            right_boundary:  Union[None, Literal['ones']] = 'ones',  # 'ones' needs rR[d] = 1
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The inner product of the tensors, as :py:meth:`ManifoldGeometry.inner`: the tied subspace's metric is
         the restriction."""
@@ -936,8 +963,8 @@ class SharedManifoldGeometry:
                 Union[bvf.T3Tangent, ubv.UT3Tangent],
                 Spec(frame='F', properties='orthonormal frame')
             ],
-            left_boundary:   Union[None, Literal['ones']] = 'ones',
-            right_boundary:  Union[None, Literal['ones']] = 'ones',
+            left_boundary:   Union[None, Literal['ones']] = 'ones',  # 'ones' needs rL[0] = 1
+            right_boundary:  Union[None, Literal['ones']] = 'ones',  # 'ones' needs rR[d] = 1
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The norm of the tensor, as :py:meth:`ManifoldGeometry.norm`."""
         return MANIFOLD.norm(v, left_boundary, right_boundary)
@@ -962,11 +989,15 @@ class SharedManifoldGeometry:
 
     @staticmethod
     def _require_tied_vector(
-            frame,            # the frame of the coordinates, ragged or uniform
-            coordinates,      # gauged coordinates (V, H), ragged or uniform
-            companion,        # the base point's companion (shared_frame_data)
-            who:       str,   # the caller, for the message
-            why:       str,   # what an untied vector would give, for the message
+            frame: Union[bvf.T3Frame, ubv.UT3Frame],
+            coordinates: Tuple[
+                Annotated[RaggedOrUniform, Spec(name='gauged V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='gauged H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+            ],
+
+            companion:  backend_sharing.SharedFrameData,  # the base point's (shared_frame_data)
+            who:        str,                              # the caller, for the message
+            why:        str,                              # what an untied vector would give, for the message
     ) -> None:
         """Safe mode: the gauged ``coordinates`` are a tied vector, a tangent of the shared manifold (their tied
         residual within ``safety.effective_rtol``). Skipped in unsafe mode and under a jax trace."""
@@ -994,13 +1025,13 @@ class SharedManifoldGeometry:
     ) -> Union[
         Annotated[
             't3.TuckerTensorTrain',
-            Spec(properties='orthogonal(tt[d-1]), tied, minimal ranks if x'),
+            Spec(properties='orthogonal(tt[d-1]), tied, squashed if x, minimal ranks if x'),
             Spec(name='tucker_cores', len='d', elm_shape='K+C+(m[i], N[i])'),
             Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')
         ],
         Annotated[
             ut3.UniformTuckerTensorTrain,
-            Spec(properties='orthogonal(tt[d-1]), tied, minimal ranks if x'),
+            Spec(properties='orthogonal(tt[d-1]), tied, squashed if x, minimal ranks if x, prefix masks'),
             Spec(name='tucker_supercore',       shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
             Spec(name='tt_supercore',           shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
@@ -1011,7 +1042,8 @@ class SharedManifoldGeometry:
         """The tied point ``x + v`` truncated to ``x``'s ranks by the grouped T3-SVD; it stays exactly tied.
 
         ``v`` is gauged first. Safe mode checks, besides the frame, that ``x``'s factors are tied and that ``v`` is a
-        tied vector (an untied one would be silently projected); :py:meth:`project_tied` makes one."""
+        tied vector (an untied one would be silently projected); :py:meth:`project_tied` makes one. The uniform retraction
+        needs ``d >= 2``, a limitation."""
         who = 'SharedManifoldGeometry.retract'
         uniform = _layer(who, x, v) == 'uniform'
         match_types(SharedManifoldGeometry.retract, locals())
@@ -1059,12 +1091,13 @@ class SharedManifoldGeometry:
                     Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+~C+(nZ,)',   value='mnZ'),
                     Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+~C+(rZ,)', value='mrZ')
                 ],
-            ],  # a T3 or a dense tensor (ragged), a uniform T3 (uniform); the stack K+C, or a ragged T3 with none
+            ],  # a T3 or a dense tensor (ragged), or a uniform T3; an axis of size 1 in ~C: one z for that axis of the frames
 
-            method:          Optional[str] = None,                              # ragged, dense z: 'contraction' or 't3svd'
-            shared_data:     Optional[Annotated[backend_sharing.SharedFrameData, Spec(point='X')]] = None,  # x's companion
-            left_boundary:   Union[None, Literal['ones']] = 'ones',
-            right_boundary:  Union[None, Literal['ones']] = 'ones',
+            method:       Optional[Literal['contraction', 't3svd']] = None,                              # ragged, dense z; None: 'contraction'
+            shared_data:  Optional[Annotated[backend_sharing.SharedFrameData, Spec(point='X')]] = None,  # x's companion
+
+            left_boundary:   Union[None, Literal['ones']] = 'ones',  # None needs rZ[0] = rL[0]; 'ones' needs rL[0] = 1
+            right_boundary:  Union[None, Literal['ones']] = 'ones',  # None needs rZ[d] = rR[d]; 'ones' needs rR[d] = 1
     ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged, tied')]:
         """The orthogonal projection of the tensor ``z`` onto the tied tangent space at ``x``. The boundary
         arguments are those of :py:meth:`ManifoldGeometry.project_ambient`."""
@@ -1124,9 +1157,10 @@ class SharedManifoldGeometry:
                 Union[bvf.T3BasePoint, ubv.UT3BasePoint],
                 Spec(point='X', frame='F', properties='orthonormal frame, tied')
             ],  # the new base point
-            shared_data:     Optional[Annotated[backend_sharing.SharedFrameData, Spec(point='X')]] = None,  # x's companion
-            left_boundary:   Union[None, Literal['ones']] = 'ones',
-            right_boundary:  Union[None, Literal['ones']] = 'ones',
+            shared_data: Optional[Annotated[backend_sharing.SharedFrameData, Spec(point='X')]] = None,  # x's companion
+
+            left_boundary:   Union[None, Literal['ones']] = 'ones',  # None needs rLv[0] = rL[0]; 'ones' needs rL[0] = 1
+            right_boundary:  Union[None, Literal['ones']] = 'ones',  # None needs rRv[d] = rR[d]; 'ones' needs rR[d] = 1
     ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged, tied')]:
         """Projective transport: ``v``'s tensor projected onto the tied tangent space at ``x``. Safe mode checks that
         ``x``'s factors are tied. The boundary arguments are those of :py:meth:`ManifoldGeometry.transport`."""
@@ -1160,9 +1194,10 @@ class SharedManifoldGeometry:
             ],
             tangent_stack_shape:  Annotated[Sequence[int], Spec(value='K')] = (),
             shared_data:          Optional[Annotated[backend_sharing.SharedFrameData, Spec(point='X')]] = None,  # x's companion
-            zero_padding:         Optional[bool] = None,                             # uniform only; None: True
-            left_boundary:        Union[None, Literal['ones']] = 'ones',
-            right_boundary:       Union[None, Literal['ones']] = 'ones',
+
+            zero_padding:    Optional[bool] = None,                  # uniform only; None: True
+            left_boundary:   Union[None, Literal['ones']] = 'ones',  # 'ones' needs rL[0] = 1
+            right_boundary:  Union[None, Literal['ones']] = 'ones',  # 'ones' needs rR[d] = 1
     ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged, tied')]:
         """A standard Gaussian vector on the tied tangent space at ``x``: the Riesz image of white noise. On the
         uniform layer, ``zero_padding`` as in :py:meth:`ManifoldGeometry.randn`; the boundary arguments as there."""
@@ -1202,10 +1237,11 @@ class SharedManifoldGeometry:
                 Union[bvf.T3BasePoint, ubv.UT3BasePoint],
                 Spec(point='X', frame='F', properties='orthonormal frame, tied')
             ],
-            v:               Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F')],
-            shared_data:     Optional[Annotated[backend_sharing.SharedFrameData, Spec(point='X')]] = None,  # x's companion
-            left_boundary:   Union[None, Literal['ones']] = 'ones',
-            right_boundary:  Union[None, Literal['ones']] = 'ones',
+            v:            Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F')],
+            shared_data:  Optional[Annotated[backend_sharing.SharedFrameData, Spec(point='X')]] = None,  # x's companion
+
+            left_boundary:   Union[None, Literal['ones']] = 'ones',  # 'ones' needs rL[0] = 1
+            right_boundary:  Union[None, Literal['ones']] = 'ones',  # 'ones' needs rR[d] = 1
     ) -> Annotated[Union[bvf.T3Tangent, ubv.UT3Tangent], Spec(frame='F', properties='gauged, tied')]:
         """The tied vector nearest ``v``: the orthogonal projection of ``x``'s tangent space onto the tied one.
 
@@ -1301,7 +1337,7 @@ class CorewiseGeometry:
         object.__setattr__(self, 'sharing', labels)
 
     @property
-    def _partition(self):   # the canonical partition, or None
+    def _partition(self) -> Optional[Tuple[Tuple[int, ...], ...]]:   # the canonical partition, or None
         if self.sharing is None:
             return None
         return backend_sharing._groups_from_labels(self.sharing, len(self.sharing))
@@ -1315,7 +1351,13 @@ class CorewiseGeometry:
     def __repr__(self) -> str:
         return 'COREWISE' if self.sharing is None else 'shared(COREWISE, %r)' % (self.sharing,)
 
-    def _groups(self, obj) -> Tuple[Tuple[int, ...], ...]:   # obj: a point, a corewise vector or covector
+    def _groups(
+            self,
+            obj: Union[
+                t3.TuckerTensorTrain, cv.T3CorewiseTangent, cv.T3CorewiseCotangent,
+                ut3.UniformTuckerTensorTrain, cv.UT3CorewiseTangent, cv.UT3CorewiseCotangent
+            ],
+    ) -> Tuple[Tuple[int, ...], ...]:
         """The canonical partition, checked against ``obj``'s mode sizes and Tucker ranks: the modes of a group have
         one tied factor, so equal Tucker ranks (structural)."""
         groups = backend_sharing.validate_sharing(self.sharing, obj.shape)
@@ -1336,7 +1378,7 @@ class CorewiseGeometry:
             x: Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
     ) -> Annotated[
         Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
-        Spec(properties='tied if sharing')
+        Spec(properties='tied if sharing, squashed if x, minimal ranks if x, prefix masks if x')
     ]:  # of x's layer
         """The point ``x`` itself: the core space puts no frame at it. Shared, ``x`` with its Tucker factors tied by
         the mean over each group (a tied ``x`` is a fixed point, bit for bit)."""
@@ -1469,13 +1511,13 @@ class CorewiseGeometry:
     ) -> Union[
         Annotated[
             't3.TuckerTensorTrain',
-            Spec(properties='tied if sharing'),
+            Spec(properties='tied if sharing, squashed if x, minimal ranks if x'),
             Spec(name='tucker_cores', len='d', elm_shape='K+C+(n[i], N[i])'),
             Spec(name='tt_cores',     len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')
         ],
         Annotated[
             ut3.UniformTuckerTensorTrain,
-            Spec(properties='tied if sharing'),
+            Spec(properties='tied if sharing, squashed if x, minimal ranks if x, prefix masks if x'),
             Spec(name='tucker_supercore',       shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
             Spec(name='tt_supercore',           shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
