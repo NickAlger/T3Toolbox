@@ -50,12 +50,12 @@ cross-references.
 
 ### The uniform layer
 
-- **Per-axis uniform `sum_stack(axis=)`.** Ragged `sum_stack` takes an axis subset; the uniform twin
-  sums the whole stack only. The gap is the mask algebra: a subset sum multiplies ranks by the summed
-  sizes per element while keeping the other stack axes' rank variation, so the concat and gappy-mask
-  machinery of `+` has to be applied along a split into kept and summed axes. Reachable from the
-  existing primitives. Meanwhile the ragged detour (`to_t3()` → `sum_stack(axis)` → `from_t3`) or
-  unstack and restack covers it; the `sum_stack` docstring states the asymmetry.
+- **Uniform twins of `resize`, `to_vector`, `from_vector`.** The uniform layer has what is faster there; the rest goes through ragged and
+  back (the maintainer, 2026-12-22). Growing the ranks inside the layer is `UT3BasePoint.augmented`, which does not need `resize`; a flat
+  vector would have to say what becomes of the masks.
+- **Joining uniform T3s whose masks differ at the seam** (rejected, the maintainer, 2026-12-22): "like trying to plug in a cord to a plug
+  that doesn't match because the pins are in the wrong locations". Matching by order is one choice among the permutations, so the
+  operation is undefined without an adapter.
 - **The uniform tied projection's clip.** `ufv_share_tucker_coordinates`, the shared uniform
   manifold's Riesz map `riesz`, clips at the PADDED dims and does not mask padded `s_g` levels,
   unlike the tied lift, which clips at the REAL dims × the group rank mask. A level between the two

@@ -12,6 +12,12 @@ operation is the same in both; what the uniform layer adds is the masks. So the 
 mathematics once, where the two layers cannot drift apart, and keep the masks in code that only the
 uniform layer runs.
 
+## When an operation gets a uniform version
+
+When the uniform layer does it in a different and better way: faster, vectorized over the modes or the stack, or inside a jitted
+function. The uniform layer need not have everything the ragged one has. Where a uniform version would convert to ragged, call the
+ragged operation and convert back, it is left out, and the user writes those conversions (the maintainer, 2026-12-22).
+
 ## How the code divides the work
 
 | Piece | Named | What it does | Examples |

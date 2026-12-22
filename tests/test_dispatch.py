@@ -209,6 +209,19 @@ class TestDispatch(unittest.TestCase):
                     res = norm(np.swapaxes(PQ, -2, -1) @ PQ - np.eye(5), axis=(-2, -1))
                     self.assertLessEqual(float(res.max()), 1e-14)
 
+    # ---------------------------------------------------- jit bucket: uniform sums and weights
+    def test_jit_uniform_sums_and_weights(self):
+        x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2, 3))
+        ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x).to_jax(), ut3.UniformTuckerTensorTrain.from_t3(x, N=8).to_jax()
+        W = ut3.UT3Weights(jnp.ones((3, 2, 3, 3)), jnp.ones((4, 2, 3, 2)), ux.masks)
+        self.assert_jit_jax(lambda a: a.sum_stack(axis=1), ux)
+        self.assert_jit_jax(lambda a, b: a + b, ux, uy)                # other padded widths N
+        self.assert_jit_jax(lambda a, b: a.inner(b), ux, uy)
+        self.assert_jit_jax(lambda w: w.reverse(), W)
+        self.assert_jit_jax(lambda w: ut3.UT3Weights.stack(w.unstack()), W)
+        g = jax.jit(jax.grad(lambda a, b: a.inner(b).sum()))(ux, uy)   # through the widening
+        self.assertEqual(g.tucker_supercore.shape, ux.tucker_supercore.shape)
+
     # ---------------------------------------------------- jit bucket: TuckerTensorTrain
     def test_jit_tucker_tensor_train(self):
         vecs = tuple(jnp.ones(N) for N in STRUCT[0])
@@ -242,6 +255,8 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda a, b: a + b, self.x, self.x_other)  # T3+T3 (t3_add)
         self.assert_jit_jax(lambda a, b: a - b, self.x, self.x_other)  # T3-T3
         self.assert_jit_jax(lambda a: a + 2.5, self.x)                 # T3+scalar (t3_plus_scalar)
+        self.assert_jit_jax(lambda a: 2.5 - a, self.x)                 # scalar-T3
+        self.assert_jit_jax(lambda a, X: X + a, self.x, jnp.ones(STRUCT[0]))   # dense+T3
         self.assert_jit_jax(  # resize (change_tucker/tt_core_shapes); static shapes -> jit-able
             lambda a: a.resize((5, 6, 7), (3, 3, 3), (1, 3, 3, 1)), self.x)
         # weighted layer: absorb edge weights into the cores (t3_absorb_weights); T3Weights is a pytree

@@ -1,5 +1,6 @@
 """Backend functions on inputs that used to be answered wrongly without a word, or refused though they make sense. Found by the
 signature audit (2026-12-22)."""
+import functools
 import unittest
 
 import numpy as np
@@ -16,6 +17,7 @@ from t3toolbox.backend.optimization import fitting, geometry
 from t3toolbox.backend.sampling import data_preparation, packing, probing, sampling_variables, ut3_sampling
 
 T3, UT3, M = t3t.TuckerTensorTrain, t3t.UniformTuckerTensorTrain, t3m.MANIFOLD
+T3Weights, UT3Weights = t3t.T3Weights, t3t.UT3Weights
 
 
 class TestTrees(unittest.TestCase):
@@ -146,6 +148,92 @@ class TestSamplingData(unittest.TestCase):
                 ask(*frame)
         with self.assertRaisesRegex(ValueError, 'disagree on C'):
             ask(D, U, L, R, shape, (masks[0][:, :1],) + masks[1:])
+
+
+class TestLayerGaps(unittest.TestCase):
+    """What a user of one layer found missing. Expected values are dense."""
+    def setUp(self):
+        np.random.seed(0)
+
+    def test_a_number_or_a_dense_tensor_on_the_left(self):
+        for C in ((), (2,)):
+            x, X = T3.randn((4, 5, 6), (2, 3, 2), (2, 2, 3, 1), stack_shape=C), np.random.randn(*C, 4, 5, 6)
+            D = x.to_dense()
+            for got, expected in ((X + x, X + D), (X - x, X - D), ((1.5 + x).to_dense(), 1.5 + D), ((1.5 - x).to_dense(), 1.5 - D),
+                                  (sum([x, x]).to_dense(), 2 * D), (sum([x], x).to_dense(), 2 * D)):
+                np.testing.assert_allclose(got, expected, atol=1e-12)
+            self.assertEqual(sum([x], x).tt_ranks, (4, 4, 6, 2))
+            if C:
+                a = np.array([1.0, 2.0])
+                np.testing.assert_allclose((a - x).to_dense(), a[:, None, None, None] - D, atol=1e-12)
+            with self.assertRaises(ValueError):
+                np.ones((4, 5)) + x
+            with self.assertRaises(TypeError):
+                UT3.from_t3(x) - x
+
+    def test_uniform_operands_of_other_widths(self):
+        for C in ((), (2,)):
+            x, y = (T3.randn((4, 5, 6), n, r, stack_shape=C) for n, r in (((2, 3, 2), (2, 2, 3, 1)), ((3, 1, 2), (2, 3, 2, 1))))
+            ux = UT3.from_t3(x)
+            for uy in (UT3.from_t3(y, N=9), UT3.from_t3(y, N=9, n=5, r=4)):
+                uy = UT3(uy.tucker_supercore + 7.0 * (np.arange(9) >= np.array([4, 5, 6]).reshape((3,) + (1,) * (len(C) + 1) + (1,))), uy.tt_supercore, uy.shape, uy.masks)  # junk beyond N[i]
+                X, Y, axes = x.to_dense(), y.to_dense(), (-3, -2, -1)
+                np.testing.assert_allclose((ux + uy).to_dense(), X + Y, atol=1e-12)
+                np.testing.assert_allclose((uy - ux).to_dense(), Y - X, atol=1e-12)
+                for stable in (True, False):
+                    np.testing.assert_allclose(ux.inner(uy, use_orthogonalization=stable), (X * Y).sum(axis=axes), atol=1e-11)
+                self.assertTrue(np.all((ux + uy).allclose(uy + ux)))
+                self.assertFalse(np.any(ux.allclose(uy)))
+
+    def test_uniform_sum_stack_over_some_axes(self):
+        """Ranks that differ over the stack, and padding with gaps."""
+        parts = [[T3.randn((4, 5, 6), (1 + i, 2, 1 + j), (1, 1 + j, 2, 1 + i)) for j in range(3)] for i in range(2)]
+        dense = np.array([[p.to_dense() for p in row] for row in parts])
+        x = UT3.stack([[UT3.from_t3(p, n=4, r=3) for p in row] for row in parts])
+        x = x.stack([[a + a for a in row] for row in x.unstack()])
+        for axis, expected in ((None, dense.sum(axis=(0, 1))), (0, dense.sum(axis=0)), (-1, dense.sum(axis=1)), ((0, 1), dense.sum(axis=(0, 1))), ((), dense)):
+            got = x.sum_stack(axis)
+            np.testing.assert_allclose(got.to_dense(), 2 * expected, atol=1e-12)
+            total = x.tt_ranks if axis == () else x.tt_ranks.sum(axis=tuple(range(1, 3)) if axis in (None, (0, 1)) else 1 + axis % 2)
+            np.testing.assert_array_equal(got.tt_ranks, total)
+        for bad in (2, -3):
+            with self.assertRaisesRegex(ValueError, 'out of range'):
+                x.sum_stack(bad)
+
+    def test_sizes_count_the_real_entries(self):
+        parts = [T3.randn((4, 5, 6), (1 + i, 2, 3), (1, 2, 1 + i, 1)) for i in range(2)]
+        x = UT3.stack([UT3.from_t3(p, n=5, r=4) for p in parts])
+        self.assertEqual((x.size, x.data_size), (120, sum(p.data_size for p in parts)))
+
+    def test_uniform_weights(self):
+        parts = [T3Weights([np.random.rand(1 + i), np.random.rand(3)], [np.random.rand(1), np.random.rand(2 + i), np.random.rand(2)]) for i in range(2)]
+        W = UT3Weights.stack([UT3Weights.from_t3weights(p, n=4, r=5) for p in parts])
+        self.assertEqual(W.stack_shape, (2,))
+        for got, expected in list(zip(W.to_t3weights(), parts)) + [(a.to_t3weights(), b) for a, b in zip(W.unstack(), parts)] \
+                + [(a, b.reverse()) for a, b in zip(W.reverse().to_t3weights(), parts)]:
+            self.assertTrue(got.corewise_equal(expected))
+        with self.assertRaisesRegex(ValueError, 'same padded'):
+            UT3Weights.stack([UT3Weights.from_t3weights(p) for p in parts])
+
+    def test_whole_tangents_between_the_layers(self):
+        for C in ((), (2,)):
+            for K in ((), (3,)):
+                frame = M.base_point(T3.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=C)).frame
+                v = M.randn(frame, K)
+                uframe, uv = ufv_conversions.t3tangent_to_ut3tangent(frame.data, v.coordinates, nU=5, rR=4)
+                back = ufv_conversions.ut3tangent_to_t3tangent(uframe, uv)
+                for index in np.ndindex(*K, *C):
+                    f, w = functools.reduce(lambda tree, i: tree[i], index, back)
+                    for got, whole in zip(f, frame.data):
+                        for a, b in zip(got, whole):
+                            np.testing.assert_array_equal(a, b[index[len(K):]])
+                    for got, whole in zip(w, v.coordinates):
+                        for a, b in zip(got, whole):
+                            np.testing.assert_array_equal(a, b[index])
+
+    def test_trees_to_numpy(self):
+        tree = common.tree_to_numpy((np.ones(2, np.float32), [3.0, (np.arange(2),)]))
+        self.assertEqual((type(tree), type(tree[1]), tree[0].dtype, tree[1][0].shape), (tuple, list, np.dtype(np.float32), ()))
 
 
 class TestPrecision(unittest.TestCase):

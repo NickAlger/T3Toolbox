@@ -7,6 +7,26 @@ as a user would.
 **Kind of session.** A short triage with the maintainer (mostly "add it"), then independent work through the list.
 **Size:** large, as a list. **Depends on:** nothing.
 
+## Decided and built, 2026-12-22
+
+The triage: `triage_2026-12-22.html`. The maintainer: "Uniform does not need to have everything that ragged has. If we don't see a clear need or way that uniform
+can make things faster, then it is perfectly fine to have the user convert to ragged"; "If the implementation would be a simple roundtrip to ragged, then don't
+add it." (now in `docs/contributor/uniform_polymorphism.md`).
+
+| Items | Outcome |
+|---|---|
+| 1, 17 | Built: a number or a dense tensor on the left. `sum(xx)` starts from 0 and adds a rank; no special case ("I don't want to start twisting our library in knots"): `sum(xx[1:], xx[0])` |
+| 2, 4, 9, 12 | Built: `t3_ranks`, `t3tangent_to_ut3tangent` and back, `UT3Masks` exported, `tree_to_numpy` |
+| 3 | `sum_stack(axis=)` built. `x[0]` rejected: "Slice of the tensor is what most mathematicians would expect" |
+| 6 | `size`, `data_size` built. `to_vector`, `from_vector` left out (lean). `core_shapes` left out: the ranks differ over a stack, so there is no one shape |
+| 8 | `resize` left out: augmenting inside the uniform layer does not use it. `share`, `continuation_ranks`: with U8, if uniform does them better |
+| 20 | Other widths `N` built. Joining at different masks: rejected, firm |
+| U16 item 2 | Built: `stack`, `unstack`, `reverse` of uniform weights |
+| 10, 14 | Left in the backend |
+| 5, 13 | Moot, done |
+
+**Open, and where:** 7 (sums over modes) with U8; 11 (seeds) a design of its own; 15, 16 with U12; 18 with U13; 19, 21 (stacks of corewise vectors, stacking stacked frames) later.
+
 ## Items
 
 Sources: `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`; `08` =

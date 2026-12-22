@@ -23,6 +23,7 @@ from t3toolbox.tucker_tensor_train import (
 from t3toolbox.uniform_tucker_tensor_train import (
     UniformTuckerTensorTrain,
     PackedVectors,
+    UT3Masks,
     UT3Weights,
     ut3_absorb_weights,
     ut3_weighted_norm,
@@ -87,6 +88,7 @@ __all__ = [
     # absorb_weights functions would collide here.
     'T3Weights',
     'UT3Weights',
+    'UT3Masks',
     'T3FrameWeights',
     'UT3FrameWeights',
     't3_absorb_weights',

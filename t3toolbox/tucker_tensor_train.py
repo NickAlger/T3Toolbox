@@ -2146,6 +2146,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
         0.0
         >>> print(z.structure)
         ((14, 15, 16), (5, 6, 7), (2, 4, 3, 2), ())
+
+        Python's ``sum`` starts from the number 0, and a number adds 1 to every rank. Start it from the first T3 instead:
+
+        >>> xx = [t3.TuckerTensorTrain.randn((14,15,16), (4,5,6), (1,3,2,1)) for _ in range(3)]
+        >>> print(sum(xx).tt_ranks, sum(xx[1:], xx[0]).tt_ranks)
+        (4, 10, 7, 4) (3, 9, 6, 3)
         """
         cv._refuse_tensor_arithmetic(other, 'x + v, x - v')
         _refuse_other_layer('TuckerTensorTrain.__add__', self, other)
@@ -2168,6 +2174,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         else: # assume other is a scalar
             return TuckerTensorTrain(*ragged_linalg.t3_plus_scalar(self.data, other))
+
+    __radd__ = __add__      # 1.5 + x, X + x (a dense array)
 
     @overload
     def __mul__(
@@ -2630,6 +2638,47 @@ class TuckerTensorTrain(common.ExplicitEquality):
             match_types('TuckerTensorTrain.__sub__', self=(self.data, of_class),
                         other=(other.data, of_class.renamed(n='n_other', r='r_other')))
         return self + (-other)
+
+    @overload
+    def __rsub__(
+            self,
+            other: Annotated[Union[float, NDArray], Spec(shape='() | C')],
+    ) -> Annotated[
+        'TuckerTensorTrain',
+        Spec(name='tucker_cores', len='d', elm_shape='C+(n[i]+1, N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='C+(r[i]+1, n[i]+1, r[i+1]+1)')
+    ]: ...
+    @overload
+    def __rsub__(
+            self,
+            other: Annotated[NDArray, Spec(shape='C+(N[0],...,N[d-1])')],
+    ) -> Annotated[NDArray, Spec(shape='C+(N[0],...,N[d-1])')]: ...
+
+    def __rsub__(
+            self,
+            other: Union[NDArray, float],
+    ) -> Union[
+        Annotated[
+            'TuckerTensorTrain',
+            Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
+        ],
+        Annotated[NDArray, Spec(shape='C+(N[0],...,N[d-1])')]
+    ]:  # m[i], q[i]: as the cases above say
+        """``other - self`` for a number, one number per stack element, or a dense tensor on the left; the result as in
+        :py:meth:`__add__`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox as t3t
+        >>> np.random.seed(0)
+        >>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+        >>> X = np.random.randn(4, 5, 6)
+        >>> print(np.allclose(X - x, X - x.to_dense()), np.allclose((1.5 - x).to_dense(), 1.5 - x.to_dense()))
+        True True
+        """
+        return (-self) + other
 
     def inner(
             self,

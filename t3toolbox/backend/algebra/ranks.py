@@ -21,6 +21,7 @@ from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
+    't3_ranks',
     'compute_minimal_ranks',
     'compute_continuation_ranks',
     'manifold_ranks',
@@ -52,6 +53,30 @@ def normalize_max_ranks(
         raise ValueError(
             'max-rank sequence has length %d, expected %d' % (len(spec), length))
     return spec
+
+
+def t3_ranks(
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[int, ...], Spec(name='tucker_ranks', value='(n[0],...,n[d-1])')],
+    Annotated[Tuple[int, ...], Spec(name='tt_ranks',     value='(r[0],...,r[d])')],
+]:
+    """The ranks of a Tucker tensor train, read off its cores: the sizes of its Tucker edges and of its bonds, the two
+    boundary legs included.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.algebra.ranks as ranks
+    >>> x = ((np.ones((2, 5)), np.ones((3, 6))), (np.ones((1, 2, 4)), np.ones((4, 3, 1))))
+    >>> print(ranks.t3_ranks(x))
+    ((2, 3), (1, 4, 1))
+    """
+    s = match_types(t3_ranks, locals())
+    return tuple(s['n']), tuple(s['r'])
 
 
 def compute_minimal_ranks(

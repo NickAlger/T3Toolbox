@@ -485,6 +485,12 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Added
 
+- **A dense tensor or a number on the left of a T3**: `X + x`, `X - x`, `1.5 + x`, `1.5 - x`. Python's `sum(xx)` now runs and starts from
+  the number 0, which adds 1 to every rank; `sum(xx[1:], xx[0])` does not.
+- **Uniform T3s padded to different mode widths `N`** can be added, subtracted and compared, and have an `inner` and a `ut3_weighted_inner`.
+- **On the uniform layer**: `sum_stack(axis=)`; `size` and `data_size` of a T3, the real entries counted; `reverse`, `stack` and `unstack` of `UT3Weights`; `UT3Masks`
+  at the top level.
+- **In the backend**: `ranks.t3_ranks`, the ranks of raw cores; `ufv_conversions.t3tangent_to_ut3tangent` and `ut3tangent_to_t3tangent`; `common.tree_to_numpy`.
 - **Uniform signatures state the array's own shape and which slots are real**: `Spec(shape='(d,)+C+(n, N)', real='(mn[i], N[i])')`,
   and `value='mn'` for a mask (`docs/type_patterns.md`, section 5). `match_types` compares the masks and the padded widths of
   arguments that share a letter, so two parts of one uniform object that are padded differently, or masked differently, are

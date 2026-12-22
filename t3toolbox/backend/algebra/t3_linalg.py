@@ -19,6 +19,7 @@ import math
 from t3toolbox.backend.algebra.t3_operations import tt_squash_tails
 import t3toolbox.backend.algebra.t3_constructors as t3_constructors
 import t3toolbox.backend.algebra.tt_operations as tt_operations
+import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.t3_orthogonalization as ragged_orth
@@ -124,20 +125,7 @@ def t3_sum_stack(
 
     #
     m = len(stack_shape)
-
-    if axis is None:
-        summed_axes = list(range(m))
-    elif isinstance(axis, np.ndarray):                     # ndarray axis (0-d or 1-d) works too
-        summed_axes = [int(a) for a in np.atleast_1d(axis)]
-    elif not isinstance(axis, Sequence):
-        summed_axes = [int(axis)]
-    else:
-        summed_axes = [int(a) for a in axis]
-
-    summed_axes = sorted(set((ax + m) if ax < 0 else ax for ax in summed_axes))
-    for ax in summed_axes:
-        if not (0 <= ax < m):
-            raise ValueError('t3_sum_stack: axis %d is out of range for a stack C of %d axes.' % (ax, m))
+    summed_axes = stacking._stack_axes(axis, m, 't3_sum_stack')
 
     if len(summed_axes) == 0: # nothing to sum over
         return tuple(B.copy() for B in tucker_cores), tuple(G.copy() for G in tt_cores)

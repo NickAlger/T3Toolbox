@@ -21,6 +21,8 @@ from t3toolbox.backend.base.common import require_pads_cover
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
+    't3tangent_to_ut3tangent',
+    'ut3tangent_to_t3tangent',
     'ut3_orthogonal_representations',
     'ut3_corewise_frame',
     'ut3frame_to_t3frame',
@@ -432,6 +434,115 @@ def t3coordinates_to_ut3coordinates(
     tkv = _pad_stack(tucker_cores, (nU, N),     use_jax)
     ttv = _pad_stack(tt_cores,     (rL, nD, rR), use_jax)
     return tkv, ttv
+
+
+def t3tangent_to_ut3tangent(
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+        coordinates: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        N:   Optional[int] = None,  # padded mode dim   (default max(shape))
+        nD:  Optional[int] = None,  # padded down rank  (default max(down_ranks))
+        nU:  Optional[int] = None,  # padded up rank    (default max(up_ranks))
+        rL:  Optional[int] = None,  # padded left rank  (default max(left_ranks + (right_ranks[d],)))
+        rR:  Optional[int] = None,  # padded right rank (default max(right_ranks))
+) -> Tuple[
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        Spec(properties='orthonormal frame if frame_data, squashed if frame_data, minimal ranks if frame_data, prefix masks')
+    ],
+    Tuple[
+        Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+        Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+    ],
+]:  # at the padded widths N, nD, nU, rL, rR
+    '''Pack a ragged tangent (or cotangent), its frame and its coordinates, into a uniform one at one set of widths:
+    :py:func:`t3frame_to_ut3frame` and :py:func:`t3coordinates_to_ut3coordinates` together.
+    :py:func:`ut3tangent_to_t3tangent` is the way back.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
+    >>> np.random.seed(0)
+    >>> frame = t3t.MANIFOLD.base_point(t3t.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))).frame
+    >>> v = t3t.MANIFOLD.randn(frame)
+    >>> uframe, ucoordinates = ufv_conversions.t3tangent_to_ut3tangent(frame.data, v.coordinates, N=8)
+    >>> print([c.shape for c in ucoordinates])
+    [(3, 3, 8), (3, 2, 3, 2)]
+    >>> _, (V, H) = ufv_conversions.ut3tangent_to_t3tangent(uframe, ucoordinates)
+    >>> print(all(np.array_equal(a, b) for a, b in zip(V + H, v.coordinates[0] + v.coordinates[1])))
+    True
+    '''
+    match_types(t3tangent_to_ut3tangent, locals())
+    uniform_frame = t3frame_to_ut3frame(frame, N, nD, nU, rL, rR)
+    down, up, left, right = uniform_frame[:4]
+    widths = dict(N=down.shape[-1], nD=down.shape[-2], nU=up.shape[-2], rL=left.shape[-1], rR=right.shape[-1])
+    return uniform_frame, t3coordinates_to_ut3coordinates(coordinates, **widths)
+
+
+def ut3tangent_to_t3tangent(
+        frame_data: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        ],
+) -> Union[
+    Tuple[Tuple[Tuple[NDArray, ...], ...], Tuple[Tuple[NDArray, ...], Tuple[NDArray, ...]]],  # the frame and the coordinates, if unstacked
+    Tuple,                                                                                    # else a nested tree (shaped like K+C) of those
+]:
+    '''The ragged frame and coordinates of a uniform tangent (or cotangent). Stacked, a nested tuple shaped like ``K + C``
+    of such pairs, since the ranks may differ over ``C``; the vectors at one frame share its arrays.'''
+    s = match_types(ut3tangent_to_t3tangent, locals())
+    K, C = s['K'], s['C']
+    masks = ufv_masking.ufv_coordinate_masks_over_stack(frame_data[5], C, K + C)
+    frames, vectors = ut3frame_to_t3frame(frame_data), ut3coordinates_to_t3coordinates(coordinates, frame_data[4], masks)
+
+    def pairs(frames, vectors, n_K, n_C):
+        if n_K > 0:
+            return tuple(pairs(frames, v, n_K - 1, n_C) for v in vectors)
+        if n_C > 0:
+            return tuple(pairs(f, v, 0, n_C - 1) for f, v in zip(frames, vectors))
+        return frames, vectors
+
+    return pairs(frames, vectors, len(K), len(C))
 
 
 def t3frameweights_to_ut3frameweights(

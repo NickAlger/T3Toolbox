@@ -356,6 +356,20 @@ def ut3_segment(
     return tk[i0:i1], tt[i0:i1], tuple(shape[i0:i1]), (tkm[i0:i1], ttm[i0:i1 + 1])
 
 
+def _widen_modes(
+        tucker_supercore:  Annotated[NDArray, Spec(shape='(d,)+C+(n, N)')],
+        N_new:             int,  # at least N
+) -> Annotated[NDArray, Spec(shape='(d,)+C+(n, N_new)')]:
+    """A Tucker supercore at a larger padded mode width. No mask says which mode slots are real (the mode sizes do), so
+    nothing else changes."""
+    match_types(_widen_modes, locals())
+    more = N_new - tucker_supercore.shape[-1]
+    if more == 0:
+        return tucker_supercore
+    xnp, _, _ = get_backend(True, tree_contains_jax(tucker_supercore))
+    return xnp.pad(tucker_supercore, ((0, 0),) * (tucker_supercore.ndim - 1) + ((0, more),))
+
+
 def ut3_concatenate(
         xx: Sequence[
             Tuple[NDArray, NDArray, Sequence[int], Tuple[NDArray, NDArray]]
@@ -392,8 +406,7 @@ def ut3_concatenate(
     padded = []
     for x in xx:
         tk, tt, shape, masks = ut3_pad_ranks(x, n, r)
-        tk = xnp.pad(tk, ((0, 0),) * (tk.ndim - 1) + ((0, N - tk.shape[-1]),))
-        padded.append((tk, tt, shape, masks))
+        padded.append((_widen_modes(tk, N), tt, shape, masks))
     for i, (x, y) in enumerate(zip(padded[:-1], padded[1:])):
         if not np.array_equal(x[3][1][-1], y[3][1][0]):
             raise ValueError('ut3_concatenate: at seam %d the right end mask of one piece and the left end mask '

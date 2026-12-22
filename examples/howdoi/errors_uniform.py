@@ -41,10 +41,7 @@ uy = t3t.UniformTuckerTensorTrain.from_t3(y)
 uz = t3t.UniformTuckerTensorTrain.from_t3(y, N=16)
 print(ux, uy, uz, sep='\n')
 
-try:
-    ux + uz
-except ValueError as e:
-    print('ValueError:', e)
+print(ux + uz)  # any two paddings add
 try:
     t3t.UniformTuckerTensorTrain.stack((ux, uy))
 except ValueError as e:

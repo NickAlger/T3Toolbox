@@ -12,7 +12,7 @@ supercore representation (``docs/batching_and_stacking.md``).
 ``tree_depth``, ``get_first_leaf`` and ``trees_have_same_structure`` are internal to the library.
 """
 import numpy as np
-from typing import Any, Callable, Sequence, Tuple, Union
+from typing import Any, Callable, List, Sequence, Tuple, Union
 # from dataclasses import dataclass
 # import functools as ft
 
@@ -527,3 +527,16 @@ def tree_zip(
     return tuple(tree_zip(t1, t2) for t1, t2 in zip(T1, T2))
 
 
+def _stack_axes(
+        axis:  Union[int, Sequence[int], None],  # counted within the stack, negative from its end; None: all of them
+        m:     int,                              # the number of stack axes
+        who:   str,                              # the function named in an error
+) -> List[int]:  # sorted, each once, in 0..m-1
+    """The stack axes an ``axis=`` argument names."""
+    if axis is None:
+        return list(range(m))
+    axes = [int(a) for a in np.atleast_1d(np.asarray(axis, dtype=int))]
+    for a in axes:
+        if not -m <= a < m:
+            raise ValueError('%s: axis %d is out of range for a stack C of %d axes.' % (who, a, m))
+    return sorted(set(a % m for a in axes))

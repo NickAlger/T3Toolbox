@@ -54,6 +54,7 @@ __all__ = [
     'tree_contains_jax',
     'ExplicitEquality',
     'tree_to_jax',
+    'tree_to_numpy',
     'tree_block_until_ready',
     #
     'randn',
@@ -487,6 +488,16 @@ def tree_to_jax(
     if isinstance(T, Sequence) and not isinstance(T, (str, bytes)):       # str = a leaf
         return type(T)(tree_to_jax(t) for t in T)   # preserve list-vs-tuple
     return jnp.asarray(T) if jax_or_warn('tree_to_jax') else np.asarray(T)
+
+
+def tree_to_numpy(
+        T: Any,  # a tree of nested tuples and lists; its leaves arrays or numbers
+) -> Any:  # the same tree, every leaf a numpy array (a number too)
+    """Move every array leaf of a pytree (nested tuples/lists of arrays) to numpy, keeping the tree and each leaf's
+    dtype: the way back from :py:func:`tree_to_jax`."""
+    if isinstance(T, Sequence) and not isinstance(T, (str, bytes)):       # str = a leaf
+        return type(T)(tree_to_numpy(t) for t in T)
+    return np.asarray(T)
 
 
 def tree_block_until_ready(

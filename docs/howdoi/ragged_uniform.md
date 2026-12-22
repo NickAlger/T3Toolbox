@@ -127,23 +127,17 @@ True
 ```
 
 You set them when two uniform objects must share a layout. Stacking uniform T3s needs equal `N`,
-`n` and `r` ([below](#stacked-tucker-tensor-trains)); `+` needs equal `N` (it adds the padded ranks
-itself). Room above the real ranks also lets an algorithm raise the ranks later without changing
+`n` and `r` ([below](#stacked-tucker-tensor-trains)); `+`, `-`, `inner` and `allclose` take any two paddings (a sum has the
+padded ranks added, and the larger `N`). Room above the real ranks also lets an algorithm raise the ranks later without changing
 array shapes, so the grown T3 still stacks with the old layout. A jitted function still recompiles:
 the ranks are compiled in, not only the padded sizes ([what recompiles](numpy_jax.md#uniform-objects-under-jit)).
 
 ```python
-try:
-    ux + uz
-except ValueError as e:
-    print('ValueError:', e)
+print(ux + uz)
 ```
 
 ```text
-ValueError: UniformTuckerTensorTrain.__add__: other.tucker_supercore and self.tucker_supercore disagree on the padded width N.
-    other.tucker_supercore  has shape (3, 8, 16)  so the padded width N = 16   [shape=(d,)+C+(n_other, N), real=(mn_other[i], N[i])]
-    self.tucker_supercore   has shape (3, 5, 12)  so the padded width N = 12   [shape=(d,)+C+(n, N), real=(mn[i], N[i])]
-    The two have one shape, padded differently: re-pad one operand with from_t3(..., N=16).
+UniformTuckerTensorTrain(shape=(10, 11, 12), N=16, n=13, r=9)
 ```
 
 [Uniform masks vs ranks](../uniform_masks_vs_ranks.md) explains how the masks behave under `+`.

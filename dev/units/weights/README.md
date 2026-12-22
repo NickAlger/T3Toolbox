@@ -18,7 +18,7 @@ Sources: `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `LF` 
 | # | What | Came from | Checked | Kind |
 |---|---|---|---|---|
 | 1 | T4: move `T3Weights`, `T3FrameWeights`, the uniform twins and the regularizers to an experimental folder; state the split (weights in the data space are structural; edge weights are the research part). Simplification question 2 also asks which optimizer features are unsettled | SR T4 | read | D then move |
-| 2 | Uniform weights have no `stack`, `unstack`, `reverse` (LF #18a, #108) | LF | ran | F |
+| 2 | **DONE 2026-12-22 (U18).** Uniform weights have no `stack`, `unstack`, `reverse` (LF #18a, #108) | LF | ran | F |
 | 3 | Reciprocal weights blow up after a lossless `t3svd` keeps a zero singular value; a guard `1/max(eps, σ)`: open research, deferred (LF #86, #90; 09 A19; in `carried_over.md`) | LF; 09 A19 | no | D (deferred) |
 | 4 | The regularizer refuses a stacked point with a reason no longer true (`optimizers.py` near 608) (LF S12) | LF | read | message/D |
 | 5 | The singular-value weights page draft (`howdoi_draft_weights_singular_values/`, this folder), waiting on the Grasedyck-Kramer ideas; its mathematics was not checked by the maintainer | `carried_over.md` | — | Doc (parked) |

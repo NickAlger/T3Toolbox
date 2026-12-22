@@ -545,10 +545,7 @@ uy = t3t.UniformTuckerTensorTrain.from_t3(y)
 uz = t3t.UniformTuckerTensorTrain.from_t3(y, N=16)
 print(ux, uy, uz, sep='\n')
 
-try:
-    ux + uz
-except ValueError as e:
-    print('ValueError:', e)
+print(ux + uz)  # any two paddings add
 try:
     t3t.UniformTuckerTensorTrain.stack((ux, uy))
 except ValueError as e:
@@ -559,10 +556,7 @@ except ValueError as e:
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=3, r=2)
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=16, n=3, r=2)
-ValueError: UniformTuckerTensorTrain.__add__: other.tucker_supercore and self.tucker_supercore disagree on the padded width N.
-    other.tucker_supercore  has shape (3, 3, 16)  so the padded width N = 16   [shape=(d,)+C+(n_other, N), real=(mn_other[i], N[i])]
-    self.tucker_supercore   has shape (3, 5, 12)  so the padded width N = 12   [shape=(d,)+C+(n, N), real=(mn[i], N[i])]
-    The two have one shape, padded differently: re-pad one operand with from_t3(..., N=16).
+UniformTuckerTensorTrain(shape=(10, 11, 12), N=16, n=8, r=5)
 ValueError: UniformTuckerTensorTrain.stack: every leaf must share the same static layout (shape, d, N, n, r); got [((10, 11, 12), 3, 12, 3, 2), ((10, 11, 12), 3, 12, 5, 3)]. Ranks may vary, padded sizes may not -- re-pad first (from_t3(x, n=, r=) or backend.algebra.ut3_operations.ut3_pad_ranks).
 ```
 

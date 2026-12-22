@@ -36,10 +36,7 @@ print(uz)
 print(uz.tucker_ranks, uz.tt_ranks)
 print(np.allclose(uz.to_dense(), X))
 
-try:
-    ux + uz
-except ValueError as e:
-    print('ValueError:', e)
+print(ux + uz)
 
 # --- Boundary TT ranks ---
 
