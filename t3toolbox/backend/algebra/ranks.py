@@ -64,11 +64,11 @@ def compute_minimal_ranks(
         shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
         tucker_ranks: Union[
             Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
-            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
         ],
         tt_ranks: Union[
             Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
-            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
         ],
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
         use_jax:  bool = False,                                         # jax arrays for array ranks
@@ -82,11 +82,11 @@ def compute_minimal_ranks(
 ) -> Tuple[
     Union[
         Annotated[Tuple[int, ...], Spec(name='tucker ranks', value='(m[0],...,m[d-1])')],
-        Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+        Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
     ],  # the minimal Tucker ranks, in the form of tucker_ranks
     Union[
         Annotated[Tuple[int, ...], Spec(name='tt ranks', value='(q[0],...,q[d])')],
-        Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+        Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
     ],  # the minimal TT ranks, in the form of tt_ranks
 ]:
     '''Find minimal ranks for a generic Tucker tensor train with a given structure.
@@ -201,11 +201,11 @@ def oversampled_ranks(
         shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
         tucker_ranks: Union[
             Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
-            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
         ],
         tt_ranks: Union[
             Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
-            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
         ],
         p:        int,                                                  # the rank increment, p >= 0
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
@@ -219,11 +219,11 @@ def oversampled_ranks(
 ) -> Tuple[
     Union[
         Annotated[Tuple[int, ...], Spec(name='Tucker ranks', value='(m[0],...,m[d-1])')],
-        Annotated[NDArray, Spec(tags='HOST int', len='d', elm_shape='C')]
+        Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]
     ],
     Union[
         Annotated[Tuple[int, ...], Spec(name='TT ranks', value='(q[0],...,q[d])')],
-        Annotated[NDArray, Spec(tags='HOST int', len='d+1', elm_shape='C')]
+        Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]
     ],
 ]:
     '''Oversampled working ranks: ``+p`` on every Tucker rank and interior bond, structurally minimal,
@@ -581,19 +581,19 @@ def compute_raw_sweep_ranks(
         shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
         tucker_ranks: Union[
             Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
-            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
         ],
         tt_ranks: Union[
             Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
-            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
         ],
         cap_tucker_ranks: Union[
             Annotated[Sequence[int], Spec(value='(cn[0],...,cn[d-1])')],
-            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
         ],
         cap_tt_ranks: Union[
             Annotated[Sequence[int], Spec(value='(cr[0],...,cr[d])')],
-            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
         ],
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
         use_jax:  bool = False,                                         # jax arrays for array ranks
@@ -609,11 +609,11 @@ def compute_raw_sweep_ranks(
 ) -> Tuple[
     Union[
         Annotated[Tuple[int, ...], Spec(name='tucker ranks', value='(m[0],...,m[d-1])')],
-        Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+        Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
     ],  # the Tucker ranks the sweep gives, in the form of tucker_ranks
     Union[
         Annotated[Tuple[int, ...], Spec(name='tt ranks', value='(q[0],...,q[d])')],
-        Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+        Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
     ],  # the TT ranks the sweep gives, in the form of tt_ranks
 ]:
     '''Ranks the T3-SVD sweep produces under hard rank caps -- i.e. the ranks ``t3svd`` returns (it does
@@ -710,11 +710,11 @@ def compute_orthogonal_representation_ranks(
         shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
         tucker_ranks: Union[
             Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
-            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
         ],
         tt_ranks: Union[
             Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
-            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
         ],
         use_jax: bool = False,  # not read
 
@@ -727,19 +727,19 @@ def compute_orthogonal_representation_ranks(
 ) -> Tuple[
     Union[
         Annotated[Tuple[int, ...], Spec(name='down_ranks', value='(nD[0],...,nD[d-1])')],
-        Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+        Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
     ],
     Union[
         Annotated[Tuple[int, ...], Spec(name='up_ranks', value='(nU[0],...,nU[d-1])')],
-        Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+        Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
     ],
     Union[
         Annotated[Tuple[int, ...], Spec(name='left_ranks', value='(rL[0],...,rL[d])')],
-        Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+        Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
     ],
     Union[
         Annotated[Tuple[int, ...], Spec(name='right_ranks', value='(rR[0],...,rR[d])')],
-        Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+        Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
     ],
 ]:
     '''The ranks of the frame that the orthogonal representation of a T3 with these ranks has, without computing it.

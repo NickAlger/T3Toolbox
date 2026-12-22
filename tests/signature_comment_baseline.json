@@ -6,7 +6,6 @@
  "t3toolbox/backend/algebra/ufv_operations.py": 13,
  "t3toolbox/backend/algebra/uniform_padded_frames.py": 7,
  "t3toolbox/backend/algebra/ut3_conversions.py": 2,
- "t3toolbox/backend/algebra/ut3_operations.py": 1,
  "t3toolbox/backend/algebra/ut3_orthogonalization.py": 7,
  "t3toolbox/backend/algebra/utv_operations.py": 6,
  "t3toolbox/backend/base/contractions.py": 8,

@@ -92,6 +92,14 @@ ragged layer (`mn`, `mnA`, `mn_other`, `mrL`, `mm`)._
   a return the test suite does. No function asks for it now but the uniform optimizers' start.
 - Reading the masks costs 1 to 3 µs a set (measured; their contents join the matcher's key). To settle: where the minimal-ranks arithmetic lives (`base` may not import `algebra`).
 
+## One padding for each kind of edge, within one object (agreed 2026-12-21, after the probe for two paddings)
+
+Within one object each kind of edge (`rL`, `rR`, `nD`, `nU`, `N`) has one padded width; different kinds are never compared. Two objects may be
+padded differently wherever the function works that way, and then the second has letters of its own (`NZ`). Two arrays of one object that
+disagree about the same edge are refused (the maintainer: "in many cases it is unintended and likely a bug"), also as raw arrays, where
+some functions did not notice. A chain with bonds of mixed origin has its own letter: a point's cores, made from the frame and the
+centers, have the bonds `rG[i] = rL[i]` for `i < d` and `rG[d] = rR[d]`.
+
 ## Difficulties to settle
 
 1. **Unknown is not wrong.** A covector in a vector's slot is a conflict of two stated things. Here the usual case is that nothing

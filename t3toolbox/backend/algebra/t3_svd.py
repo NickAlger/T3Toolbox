@@ -473,12 +473,12 @@ def dense_tucker_svd(
         min_ranks: Union[
             None,
             Annotated[Sequence[Optional[int]], Spec(len='d')],
-            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='()')]
+            Annotated[NDArray, Spec(tags='int', shape='(d,)')]
         ] = None,
         max_ranks: Union[
             None,
             Annotated[Sequence[Optional[int]], Spec(len='d')],
-            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='()')]
+            Annotated[NDArray, Spec(tags='int', shape='(d,)')]
         ] = None,
         rtol:  float = None,  # tail tolerance, as in truncated_svd
         atol:  float = None,  # tail tolerance, as in truncated_svd
@@ -593,12 +593,12 @@ def dense_ttsvd(
         min_ranks: Union[
             None,
             Annotated[Sequence[Optional[int]], Spec(len='d+1')],
-            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='()')]
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)')]
         ] = None,
         max_ranks: Union[
             None,
             Annotated[Sequence[Optional[int]], Spec(len='d+1')],
-            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='()')]
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)')]
         ] = None,
         rtol:  float = None,  # tail tolerance, as in truncated_svd
         atol:  float = None,  # tail tolerance, as in truncated_svd

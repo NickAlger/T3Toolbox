@@ -137,17 +137,17 @@ def ufv_empty_frame(
         stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),
         use_jax:      bool = False,                                               # the supercores' array type
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
-    Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-    Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-    Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
     Annotated[
         Tuple[
-            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
-            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
-            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
-            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
         ],
         Spec(name='masks')
     ],
@@ -181,17 +181,17 @@ def ufv_empty_frame(
 
 def ufv_padded_frame(
         old_frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(old_nD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(old_rL[i], old_nU[i], old_rR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(old_rL[i], old_nD[i], old_rL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(old_rR[i], old_nD[i], old_rR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(old_nD, N)',              real='(mold_nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(old_rL, old_nU, old_rR)', real='(mold_rL[i], mold_nU[i], mold_rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(old_rL, old_nD, old_rL)', real='(mold_rL[i], mold_nD[i], mold_rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(old_rR, old_nD, old_rR)', real='(mold_rR[i], mold_nD[i], mold_rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(old_nD[i],)')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(old_nU[i],)')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(old_rL[i],)')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(old_rR[i],)')],
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(old_nD,)',   value='mold_nD')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(old_nU,)',   value='mold_nU')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(old_rL,)', value='mold_rL')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(old_rR,)', value='mold_rR')],
                 ],
                 Spec(name='masks')
             ],
@@ -205,17 +205,17 @@ def ufv_padded_frame(
         seed:     int = ZERO_FRAME_SEED,                                # the keyed seed streams
 ) -> Tuple[
     Tuple[
-        Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
-        Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-        Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-        Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+        Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
         Annotated[
             Tuple[
-                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
-                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
-                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
-                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
             ],
             Spec(name='masks')
         ],
@@ -305,34 +305,34 @@ def ufv_padded_frame(
 
 def ufv_padded_centers(
         old_centers: Optional[Tuple[
-            Annotated[NDArray, Spec(name='Vc', len='d', elm_shape='C+(old_nU[i], N[i])')],
-            Annotated[NDArray, Spec(name='Hc', len='d', elm_shape='C+(old_rL[i], old_nD[i], old_rR[i+1])')],
+            Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(old_nU, old_N)',          real='(mold_nU[i], N[i])')],
+            Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(old_rL, old_nD, old_rR)', real='(mold_rL[i], mold_nD[i], mold_rR[i+1])')],
         ]],  # the old point's centers, the second result of ut3_orthogonal_representations; None: the zero tensor
         old_masks: Optional[Tuple[
-            Annotated[NDArray, Spec(name='down',  tags='HOST bool', len='d', elm_shape='C+(old_nD[i],)')],
-            Annotated[NDArray, Spec(name='up',    tags='HOST bool', len='d', elm_shape='C+(old_nU[i],)')],
-            Annotated[NDArray, Spec(name='left',  tags='HOST bool', len='d', elm_shape='C+(old_rL[i],)')],
-            Annotated[NDArray, Spec(name='right', tags='HOST bool', len='d', elm_shape='C+(old_rR[i+1],)')],
+            Annotated[NDArray, Spec(name='down',  tags='HOST bool', shape='(d,)+C+(old_nD,)', value='mold_nD')],
+            Annotated[NDArray, Spec(name='up',    tags='HOST bool', shape='(d,)+C+(old_nU,)', value='mold_nU')],
+            Annotated[NDArray, Spec(name='left',  tags='HOST bool', shape='(d,)+C+(old_rL,)', value='mold_rL')],
+            Annotated[NDArray, Spec(name='right', tags='HOST bool', shape='(d,)+C+(old_rR,)', value='mold_rR[i+1]')],
         ]],  # their legs' masks: the old frame's, gauge-shifted (ufv_coordinate_masks)
         frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
                 ],
                 Spec(name='masks')
             ],
         ],  # a padded frame of the old one: block layout, or compacted
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
-    Annotated[NDArray, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+    Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
+    Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
 ]:  # at the frame's widths
     """The centers of the old point at a padded frame: the uniform twin of
     :py:func:`~t3toolbox.backend.algebra.padded_frames.fv_padded_centers`.
@@ -398,11 +398,11 @@ def ufv_padded_centers(
 # [Abar | Y_perp / (4 |Y_perp|_F)], its triplets after the pins (the old-block mask sum) picked by a host one-hot.
 # --------------------------------------------------------------------------------------------------
 def _new_coordinates_d(
-        X:     Annotated[NDArray, Spec(len='d', elm_shape='C+(a, n, b)')],  # cores in their old slot coordinates
-        o:     Annotated[NDArray, Spec(len='d', elm_shape='C+(k1, k)')],    # the coordinate maps of the edges indexing slot
+        X:     Annotated[NDArray, Spec(shape='(d,)+C+(a, n, b)')],  # cores in their old slot coordinates
+        o:     Annotated[NDArray, Spec(shape='(d,)+C+(k1, k)')],    # the coordinate maps of the edges indexing slot
                                                                             #   `axis`
         axis:  int,                                                         # -3 | -1
-) -> Annotated[NDArray, Spec(len='d', elm_shape='C+(a1, n, b1)')]:  # slot `axis` in the new coordinates
+) -> Annotated[NDArray, Spec(shape='(d,)+C+(a1, n, b1)')]:  # slot `axis` in the new coordinates
     """:py:func:`padded_frames._new_coordinates` over all modes at once (a bond slot)."""
     xnp, _, _ = get_backend(True, tree_contains_jax((X, o)))
     r = X.shape[axis] - o.shape[-1]
@@ -489,11 +489,11 @@ def _u_edge_d(
 
 
 def _u_content_d(
-        g_old:  Annotated[NDArray, Spec(len='d', elm_shape='C+(m, k)')],   # the old completion in the new coordinates
-        g_new:  Annotated[NDArray, Spec(len='d', elm_shape='C+(m, kf)')],  # the near terms on the far completion
-        PhiP:   Annotated[NDArray, Spec(len='d', elm_shape='C+(k, kf)')],  # the far messages, completion part
-        Xi:     Annotated[NDArray, Spec(len='d', elm_shape='C+(k, z)')],   # the far messages' Gram roots
-) -> Annotated[NDArray, Spec(name='Y', len='d', elm_shape='C+(m, kf+z)')]:
+        g_old:  Annotated[NDArray, Spec(shape='(d,)+C+(m, k)')],   # the old completion in the new coordinates
+        g_new:  Annotated[NDArray, Spec(shape='(d,)+C+(m, kf)')],  # the near terms on the far completion
+        PhiP:   Annotated[NDArray, Spec(shape='(d,)+C+(k, kf)')],  # the far messages, completion part
+        Xi:     Annotated[NDArray, Spec(shape='(d,)+C+(k, z)')],   # the far messages' Gram roots
+) -> Annotated[NDArray, Spec(name='Y', shape='(d,)+C+(m, kf+z)')]:
     """An edge's normal content ``Y = [g_old Phi_P + g_new | g_old Xi]`` for all modes at once."""
     xnp, _, _ = get_backend(True, tree_contains_jax((g_old, g_new, PhiP, Xi)))
     return xnp.concatenate([contractions.contract('dCik,dCkb->dCib', g_old, PhiP) + g_new,
@@ -501,11 +501,11 @@ def _u_content_d(
 
 
 def _u_up_messages(
-        VP:  Annotated[NDArray, Spec(len='d', elm_shape='C+(Ka, N[i])')],  # the coordinates' completion rows
-        D:   Annotated[NDArray, Spec(len='d', elm_shape='C+(nT, N[i])')],
+        VP:  Annotated[NDArray, Spec(shape='(d,)+C+(Ka, N)')],  # the coordinates' completion rows
+        D:   Annotated[NDArray, Spec(shape='(d,)+C+(nT, N)')],
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='PhiU', len='d', elm_shape='C+(Ka, nT)')],
-    Annotated[NDArray, Spec(name='XiU',  len='d', elm_shape='C+(Ka, z)')],  # z = min(Ka, the padded mode size)
+    Annotated[NDArray, Spec(name='PhiU', shape='(d,)+C+(Ka, nT)')],
+    Annotated[NDArray, Spec(name='XiU',  shape='(d,)+C+(Ka, z)')],  # z = min(Ka, the padded mode size)
 ]:
     """The messages of the edges core -> leaf, all modes at once."""
     PhiU = contractions.contract('dCkn,dCun->dCku', VP, D)
@@ -513,18 +513,18 @@ def _u_up_messages(
 
 
 def _u_down_messages(
-        H_P:   Annotated[NDArray, Spec(len='d', elm_shape='C+(rT, Ka, rT)')],  # the tangent cores at the Tucker completion
+        H_P:   Annotated[NDArray, Spec(shape='(d,)+C+(rT, Ka, rT)')],  # the tangent cores at the Tucker completion
                                                                                #   slots
-        bL:    Annotated[NDArray, Spec(len='d', elm_shape='C+(rT, Ka, Kb)')],
-        bR:    Annotated[NDArray, Spec(len='d', elm_shape='C+(Kb, Ka, rT)')],
-        U:     Annotated[NDArray, Spec(len='d', elm_shape='C+(rT, nT, rT)')],
-        PhiL:  Annotated[NDArray, Spec(len='d', elm_shape='C+(Kb, rT)')],      # edge c_i -> c_(i+1); zero at d-1
-        XiL:   Annotated[NDArray, Spec(len='d', elm_shape='C+(Kb, Kb)')],
-        PhiR:  Annotated[NDArray, Spec(len='d', elm_shape='C+(Kb, rT)')],      # edge c_i -> c_(i-1); zero at 0
-        XiR:   Annotated[NDArray, Spec(len='d', elm_shape='C+(Kb, Kb)')],
+        bL:    Annotated[NDArray, Spec(shape='(d,)+C+(rT, Ka, Kb)')],
+        bR:    Annotated[NDArray, Spec(shape='(d,)+C+(Kb, Ka, rT)')],
+        U:     Annotated[NDArray, Spec(shape='(d,)+C+(rT, nT, rT)')],
+        PhiL:  Annotated[NDArray, Spec(shape='(d,)+C+(Kb, rT)')],  # edge c_i -> c_(i+1); zero at d-1
+        XiL:   Annotated[NDArray, Spec(shape='(d,)+C+(Kb, Kb)')],
+        PhiR:  Annotated[NDArray, Spec(shape='(d,)+C+(Kb, rT)')],  # edge c_i -> c_(i-1); zero at 0
+        XiR:   Annotated[NDArray, Spec(shape='(d,)+C+(Kb, Kb)')],
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='PhiD', len='d', elm_shape='C+(Ka, nT)')],
-    Annotated[NDArray, Spec(name='XiD',  len='d', elm_shape='C+(Ka, z)')],
+    Annotated[NDArray, Spec(name='PhiD', shape='(d,)+C+(Ka, nT)')],
+    Annotated[NDArray, Spec(name='XiD',  shape='(d,)+C+(Ka, z)')],
 ]:
     """The messages of the edges leaf -> core, all modes at once."""
     xnp, _, _ = get_backend(True, tree_contains_jax((H_P, bL, bR, U, PhiL, XiL, PhiR, XiR)))
@@ -722,11 +722,11 @@ def _utv_align_kernel(
         update:    Tuple[str, ...],                                     # static: the stores updated (canonical letters); the
                                                                         #   rest transported
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(new_nD[i], N[i])')],
-    Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(new_rL[i], new_nU[i], new_rR[i+1])')],
-    Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(new_rL[i], new_nD[i], new_rL[i+1])')],
-    Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(new_rR[i], new_nD[i], new_rR[i+1])')],
-    Annotated[NDArray, Spec(name='movement', shape='C')],
+    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(new_nD, N)',              real='(mnew_nD[i], N[i])')],
+    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(new_rL, new_nU, new_rR)', real='(mnew_rL[i], mnew_nU[i], mnew_rR[i+1])')],
+    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(new_rL, new_nD, new_rL)', real='(mnew_rL[i], mnew_nD[i], mnew_rL[i+1])')],
+    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(new_rR, new_nD, new_rR)', real='(mnew_rR[i], mnew_nD[i], mnew_rR[i+1])')],
+    Annotated[NDArray, Spec(name='movement',              shape='C')],
 ]:  # the new supercores, at the padded widths nT1 = Na + Ka1 (Tucker) and rT1 = Rb + Kb1 (bonds)
     """The arithmetic of :py:func:`utv_align_padded_frame` (jittable: every static is in ``skeleton``, ``split``, ``update``)."""
     (D, U, L, R), (V, H), host = rebuild_static(dynamic, skeleton)
@@ -814,24 +814,24 @@ def _utv_align_kernel(
 
 def utv_align_padded_frame(
         frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
                 ],
                 Spec(name='masks')
             ],
         ],  # block layout (the padded widths nD = nU and rL = rR), any mask pattern in either block
         coordinates: Tuple[
-            Annotated[NDArray, Spec(name='V', space='X', len='d', elm_shape='C+(nU[i], N[i])')],
-            Annotated[NDArray, Spec(name='H', space='X', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
         ],  # a tangent vector at `frame_data`
         split: Annotated[Tuple[int, int], Spec(value='(Na, Rb)')],  # the old-block widths, static
 
@@ -844,17 +844,17 @@ def utv_align_padded_frame(
         update:   Collection[str] = ('D', 'U', 'L', 'R'),               # static; as tv_align_padded_frame
 ) -> Tuple[
     Tuple[
-        Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(new_nD[i], N[i])')],
-        Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(new_rL[i], new_nU[i], new_rR[i+1])')],
-        Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(new_rL[i], new_nD[i], new_rL[i+1])')],
-        Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(new_rR[i], new_nD[i], new_rR[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(new_nD, N)',              real='(mnew_nD[i], N[i])')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(new_rL, new_nU, new_rR)', real='(mnew_rL[i], mnew_nU[i], mnew_rR[i+1])')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(new_rL, new_nD, new_rL)', real='(mnew_rL[i], mnew_nD[i], mnew_rL[i+1])')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(new_rR, new_nD, new_rR)', real='(mnew_rR[i], mnew_nD[i], mnew_rR[i+1])')],
+        Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
         Annotated[
             Tuple[
-                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(new_nD[i],)')],
-                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(new_nU[i],)')],
-                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(new_rL[i],)')],
-                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(new_rR[i],)')],
+                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(new_nD,)',   value='mnew_nD')],
+                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(new_nU,)',   value='mnew_nU')],
+                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(new_rL,)', value='mnew_rL')],
+                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(new_rR,)', value='mnew_rR')],
             ],
             Spec(name='masks')
         ],
@@ -955,34 +955,34 @@ def utv_align_padded_frame(
 # --------------------------------------------------------------------------------------------------
 def ufv_compact_frame(
         frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
                 ],
                 Spec(name='masks')
             ],
         ],  # any layout and mask pattern
         level_widths: Annotated[Tuple[int, int, int, int], Spec(value='(WD, WU, WL, WR)')],  # each >= its store's real counts
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
-    Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-    Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-    Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(new_nD, N)',              real='(mnew_nD[i], N[i])')],
+    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(new_rL, new_nU, new_rR)', real='(mnew_rL[i], mnew_nU[i], mnew_rR[i+1])')],
+    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(new_rL, new_nD, new_rL)', real='(mnew_rL[i], mnew_nD[i], mnew_rL[i+1])')],
+    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(new_rR, new_nD, new_rR)', real='(mnew_rR[i], mnew_nD[i], mnew_rR[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
     Annotated[
         Tuple[
-            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
-            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
-            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
-            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(new_nD,)',   value='mnew_nD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(new_nU,)',   value='mnew_nU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(new_rL,)', value='mnew_rL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(new_rR,)', value='mnew_rR')],
         ],
         Spec(name='masks')
     ],
@@ -1140,12 +1140,12 @@ def _ufv_aligned_loop_kernel(
                                      #   level_widths), hashable
         use_jit:   bool,             # True: inside jax.jit (lax loops); False: Python loops, eager
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='(nD[i], N[i])')],
-    Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
-    Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
-    Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-    Annotated[NDArray, Spec(name='movements', shape='(passes,)')],
-    Annotated[NDArray, Spec(name='count', shape='()')],
+    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+(nD, N)',      real='(mnD[i], N[i])')],
+    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+    Annotated[NDArray, Spec(name='movements',             shape='(passes,)')],
+    Annotated[NDArray, Spec(name='count',                 shape='()')],
 ]:  # the aligned frame's supercores, compacted to level_widths; passes = max_passes, NaN after the last pass; the
     #   number of passes run
     """The loop of :py:func:`ufv_aligned_padded_frame`: the start, the passes on the pair schedule, the compaction.
@@ -1180,17 +1180,17 @@ def _ufv_aligned_loop_kernel(
 
 def ufv_aligned_padded_frame(
         old_frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='(old_nD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='(old_rL[i], old_nU[i], old_rR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='(old_rL[i], old_nD[i], old_rL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='(old_rR[i], old_nD[i], old_rR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+(old_nD, N)',              real='(mold_nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+(old_rL, old_nU, old_rR)', real='(mold_rL[i], mold_nU[i], mold_rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+(old_rL, old_nD, old_rL)', real='(mold_rL[i], mold_nD[i], mold_rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+(old_rR, old_nD, old_rR)', real='(mold_rR[i], mold_nD[i], mold_rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='(old_nD[i],)')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='(old_nU[i],)')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='(old_rL[i],)')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='(old_rR[i],)')],
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+(old_nD,)',   value='mold_nD')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+(old_nU,)',   value='mold_nU')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+(old_rL,)', value='mold_rL')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+(old_rR,)', value='mold_rR')],
                 ],
                 Spec(name='masks')
             ],
@@ -1215,17 +1215,17 @@ def ufv_aligned_padded_frame(
                                                                                    #   host loop, eager kernel
 ) -> Tuple[
     Tuple[
-        Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='(nD[i], N[i])')],
-        Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
-        Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
-        Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+(nD, N)',      real='(mnD[i], N[i])')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+        Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
         Annotated[
             Tuple[
-                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='(nD[i],)')],
-                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='(nU[i],)')],
-                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='(rL[i],)')],
-                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='(rR[i],)')],
+                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+(nD,)',   value='mnD')],
+                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+(nU,)',   value='mnU')],
+                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+(rL,)', value='mrL')],
+                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+(rR,)', value='mrR')],
             ],
             Spec(name='masks')
         ],

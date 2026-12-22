@@ -541,7 +541,7 @@ class TestStepStructuralErrors(unittest.TestCase):
             self.assertTrue(all(np.array_equal(a, b) for a, b in zip(F[:4] + (movement,), F0[:4] + (movement0,))))
 
     def test_shapes_and_split(self):
-        with self.assertRaisesRegex(ValueError, 'tt coordinates has shape'):
+        with self.assertRaisesRegex(ValueError, 'coordinates.H and .* disagree on the padded width rR'):
             self.call(var=(self.var[0], self.var[1][..., :-1]))
         with self.assertRaisesRegex(ValueError, 'split'):
             self.call(split=(self.split[0], 0))

@@ -30,13 +30,13 @@ __all__ = [
 
 def ut3_orthogonality_residual(
         data: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
                 ],
                 Spec(name='masks')
             ],
@@ -87,9 +87,9 @@ def ut3_orthogonality_residual(
 
 
 def _left_orthogonalized_tt_ranks(
-        tt_ranks:      Annotated[NDArray, Spec(tags='HOST int', len='d+1', elm_shape='C')],
-        tucker_ranks:  Annotated[NDArray, Spec(tags='HOST int', len='d', elm_shape='C')],
-) -> Annotated[NDArray, Spec(tags='HOST int', len='d+1', elm_shape='C')]:  # the left-to-right recurrence
+        tt_ranks:      Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')],
+        tucker_ranks:  Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')],
+) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]:  # the left-to-right recurrence
     d = tucker_ranks.shape[0]
     new = [tt_ranks[0]]
     for i in range(d - 1):
@@ -99,9 +99,9 @@ def _left_orthogonalized_tt_ranks(
 
 
 def _right_orthogonalized_tt_ranks(
-        tt_ranks:      Annotated[NDArray, Spec(tags='HOST int', len='d+1', elm_shape='C')],
-        tucker_ranks:  Annotated[NDArray, Spec(tags='HOST int', len='d', elm_shape='C')],
-) -> Annotated[NDArray, Spec(tags='HOST int', len='d+1', elm_shape='C')]:  # the right-to-left recurrence
+        tt_ranks:      Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')],
+        tucker_ranks:  Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')],
+) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]:  # the right-to-left recurrence
     d = tucker_ranks.shape[0]
     new = [None] * (d + 1)
     new[d] = tt_ranks[d]
@@ -112,9 +112,9 @@ def _right_orthogonalized_tt_ranks(
 
 
 def _tt_left_sweep_pad_masks(
-        bond_masks:      Annotated[NDArray, Spec(tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
-        mid_masks:       Annotated[NDArray, Spec(tags='HOST bool', len='d', elm_shape='C+(n[i],)')],  # the middle index's
-        new_bond_ranks:  Annotated[NDArray, Spec(tags='HOST int', len='d+1', elm_shape='C')],         # the sweep's recurrence
+        bond_masks:      Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        mid_masks:       Annotated[NDArray, Spec(tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],  # the middle index's
+        new_bond_ranks:  Annotated[NDArray, Spec(tags='HOST int',  shape='(d+1,)+C')],                   # the sweep's recurrence
 ) -> Optional[Tuple[NDArray, NDArray, NDArray]]:  # per-step (rows, cols, outs), each (d-1,)+C+(...); None if d==1
     """Per-step pad masks for the left-orientation TT sweep scan (:py:func:`tt_left_orthogonalize`
     with ``pad_masks=``), every argument in the orientation of the EXECUTED sweep. Step ``j`` SVDs the left unfolding ``(bond_j * mid_j, bond_{j+1})``:
@@ -140,15 +140,15 @@ def _tt_left_sweep_pad_masks(
 
 
 def down_orthogonalize_tucker_supercores(
-        tucker_supercore:  Annotated[NDArray, Spec(len='d', elm_shape='C+(n[i], N[i])')],          # assumed masked
-        tt_supercore:      Annotated[NDArray, Spec(len='d', elm_shape='C+(rL[i], n[i], rR[i+1])')],
+        tucker_supercore:  Annotated[NDArray, Spec(shape='(d,)+C+(n, N)',      real='(mn[i], N[i])')],  # assumed masked
+        tt_supercore:      Annotated[NDArray, Spec(shape='(d,)+C+(rL, n, rR)', real='(mrL[i], mn[i], mrR[i+1])')],
 
         row_mask:  Optional[NDArray] = None,  # HOST bool, broadcastable to (d,)+C+(N,); True = real mode slot
         col_mask:  Optional[NDArray] = None,  # HOST bool, broadcastable to (d,)+C+(n,); True = real rank slot
         out_mask:  Optional[NDArray] = None,  # HOST bool, broadcastable to (d,)+C+(min(N,n),); real output slots
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(m[i], N[i])')],           # m[i] = min(N[i], n[i])
-    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(rL[i], m[i], rR[i+1])')],
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',      real='(mm[i], N[i])')],  # m[i] = min(N[i], n[i])
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rL, m, rR)', real='(mrL[i], mm[i], mrR[i+1])')],
 ]:
     """Bare batched Tucker SVD on supercores (assumes masked input): rows orthonormal over the mode
     index, remainder pushed into the TT cores. The SVD core of :py:func:`ut3_down_orthogonalize_tucker_cores`;
@@ -177,25 +177,25 @@ def down_orthogonalize_tucker_supercores(
 
 def ut3_down_orthogonalize_tucker_cores(
         data: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
                 ],
                 Spec(name='masks')
             ],
         ],
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(m[i], N[i])')],
-    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], m[i], r[i+1])')],
-    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, m, r)', real='(mr[i], mm[i], mr[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
     Annotated[
         Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
         Spec(name='masks')
     ],
@@ -226,15 +226,15 @@ def ut3_down_orthogonalize_tucker_cores(
 
 
 def up_orthogonalize_tt_supercores(
-        tucker_supercore:  Annotated[NDArray, Spec(len='d', elm_shape='C+(n[i], N[i])')],          # assumed masked
-        tt_supercore:      Annotated[NDArray, Spec(len='d', elm_shape='C+(rL[i], n[i], rR[i+1])')],
+        tucker_supercore:  Annotated[NDArray, Spec(shape='(d,)+C+(n, N)',      real='(mn[i], N[i])')],  # assumed masked
+        tt_supercore:      Annotated[NDArray, Spec(shape='(d,)+C+(rL, n, rR)', real='(mrL[i], mn[i], mrR[i+1])')],
 
         row_mask:  Optional[NDArray] = None,  # HOST bool, broadcastable to (d,)+C+(rL*rR,); True = real (a,b) slot
         col_mask:  Optional[NDArray] = None,  # HOST bool, broadcastable to (d,)+C+(n,); True = real rank slot
         out_mask:  Optional[NDArray] = None,  # HOST bool, broadcastable to (d,)+C+(min(rL*rR,n),); real output slots
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='V', len='d', elm_shape='C+(m[i], N[i])')],            # m[i] = min(rL[i] rR[i+1], n[i])
-    Annotated[NDArray, Spec(name='U', len='d', elm_shape='C+(rL[i], m[i], rR[i+1])')],  # up-orthogonal
+    Annotated[NDArray, Spec(name='V', shape='(d,)+C+(m, N)',      real='(mm[i], N[i])')],              # m[i] = min(rL[i] rR[i+1], n[i])
+    Annotated[NDArray, Spec(name='U', shape='(d,)+C+(rL, m, rR)', real='(mrL[i], mm[i], mrR[i+1])')],  # up-orthogonal
 ]:
     """Bare batched TT-up SVD on supercores (assumes masked input): the TT mode index becomes orthonormal
     over the bonds, the remainder pushed down into the Tucker core. The SVD core of
@@ -263,25 +263,25 @@ def up_orthogonalize_tt_supercores(
 
 def ut3_up_orthogonalize_tt_cores(
         data: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
                 ],
                 Spec(name='masks')
             ],
         ],
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(m[i], N[i])')],
-    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], m[i], r[i+1])')],
-    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, m, r)', real='(mr[i], mm[i], mr[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
     Annotated[
         Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
         Spec(name='masks')
     ],
@@ -308,10 +308,10 @@ def ut3_up_orthogonalize_tt_cores(
 
 
 def _rebased_bond_masks(
-        bond_masks:      Annotated[NDArray, Spec(tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],  # the input's
-        new_bond_ranks:  Annotated[NDArray, Spec(tags='HOST int', len='d+1', elm_shape='C')],           # the sweep's ranks
+        bond_masks:      Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],  # the input's
+        new_bond_ranks:  Annotated[NDArray, Spec(tags='HOST int',  shape='(d+1,)+C')],                   # the sweep's ranks
         r:               int,                                                                           # the padded width
-) -> Annotated[NDArray, Spec(tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')]:
+) -> Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')]:
     """The TT bond masks after a left or right sweep: the interior bonds are re-based by the sweep's SVDs, so
     their real slots are a prefix; the two boundary legs are not, so they keep their masks, gaps included."""
     new = prefix_mask(new_bond_ranks, r)
@@ -321,25 +321,25 @@ def _rebased_bond_masks(
 
 def ut3_left_orthogonalize_tt_cores(
         data: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
                 ],
                 Spec(name='masks')
             ],
         ],
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
-    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(q[i], n[i], q[i+1])')],
-    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, n, q)', real='(mq[i], mn[i], mq[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
     Annotated[
         Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
         ],
         Spec(name='masks')
     ],
@@ -359,25 +359,25 @@ def ut3_left_orthogonalize_tt_cores(
 
 def ut3_right_orthogonalize_tt_cores(
         data: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
                 ],
                 Spec(name='masks')
             ],
         ],
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
-    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(q[i], n[i], q[i+1])')],
-    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, n, q)', real='(mq[i], mn[i], mq[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
     Annotated[
         Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
         ],
         Spec(name='masks')
     ],

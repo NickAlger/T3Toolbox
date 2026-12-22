@@ -30,16 +30,16 @@ __all__ = [
 
 def ut3_make_masks(
         tucker_ranks: Union[
-            Annotated[NDArray, Spec(tags='HOST int', len='d', elm_shape='C')], Annotated[Sequence[int], Spec(len='d')]
+            Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')], Annotated[Sequence[int], Spec(len='d')]
         ],  # a sequence is read as an array
         tt_ranks: Union[
-            Annotated[NDArray, Spec(tags='HOST int', len='d+1', elm_shape='C')], Annotated[Sequence[int], Spec(len='d+1')]
+            Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')], Annotated[Sequence[int], Spec(len='d+1')]
         ],  # a sequence is read as an array
         n:  int,  # padded Tucker rank, n >= max(tucker_ranks)
         r:  int,  # padded TT rank,     r >= max(tt_ranks)
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
 ]:
     """Build the prefix RANK edge masks for a uniform Tucker tensor train.
 
@@ -62,20 +62,20 @@ def ut3_make_masks(
 
 def ut3_apply_masks(
         x: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='K+C+(n[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
-            Annotated[Sequence[int], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+            Annotated[Sequence[int], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
                 ],
                 Spec(name='masks')
             ],
         ],  # supercores with a stack K in front of the masks' C are masked alike over K
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='K+C+(n[i], N[i])')],
-    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
 ]:
     """Zero the padded ("garbage") regions of the supercores by multiplying through the edge masks.
 

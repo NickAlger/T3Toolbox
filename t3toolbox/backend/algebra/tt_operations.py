@@ -191,14 +191,14 @@ def _tt_squash_tails_ragged(
 
 
 def _tt_squash_tails_uniform(
-        tt_supercore: Annotated[NDArray, Spec(len='d', elm_shape='stack+(rL[i], n[i], rR[i+1])')],
+        tt_supercore: Annotated[NDArray, Spec(shape='(d,)+stack+(rL, n, rR)', real='(mrL[i], mn[i], mrR[i+1])')],
         left_boundary: Union[
             None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | stack+(rL[0],)')]
         ],  # rL[0] the padded width
         right_boundary: Union[
             None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | stack+(rR[d],)')]
         ],  # rR[d] the padded width
-) -> Annotated[NDArray, Spec(len='d', elm_shape='stack+(rL[i], n[i], rR[i+1])')]:  # a closed leg in slot 0
+) -> Annotated[NDArray, Spec(shape='(d,)+stack+(rL, n, rR)', real='(mrL[i], mn[i], mrR[i+1])')]:  # a closed leg in slot 0
     """The uniform path of :py:func:`tt_squash_tails`, after its parse. With ``d = 1`` both ends are the one core.
     The two bond legs may have different padded widths (a frame's up store, ``(rL, n, rR)``)."""
     G = tt_supercore
@@ -363,13 +363,13 @@ def _zippers_in_form(
         zippers: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d+1', elm_shape='C+(rA[i], rB[i])')],
-            Annotated[NDArray, Spec(len='d+1', elm_shape='C+(rA[i], rB[i])')]
+            Annotated[NDArray, Spec(shape='(d+1,)+C+(rA, rB)', real='(mrA[i], mrB[i])')]
         ],
         coresA: Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(rA[i], n[i], rA[i+1])')],
 ) -> Union[
     None,
     Annotated[Sequence[NDArray], Spec(len='d+1', elm_shape='C+(rA[i], rB[i])')],
-    Annotated[NDArray, Spec(len='d+1', elm_shape='C+(rA[i], rB[i])')]
+    Annotated[NDArray, Spec(shape='(d+1,)+C+(rA, rB)', real='(mrA[i], mrB[i])')]
 ]:  # the zippers in the form of coresA
     """The zippers as :py:func:`tt_zipper_left_to_right` returns them, a tuple, stacked into one array beside
     uniform chains: the same matrices in a looser container."""
@@ -388,7 +388,7 @@ def tt_zipper_tangent_left_to_right(
         zippers: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d+1', elm_shape='C+(rA[i], rB[i])')],
-            Annotated[NDArray, Spec(len='d+1', elm_shape='C+(rA[i], rB[i])')]
+            Annotated[NDArray, Spec(shape='(d+1,)+C+(rA, rB)', real='(mrA[i], mrB[i])')]
         ] = None,  # as the zipper returns them, or stacked into one array; None: computed here
 ) -> Annotated[Tuple[NDArray, ...], Spec(len='d+1', elm_shape='K+C+(rA[i], rB[i])')]:  # the first is 0
     """The directional derivative of :py:func:`tt_zipper_left_to_right` along both chains.
@@ -457,7 +457,7 @@ def tt_zipper_tangent_right_to_left(
         zippers: Union[
             None,
             Annotated[Sequence[NDArray], Spec(len='d+1', elm_shape='C+(rA[i], rB[i])')],
-            Annotated[NDArray, Spec(len='d+1', elm_shape='C+(rA[i], rB[i])')]
+            Annotated[NDArray, Spec(shape='(d+1,)+C+(rA, rB)', real='(mrA[i], mrB[i])')]
         ] = None,  # as the zipper returns them, or stacked into one array; None: computed here
 ) -> Annotated[Tuple[NDArray, ...], Spec(len='d+1', elm_shape='K+C+(rA[i], rB[i])')]:  # the last is 0
     """As :py:func:`tt_zipper_tangent_left_to_right`, for :py:func:`tt_zipper_right_to_left` (``zippers``

@@ -35,12 +35,13 @@ import ast
 import collections
 import doctest
 import importlib
+import itertools
 import os
 import re
 import typing as typ
 
 from t3toolbox.backend.base.type_patterns import (BOND_FAMILIES, JET_BLOCKS, MODE_FAMILIES, STACKS, Alternatives,
-                                                  Axes, Bracket, Constant, Group, Leaf, Parts, Whole, _axis_text,
+                                                  Axes, Bracket, Constant, Group, Leaf, Parts, Sum, Whole, _axis_text, _leaves,
                                                   type_pattern)
 from t3toolbox.backend.sampling.sampling_variables import _KIND_SHAPES, _SHAPES
 
@@ -264,7 +265,22 @@ def _families(comments: typ.Iterable[reader.Comment]) -> typ.Dict[str, str]:
         for _, text in c.readings:
             pattern = type_pattern(text)
             out.update({name: family_sort(name, pattern) for name, kind in pattern.names if kind == 'family'})
+            for name, bond in _mask_ranks(pattern):
+                out[name] = family_sort(name, pattern) if name in MODE_FAMILIES + BOND_FAMILIES else \
+                    'bond' if bond or out.get(name) == 'bond' else 'mode'
     return out
+
+
+def _mask_ranks(pattern) -> typ.Iterator[typ.Tuple[str, bool]]:
+    """(the rank a mask is of, ``n`` for ``mn``, and whether it stands where a bond does) for each mask a pattern names: a
+    mask of ``d+1`` members, or shifted by one, and the outer axes of three are bonds."""
+    for leaf in _leaves(pattern.body):
+        entries = [(a, len(leaf.real) == 3 and k != 1) for k, a in enumerate(leaf.real or ())]
+        entries += [(leaf.mask, leaf.length[1] == 1)] if leaf.mask is not None else []
+        for entry, bond in entries:
+            for a in itertools.chain(*entry.products) if isinstance(entry, Sum) else (entry,):
+                if a.name[0] == 'm':
+                    yield a.name[1:], bond or a.index[1] == 1
 
 
 def seam(comments: typ.List[reader.Comment]) -> typ.Tuple[typ.List[Finding], typ.Dict[str, int]]:
