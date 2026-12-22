@@ -28,6 +28,9 @@ missing, typing that is wrong, and requirements that are not the function's own.
 - **A signature states the needs about numbers too** (`orthonormal frame`, `tied`, ...), also in the backend, which checks none of them (very firm).
   "The signature states the mathematical definition", and in the backend it is all a user has to go by. State it beside the raw data:
   `Annotated[Tuple[...], Spec(properties='orthonormal frame')]`.
+- **Parts that do not fit are refused, on raw data too.** Two vectors of one space have the same shapes; nothing is repeated because numpy would (2026-12-22).
+- **The tolerance of a check follows the precision of the numbers** (`rtol_double`, `rtol_single`), not numpy or jax.
+- **One number per sample** has the space `Y` or `Y*`, not `ℝ`: it says whether it is a measurement or a covector.
 - **Preconditions and limitations.** A property is what the mathematics needs; a limitation is what only this implementation needs, in the same words
   (`limitations='squashed'`). No stack is a shape without `C`, with the comment `no stack: a limitation`.
 - **One object has one padding** for each kind of edge; two objects may have two, wherever the function works that way.

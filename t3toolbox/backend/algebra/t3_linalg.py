@@ -632,7 +632,7 @@ def t3m_swap(
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
-]:  # no truncation asked: m[i] = nx[i] ny[i], q[i] = rx[i] ry[i]; else no larger, for legs of size 1 only, and right-orthogonal, or
+]:  # no truncation asked: m[i] = nx[i] ny[i], q[i] = rx[i] ry[i]; else no larger, for squashed x and y only (a limitation), and right-orthogonal, or
    #   left-orthogonal where the t3svd cleanup runs
     '''Elementwise product ``x ⊙ y`` -- method (c): the swap-based TTM generalization, for
     ``r ≫ d`` (huge TT bonds, few modes); ``O(d²·r³)`` compute, ``O(r̃²)`` memory.

@@ -28,7 +28,7 @@ Sources: `GBM` = `dev/units/engine_boundaries/graded_boundary_messages.md`; `SEG
 | # | What | Came from | Checked | Kind |
 |---|---|---|---|---|
 | 1 | The default environment, ones or open. The maintainer, 2026-12-14: "we need to do this eventually". And how a boundary argument is written: `None` / `'ones'` / a vector is "somewhat awkward" (2026-12-15, in his words in `carried_over.md`); one idea, not decided: `'ones'` / `'open'` and no `None`. The default is not to be changed before he decides | GBM "Open"; SEG §4 item 10 | read (defaults are `'ones'`) | D (wide reach) |
-| 2 | `t3m` closes its operands' legs with ones only when it truncates (`tucker_tensor_train.py:2309`): take boundary arguments, keep the legs, or raise on a wide leg closed by default. The maintainer, 2026-12-18: "Leave the t3m boundary issue for graded boundary messages" | GBM "Open" | no (documented) | D |
+| 2 | `t3m` with a truncation closed its operands' legs with ones. Since 2026-12-22 `form_then_round` and `inplace_fused` keep wide legs, by the rule that nothing is squashed unasked. `swap` refuses them: agreed by the maintainer as a limitation, "even better if it is generalized to work with an arbitrary environment". Its chain joins the two right legs, so it would need more swaps to carry the legs. Boundary arguments: not added | GBM "Open"; U2 | ran | F |
 | 3 | A second look at the redesign's boundary calls (the maintainer, 2026-12-13: they stand, and are worth revisiting): partial `sum`; `+`, `*`, `to_t3`, retract without boundary arguments; truncation squashing a closed leg first; metric members refusing an array; `squash_tails` on frames; optimizers closing a T3 start's wide legs; rank functions; uniform closing vectors | SEG §4 item 9 | no | D |
 | 4 | Small boundary behaviours chosen with only vectors in view: `x + s` on an open leg; `concatenate` meaning two things; `allclose` / `to_vector` without boundary arguments; ambient transposes' open legs; uniform stacks with different real leg lengths; size-1 data on open legs; `has_minimal_ranks()` on a wide leg (table in `carried_over.md`) | GBM; SEG | no | D |
 | 5 | `left_orthogonalize_tt_cores()`'s result is not `is_left_orthogonal()`; with boundary ranks above 1 the centre core does not hold the norm (1082.9 against 1531.4): what the two mean with wide legs (LF #73, S5) | LF | ran | D |
@@ -49,4 +49,4 @@ relying on it); `dev/units/engine_boundaries/SEGMENTS_AND_ENVIRONMENTS.md` and `
 ## Questions for the maintainer
 
 1. The default environment, and how a boundary argument is written (item 1).
-2. `t3m` (item 2); each of the redesign's boundary calls (item 3).
+2. Each of the redesign's boundary calls (item 3).
