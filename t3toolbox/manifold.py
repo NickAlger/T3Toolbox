@@ -1514,7 +1514,7 @@ class CorewiseGeometry:
             if self.sharing is not None:
                 data = backend_sharing.ut3_tie_tucker_factors(data, self.sharing)
             return ubv._ut3_from_data(data)
-        tucker_cores, tt_cores = cw.corewise_add(x.data, v.coordinates)
+        tucker_cores, tt_cores = cw.corewise_map(lambda a, b: a + b, x.data, v.coordinates)     # C and K+C: x repeated over K
         if self.sharing is not None:
             tucker_cores = backend_sharing.tucker_tie_factors(tucker_cores, self.sharing)
         return t3.TuckerTensorTrain(tuple(tucker_cores), tuple(tt_cores))

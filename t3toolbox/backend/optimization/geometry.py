@@ -849,7 +849,8 @@ class CorewiseGeometryOps(GeometryOps):
         """The additive retraction ``(B, G) += coordinates`` (mean-tied first when shared, which keeps
         tied-in giving tied-out; the group's factors come back as one aliased array)."""
         match_types(CorewiseGeometryOps.retract, locals(), notes=_FRAME_NOTE)
-        new = cw.corewise_add(self.point_cores(frame, centers), self.riesz(frame, coordinates))
+        new = cw.corewise_map(lambda a, b: a + b,       # C and K+C: the point repeated over K
+                              self.point_cores(frame, centers), self.riesz(frame, coordinates))
         if not self.groups:
             return new
         return (t3_alias_tied_tucker_factors(new[0], self.groups), new[1])

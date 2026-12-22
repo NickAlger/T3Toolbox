@@ -117,6 +117,7 @@ def truncated_svd(
         Relative tolerance for truncation: keep the smallest rank ``r`` whose discarded tail satisfies
         ``||sigma[r:]||_2 < max(atol, rtol * ||sigma||_2)`` (the tail-Frobenius / TT-SVD rule, so the
         truncation error of the whole matrix is bounded by the tolerance -- NOT a per-singular-value cut).
+        The zero matrix keeps the least rank, 1 or ``min_rank``.
         Cannot be used for stacked A (len(A.shape) > 2).
     atol: float
         Absolute tolerance for truncation, the same tail-Frobenius rule with ``atol`` in place of
@@ -219,6 +220,8 @@ def truncated_svd(
         tail_fronorms = xnp.sqrt(xnp.cumsum(ss0[::-1]**2))[::-1]
         tol = xnp.maximum(total_fronorm * rtol1, atol1)
         K = int(xnp.sum(tail_fronorms >= tol))
+        if rtol1 > 0 and float(total_fronorm) == 0.0:      # the zero matrix: no tail is below a fraction of zero, and none is needed
+            K = 0
 
     if min_rank is not None and max_rank is not None and min_rank > max_rank:
         raise ValueError(

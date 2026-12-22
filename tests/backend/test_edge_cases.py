@@ -40,6 +40,12 @@ class TestTrees(unittest.TestCase):
         for f in (lambda: cw.corewise_map(lambda a, b: a + b, (np.ones(2),) * 2, (np.ones(2),)), lambda: cw.corewise_map(max, X, X[:1])):
             with self.assertRaisesRegex(ValueError, 'different structures'):
                 f()
+        x, y = (np.ones((2, 3)), (1.0,)), (np.ones(3), (1.0,))
+        for f in (cw.corewise_add, cw.corewise_sub, cw.corewise_dot, cw.corewise_err, lambda x, y: cw.corewise_stack_dot(x, y, 0)):
+            f(x, x)
+            for pair in ((x, y), (y, x), ((np.ones(2),), (1.0,)), ((np.ones((2, 3)),), (np.ones((1, 3)),))):
+                with self.assertRaisesRegex(ValueError, 'different shapes'):
+                    f(*pair)
         zeros = cw.corewise_zeros_like((np.array([1.0, np.nan, np.inf]), (2, 3.0)))
         np.testing.assert_array_equal(zeros[0], np.zeros(3))
         self.assertEqual(zeros[1], (0, 0.0))
@@ -63,6 +69,13 @@ class TestT3s(unittest.TestCase):
         for axis in (np.array([0, 1]), [0, 1], (0, -2), np.int64(2)):
             over = tuple(int(k) for k in np.atleast_1d(axis))
             np.testing.assert_allclose(x.sum(axis).to_dense(), x.to_dense().sum(axis=over), atol=1e-12)
+
+    def test_the_zero_tensor_is_rounded_to_rank_one(self):
+        for x in (T3.zeros((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)), 0.0 * T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))):
+            y = x.t3svd(rtol=1e-6)[0]
+            self.assertEqual(y.ranks, ((1, 1, 1), (1, 1, 1, 1)))
+            np.testing.assert_array_equal(y.to_dense(), np.zeros(x.shape))
+            self.assertEqual(x.t3svd(rtol=0.0)[0].ranks, x.t3svd()[0].ranks)            # nothing is asked to be dropped
 
     def test_one_segment_given_as_lists(self):
         x = T3.randn((5, 6), (2, 3), (1, 2, 1)).data

@@ -44,9 +44,18 @@ __all__ = [
 NDArrayTree = Union[int, float, NDArray, List['NDArrayTree'], Tuple['NDArrayTree',...]]
 
 
+def _require_one_shape(
+        x:  Union[int, float, NDArray],  # a leaf
+        y:  Union[int, float, NDArray],  # the leaf at the same place
+) -> None:
+    """Two vectors of one space have leaves of the same shapes; numpy would repeat the smaller one."""
+    if np.shape(x) != np.shape(y):
+        raise ValueError('corewise: leaves of different shapes, %s and %s' % (np.shape(x), np.shape(y)))
+
+
 def corewise_add(
         X:  NDArrayTree,  # any nested tree of ints/floats/arrays
-        Y:  NDArrayTree,  # same tree structure as X; leaves broadcast-compatible
+        Y:  NDArrayTree,  # same tree structure and leaf shapes as X
 ) -> NDArrayTree:  # X+Y. same tree structure as X
     '''Add nested objects, X,Y -> X+Y.
 
@@ -66,12 +75,13 @@ def corewise_add(
             raise ValueError('corewise: core-tuple length mismatch, %d vs %d' % (len(X), len(Y)))
         return tuple([corewise_add(x, y) for x, y in zip(X, Y)])
     else:
+        _require_one_shape(X, Y)
         return X + Y
 
 
 def corewise_sub(
         X:  NDArrayTree,  # any nested tree of ints/floats/arrays
-        Y:  NDArrayTree,  # same tree structure as X; leaves broadcast-compatible
+        Y:  NDArrayTree,  # same tree structure and leaf shapes as X
 ) -> NDArrayTree:  # X-Y. same tree structure as X
     '''Subtract nested objects, X,Y -> X-Y.
 
@@ -91,6 +101,7 @@ def corewise_sub(
             raise ValueError('corewise: core-tuple length mismatch, %d vs %d' % (len(X), len(Y)))
         return tuple([corewise_sub(x, y) for x, y in zip(X, Y)])
     else:
+        _require_one_shape(X, Y)
         return X - Y
 
 
@@ -200,7 +211,7 @@ def corewise_sum(
 
 def corewise_dot(
         X:  NDArrayTree,  # any nested tree of ints/floats/arrays
-        Y:  NDArrayTree,  # same tree structure as X; matching leaf shapes
+        Y:  NDArrayTree,  # same tree structure and leaf shapes as X
 
         mask: Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves, each broadcast to its leaf
 ) -> NDArray:  # X.Y, a scalar (collapses EVERY axis, stacks included); entries outside mask contribute 0
@@ -225,6 +236,7 @@ def corewise_dot(
             raise ValueError('corewise: core-tuple length mismatch, %d vs %d' % (len(X), len(Y)))
         return xnp.sum(xnp.array([corewise_dot(x, y, m) for x, y, m in zip(X, Y, _mask_children(X, mask))]))
     else:
+        _require_one_shape(X, Y)
         return xnp.sum(_selected(X, mask) * _selected(Y, mask))
 
 
@@ -264,6 +276,7 @@ def corewise_stack_dot(
             raise ValueError('corewise: core-tuple length mismatch, %d vs %d' % (len(X), len(Y)))
         return sum((corewise_stack_dot(x, y, n_stack, m) for x, y, m in zip(X, Y, _mask_children(X, mask))), 0.0)
     else:
+        _require_one_shape(X, Y)
         return xnp.sum(_selected(X, mask) * _selected(Y, mask), axis=tuple(range(n_stack, xnp.ndim(X))))
 
 
@@ -377,7 +390,7 @@ def corewise_stack_norm(
 
 def corewise_err(
         X_true:  NDArrayTree,  # reference tree of ints/floats/arrays
-        X:       NDArrayTree,  # same tree structure as X_true
+        X:       NDArrayTree,  # same tree structure and leaf shapes as X_true
 
         mask: Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves (as corewise_dot)
 ) -> NDArray:  # ||X_true - X||, a scalar; over the entries inside mask
@@ -386,7 +399,7 @@ def corewise_err(
 
 def corewise_relerr(
         X_true:  NDArrayTree,  # reference tree of ints/floats/arrays
-        X:       NDArrayTree,  # same tree structure as X_true
+        X:       NDArrayTree,  # same tree structure and leaf shapes as X_true
 
         mask: Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves (as corewise_dot)
 ) -> NDArray:  # ||X_true - X|| / ||X_true||, a scalar; over the entries inside mask
