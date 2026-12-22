@@ -59,17 +59,20 @@ def ut3_scale(
             ],
         ],
         s: Annotated[Union[float, NDArray], Spec(shape='() | C')],
-) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-    Annotated[
-        Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+) -> Annotated[
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+        Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+            ],
+            Spec(name='masks')
         ],
-        Spec(name='masks')
     ],
+    Spec(properties='squashed if x, minimal ranks if x, prefix masks if x, orthogonal(tucker[d-1]) if x')
 ]:  # s * x, with x's shape and masks
     """Scale a uniform Tucker tensor train by a number, or each tensor of a stack by its own number (scales the
     last Tucker supercore slice; shape and masks unchanged).
@@ -112,17 +115,17 @@ def ut3_add(
             ],
         ],  # at x's padded width N; its n and r may be other widths
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
-    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])')],
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nx+ny, N)',            real='(mnx[i]⊕mny[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rx+ry, nx+ny, rx+ry)', real='(mrx[i]⊕mry[i], mnx[i]⊕mny[i], mrx[i+1]⊕mry[i+1])')],
     Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
     Annotated[
         Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nx+ny,)',   value='mnx⊕mny')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(rx+ry,)', value='mrx⊕mry')],
         ],
         Spec(name='masks')
     ],
-]:  # m[i] = nx[i] + ny[i]; q[i] = rx[i] + ry[i]; not squashed
+]:  # not squashed
     """Add two uniform Tucker tensor trains (direct sum): concatenate Tucker supercores along the rank
     axis, block-diagonalize the TT supercores, and concatenate the masks (``shape`` via OR). Vectorized
     over ``(d,)+stack`` (the ``xnp.block`` acts on the last 3 axes). ``x``,``y`` need not share padded
@@ -323,18 +326,21 @@ def ut3_inner_product(
 
 
 def ut3_norm_orthogonalized(
-        x: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        x: Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+                Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+                Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+                Annotated[
+                    Tuple[
+                        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+                    ],
+                    Spec(name='masks')
                 ],
-                Spec(name='masks')
             ],
-        ],  # left-orthogonal
+            Spec(properties='orthogonal(tt[d-1])')
+        ],
 ) -> Annotated[NDArray, Spec(shape='C')]:  # the norm of the tensor with both boundary legs open
     """Hilbert-Schmidt norm of a left-orthogonal uniform T3 (Tucker cores down-orthogonal, every TT core but
     the last left-orthogonal), read off its last TT core: the Frobenius norm of that core over all its legs.
@@ -365,18 +371,21 @@ def _ut3_left_orthogonalized(
                 Spec(name='masks')
             ],
         ],
-) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
-    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])')],
-    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-    Annotated[
-        Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
+) -> Annotated[
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])')],
+        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+        Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
+            ],
+            Spec(name='masks')
         ],
-        Spec(name='masks')
     ],
-]:  # down-orthogonal Tucker cores, then left-orthogonal TT cores
+    Spec(properties='orthogonal(tt[d-1]), squashed if data, minimal ranks if data, prefix masks if data')
+]:  # down-orthogonal Tucker cores, then left-orthogonal TT cores; q[0] = r[0], q[d] = r[d]
     """The two-step chain the norm fast path assumes: down-orthogonalize the Tucker supercores, then
     left-orthogonalize the TT supercores. Order matters, and neither step alone suffices.
 

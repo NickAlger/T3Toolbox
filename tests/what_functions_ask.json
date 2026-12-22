@@ -1,5 +1,10 @@
 {
  "properties": {
+  "backend.algebra.ut3_linalg:ut3_norm_orthogonalized": {
+   "x": [
+    "orthogonal(tt[d-1])"
+   ]
+  },
   "fitting:padded_start": {
    "x_old": [
     "tied if sharing"

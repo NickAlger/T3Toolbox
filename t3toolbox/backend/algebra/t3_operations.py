@@ -63,8 +63,8 @@ def _jet_cores(
         dG:  Annotated[NDArray, Spec(shape='stack+(a, n, b)')],  # its direction
         xnp,                                                     # numpy or jax.numpy
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='[B; dB]',        shape='stack+(m, N)')],       # m = 2n
-    Annotated[NDArray, Spec(name='the block core', shape='stack+(a2, m, b2)')],  # a2 = 2a, m = 2n, b2 = 2b
+    Annotated[NDArray, Spec(name='[B; dB]',        shape='stack+(2*n, N)')],
+    Annotated[NDArray, Spec(name='the block core', shape='stack+(2*a, 2*n, 2*b)')],
 ]:
     """One site of the first-order jet of a T3: the Tucker core ``[B; dB]`` and the TT core whose first ``n`` mode
     slots (read through ``B``) hold ``[[G, dG], [0, G]]`` and last ``n`` (read through ``dB``) ``[[0, G], [0, 0]]``,
@@ -86,10 +86,13 @@ def t3_pushforward(
             Annotated[Sequence[NDArray], Spec(name='dB', len='d', elm_shape='K+C+(n[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='dG', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
         ],
-) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='K+C+(m[i], N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')],
-]:  # m[i] = 2n[i]; q[i] = 2r[i] for 0 < i < d, q[0] = r[0], q[d] = r[d]
+) -> Annotated[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='K+C+(n[i]+n[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], n[i]+n[i], q[i+1])')],
+    ],
+    Spec(properties='squashed if x')
+]:  # q[i] = 2r[i] for 0 < i < d, q[0] = r[0], q[d] = r[d]
     """The derivative of ``(B, G) ↦ the tensor of (B, G)`` along ``(dB, dG)``, as a T3 of doubled ranks.
 
     It is the sum of the ``2d`` T3s that each have one core of ``x`` replaced by its direction. Site ``i`` is the
@@ -153,10 +156,13 @@ def t3_segment(
         ],
         start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
         stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
-) -> Tuple[
-    Tuple[NDArray, ...],  # tucker_cores[start:stop]
-    Tuple[NDArray, ...],  # tt_cores[start:stop]
-]:
+) -> Annotated[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='e', elm_shape='C+(m[i], M[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='e', elm_shape='C+(q[i], m[i], q[i+1])')],
+    ],
+    Spec(properties='minimal ranks if data, orthogonal(tt[0]) if data')
+]:  # e = stop - start; M[i] = N[start+i], m[i] = n[start+i], q[i] = r[start+i]; left-orthogonal if data is
     """Contiguous mode-segment of a T3: slice both core families over modes ``start:stop``.
 
     ``start``/``stop`` follow Python slice semantics (``None`` -> the ends; negatives wrap), with a
@@ -293,9 +299,12 @@ def t3_sum(
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
 ) -> Union[
-    Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='e', elm_shape='C+(m[i], M[i])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='e', elm_shape='C+(q[i], m[i], q[i+1])')],
+    Annotated[
+        Tuple[
+            Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='e', elm_shape='C+(m[i], M[i])')],
+            Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='e', elm_shape='C+(q[i], m[i], q[i+1])')],
+        ],
+        Spec(properties='squashed if x')
     ],  # some modes kept: a T3 over the e modes kept
     Annotated[NDArray, Spec(shape='C+[(r[0],)]+[(r[d],)]')],  # all modes summed
 ]:
@@ -368,9 +377,12 @@ def t3_absorb_weights(
             Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='S+(n[i],)')],
             Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='S+(r[i],)')],
         ],  # S is C or ()
-) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+) -> Annotated[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    ],
+    Spec(properties='squashed if x0, minimal ranks if x0')
 ]:
     """Contract diagonal edge weights into a Tucker tensor train's cores (shape-preserving).
 
@@ -418,8 +430,8 @@ def t3_concatenate_weights(
             Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='C+(rB[i],)')],
         ],
 ) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='tucker_weights', len='d', elm_shape='C+(m[i],)')],    # m[i] = nA[i] + nB[i]
-    Annotated[Tuple[NDArray, ...], Spec(name='tt_weights',     len='d+1', elm_shape='C+(q[i],)')],  # q[i] = rA[i] + rB[i]
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_weights', len='d', elm_shape='C+(nA[i]+nB[i],)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_weights',     len='d+1', elm_shape='C+(rA[i]+rB[i],)')],
 ]:
     """Per-edge concatenation of two weight tuples (the ``+`` / direct-sum combine: ranks add). Last-axis
     ``concatenate``; the shared ``C`` stack rides along."""
@@ -441,9 +453,9 @@ def t3_kronecker_weights(
             Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='SB+(rB[i],)')],
         ],  # SB is C or ()
 ) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='tucker_weights', len='d', elm_shape='C+(m[i],)')],    # m[i] = nA[i] nB[i]
-    Annotated[Tuple[NDArray, ...], Spec(name='tt_weights',     len='d+1', elm_shape='C+(q[i],)')],  # q[i] = rA[i] rB[i]
-]:
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_weights', len='d', elm_shape='C+(nA[i]*nB[i],)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_weights',     len='d+1', elm_shape='C+(rA[i]*rB[i],)')],
+]:  # C is SA or SB, the one that is not ()
     """Per-edge Kronecker product of two weight tuples (the Hadamard ``*`` combine: ranks multiply). The
     weights of ``A ⊙ B`` (elementwise product of the represented tensors) are the Kronecker products of the
     edge weights (verified). This is a **last-axis outer product over the stack ``C``** --
