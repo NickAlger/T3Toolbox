@@ -18,9 +18,10 @@ start)``.
   row wins. A held variable never changes the route: it is a leaf of the closure, whatever route is taken.
 - ``step``: ``(driver, step_name)``. ``step_name`` names a function of
   :py:mod:`t3toolbox.backend.sampling.sampling_steps`, looked up when it runs. The driver says how it runs over the sites:
-  ``'site'``, a map over the sites ``i = 0 .. d-1``; ``'left'``, a sweep making the bonds ``0 .. d`` from the start
-  value at bond ``0``; ``'right'``, the sweep making them from the start value at bond ``d``; ``'whole'``, once,
-  on whole variables.
+  ``'site'``, a map over the sites ``i = 0 .. d-1``; ``'left'``, a sweep making what arrives at
+  each site from the left, from the start value at bond ``0``; ``'right'``, the same from the right, from the start value
+  at bond ``d``; ``'last'`` and ``'first'``, one step beyond such a chain, through the last site or the first; ``'whole'``,
+  once, on whole variables.
 - ``reads``: the step's arrays, in order, each a name of one of three disjoint namespaces: a variable some row
   makes; a store (``D``, ``U``, ``L``, ``R`` of the frame, and ``G``, the base point's TT cores); an argument of the
   call (``w``, the sample; ``y``; ``block_weight``; ``full_weight``; ``Vc``; the directions; ``b_left``,
@@ -38,8 +39,11 @@ start)``.
   the reads; what a row depends on is its reads and its start's names (``_deps``), and every walk of the graph (the
   closure, the dtype count, the twins, the corewise derivation) reads both.
 
-At a site op, a bond variable is read at the bond its letter says: the left of bond ``i`` (the ``mu`` family) and
-the right of bond ``i + 1`` (the ``nu`` family), the table ``_BOND_OFFSET``.
+Entry ``i`` of a chain is what arrives at site ``i``: in the ``mu`` family from the left, at bond ``i``; in the ``nu``
+family from the right, at bond ``i + 1`` (the table ``_BOND_OFFSET``). So a chain has ``d`` entries, and what leaves the
+piece at a chain's far end is none of them. That is a private node ``_out.<name>``, made by a step beyond the chain when
+something reads it: an outgoing message, or the ``Jp`` of apply and entries. Its rows are derived (``_with_ends``) and
+not in the tables below.
 
 **The base point** is given as its centers, ``centers = (Vc, Hc)``, beside the frame. The rows that treat it as a
 Tucker tensor train read the store ``G = (L[0], ..., L[d-2], Hc[d-1])``, made at entry from the frame and the centers
@@ -168,8 +172,8 @@ passed as ``core_directions``; ``coordinates`` raises.
 
 **The apply kind.** Its output is one number per sample and slot: the left side ``mu`` at bond ``d - 1`` stepped
 through the point's last core ``G[d-1] = Hc[d-1]`` and closed by the boundary vector of bond ``d``, ``b_right``
-(``mu[d]``, through the frame's ``L[d-1]``, is not the point), and ``Jp`` the direction's left side at bond ``d``,
-``mu_R_dot`` or the raw ``mu_dot``, closed likewise. The seed of the adjoint is one number per sample and slot too,
+(the step through the frame's ``L[d-1]`` is not the point), and ``Jp`` the direction's left side at bond ``d``, what
+``mu_R_dot`` or the raw ``mu_dot`` sends out there, closed likewise. The seed of the adjoint is one number per sample and slot too,
 and it sits on that closing vector. So a right side or a trunk is the plain recurrence started from the seed times
 ``b_right`` (``nu_tilde`` is the jet product of the seed and ``nu``), and a left side or a leaf has no tilde:
 ``xi_tilde``, ``mu_tilde``, ``xi_tilde_dot`` and ``mu_tilde_dot`` are zero for apply, and are not names of its
@@ -192,8 +196,8 @@ steps take the kind) and the apply kind's own rows, its twins included:
 | `H_tilde` | site | `H_readout_step` | `mu`, `xi`, `nu_L_tilde` | `_corewise` | no |  |
 | `H_tilde` | site | `H_readout_step` | `mu`, `xi`, `nu_tilde` |  | no |  |
 | `g` | whole | `g_step` | `V_tilde`, `H_tilde` |  | no |  |
-| `Jp` | whole | `close_step` | `mu_R_dot`, `b_right` | `coordinates` | yes | |
-| `Jp` | whole | `close_step` | `mu_dot`, `b_right` | `core_directions` | yes |  |
+| `Jp` | whole | `close_step` | `_out.mu_R_dot`, `b_right` | `coordinates` | yes | |
+| `Jp` | whole | `close_step` | `_out.mu_dot`, `b_right` | `core_directions` | yes |  |
 | `nu_L_tilde_dot` | right | `nu_dot_step` | `G`, `nu_L_tilde`, `xi`, `xi_dot`, `G`, `G_dot` | `centers`, `core_directions` | yes | zeros |
 | `eta_D_tilde_dot` | site | `eta_dot_step` | `mu_dot`, `G`, `mu`, `G_dot`, `G`, `nu_L_tilde_dot`, `nu_L_tilde` | `centers`, `core_directions` | yes |  |
 | `_eta_D_tilde_dot_top` | site | `eta_dot_top_step` | `mu_dot`, `G`, `mu`, `G_dot`, `G`, `nu_L_tilde_dot`, `nu_L_tilde`, `w` | `centers`, `core_directions` | yes |  |
@@ -298,8 +302,8 @@ block), ``<r, M r>`` per block (weighted as ``f`` is), the block shape ``(d,) + 
 shared by the stack counted once per base point), the shapes of ``f`` and ``r_block_norm_sq``;
 ``Jp_norm_sq`` (``ℝ``) the shape ``K + C``; ``g`` is the pair ``(V_tilde, H_tilde)``, ``JtJp`` the pair of their
 twins and ``Kp`` the pair ``(V_tilde_dot, H_tilde_dot)``, each in ``X*``. On a corewise point the sizes of ``R`` and
-``U`` are those of ``L`` and ``D``. A bond index runs over ``0 .. d`` (``d + 1`` arrays), a site or a mode index over
-``0 .. d-1``.
+``U`` are those of ``L`` and ``D``. Every index runs over ``0 .. d-1``. The size at index
+``i`` of a ``mu`` is that of bond ``i``, of a ``nu`` that of bond ``i + 1``.
 
 **The types** (the last column; the letters are the glossary's Symbols). ``P``: a jet on an edge of the network, slot
 ``k`` the coefficient of ``s^k`` (the plain variables and the dots, linear in the direction). ``Y*``: the measurements,
@@ -322,16 +326,19 @@ engine derives every start from the environment's data, and a caller sets none:
 | Chain | Closed with ones (the default) | A given vector | The leg open (``'open'``) |
 | --- | --- | --- | --- |
 | `mu` | ``mu[0]`` = ones | ``mu[0] = b_left`` (one for all, per base point, or per sample) | the identity on the leg |
-| `nu`, `nu_L` | ``nu[d]`` = ones | ``nu[d] = b_right`` | the identity on the leg |
+| `nu`, `nu_L` | ``nu[d-1]`` = ones | ``nu[d-1] = b_right`` | the identity on the leg |
 | apply's `nu_tilde`, `nu_L_tilde`, `_Jp.nu_tilde` | the seed times ones | the seed times ``b_right`` | the seed, which carries the legs |
 | every dot, tilde-dot and probe tilde sweep | zero | zero | zero |
 | apply's ``z`` and ``Jp`` (closings) | the sum over bond ``d`` | contracted with ``b_right`` | the leg kept |
 
 So ``'ones'`` is the chain closed with ones, as a whole tensor is read; a vector per sample is a segment's incoming
-message from its neighbour. **The far entry of each chain is the outgoing message**: ``mu[d]`` (and ``nu[0]``) is what
-this chain contributes to the environment of a neighbour joined at bond ``d`` (at bond 0), one per sample, computed with
-the given boundary data. No step is skipped for being unread on a whole call: the last step of each sweep, and the
-terms through a frame's two end cores, are computed alike.
+message from its neighbour. **What a piece sends** is asked for in ``want``: ``'outgoing_right'`` is its contribution to
+the environment of a neighbour joined at bond ``d``, ``'outgoing_left'`` at bond 0, one per sample, computed with the
+given boundary data. A message is one polynomial in ``e1``, which moves the cores along the direction, and ``e2``, which
+moves the inputs along the seed (``e1^2 = e2^2 = 0``): the tuple of its coefficients of ``1, e1, e2, e1 e2``, for the
+right ``(mu, mu_dot, mu_tilde, mu_tilde_dot)`` in the bases of the leg each leaves on (at a frame ``mu_R_dot``; for the
+left ``nu`` and ``nu_L_dot``), ``None`` for what does not move in the call. A direction moves ``e1``. A seed moves
+``e2`` in the probe kind; for apply and entries it is one array that every piece is given, and no tilde is sent.
 
 An open leg is the identity laid along the sample stack: its axis runs innermost in ``W``, and on the way out it moves
 to its place, after the stacks, the left leg before a variable's own axes and the right one after (for probe, mode
@@ -407,7 +414,7 @@ checked (out of range it reads a zero column). The steps see no mask: the site r
 through ``xscan`` over the leading ``d``, the terms with ``over_orders='scan'``; a whole step acts on one packed array
 at once (a map over the modes is one array operation, the mode axis leading). On exit every output is masked by its
 table (``_mask_variable``), the ``'w'`` of probe and apply included. A uniform call returns the uniform layout: a
-variable is one array, its index leading (``(d,)`` or ``(d + 1,)``). **What a uniform frame must satisfy for the base
+variable is one array, its index leading (``(d,)``). **What a uniform frame must satisfy for the base
 point's rows:** the right basis's real slots at bond ``d`` lie within the left basis's padded width, since ``G`` and
 ``G_dot`` are read in that width (a ``ValueError`` otherwise, when a row reads ``G``). The frames the library packs
 satisfy it (:py:func:`~t3toolbox.backend.algebra.ufv_conversions.t3frame_to_ut3frame`'s default ``rL`` covers ``rR`` at
@@ -457,7 +464,7 @@ __all__ = [
 class Rule(NamedTuple):
     '''One row of the declared graph.'''
     name:       str                         # the variable the row makes
-    step:       Tuple[Literal['site', 'left', 'right', 'whole'], str]   # (driver, step_name)
+    step:       Tuple[Literal['site', 'left', 'right', 'last', 'first', 'whole'], str]   # (driver, step_name)
     reads:      Tuple[str, ...]             # the step's arrays, in order: variables, stores, arguments
     needs:      FrozenSet[str]              # the facts of the call the row requires
     carries_K:  bool                        # True: the call's K; False: K = 0
@@ -493,6 +500,17 @@ _PLAIN_ROWS = (
     Rule('eta',            ('site', 'eta_step'),            ('mu', 'U', 'nu'),             _NONE,             False),
     Rule('eta_D',          ('site', 'eta_step'),            ('mu', 'G', 'nu_L'),           _CEN,              False),
 )
+
+_OUT = '_out.'                              # the prefix of a chain's outgoing end
+
+
+def _with_ends(rows: Tuple[Rule, ...]) -> Tuple[Rule, ...]:
+    '''The rows of a kind, and for each chain a private row for its outgoing end: one more step, through the last site
+    for a left sweep and the first for a right one. It is what the chain sends to a neighbour, and no entry of it.'''
+    beyond = {'left': 'last', 'right': 'first'}
+    return rows + tuple(Rule(_OUT + rule.name, (beyond[rule.step[0]], rule.step[1]), (rule.name,) + rule.reads,
+                             rule.needs, rule.carries_K) for rule in rows if rule.step[0] in beyond)
+
 
 _SUMS = ('f', 'r_block_norm_sq', 'Jp_norm_sq', 'y_norm_sq', 'y_block_norm_sq')   # numbers: no index, no legs, no mask
 
@@ -603,8 +621,8 @@ _PROBE_CURVATURE_ROWS = (
     Rule('Kp',             ('whole', 'g_step'),             ('V_tilde_dot', 'H_tilde_dot'), _COR,             True),
 )
 
-_PROBE_ROWS = (_PLAIN_ROWS + _PROBE_Z_ROWS + _RESIDUAL_ROWS + _PROBE_ADJOINT_ROWS + _DOT_ROWS + _PROBE_JP_ROWS
-               + _DOT_SUM_ROWS + _PROBE_CURVATURE_ROWS)
+_PROBE_ROWS = _with_ends(_PLAIN_ROWS + _PROBE_Z_ROWS + _RESIDUAL_ROWS + _PROBE_ADJOINT_ROWS + _DOT_ROWS + _PROBE_JP_ROWS
+                         + _DOT_SUM_ROWS + _PROBE_CURVATURE_ROWS)
 
 # The apply kind: its output is the left side at bond d closed by the boundary vector of the end bond, and the seed
 # of its adjoint sits on that vector. So a right side or a trunk is the plain recurrence started from the seed times
@@ -633,8 +651,8 @@ _APPLY_ADJOINT_ROWS = (
 
 _APPLY_JP_ROWS = (
     # the direction's output: mu_R_dot (or the raw mu_dot) at bond d, closed by the boundary vector of its end bond
-    Rule('Jp',             ('whole', 'close_step'),         ('mu_R_dot', 'b_right'),       _VAR,              True),
-    Rule('Jp',             ('whole', 'close_step'),         ('mu_dot', 'b_right'),         _COR,              True),
+    Rule('Jp',             ('whole', 'close_step'),         ('_out.mu_R_dot', 'b_right'),  _VAR,              True),
+    Rule('Jp',             ('whole', 'close_step'),         ('_out.mu_dot', 'b_right'),    _COR,              True),
 )
 
 _APPLY_CURVATURE_ROWS = (
@@ -651,8 +669,8 @@ _APPLY_CURVATURE_ROWS = (
     Rule('Kp',             ('whole', 'g_step'),             ('V_tilde_dot', 'H_tilde_dot'), _COR,             True),
 )
 
-_APPLY_ROWS = (_PLAIN_ROWS + _APPLY_Z_ROWS + _RESIDUAL_ROWS + _APPLY_ADJOINT_ROWS + _DOT_ROWS + _APPLY_JP_ROWS
-               + _DOT_SUM_ROWS + _APPLY_CURVATURE_ROWS)
+_APPLY_ROWS = _with_ends(_PLAIN_ROWS + _APPLY_Z_ROWS + _RESIDUAL_ROWS + _APPLY_ADJOINT_ROWS + _DOT_ROWS + _APPLY_JP_ROWS
+                         + _DOT_SUM_ROWS + _APPLY_CURVATURE_ROWS)
 
 # The entries kind: the apply kind at the unit vectors e_index, with no jets. Its rows are derived from apply's by one
 # declared table of steps: the leaves are gathers (a slice of the core at index, not a product) and the blocks of a
@@ -735,6 +753,8 @@ _JP_PATHS = {
 def _twin(name: str) -> str:
     '''The name of the twin, in the adjoint seeded by ``Jp``, of a row on the residual's path: private, but for the
     twin of ``w_tilde``, the public ``JtJp_seed``.'''
+    if name.startswith(_OUT):
+        return _OUT + _twin(name[len(_OUT):])
     return 'JtJp_seed' if name == 'w_tilde' else '_Jp.' + name.lstrip('_')
 
 
@@ -749,6 +769,7 @@ def _jp_twins(
     ``_twin`` (and a start node on it), the seed reading ``Jp`` for ``r``, the call's ``K``; and ``JtJp``, the twin of
     ``g``, which needs the direction itself (so that a call without it names ``JtJp``, not a chain of private
     nodes).'''
+    path = tuple(path) + tuple(_OUT + name for name in path)
     rename = lambda read: _twin(read) if read in path else ('Jp' if read == 'r' else read)
     out, jtjp = [], None
     other = '_corewise' if call == '_manifold' else '_manifold'
@@ -800,7 +821,9 @@ def _corewise(
             break
         dropped_rows |= more
     kept = [rule for k, rule in enumerate(rows) if k not in dropped_rows]
-    rename = lambda name: _COREWISE_RENAME.get(name, name)
+    def rename(name):
+        out = _OUT if name.startswith(_OUT) else ''
+        return out + _COREWISE_RENAME.get(name[len(out):], name[len(out):])
     unrenamed = {rule.name for rule in kept if rule.name not in _COREWISE_RENAME}
     for rule in kept:                                    # a rename never lands on a name a surviving row keeps
         if rule.name in _COREWISE_RENAME and rename(rule.name) in unrenamed:
@@ -868,9 +891,10 @@ _INTEGER_ARGUMENTS = frozenset({'index'})           # integer: it indexes; never
 # frame's form and the Tucker centers, the store's own masks for a core direction (the frame's D, and G's: the frame's
 # left masks with the right mask at bond d; never those of a uniform point the caller holds, a superset at TT slack).
 _DIRECTION_MASKS = {'V': 'coordinates', 'H': 'coordinates', 'Vc': 'coordinates', 'D_dot': 'D', 'G_dot': 'G'}
-_DRIVERS = ('site', 'left', 'right', 'whole')
+_DRIVERS = ('site', 'left', 'right', 'last', 'first', 'whole')
 
-# A site op at site i reads the left of bond i (the mu family) and the right of bond i + 1 (the nu family).
+# Entry i of a chain is what arrives at site i: of the mu family from the left, at bond i; of the nu family from the
+# right, at bond i + 1.
 _BOND_OFFSET = {'mu': 0, 'nu': 1}
 
 
@@ -878,7 +902,7 @@ def _base(name: str) -> str:
     '''The name of a private node with its prefix and leading underscore taken off: what its letter and its table
     entry are read from (``'_Jp.mu_tilde'`` -> ``'mu_tilde'``, ``'_frame.nu_L_dot'`` -> ``'nu_L_dot'``,
     ``'_eta_tilde_top'`` -> ``'eta_tilde_top'``).'''
-    return name.split('.', 1)[-1].lstrip('_')
+    return name.rsplit('.', 1)[-1].lstrip('_')
 
 
 def _letter(name: str) -> str:
@@ -893,7 +917,8 @@ def _table_name(name: str) -> str:
     base = _base(name)
     return base if base in _SHAPES else '_' + base
 
-# name: (index, jet sizes, size). The index: 'bond' (0 .. d), 'site' or 'mode' (0 .. d-1). The jet sizes: 'F';
+# name: (index, jet sizes, size). The index i = 0 .. d-1 of a 'site', a 'mode' or a 'bond' (the one that meets site i:
+# bond i for the mu family, bond i + 1 for the nu family). The jet sizes: 'F';
 # 'leaf' (the input's, clipped to F); or 'none' (a block: no jet axes and no W). The size of the last axis at index i,
 # or for a block the shape of the core it stands for ('V': (nUi, Ni); 'H': (rLi, nDi, rR(i+1)); 'HG': G[i]'s). 'rG' is
 # the bond sizes of the point's TT cores G: rL at bonds 0 .. d-1, rR at bond d (G[d-1] is the last TT center).
@@ -973,7 +998,7 @@ _CORE_LEGS = {                                          # a core at site i: one 
 }
 _CORE_LEGS.update(Vc=_CORE_LEGS['V'], Hc=_CORE_LEGS['H'])                              # the centers
 # The point's TT cores G and the raw direction G_dot: G[i] = L[i] for i < d-1; G[d-1] = Hc[d-1] has the legs of H, its
-# right leg bond d in R (an end bond), as the end entries of the point's chains (nu_L[d], mu_dot[d], ...) are.
+# right leg bond d in R (an end bond), as the end entries of the point's chains (nu_L[d-1], mu_dot[d], ...) are.
 _CORE_LEGS.update(D_dot=_CORE_LEGS['D'], G=_CORE_LEGS['L'], G_dot=_CORE_LEGS['L'])
 # A block has the legs of the core it stands for, every sign flipped. On a corewise point the cores are D and L.
 _BLOCK_CORES = {'V_tilde': 'V', 'H_tilde': 'H', 'V_tilde_dot': 'D', 'H_tilde_dot': 'G'}
@@ -1113,9 +1138,9 @@ class HeldVariables:
     # F+W+C; with K, F+W+K+C. (A closed boundary leg is not shown; an open one adds its axis, as in the output. A block
     # made with sum_over_samples=False has W first.)
     xi:               Optional[RaggedOrUniform] = None  # len=d, elm_shape=F_leaf[i]+W+C+(nD[i],); F_leaf[i] = min(F_in[i], F)
-    mu:               Optional[RaggedOrUniform] = None  # len=d+1, elm_shape=F+W+C+(rL[i],)
-    nu:               Optional[RaggedOrUniform] = None  # len=d+1, elm_shape=F+W+C+(rR[i],)
-    nu_L:             Optional[RaggedOrUniform] = None  # len=d+1, elm_shape=F+W+C+(rG[i],)
+    mu:               Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+C+(rL[i],)
+    nu:               Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+C+(rR[i+1],)
+    nu_L:             Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+C+(rG[i+1],)
     eta:              Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+C+(nU[i],)
     eta_D:            Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+C+(nD[i],)
     z:                Optional[RaggedOrUniform] = None  # by kind
@@ -1126,25 +1151,25 @@ class HeldVariables:
     y_block_norm_sq:  Optional[NDArray] = None          # shape=D+F; D: probe (d,), else ()
     w_tilde:          Optional[RaggedOrUniform] = None  # by kind, flipped
     xi_tilde:         Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+C+(nD[i],); flipped
-    mu_tilde:         Optional[RaggedOrUniform] = None  # len=d+1, elm_shape=F+W+C+(rL[i],); flipped
-    nu_tilde:         Optional[RaggedOrUniform] = None  # len=d+1, elm_shape=F+W+C+(rR[i],); flipped
+    mu_tilde:         Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+C+(rL[i],); flipped
+    nu_tilde:         Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+C+(rR[i+1],); flipped
     eta_tilde:        Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+C+(nU[i],); flipped
-    nu_L_tilde:       Optional[RaggedOrUniform] = None  # len=d+1, elm_shape=F+W+C+(rG[i],); flipped
+    nu_L_tilde:       Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+C+(rG[i+1],); flipped
     eta_D_tilde:      Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+C+(nD[i],); flipped
     V_tilde:          Optional[RaggedOrUniform] = None  # len=d, elm_shape=C+(nU[i], N[i])
     H_tilde:          Optional[RaggedOrUniform] = None  # len=d, elm_shape=C+(rL[i], nD[i], rR[i+1])
     g:                Optional[Tuple[RaggedOrUniform, RaggedOrUniform]] = None  # each len=d, elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])
     xi_U_dot:         Optional[RaggedOrUniform] = None  # len=d, elm_shape=F_leaf[i]+W+K+C+(nU[i],); F_leaf[i] = min(F_in[i], F)
-    mu_R_dot:         Optional[RaggedOrUniform] = None  # len=d+1, elm_shape=F+W+K+C+(rR[i],)
+    mu_R_dot:         Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+K+C+(rR[i],)
     xi_dot:           Optional[RaggedOrUniform] = None  # len=d, elm_shape=F_leaf[i]+W+K+C+(nD[i],); F_leaf[i] = min(F_in[i], F)
-    mu_dot:           Optional[RaggedOrUniform] = None  # len=d+1, elm_shape=F+W+K+C+(rG[i],)
-    nu_L_dot:         Optional[RaggedOrUniform] = None  # len=d+1, elm_shape=F+W+K+C+(rG[i],)
+    mu_dot:           Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+K+C+(rG[i],)
+    nu_L_dot:         Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+K+C+(rG[i+1],)
     eta_D_dot:        Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+K+C+(nD[i],)
     Jp:               Optional[RaggedOrUniform] = None  # by kind, with K
     Jp_norm_sq:       Optional[NDArray] = None          # shape=K+C
     xi_tilde_dot:     Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+K+C+(nD[i],); flipped
-    mu_tilde_dot:     Optional[RaggedOrUniform] = None  # len=d+1, elm_shape=F+W+K+C+(rG[i],); flipped
-    nu_L_tilde_dot:   Optional[RaggedOrUniform] = None  # len=d+1, elm_shape=F+W+K+C+(rG[i],); flipped
+    mu_tilde_dot:     Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+K+C+(rG[i],); flipped
+    nu_L_tilde_dot:   Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+K+C+(rG[i+1],); flipped
     eta_D_tilde_dot:  Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+K+C+(nD[i],); flipped
     V_tilde_dot:      Optional[RaggedOrUniform] = None  # len=d, elm_shape=K+C+(nD[i], N[i])
     H_tilde_dot:      Optional[RaggedOrUniform] = None  # len=d, elm_shape=K+C+(rG[i], nD[i], rG[i+1])
@@ -1152,9 +1177,9 @@ class HeldVariables:
     JtJp_seed:        Optional[RaggedOrUniform] = None  # by kind, with K, flipped
     JtJp:             Optional[Tuple[RaggedOrUniform, RaggedOrUniform]] = None  # each len=d, elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
     # the names of a corewise point that a manifold call spells with a basis
-    nu_dot:           Optional[RaggedOrUniform] = None  # len=d+1, elm_shape=F+W+K+C+(r[i],)
+    nu_dot:           Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+K+C+(r[i+1],)
     eta_dot:          Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+K+C+(n[i],)
-    nu_tilde_dot:     Optional[RaggedOrUniform] = None  # len=d+1, elm_shape=F+W+K+C+(r[i],); flipped
+    nu_tilde_dot:     Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+K+C+(r[i+1],); flipped
     eta_tilde_dot:    Optional[RaggedOrUniform] = None  # len=d, elm_shape=F+W+K+C+(n[i],); flipped
 
     @classmethod
@@ -1394,12 +1419,8 @@ def _shape(
                 'HG': lambda: (sizes['rG'][i], sizes['nD'][i], sizes['rG'][i + 1])}[size]()
         return (setting.W if setting.keep_W else ()) + K + setting.C + core
     jet_sizes = tuple(min(a, f) for a, f in zip(setting.F_in[i], setting.box)) if jets == 'leaf' else setting.box
-    return jet_sizes + setting.W + K + setting.C + left + (sizes[size][i],) + right
-
-
-def _count(name: str, setting: _Setting) -> int:
-    '''How many arrays an indexed variable has: ``d + 1`` for a bond variable, ``d`` otherwise.'''
-    return setting.d + 1 if _SHAPES[_table_name(name)][0] == 'bond' else setting.d
+    at = i + _BOND_OFFSET[_letter(name)] if index == 'bond' else i
+    return jet_sizes + setting.W + K + setting.C + left + (sizes[size][at],) + right
 
 
 def _expected(name: str, setting: _Setting) -> Tuple:  # a shape, or a tuple of these over the index
@@ -1413,8 +1434,8 @@ def _expected(name: str, setting: _Setting) -> Tuple:  # a shape, or a tuple of 
     if name in _SUMS or _entry(name, setting.kind)[0] == 'one':
         return _shape(name, None, setting)
     if setting.masks is not None:                       # uniform: one array, the index leading
-        return (_count(name, setting),) + _shape(name, 0, setting)
-    return tuple(_shape(name, i, setting) for i in range(_count(name, setting)))
+        return (setting.d,) + _shape(name, 0, setting)
+    return tuple(_shape(name, i, setting) for i in range(setting.d))
 
 
 def _is_block(name: str, kind: Literal['probe', 'apply', 'entries']) -> bool:
@@ -1462,7 +1483,7 @@ def _check_form(
 
 # What a held variable's tuple runs over, in the words of E5's message (a per-mode variable has its own message).
 _PER = {'site': 'arrays, one per core',
-        'bond': 'arrays, one per bond (the two ends included)',
+        'bond': 'arrays, one per site (what arrives there)',
         'blocks': 'tuples (the blocks of the Tucker cores, those of the TT cores)'}
 
 
@@ -1618,7 +1639,8 @@ def _legs_out(
         before, n_edge, lead = len(setting.W), 0, int(uniform)
     else:
         one = name != 'w' and _entry(name, kind)[0] == 'one'
-        before, n_edge, lead = len(setting.order) + len(setting.W), 0 if one else 1, 0 if one else int(uniform)
+        lead = int(uniform and not one and not name.startswith(_OUT))      # an outgoing end is one array
+        before, n_edge = len(setting.order) + len(setting.W), 0 if one else 1
     rule = _leg_rule(name, kind)
 
     def out(x):
@@ -1635,6 +1657,23 @@ def _legs_out(
         to = [n - 1 if leg == 'R' else n - 1 - n_edge - ('R' in kept) for leg in kept]
         return xnp.moveaxis(x, [base + j for j in range(len(kept))], to) if kept else x
     return _each_array(value, out)
+
+
+def _real_slots(
+        node:   str,                                                    # a chain's outgoing end, a node of the graph
+        value:  Annotated[NDArray, Spec(shape='F+W+K+C+(r,)')],         # as the engine made it, r the padded width
+        graph:  Tuple[Rule, ...],
+        masks:  Optional[Dict[str, NDArray]],                           # the uniform families; None on ragged
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(k,)')]:  # k = the bond's real length, as an incoming message has it
+    '''The outgoing end of a uniform chain at its real slots, in order; a ragged one as it is.'''
+    if masks is None:
+        return value
+    rule = next(rule for rule in graph if rule.name == node)
+    side = 'right' if rule.step[0] == 'last' else 'left'
+    mask = masks[_STORE_FAMILY[rule.reads[1]]][-1 if side == 'right' else 0]
+    xnp, _, _ = get_backend(False, is_jax_ndarray(value))
+    E = xnp.asarray(ut3_masking.ut3_end_slots(mask, side), dtype=value.dtype)              # host, C+(k, r)
+    return xnp.sum(value[..., None, :] * E, axis=-1)
 
 
 def _over_stack(
@@ -1716,24 +1755,6 @@ def _sweep_body(
     return body
 
 
-def _with_end(
-        bonds:     Annotated[RaggedOrUniform, Spec(len='d', elm_shape='stack+(s[i],)')],  # the d bonds a sweep made
-        start:     Annotated[NDArray, Spec(shape='stack+(t,)')],                          # its start value
-        at_start:  bool,                                                                  # True: the start is bond 0 (a
-                                                                                          #   left sweep); False: bond d
-) -> Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='stack+(r[i],)')]:  # the d + 1 bonds: r = (t,)+s, or s+(t,)
-    '''The one place a sweep's result is joined to its start value.'''
-    return xprepend(start, bonds) if at_start else xappend(bonds, start)
-
-
-def _at_sites(name: str, value: Any, d: int) -> Any:
-    '''What a site op reads of a variable at the sites 0 .. d-1: a bond variable at the bond its letter says.'''
-    if _table_name(name) in _SHAPES and _SHAPES[_table_name(name)][0] == 'bond':
-        offset = _BOND_OFFSET[_letter(name)]
-        return value[offset:offset + d]
-    return value
-
-
 def _run(
         rule:     Rule,
         values:   Dict[str, Any],           # every variable made or held so far, the stores and the arguments
@@ -1748,10 +1769,17 @@ def _run(
     order = setting.order
     if driver == 'whole':
         return getattr(sampling_steps, step_name)(*args, lens=lens, order=order, form=form, kind=setting.kind)
-    per_site = tuple(_at_sites(name, arg, setting.d) for name, arg in zip(rule.reads, args))
     if driver == 'site':
         keep_W = setting.keep_W if _is_block(rule.name, setting.kind) else None     # a block row: summed or not
-        return xmap(_site_body(step_name, lens, order, form, keep_W), per_site)[0]
+        return xmap(_site_body(step_name, lens, order, form, keep_W), tuple(args))[0]
+    if driver in ('last', 'first'):                         # one step beyond a chain: args[0] is the chain
+        site = -1 if driver == 'last' else 0
+        chain, *others = args
+        out = _sweep_body(step_name, lens, order, form)(chain[site], tuple(arg[site] for arg in others))[0]
+        if setting.masks is None:
+            return out
+        bond = setting.masks[_STORE_FAMILY[rule.reads[1]]][-1 if driver == 'last' else 0]      # C+(size,)
+        return out * bond.reshape((1,) * (np.ndim(out) - bond.ndim) + bond.shape)
     store = args[0]                                         # a sweep's first read: the TT store it sweeps through
     at_start = driver == 'left'
     size = np.shape(store[0])[-3] if at_start else np.shape(store[-1])[-1]
@@ -1765,12 +1793,15 @@ def _run(
     if setting.masks is not None:                           # uniform: the start on the real slots of the end bond only
         bond = setting.masks[_STORE_FAMILY[rule.reads[0]]][0 if at_start else -1]       # C+(size,)
         start = start * bond.reshape((1,) * (np.ndim(start) - bond.ndim) + bond.shape)
-    body = _sweep_body(step_name, lens, order, form)
+    body = _sweep_body(step_name, lens, order, form)        # d - 1 steps: the one beyond is a row of its own (_OUT)
+    one = (start,) if setting.masks is None else start[None]
     if at_start:
-        _, (bonds,) = xscan(body, start, per_site)
-        return _with_end(bonds, start, at_start=True)
-    _, (bonds,) = xscan(body, start, tuple(arg[::-1] for arg in per_site))
-    return _with_end(bonds[::-1], start, at_start=False)
+        if setting.d == 1:
+            return one
+        return xprepend(start, xscan(body, start, tuple(arg[:-1] for arg in args))[1][0])
+    if setting.d == 1:
+        return one
+    return xappend(xscan(body, start, tuple(arg[:0:-1] for arg in args))[1][0][::-1], start)
 
 
 def _leaves(value: Any) -> List[NDArray]:
@@ -1847,11 +1878,11 @@ def _families(
 
 
 def _masked(
-        x:      Annotated[NDArray, Spec(shape='(l,)+stack+core')],      # l = d or d+1; stack ends in C; core: one axis per
+        x:      Annotated[NDArray, Spec(shape='(d,)+stack+core')],      # stack ends in C; core: one axis per
                                                                         #   entry of spec
         spec:   Tuple[Tuple[str, Optional[Literal['lo', 'hi']]], ...],  # one (family, part) per trailing core axis
         masks:  Dict[str, NDArray],                                     # the families, host numpy
-) -> Annotated[NDArray, Spec(shape='(l,)+stack+core')]:  # x masked: x's dtype and array module
+) -> Annotated[NDArray, Spec(shape='(d,)+stack+core')]:  # x masked: x's dtype and array module
     """``x`` masked by the masks of ``spec``, each a host array ``(lead,) + C + (size,)`` (``N``'s with no ``C``)
     placed on its axis, right-aligned against the stacks so that a ``W`` or ``K`` before ``C`` broadcasts, and their
     AND formed on the host. The result has ``x``'s dtype and array module. No mask, no change."""
@@ -1891,6 +1922,8 @@ def _mask_variable(
     index, _, size = _entry(name, setting.kind, setting.frame_dot)
     if index == 'one':
         return value
+    if index == 'bond':                                 # bonds 0 .. d-1 of the mu family, 1 .. d of the nu family
+        return _masked(value, ((_SIZE_MASKS[size][0][0], 'lo' if _letter(name) == 'mu' else 'hi'),), setting.masks)
     return _masked(value, _SIZE_MASKS[size], setting.masks)
 
 
@@ -1920,6 +1953,38 @@ def _uniform_index(
 ########    The engine    ###########################
 #####################################################
 
+_OUTGOING = {'outgoing_right': 'mu', 'outgoing_left': 'nu'}     # what a piece sends, by the end it leaves at: the letter
+
+
+def _message_nodes(
+        side:     Literal['outgoing_left', 'outgoing_right'],
+        kind:     Literal['probe', 'apply', 'entries'],
+        present:  FrozenSet[str],                             # the facts of the call: the arguments given, the call type
+        made:     FrozenSet[str],                             # the variables the rest of the call makes or holds
+) -> Tuple[Optional[str], ...]:  # len=4: the nodes of the coefficients of 1, e1, e2, e1 e2; None for none
+    '''The four coefficients of an outgoing message, as nodes of the graph: those that move in this call. A direction
+    moves the cores (e1, the dot); a seed moves the inputs of the probe kind (e2, the tilde): ``Jp``'s when the call
+    makes the adjoint seeded by it, else the residual's. For apply and entries the seed is one array that every piece
+    is given, and each forms the tilde from it: none is sent. The tilde-dot is defined on a corewise point.'''
+    letter, manifold = _OUTGOING[side], '_manifold' in present
+    if manifold and 'core_directions' in present:
+        raise ValueError('sampling_variables: %s with core_directions is for a corewise point (D, G); at a frame give '
+                         'the direction as coordinates' % side)
+    dot = {('mu', True): 'mu_R_dot', ('nu', True): '_frame.nu_L_dot', ('mu', False): 'mu_dot',
+           ('nu', False): '_raw.nu_dot'}[letter, manifold]
+    moves = bool({'coordinates', 'core_directions'} & present)
+    by_Jp, by_r = 'JtJp_seed' in made, 'w_tilde' in made
+    if kind != 'probe':
+        tilde = None
+    elif by_Jp and by_r:
+        raise ValueError('sampling_variables: %s: this call has two seeds, the residual (g) and Jp (JtJp), so two tilde '
+                         'messages; ask for the two in two calls' % side)
+    else:
+        tilde = _twin(letter + '_tilde') if by_Jp else letter + '_tilde' if by_r or 'y' in present else None
+    both = letter + '_tilde_dot' if moves and tilde == letter + '_tilde' and not manifold else None
+    return tuple(node and _OUT + node for node in (letter, dot if moves else None, tilde, both))
+
+
 def _closure_facts(
         kind:             str,              # as given: checked here
         frame:            Tuple,            # as given: frame_form reads its form
@@ -1937,6 +2002,7 @@ def _closure_facts(
     Literal['_manifold', '_corewise'],  # call
     FrozenSet[str],                     # the names held
     bool,                               # w_given: 'w' is the sample as given, not a row of the graph
+    Dict[str, Tuple[Optional[str], ...]],  # the outgoing messages wanted: each the nodes of its four coefficients
     Tuple[Rule, ...],                   # the rows to run, in dependency order
 ]:
     '''The facts of a call that decide what it computes, and its closure: the one reading shared by
@@ -1964,7 +2030,7 @@ def _closure_facts(
     if centers is not None and (not isinstance(centers, (tuple, list)) or len(centers) != 2):
         raise TypeError('sampling_variables: centers is the pair (Vc, Hc), the Tucker and the TT centers; got %s'
                         % packing._given(centers))
-    names = _names(kind, call)
+    names = _names(kind, call) + tuple(_OUTGOING)
     unknown = [name for name in want if name not in names]
     if unknown:
         zero = [name for name in unknown if name in _ZERO_NAMES.get(kind, ())]
@@ -1978,8 +2044,15 @@ def _closure_facts(
                | ({_HELD_JP} if 'Jp' in held_names else frozenset())
                | ({_HELD_SEED} if 'JtJp_seed' in held_names else frozenset()))
     w_given = 'w' not in _made(_GRAPHS[kind, call])    # probe, apply: 'w' is the sample as given, no row
-    rules = _closure(kind, tuple(name for name in want if not (name == 'w' and w_given)), held_names, present)
-    return order, want, uniform, call, held_names, w_given, rules
+    variables = tuple(name for name in want if name not in _OUTGOING and not (name == 'w' and w_given))
+    rules = _closure(kind, variables, held_names, present)
+    messages = {}
+    if set(want) & set(_OUTGOING):
+        made = frozenset(rule.name for rule in rules) | held_names
+        messages = {name: _message_nodes(name, kind, present, made) for name in want if name in _OUTGOING}
+        nodes = tuple(node for message in messages.values() for node in message if node is not None)
+        rules = _closure(kind, variables + nodes, held_names, present)
+    return order, want, uniform, call, held_names, w_given, messages, rules
 
 
 def frame_shape(
@@ -2609,8 +2682,7 @@ def sampling_variables(
     Returns
     -------
     tuple
-        One entry per name of ``want``: a tuple over the index for an indexed variable (``d + 1`` bonds, or ``d``
-        sites or modes), an array for ``f`` and ``r_block_norm_sq``, and for the apply and entries kinds' ``z``,
+        One entry per name of ``want``: a tuple of ``d`` over the index for an indexed variable, an array for ``f`` and ``r_block_norm_sq``, and for the apply and entries kinds' ``z``,
         ``r``, ``w_tilde``, ``Jp`` and ``JtJp_seed``. An open leg is an axis of each variable that carries it (the
         module docstring, "The boundary").
 
@@ -2647,7 +2719,7 @@ def sampling_variables(
     >>> ww = [rng.standard_normal((7, n)) for n in N]                   # W = (7,)
     >>> z, mu = sv.sampling_variables('probe', frame, ww, ('z', 'mu'), centers=(Vc, Hc))
     >>> print([zi.shape for zi in z], [m.shape for m in mu])
-    [(7, 4), (7, 5), (7, 6)] [(7, 1), (7, 2), (7, 3), (7, 1)]
+    [(7, 4), (7, 5), (7, 6)] [(7, 1), (7, 2), (7, 3)]
 
     ``mu`` reads the frame alone; ``z`` reads the point, and asking for it without the centers says so:
 
@@ -2716,7 +2788,7 @@ def sampling_variables(
     """
     # 1. to 3. the facts of the call and its closure: the one reading computed_names shares
     facts = _closure_facts(kind, frame, want, order, y, coordinates, core_directions, centers, held)
-    order, want, uniform, call, held_names, w_given, rules = facts
+    order, want, uniform, call, held_names, w_given, messages, rules = facts
     stores = dict(zip(('D', 'L') if call == '_corewise' else ('D', 'U', 'L', 'R'), frame))
     read = {name for rule in rules for name in _deps(rule)}
     if uniform:                                         # first: a traced mask is refused in its own words
@@ -2827,8 +2899,11 @@ def sampling_variables(
 
     # 8. the return, aligned with want; on the uniform layout every output selected, the 'w' echo included; the open
     #    legs in their places
-    out = tuple(given_sample if (name == 'w' and w_given) else values[name] for name in want)
-    if uniform:
-        out = tuple(_mask_variable(name, value, inner) for name, value in zip(want, out))
-    return tuple(value if (name == 'w' and w_given) else _legs_out(name, value, setting)
-                 for name, value in zip(want, out))
+    def output(name):
+        if name in messages:
+            return tuple(None if node is None else _legs_out(node, _real_slots(node, values[node], graph, masks), setting)
+                         for node in messages[name])
+        if name == 'w' and w_given:
+            return _mask_variable(name, given_sample, inner) if uniform else given_sample
+        return _legs_out(name, _mask_variable(name, values[name], inner) if uniform else values[name], setting)
+    return tuple(output(name) for name in want)

@@ -153,7 +153,7 @@ class TestTheSeedOnBondD(unittest.TestCase):
 
     def test_nu_tilde_is_the_seed_times_nu(self):
         """``nu_tilde = w_tilde * nu`` and ``nu_L_tilde = w_tilde * nu_L``, the truncated jet product (the seed
-        multiplies the ones at bond ``d``, and the recurrence is linear in its carry); the start, bond ``d``, is the
+        multiplies the ones at bond ``d``, and the recurrence is linear in its carry); the start, at bond ``d``, is the
         seed times the ones of the end bond."""
         for problem_name, make in tsv.PROBLEMS:
             problem = make()
@@ -171,23 +171,23 @@ class TestTheSeedOnBondD(unittest.TestCase):
 
     def test_z_and_Jp_close_their_own_end_bond(self):
         """With ``rL_d != rR_d``: ``z`` is the base point's (``mu[d-1]`` through ``G[d-1] = Hc[d-1]``, its right leg
-        ``rR_d``), not ``mu[d]`` summed over its ``rL_d`` axis; ``Jp`` is ``mu_R_dot[d]`` summed over its ``rR_d`` axis,
-        and the raw route ``mu_dot[d]``, which ends in ``G``'s bond ``d``, ``rR_d`` too."""
+        ``rR_d``), not what leaves at the right, summed over its ``rL_d`` axis; ``Jp`` is the dot that leaves there, summed over its
+        ``rR_d`` axis, and so on the raw route, which ends in ``G``'s bond ``d``, ``rR_d`` too."""
         problem = tsv.tails_one_axis()
         D, U, L, R = problem.frame
         self.assertNotEqual(L[-1].shape[-1], R[-1].shape[-1])
         for case in (defs.NO_JETS, defs.LINE_3):
-            z, mu, Jp, mu_R_dot = apply_call(problem, case, ('z', 'mu', 'Jp', 'mu_R_dot'),
-                                             coordinates=(problem.V, problem.H))
-            Jp_raw, mu_dot = apply_call(problem, case, ('Jp', 'mu_dot'), core_directions=(problem.D_dot, problem.G_dot))
+            z, Jp, (mu, mu_R_dot, *_) = apply_call(problem, case, ('z', 'Jp', 'outgoing_right'),
+                                                   coordinates=(problem.V, problem.H))
+            Jp_raw, (_, mu_dot, *_) = apply_call(problem, case, ('Jp', 'outgoing_right'), at=(D, problem.G),
+                                                 core_directions=(problem.D_dot, problem.G_dot))
             with self.subTest(jets=case.label):
-                self.assertEqual((mu[-1].shape[-1], mu_R_dot[-1].shape[-1], mu_dot[-1].shape[-1]),
-                                 (L[-1].shape[-1], R[-1].shape[-1], R[-1].shape[-1]))
+                self.assertEqual((mu.shape[-1], mu_R_dot.shape[-1]), (L[-1].shape[-1], R[-1].shape[-1]))
                 expected_z = sdef.z('apply', problem.frame, problem.input_jets(case), None, case.order,
                                     centers=problem.centers)
                 self.assertLessEqual(defs.relative_error(z, expected_z), TOL)
-                self.assertTrue(np.array_equal(Jp, mu_R_dot[-1].sum(axis=-1)))
-                self.assertTrue(np.array_equal(Jp_raw, mu_dot[-1].sum(axis=-1)))
+                self.assertTrue(np.array_equal(Jp, mu_R_dot.sum(axis=-1)))
+                self.assertTrue(np.array_equal(Jp_raw, mu_dot.sum(axis=-1)))
                 expected = sdef.Jp('apply', problem.frame, problem.input_jets(case), None, case.order,
                                    coordinates=(problem.V, problem.H), centers=problem.centers)
                 self.assertLessEqual(defs.relative_error(Jp, expected), TOL)
@@ -236,8 +236,6 @@ class TestIdentities(unittest.TestCase):
                 got = apply_call(problem, case, [a for a, _ in pairs], at=(problem.D, problem.G), **arguments)
                 manifold = apply_call(problem, case, [b for _, b in pairs], **arguments)
                 for (name, _), a, b in zip(pairs, got, manifold):
-                    if name == 'mu':                        # the frame's mu[d] steps through L[d-1], not the point
-                        a, b = a[:-1], b[:-1]
                     with self.subTest(problem=problem_name, jets=case.label, name=name):
                         for x, y_ in zip(tsv.arrays_of(a), tsv.arrays_of(b)):
                             self.assertLessEqual(defs.relative_error(x, y_), 1e-12)
@@ -306,19 +304,19 @@ class TestEachSweepOnce(unittest.TestCase):
 
     def test_the_step_counts(self):
         """Derived by hand from the apply graph: the output and the seed read only ``xi`` and ``mu`` (``z`` is the
-        sweep to bond ``d - 1`` and one more ``mu_step``, through ``G[d-1]``, in ``mu_close_step``); the adjoint
+        sweep to bond ``d - 1``, ``d - 1`` steps, and one more ``mu_step``, through ``G[d-1]``, in ``mu_close_step``); the adjoint
         sweeps ``nu_step`` once from the seed; there is no plain ``nu`` or ``eta`` sweep."""
         problem = defs.small()
         d = problem.d
-        seed = {'xi_step': d, 'mu_step': d + 1, 'mu_close_step': 1, 'r_step': 1, 'w_tilde_step': 1}
-        adjoint = dict(nu_step=d, eta_top_step=d, V_top_step=d, H_readout_step=d, g_step=1)
+        seed = {'xi_step': d, 'mu_step': d, 'mu_close_step': 1, 'r_step': 1, 'w_tilde_step': 1}
+        adjoint = dict(nu_step=d - 1, eta_top_step=d, V_top_step=d, H_readout_step=d, g_step=1)
         expected = {
-            ('manifold', ('z',)):      {'xi_step': d, 'mu_step': d + 1, 'mu_close_step': 1},
+            ('manifold', ('z',)):      {'xi_step': d, 'mu_step': d, 'mu_close_step': 1},
             ('manifold', ('z', 'g')):  dict(seed, **adjoint),
             ('corewise', ('z', 'g')):  dict(seed, **adjoint),
-            ('manifold', ('Kp',)):     dict(seed, nu_step=d, xi_dot_step=d, mu_dot_step=d, nu_dot_step=d,
+            ('manifold', ('Kp',)):     dict(seed, nu_step=d - 1, xi_dot_step=d, mu_dot_step=d - 1, nu_dot_step=d - 1,
                                             eta_dot_top_step=d, V_top_step=d, H_tilde_step=d, g_step=1),
-            ('manifold', ('JtJp',)):   {'xi_step': d, 'mu_step': d, 'xi_dot_step': d, 'mu_dot_step': d,
+            ('manifold', ('JtJp',)):   {'xi_step': d, 'mu_step': d - 1, 'xi_dot_step': d, 'mu_dot_step': d,
                                         'close_step': 1, 'w_tilde_step': 1, **adjoint},
         }
         for (call, want), counts in expected.items():
@@ -339,10 +337,10 @@ class TestEachSweepOnce(unittest.TestCase):
         ww = [rng.standard_normal((3, D.shape[-1])) for D in frame[0]]
         with tsg.CountingSteps() as steps:
             z, mu, xi = sv.sampling_variables('apply', frame, ww, ('z', 'mu', 'xi'), centers=(Vc, Hc))
-        self.assertTrue(np.allclose(z, np.einsum('Wa,aib,Wi->W', mu[-2], Hc[-1], xi[-1])))
+        self.assertTrue(np.allclose(z, np.einsum('Wa,aib,Wi->W', mu[-1], Hc[-1], xi[-1])))
         (z0,) = sv.sampling_variables('apply', frame, ww, ('z',), centers=(tuple(0 * V for V in Vc), Hc))
         self.assertTrue(np.array_equal(z, z0))
-        self.assertEqual(steps.counts(), {'xi_step': 3, 'mu_step': 4, 'mu_close_step': 1})
+        self.assertEqual(steps.counts(), {'xi_step': 3, 'mu_step': 3, 'mu_close_step': 1})
 
 
 if __name__ == '__main__':

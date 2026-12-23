@@ -2794,6 +2794,21 @@ class TestDispatch(unittest.TestCase):
         # jax-out only, covered by test_jax_out_uniform_ctors.)
         self.assert_jit_uniform(lambda x: ut3.UniformTuckerTensorTrain.from_t3(x), self.x_np.to_jax(), returns_ut3=True)
 
+    def test_jit_the_outgoing_messages(self):
+        """What a piece sends, both layers: the parts that move, at the real slots of the end bond on the uniform layer."""
+        import t3toolbox.backend.sampling.sampling_variables as sv
+        x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 3, 2, 3)).to_jax()
+        ww = tuple(jnp.array(np.random.randn(7, N)) for N in x.shape)
+        u, uw = ut3.UniformTuckerTensorTrain.from_t3(x, r=4), jnp.stack([jnp.pad(w, ((0, 0), (0, 6 - w.shape[1]))) for w in ww])
+        send = lambda at, sample, dx: [part for message in sv.sampling_variables(
+            'probe', at, sample, ('outgoing_left', 'outgoing_right'), core_directions=dx) for part in message[:2]]
+        ragged = jax.jit(lambda y, w: send(y.data, w, y.data))(x, ww)
+        uniform = jax.jit(lambda y, w: send(y.data, w, y.data[:2]))(u, uw)
+        self._leaves_all_jax((ragged, uniform))
+        for a, b in zip(ragged, uniform):
+            self.assertEqual(a.shape, b.shape)
+            self.assertLess(float(jnp.abs(a - b).max()), 1e-9 * float(jnp.abs(a).max()))
+
     def test_jit_uniform_boundary_arguments(self):
         """The boundary arguments on the uniform layer: a traced closing vector, an open leg, end masks with gaps."""
         import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg

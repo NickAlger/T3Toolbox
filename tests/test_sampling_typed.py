@@ -667,7 +667,8 @@ class TestTheLegs(unittest.TestCase):
                 predicted = self.moved(before[i], sv._block_legs(name, corewise), i, G)
             else:
                 edge, basis, sign = sv._leg(name, corewise)
-                predicted = self.moved(before[i], ((edge, 0, basis, sign),), i, G)
+                at = sv._BOND_OFFSET.get(sv._letter(name), 0)        # nu[i] is on bond i + 1
+                predicted = self.moved(before[i], ((edge, at, basis, sign),), i, G)
             self.assertLess(_rel(predicted, after[i]), 1e-11, (name, i))
 
     def test_every_variable_moves_as_its_leg_says(self):

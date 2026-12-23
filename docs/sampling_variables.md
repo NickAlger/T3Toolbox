@@ -74,8 +74,8 @@ The usual basis of a letter is the store it travels away from.
 
 - The basis is written only where it is not the usual one: `nu_L`, `eta_D`, `mu_R`, `xi_U`.
 - `_tilde` comes before `_dot`: `nu_L_tilde_dot`.
-- `mu[i]` and `nu[i]` sit on bond `i`, for `i = 0 .. d`. `xi[i]` and `eta[i]` sit on Tucker edge `i`, for
-  `i = 0 .. d-1`.
+- `mu[i]` is what arrives at site `i` from the left, on bond `i`; `nu[i]` what arrives from the right, on bond
+  `i+1`. `xi[i]` and `eta[i]` sit on Tucker edge `i`. All for `i = 0 .. d-1`.
 - The letter under a tilde or a dot still says which side is contracted. It does not say which variable the
   tilde variable is the adjoint of; for that see [the multipliers](#the-multipliers).
 
@@ -114,7 +114,7 @@ ww = [rng.standard_normal((4, N)) for N in shape]                 # 4 samples: W
 # Ask the engine for variables by name.
 mu, nu_L, eta_D, z = sampling_variables.sampling_variables('probe', frame, ww, ('mu', 'nu_L', 'eta_D', 'z'),
                                                            centers=centers)
-print([m.shape for m in mu])        # one per bond 0 .. d:        W + (rL_i,)
+print([m.shape for m in mu])        # one per site:               W + (rL_i,)
 print([e.shape for e in eta_D])     # one per Tucker edge:        W + (nD_i,)
 print([zi.shape for zi in z])       # one per mode:               W + (N_i,)
 
@@ -122,18 +122,18 @@ print([zi.shape for zi in z])       # one per mode:               W + (N_i,)
 print(np.allclose(mu[2], sampling_definitions.mu('probe', frame, ww, 2)))
 print(np.allclose(eta_D[1], sampling_definitions.eta_D('probe', frame, ww, 1, centers=centers)))
 
-# mu[i] is the left of bond i and nu_L[i] the right of it, both in the L basis at bonds 0 .. d-1,
-# so pairing them there closes the whole network: the same number at every such bond.
-print(np.round([np.sum(mu[i] * nu_L[i], axis=-1)[0] for i in range(3)], 6))
+# mu[i] is the left of bond i and nu_L[i-1] the right of it, both in the L basis at the bonds between two
+# sites, so pairing them there closes the whole network: the same number at every such bond.
+print(np.round([np.sum(mu[i] * nu_L[i - 1], axis=-1)[0] for i in (1, 2)], 6))
 ```
 
 ```
-[(4, 1), (4, 2), (4, 3), (4, 1)]
+[(4, 1), (4, 2), (4, 3)]
 [(4, 2), (4, 3), (4, 2)]
 [(4, 5), (4, 6), (4, 7)]
 True
 True
-[-5.432297 -5.432297 -5.432297]
+[-5.432297 -5.432297]
 ```
 
 ## The seven terms
@@ -168,10 +168,10 @@ and grade only. It serves both bases: `nu_step` given `R` cores makes `nu`, and 
 | --- | --- | --- |
 | `xi[i]` | `xi_term(D[i], w[i])` | `D[i]` applied to the input `w[i]` |
 | `mu[i+1]` | `mu_term(mu[i], L[i], xi[i])`, from `mu[0] = b_left` | the `L` cores of sites `0 .. i`, each over its `D` core and its input |
-| `nu[i]` | `nu_term(R[i], xi[i], nu[i+1])`, from `nu[d] = b_right` | the `R` cores of sites `i .. d-1`, each over its `D` core and its input |
-| `nu_L[i]` | `nu_term(G[i], xi[i], nu_L[i+1])`, from `nu_L[d] = b_right` | the same with the base point's `G` cores in place of `R` |
-| `eta[i]` | `eta_term(mu[i], U[i], nu[i+1])` | `U[i]` with `mu[i]` on its left bond and `nu[i+1]` on its right: `L` cores to the left, `R` cores to the right, the leaf of site `i` left out |
-| `eta_D[i]` | `eta_term(mu[i], G[i], nu_L[i+1])` | the same with `G[i]` in place of `U[i]` and `G` cores to the right: every TT core is a `G` core |
+| `nu[i-1]` | `nu_term(R[i], xi[i], nu[i])`, from `nu[d-1] = b_right` | the `R` cores of sites `i .. d-1`, each over its `D` core and its input |
+| `nu_L[i-1]` | `nu_term(G[i], xi[i], nu_L[i])`, from `nu_L[d-1] = b_right` | the same with the base point's `G` cores in place of `R` |
+| `eta[i]` | `eta_term(mu[i], U[i], nu[i])` | `U[i]` with `mu[i]` on its left bond and `nu[i]` on its right: `L` cores to the left, `R` cores to the right, the leaf of site `i` left out |
+| `eta_D[i]` | `eta_term(mu[i], G[i], nu_L[i])` | the same with `G[i]` in place of `U[i]` and `G` cores to the right: every TT core is a `G` core |
 
 The start values `b_left` and `b_right` are the boundary vectors of the two end bonds: ones by default
 ([boundary data](#boundary-data)).
@@ -188,8 +188,8 @@ in place of the `D` core. The TT cores to its left are `L` cores and those to it
 | --- | --- | --- |
 | `xi_U_dot[i]` | `xi_term(V[i], w[i])` | `V[i]` applied to the input `w[i]` |
 | `mu_R_dot[i+1]` | `mu_term(mu_R_dot[i], R[i], xi[i]) + mu_term(mu[i], H[i], xi[i]) + mu_term(mu[i], U[i], xi_U_dot[i])`, from `0` | the left of bond `i+1` with the direction at one of the sites `0 .. i` |
-| `nu_L_dot[i]` | `nu_term(L[i], xi[i], nu_L_dot[i+1]) + nu_term(H[i], xi[i], nu[i+1]) + nu_term(U[i], xi_U_dot[i], nu[i+1])`, from `0` | the right of bond `i` with the direction at one of the sites `i .. d-1` |
-| `eta_D_dot[i]` | `eta_term(mu_R_dot[i], R[i], nu[i+1]) + eta_term(mu[i], H[i], nu[i+1]) + eta_term(mu[i], L[i], nu_L_dot[i+1])` | the trunk above Tucker edge `i` with the direction at one site; at site `i` itself it can only be `H[i]` |
+| `nu_L_dot[i-1]` | `nu_term(L[i], xi[i], nu_L_dot[i]) + nu_term(H[i], xi[i], nu[i]) + nu_term(U[i], xi_U_dot[i], nu[i])`, from `0` | the right of bond `i` with the direction at one of the sites `i .. d-1` |
+| `eta_D_dot[i]` | `eta_term(mu_R_dot[i], R[i], nu[i]) + eta_term(mu[i], H[i], nu[i]) + eta_term(mu[i], L[i], nu_L_dot[i])` | the trunk above Tucker edge `i` with the direction at one site; at site `i` itself it can only be `H[i]` |
 
 A bond to the right of the direction is in the `R` basis, because the cores after the direction are `R` cores,
 and a bond to its left is in the `L` basis. So the left of a bond that contains the direction ends in the `R`
@@ -202,8 +202,8 @@ basis (`mu_R_dot`), and the right of a bond that contains it begins in the `L` b
 | --- | --- | --- |
 | `xi_dot[i]` | `xi_term(D_dot[i], w[i])` | `D_dot[i]` applied to the input `w[i]` |
 | `mu_dot[i+1]` | `mu_term(mu_dot[i], G[i], xi[i]) + mu_term(mu[i], G_dot[i], xi[i]) + mu_term(mu[i], G[i], xi_dot[i])`, from `0` | the left of bond `i+1` with the direction at one of the sites `0 .. i` |
-| `nu_L_dot[i]` | `nu_term(G[i], xi[i], nu_L_dot[i+1]) + nu_term(G_dot[i], xi[i], nu_L[i+1]) + nu_term(G[i], xi_dot[i], nu_L[i+1])`, from `0` | the right of bond `i` with the direction at one of the sites `i .. d-1` |
-| `eta_D_dot[i]` | `eta_term(mu_dot[i], G[i], nu_L[i+1]) + eta_term(mu[i], G_dot[i], nu_L[i+1]) + eta_term(mu[i], G[i], nu_L_dot[i+1])` | the trunk above Tucker edge `i` with the direction at one site; at site `i` itself it can only be `G_dot[i]` |
+| `nu_L_dot[i-1]` | `nu_term(G[i], xi[i], nu_L_dot[i]) + nu_term(G_dot[i], xi[i], nu_L[i]) + nu_term(G[i], xi_dot[i], nu_L[i])`, from `0` | the right of bond `i` with the direction at one of the sites `i .. d-1` |
+| `eta_D_dot[i]` | `eta_term(mu_dot[i], G[i], nu_L[i]) + eta_term(mu[i], G_dot[i], nu_L[i]) + eta_term(mu[i], G[i], nu_L_dot[i])` | the trunk above Tucker edge `i` with the direction at one site; at site `i` itself it can only be `G_dot[i]` |
 
 `nu_L_dot` and `eta_D_dot` appear in both tables: one name, one meaning, computed from whichever form of the
 direction the call was given. The other four are one side in two bases: `mu_dot` and `mu_R_dot` are the left of
@@ -224,10 +224,10 @@ variables.
 | --- | --- | --- |
 | `xi_tilde[i]` | `xi_term(D[i], w_tilde[i])` | `D[i]` applied to the seed `w_tilde[i]` |
 | `mu_tilde[i+1]` | `mu_term(mu_tilde[i], L[i], xi[i]) + mu_term(mu[i], L[i], xi_tilde[i])`, from `0` | `mu[i+1]` with the seed in place of one of the inputs `0 .. i` |
-| `nu_tilde[i]` | `nu_term(R[i], xi[i], nu_tilde[i+1]) + nu_term(R[i], xi_tilde[i], nu[i+1])`, from `0` | `nu[i]` with the seed in place of one of the inputs `i .. d-1` |
+| `nu_tilde[i-1]` | `nu_term(R[i], xi[i], nu_tilde[i]) + nu_term(R[i], xi_tilde[i], nu[i])`, from `0` | `nu[i]` with the seed in place of one of the inputs `i .. d-1` |
 | `nu_L_tilde[i]` | the same through `L`, with `nu_L` | `nu_L[i]` with the seed in place of one of the inputs `i .. d-1` |
-| `eta_tilde[i]` | `eta_term(mu_tilde[i], U[i], nu[i+1]) + eta_term(mu[i], U[i], nu_tilde[i+1])` | `eta[i]` with the seed in place of one input other than input `i` |
-| `eta_D_tilde[i]` | `eta_term(mu_tilde[i], L[i], nu_L[i+1]) + eta_term(mu[i], L[i], nu_L_tilde[i+1])` | `eta_D[i]` with the seed in place of one input other than input `i` |
+| `eta_tilde[i]` | `eta_term(mu_tilde[i], U[i], nu[i]) + eta_term(mu[i], U[i], nu_tilde[i])` | `eta[i]` with the seed in place of one input other than input `i` |
+| `eta_D_tilde[i]` | `eta_term(mu_tilde[i], L[i], nu_L[i]) + eta_term(mu[i], L[i], nu_L_tilde[i])` | `eta_D[i]` with the seed in place of one input other than input `i` |
 
 The tilde names always mean the seed made from the residual.
 
@@ -240,7 +240,7 @@ place of one input, and the sum is over both. The two may be at the same site.
 | --- | --- | --- |
 | `xi_tilde_dot[i]` | `xi_term(D_dot[i], w_tilde[i])` | `D_dot[i]` applied to the seed `w_tilde[i]` |
 | `mu_tilde_dot[i+1]` | six terms: `mu_term` of `(mu_tilde_dot, G, xi)`, `(mu_dot, G, xi_tilde)`, `(mu_tilde, G, xi_dot)`, `(mu, G, xi_tilde_dot)`, `(mu_tilde, G_dot, xi)`, `(mu, G_dot, xi_tilde)` at site `i` | the left of bond `i+1` with the direction at one of the sites `0 .. i` and the seed in place of one of the inputs `0 .. i` |
-| `nu_L_tilde_dot[i]` | the six mirror terms with `nu_term` and `nu_L` | the right of bond `i`, likewise |
+| `nu_L_tilde_dot[i-1]` | the six mirror terms with `nu_term` and `nu_L` | the right of bond `i`, likewise |
 | `eta_D_tilde_dot[i]` | six terms: `eta_term` of `(mu_tilde_dot, G, nu_L)`, `(mu_dot, G, nu_L_tilde)`, `(mu_tilde, G, nu_L_dot)`, `(mu, G, nu_L_tilde_dot)`, `(mu_tilde, G_dot, nu_L)`, `(mu, G_dot, nu_L_tilde)` | the trunk above Tucker edge `i` with the direction at one site and the seed in place of one input other than input `i` |
 
 A tilde-dot variable is the derivative of its tilde variable along the raw direction, with the seed held.
@@ -258,10 +258,10 @@ A tilde-dot variable is the derivative of its tilde variable along the raw direc
 | `Jp[i]` | `z_term(eta_D_dot[i], D[i]) + z_term(eta[i], V[i])` in the frame's form; `z_term(eta_D_dot[i], D[i]) + z_term(eta_D[i], D_dot[i])` in the raw form | the derivative of `z` along the direction: the whole network with the direction at one site and mode edge `i` open |
 | `Jp_norm_sq` | `<Jp, M Jp>` | |
 | `V_tilde[i]` | corner coefficient of `V_term(eta_tilde[i], w[i]) + V_term(eta[i], w_tilde[i])` | a block with the shape of `V[i]`: the whole network with the leaf core under `U[i]` taken out, and the seed in place of one input, which may be input `i` |
-| `H_tilde[i]` | corner coefficient of `H_term(mu_tilde[i], xi[i], nu[i+1]) + H_term(mu[i], xi_tilde[i], nu[i+1]) + H_term(mu[i], xi[i], nu_tilde[i+1])` | a block with the shape of `H[i]`: the whole network with the TT core of site `i` taken out, and the seed in place of one input |
+| `H_tilde[i]` | corner coefficient of `H_term(mu_tilde[i], xi[i], nu[i]) + H_term(mu[i], xi_tilde[i], nu[i]) + H_term(mu[i], xi[i], nu_tilde[i])` | a block with the shape of `H[i]`: the whole network with the TT core of site `i` taken out, and the seed in place of one input |
 | `g` | `(V_tilde, H_tilde)` | the gradient of `f` with respect to the frame's coordinate cores, before any gauge projection |
 | `V_tilde_dot[i]` | corner coefficient of `V_term(eta_D_tilde_dot[i], w[i]) + V_term(eta_D_dot[i], w_tilde[i])` | a block with the shape of `D[i]`: the network at the base point with `D[i]` taken out, the direction at one site and the seed in place of one input |
-| `H_tilde_dot[i]` | corner coefficient of nine `H_term`s of `mu[i]`, `xi[i]`, `nu_L[i+1]`: the tilde on one of the three and the dot on one of the three | a block with the shape of `G[i]`: the network at the base point with `G[i]` taken out, the direction at one site and the seed in place of one input |
+| `H_tilde_dot[i]` | corner coefficient of nine `H_term`s of `mu[i]`, `xi[i]`, `nu_L[i]`: the tilde on one of the three and the dot on one of the three | a block with the shape of `G[i]`: the network at the base point with `G[i]` taken out, the direction at one site and the seed in place of one input |
 | `Kp` | `(V_tilde_dot, H_tilde_dot)` | the second derivative of `<seed, z>` in the base point's cores, applied to `core_directions`: the curvature part of the exact Hessian |
 | `JtJp_seed` | `flip(block_weight² · full_weight² · Jp)` | the seed made from `Jp` in place of `r` |
 | `JtJp` | the blocks `(V_tilde, H_tilde)` computed from `JtJp_seed` | the Gauss-Newton product, before any gauge projection |
@@ -313,15 +313,17 @@ vector on each end bond: `b_left` on bond 0 (size `rL_0`) and `b_right` on bond 
 | Chain | Closed with ones (the default) | A given vector | The leg open |
 | --- | --- | --- | --- |
 | `mu` | `mu[0]` = ones | `mu[0] = b_left` | the identity on the leg |
-| `nu`, `nu_L` | `nu[d]` = ones | `nu[d] = b_right` | the identity on the leg |
+| `nu`, `nu_L` | `nu[d-1]` = ones | `nu[d-1] = b_right` | the identity on the leg |
 | `nu_tilde`, `nu_L_tilde` of `apply` and `entries` | the seed times ones | the seed times `b_right` | the seed, which carries the legs |
 | every dot, tilde-dot and `probe` tilde chain | zero | zero | zero |
 
 `z` and `Jp` of `apply` and `entries` close bond `d` with `b_right`.
 
-**The far entries are the outgoing messages.** `mu[d]` is what the chain contributes to a neighbour joined at
-bond `d`, one per sample, and `nu[0]` what it contributes at bond 0: a neighbour sampled with `left_boundary=mu[d]`
-reproduces the whole ([boundary legs](boundary_legs.md#sampling)).
+**What a piece sends** is asked for by name: `'outgoing_right'` is what the chain contributes to a neighbour joined at
+bond `d`, one per sample, and `'outgoing_left'` what it contributes at bond 0. Each is a tuple of four, `(mu, mu_dot,
+mu_tilde, mu_tilde_dot)` on the right and the same of `nu` on the left, `None` for what does not move in the call. A
+neighbour sampled with the first of them as its boundary vector reproduces the whole ([boundary
+legs](boundary_legs.md#sampling)).
 
 **An open leg** is an axis of each variable that carries it, after the stacks: the left leg before the variable's
 own axes, the right one after (`P + W + [K] + C + (r0, size, rd)`, each leg only where open). A value carries both;

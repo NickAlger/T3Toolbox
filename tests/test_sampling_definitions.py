@@ -875,6 +875,11 @@ class TestRecurrences(unittest.TestCase):
     def check(self, got, expected, what):
         self.assertLessEqual(relative_error(got, expected), TOL, what)
 
+    def check_at(self, chain, j, expected, what):
+        """Entry ``j`` of a chain, what arrives at site ``j``; what leaves at an end is no entry."""
+        if 0 <= j < len(chain):
+            self.check(chain[j], expected, what)
+
     def test_plain(self):
         for labels, P, kind, case in cases():
             with self.subTest(**labels):
@@ -883,15 +888,15 @@ class TestRecurrences(unittest.TestCase):
                 G = P.G                                     # the base point's TT cores
                 for i in range(d):
                     self.check(v.xi[i], ring.xi(D[i], v.w[i]), 'xi')
-                    self.check(v.mu[i + 1], ring.mu(v.mu[i], L[i], v.xi[i]), 'mu')
-                    self.check(v.nu[i], ring.nu(R[i], v.xi[i], v.nu[i + 1]), 'nu')
-                    self.check(v.nu_L[i], ring.nu(G[i], v.xi[i], v.nu_L[i + 1]), 'nu_L')
-                    self.check(v.eta[i], ring.eta(v.mu[i], U[i], v.nu[i + 1]), 'eta')
-                    self.check(v.eta_D[i], ring.eta(v.mu[i], G[i], v.nu_L[i + 1]), 'eta_D')
+                    self.check_at(v.mu, i + 1, ring.mu(v.mu[i], L[i], v.xi[i]), 'mu')
+                    self.check_at(v.nu, i - 1, ring.nu(R[i], v.xi[i], v.nu[i]), 'nu')
+                    self.check_at(v.nu_L, i - 1, ring.nu(G[i], v.xi[i], v.nu_L[i]), 'nu_L')
+                    self.check(v.eta[i], ring.eta(v.mu[i], U[i], v.nu[i]), 'eta')
+                    self.check(v.eta_D[i], ring.eta(v.mu[i], G[i], v.nu_L[i]), 'eta_D')
                 # the starts: ones in slot 0 and zero elsewhere, sized by the end bond of the cores (tails). Exact
                 # with no jets; with jets they come out of the interpolation, so to rounding.
-                for start, size in ((v.mu[0], L[0].shape[0]), (v.nu[d], R[d - 1].shape[2]),
-                                    (v.nu_L[d], G[d - 1].shape[2])):
+                for start, size in ((v.mu[0], L[0].shape[0]), (v.nu[d - 1], R[d - 1].shape[2]),
+                                    (v.nu_L[d - 1], G[d - 1].shape[2])):
                     self.assertEqual(start.shape, case.box + P.W + (size,))
                     if case.m == 0:
                         self.assertTrue(np.array_equal(start, ring.ones(P.W, size)))
@@ -905,17 +910,15 @@ class TestRecurrences(unittest.TestCase):
                 V, H = P.V, P.H
                 for i in range(d):
                     self.check(v.xi_U_dot[i], ring.xi(V[i], v.w[i]), 'xi_U_dot')
-                    self.check(v.mu_R_dot[i + 1],
-                               ring.mu(v.mu_R_dot[i], R[i], v.xi[i]) + ring.mu(v.mu[i], H[i], v.xi[i])
+                    self.check_at(v.mu_R_dot, i + 1, ring.mu(v.mu_R_dot[i], R[i], v.xi[i]) + ring.mu(v.mu[i], H[i], v.xi[i])
                                + ring.mu(v.mu[i], U[i], v.xi_U_dot[i]), 'mu_R_dot')
-                    self.check(v.nu_L_dot[i],
-                               ring.nu(L[i], v.xi[i], v.nu_L_dot[i + 1]) + ring.nu(H[i], v.xi[i], v.nu[i + 1])
-                               + ring.nu(U[i], v.xi_U_dot[i], v.nu[i + 1]), 'nu_L_dot')
+                    self.check_at(v.nu_L_dot, i - 1, ring.nu(L[i], v.xi[i], v.nu_L_dot[i]) + ring.nu(H[i], v.xi[i], v.nu[i])
+                               + ring.nu(U[i], v.xi_U_dot[i], v.nu[i]), 'nu_L_dot')
                     self.check(v.eta_D_dot[i],
-                               ring.eta(v.mu_R_dot[i], R[i], v.nu[i + 1]) + ring.eta(v.mu[i], H[i], v.nu[i + 1])
-                               + ring.eta(v.mu[i], L[i], v.nu_L_dot[i + 1]), 'eta_D_dot')
+                               ring.eta(v.mu_R_dot[i], R[i], v.nu[i]) + ring.eta(v.mu[i], H[i], v.nu[i])
+                               + ring.eta(v.mu[i], L[i], v.nu_L_dot[i]), 'eta_D_dot')
                 self.assertTrue(np.all(v.mu_R_dot[0] == 0) and v.mu_R_dot[0].shape[-1] == R[0].shape[0])
-                self.assertTrue(np.all(v.nu_L_dot[d] == 0) and v.nu_L_dot[d].shape[-1] == L[d - 1].shape[2])
+                self.assertTrue(np.all(v.nu_L_dot[d - 1] == 0) and v.nu_L_dot[d - 1].shape[-1] == L[d - 1].shape[2])
 
     def test_dot_in_the_raw_form(self):
         for labels, P, kind, case in cases():
@@ -925,16 +928,14 @@ class TestRecurrences(unittest.TestCase):
                 G, D_dot, G_dot = P.G, P.D_dot, P.G_dot
                 for i in range(d):
                     self.check(v.xi_dot[i], ring.xi(D_dot[i], v.w[i]), 'xi_dot')
-                    self.check(v.mu_dot[i + 1],
-                               ring.mu(v.mu_dot[i], G[i], v.xi[i]) + ring.mu(v.mu[i], G_dot[i], v.xi[i])
+                    self.check_at(v.mu_dot, i + 1, ring.mu(v.mu_dot[i], G[i], v.xi[i]) + ring.mu(v.mu[i], G_dot[i], v.xi[i])
                                + ring.mu(v.mu[i], G[i], v.xi_dot[i]), 'mu_dot')
-                    self.check(v.nu_L_dot[i],
-                               ring.nu(G[i], v.xi[i], v.nu_L_dot[i + 1]) + ring.nu(G_dot[i], v.xi[i], v.nu_L[i + 1])
-                               + ring.nu(G[i], v.xi_dot[i], v.nu_L[i + 1]), 'nu_L_dot (raw)')
+                    self.check_at(v.nu_L_dot, i - 1, ring.nu(G[i], v.xi[i], v.nu_L_dot[i]) + ring.nu(G_dot[i], v.xi[i], v.nu_L[i])
+                               + ring.nu(G[i], v.xi_dot[i], v.nu_L[i]), 'nu_L_dot (raw)')
                     self.check(v.eta_D_dot[i],
-                               ring.eta(v.mu_dot[i], G[i], v.nu_L[i + 1]) + ring.eta(v.mu[i], G_dot[i], v.nu_L[i + 1])
-                               + ring.eta(v.mu[i], G[i], v.nu_L_dot[i + 1]), 'eta_D_dot (raw)')
-                self.assertTrue(np.all(v.mu_dot[0] == 0) and np.all(v.nu_L_dot[d] == 0))
+                               ring.eta(v.mu_dot[i], G[i], v.nu_L[i]) + ring.eta(v.mu[i], G_dot[i], v.nu_L[i])
+                               + ring.eta(v.mu[i], G[i], v.nu_L_dot[i]), 'eta_D_dot (raw)')
+                self.assertTrue(np.all(v.mu_dot[0] == 0) and np.all(v.nu_L_dot[d - 1] == 0))
 
     def seed_starts(self, v):
         """What the seed puts in: the seeded leaves, and the start of the right-to-left tilde sweeps. probe: the
@@ -960,26 +961,23 @@ class TestRecurrences(unittest.TestCase):
                 xi_tilde, _, start = self.seed_starts(v)
                 for i in range(d):
                     self.check(v.xi_tilde[i], xi_tilde[i], 'xi_tilde')
-                    self.check(v.mu_tilde[i + 1],
-                               ring.mu(v.mu_tilde[i], L[i], v.xi[i]) + ring.mu(v.mu[i], L[i], v.xi_tilde[i]), 'mu_tilde')
-                    self.check(v.nu_tilde[i],
-                               ring.nu(R[i], v.xi[i], v.nu_tilde[i + 1]) + ring.nu(R[i], v.xi_tilde[i], v.nu[i + 1]),
+                    self.check_at(v.mu_tilde, i + 1, ring.mu(v.mu_tilde[i], L[i], v.xi[i]) + ring.mu(v.mu[i], L[i], v.xi_tilde[i]), 'mu_tilde')
+                    self.check_at(v.nu_tilde, i - 1, ring.nu(R[i], v.xi[i], v.nu_tilde[i]) + ring.nu(R[i], v.xi_tilde[i], v.nu[i]),
                                'nu_tilde')
-                    self.check(v.nu_L_tilde[i],
-                               ring.nu(G[i], v.xi[i], v.nu_L_tilde[i + 1]) + ring.nu(G[i], v.xi_tilde[i], v.nu_L[i + 1]),
+                    self.check_at(v.nu_L_tilde, i - 1, ring.nu(G[i], v.xi[i], v.nu_L_tilde[i]) + ring.nu(G[i], v.xi_tilde[i], v.nu_L[i]),
                                'nu_L_tilde')
                     self.check(v.eta_tilde[i],
-                               ring.eta(v.mu_tilde[i], U[i], v.nu[i + 1]) + ring.eta(v.mu[i], U[i], v.nu_tilde[i + 1]),
+                               ring.eta(v.mu_tilde[i], U[i], v.nu[i]) + ring.eta(v.mu[i], U[i], v.nu_tilde[i]),
                                'eta_tilde')
                     self.check(v.eta_D_tilde[i],
-                               ring.eta(v.mu_tilde[i], G[i], v.nu_L[i + 1]) + ring.eta(v.mu[i], G[i], v.nu_L_tilde[i + 1]),
+                               ring.eta(v.mu_tilde[i], G[i], v.nu_L[i]) + ring.eta(v.mu[i], G[i], v.nu_L_tilde[i]),
                                'eta_D_tilde')
                 self.assertTrue(np.all(v.mu_tilde[0] == 0))
-                self.check(v.nu_tilde[d], start(R[d - 1].shape[2]), 'the start of nu_tilde')
-                self.check(v.nu_L_tilde[d], start(G[d - 1].shape[2]), 'the start of nu_L_tilde')
+                self.check(v.nu_tilde[d - 1], start(R[d - 1].shape[2]), 'the start of nu_tilde')
+                self.check(v.nu_L_tilde[d - 1], start(G[d - 1].shape[2]), 'the start of nu_L_tilde')
                 if kind != 'probe':                         # no left side and no leaf holds the seed: exact zeros
                     for i in range(d):
-                        self.assertTrue(np.all(v.xi_tilde[i] == 0) and np.all(v.mu_tilde[i + 1] == 0))
+                        self.assertTrue(np.all(v.xi_tilde[i] == 0) and np.all(v.mu_tilde[i] == 0))
 
     def test_tilde_dot(self):
         for labels, P, kind, case in cases():
@@ -990,26 +988,24 @@ class TestRecurrences(unittest.TestCase):
                 _, xi_tilde_dot, _ = self.seed_starts(v)
                 for i in range(d):
                     self.check(v.xi_tilde_dot[i], xi_tilde_dot[i], 'xi_tilde_dot')
-                    self.check(v.mu_tilde_dot[i + 1],
-                               ring.mu(v.mu_tilde_dot[i], G[i], v.xi[i]) + ring.mu(v.mu_dot[i], G[i], v.xi_tilde[i])
+                    self.check_at(v.mu_tilde_dot, i + 1, ring.mu(v.mu_tilde_dot[i], G[i], v.xi[i]) + ring.mu(v.mu_dot[i], G[i], v.xi_tilde[i])
                                + ring.mu(v.mu_tilde[i], G[i], v.xi_dot[i]) + ring.mu(v.mu[i], G[i], v.xi_tilde_dot[i])
                                + ring.mu(v.mu_tilde[i], G_dot[i], v.xi[i]) + ring.mu(v.mu[i], G_dot[i], v.xi_tilde[i]),
                                'mu_tilde_dot')
-                    self.check(v.nu_L_tilde_dot[i],
-                               ring.nu(G[i], v.xi[i], v.nu_L_tilde_dot[i + 1])
-                               + ring.nu(G[i], v.xi_tilde[i], v.nu_L_dot[i + 1])
-                               + ring.nu(G[i], v.xi_dot[i], v.nu_L_tilde[i + 1])
-                               + ring.nu(G[i], v.xi_tilde_dot[i], v.nu_L[i + 1])
-                               + ring.nu(G_dot[i], v.xi[i], v.nu_L_tilde[i + 1])
-                               + ring.nu(G_dot[i], v.xi_tilde[i], v.nu_L[i + 1]), 'nu_L_tilde_dot')
+                    self.check_at(v.nu_L_tilde_dot, i - 1, ring.nu(G[i], v.xi[i], v.nu_L_tilde_dot[i])
+                               + ring.nu(G[i], v.xi_tilde[i], v.nu_L_dot[i])
+                               + ring.nu(G[i], v.xi_dot[i], v.nu_L_tilde[i])
+                               + ring.nu(G[i], v.xi_tilde_dot[i], v.nu_L[i])
+                               + ring.nu(G_dot[i], v.xi[i], v.nu_L_tilde[i])
+                               + ring.nu(G_dot[i], v.xi_tilde[i], v.nu_L[i]), 'nu_L_tilde_dot')
                     self.check(v.eta_D_tilde_dot[i],
-                               ring.eta(v.mu_tilde_dot[i], G[i], v.nu_L[i + 1])
-                               + ring.eta(v.mu_dot[i], G[i], v.nu_L_tilde[i + 1])
-                               + ring.eta(v.mu_tilde[i], G[i], v.nu_L_dot[i + 1])
-                               + ring.eta(v.mu[i], G[i], v.nu_L_tilde_dot[i + 1])
-                               + ring.eta(v.mu_tilde[i], G_dot[i], v.nu_L[i + 1])
-                               + ring.eta(v.mu[i], G_dot[i], v.nu_L_tilde[i + 1]), 'eta_D_tilde_dot')
-                self.assertTrue(np.all(v.mu_tilde_dot[0] == 0) and np.all(v.nu_L_tilde_dot[d] == 0))
+                               ring.eta(v.mu_tilde_dot[i], G[i], v.nu_L[i])
+                               + ring.eta(v.mu_dot[i], G[i], v.nu_L_tilde[i])
+                               + ring.eta(v.mu_tilde[i], G[i], v.nu_L_dot[i])
+                               + ring.eta(v.mu[i], G[i], v.nu_L_tilde_dot[i])
+                               + ring.eta(v.mu_tilde[i], G_dot[i], v.nu_L[i])
+                               + ring.eta(v.mu[i], G_dot[i], v.nu_L_tilde[i]), 'eta_D_tilde_dot')
+                self.assertTrue(np.all(v.mu_tilde_dot[0] == 0) and np.all(v.nu_L_tilde_dot[d - 1] == 0))
 
 
 class TestReadouts(unittest.TestCase):
@@ -1031,7 +1027,10 @@ class TestReadouts(unittest.TestCase):
                         self.check(v.Jp[i], ring.z(v.eta_D_dot[i], D[i]) + ring.z(v.eta[i], P.V[i]), 'Jp')
                 else:                                       # the last step through G[d-1], summed with the ones
                     self.check(v.z, ring.mu(v.mu[d - 1], P.G[d - 1], v.xi[d - 1]).sum(axis=-1), 'z')
-                    self.check(v.Jp, v.mu_R_dot[d].sum(axis=-1), 'Jp')
+                    e = d - 1                              # one step beyond the chain, summed with the ones
+                    out = (ring.mu(v.mu_R_dot[e], R[e], v.xi[e]) + ring.mu(v.mu[e], P.H[e], v.xi[e])
+                           + ring.mu(v.mu[e], U[e], v.xi_U_dot[e]))
+                    self.check(v.Jp, out.sum(axis=-1), 'Jp')
 
     def test_the_blocks_of_g(self):
         for labels, P, kind, case in cases():
@@ -1044,8 +1043,8 @@ class TestReadouts(unittest.TestCase):
                         V_block = V_block + ring.V_top(v.eta[i], v.w_tilde[i])
                     self.check(V_tilde[i], V_block, 'V_tilde')
                     self.check(H_tilde[i],
-                               ring.H_top(v.mu_tilde[i], v.xi[i], v.nu[i + 1]) + ring.H_top(v.mu[i], v.xi_tilde[i], v.nu[i + 1])
-                               + ring.H_top(v.mu[i], v.xi[i], v.nu_tilde[i + 1]), 'H_tilde')
+                               ring.H_top(v.mu_tilde[i], v.xi[i], v.nu[i]) + ring.H_top(v.mu[i], v.xi_tilde[i], v.nu[i])
+                               + ring.H_top(v.mu[i], v.xi[i], v.nu_tilde[i]), 'H_tilde')
 
     def test_the_blocks_of_Kp(self):
         for labels, P, kind, case in cases():
@@ -1059,8 +1058,8 @@ class TestReadouts(unittest.TestCase):
                     self.check(V_tilde_dot[i], V_block, 'V_tilde_dot')
                     mu = {'': v.mu[i], 'd': v.mu_dot[i], 't': v.mu_tilde[i], 'td': v.mu_tilde_dot[i]}
                     xi = {'': v.xi[i], 'd': v.xi_dot[i], 't': v.xi_tilde[i], 'td': v.xi_tilde_dot[i]}
-                    nu = {'': v.nu_L[i + 1], 'd': v.nu_L_dot[i + 1], 't': v.nu_L_tilde[i + 1],
-                          'td': v.nu_L_tilde_dot[i + 1]}
+                    nu = {'': v.nu_L[i], 'd': v.nu_L_dot[i], 't': v.nu_L_tilde[i],
+                          'td': v.nu_L_tilde_dot[i]}
                     nine = [g for g in itertools.product(('', 'd', 't', 'td'), repeat=3)
                             if ''.join(sorted(''.join(g))) == 'dt']           # one tilde and one dot in all
                     self.assertEqual(len(nine), 9)
@@ -1082,9 +1081,9 @@ class TestPairings(unittest.TestCase):
         for labels, P, kind, case in cases(kinds=('apply', 'entries')):
             with self.subTest(**labels):
                 v, d, ring = Variables(P, kind, case, core_directions=None), P.d, Jets(case.order)
-                cuts = ([ring.pair(v.mu_R_dot[i], v.nu[i]) + ring.pair(v.mu[i], v.nu_L_dot[i]) for i in range(d + 1)]
+                cuts = ([ring.pair(v.mu_R_dot[i], v.nu[i - 1]) + ring.pair(v.mu[i], v.nu_L_dot[i - 1]) for i in range(1, d)]
                         + [ring.pair(v.xi_U_dot[i], v.eta[i]) + ring.pair(v.xi[i], v.eta_D_dot[i]) for i in range(d)])
-                self.assertEqual(len(cuts), 2 * d + 1)
+                self.assertEqual(len(cuts), 2 * d - 1)
                 for cut in cuts:
                     self.assertLessEqual(relative_error(cut, v.Jp), TOL)
 
@@ -1110,13 +1109,13 @@ class TestPairings(unittest.TestCase):
                     Jp = Variables(P, kind, case, coordinates=direction).Jp
                     return sum(ring.top_pair(seed[k], Jp[k]) for k in which)
 
-                for i in range(d + 1):
+                for i in range(1, d):                                           # the bond between sites i - 1 and i
                     right = self.one_sided(P, lambda j: j >= i)                 # mu_tilde multiplies nu_L_dot
                     v = Variables(P, kind, case, coordinates=right, core_directions=None)
-                    self.check(ring.top_pair(base.mu_tilde[i], v.nu_L_dot[i]), modes(right, range(i)))
+                    self.check(ring.top_pair(base.mu_tilde[i], v.nu_L_dot[i - 1]), modes(right, range(i)))
                     left = self.one_sided(P, lambda j: j < i)                   # nu_tilde multiplies mu_R_dot
                     v = Variables(P, kind, case, coordinates=left, core_directions=None)
-                    self.check(ring.top_pair(base.nu_tilde[i], v.mu_R_dot[i]), modes(left, range(i, d)))
+                    self.check(ring.top_pair(base.nu_tilde[i - 1], v.mu_R_dot[i]), modes(left, range(i, d)))
                 for i in range(d):
                     leaf = (self.one_sided(P, lambda j: j == i)[0], [0 * H for H in P.H])   # only V[i]
                     v = Variables(P, kind, case, coordinates=leaf, core_directions=None)
@@ -1137,10 +1136,10 @@ class TestPairings(unittest.TestCase):
                 def paired_with_Jp(direction):
                     Jp = Variables(P, kind, case, coordinates=direction).Jp
                     return ring.top_pair(base.w_tilde[..., None], Jp[..., None])
-                for i in range(d + 1):
+                for i in range(1, d):
                     left = self.one_sided(P, lambda j: j < i)
                     v = Variables(P, kind, case, coordinates=left, core_directions=None)
-                    self.check(ring.top_pair(base.nu_tilde[i], v.mu_R_dot[i]), paired_with_Jp(left))
+                    self.check(ring.top_pair(base.nu_tilde[i - 1], v.mu_R_dot[i]), paired_with_Jp(left))
                     self.assertTrue(np.all(base.mu_tilde[i] == 0))
                 for i in range(d):
                     leaf = (self.one_sided(P, lambda j: j == i)[0], [0 * H for H in P.H])
@@ -1162,7 +1161,7 @@ class TestApplyAndEntries(unittest.TestCase):
             with self.subTest(**labels):
                 v, d, ring = Variables(P, kind, case, coordinates=None), P.d, Jets(case.order)  # the raw dots
                 seed = v.w_tilde
-                for i in range(d + 1):
+                for i in range(d):
                     self.assertTrue(np.all(v.mu_tilde[i] == 0) and np.all(v.mu_tilde_dot[i] == 0))
                     self.check(v.nu_tilde[i], ring.times_seed(seed, v.nu[i]), 'nu_tilde')
                     self.check(v.nu_L_tilde[i], ring.times_seed(seed, v.nu_L[i]), 'nu_L_tilde')
@@ -1183,12 +1182,12 @@ class TestApplyAndEntries(unittest.TestCase):
                 V_tilde_dot, H_tilde_dot = sdef.Kp(kind, P.frame, v.sample, **v.args)
                 for i in range(d):
                     self.check(V_tilde[i], ring.V_top(v.eta_tilde[i], v.w[i]), 'V_tilde')
-                    self.check(H_tilde[i], ring.H_top(v.mu[i], v.xi[i], v.nu_tilde[i + 1]), 'H_tilde')
+                    self.check(H_tilde[i], ring.H_top(v.mu[i], v.xi[i], v.nu_tilde[i]), 'H_tilde')
                     self.check(V_tilde_dot[i], ring.V_top(v.eta_D_tilde_dot[i], v.w[i]), 'V_tilde_dot')
                     self.check(H_tilde_dot[i],
-                               ring.H_top(v.mu_dot[i], v.xi[i], v.nu_L_tilde[i + 1])
-                               + ring.H_top(v.mu[i], v.xi_dot[i], v.nu_L_tilde[i + 1])
-                               + ring.H_top(v.mu[i], v.xi[i], v.nu_L_tilde_dot[i + 1]), 'H_tilde_dot')
+                               ring.H_top(v.mu_dot[i], v.xi[i], v.nu_L_tilde[i])
+                               + ring.H_top(v.mu[i], v.xi_dot[i], v.nu_L_tilde[i])
+                               + ring.H_top(v.mu[i], v.xi[i], v.nu_L_tilde_dot[i]), 'H_tilde_dot')
 
     def test_two_of_the_four_pairings_are_of_the_probe_kind_only(self):
         # Section 8 pairs mu_tilde with nu_L_dot and xi_tilde with eta_D_dot. For apply and entries those two
@@ -1205,8 +1204,8 @@ class TestApplyAndEntries(unittest.TestCase):
                     v = Variables(P, kind, case, coordinates=right, core_directions=None)
                     paired_with_Jp = ring.top_pair(seed[..., None], v.Jp[..., None])
                     self.assertGreater(abs(paired_with_Jp), 1e-3)
-                    self.assertEqual(ring.top_pair(base.mu_tilde[i], v.nu_L_dot[i]), 0.0)
-                    self.assertLessEqual(abs(ring.top_pair(ring.times_seed(seed, base.mu[i]), v.nu_L_dot[i]) - paired_with_Jp),
+                    self.assertEqual(ring.top_pair(base.mu_tilde[i], v.nu_L_dot[i - 1]), 0.0)
+                    self.assertLessEqual(abs(ring.top_pair(ring.times_seed(seed, base.mu[i]), v.nu_L_dot[i - 1]) - paired_with_Jp),
                                          TOL * abs(paired_with_Jp))
                 for i in range(d):
                     trunk = ([V if j != i else 0 * V for j, V in enumerate(P.V)], P.H)       # everything but V[i]
@@ -1508,7 +1507,7 @@ class TestCorewiseFrame(unittest.TestCase):
             both = getattr(sdef, name)(kind, P.frame, sample, **args)
             raw_only = getattr(sdef, name)(kind, P.frame, sample, **dict(args, coordinates=None))
             frame_only = getattr(sdef, name)(kind, P.frame, sample, **dict(args, core_directions=None))
-            for a, b, c in zip(both[:P.d], raw_only[:P.d], frame_only[:P.d]):
+            for a, b, c in list(zip(both, raw_only, frame_only))[:-1]:      # the last nu_L_dot is the start, zero
                 self.assertTrue(np.array_equal(a, b))
                 self.assertGreater(relative_error(a, c), 1e-2)
 
@@ -1687,21 +1686,21 @@ class TestStructure(unittest.TestCase):
         """The size of the open edge of each indexed edge variable, by name: a function of the index."""
         D, U, L, R = P.frame
         d = P.d
-        rL = lambda i: L[i].shape[0] if i < d else L[d - 1].shape[2]
-        rR = lambda i: R[i].shape[0] if i < d else R[d - 1].shape[2]
+        rL, rR = (lambda i: L[i].shape[0]), (lambda i: R[i].shape[0])              # what arrives from the left: bond i
+        rL1, rR1 = (lambda i: L[i].shape[2]), (lambda i: R[i].shape[2])            # from the right: bond i + 1
         nD = lambda i: D[i].shape[0]
         nU = lambda i: U[i].shape[1]
         N = lambda i: D[i].shape[1]
-        return {'w': N, 'xi': nD, 'mu': rL, 'nu': rR, 'eta': nU, 'nu_L': rL, 'eta_D': nD,
-                'xi_U_dot': nU, 'mu_R_dot': rR, 'nu_L_dot': rL, 'eta_D_dot': nD, 'xi_dot': nD, 'mu_dot': rL,
-                'xi_tilde': nD, 'mu_tilde': rL, 'nu_tilde': rR, 'eta_tilde': nU, 'nu_L_tilde': rL,
-                'eta_D_tilde': nD, 'xi_tilde_dot': nD, 'mu_tilde_dot': rL, 'nu_L_tilde_dot': rL,
+        return {'w': N, 'xi': nD, 'mu': rL, 'nu': rR1, 'eta': nU, 'nu_L': rL1, 'eta_D': nD,
+                'xi_U_dot': nU, 'mu_R_dot': rR, 'nu_L_dot': rL1, 'eta_D_dot': nD, 'xi_dot': nD, 'mu_dot': rL,
+                'xi_tilde': nD, 'mu_tilde': rL, 'nu_tilde': rR1, 'eta_tilde': nU, 'nu_L_tilde': rL1,
+                'eta_D_tilde': nD, 'xi_tilde_dot': nD, 'mu_tilde_dot': rL, 'nu_L_tilde_dot': rL1,
                 'eta_D_tilde_dot': nD}
 
     def test_the_shapes_are_those_of_the_table(self):
         # The declared jet sizes: the input
         # w[i] has its own jet sizes, as given; the leaves (xi, xi_dot, xi_U_dot) the input's clipped to the box F;
-        # every other variable F. Then W + (size,); one array per bond (d + 1) or per site (d); the blocks have the
+        # every other variable F. Then W + (size,); one array per site; the blocks have the
         # shapes of the cores they stand for; the block sums the block shape.
         for labels, P, kind, case in cases(problems=PROBLEMS[:2]):
             sample, args = P.sample(kind, case), P.arguments(kind, case)
@@ -1712,7 +1711,7 @@ class TestStructure(unittest.TestCase):
                 with self.subTest(name=name, **labels):
                     values = getattr(sdef, name)(kind, P.frame, sample, **args)
                     self.assertIsInstance(values, tuple)
-                    self.assertEqual(len(values), d + 1 if name in BOND_NAMES else d)
+                    self.assertEqual(len(values), d)
                     if name == 'w':
                         sizes = given
                     elif name in LEAF_NAMES:
@@ -1841,8 +1840,8 @@ class TestStructure(unittest.TestCase):
         D = [rng.standard_normal((1, 2)) for _ in range(d)]
         G = [rng.standard_normal((1, 1, 1)) for _ in range(d)]
         ww = [rng.standard_normal((2, 2)) for _ in range(d)]
-        expected = np.prod([G[i][0, 0, 0] * (ww[i] @ D[i][0]) for i in range(d)], axis=0)
-        self.assertLessEqual(relative_error(sdef.mu('probe', (D, G, G, G), ww, d)[:, 0], expected), TOL)
+        expected = np.prod([G[i][0, 0, 0] * (ww[i] @ D[i][0]) for i in range(d - 1)], axis=0)
+        self.assertLessEqual(relative_error(sdef.mu('probe', (D, G, G, G), ww, d - 1)[:, 0], expected), TOL)
 
     def test_the_input_is_returned_exactly(self):
         # w is the input jet as given, slots beyond the box included (the mode of four slots at (2,)); for entries

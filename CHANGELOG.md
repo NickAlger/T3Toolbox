@@ -7,6 +7,10 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **A sampling chain has one entry per site.** `mu[i]` is what arrives at site `i` from the left and `nu[i]` what arrives from the right,
+  in every basis and grade; so `nu[i]` is the old `nu[i+1]`, and the old `mu[d]` and `nu[0]` are no entries. What a piece of a chain sends to its
+  neighbours is asked of `sampling_variables` as `'outgoing_right'` and `'outgoing_left'`, each a tuple of four: the plain, dot, tilde and tilde-dot
+  parts, `None` for a part that does not move in the call.
 - **Sums share their boundary legs.** `x + y`, `x - y` and `sum_stack`, on both layers, keep the sizes of the legs, which must agree;
   the inner ranks add as before. Legs of size 1 stay 1, where they became 2 and had to be squashed. The sum that joins the legs, for adding a
   chain piece by piece, is `direct_sum` (`t3_direct_sum`, `ut3_direct_sum`). `from_canonical` returns legs of size 1.

@@ -67,14 +67,14 @@ DIRECTIONS = frozenset({'V', 'H', 'D_dot', 'G_dot'})    # the arguments that are
 def offset_of(
         name:    str,
         role:    str,                       # 'carry' | 'read' | 'out'
-        driver:  str,                       # 'site' | 'left' | 'right'
+        driver:  str,                       # 'site' | 'left' | 'right' | 'last' | 'first'
 ) -> int:                                   # 0: bond i; 1: bond i + 1
     """Which bond a variable sits on at site ``i``: a sweep's carry and result by the sweep's direction, any other read
     by its letter (``_BOND_OFFSET``)."""
     if role == 'carry':
-        return {'left': 0, 'right': 1}[driver]
+        return {'left': 0, 'last': 0, 'right': 1, 'first': 1}[driver]
     if role == 'out':
-        return {'left': 1, 'right': 0}.get(driver, 0)
+        return {'left': 1, 'last': 1}.get(driver, 0)
     return sv._BOND_OFFSET.get(sv._letter(name), 0)
 
 
@@ -166,7 +166,8 @@ def row_errors(
     n_arrays, terms = steps[step]
     sweep = driver in ('left', 'right')
     names = ((rule.name,) if sweep else ()) + tuple(rule.reads)
-    roles = ('carry',) * sweep + ('read',) * len(rule.reads)
+    beyond = driver in ('last', 'first')                # one step beyond a chain, which is its first read
+    roles = ('carry',) * (sweep or beyond) + ('read',) * (len(rule.reads) - beyond)
     where = '%s/%s row %s (%s)' % (kind, call, rule.name, step)
     if len(names) != n_arrays:
         return ['%s: the step takes %d arrays, the row gives %d' % (where, n_arrays, len(names))]

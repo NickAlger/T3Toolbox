@@ -36,8 +36,8 @@ centers to agree with each other: each definition says which cores it contracts.
 
 **A name** is ``<letter>[_<basis>][_tilde][_dot]``.
 
-- The letter is the side of an edge that is contracted: ``mu`` the left of a bond (sites ``0 .. i-1``), ``nu`` the
-  right of a bond (sites ``i .. d-1``), ``xi`` the leaf below a Tucker edge (Tucker core ``i`` on its input),
+- The letter is the side of an edge that is contracted: ``mu`` the left of a bond, ``nu`` the right of one
+  (``mu[i]`` arrives at site ``i`` from sites ``0 .. i-1``, ``nu[i]`` from sites ``i+1 .. d-1``), ``xi`` the leaf below a Tucker edge (Tucker core ``i`` on its input),
   ``eta`` the trunk above a Tucker edge (everything but that leaf).
 - The basis is the store whose basis the open edge is written in. It is spelled only where it is not the usual
   one (``L`` for ``mu``, ``R`` for ``nu``, ``D`` for ``xi``, ``U`` for ``eta``): ``nu_L``, ``eta_D``, ``mu_R``,
@@ -106,8 +106,8 @@ of the residual, or ``w_tilde`` for a seed of your own; ``w_tilde`` wins where b
   ``'entries'`` the grid points ``index``, numpy's multi-index: a tuple or a list of ``d`` integer arrays of one shape
   ``W``. ``order`` says how many leading axes of ``ww[i]`` are jet axes, never the shape of the array. The sample is a
   tuple or a list on every kind; one array is refused (a ``TypeError``).
-- ``i``: the index of the variable: a bond ``0 .. d`` for ``mu`` and ``nu`` (in any basis and grade), a site
-  ``0 .. d-1`` for ``xi``, ``eta``, ``w`` and the blocks, a mode ``0 .. d-1`` for ``z``, ``r``, ``Jp``,
+- ``i``: the index of the variable: a site ``0 .. d-1`` for ``mu`` and ``nu`` (in any basis and grade; what arrives
+  at site ``i``), ``xi``, ``eta``, ``w`` and the blocks, a mode ``0 .. d-1`` for ``z``, ``r``, ``Jp``,
   ``w_tilde`` and ``JtJp_seed`` of the probe kind. ``None`` (the default) returns the whole variable: a tuple over
   the index, or, for a variable with no index, the array itself.
 - ``order``: the jet shape, a tuple; ``()`` (the default) for no jets, and the only one ``'entries'`` takes.
@@ -1671,7 +1671,7 @@ def mu(
                                                 # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
                                                 # entries: index^d, int, len=d, elm_shape=W
 
-        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
         order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
@@ -1709,10 +1709,10 @@ def mu(
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='mu', space='P', shape='F+W+[(rL[0],)]+(rL_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='mu', space='P', len='d+1', elm_shape='F+W+[(rL[0],)]+(rL[i],)')],
-]:  # rL_i = rL[i] at the bond i; with i None, every bond
-    """``mu[i]``: the left of bond ``i``, in the ``L`` basis: the ``L`` cores of sites ``0 .. i-1``, each over its
-    ``D`` core and its input, from the boundary at bond 0.
+    Annotated[Tuple[NDArray, ...], Spec(name='mu', space='P', len='d', elm_shape='F+W+[(rL[0],)]+(rL[i],)')],
+]:  # rL_i = rL[i]; with i None, every site
+    """``mu[i]``: what arrives at site ``i`` from the left, the left of bond ``i``, in the ``L`` basis: the ``L``
+    cores of sites ``0 .. i-1``, each over its ``D`` core and its input, from the boundary at bond 0.
 
     Recurrence: ``mu[i+1] = mu_term(mu[i], L[i], xi[i])``, the contraction ``'Wa,aib,Wi->Wb'``, from
     ``mu[0]`` the boundary vector (ones by default).
@@ -1720,7 +1720,7 @@ def mu(
     Returns
     -------
     NDArray or tuple of NDArray
-        One array; with ``i`` None, a tuple of ``d + 1`` of them.
+        One array; with ``i`` None, a tuple of ``d`` of them.
         ``mu[i]``. shape=F+W+(rLi,)
 
     Examples
@@ -1737,9 +1737,9 @@ def mu(
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
-    >>> mu = sdef.mu('probe', frame, ww)                                   # i=None: every bond
-    >>> print([m.shape for m in mu])                                       # W + (rLi,), i = 0 .. d
-    [(7, 1), (7, 2), (7, 3), (7, 1)]
+    >>> mu = sdef.mu('probe', frame, ww)                                   # i=None: every site
+    >>> print([m.shape for m in mu])                                       # W + (rLi,), i = 0 .. d-1
+    [(7, 1), (7, 2), (7, 3)]
     >>> xi = sdef.xi('probe', frame, ww)
     >>> print(bool(np.all(mu[0] == 1)))
     True
@@ -1780,7 +1780,7 @@ def mu(
     True True
     """
     S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
-    return _each(i, range(S.d + 1), lambda i: _taylor(S, _left_side(S, S.L, S.D, i)), 'mu')
+    return _each(i, range(S.d), lambda i: _taylor(S, _left_side(S, S.L, S.D, i)), 'mu')
 
 
 def nu(
@@ -1795,7 +1795,7 @@ def nu(
                                                 # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
                                                 # entries: index^d, int, len=d, elm_shape=W
 
-        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
         order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
@@ -1832,20 +1832,20 @@ def nu(
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='nu', space='P', shape='F+W+(rR_i,)+[(rR[d],)]')],
-    Annotated[Tuple[NDArray, ...], Spec(name='nu', space='P', len='d+1', elm_shape='F+W+(rR[i],)+[(rR[d],)]')],
-]:  # rR_i = rR[i] at the bond i; with i None, every bond
-    """``nu[i]``: the right of bond ``i``, in the ``R`` basis: the ``R`` cores of sites ``i .. d-1``, each over its
-    ``D`` core and its input, up to the boundary at bond ``d``.
+    Annotated[NDArray, Spec(name='nu', space='P', shape='F+W+(rR_i1,)+[(rR[d],)]')],
+    Annotated[Tuple[NDArray, ...], Spec(name='nu', space='P', len='d', elm_shape='F+W+(rR[i+1],)+[(rR[d],)]')],
+]:  # rR_i1 = rR[i+1]; with i None, every site
+    """``nu[i]``: what arrives at site ``i`` from the right, the right of bond ``i + 1``, in the ``R`` basis: the
+    ``R`` cores of sites ``i+1 .. d-1``, each over its ``D`` core and its input, up to the boundary at bond ``d``.
 
-    Recurrence: ``nu[i] = nu_term(R[i], xi[i], nu[i+1])``, the contraction ``'aib,Wi,Wb->Wa'``, from
-    ``nu[d]`` the boundary vector.
+    Recurrence: ``nu[i-1] = nu_term(R[i], xi[i], nu[i])``, the contraction ``'aib,Wi,Wb->Wa'``, from
+    ``nu[d-1]`` the boundary vector.
 
     Returns
     -------
     NDArray or tuple of NDArray
-        One array; with ``i`` None, a tuple of ``d + 1`` of them.
-        ``nu[i]``. shape=F+W+(rRi,)
+        One array; with ``i`` None, a tuple of ``d`` of them.
+        ``nu[i]``. shape=F+W+(rR(i+1),)
 
     Examples
     --------
@@ -1860,14 +1860,14 @@ def nu(
     >>> frame = (D, U, L, R)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> nu = sdef.nu('probe', frame, ww)
-    >>> print([n.shape for n in nu])                                       # W + (rRi,), i = 0 .. d
-    [(7, 1), (7, 3), (7, 2), (7, 1)]
+    >>> print([n.shape for n in nu])                                       # W + (rR(i+1),), i = 0 .. d-1
+    [(7, 3), (7, 2), (7, 1)]
     >>> xi = sdef.xi('probe', frame, ww)
-    >>> print(bool(np.allclose(nu[1], np.einsum('aib,Wi,Wb->Wa', R[1], xi[1], nu[2]))))
+    >>> print(bool(np.allclose(nu[0], np.einsum('aib,Wi,Wb->Wa', R[1], xi[1], nu[1]))))
     True
     """
     S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
-    return _each(i, range(S.d + 1), lambda i: _taylor(S, _right_side(S, S.R, S.D, i)), 'nu')
+    return _each(i, range(S.d), lambda i: _taylor(S, _right_side(S, S.R, S.D, i + 1)), 'nu')
 
 
 def eta(
@@ -1925,7 +1925,7 @@ def eta(
     """``eta[i]``: the trunk above Tucker edge ``i``, in the ``U`` basis: ``U[i]`` with ``L`` cores to its left and
     ``R`` cores to its right, every site but ``i`` over its ``D`` core and its input.
 
-    Recurrence: ``eta[i] = eta_term(mu[i], U[i], nu[i+1])``, the contraction ``'Wa,aib,Wb->Wi'``.
+    Recurrence: ``eta[i] = eta_term(mu[i], U[i], nu[i])``, the contraction ``'Wa,aib,Wb->Wi'``.
 
     Returns
     -------
@@ -1948,8 +1948,8 @@ def eta(
     >>> eta1 = sdef.eta('probe', frame, ww, 1)
     >>> print(eta1.shape)                                                  # W + (nU1,)
     (7, 2)
-    >>> mu1, nu2 = sdef.mu('probe', frame, ww, 1), sdef.nu('probe', frame, ww, 2)
-    >>> print(bool(np.allclose(eta1, np.einsum('Wa,aib,Wb->Wi', mu1, U[1], nu2))))
+    >>> mu1, nu1 = sdef.mu('probe', frame, ww, 1), sdef.nu('probe', frame, ww, 1)
+    >>> print(bool(np.allclose(eta1, np.einsum('Wa,aib,Wb->Wi', mu1, U[1], nu1))))
     True
     """
     S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
@@ -1971,7 +1971,7 @@ def nu_L(
                                                 # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
                                                 # entries: index^d, int, len=d, elm_shape=W
 
-        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
         order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
@@ -2008,21 +2008,21 @@ def nu_L(
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='nu_L', space='P', shape='F+W+(rG_i,)+[(rR[d],)]')],
-    Annotated[Tuple[NDArray, ...], Spec(name='nu_L', space='P', len='d+1', elm_shape='F+W+(rG[i],)+[(rR[d],)]')],
-]:  # rG_i = rG[i] at the bond i; with i None, every bond; rG[i] = rL[i] for i < d, rG[d] = rR[d]
-    """``nu_L[i]``: the right of bond ``i`` at the base point: as ``nu[i]`` with the point's cores ``G`` in place of
-    ``R`` cores. In the ``L`` basis at bonds ``0 .. d-1``; at bond ``d`` in the ``R`` basis, the right leg of
-    ``G[d-1] = Hc[d-1]``. Needs ``centers``.
+    Annotated[NDArray, Spec(name='nu_L', space='P', shape='F+W+(rG_i1,)+[(rR[d],)]')],
+    Annotated[Tuple[NDArray, ...], Spec(name='nu_L', space='P', len='d', elm_shape='F+W+(rG[i+1],)+[(rR[d],)]')],
+]:  # rG_i1 = rG[i+1]; with i None, every site; rG[i] = rL[i] for i < d, rG[d] = rR[d]
+    """``nu_L[i]``: what arrives at site ``i`` from the right, the right of bond ``i + 1`` at the base point: as
+    ``nu[i]`` with the point's cores ``G`` in place of ``R`` cores. In the ``L`` basis at bonds ``0 .. d-1``; at
+    bond ``d`` in the ``R`` basis, the right leg of ``G[d-1] = Hc[d-1]``. Needs ``centers``.
 
-    Recurrence: ``nu_L[i] = nu_term(G[i], xi[i], nu_L[i+1])``, from ``nu_L[d]`` the
+    Recurrence: ``nu_L[i-1] = nu_term(G[i], xi[i], nu_L[i])``, from ``nu_L[d-1]`` the
     boundary vector.
 
     Returns
     -------
     NDArray or tuple of NDArray
-        One array; with ``i`` None, a tuple of ``d + 1`` of them.
-        ``nu_L[i]``. shape=F+W+(rGi,)
+        One array; with ``i`` None, a tuple of ``d`` of them.
+        ``nu_L[i]``. shape=F+W+(rG(i+1),)
 
     Examples
     --------
@@ -2040,15 +2040,15 @@ def nu_L(
     >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> nu_L = sdef.nu_L('probe', frame, ww, centers=centers)
-    >>> print([n.shape for n in nu_L])                                     # W + (rGi,): G's bonds, unlike nu
-    [(7, 1), (7, 2), (7, 3), (7, 1)]
+    >>> print([n.shape for n in nu_L])                                     # W + (rG(i+1),): G's bonds, unlike nu
+    [(7, 2), (7, 3), (7, 1)]
     >>> xi = sdef.xi('probe', frame, ww)
-    >>> print(bool(np.allclose(nu_L[1], np.einsum('aib,Wi,Wb->Wa', G[1], xi[1], nu_L[2]))))
+    >>> print(bool(np.allclose(nu_L[0], np.einsum('aib,Wi,Wb->Wa', G[1], xi[1], nu_L[1]))))
     True
     """
     S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     G = _point(S, 'nu_L')
-    return _each(i, range(S.d + 1), lambda i: _taylor(S, _right_side(S, G, S.D, i)), 'nu_L')
+    return _each(i, range(S.d), lambda i: _taylor(S, _right_side(S, G, S.D, i + 1)), 'nu_L')
 
 
 def eta_D(
@@ -2106,7 +2106,7 @@ def eta_D(
     """``eta_D[i]``: the trunk above Tucker edge ``i``, in the ``D`` basis, at the base point: every TT core is the
     point's, ``G``. Contracted with ``D[i]`` it is the point probed at mode ``i``. Needs ``centers``.
 
-    Recurrence: ``eta_D[i] = eta_term(mu[i], G[i], nu_L[i+1])``.
+    Recurrence: ``eta_D[i] = eta_term(mu[i], G[i], nu_L[i])``.
 
     Returns
     -------
@@ -2132,8 +2132,8 @@ def eta_D(
     >>> eta_D1 = sdef.eta_D('probe', frame, ww, 1, centers=centers)
     >>> print(eta_D1.shape)                                                # W + (nD1,)
     (7, 3)
-    >>> mu1, nu_L2 = sdef.mu('probe', frame, ww, 1), sdef.nu_L('probe', frame, ww, 2, centers=centers)
-    >>> print(bool(np.allclose(eta_D1, np.einsum('Wa,aib,Wb->Wi', mu1, G[1], nu_L2))))
+    >>> mu1, nu_L1 = sdef.mu('probe', frame, ww, 1), sdef.nu_L('probe', frame, ww, 1, centers=centers)
+    >>> print(bool(np.allclose(eta_D1, np.einsum('Wa,aib,Wb->Wi', mu1, G[1], nu_L1))))
     True
     >>> T = np.einsum('aib,bjc,ckd,io,jp,kq->opq', G[0], G[1], G[2], D[0], D[1], D[2])     # the base point, dense
     >>> print(bool(np.allclose(np.einsum('Wi,io->Wo', eta_D1, D[1]), np.einsum('opq,Wo,Wq->Wp', T, ww[0], ww[2]))))
@@ -2249,7 +2249,7 @@ def mu_R_dot(
                                                 # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
                                                 # entries: index^d, int, len=d, elm_shape=W
 
-        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
         order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
@@ -2287,10 +2287,10 @@ def mu_R_dot(
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='mu_R_dot', space='P', shape='F+W+[(rL[0],)]+(rR_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='mu_R_dot', space='P', len='d+1', elm_shape='F+W+[(rL[0],)]+(rR[i],)')],
-]:  # rR_i = rR[i] at the bond i; with i None, every bond
-    """``mu_R_dot[i]``: the left of bond ``i`` with the direction at one of the sites ``0 .. i-1``, summed over the
-    sites, in the ``R`` basis. Needs ``coordinates``.
+    Annotated[Tuple[NDArray, ...], Spec(name='mu_R_dot', space='P', len='d', elm_shape='F+W+[(rL[0],)]+(rR[i],)')],
+]:  # rR_i = rR[i]; with i None, every site
+    """``mu_R_dot[i]``: what arrives at site ``i`` from the left, the left of bond ``i`` with the direction at one
+    of the sites ``0 .. i-1``, summed over the sites, in the ``R`` basis. Needs ``coordinates``.
 
     At its site ``j`` the direction is ``H[j]`` over ``D[j]``, or ``U[j]`` over ``V[j]``; the TT cores before it are
     ``L`` cores and those after it are ``R`` cores, which is why the open bond is in the ``R`` basis.
@@ -2301,7 +2301,7 @@ def mu_R_dot(
     Returns
     -------
     NDArray or tuple of NDArray
-        One array; with ``i`` None, a tuple of ``d + 1`` of them.
+        One array; with ``i`` None, a tuple of ``d`` of them.
         ``mu_R_dot[i]``. shape=F+W+(rRi,)
 
     Examples
@@ -2320,7 +2320,7 @@ def mu_R_dot(
     >>> H = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> mu_R_dot = sdef.mu_R_dot('probe', frame, ww, coordinates=(V, H))
     >>> print([m.shape for m in mu_R_dot])                                 # W + (rRi,): the R basis, unlike mu
-    [(7, 1), (7, 3), (7, 2), (7, 1)]
+    [(7, 1), (7, 3), (7, 2)]
     >>> mu, xi = sdef.mu('probe', frame, ww), sdef.xi('probe', frame, ww)
     >>> xi_U_dot = sdef.xi_U_dot('probe', frame, ww, coordinates=(V, H))
     >>> mu_term = lambda mu, G, xi: np.einsum('Wa,aib,Wi->Wb', mu, G, xi)
@@ -2335,7 +2335,7 @@ def mu_R_dot(
         places = _frame_form(S, coordinates, range(i), range(i))
         terms = [_left_side(S, tt, tucker, i) for tt, tucker in places]
         return _taylor(S, _sum(terms, _zeros(S, _bond_size(S.R, i), 'L')))
-    return _each(i, range(S.d + 1), mu_R_dot_at, 'mu_R_dot')
+    return _each(i, range(S.d), mu_R_dot_at, 'mu_R_dot')
 
 
 def nu_L_dot(
@@ -2350,7 +2350,7 @@ def nu_L_dot(
                                                 # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
                                                 # entries: index^d, int, len=d, elm_shape=W
 
-        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
         order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
@@ -2387,12 +2387,13 @@ def nu_L_dot(
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='nu_L_dot', space='P', shape='F+W+(q_i,)+[(rR[d],)]')],
-    Annotated[Tuple[NDArray, ...], Spec(name='nu_L_dot', space='P', len='d+1', elm_shape='F+W+(q[i],)+[(rR[d],)]')],
-]:  # q_i = q[i] at the bond i; with i None, every bond; q[i] = rL[i] for i < d; q[d] = rL[d] in the frame's form
+    Annotated[NDArray, Spec(name='nu_L_dot', space='P', shape='F+W+(q_i1,)+[(rR[d],)]')],
+    Annotated[Tuple[NDArray, ...], Spec(name='nu_L_dot', space='P', len='d', elm_shape='F+W+(q[i+1],)+[(rR[d],)]')],
+]:  # q_i1 = q[i+1]; with i None, every site; q[i] = rL[i] for i < d; q[d] = rL[d] in the frame's form
     #   (coordinates alone), rR[d] in the raw form (core_directions)
-    """``nu_L_dot[i]``: the right of bond ``i`` with the direction at one of the sites ``i .. d-1``, summed over the
-    sites. Needs ``coordinates``, or ``core_directions`` and ``centers``.
+    """``nu_L_dot[i]``: what arrives at site ``i`` from the right, the right of bond ``i + 1`` with the direction at
+    one of the sites ``i+1 .. d-1``, summed over the sites. Needs ``coordinates``, or ``core_directions`` and
+    ``centers``.
 
     One name for both forms of the direction. With ``coordinates`` it is the frame's form, in the ``L`` basis: at its
     site ``j`` the direction is ``H[j]`` over ``D[j]``, or ``U[j]`` over ``V[j]``, with ``L`` cores before it and ``R``
@@ -2401,16 +2402,16 @@ def nu_L_dot(
     given it is the raw form, the one ``Kp`` reads. Away from bond ``d`` the two are the same array when
     ``(D_dot, G_dot)`` is the lift of ``(V, H)``.
 
-    Recurrence, the frame's form: ``nu_L_dot[i] = nu_term(L[i], xi[i], nu_L_dot[i+1])
-    + nu_term(H[i], xi[i], nu[i+1]) + nu_term(U[i], xi_U_dot[i], nu[i+1])``. The raw form:
-    ``nu_term(G[i], xi[i], nu_L_dot[i+1]) + nu_term(G_dot[i], xi[i], nu_L[i+1]) + nu_term(G[i], xi_dot[i], nu_L[i+1])``.
-    Both from ``nu_L_dot[d] = 0``.
+    Recurrence, the frame's form: ``nu_L_dot[i-1] = nu_term(L[i], xi[i], nu_L_dot[i])
+    + nu_term(H[i], xi[i], nu[i]) + nu_term(U[i], xi_U_dot[i], nu[i])``. The raw form:
+    ``nu_term(G[i], xi[i], nu_L_dot[i]) + nu_term(G_dot[i], xi[i], nu_L[i]) + nu_term(G[i], xi_dot[i], nu_L[i])``.
+    Both from ``nu_L_dot[d-1] = 0``.
 
     Returns
     -------
     NDArray or tuple of NDArray
-        One array; with ``i`` None, a tuple of ``d + 1`` of them.
-        ``nu_L_dot[i]``. shape=F+W+(rLi,) in the frame's form, F+W+(rGi,) in the raw form
+        One array; with ``i`` None, a tuple of ``d`` of them.
+        ``nu_L_dot[i]``. shape=F+W+(rL(i+1),) in the frame's form, F+W+(rG(i+1),) in the raw form
 
     Examples
     --------
@@ -2429,13 +2430,13 @@ def nu_L_dot(
     >>> V = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # a direction at the frame: (V, H)
     >>> H = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> nu_L_dot = sdef.nu_L_dot('probe', frame, ww, coordinates=(V, H))
-    >>> print([n.shape for n in nu_L_dot])                                 # W + (rLi,)
-    [(7, 1), (7, 2), (7, 3), (7, 1)]
+    >>> print([n.shape for n in nu_L_dot])                                 # W + (rL(i+1),)
+    [(7, 2), (7, 3), (7, 1)]
     >>> nu, xi = sdef.nu('probe', frame, ww), sdef.xi('probe', frame, ww)
     >>> xi_U_dot = sdef.xi_U_dot('probe', frame, ww, coordinates=(V, H))
     >>> nu_term = lambda G, xi, nu: np.einsum('aib,Wi,Wb->Wa', G, xi, nu)
-    >>> step = nu_term(L[1], xi[1], nu_L_dot[2]) + nu_term(H[1], xi[1], nu[2]) + nu_term(U[1], xi_U_dot[1], nu[2])
-    >>> print(bool(np.all(nu_L_dot[3] == 0)), bool(np.allclose(nu_L_dot[1], step)))
+    >>> step = nu_term(L[1], xi[1], nu_L_dot[1]) + nu_term(H[1], xi[1], nu[1]) + nu_term(U[1], xi_U_dot[1], nu[1])
+    >>> print(bool(np.all(nu_L_dot[2] == 0)), bool(np.allclose(nu_L_dot[0], step)))
     True True
 
     The raw form, with ``core_directions``:
@@ -2459,8 +2460,8 @@ def nu_L_dot(
     >>> nu_L, xi = sdef.nu_L('probe', frame, ww, centers=centers), sdef.xi('probe', frame, ww)
     >>> xi_dot = sdef.xi_dot('probe', frame, ww, core_directions=(D_dot, G_dot))
     >>> nu_term = lambda G, xi, nu: np.einsum('aib,Wi,Wb->Wa', G, xi, nu)
-    >>> step = nu_term(G[1], xi[1], nu_L_dot[2]) + nu_term(G_dot[1], xi[1], nu_L[2]) + nu_term(G[1], xi_dot[1], nu_L[2])
-    >>> print(bool(np.allclose(nu_L_dot[1], step)))
+    >>> step = nu_term(G[1], xi[1], nu_L_dot[1]) + nu_term(G_dot[1], xi[1], nu_L[1]) + nu_term(G[1], xi_dot[1], nu_L[1])
+    >>> print(bool(np.allclose(nu_L_dot[0], step)))
     True
 
     Gotcha -- a dotted variable needs its direction:
@@ -2483,11 +2484,12 @@ def nu_L_dot(
     S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
 
     def nu_L_dot_at(i):
+        i = i + 1                                       # the bond to the right of site i
         places = _either_form(S, coordinates, core_directions, range(i, S.d), range(i, S.d), 'nu_L_dot')
         terms = [_right_side(S, tt, tucker, i) for tt, tucker in places]
         tt = S.L if core_directions is None else _point(S, 'nu_L_dot')     # the basis of bond d: L, or G's (R)
         return _taylor(S, _sum(terms, _zeros(S, _bond_size(tt, i), 'R')))
-    return _each(i, range(S.d + 1), nu_L_dot_at, 'nu_L_dot')
+    return _each(i, range(S.d), nu_L_dot_at, 'nu_L_dot')
 
 
 def eta_D_dot(
@@ -2552,10 +2554,10 @@ def eta_D_dot(
     ``H``, or ``U`` over ``V``. In the raw form it can only be ``G_dot[i]`` at site ``i``. The direction's output is
     read off it: ``Jp[i] = z_term(eta_D_dot[i], D[i]) + z_term(eta[i], V[i])``.
 
-    Recurrence, the frame's form: ``eta_D_dot[i] = eta_term(mu_R_dot[i], R[i], nu[i+1])
-    + eta_term(mu[i], H[i], nu[i+1]) + eta_term(mu[i], L[i], nu_L_dot[i+1])``. The raw form:
-    ``eta_term(mu_dot[i], G[i], nu_L[i+1]) + eta_term(mu[i], G_dot[i], nu_L[i+1])
-    + eta_term(mu[i], G[i], nu_L_dot[i+1])``.
+    Recurrence, the frame's form: ``eta_D_dot[i] = eta_term(mu_R_dot[i], R[i], nu[i])
+    + eta_term(mu[i], H[i], nu[i]) + eta_term(mu[i], L[i], nu_L_dot[i])``. The raw form:
+    ``eta_term(mu_dot[i], G[i], nu_L[i]) + eta_term(mu[i], G_dot[i], nu_L[i])
+    + eta_term(mu[i], G[i], nu_L_dot[i])``.
 
     Returns
     -------
@@ -2583,11 +2585,11 @@ def eta_D_dot(
     >>> eta_D_dot1 = sdef.eta_D_dot('probe', frame, ww, 1, **p)
     >>> print(eta_D_dot1.shape)                                            # W + (nD1,)
     (7, 3)
-    >>> mu1, nu2 = sdef.mu('probe', frame, ww, 1), sdef.nu('probe', frame, ww, 2)
-    >>> mu_R_dot1, nu_L_dot2 = sdef.mu_R_dot('probe', frame, ww, 1, **p), sdef.nu_L_dot('probe', frame, ww, 2, **p)
+    >>> mu1, nu1 = sdef.mu('probe', frame, ww, 1), sdef.nu('probe', frame, ww, 1)
+    >>> mu_R_dot1, nu_L_dot1 = sdef.mu_R_dot('probe', frame, ww, 1, **p), sdef.nu_L_dot('probe', frame, ww, 1, **p)
     >>> eta_term = lambda mu, G, nu: np.einsum('Wa,aib,Wb->Wi', mu, G, nu)
-    >>> print(bool(np.allclose(eta_D_dot1, eta_term(mu_R_dot1, R[1], nu2) + eta_term(mu1, H[1], nu2)
-    ...                                    + eta_term(mu1, L[1], nu_L_dot2))))
+    >>> print(bool(np.allclose(eta_D_dot1, eta_term(mu_R_dot1, R[1], nu1) + eta_term(mu1, H[1], nu1)
+    ...                                    + eta_term(mu1, L[1], nu_L_dot1))))
     True
     >>> Jp1 = np.einsum('Wi,io->Wo', eta_D_dot1, D[1]) + np.einsum('Wi,io->Wo', sdef.eta('probe', frame, ww, 1), V[1])
     >>> print(bool(np.allclose(sdef.Jp('probe', frame, ww, 1, **p), Jp1)))
@@ -2707,7 +2709,7 @@ def mu_dot(
                                                 # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
                                                 # entries: index^d, int, len=d, elm_shape=W
 
-        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
         order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
@@ -2745,10 +2747,11 @@ def mu_dot(
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='mu_dot', space='P', shape='F+W+[(rL[0],)]+(rG_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='mu_dot', space='P', len='d+1', elm_shape='F+W+[(rL[0],)]+(rG[i],)')],
-]:  # rG_i = rG[i] at the bond i; with i None, every bond; rG[i] = rL[i] for i < d, rG[d] = rR[d]
-    """``mu_dot[i]``: the left of bond ``i`` with the raw direction at one of the sites ``0 .. i-1``, summed over the
-    sites, in the basis of the point's cores ``G`` (bond ``d`` in ``R``). Needs ``core_directions`` and ``centers``.
+    Annotated[Tuple[NDArray, ...], Spec(name='mu_dot', space='P', len='d', elm_shape='F+W+[(rL[0],)]+(rG[i],)')],
+]:  # rG_i = rG[i]; with i None, every site; rG[i] = rL[i] for i < d, rG[d] = rR[d]
+    """``mu_dot[i]``: what arrives at site ``i`` from the left, the left of bond ``i`` with the raw direction at one
+    of the sites ``0 .. i-1``, summed over the sites, in the basis of the point's cores ``G`` (bond ``d`` in ``R``).
+    Needs ``core_directions`` and ``centers``.
 
     At its site ``j`` the direction is ``G_dot[j]`` over ``D[j]``, or ``G[j]`` over ``D_dot[j]``; every other TT core
     is a ``G`` core. It is the derivative of the point's left side at bond ``i`` along ``(D_dot, G_dot)``.
@@ -2759,7 +2762,7 @@ def mu_dot(
     Returns
     -------
     NDArray or tuple of NDArray
-        One array; with ``i`` None, a tuple of ``d + 1`` of them.
+        One array; with ``i`` None, a tuple of ``d`` of them.
         ``mu_dot[i]``. shape=F+W+(rGi,)
 
     Examples
@@ -2783,7 +2786,7 @@ def mu_dot(
     >>> G_dot = [rng.standard_normal(core.shape) for core in G]
     >>> mu_dot = sdef.mu_dot('probe', frame, ww, core_directions=(D_dot, G_dot), centers=centers)
     >>> print([m.shape for m in mu_dot])                                   # W + (rGi,)
-    [(7, 1), (7, 2), (7, 3), (7, 1)]
+    [(7, 1), (7, 2), (7, 3)]
     >>> mu, xi = sdef.mu('probe', frame, ww), sdef.xi('probe', frame, ww)
     >>> xi_dot = sdef.xi_dot('probe', frame, ww, core_directions=(D_dot, G_dot))
     >>> mu_term = lambda mu, G, xi: np.einsum('Wa,aib,Wi->Wb', mu, G, xi)
@@ -2791,9 +2794,9 @@ def mu_dot(
     >>> print(bool(np.allclose(mu_dot[2], step)))
     True
     >>> plus, minus = ([X + e * X_dot for X, X_dot in zip(D + G, D_dot + G_dot)] for e in (1e-5, -1e-5))  # (D, G) moved
-    >>> left = lambda cores: sdef.mu('probe', (cores[:3],) + (cores[3:],) * 3, ww, 3)  # of the point (B, G, G, G)
+    >>> left = lambda cores: sdef.mu('probe', (cores[:3],) + (cores[3:],) * 3, ww, 2)  # of the point (B, G, G, G)
     >>> difference = (left(plus) - left(minus)) / 2e-5
-    >>> print(bool(np.allclose(mu_dot[3], difference)))
+    >>> print(bool(np.allclose(mu_dot[2], difference)))
     True
     """
     S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
@@ -2803,7 +2806,7 @@ def mu_dot(
         places = _raw_form(S, core_directions, range(i), range(i))
         terms = [_left_side(S, tt, tucker, i) for tt, tucker in places]
         return _taylor(S, _sum(terms, _zeros(S, _bond_size(_point(S, 'mu_dot'), i), 'L')))
-    return _each(i, range(S.d + 1), mu_dot_at, 'mu_dot')
+    return _each(i, range(S.d), mu_dot_at, 'mu_dot')
 
 
 ##############################################
@@ -2929,7 +2932,7 @@ def mu_tilde(
                                                 # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
                                                 # entries: index^d, int, len=d, elm_shape=W
 
-        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
         order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
@@ -2967,18 +2970,18 @@ def mu_tilde(
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='mu_tilde', space='P* flipped', shape='F+W+(rL_i,)+[(rR[d],)]')],
-    Annotated[Tuple[NDArray, ...], Spec(name='mu_tilde', space='P* flipped', len='d+1', elm_shape='F+W+(rL[i],)+[(rR[d],)]')],
-]:  # rL_i = rL[i] at the bond i; with i None, every bond
+    Annotated[Tuple[NDArray, ...], Spec(name='mu_tilde', space='P* flipped', len='d', elm_shape='F+W+(rL[i],)+[(rR[d],)]')],
+]:  # rL_i = rL[i]; with i None, every site
     """``mu_tilde[i]``: ``mu[i]`` with the seed in place of one of the inputs ``0 .. i-1``, summed over them. In the
     ``L`` basis. Needs ``y`` or ``w_tilde``.
 
     That is the probe kind. There is one ``mu_tilde`` per bond, not one per mode: it combines the seeds of every
-    mode on its side. For the probe kind it is the multiplier of ``nu_L_dot[i]``: with the direction wholly to the
+    mode on its side. For the probe kind it is the multiplier of ``nu_L_dot[i-1]``: with the direction wholly to the
     right of bond ``i``, the seed paired with ``Jp`` over the modes to the left of the bond is ``mu_tilde[i]`` paired
-    with ``nu_L_dot[i]``.
+    with ``nu_L_dot[i-1]``.
 
     For ``'apply'`` and ``'entries'`` the seed sits at bond ``d``, which no left side reaches, and ``mu_tilde`` is
-    zero; it is then not the multiplier of ``nu_L_dot[i]`` (that is the seed times ``mu[i]``, which has no name).
+    zero; it is then not the multiplier of ``nu_L_dot[i-1]`` (that is the seed times ``mu[i]``, which has no name).
 
     Recurrence, every kind: ``mu_tilde[i+1] = mu_term(mu_tilde[i], L[i], xi[i]) + mu_term(mu[i], L[i],
     xi_tilde[i])``, from ``mu_tilde[0] = 0``.
@@ -2986,7 +2989,7 @@ def mu_tilde(
     Returns
     -------
     NDArray or tuple of NDArray
-        One array; with ``i`` None, a tuple of ``d + 1`` of them.
+        One array; with ``i`` None, a tuple of ``d`` of them.
         ``mu_tilde[i]``. shape=F+W+(rLi,)
 
     Examples
@@ -3008,7 +3011,7 @@ def mu_tilde(
     >>> seed = dict(y=y, block_weight=0.5 + rng.random(3), centers=centers)   # the seed of z - y; a weight per mode
     >>> mu_tilde = sdef.mu_tilde('probe', frame, ww, **seed)
     >>> print([m.shape for m in mu_tilde])                                 # W + (rLi,)
-    [(7, 1), (7, 2), (7, 3), (7, 1)]
+    [(7, 1), (7, 2), (7, 3)]
     >>> mu, xi = sdef.mu('probe', frame, ww), sdef.xi('probe', frame, ww)
     >>> xi_tilde = sdef.xi_tilde('probe', frame, ww, **seed)
     >>> mu_term = lambda mu, G, xi: np.einsum('Wa,aib,Wi->Wb', mu, G, xi)
@@ -3024,7 +3027,7 @@ def mu_tilde(
         terms = [_left_side(S, S.L, S.D, i, seed)
                  for seed in _seeded(S, seed_M, range(i), False)]
         return _taylor(S, _sum(terms, _zeros(S, _bond_size(S.L, i), 'R')))
-    return _each(i, range(S.d + 1), mu_tilde_at, 'mu_tilde')
+    return _each(i, range(S.d), mu_tilde_at, 'mu_tilde')
 
 
 def nu_tilde(
@@ -3039,7 +3042,7 @@ def nu_tilde(
                                                 # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
                                                 # entries: index^d, int, len=d, elm_shape=W
 
-        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
         order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
@@ -3076,26 +3079,26 @@ def nu_tilde(
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='nu_tilde', space='P* flipped', shape='F+W+[(rL[0],)]+(rR_i,)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='nu_tilde', space='P* flipped', len='d+1', elm_shape='F+W+[(rL[0],)]+(rR[i],)')],
-]:  # rR_i = rR[i] at the bond i; with i None, every bond
+    Annotated[NDArray, Spec(name='nu_tilde', space='P* flipped', shape='F+W+[(rL[0],)]+(rR_i1,)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='nu_tilde', space='P* flipped', len='d', elm_shape='F+W+[(rL[0],)]+(rR[i+1],)')],
+]:  # rR_i1 = rR[i+1]; with i None, every site
     """``nu_tilde[i]``: ``nu[i]`` with the seed put in, in the ``R`` basis. Needs ``y`` or ``w_tilde``.
 
-    For ``'probe'`` the seed takes the place of one of the inputs ``i .. d-1``, summed over them. For ``'apply'``
+    For ``'probe'`` the seed takes the place of one of the inputs ``i+1 .. d-1``, summed over them. For ``'apply'``
     and ``'entries'`` it multiplies the boundary at bond ``d``, so ``nu_tilde[i]`` is the seed times ``nu[i]`` (as
-    polynomials in ``s``, when there are jets). For every kind it is the multiplier of ``mu_R_dot[i]``: with the
-    direction wholly to the left of bond ``i``, the seed paired with ``Jp`` (for probe, over the modes to the right
-    of the bond) is ``nu_tilde[i]`` paired with ``mu_R_dot[i]``.
+    polynomials in ``s``, when there are jets). For every kind it is the multiplier of ``mu_R_dot[i+1]``: with the
+    direction wholly to the left of bond ``i + 1``, the seed paired with ``Jp`` (for probe, over the modes to the right
+    of the bond) is ``nu_tilde[i]`` paired with ``mu_R_dot[i+1]``.
 
-    Recurrence, probe: ``nu_tilde[i] = nu_term(R[i], xi[i], nu_tilde[i+1]) + nu_term(R[i], xi_tilde[i], nu[i+1])``,
-    from ``nu_tilde[d] = 0``. Apply and entries: ``nu_tilde[i] = nu_term(R[i], xi[i], nu_tilde[i+1])``, from
-    ``nu_tilde[d] = w_tilde`` times the boundary vector.
+    Recurrence, probe: ``nu_tilde[i-1] = nu_term(R[i], xi[i], nu_tilde[i]) + nu_term(R[i], xi_tilde[i], nu[i])``,
+    from ``nu_tilde[d-1] = 0``. Apply and entries: ``nu_tilde[i-1] = nu_term(R[i], xi[i], nu_tilde[i])``, from
+    ``nu_tilde[d-1] = w_tilde`` times the boundary vector.
 
     Returns
     -------
     NDArray or tuple of NDArray
-        One array; with ``i`` None, a tuple of ``d + 1`` of them.
-        ``nu_tilde[i]``. shape=F+W+(rRi,)
+        One array; with ``i`` None, a tuple of ``d`` of them.
+        ``nu_tilde[i]``. shape=F+W+(rR(i+1),)
 
     Examples
     --------
@@ -3117,14 +3120,14 @@ def nu_tilde(
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
     >>> seed = dict(y=y, block_weight=0.5 + rng.random(3), centers=centers)   # the seed of z - y; a weight per mode
     >>> nu_tilde = sdef.nu_tilde('probe', frame, ww, **seed)
-    >>> print([n.shape for n in nu_tilde])                                 # W + (rRi,)
-    [(7, 1), (7, 3), (7, 2), (7, 1)]
+    >>> print([n.shape for n in nu_tilde])                                 # W + (rR(i+1),)
+    [(7, 3), (7, 2), (7, 1)]
     >>> nu, xi = sdef.nu('probe', frame, ww), sdef.xi('probe', frame, ww)
     >>> xi_tilde = sdef.xi_tilde('probe', frame, ww, **seed)
     >>> nu_term = lambda G, xi, nu: np.einsum('aib,Wi,Wb->Wa', G, xi, nu)
-    >>> print(bool(np.all(nu_tilde[3] == 0)))
+    >>> print(bool(np.all(nu_tilde[2] == 0)))
     True
-    >>> print(bool(np.allclose(nu_tilde[1], nu_term(R[1], xi[1], nu_tilde[2]) + nu_term(R[1], xi_tilde[1], nu[2]))))
+    >>> print(bool(np.allclose(nu_tilde[0], nu_term(R[1], xi[1], nu_tilde[1]) + nu_term(R[1], xi_tilde[1], nu[1]))))
     True
 
     Apply: the seed is one number per sample and enters at bond ``d``, so ``nu_tilde`` is the seed times ``nu``:
@@ -3140,18 +3143,19 @@ def nu_tilde(
     >>> frame = (D, U, L, R)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> c = rng.standard_normal(7)                                         # a seed of our own: W
-    >>> nu_tilde1 = sdef.nu_tilde('apply', frame, ww, 1, w_tilde=c)
-    >>> print(bool(np.allclose(nu_tilde1, c[:, None] * sdef.nu('apply', frame, ww, 1))))
+    >>> nu_tilde0 = sdef.nu_tilde('apply', frame, ww, 0, w_tilde=c)
+    >>> print(bool(np.allclose(nu_tilde0, c[:, None] * sdef.nu('apply', frame, ww, 0))))
     True
     """
     S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'nu_tilde'))
 
     def nu_tilde_at(i):
+        i = i + 1                                       # the bond to the right of site i
         terms = [_right_side(S, S.R, S.D, i, seed)
                  for seed in _seeded(S, seed_M, range(i, S.d), True)]
         return _taylor(S, _sum(terms, _zeros(S, _bond_size(S.R, i), 'L')))
-    return _each(i, range(S.d + 1), nu_tilde_at, 'nu_tilde')
+    return _each(i, range(S.d), nu_tilde_at, 'nu_tilde')
 
 
 def eta_tilde(
@@ -3214,8 +3218,8 @@ def eta_tilde(
     direction that is ``V[i]`` alone, the seed paired with ``Jp`` (for probe, over the modes other than ``i``) is
     ``eta_tilde[i]`` paired with ``xi_U_dot[i]``.
 
-    Recurrence, every kind: ``eta_tilde[i] = eta_term(mu_tilde[i], U[i], nu[i+1]) + eta_term(mu[i], U[i],
-    nu_tilde[i+1])``; for apply and entries the first term is zero.
+    Recurrence, every kind: ``eta_tilde[i] = eta_term(mu_tilde[i], U[i], nu[i]) + eta_term(mu[i], U[i],
+    nu_tilde[i])``; for apply and entries the first term is zero.
 
     Returns
     -------
@@ -3243,11 +3247,11 @@ def eta_tilde(
     >>> eta_tilde1 = sdef.eta_tilde('probe', frame, ww, 1, **seed)
     >>> print(eta_tilde1.shape)                                            # W + (nU1,)
     (7, 2)
-    >>> mu1, nu2 = sdef.mu('probe', frame, ww, 1), sdef.nu('probe', frame, ww, 2)
+    >>> mu1, nu1 = sdef.mu('probe', frame, ww, 1), sdef.nu('probe', frame, ww, 1)
     >>> mu_tilde1 = sdef.mu_tilde('probe', frame, ww, 1, **seed)
-    >>> nu_tilde2 = sdef.nu_tilde('probe', frame, ww, 2, **seed)
+    >>> nu_tilde1 = sdef.nu_tilde('probe', frame, ww, 1, **seed)
     >>> eta_term = lambda mu, G, nu: np.einsum('Wa,aib,Wb->Wi', mu, G, nu)
-    >>> print(bool(np.allclose(eta_tilde1, eta_term(mu_tilde1, U[1], nu2) + eta_term(mu1, U[1], nu_tilde2))))
+    >>> print(bool(np.allclose(eta_tilde1, eta_term(mu_tilde1, U[1], nu1) + eta_term(mu1, U[1], nu_tilde1))))
     True
     """
     S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
@@ -3273,7 +3277,7 @@ def nu_L_tilde(
                                                 # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
                                                 # entries: index^d, int, len=d, elm_shape=W
 
-        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
         order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
@@ -3310,27 +3314,27 @@ def nu_L_tilde(
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='nu_L_tilde', space='P* flipped', shape='F+W+[(rL[0],)]+(rG_i,)')],
+    Annotated[NDArray, Spec(name='nu_L_tilde', space='P* flipped', shape='F+W+[(rL[0],)]+(rG_i1,)')],
     Annotated[
-        Tuple[NDArray, ...], Spec(name='nu_L_tilde', space='P* flipped', len='d+1', elm_shape='F+W+[(rL[0],)]+(rG[i],)')
+        Tuple[NDArray, ...], Spec(name='nu_L_tilde', space='P* flipped', len='d', elm_shape='F+W+[(rL[0],)]+(rG[i+1],)')
     ],
-]:  # rG_i = rG[i] at the bond i; with i None, every bond; rG[i] = rL[i] for i < d, rG[d] = rR[d]
-    """``nu_L_tilde[i]``: ``nu_L[i]`` with the seed put in, in the basis of the point's cores ``G``: as ``nu_tilde[i]``
-    with ``G`` cores in place of ``R`` cores. Needs ``centers``, and ``y`` or ``w_tilde``.
+]:  # rG_i1 = rG[i+1]; with i None, every site; rG[i] = rL[i] for i < d, rG[d] = rR[d]
+    """``nu_L_tilde[i]``: ``nu_L[i]`` with the seed put in, in the basis of the point's cores ``G``: as
+    ``nu_tilde[i]`` with ``G`` cores in place of ``R`` cores. Needs ``centers``, and ``y`` or ``w_tilde``.
 
     It is the seeded right side at the base point ``(D, G)``, which ``Kp`` reads. For ``'probe'`` the seed takes
-    the place of one of the inputs ``i .. d-1``, summed over them; for ``'apply'`` and ``'entries'`` it is the seed
+    the place of one of the inputs ``i+1 .. d-1``, summed over them; for ``'apply'`` and ``'entries'`` it is the seed
     times ``nu_L[i]``.
 
-    Recurrence, probe: ``nu_L_tilde[i] = nu_term(G[i], xi[i], nu_L_tilde[i+1])
-    + nu_term(G[i], xi_tilde[i], nu_L[i+1])``, from ``nu_L_tilde[d] = 0``. Apply and entries: the first term only,
-    from ``nu_L_tilde[d] = w_tilde`` times the boundary vector.
+    Recurrence, probe: ``nu_L_tilde[i-1] = nu_term(G[i], xi[i], nu_L_tilde[i])
+    + nu_term(G[i], xi_tilde[i], nu_L[i])``, from ``nu_L_tilde[d-1] = 0``. Apply and entries: the first term only,
+    from ``nu_L_tilde[d-1] = w_tilde`` times the boundary vector.
 
     Returns
     -------
     NDArray or tuple of NDArray
-        One array; with ``i`` None, a tuple of ``d + 1`` of them.
-        ``nu_L_tilde[i]``. shape=F+W+(rGi,)
+        One array; with ``i`` None, a tuple of ``d`` of them.
+        ``nu_L_tilde[i]``. shape=F+W+(rG(i+1),)
 
     Examples
     --------
@@ -3350,13 +3354,13 @@ def nu_L_tilde(
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
     >>> seed = dict(y=y, block_weight=0.5 + rng.random(3), centers=centers)   # the seed of z - y; a weight per mode
     >>> nu_L_tilde = sdef.nu_L_tilde('probe', frame, ww, **seed)
-    >>> print([n.shape for n in nu_L_tilde])                               # W + (rGi,)
-    [(7, 1), (7, 2), (7, 3), (7, 1)]
+    >>> print([n.shape for n in nu_L_tilde])                               # W + (rG(i+1),)
+    [(7, 2), (7, 3), (7, 1)]
     >>> nu_L, xi = sdef.nu_L('probe', frame, ww, centers=centers), sdef.xi('probe', frame, ww)
     >>> xi_tilde = sdef.xi_tilde('probe', frame, ww, **seed)
     >>> nu_term = lambda G, xi, nu: np.einsum('aib,Wi,Wb->Wa', G, xi, nu)
-    >>> step = nu_term(G[1], xi[1], nu_L_tilde[2]) + nu_term(G[1], xi_tilde[1], nu_L[2])
-    >>> print(bool(np.allclose(nu_L_tilde[1], step)))
+    >>> step = nu_term(G[1], xi[1], nu_L_tilde[1]) + nu_term(G[1], xi_tilde[1], nu_L[1])
+    >>> print(bool(np.allclose(nu_L_tilde[0], step)))
     True
     """
     S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
@@ -3365,10 +3369,11 @@ def nu_L_tilde(
     G = _point(S, 'nu_L_tilde')
 
     def nu_L_tilde_at(i):
+        i = i + 1                                       # the bond to the right of site i
         terms = [_right_side(S, G, S.D, i, seed)
                  for seed in _seeded(S, seed_M, range(i, S.d), True)]
         return _taylor(S, _sum(terms, _zeros(S, _bond_size(G, i), 'L')))
-    return _each(i, range(S.d + 1), nu_L_tilde_at, 'nu_L_tilde')
+    return _each(i, range(S.d), nu_L_tilde_at, 'nu_L_tilde')
 
 
 def eta_D_tilde(
@@ -3431,8 +3436,8 @@ def eta_D_tilde(
     input other than input ``i``, summed over them; for ``'apply'`` and ``'entries'`` it is the seed times
     ``eta_D[i]``.
 
-    Recurrence, every kind: ``eta_D_tilde[i] = eta_term(mu_tilde[i], G[i], nu_L[i+1]) + eta_term(mu[i], G[i],
-    nu_L_tilde[i+1])``; for apply and entries the first term is zero.
+    Recurrence, every kind: ``eta_D_tilde[i] = eta_term(mu_tilde[i], G[i], nu_L[i]) + eta_term(mu[i], G[i],
+    nu_L_tilde[i])``; for apply and entries the first term is zero.
 
     Returns
     -------
@@ -3460,11 +3465,11 @@ def eta_D_tilde(
     >>> eta_D_tilde1 = sdef.eta_D_tilde('probe', frame, ww, 1, **seed)
     >>> print(eta_D_tilde1.shape)                                          # W + (nD1,)
     (7, 3)
-    >>> mu1, nu_L2 = sdef.mu('probe', frame, ww, 1), sdef.nu_L('probe', frame, ww, 2, centers=centers)
+    >>> mu1, nu_L1 = sdef.mu('probe', frame, ww, 1), sdef.nu_L('probe', frame, ww, 1, centers=centers)
     >>> mu_tilde1 = sdef.mu_tilde('probe', frame, ww, 1, **seed)
-    >>> nu_L_tilde2 = sdef.nu_L_tilde('probe', frame, ww, 2, **seed)
+    >>> nu_L_tilde1 = sdef.nu_L_tilde('probe', frame, ww, 1, **seed)
     >>> eta_term = lambda mu, G, nu: np.einsum('Wa,aib,Wb->Wi', mu, G, nu)
-    >>> print(bool(np.allclose(eta_D_tilde1, eta_term(mu_tilde1, G[1], nu_L2) + eta_term(mu1, G[1], nu_L_tilde2))))
+    >>> print(bool(np.allclose(eta_D_tilde1, eta_term(mu_tilde1, G[1], nu_L1) + eta_term(mu1, G[1], nu_L_tilde1))))
     True
     >>> corewise, at_point = (D, L, L, L), dict(seed, centers=(D, L))       # the point (D, L): one basis on each edge
     >>> print(bool(np.allclose(sdef.eta_tilde('probe', corewise, ww, 1, **at_point),
@@ -3604,7 +3609,7 @@ def mu_tilde_dot(
                                                 # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
                                                 # entries: index^d, int, len=d, elm_shape=W
 
-        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
         order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
@@ -3643,12 +3648,12 @@ def mu_tilde_dot(
 ) -> Union[
     Annotated[NDArray, Spec(name='mu_tilde_dot', space='P* flipped', shape='F+W+(rG_i,)+[(rR[d],)]')],
     Annotated[
-        Tuple[NDArray, ...], Spec(name='mu_tilde_dot', space='P* flipped', len='d+1', elm_shape='F+W+(rG[i],)+[(rR[d],)]')
+        Tuple[NDArray, ...], Spec(name='mu_tilde_dot', space='P* flipped', len='d', elm_shape='F+W+(rG[i],)+[(rR[d],)]')
     ],
-]:  # rG_i = rG[i] at the bond i; with i None, every bond; rG[i] = rL[i] for i < d, rG[d] = rR[d]
-    """``mu_tilde_dot[i]``: the left of bond ``i`` with the raw direction at one of the sites ``0 .. i-1`` and the
-    seed in place of one of the inputs ``0 .. i-1``, summed over both. In the basis of the point's cores ``G``. Needs
-    ``core_directions``, ``centers``, and ``y`` or ``w_tilde``.
+]:  # rG_i = rG[i]; with i None, every site; rG[i] = rL[i] for i < d, rG[d] = rR[d]
+    """``mu_tilde_dot[i]``: what arrives at site ``i`` from the left, the left of bond ``i`` with the raw direction
+    at one of the sites ``0 .. i-1`` and the seed in place of one of the inputs ``0 .. i-1``, summed over both. In
+    the basis of the point's cores ``G``. Needs ``core_directions``, ``centers``, and ``y`` or ``w_tilde``.
 
     That is the probe kind. The two may be at the same site: ``G_dot[j]`` over a ``D[j]`` that is applied to the
     seed, or ``G[j]`` over ``D_dot[j]`` applied to the seed. Zero for ``'apply'`` and ``'entries'``, whose seed no
@@ -3663,7 +3668,7 @@ def mu_tilde_dot(
     Returns
     -------
     NDArray or tuple of NDArray
-        One array; with ``i`` None, a tuple of ``d + 1`` of them.
+        One array; with ``i`` None, a tuple of ``d`` of them.
         ``mu_tilde_dot[i]``. shape=F+W+(rGi,)
 
     Examples
@@ -3691,7 +3696,7 @@ def mu_tilde_dot(
     >>> mu, mu_dot, mu_tilde, mu_tilde_dot = get('mu'), get('mu_dot'), get('mu_tilde'), get('mu_tilde_dot')
     >>> xi, xi_dot, xi_tilde, xi_tilde_dot = get('xi'), get('xi_dot'), get('xi_tilde'), get('xi_tilde_dot')
     >>> print([m.shape for m in mu_tilde_dot])                             # W + (rGi,)
-    [(7, 1), (7, 2), (7, 3), (7, 1)]
+    [(7, 1), (7, 2), (7, 3)]
     >>> mu_term = lambda mu, G, xi: np.einsum('Wa,aib,Wi->Wb', mu, G, xi)
     >>> step = (mu_term(mu_tilde_dot[1], G[1], xi[1]) + mu_term(mu_dot[1], G[1], xi_tilde[1])
     ...         + mu_term(mu_tilde[1], G[1], xi_dot[1]) + mu_term(mu[1], G[1], xi_tilde_dot[1])
@@ -3708,7 +3713,7 @@ def mu_tilde_dot(
                  for tt, tucker in _raw_form(S, core_directions, range(i), range(i))
                  for seed in _seeded(S, seed_M, range(i), False)]
         return _taylor(S, _sum(terms, _zeros(S, _bond_size(_point(S, 'mu_tilde_dot'), i), 'R')))
-    return _each(i, range(S.d + 1), mu_tilde_dot_at, 'mu_tilde_dot')
+    return _each(i, range(S.d), mu_tilde_dot_at, 'mu_tilde_dot')
 
 
 def nu_L_tilde_dot(
@@ -3723,7 +3728,7 @@ def nu_L_tilde_dot(
                                                 # apply:   input jets, P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],);
                                                 # entries: index^d, int, len=d, elm_shape=W
 
-        i:      Optional[int] = None,   # the bond, 0 .. d; None = every bond
+        i:      Optional[int] = None,   # the site, 0 .. d-1; None = every site
         order:  Tuple[int, ...] = (),   # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         coordinates: Optional[Tuple[
@@ -3760,30 +3765,30 @@ def nu_L_tilde_dot(
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='nu_L_tilde_dot', space='P* flipped', shape='F+W+[(rL[0],)]+(rG_i,)')],
+    Annotated[NDArray, Spec(name='nu_L_tilde_dot', space='P* flipped', shape='F+W+[(rL[0],)]+(rG_i1,)')],
     Annotated[
-        Tuple[NDArray, ...], Spec(name='nu_L_tilde_dot', space='P* flipped', len='d+1', elm_shape='F+W+[(rL[0],)]+(rG[i],)')
+        Tuple[NDArray, ...], Spec(name='nu_L_tilde_dot', space='P* flipped', len='d', elm_shape='F+W+[(rL[0],)]+(rG[i+1],)')
     ],
-]:  # rG_i = rG[i] at the bond i; with i None, every bond; rG[i] = rL[i] for i < d, rG[d] = rR[d]
-    """``nu_L_tilde_dot[i]``: the right of bond ``i`` with the raw direction at one of the sites ``i .. d-1`` and the
-    seed put in, summed over both. In the basis of the point's cores ``G``. Needs ``core_directions``, ``centers``,
-    and ``y`` or ``w_tilde``.
+]:  # rG_i1 = rG[i+1]; with i None, every site; rG[i] = rL[i] for i < d, rG[d] = rR[d]
+    """``nu_L_tilde_dot[i]``: what arrives at site ``i`` from the right, the right of bond ``i + 1`` with the raw
+    direction at one of the sites ``i+1 .. d-1`` and the seed put in, summed over both. In the basis of the point's
+    cores ``G``. Needs ``core_directions``, ``centers``, and ``y`` or ``w_tilde``.
 
-    For ``'probe'`` the seed takes the place of one of the inputs ``i .. d-1``, which may be at the site of the
+    For ``'probe'`` the seed takes the place of one of the inputs ``i+1 .. d-1``, which may be at the site of the
     direction. For ``'apply'`` and ``'entries'`` it multiplies the boundary at bond ``d``, so this is the seed times
     ``nu_L_dot[i]`` in its raw form. For every kind it is the derivative of ``nu_L_tilde[i]`` along
     ``(D_dot, G_dot)`` with the seed held fixed.
 
-    Recurrence, six terms, every kind: ``nu_L_tilde_dot[i]`` is the sum of ``nu_term`` of
+    Recurrence, six terms, every kind: ``nu_L_tilde_dot[i-1]`` is the sum of ``nu_term`` of
     ``(G, xi, nu_L_tilde_dot)``, ``(G, xi_tilde, nu_L_dot)``, ``(G, xi_dot, nu_L_tilde)``,
     ``(G, xi_tilde_dot, nu_L)``, ``(G_dot, xi, nu_L_tilde)`` and ``(G_dot, xi_tilde, nu_L)`` at site ``i``, from
-    ``nu_L_tilde_dot[d] = 0``. For apply and entries the three terms with ``xi_tilde`` or ``xi_tilde_dot`` are zero.
+    ``nu_L_tilde_dot[d-1] = 0``. For apply and entries the three terms with ``xi_tilde`` or ``xi_tilde_dot`` are zero.
 
     Returns
     -------
     NDArray or tuple of NDArray
-        One array; with ``i`` None, a tuple of ``d + 1`` of them.
-        ``nu_L_tilde_dot[i]``. shape=F+W+(rGi,)
+        One array; with ``i`` None, a tuple of ``d`` of them.
+        ``nu_L_tilde_dot[i]``. shape=F+W+(rG(i+1),)
 
     Examples
     --------
@@ -3809,13 +3814,13 @@ def nu_L_tilde_dot(
     >>> get = lambda name: getattr(sdef, name)('probe', frame, ww, **both)
     >>> nu, nu_dot, nu_tilde, nu_tilde_dot = get('nu_L'), get('nu_L_dot'), get('nu_L_tilde'), get('nu_L_tilde_dot')
     >>> xi, xi_dot, xi_tilde, xi_tilde_dot = get('xi'), get('xi_dot'), get('xi_tilde'), get('xi_tilde_dot')
-    >>> print([n.shape for n in nu_tilde_dot])                             # W + (rGi,)
-    [(7, 1), (7, 2), (7, 3), (7, 1)]
+    >>> print([n.shape for n in nu_tilde_dot])                             # W + (rG(i+1),)
+    [(7, 2), (7, 3), (7, 1)]
     >>> nu_term = lambda G, xi, nu: np.einsum('aib,Wi,Wb->Wa', G, xi, nu)
-    >>> step = (nu_term(G[1], xi[1], nu_tilde_dot[2]) + nu_term(G[1], xi_tilde[1], nu_dot[2])
-    ...         + nu_term(G[1], xi_dot[1], nu_tilde[2]) + nu_term(G[1], xi_tilde_dot[1], nu[2])
-    ...         + nu_term(G_dot[1], xi[1], nu_tilde[2]) + nu_term(G_dot[1], xi_tilde[1], nu[2]))
-    >>> print(bool(np.all(nu_tilde_dot[3] == 0)), bool(np.allclose(nu_tilde_dot[1], step)))
+    >>> step = (nu_term(G[1], xi[1], nu_tilde_dot[1]) + nu_term(G[1], xi_tilde[1], nu_dot[1])
+    ...         + nu_term(G[1], xi_dot[1], nu_tilde[1]) + nu_term(G[1], xi_tilde_dot[1], nu[1])
+    ...         + nu_term(G_dot[1], xi[1], nu_tilde[1]) + nu_term(G_dot[1], xi_tilde[1], nu[1]))
+    >>> print(bool(np.all(nu_tilde_dot[2] == 0)), bool(np.allclose(nu_tilde_dot[0], step)))
     True True
     """
     S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
@@ -3823,11 +3828,12 @@ def nu_L_tilde_dot(
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'nu_L_tilde_dot'))
 
     def nu_L_tilde_dot_at(i):
+        i = i + 1                                       # the bond to the right of site i
         terms = [_right_side(S, tt, tucker, i, seed)
                  for tt, tucker in _raw_form(S, core_directions, range(i, S.d), range(i, S.d))
                  for seed in _seeded(S, seed_M, range(i, S.d), True)]
         return _taylor(S, _sum(terms, _zeros(S, _bond_size(_point(S, 'nu_L_tilde_dot'), i), 'L')))
-    return _each(i, range(S.d + 1), nu_L_tilde_dot_at, 'nu_L_tilde_dot')
+    return _each(i, range(S.d), nu_L_tilde_dot_at, 'nu_L_tilde_dot')
 
 
 def eta_D_tilde_dot(
@@ -3925,8 +3931,8 @@ def eta_D_tilde_dot(
     >>> both = dict(core_directions=(D_dot, G_dot), y=y, centers=centers)  # the raw direction; the residual's seed
     >>> get = lambda name, i: getattr(sdef, name)('probe', frame, ww, i, **both)
     >>> mu, mu_dot, mu_tilde, mu_tilde_dot = get('mu', 1), get('mu_dot', 1), get('mu_tilde', 1), get('mu_tilde_dot', 1)
-    >>> nu, nu_dot = get('nu_L', 2), get('nu_L_dot', 2)
-    >>> nu_tilde, nu_tilde_dot = get('nu_L_tilde', 2), get('nu_L_tilde_dot', 2)
+    >>> nu, nu_dot = get('nu_L', 1), get('nu_L_dot', 1)
+    >>> nu_tilde, nu_tilde_dot = get('nu_L_tilde', 1), get('nu_L_tilde_dot', 1)
     >>> eta_D_tilde_dot1 = get('eta_D_tilde_dot', 1)
     >>> print(eta_D_tilde_dot1.shape)                                      # W + (nD1,)
     (7, 3)
@@ -4246,7 +4252,7 @@ def Jp(
     tangent vector.
 
     In the engine: ``Jp[i] = z_term(eta_D_dot[i], D[i]) + z_term(eta[i], V[i])``; for apply and entries,
-    ``mu_R_dot[d]`` contracted with the boundary vector of bond ``d`` (with ones, summed).
+    the left of bond ``d`` with the direction in it (one step beyond ``mu_R_dot[d-1]``) contracted with the boundary vector of bond ``d`` (with ones, summed).
 
     Returns
     -------
@@ -4833,8 +4839,8 @@ def H_tilde(
     ``i`` taken out (``L`` cores to its left, ``R`` cores to its right) and the seed put in, summed over the samples.
     Needs ``y`` or ``w_tilde``.
 
-    In the engine it is the coefficient of ``s^order`` of ``H_term(mu_tilde[i], xi[i], nu[i+1])
-    + H_term(mu[i], xi_tilde[i], nu[i+1]) + H_term(mu[i], xi[i], nu_tilde[i+1])``, the contraction
+    In the engine it is the coefficient of ``s^order`` of ``H_term(mu_tilde[i], xi[i], nu[i])
+    + H_term(mu[i], xi_tilde[i], nu[i]) + H_term(mu[i], xi[i], nu_tilde[i])``, the contraction
     ``'Wa,Wi,Wb->aib'``. For ``'apply'`` and ``'entries'`` only the third term is there: ``mu_tilde`` and
     ``xi_tilde`` are zero.
 
@@ -4867,9 +4873,9 @@ def H_tilde(
     (2, 3, 2)
     >>> get = lambda name, i: getattr(sdef, name)('probe', frame, ww, i, y=y, centers=centers)
     >>> H_term = lambda mu, xi, nu: np.einsum('Wa,Wi,Wb->aib', mu, xi, nu)
-    >>> print(bool(np.allclose(H_tilde1, H_term(get('mu_tilde', 1), get('xi', 1), get('nu', 2))
-    ...                                  + H_term(get('mu', 1), get('xi_tilde', 1), get('nu', 2))
-    ...                                  + H_term(get('mu', 1), get('xi', 1), get('nu_tilde', 2)))))
+    >>> print(bool(np.allclose(H_tilde1, H_term(get('mu_tilde', 1), get('xi', 1), get('nu', 1))
+    ...                                  + H_term(get('mu', 1), get('xi_tilde', 1), get('nu', 1))
+    ...                                  + H_term(get('mu', 1), get('xi', 1), get('nu_tilde', 1)))))
     True
     """
     S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
@@ -5035,7 +5041,7 @@ def H_tilde_dot(
     direction can only be ``D_dot[i]``. Needs ``core_directions``, ``centers``, and ``y`` or ``w_tilde``.
 
     In the engine it is the coefficient of ``s^order`` of nine ``H_term`` s of ``mu[i]``, ``xi[i]`` and
-    ``nu_L[i+1]``: the tilde on one of the three and the dot on one of the three. Three terms have both on the same
+    ``nu_L[i]``: the tilde on one of the three and the dot on one of the three. Three terms have both on the same
     variable (its tilde-dot); six have them on two different ones. For ``'apply'`` and ``'entries'`` only the three
     with the tilde on ``nu_L`` are there (``mu_dot`` with ``nu_L_tilde``, ``xi_dot`` with ``nu_L_tilde``, and
     ``nu_L_tilde_dot``): every tilde grade of ``mu`` and ``xi`` is zero.
@@ -5073,7 +5079,7 @@ def H_tilde_dot(
     >>> grades = ('', '_dot', '_tilde', '_tilde_dot')
     >>> mu = {g: getattr(sdef, 'mu' + g)('probe', frame, ww, 1, **both) for g in grades}
     >>> xi = {g: getattr(sdef, 'xi' + g)('probe', frame, ww, 1, **both) for g in grades}
-    >>> nu = {g: getattr(sdef, 'nu_L' + g)('probe', frame, ww, 2, **both) for g in grades}
+    >>> nu = {g: getattr(sdef, 'nu_L' + g)('probe', frame, ww, 1, **both) for g in grades}
     >>> H_term = lambda mu, xi, nu: np.einsum('Wa,Wi,Wb->aib', mu, xi, nu)
     >>> same = [('_tilde_dot', '', ''), ('', '_tilde_dot', ''), ('', '', '_tilde_dot')]   # both marks on one variable
     >>> three = ('', '_dot', '_tilde')

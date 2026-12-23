@@ -205,9 +205,7 @@ def name_problems(variable: str, member: bool, kind: typ.Optional[str], leaves: 
         if member or index == 'one':
             if lf.leaf.keyword != 'shape' or old:
                 out.append('%s: %s, so one array' % (variable, 'one member' if member else 'one per call'))
-        elif index == 'bond' and length != ('d', 1):
-            out.append('%s: a bond variable, so len=d+1' % variable)
-        elif index in ('site', 'mode') and not per_mode:
+        elif index in ('site', 'mode', 'bond') and not per_mode:
             out.append('%s: a %s variable, so len=d' % (variable, index))
         has_jets = bool(terms) and isinstance(terms[0], Group) and terms[0].name in JET_BLOCKS
         if jets == 'none' and has_jets:
@@ -221,6 +219,8 @@ def name_problems(variable: str, member: bool, kind: typ.Optional[str], leaves: 
         elif size is not None:
             letters = ('rL', 'rR') if size == 'rG' else (size,)
             axis = _last_axis(terms)
+            if index == 'bond' and variable.startswith('nu') and axis is not None and axis.index and axis.index[1] == 1:
+                axis = axis._replace(index=(axis.index[0], 0))          # nu[i] is on bond i + 1
             fits = _is(axis, letters, old) or member and axis is not None and axis.index is None and (
                 axis.name in letters or str(axis.name).startswith(STEP_LETTERS[size]))
             if not fits:

@@ -157,16 +157,10 @@ def _assert_close(test, got, expected, msg, rtol=1e-10):
         test.assertLessEqual(float(np.abs(a - b).max()) if a.size else 0.0, rtol * scale, msg)
 
 
-# The entries computed through the two end cores themselves: the frame's left side at bond d (through L[d-1]) and
-# its right side at bond 0 (through R[0]), and their seeded forms. No output of a whole call reads them.
-_THROUGH_THE_END_CORES = {'mu': -1, 'mu_tilde': -1, 'nu': 0, 'nu_tilde': 0}
-
-
 class TestJunkInTheEndCores(unittest.TestCase):
     """With junk in ``L[d-1]`` and ``R[0]`` and the true centers passed, every public variable of every kind is the
-    one on the untouched frame: values, ``Jp``, ``g``, ``JtJp``, ``Kp``, the seeds and every chain. The exception is
-    the entries computed through the two cores themselves, ``mu[d]``, ``nu[0]`` and their tildes, which are left out
-    of the comparison."""
+    one on the untouched frame: values, ``Jp``, ``g``, ``JtJp``, ``Kp``, the seeds and every chain. The two
+    cores are read by what the piece sends, ``outgoing_right`` and ``outgoing_left``, alone."""
 
     def setUp(self):
         self.rng = np.random.default_rng(0)
@@ -181,9 +175,6 @@ class TestJunkInTheEndCores(unittest.TestCase):
             clean, dirty = run(kind, names), run(kind, names, frame=junk)
             for name in names:
                 a, b = clean[name], dirty[name]
-                if name in _THROUGH_THE_END_CORES:          # leave out the one entry computed through an end core
-                    k = _THROUGH_THE_END_CORES[name] % len(a)
-                    a, b = [x for i, x in enumerate(a) if i != k], [x for i, x in enumerate(b) if i != k]
                 with self.subTest(layer=layer, case=case, kind=kind, name=name):
                     _assert_close(self, b, a, name, rtol=1e-12)
 
@@ -278,9 +269,9 @@ class TestAgainstTheDenseReference(unittest.TestCase):
         self.assertLess(L[-1].shape[-1], R[-1].shape[-1])           # rL[d] < rR[d]
         self.assertLess(R[0].shape[-3], L[0].shape[-3])             # rR[0] < rL[0]
         P = _Problem((D, U, L, R), centers, self.rng)
-        got = P.ragged('probe', ('mu', 'nu_L', 'mu_dot', 'nu_L_dot', 'nu_L_tilde', 'mu_tilde_dot', 'nu_L_tilde_dot'))
-        self.assertEqual(got['mu'][-1].shape[-1], L[-1].shape[-1])
-        for name in ('nu_L', 'mu_dot', 'nu_L_dot', 'nu_L_tilde', 'mu_tilde_dot', 'nu_L_tilde_dot'):
+        got = P.ragged('probe', ('mu', 'nu_L', 'nu_L_dot', 'nu_L_tilde', 'nu_L_tilde_dot'))
+        self.assertEqual(got['mu'][0].shape[-1], L[0].shape[-3])
+        for name in ('nu_L', 'nu_L_dot', 'nu_L_tilde', 'nu_L_tilde_dot'):
             self.assertEqual(got[name][-1].shape[-1], R[-1].shape[-1], name)
         frame_only = sv.sampling_variables('probe', (D, U, L, R), P.ww, ('nu_L_dot',), order=P.order,
                                            coordinates=P.coordinates)[0]

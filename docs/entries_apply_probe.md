@@ -398,8 +398,9 @@ The engine names a sampling variable `<letter>[_<basis>][_tilde][_dot]`. The let
 contracted; `_dot` marks a direction put in, `_tilde` the residual put in (the transpose sweep); the basis is the
 frame store the open edge is written in, spelled only where it is not the usual one (`L` for `mu`, `R` for `nu`, `D`
 for `xi`, `U` for `eta`). Each variable is defined, as one dense contraction, by the function of its name in
-`backend/reference/sampling_definitions.py`. The paper numbers the cores from 1 and the code from 0; the bonds
-are `0..d` in both, so the paper's `μᵢ`, `νᵢ` are `mu[i]`, `nu[i]`, and its `ξᵢ`, `ηᵢ` are `xi[i-1]`, `eta[i-1]`.
+`backend/reference/sampling_definitions.py`. The paper numbers the cores from 1 and the code from 0, and in
+the code `mu[i]` and `nu[i]` are what arrives at core `i` from the left and from the right. So the paper's `μᵢ` is `mu[i]`,
+and its `νᵢ`, `ξᵢ`, `ηᵢ` are `nu[i-1]`, `xi[i-1]`, `eta[i-1]`.
 
 **A probe (§6.2.1, Algorithm 5)** — the `i`-th probe contracts with all probing vectors except the
 `i`-th, leaving index `i` free. Edge variables ↔ code:

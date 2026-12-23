@@ -115,7 +115,7 @@ class TestAgainstTheManifoldCall(unittest.TestCase):
     def test_at_the_base_point(self):
         """At a frame of a Tucker tensor train with its centers (``t3_orthogonal_representations``), the corewise
         point ``(D, G)`` is the frame's base point: the corewise ``nu`` is the manifold ``nu_L``, ``eta`` is ``eta_D``;
-        ``mu`` (but at bond ``d``, which the frame's sweep reaches through ``L[d-1]``), ``z`` (through ``Vc`` on the
+        ``mu``, ``z`` (through ``Vc`` on the
         frame, through ``D`` on the point) and ``Kp`` (a raw direction at the base point, in both) are the same."""
         import t3toolbox.tucker_tensor_train as t3
         import t3toolbox.backend.algebra.fv_conversions as fvc
@@ -139,8 +139,6 @@ class TestAgainstTheManifoldCall(unittest.TestCase):
                 manifold = sv.sampling_variables('probe', frame, sample, [b for _, b in pairs], centers=centers,
                                                  **arguments)
                 for (name, _), a, b in zip(pairs, got, manifold):
-                    if name == 'mu':
-                        a, b = a[:-1], b[:-1]
                     with self.subTest(problem=problem_name, jets=case.label, name=name):
                         for x_, y_ in zip(tsv.arrays_of(a), tsv.arrays_of(b)):
                             self.assertLessEqual(defs.relative_error(x_, y_), 1e-9)
@@ -233,12 +231,12 @@ class TestEachSweepOnce(unittest.TestCase):
         """Derived by hand from the corewise graph: one sweep of each family (``nu_step`` makes the one ``nu``)."""
         problem = defs.small()
         d = problem.d
-        plain = {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d, 'r_step': 1}
-        adjoint = dict(plain, w_tilde_step=1, xi_tilde_step=d, mu_tilde_step=d, nu_tilde_step=d)
+        plain = {'xi_step': d, 'mu_step': d - 1, 'nu_step': d - 1, 'eta_step': d, 'z_step': d, 'r_step': 1}
+        adjoint = dict(plain, w_tilde_step=1, xi_tilde_step=d, mu_tilde_step=d - 1, nu_tilde_step=d - 1)
         expected = {
             ('z', 'g'): dict(adjoint, eta_tilde_top_step=d, V_tilde_step=d, H_tilde_step=d, g_step=1),
-            ('Kp',): dict(adjoint, xi_dot_step=d, mu_dot_step=d, nu_dot_step=d, eta_dot_step=d, xi_tilde_dot_step=d,
-                          mu_tilde_dot_step=d, nu_tilde_dot_step=d, eta_tilde_dot_top_step=d, V_tilde_dot_step=d,
+            ('Kp',): dict(adjoint, xi_dot_step=d, mu_dot_step=d - 1, nu_dot_step=d - 1, eta_dot_step=d, xi_tilde_dot_step=d,
+                          mu_tilde_dot_step=d - 1, nu_tilde_dot_step=d - 1, eta_tilde_dot_top_step=d, V_tilde_dot_step=d,
                           H_tilde_dot_step=d, g_step=1),
         }
         for want, counts in expected.items():

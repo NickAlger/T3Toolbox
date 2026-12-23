@@ -133,8 +133,9 @@ A tangent's legs are its frame's `left_ranks[0]` and
 `right_ranks[d]`.
 
 Two pieces of a chain reproduce the whole: their transfer matrices multiply, and a piece sampled with its
-neighbour's contribution as its boundary vector gives the whole's value. That contribution is the far entry of the
-sampling engine's left chain `mu[d]` (or of its right chain, `nu[0]`), one per sample:
+neighbour's contribution as its boundary vector gives the whole's value. The sampling
+engine gives that contribution under the name `'outgoing_right'` (from the piece on its right, `'outgoing_left'`), one
+per sample:
 
 ```python
 >>> import numpy as np
@@ -153,10 +154,11 @@ sampling engine's left chain `mu[d]` (or of its right chain, `nu[0]`), one per s
 ((5, 2, 4), (5, 4, 3))
 >>> bool(np.allclose(np.einsum('wak,wkb->wab', Ta, Tb), T))
 True
->>> (mu,) = sampling_variables.sampling_variables('apply', a.data, ww[:2], ('mu',))
->>> mu[-1].shape                                                      # what a contributes at the cut, per sample
+>>> (message,) = sampling_variables.sampling_variables('apply', a.data, ww[:2], ('outgoing_right',))
+>>> mu = message[0]                                                   # the part that is not a derivative
+>>> mu.shape                                                          # what a contributes at the cut, per sample
 (5, 4)
->>> np.round(b.apply(ww[2:], left_boundary=mu[-1]), 4)
+>>> np.round(b.apply(ww[2:], left_boundary=mu), 4)
 array([-1419.3337,    -6.8204,  -816.8046,  1389.8406,  -152.5105])
 >>> np.round(x.apply(ww), 4)
 array([-1419.3337,    -6.8204,  -816.8046,  1389.8406,  -152.5105])
@@ -164,13 +166,13 @@ array([-1419.3337,    -6.8204,  -816.8046,  1389.8406,  -152.5105])
 ```
 
 The sampling engine (`sampling_variables`) takes the same two arguments. The boundary vector is the start of its plain
-sweeps (`mu[0]`, `nu[d]`); every other start (the dot and tilde chains) the engine derives from it, and a caller
+sweeps (`mu[0]`, `nu[d-1]`); every other start (the dot and tilde chains) the engine derives from it, and a caller
 sets none. Its variables are stated, with the axes an open leg adds to each, in
 [the sampling variables](sampling_variables.md#boundary-data). A held variable (`HeldVariables`) depends on the
 boundary data it was computed with: hand it back only to a call with the same.
 
-On the uniform layer a vector has the leg's real length and closes its real slots in order, and an outgoing `mu[d]` is
-read at the real slots of its bond. A uniform `probe` returns a `PackedVectors`, which keeps the mode edge last, so its
+On the uniform layer a vector has the leg's real length and closes its real slots in order, and an outgoing message is
+given at the real slots of its bond. A uniform `probe` returns a `PackedVectors`, which keeps the mode edge last, so its
 right leg cannot be open there; the backend's `ut3_sampling.ut3_probe` returns it as above.
 
 ## Segments

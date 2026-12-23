@@ -54,6 +54,11 @@ def names_of(cell):
     return tuple(re.findall(r'`([^`]+)`', cell))
 
 
+def no_ends(graph):
+    """The rows but those of the chains' outgoing ends, which are derived (``_with_ends``)."""
+    return tuple(rule for rule in graph if not rule.name.startswith(sv._OUT))
+
+
 def held_for(facts):
     """The held names a set of facts implies: ``Jp`` and ``JtJp_seed`` when the facts say they are held (the routes of
     ``JtJp`` with no direction)."""
@@ -65,8 +70,8 @@ class TestGraph(unittest.TestCase):
 
     def test_the_docstring_table_is_the_graph_row_for_row(self):
         rows = doc_table('| Variable | Driver | Step | Reads | Needs | K | Start |')
-        self.assertEqual(len(rows), len(sv._PROBE_GRAPH))
-        for row, rule in zip(rows, sv._PROBE_GRAPH):
+        self.assertEqual(len(rows), len(no_ends(sv._PROBE_GRAPH)))
+        for row, rule in zip(rows, no_ends(sv._PROBE_GRAPH)):
             with self.subTest(row=' | '.join(row)):
                 name, driver, step, reads, needs, K, start = row
                 self.assertEqual(start or None, rule.start if not isinstance(rule.start, tuple)
@@ -143,7 +148,7 @@ class TestGraph(unittest.TestCase):
         self.assertTrue(mu_tilde[1].any() and nu_tilde[-2].any())
 
     def test_the_bond_offsets_and_the_shape_table(self):
-        """A site op reads the left of bond ``i`` (``mu``) and the right of bond ``i + 1`` (``nu``); every bond
+        """``mu[i]`` is the left of bond ``i`` and ``nu[i]`` the right of bond ``i + 1``; every bond
         variable is made by a sweep (or is a route over one), and every sweep makes a bond variable whose letter, read
         after a private prefix by ``_base``, has an offset."""
         self.assertEqual(sv._BOND_OFFSET, {'mu': 0, 'nu': 1})
@@ -154,14 +159,14 @@ class TestGraph(unittest.TestCase):
         rows = {rule.name: rule for rule in sv._PROBE_GRAPH}
         for rule in sv._PROBE_GRAPH:
             with self.subTest(name=rule.name):
-                is_sweep = rule.step[0] in ('left', 'right')
+                is_sweep = rule.step[0] in ('left', 'right', 'last', 'first')      # a sweep, or its outgoing end
                 is_bond = sv._SHAPES[sv._table_name(rule.name)][0] == 'bond' if rule.name not in (
                     'f', 'r_block_norm_sq', 'y_norm_sq', 'y_block_norm_sq', 'g', 'Jp_norm_sq', 'JtJp', 'Kp') else False
                 if rule.step == ('whole', 'identity_step'):                 # a route over a private node
                     self.assertEqual(is_bond, rows[rule.reads[0]].step[0] in ('left', 'right'))
                 else:
                     self.assertEqual(is_bond, is_sweep)
-                if is_sweep:
+                if rule.step[0] in ('left', 'right'):
                     self.assertIn(sv._letter(rule.name), sv._BOND_OFFSET)
                     self.assertIn(rule.reads[0], sv._STORES)                # the store it sweeps through
                     self.assertEqual(rule.step[0], 'left' if sv._letter(rule.name) == 'mu' else 'right')
@@ -169,8 +174,8 @@ class TestGraph(unittest.TestCase):
         mu, nu, eta = sv.sampling_variables('probe', problem.frame, problem.ww, ('mu', 'nu', 'eta'),
                                             centers=problem.centers)
         U = problem.frame[1]
-        for i in range(problem.d):                                         # eta[i] from mu[i] and nu[i+1]
-            expected = np.einsum('Wa,aib,Wb->Wi', mu[i], U[i], nu[i + 1])
+        for i in range(problem.d):                                         # eta[i] from mu[i] and nu[i]
+            expected = np.einsum('Wa,aib,Wb->Wi', mu[i], U[i], nu[i])
             self.assertLessEqual(defs.relative_error(eta[i], expected), 1e-12)
 
     def test_the_direction_operands_and_their_masks(self):
@@ -186,7 +191,7 @@ class TestGraph(unittest.TestCase):
 
     def test_carries_K_is_a_field_of_every_row(self):
         self.assertIn('carries_K', sv.Rule._fields)
-        with_K = {rule.name for rule in sv._PROBE_GRAPH if rule.carries_K}
+        with_K = {rule.name for rule in no_ends(sv._PROBE_GRAPH) if rule.carries_K}
         self.assertEqual(with_K, {'xi_U_dot', 'mu_R_dot', '_frame.nu_L_dot', 'nu_L_dot', '_frame.eta_D_dot',
                                   'eta_D_dot', 'Jp', 'Jp_norm_sq', 'JtJp', 'xi_dot', 'mu_dot', '_raw.nu_L_dot',
                                   '_raw.eta_D_dot', 'xi_tilde_dot', 'mu_tilde_dot', 'nu_L_tilde_dot', 'eta_D_tilde_dot',
@@ -228,7 +233,7 @@ class TestGraph(unittest.TestCase):
         """The apply kind's table lists the rows of its manifold graph that are not in the shared blocks, row for
         row, its twins included; a start is written as the product of its names."""
         shared = set(sv._PLAIN_ROWS + sv._RESIDUAL_ROWS + sv._DOT_ROWS + sv._DOT_SUM_ROWS)
-        own = [rule for rule in sv._GRAPHS['apply', '_manifold'] if rule not in shared]
+        own = [rule for rule in no_ends(sv._GRAPHS['apply', '_manifold']) if rule not in shared]
         rows = doc_table("| Apply's own row | Driver | Step | Reads | Needs | K | Start |")
         self.assertEqual(len(rows), len(own))
         for row, rule in zip(rows, own):
@@ -245,10 +250,10 @@ class TestGraph(unittest.TestCase):
         """The probe and apply rows are the shared blocks and each kind's own, in order; every graph's reads and
         start nodes are made by it, a store or an argument; every step is a function of the step module; every
         sweep's start is a named value or a node the graph makes."""
-        self.assertEqual(sv._PROBE_ROWS, sv._PLAIN_ROWS + sv._PROBE_Z_ROWS + sv._RESIDUAL_ROWS + sv._PROBE_ADJOINT_ROWS
-                         + sv._DOT_ROWS + sv._PROBE_JP_ROWS + sv._DOT_SUM_ROWS + sv._PROBE_CURVATURE_ROWS)
-        self.assertEqual(sv._APPLY_ROWS, sv._PLAIN_ROWS + sv._APPLY_Z_ROWS + sv._RESIDUAL_ROWS + sv._APPLY_ADJOINT_ROWS
-                         + sv._DOT_ROWS + sv._APPLY_JP_ROWS + sv._DOT_SUM_ROWS + sv._APPLY_CURVATURE_ROWS)
+        self.assertEqual(sv._PROBE_ROWS, sv._with_ends(sv._PLAIN_ROWS + sv._PROBE_Z_ROWS + sv._RESIDUAL_ROWS + sv._PROBE_ADJOINT_ROWS
+                         + sv._DOT_ROWS + sv._PROBE_JP_ROWS + sv._DOT_SUM_ROWS + sv._PROBE_CURVATURE_ROWS))
+        self.assertEqual(sv._APPLY_ROWS, sv._with_ends(sv._PLAIN_ROWS + sv._APPLY_Z_ROWS + sv._RESIDUAL_ROWS + sv._APPLY_ADJOINT_ROWS
+                         + sv._DOT_ROWS + sv._APPLY_JP_ROWS + sv._DOT_SUM_ROWS + sv._APPLY_CURVATURE_ROWS))
         self.assertEqual(sv._ENTRIES_ROWS, sv._ENTRIES_OWN_ROWS + sv._entries(sv._APPLY_ROWS))
         self.assertEqual([rule.name for rule in sv._ENTRIES_OWN_ROWS], ['w'])
         self.assertEqual(set(sv._GRAPHS), {(kind, call) for kind in ('probe', 'apply', 'entries')
@@ -310,7 +315,7 @@ class TestGraph(unittest.TestCase):
                 every_fact = frozenset().union(*(rule.needs for rule in rules)) | {'_manifold', 'centers'}
                 chosen = [rule for rule in sv._closure('apply', (name,), held_for(every_fact), every_fact) if rule.name == name]
                 self.assertEqual(chosen, [rules[0]])
-        self.assertEqual([rule.reads for rule in rows['Jp']], [('mu_R_dot', 'b_right'), ('mu_dot', 'b_right')])
+        self.assertEqual([rule.reads for rule in rows['Jp']], [('_out.mu_R_dot', 'b_right'), ('_out.mu_dot', 'b_right')])
 
     def test_a_zero_name_is_not_made(self):
         for kind in ('apply', 'entries'):
@@ -409,40 +414,40 @@ class TestClosure(unittest.TestCase):
             sv.sampling_variables('probe', self.frame, self.ww, ('z',), centers=self.centers,
                                   held=sv.HeldVariables(eta_D=eta_D))
         d = len(self.frame[0])
-        self.assertEqual(steps.counts(), {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d})
+        self.assertEqual(steps.counts(), {'xi_step': d, 'mu_step': d - 1, 'nu_step': d - 1, 'eta_step': d, 'z_step': d})
 
     def test_one_variable_runs_only_the_steps_it_reads(self):
-        """The step counts, derived by hand from the graph: a site step runs ``d`` times, a sweep ``d`` times (its
-        start value is not a step), a whole step once. ``nu_step`` makes both ``nu`` and ``nu_L``."""
+        """The step counts, derived by hand from the graph: a site step runs ``d`` times, a sweep ``d - 1`` times (its
+        start value is not a step, and what leaves at its end is not made), a whole step once. ``nu_step`` makes both ``nu`` and ``nu_L``."""
         d = self.d
         expected = {
             ('xi',):            {'xi_step': d},
-            ('mu',):            {'xi_step': d, 'mu_step': d},
-            ('nu',):            {'xi_step': d, 'nu_step': d},
-            ('nu_L',):          {'xi_step': d, 'nu_step': d},
-            ('nu', 'nu_L'):     {'xi_step': d, 'nu_step': 2 * d},
-            ('eta',):           {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d},
-            ('eta_D',):         {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d},
-            ('eta', 'eta_D'):   {'xi_step': d, 'mu_step': d, 'nu_step': 2 * d, 'eta_step': 2 * d},
-            ('z',):             {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d},
-            ('r',):             {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d, 'r_step': 1},
-            ('f',):             {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d, 'r_step': 1,
+            ('mu',):            {'xi_step': d, 'mu_step': d - 1},
+            ('nu',):            {'xi_step': d, 'nu_step': d - 1},
+            ('nu_L',):          {'xi_step': d, 'nu_step': d - 1},
+            ('nu', 'nu_L'):     {'xi_step': d, 'nu_step': 2 * (d - 1)},
+            ('eta',):           {'xi_step': d, 'mu_step': d - 1, 'nu_step': d - 1, 'eta_step': d},
+            ('eta_D',):         {'xi_step': d, 'mu_step': d - 1, 'nu_step': d - 1, 'eta_step': d},
+            ('eta', 'eta_D'):   {'xi_step': d, 'mu_step': d - 1, 'nu_step': 2 * (d - 1), 'eta_step': 2 * d},
+            ('z',):             {'xi_step': d, 'mu_step': d - 1, 'nu_step': d - 1, 'eta_step': d, 'z_step': d},
+            ('r',):             {'xi_step': d, 'mu_step': d - 1, 'nu_step': d - 1, 'eta_step': d, 'z_step': d, 'r_step': 1},
+            ('f',):             {'xi_step': d, 'mu_step': d - 1, 'nu_step': d - 1, 'eta_step': d, 'z_step': d, 'r_step': 1,
                                  'f_step': 1},
-            ('r_block_norm_sq', 'f'): {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d,
+            ('r_block_norm_sq', 'f'): {'xi_step': d, 'mu_step': d - 1, 'nu_step': d - 1, 'eta_step': d, 'z_step': d,
                                      'r_step': 1, 'f_step': 1, 'r_block_norm_sq_step': 1},
             ('w',):             {},
-            ('z', 'z', 'mu'):   {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d},
+            ('z', 'z', 'mu'):   {'xi_step': d, 'mu_step': d - 1, 'nu_step': d - 1, 'eta_step': d, 'z_step': d},
         }
         # the tilde grade: the seed reads r (through z, through eta and Vc: the plain mu, nu and eta, which the
         # frame's tilde sweeps read too)
-        seed = {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d, 'r_step': 1, 'w_tilde_step': 1}
+        seed = {'xi_step': d, 'mu_step': d - 1, 'nu_step': d - 1, 'eta_step': d, 'z_step': d, 'r_step': 1, 'w_tilde_step': 1}
         plus = lambda base, **more: dict(base, **{k: base.get(k, 0) + v for k, v in more.items()})
-        sweeps = plus(seed, xi_tilde_step=d, mu_tilde_step=d, nu_tilde_step=d)
+        sweeps = plus(seed, xi_tilde_step=d, mu_tilde_step=d - 1, nu_tilde_step=d - 1)
         expected.update({
             ('w_tilde',):           seed,
             ('xi_tilde',):          plus(seed, xi_tilde_step=d),
-            ('mu_tilde',):          plus(seed, xi_tilde_step=d, mu_tilde_step=d),
-            ('nu_tilde',):          plus(seed, xi_tilde_step=d, nu_tilde_step=d),
+            ('mu_tilde',):          plus(seed, xi_tilde_step=d, mu_tilde_step=d - 1),
+            ('nu_tilde',):          plus(seed, xi_tilde_step=d, nu_tilde_step=d - 1),
             ('H_tilde',):           plus(sweeps, H_tilde_step=d),
             ('eta_tilde',):         plus(sweeps, eta_tilde_step=d),
             ('V_tilde',):           plus(sweeps, eta_tilde_top_step=d, V_tilde_step=d),
@@ -452,23 +457,23 @@ class TestClosure(unittest.TestCase):
         })
         # the dot grade (the frame's form) and JtJp: Jp reads the plain mu, nu (through R) and eta (through U), not
         # nu_L or eta_D; the Jp-seeded adjoint runs each tilde step once more, with no z and no r
-        plain = {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d}
-        dots = plus(plain, xi_dot_step=d, mu_dot_step=d, nu_dot_step=d, eta_dot_step=d, Jp_step=d)
-        jp_adjoint = dict(w_tilde_step=1, xi_tilde_step=d, mu_tilde_step=d, nu_tilde_step=d, eta_tilde_top_step=d,
+        plain = {'xi_step': d, 'mu_step': d - 1, 'nu_step': d - 1, 'eta_step': d}
+        dots = plus(plain, xi_dot_step=d, mu_dot_step=d - 1, nu_dot_step=d - 1, eta_dot_step=d, Jp_step=d)
+        jp_adjoint = dict(w_tilde_step=1, xi_tilde_step=d, mu_tilde_step=d - 1, nu_tilde_step=d - 1, eta_tilde_top_step=d,
                           V_tilde_step=d, H_tilde_step=d, g_step=1)
         with_directions = {
             ('xi_U_dot',):          {'xi_dot_step': d},
-            ('nu_L_dot',):          {'xi_step': d, 'nu_step': d, 'xi_dot_step': d, 'nu_dot_step': d, 'identity_step': 1},
-            ('eta_D_dot',):         plus(plain, eta_step=-d, xi_dot_step=d, mu_dot_step=d, nu_dot_step=d,
+            ('nu_L_dot',):          {'xi_step': d, 'nu_step': d - 1, 'xi_dot_step': d, 'nu_dot_step': d - 1, 'identity_step': 1},
+            ('eta_D_dot',):         plus(plain, eta_step=-d, xi_dot_step=d, mu_dot_step=d - 1, nu_dot_step=d - 1,
                                          eta_dot_step=d, identity_step=1),
             ('Jp',):                dots,
             ('Jp_norm_sq',):        plus(dots, Jp_norm_sq_step=1),
             ('JtJp',):              plus(dots, **jp_adjoint),
-            ('g', 'JtJp'):          {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d,
-                                     'r_step': 1, 'w_tilde_step': 2, 'xi_tilde_step': 2 * d, 'mu_tilde_step': 2 * d,
-                                     'nu_tilde_step': 2 * d, 'eta_tilde_top_step': 2 * d, 'V_tilde_step': 2 * d,
-                                     'H_tilde_step': 2 * d, 'g_step': 2, 'xi_dot_step': d, 'mu_dot_step': d,
-                                     'nu_dot_step': d, 'eta_dot_step': d, 'Jp_step': d},
+            ('g', 'JtJp'):          {'xi_step': d, 'mu_step': d - 1, 'nu_step': d - 1, 'eta_step': d, 'z_step': d,
+                                     'r_step': 1, 'w_tilde_step': 2, 'xi_tilde_step': 2 * d, 'mu_tilde_step': 2 * (d - 1),
+                                     'nu_tilde_step': 2 * (d - 1), 'eta_tilde_top_step': 2 * d, 'V_tilde_step': 2 * d,
+                                     'H_tilde_step': 2 * d, 'g_step': 2, 'xi_dot_step': d, 'mu_dot_step': d - 1,
+                                     'nu_dot_step': d - 1, 'eta_dot_step': d, 'Jp_step': d},
         }
         coordinates = (self.problem.V, self.problem.H)
         for want, counts in with_directions.items():
@@ -486,18 +491,18 @@ class TestClosure(unittest.TestCase):
         d = len(self.frame[0])                          # z through eta and Vc, no sweep of nu_L
         with CountingSteps() as steps:
             sv.sampling_variables('probe', self.frame, self.ww, ('z',), centers=self.centers)
-        self.assertEqual(steps.counts(), {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d})
+        self.assertEqual(steps.counts(), {'xi_step': d, 'mu_step': d - 1, 'nu_step': d - 1, 'eta_step': d, 'z_step': d})
         with CountingSteps() as steps:                  # held mu: no mu sweep; xi still read by nu
             (mu,) = sv.sampling_variables('probe', self.frame, self.ww, ('mu',))
             sv.sampling_variables('probe', self.frame, self.ww, ('eta',), held=sv.HeldVariables(mu=mu))
-        self.assertEqual(steps.counts(), {'xi_step': 2 * d, 'mu_step': d, 'nu_step': d, 'eta_step': d})
+        self.assertEqual(steps.counts(), {'xi_step': 2 * d, 'mu_step': d - 1, 'nu_step': d - 1, 'eta_step': d})
 
 
 class TestEnds(unittest.TestCase):
 
     def test_a_sweep_starts_from_the_end_bond_of_its_own_store(self):
         """On a frame whose ``L`` and ``R`` end bonds differ at both ends: ``mu[0]`` has the ``L`` store's bond 0,
-        ``nu[d]`` the ``R`` store's bond ``d`` and ``nu_L[d]`` that of the point's cores ``G`` (its last core the
+        ``nu[d-1]`` the ``R`` store's bond ``d`` and ``nu_L[d-1]`` that of the point's cores ``G`` (its last core the
         last center, in ``R``); each start is ones in slot ``(0, ..., 0)`` and zero in every other slot."""
         problem = tsv.tails_one_axis()
         D, U, L, R = problem.frame
@@ -564,15 +569,15 @@ class TestChecks(unittest.TestCase):
     def test_a_held_variable_of_a_wrong_form_raises(self):
         mu, z = sv.sampling_variables('probe', self.frame, self.ww, ('mu', 'z'), centers=self.problem.centers)
         bad = {
-            'one array too few':   (sv.HeldVariables(mu=mu[:-1]), r"the held mu must be a tuple of 4; got a tuple of "
-                                                                   r"length 3"),
+            'one array too few':   (sv.HeldVariables(mu=mu[:-1]), r"the held mu must be a tuple of 3; got a tuple of "
+                                                                   r"length 2"),
             'a wrong bond size':   (sv.HeldVariables(mu=mu[:1] + (np.zeros((3, 5)),) + mu[2:]),
                                     r'the held mu\[1\] has shape \(3, 5\); expected \(3, 2\)'),
             'a jet axis too many': (sv.HeldVariables(z=tuple(z_i[None] for z_i in z)),
                                     r'the held z\[0\] has shape \(1, 3, 4\); expected \(3, 4\)'),
             'nu where nu_L goes':  (sv.HeldVariables(nu_L=sv.sampling_variables('probe', self.frame, self.ww, ('nu',),
                                                                                 centers=self.problem.centers)[0]),
-                                    r'the held nu_L\[1\] has shape \(3, 3\); expected \(3, 2\)'),
+                                    r'the held nu_L\[0\] has shape \(3, 3\); expected \(3, 2\)'),
         }
         for label, (held, pattern) in bad.items():
             with self.subTest(case=label):
@@ -580,15 +585,15 @@ class TestChecks(unittest.TestCase):
                     sv.sampling_variables('probe', self.frame, self.ww, ('w',),
                                           centers=self.problem.centers, held=held)     # checked though unread
         with self.subTest(case='one array, not a tuple'):           # the wrong container: a TypeError, its count
-            with self.assertRaisesRegex(TypeError, r'on a ragged frame the held mu is a tuple or a list of 4 arrays, '
-                                                   r'one per bond \(the two ends included\); got one array'):
+            with self.assertRaisesRegex(TypeError, r'on a ragged frame the held mu is a tuple or a list of 3 arrays, '
+                                                   r'one per site \(what arrives there\); got one array'):
                 sv.sampling_variables('probe', self.frame, self.ww, ('w',),
                                       centers=self.problem.centers, held=sv.HeldVariables(mu=mu[0]))
         # every filled slot is checked, not only the first, and a slot that nothing wanted reads is checked too: a
         # good mu and a wrong nu, wanting eta_D (which reads mu and nu_L, not nu)
         bad_nu = sv.sampling_variables('probe', self.frame, self.ww, ('nu_L',),
                                        centers=self.problem.centers)[0]       # rL sizes where rR go
-        with self.assertRaisesRegex(ValueError, r'the held nu\[1\] has shape \(3, 2\); expected \(3, 3\)'):
+        with self.assertRaisesRegex(ValueError, r'the held nu\[0\] has shape \(3, 2\); expected \(3, 3\)'):
             sv.sampling_variables('probe', self.frame, self.ww, ('eta_D',),
                                   centers=self.problem.centers, held=sv.HeldVariables(mu=mu, nu=bad_nu))
         # the slots that are not a tuple over an index: f (one array, shape C), r_block_norm_sq ((d,) + F), g (a pair)

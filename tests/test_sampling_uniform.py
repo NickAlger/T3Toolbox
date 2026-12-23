@@ -425,7 +425,7 @@ class TestHeld(unittest.TestCase):
             for i, size in enumerate(real_sizes):
                 array[i, ..., size:] = junk_like(junk, rng, array[i, ..., size:].shape)
             return array
-        for held in (sv.HeldVariables(mu=dirty(mu, rL)), sv.HeldVariables(r=dirty(r, N)),
+        for held in (sv.HeldVariables(mu=dirty(mu, rL[:-1])), sv.HeldVariables(r=dirty(r, N)),
                      sv.HeldVariables(z=dirty(z, N))):
             got = sv.sampling_variables('probe', case.frame, case.sample, names, held=held, **case.arguments())
             with self.subTest(held=held.keys()[0]):

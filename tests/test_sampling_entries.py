@@ -257,11 +257,11 @@ class TestEachSweepOnce(unittest.TestCase):
         scatters, and the trunk's tilde is the full ``eta_step`` (no short node at ``order = ()``)."""
         problem = defs.small()
         d = problem.d
-        seed = {'xi_gather_step': d, 'mu_step': d + 1, 'mu_close_step': 1, 'r_step': 1, 'w_tilde_step': 1}
+        seed = {'xi_gather_step': d, 'mu_step': d, 'mu_close_step': 1, 'r_step': 1, 'w_tilde_step': 1}
         expected = {
-            ('_manifold', ('z', 'g')): dict(seed, nu_step=d, eta_step=d, V_scatter_step=d, H_readout_step=d, g_step=1),
-            ('_corewise', ('z', 'g')): dict(seed, nu_step=d, eta_step=d, V_scatter_step=d, H_readout_step=d, g_step=1),
-            ('_manifold', ('Kp',)): dict(seed, xi_gather_step=2 * d, nu_step=d, mu_dot_step=d, nu_dot_step=d,
+            ('_manifold', ('z', 'g')): dict(seed, nu_step=d - 1, eta_step=d, V_scatter_step=d, H_readout_step=d, g_step=1),
+            ('_corewise', ('z', 'g')): dict(seed, nu_step=d - 1, eta_step=d, V_scatter_step=d, H_readout_step=d, g_step=1),
+            ('_manifold', ('Kp',)): dict(seed, xi_gather_step=2 * d, nu_step=d - 1, mu_dot_step=d - 1, nu_dot_step=d - 1,
                                          eta_dot_step=d, V_scatter_step=d, H_tilde_step=d, g_step=1),
         }
         y, block = problem.blocks('entries', CASE)

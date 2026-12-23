@@ -128,9 +128,10 @@ class TestSelfConsistency(unittest.TestCase):
         self.assertEqual(problems('Y*, shape=W', 'f'), [])                         # no kind: any of the three
 
     def test_a_registered_name(self):
-        self.assertEqual(problems('mu: P, len=d+1, elm_shape=F+W+C+(rL[i],)'), [])
-        self.assertEqual(problems('mu: P, len=d, elm_shape=F+W+C+(rL[i],)'), ['mu: a bond variable, so len=d+1'])
-        self.assertEqual(problems('nu_L: P, len=d+1, elm_shape=F+W+C+(rR[i],)'), [])     # rG: rL, or rR at d
+        self.assertEqual(problems('mu: P, len=d, elm_shape=F+W+C+(rL[i],)'), [])
+        self.assertEqual(problems('mu: P, shape=F+W+C+(rL,)'), ['mu: a bond variable, so len=d',
+                                                                      'mu: the last axis is (rL,), not its size rL'])
+        self.assertEqual(problems('nu_L: P, len=d, elm_shape=F+W+C+(rR[i+1],)'), [])     # rG: rL, or rR at d
         self.assertEqual(problems('eta: P, len=d, elm_shape=F+W+C+(nD[i],)'), ['eta: the last axis is (nD[i],), not its '
                                                                               'size nU'])
         self.assertEqual(problems('V_tilde: X*, len=d, elm_shape=C+(nU[i], N[i])'), [])

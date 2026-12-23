@@ -119,7 +119,7 @@ def nu_step(
         order:     Tuple[int, ...],
         form:      Literal['loop', 'scan'],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')]:  # the right of bond i
-    '''``nu[i] = nu_term(R[i], xi[i], nu[i+1])``; with the ``L`` cores, ``nu_L``. Started from the seed times the
+    '''``nu[i-1] = nu_term(R[i], xi[i], nu[i])``; with the ``L`` cores, ``nu_L``. Started from the seed times the
     boundary vector it is the apply kind's ``nu_tilde`` (or ``nu_L_tilde``), the seed sitting on the vector that
     closes bond ``d``; the carry has ``K`` there in the adjoint seeded by ``Jp``.'''
     return contractions.jet_contract('Caib,P~WCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_PWKCb,
@@ -135,7 +135,7 @@ def eta_step(
         order:     Tuple[int, ...],
         form:      Literal['loop', 'scan'],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')]:  # the trunk above Tucker edge i
-    '''``eta[i] = eta_term(mu[i], U[i], nu[i+1])``; with ``L[i]`` and ``nu_L``, ``eta_D``. With the apply kind's
+    '''``eta[i] = eta_term(mu[i], U[i], nu[i])``; with ``L[i]`` and ``nu_L``, ``eta_D``. With the apply kind's
     ``nu_tilde`` (``K`` on it in the adjoint seeded by ``Jp``), the apply kind's ``eta_tilde``.'''
     return contractions.jet_contract('PWCa,Caib,PWKCb->PWKCi', mu_PWCa, G_Caib, nu_PWKCb,
                                      lens=lens, order=order, over_orders=form)
@@ -200,7 +200,7 @@ def nu_tilde_step(
         order:          Tuple[int, ...],
         form:           Literal['loop', 'scan'],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')]:  # nu_tilde at bond i
-    '''``nu_tilde[i] = nu_term(R[i], xi[i], nu_tilde[i+1]) + nu_term(R[i], xi_tilde[i], nu[i+1])``.'''
+    '''``nu_tilde[i-1] = nu_term(R[i], xi[i], nu_tilde[i]) + nu_term(R[i], xi_tilde[i], nu[i])``.'''
     return (contractions.jet_contract('Caib,P~WCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_tilde_PWCb,
                                       lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('Caib,PWKCi,PWCb->PWKCa', G_Caib, xi_tilde_PWCi, nu_PWCb,
@@ -218,7 +218,7 @@ def eta_tilde_step(
         order:          Tuple[int, ...],
         form:           Literal['loop', 'scan'],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')]:  # eta_tilde[i], every slot
-    '''``eta_tilde[i] = eta_term(mu_tilde[i], U[i], nu[i+1]) + eta_term(mu[i], U[i], nu_tilde[i+1])``, every slot.'''
+    '''``eta_tilde[i] = eta_term(mu_tilde[i], U[i], nu[i]) + eta_term(mu[i], U[i], nu_tilde[i])``, every slot.'''
     return (contractions.jet_contract('PWKCa,Caib,PWCb->PWKCi', mu_tilde_PWCa, G_Caib, nu_PWCb,
                                       lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('PWCa,Caib,PWKCb->PWKCi', mu_PWCa, G_Caib, nu_tilde_PWCb,
@@ -368,8 +368,8 @@ def nu_dot_step(
         order:         Tuple[int, ...],
         form:          Literal['loop', 'scan'],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')]:  # the carry at bond i
-    '''``nu_L_dot[i] = nu_term(L[i], xi[i], nu_L_dot[i+1]) + nu_term(H[i], xi[i], nu[i+1])
-    + nu_term(U[i], xi_U_dot[i], nu[i+1])``.'''
+    '''``nu_L_dot[i-1] = nu_term(L[i], xi[i], nu_L_dot[i]) + nu_term(H[i], xi[i], nu[i])
+    + nu_term(U[i], xi_U_dot[i], nu[i])``.'''
     return (contractions.jet_contract('Caib,P~WCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_dot_PWKCb,
                                       lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('KCaib,P~WCi,PWCb->PWKCa', H_KCaib, xi_PWCi, nu_PWCb,
@@ -393,8 +393,8 @@ def eta_dot_step(
         order:         Tuple[int, ...],
         form:          Literal['loop', 'scan'],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')]:  # eta_D_dot[i]
-    '''``eta_D_dot[i] = eta_term(mu_R_dot[i], R[i], nu[i+1]) + eta_term(mu[i], H[i], nu[i+1])
-    + eta_term(mu[i], L[i], nu_L_dot[i+1])``.'''
+    '''``eta_D_dot[i] = eta_term(mu_R_dot[i], R[i], nu[i]) + eta_term(mu[i], H[i], nu[i])
+    + eta_term(mu[i], L[i], nu_L_dot[i])``.'''
     return (contractions.jet_contract('PWKCa,Caib,PWCb->PWKCi', mu_dot_PWKCa, G_left_Caib, nu_PWCb,
                                       lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('PWCa,KCaib,PWCb->PWKCi', mu_PWCa, H_KCaib, nu_PWCb,
@@ -682,7 +682,7 @@ def eta_top_step(
         order:     Tuple[int, ...],
         form:      Literal['loop', 'scan'],
 ) -> Annotated[NDArray, Spec(shape='F_leaf+W+K+C+(n,)')]:  # the top slots of eta_tilde[i]; F_leaf = min(F_in, F)
-    '''The short form of ``eta_step``: the slots ``[c - a + 1 : c + 1]`` of ``eta_term(mu[i], G[i], nu[i+1])`` on
+    '''The short form of ``eta_step``: the slots ``[c - a + 1 : c + 1]`` of ``eta_term(mu[i], G[i], nu[i])`` on
     every jet axis (``c`` the corner, ``a`` the input's jet sizes clipped to the box), each a readout at a lowered
     corner. With the apply kind's ``nu_tilde`` it is the short form of its ``eta_tilde``.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((mu_PWCa, G_Caib, nu_PWKCb)))
@@ -755,7 +755,7 @@ def H_readout_step(
         form:      Literal['loop', 'scan'],
         keep_W:    bool = False,                                        # True: W kept (sum_over_samples=False)
 ) -> Annotated[NDArray, Spec(shape='[W if keep_W]+K+C+(ra, n, rb)')]:  # H_tilde[i], summed over W unless keep_W
-    '''The apply kind's ``H_tilde[i]``, the corner of ``H_term(mu[i], xi[i], nu_tilde[i+1])``: one readout, the
+    '''The apply kind's ``H_tilde[i]``, the corner of ``H_term(mu[i], xi[i], nu_tilde[i])``: one readout, the
     seed being only on the right.'''
     if keep_W:                              # W kept: the readouts with W first
         return contractions.jet_contract('PWCa,P~WCi,PWKCb->WKCaib', mu_PWCa, xi_PWCi, nu_PWKCb,
@@ -975,7 +975,7 @@ def identity_step(
 
 
 def close_step(
-        bonds: Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+K+C+(r[i],)')],  # a left side
+        out: Annotated[NDArray, Spec(shape='F+W+K+C+(r,)')],  # the outgoing end of a left side, at bond d
 
         b:      Annotated[NDArray, Spec(shape='~W+~C+(rb,)')],  # the boundary vector of bond d; rb = r[d] up to padding
         *,
@@ -986,12 +986,12 @@ def close_step(
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C')]:  # bond d closed by the vector
     '''The apply kind's ``Jp``: the direction's left side at bond ``d``, ``mu_R_dot`` (or ``mu_dot``), closed by the
     boundary vector of bond ``d`` in the right basis (a product and a sum over the last axis).'''
-    xnp, _, _ = get_backend(False, tree_contains_jax((bonds[-1], b)))
-    return xnp.sum(bonds[-1] * _placed(b, lens, np.shape(bonds[-1])[-1], xnp), axis=-1)
+    xnp, _, _ = get_backend(False, tree_contains_jax((out, b)))
+    return xnp.sum(out * _placed(b, lens, np.shape(out)[-1], xnp), axis=-1)
 
 
 def mu_close_step(
-        mu:  Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+C+(rL[i],)')],           # the frame's left side
+        mu:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='F+W+C+(rL[i],)')],             # the frame's left side
         G:   Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(rG[i], nD[i], rG[i+1])')],  # the point's TT cores
         xi:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='F_leaf[i]+~W+C+(nD[i],)')],    # the leaves; F_leaf[i] =
                                                                                                 #   min(F_in[i], F)
@@ -1004,9 +1004,9 @@ def mu_close_step(
         kind:   Literal['probe', 'apply', 'entries'],
 ) -> Annotated[NDArray, Spec(shape='F+W+C')]:  # z
     '''The apply kind's ``z``: the last step of the left side through the point's last core ``G[d-1] = Hc[d-1]``,
-    ``mu_term(mu[d-1], G[d-1], xi[d-1])``, closed by the boundary vector of bond ``d`` in the right basis. (``mu[d]``
-    is the frame's left side through ``L[d-1]``, not the point.)'''
-    last = mu_step(mu[-2], G[-1], xi[-1], lens=lens, order=order, form=form)
+    ``mu_term(mu[d-1], G[d-1], xi[d-1])``, closed by the boundary vector of bond ``d`` in the right basis. (The step
+    through the frame's own ``L[d-1]`` is not the point.)'''
+    last = mu_step(mu[-1], G[-1], xi[-1], lens=lens, order=order, form=form)
     xnp, _, _ = get_backend(False, tree_contains_jax((last, b)))
     return xnp.sum(last * _placed(b, lens, np.shape(last)[-1], xnp), axis=-1)
 

@@ -288,7 +288,9 @@ class TestAgainstTheGenericTwin(unittest.TestCase):
                 got = dict(zip(self.NAMES, engine(problem, case, self.NAMES)))
                 for name in self.NAMES:
                     with self.subTest(problem=problem_name, jets=case.label, name=name):
-                        for a, b in zip(arrays_of(got[name]), arrays_of(twin[name])):
+                        expected = twin[name]               # its chains have every bond: here, those that arrive
+                        expected = expected[:-1] if name.startswith('mu') else expected[1:] if name.startswith('nu') else expected
+                        for a, b in zip(arrays_of(got[name]), arrays_of(expected)):
                             self.assertLessEqual(defs.relative_error(a, b), TOL)
                 (xi,) = engine(problem, case, ('xi',))                    # the leaves: the twin lifts them to F
                 with self.subTest(problem=problem_name, jets=case.label, name='xi'):
@@ -365,7 +367,7 @@ class TestDeclaredJetSizes(unittest.TestCase):
                 got = dict(zip(names, engine(problem, case, names)))
                 for name in names:
                     with self.subTest(problem=problem_name, jets=case.label, name=name):
-                        self.assertEqual(len(got[name]), sv._count(name, setting))
+                        self.assertEqual(len(got[name]), problem.d)
                         for i, array in enumerate(got[name]):
                             self.assertEqual(array.shape, sv._shape(name, i, setting))
                             jets = array.shape[:case.m]
@@ -407,7 +409,7 @@ class TestDeclaredJetSizes(unittest.TestCase):
             with unittest.mock.patch.object(contractions, 'jet_contract', side_effect=recording):
                 engine(problem, case, ('z', 'eta', 'f'))
             with self.subTest(jets=case.label):
-                self.assertEqual(len(calls), 5 * problem.d)         # xi, mu, nu, eta, z (through Vc): d each
+                self.assertEqual(len(calls), 5 * problem.d - 2)     # xi, eta, z (through Vc): d each; mu, nu: d - 1
                 leaves = [call for call in calls if call[0] == 'PWo,Cio->PWCi']
                 self.assertEqual(len(leaves), problem.d)
                 for i, (_, operands, lens, order, form, shape) in enumerate(leaves):
@@ -499,9 +501,9 @@ class TestNoSafetyMode(unittest.TestCase):
                 with (safety.unsafe() if mode == 'unsafe' else contextlib.nullcontext()):
                     with self.assertRaisesRegex(ValueError, "'r' needs the argument y"):
                         sv.sampling_variables('probe', problem.frame, problem.ww, ('f',), centers=problem.centers)
-                    with self.assertRaisesRegex(ValueError, "the held mu must be a tuple of 4; got"):
+                    with self.assertRaisesRegex(ValueError, "the held mu must be a tuple of 3; got"):
                         sv.sampling_variables('probe', problem.frame, problem.ww, ('eta',),
-                                              held=sv.HeldVariables(mu=problem.ww), centers=problem.centers)
+                                              held=sv.HeldVariables(mu=problem.ww[:2]), centers=problem.centers)
 
     @unittest.skipUnless(HAS_JAX, 'jax not available')
     def test_the_same_numbers_under_jit(self):

@@ -45,7 +45,8 @@ Four things follow, and each explains something in the code:
   take no boundary arguments: they are right for an isometric environment and for no other.
 - **A frame has two sizes at each end.** The far legs (`rR[0]`, `rL[d]`) are the legs on which a dot partner would
   arrive, and the two end cores (`R[0]`, `L[d-1]`) carry it through the segment. On a closed chain the partner is zero.
-- **`mu[d]` and `nu[0]` are what a sampled chain contributes to a neighbour's environment.**
+- **What a sampled chain contributes to a neighbour's environment** is asked of the engine as `'outgoing_right'` and
+  `'outgoing_left'`: a chain's own entries are what arrives at each site.
 - **The open form is universal.** Every function above is multilinear in what the environment contributes, so the
   answer for any environment is a contraction of the open result with that environment's data. `apply` with both legs
   open is the segment's transfer matrix `T(w)`, one per sample.
@@ -80,7 +81,7 @@ because each has, at some time, been built in by accident or proposed as a simpl
 | What holds for today's callers | What the code does instead of relying on it | A test that fails if it is relied on |
 |---|---|---|
 | a boundary vector has the stack `C` only, so it could be contracted into the end cores | the vector is the start of the plain sweeps, and may carry `W` | `tests/test_sampling_boundary.py`, vectors that differ per sample |
-| the dot, tilde and tilde-dot sweeps start from zero, so the terms through the two end cores, and the last step of each sweep, could be skipped | the engine computes them | `TestAcrossACut` in the same file, which reads the far entries and both end cores at a cut |
+| the dot, tilde and tilde-dot sweeps start from zero, so the terms through the two end cores could be skipped | the engine computes them; the step beyond a chain runs when its outgoing end is read | `TestAcrossACut` in the same file, which reads the far entries and both end cores at a cut |
 | a piece contains the last site | not yet avoided: the engine's store `G` is `(L[0..d-2], Hc[d-1])`, and the apply kind's `z` closes through `Hc[d-1]`. A piece of a T3 is sampled as a T3; a piece of a base point's point is a piece of `x.to_t3()` | |
 | what the environment contributes is one vector | at the engine's entry it is the plain member of the table above; in text for contributors, "vector" names that member only | |
 | each end has one size | frames of tensors with wide legs have two sizes at each end | `tests/test_genuine_end_cores.py`, `tests/test_boundary_rule_frames.py` |

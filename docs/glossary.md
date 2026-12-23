@@ -51,8 +51,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Edge weighting](weighting.md)
 - **environment** (also: the rest of the network). What a chain, read as a segment of a larger network, is joined to
   at its two boundary bonds. The caller knows it and supplies what a function needs of it, its
-  boundary data; with nothing supplied the chain is closed with ones. A sampled chain's far entries
-  `mu[d]` and `nu[0]` are what it contributes to a neighbour's environment. [Sampling](boundary_legs.md#sampling)
+  boundary data; with nothing supplied the chain is closed with ones. What a sampled chain contributes
+  to a neighbour's environment is `'outgoing_right'` and `'outgoing_left'`. [Sampling](boundary_legs.md#sampling)
 - **equivalence contract** (also: uniform equivalence contract). `to_uniform → op → to_ragged` equals the ragged op on
   the real slots; padding is don't-care. Gauge-carrying ops agree only up to gauge. A small number of operations are
   exceptions, most notably the alignment, whose two layers agree only if its fixed-point iteration runs to convergence
