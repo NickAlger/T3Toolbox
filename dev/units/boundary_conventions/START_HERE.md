@@ -43,6 +43,15 @@ The rule: **a function that returns a value closes with ones; one that returns a
 
 Order of work: sums and `from_canonical` on both layers; the objects' defaults and the spelling; the geometry without arguments, `allclose` with them; `inner` with a matrix or a vector for each operand; then U9.
 
+## The type language (checked 2026-12-22, at his request; `checks/types_check.py`, `checks/returns.py`)
+
+- **Values: no gap.** The bracketed legs `[(r[0],)]` say it. Spelling open as `'open'` is one line in the matcher (the tag is set from `None`).
+- **`inner` with a matrix, or a pair of vectors: no gap** (`(rx[0], ry[0]) | C+(rx[0], ry[0])`, and a `Tuple` of two). A bare vector beside a matrix is refused as ambiguous: a pair must be a tuple.
+- **Objects: a return depends on the call only where a function can also close.** Proposed (question 2b, open): object-returning functions lose their boundary arguments, as the geometry does; close first with
+  `squash_tails(v, w)`. Then only the squash functions have a dependent return, and it stays a comment. The rank functions lose "only whether it is None is read" (30 comments).
+- **The one gap:** ranks of their own with the ends of another object (`q[0] = r[0], q[d] = r[d]`), today a comment in about 25 signatures. It **widens** with question 1: `r[i]+r_other[i]` is checked exactly today and is
+  wrong at shared ends. `squashed if self` still catches it at legs of size 1. A property word (`legs of self`) would close it and replace most of the 92 `squashed if x`. Recommended: not now.
+
 ## Facts worth not finding again
 
 - In the 56 how-do-I programs the default closes a wide leg in 50 places; 47 come from a sum or `from_canonical`.
