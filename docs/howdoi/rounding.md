@@ -376,7 +376,7 @@ print(x_new.ranks, np.allclose(x_new.to_dense(), by_hand.to_dense()))
 ((3, 5, 2), (1, 3, 2, 1)) True
 ```
 
-`MANIFOLD.retract` takes a uniform base point and tangent vector too (the frame needs `d >= 2`), and the backend functions are
+`MANIFOLD.retract` takes a uniform base point and tangent vector too, and the backend functions are
 [`tv_retract`](#t3toolbox.backend.algebra.tv_operations.tv_retract) and
 [`utv_retract`](#t3toolbox.backend.algebra.utv_operations.utv_retract).
 [How do I work with tangent vectors?](tangent_vectors.md#retract) covers `retract` with the rest of

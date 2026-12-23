@@ -557,7 +557,7 @@ def dense_tucker_svd(
         min_rank = min_ranks[ii]
         max_rank = max_ranks[ii]
 
-        C_swap_mat = C_swap.reshape((old_shape_swap[0], -1))
+        C_swap_mat = C_swap.reshape((old_shape_swap[0], int(np.prod(old_shape_swap[1:]))))      # no -1: a rank may be 0
         U, ss, Vt = linalg.truncated_svd(
             C_swap_mat, min_rank, max_rank, rtol, atol,
         )
@@ -676,7 +676,7 @@ def dense_ttsvd(
         max_rank = max_ranks[ii+1]
 
         U, ss, Vt = linalg.truncated_svd(
-            X.reshape((rL * nn[ii], -1)), min_rank, max_rank, rtol, atol,
+            X.reshape((rL * nn[ii], int(np.prod(nn[ii + 1:])))), min_rank, max_rank, rtol, atol,
         )
         rR = len(ss)
 

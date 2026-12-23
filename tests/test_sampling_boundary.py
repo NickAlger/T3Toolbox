@@ -195,8 +195,6 @@ class TestValues(_Case):
                                      truth('apply', X, one_hot(index, x.shape), lb, rb, 0, 1))
                     for z, z_ in zip(v.probe(ww, **args), truth('probe', X, ww, lb, rb, 0, 1)):
                         self.assertClose(z, z_)
-            if len(x.shape) == 1:                                                       # a uniform tangent's dense
-                continue                                                                #   form needs d >= 2
             u = t3m.MANIFOLD.base_point(UT3.from_t3(x))                          # the uniform twin
             uv = t3m.MANIFOLD.randn(u.frame, tangent_stack_shape=(2,), entrywise=True)
             Xu = uv.to_dense('open', 'open')

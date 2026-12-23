@@ -657,11 +657,18 @@ class TestSVDs(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'one per element of the stack'):
             ux.t3svd(max_tucker_ranks=np.ones((3, 3), int))
         self.assertEqual(ux.t3svd(max_tucker_ranks=np.ones((3, 3, 3), int))[0].tucker_ranks.max(), 1)
-        for y in (x, ux):                                   # a cap below 1 keeps rank 1
-            self.assertSameTensor(y.t3svd(max_tt_ranks=0)[0].to_dense(), y.t3svd(max_tt_ranks=1)[0].to_dense())
+        for y in (x, ux):                                   # a cap of 0 gives the zero tensor, its legs kept
+            for caps in (dict(max_tt_ranks=0), dict(max_tucker_ranks=0), dict(max_tt_ranks=(1, 0, 2, 1))):
+                z = y.t3svd(**caps)[0]
+                self.assertEqual(np.max(np.abs(z.to_dense())), 0.0)
+                self.assertEqual([np.max(k) for k in z.tt_ranks], [1, 0, 0, 1])
+        zero = T3.zeros((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+        self.assertEqual(zero.t3svd(rtol=1e-10)[0].tt_ranks, (1, 1, 1, 1))     # a tolerance keeps rank 1
         T = np.random.randn(5, 6, 7)
         self.assertEqual([B.shape[0] for B in t3_svd.dense_tucker_svd(T, max_ranks=2)[0][0]], [2, 2, 2])
         self.assertEqual([G.shape[2] for G in t3_svd.dense_ttsvd(T, max_ranks=2)[0]], [2, 2, 1])
+        self.assertEqual([B.shape[0] for B in t3_svd.dense_tucker_svd(T, max_ranks=0)[0][0]], [0, 0, 0])
+        self.assertEqual([G.shape[2] for G in t3_svd.dense_ttsvd(T, max_ranks=0)[0]], [0, 0, 1])
 
     def test_masks_hold_their_ranks(self):
         with self.assertRaisesRegex(ValueError, 'too small'):

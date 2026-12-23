@@ -586,7 +586,7 @@ the layer of what it is given. Everything above
 is spelled the same, with [`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3) in place
 of `to_t3`. The differences are `to_vector` and `from_vector` (ragged only) and a dense `project_ambient`
 ([below](#uniform-tangent-vectors)); `MANIFOLD.randn` takes `zero_padding=False` to keep its raw
-draw in the padding, and `MANIFOLD.retract` needs `d >= 2`:
+draw in the padding:
 
 ```python
 import numpy as np

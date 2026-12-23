@@ -265,10 +265,10 @@ def t3frame_to_ut3frame(
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
         ],
         N:   Optional[int] = None,  # padded mode dim   (default max(shape))
-        nD:  Optional[int] = None,  # padded down rank  (default max(down_ranks))
-        nU:  Optional[int] = None,  # padded up rank    (default max(up_ranks))
-        rL:  Optional[int] = None,  # padded left rank  (default max(left_ranks + (right_ranks[d],)))
-        rR:  Optional[int] = None,  # padded right rank (default max(right_ranks))
+        nD:  Optional[int] = None,  # padded down rank  (default max(down_ranks), at least 1)
+        nU:  Optional[int] = None,  # padded up rank    (default max(up_ranks), at least 1)
+        rL:  Optional[int] = None,  # padded left rank  (default max(left_ranks + (right_ranks[d],)), at least 1)
+        rR:  Optional[int] = None,  # padded right rank (default max(right_ranks), at least 1)
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
@@ -306,10 +306,10 @@ def t3frame_to_ut3frame(
     shape, down_ranks, up_ranks, left_ranks, right_ranks = s['N'], s['nD'], s['nU'], s['rL'], s['rR']
 
     N  = max(shape)       if N  is None else N
-    nD = max(down_ranks)  if nD is None else nD
-    nU = max(up_ranks)    if nU is None else nU
-    rL = max(left_ranks + right_ranks[-1:]) if rL is None else rL      # covers the right basis at bond d
-    rR = max(right_ranks) if rR is None else rR
+    nD = max(1, *down_ranks)  if nD is None else nD                    # a width is at least 1, also where every rank is 0
+    nU = max(1, *up_ranks)    if nU is None else nU
+    rL = max(1, *left_ranks, right_ranks[-1]) if rL is None else rL    # covers the right basis at bond d
+    rR = max(1, *right_ranks) if rR is None else rR
     require_pads_cover([('N', N, max(shape)), ('nD', nD, max(down_ranks)), ('nU', nU, max(up_ranks)),
                         ('rL', rL, max(left_ranks)), ('rR', rR, max(right_ranks))])
 
@@ -386,10 +386,10 @@ def t3coordinates_to_ut3coordinates(
             Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='S+(rL[i], nD[i], rR[i+1])')],
         ],
         N:   Optional[int] = None,  # padded mode dim   (default max(shape))
-        nD:  Optional[int] = None,  # padded down rank  (default max(down_ranks))
-        nU:  Optional[int] = None,  # padded up rank    (default max(up_ranks))
-        rL:  Optional[int] = None,  # padded left rank  (default max(left_ranks + (right_ranks[d],)))
-        rR:  Optional[int] = None,  # padded right rank (default max(right_ranks))
+        nD:  Optional[int] = None,  # padded down rank  (default max(down_ranks), at least 1)
+        nU:  Optional[int] = None,  # padded up rank    (default max(up_ranks), at least 1)
+        rL:  Optional[int] = None,  # padded left rank  (default max(left_ranks + (right_ranks[d],)), at least 1)
+        rR:  Optional[int] = None,  # padded right rank (default max(right_ranks), at least 1)
 ) -> Tuple[
     Annotated[NDArray, Spec(name='V', shape='(d,)+S+(nU, N)',      real='(mnU[i], N[i])')],
     Annotated[NDArray, Spec(name='H', shape='(d,)+S+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
@@ -412,10 +412,10 @@ def t3coordinates_to_ut3coordinates(
     right_ranks = tuple(int(H.shape[-1]) for H in tt_cores)       # (d,) rR(i+1) (per-slot right bond)
 
     N  = max(shape)       if N  is None else N
-    nD = max(down_ranks)  if nD is None else nD
-    nU = max(up_ranks)    if nU is None else nU
-    rL = max(left_ranks + right_ranks[-1:]) if rL is None else rL      # covers the right basis at bond d
-    rR = max(right_ranks) if rR is None else rR
+    nD = max(1, *down_ranks)  if nD is None else nD                    # a width is at least 1, also where every rank is 0
+    nU = max(1, *up_ranks)    if nU is None else nU
+    rL = max(1, *left_ranks, right_ranks[-1]) if rL is None else rL    # covers the right basis at bond d
+    rR = max(1, *right_ranks) if rR is None else rR
     require_pads_cover([('N', N, max(shape)), ('nD', nD, max(down_ranks)), ('nU', nU, max(up_ranks)),
                         ('rL', rL, max(left_ranks)), ('rR', rR, max(right_ranks))])
 
@@ -436,10 +436,10 @@ def t3tangent_to_ut3tangent(
             Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
         N:   Optional[int] = None,  # padded mode dim   (default max(shape))
-        nD:  Optional[int] = None,  # padded down rank  (default max(down_ranks))
-        nU:  Optional[int] = None,  # padded up rank    (default max(up_ranks))
-        rL:  Optional[int] = None,  # padded left rank  (default max(left_ranks + (right_ranks[d],)))
-        rR:  Optional[int] = None,  # padded right rank (default max(right_ranks))
+        nD:  Optional[int] = None,  # padded down rank  (default max(down_ranks), at least 1)
+        nU:  Optional[int] = None,  # padded up rank    (default max(up_ranks), at least 1)
+        rL:  Optional[int] = None,  # padded left rank  (default max(left_ranks + (right_ranks[d],)), at least 1)
+        rR:  Optional[int] = None,  # padded right rank (default max(right_ranks), at least 1)
 ) -> Tuple[
     Annotated[
         Tuple[

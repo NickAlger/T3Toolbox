@@ -45,7 +45,7 @@ def _cap_ranks(
         if cap is not None and np.shape(cap) not in ((), current.shape[1:]):
             raise ValueError('a rank cap is one number, or one per element of the stack %s; got an array of shape %s'
                              % (current.shape[1:], np.shape(cap)))
-    capped = [current[i] if spec[i] is None else np.minimum(current[i], np.maximum(spec[i], 1))    # at least rank 1 is kept
+    capped = [current[i] if spec[i] is None else np.minimum(current[i], np.maximum(spec[i], 0))
               for i in range(length)]
     return np.stack(capped)
 
@@ -160,8 +160,8 @@ def ut3svd(
 
     # Shrink the (left-orthogonal) result to the raw-sweep content ranks -- the actual ranks the SVDs
     # kept (= what the masks would be once the loose padding is removed; possibly non-minimal).
-    n2 = int(np.max(raw_tucker))
-    r2 = int(np.max(raw_tt))
+    n2 = max(1, int(np.max(raw_tucker)))
+    r2 = max(1, int(np.max(raw_tt)))
     out_tucker = out_tucker[..., :n2, :]
     out_tt = out_tt[..., :r2, :n2, :r2]
     raw_masks = ut3_masking.ut3_make_masks(raw_tucker, raw_tt, n, r)
@@ -298,8 +298,8 @@ def _reduce_left_to_right(
             (masked_tucker, masked_tt), no_caps, groups, skip_orthogonalization=True,
             content=(shape, tucker_mask, tt_mask))
 
-    n2 = int(np.max(new_tucker))
-    r2 = int(np.max(new_tt))
+    n2 = max(1, int(np.max(new_tucker)))
+    r2 = max(1, int(np.max(new_tt)))
     out_tucker = out_tucker[..., :n2, :]
     out_tt = out_tt[..., :r2, :n2, :r2]
     new_masks = ut3_masking.ut3_make_masks(new_tucker, new_tt, n2, r2)

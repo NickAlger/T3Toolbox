@@ -272,7 +272,7 @@ def utv_to_ut3(
                 ],
             ],
             Spec(properties='orthonormal frame if shared_data, tied if shared_data')
-        ],  # d >= 2: a limitation
+        ],
         coordinates: Annotated[
             Tuple[
                 Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
@@ -404,14 +404,12 @@ def utv_to_ut3(
         G = xnp.concatenate([Gtop, Gbot], axis=-2)                             # (rR+rL, nD+nU, rR)
         return xnp.concatenate([G, Z(1, rR + rL, nD + nU, rL)], axis=-1)       # (rR+rL, nD+nU, rR+rL)
 
-    if d < 2:
-        # d==1 is degenerate: the single core's two boundaries don't double into a square (rR+rL) bond,
-        # so it does not fit the square-bond uniform tt_supercore (r, n, r) when rL != rR. A single-mode T3
-        # is a plain Tucker decomposition; support it separately if a real use case appears.
-        raise NotImplementedError(
-            'utv_to_ut3 requires d >= 2 (the d == 1 single-mode case does not fit the square-bond '
-            'uniform doubled-rank format).')
-    blocks = [first_core()] + ([mid_cores()] if d > 2 else []) + [last_core()]
+    def only_core():      # d = 1: both bonds are the boundary, the L-block on the left and the R-block on the right
+        G = xnp.concatenate([ttv, U], axis=-2)                                 # [H ; U] -> (rL, nD+nU, rR)
+        G = xnp.concatenate([Z(1, rR, nD + nU, rR), G], axis=-3)               # (rR+rL, nD+nU, rR)
+        return xnp.concatenate([G, Z(1, rR + rL, nD + nU, rL)], axis=-1)       # (rR+rL, nD+nU, rR+rL)
+
+    blocks = [only_core()] if d == 1 else [first_core()] + ([mid_cores()] if d > 2 else []) + [last_core()]
     tt_supercore = xnp.concatenate(blocks, axis=0)                             # (d,)+ss+(rR+rL, nD+nU, rR+rL)
 
     # ---- Doubled rank masks (HOST numpy; carry K+C from the coordinate masks). The order respects the
@@ -450,7 +448,7 @@ def utv_retract(
                 ],
             ],
             Spec(properties='orthonormal frame if shared_data, tied if shared_data')
-        ],  # d >= 2: a limitation
+        ],
         centers: Tuple[
             Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
             Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],

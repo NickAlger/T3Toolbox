@@ -71,7 +71,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **`corewise_add`, `corewise_sub`, `corewise_dot` and `corewise_stack_dot` refuse leaves of different shapes**, which numpy repeated.
 - **`ut3_svd.ut3svd_supercores` has no `squash_tails_first`**: it keeps the boundary legs open. Squash them first to close them.
 - **The engine refuses a uniform frame whose stores and masks have different padded widths.** A width of 1 was repeated and gave wrong numbers.
-- **Rank caps and padded widths of the uniform layer**: a cap array has the stack's shape or is one number, a cap below 1 keeps rank 1 as on the ragged
+- **Rank caps and padded widths of the uniform layer**: a cap array has the stack's shape or is one number, a cap below 0 is 0 as on the ragged
   layer, and masks for a rank above the padded width are refused, where they were cut.
 - **The optimizers and the local model refuse a point with a boundary leg wider than 1**, as do the backend's `base_point` of the manifold, `ragged_minimal`,
   `uniform_minimal`, `augmented_start` and `point_objective`. On a manifold they closed it with ones; on the corewise geometry they compared
@@ -548,6 +548,11 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **Degenerate points on the uniform layer.** A tensor whose every Tucker rank, or every TT rank, is 0 is padded to width 1 by default; a width of 0
+  made `t3svd`, `base_point` and `retract` fail inside numpy. A tangent of one mode (`d = 1`) has its `to_ut3`, `to_dense`, `retract` and `transport`,
+  which raised a `NotImplementedError`.
+- **A rank cap of 0 gives rank 0**, the zero tensor, on both layers and in the dense decompositions; it kept rank 1. A tolerance alone still keeps
+  at least rank 1.
 - **`allclose` of two forms of one large tensor** was `False` when they hold their scale in different cores (a left- and a right-orthogonal T3 of norm `1e8`).
   It now spreads the scale evenly first (`t3_linalg.t3_even_out`, `ut3_linalg.ut3_even_out`).
 - **The T3-SVD with shared factors gave another tensor when the factors were tied only up to rounding** and had orthonormal rows, with errors as

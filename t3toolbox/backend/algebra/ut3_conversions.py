@@ -34,8 +34,8 @@ def t3_to_ut3(
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],
         N:  Optional[int] = None,  # padded mode size   (default max(N[i])); pass to force a larger pad
-        n:  Optional[int] = None,  # padded Tucker rank (default max(n[i]))
-        r:  Optional[int] = None,  # padded TT rank     (default max(r[i]))
+        n:  Optional[int] = None,  # padded Tucker rank (default max(n[i]), at least 1)
+        r:  Optional[int] = None,  # padded TT rank     (default max(r[i]), at least 1)
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
@@ -69,8 +69,8 @@ def t3_to_ut3(
     tt_ranks     = np.stack([ri * ones_stack for ri in s['r']])     # (d+1,) + C
 
     N = max(shape)                if N is None else N
-    n = int(np.max(tucker_ranks)) if n is None else n
-    r = int(np.max(tt_ranks))     if r is None else r
+    n = max(1, int(np.max(tucker_ranks))) if n is None else n      # at least 1, also where every rank is 0: an axis of
+    r = max(1, int(np.max(tt_ranks)))     if r is None else r      #   size 0 has no maximum, and no SVD
     require_pads_cover([('N', N, max(shape)), ('n', n, int(np.max(tucker_ranks))), ('r', r, int(np.max(tt_ranks)))],
                        hint=' To truncate deliberately, use TuckerTensorTrain.resize (by slicing), or for the ranks t3svd.')
 

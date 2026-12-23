@@ -129,10 +129,10 @@ def truncated_svd(
         Matrix, or a stack of them. shape=stack+(N, M)
     min_rank: int
         A floor on the kept rank: the kept rank is ``max(min_rank, min(max_rank, k))``, where ``k`` is the rank
-        the tolerances keep (``min(N, M)`` without them), and then at most ``min(N, M)``. ``None`` is 1.
-        ``min_rank > max_rank`` raises.
+        the tolerances keep (``min(N, M)`` without them), and then at most ``min(N, M)``. ``None`` is 1,
+        or 0 where ``max_rank`` is 0: a tolerance alone keeps at least rank 1. ``min_rank > max_rank`` raises.
     max_rank: int
-        A cap on the kept rank, as above. ``None`` is no cap.
+        A cap on the kept rank, as above. ``None`` is no cap; 0 gives the zero matrix, factors of rank 0.
     rtol: float
         Relative tolerance for truncation: keep the smallest rank ``r`` whose discarded tail satisfies
         ``||sigma[r:]||_2 < max(atol, rtol * ||sigma||_2)`` (the tail-Frobenius / TT-SVD rule, so the
@@ -245,10 +245,9 @@ def truncated_svd(
 
     if min_rank is not None and max_rank is not None and min_rank > max_rank:
         raise ValueError(
-            'truncated_svd: min_rank=%d > max_rank=%d -- the contract is 1 <= min_rank <= max_rank' % (min_rank, max_rank))
-    max_rank = K if max_rank is None else min(K, max_rank)
-    min_rank = 1 if min_rank is None else max(1, min_rank)
-    r = max(max_rank, min_rank)
+            'truncated_svd: min_rank=%d > max_rank=%d -- min_rank must be at most max_rank' % (min_rank, max_rank))
+    floor = 0 if max_rank is not None and max_rank <= 0 else max(1, min_rank or 1)
+    r = max(floor, K if max_rank is None else min(K, max_rank))
 
     U   = U0[..., :, :r]
     ss  = ss0[..., :r]

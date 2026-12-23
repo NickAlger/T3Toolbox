@@ -171,7 +171,7 @@ def gradient_descent(
                 Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n,)',   value='mn'),
                 Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r,)', value='mr')
             ],
-        ],  # initial point; no stack, squashed (and on a uniform manifold geometry d >= 2): limitations
+        ],  # initial point; no stack, squashed: limitations
 
         regularizer: Optional[Regularizer] = None,  # e.g. optimizers.IdentityRegularizer(λ)
 
@@ -251,7 +251,7 @@ def mc_sgd(
                 Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n,)',   value='mn'),
                 Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r,)', value='mr')
             ],
-        ],  # initial point; no stack, squashed (and on a uniform manifold geometry d >= 2): limitations
+        ],  # initial point; no stack, squashed: limitations
 
         rng:          np.random.Generator,           # passed to the draw
         batch_size:   int,                           # samples per minibatch (the default flat draw's; unread with a draw)
@@ -314,7 +314,7 @@ def adam(
                 Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n,)',   value='mn'),
                 Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r,)', value='mr')
             ],
-        ],  # initial point; no stack, squashed (and on a uniform manifold geometry d >= 2): limitations
+        ],  # initial point; no stack, squashed: limitations
 
         rng:          np.random.Generator,           # passed to the draw
         batch_size:   int,                           # samples per minibatch (the default flat draw's; unread with a draw)
@@ -384,8 +384,7 @@ def newton_cg(
                 Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+(n,)',   value='mn'),
                 Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+(r,)', value='mr')
             ],
-        ],  # initial point (zero is fine on a manifold); no stack, squashed
-            #   (and on a uniform manifold geometry d >= 2): limitations
+        ],  # initial point (zero is fine on a manifold); no stack, squashed: limitations
 
         regularizer: Optional[Regularizer] = None,  # e.g. optimizers.IdentityRegularizer(λ)
 

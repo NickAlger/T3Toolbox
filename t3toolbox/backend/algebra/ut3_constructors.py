@@ -85,7 +85,7 @@ def _ut3_constant(
     """Build a UT3 ``.data`` tuple with the supercores filled by ``fill`` (masked in padded regions).
 
     Direct construction: the padded sizes are ``N=max(shape)``, ``n=max(tucker_ranks)``,
-    ``r=max(tt_ranks)`` (over modes AND the stack -- so per-stack-element ranks set a common pad). The
+    ``r=max(tt_ranks)`` (over modes AND the stack -- so per-stack-element ranks set a common pad), the last two at least 1. The
     supercores are built with ``xnp`` per ``use_jax`` then masked to zero the padding; the masks are
     built numpy (host).
     """
@@ -97,8 +97,8 @@ def _ut3_constant(
     tt_ranks     = _broadcast_ranks(tt_ranks, d + 1, stack_shape)       # HOST int (d+1,)+stack
 
     N = int(max(shape))
-    n = int(np.max(tucker_ranks))
-    r = int(np.max(tt_ranks))
+    n = max(1, int(np.max(tucker_ranks)))
+    r = max(1, int(np.max(tt_ranks)))
 
     tucker_shape = (d,) + stack_shape + (n, N)
     tt_shape     = (d,) + stack_shape + (r, n, r)

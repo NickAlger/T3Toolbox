@@ -740,18 +740,47 @@ class TestDoubledRankToDense(unittest.TestCase):
         self.assertTrue(np.array_equal(np.asarray(du.tucker_ranks),
                                        np.asarray(B.down_ranks) + np.asarray(B.up_ranks)))
 
-    def test_d1_not_implemented(self):
-        import t3toolbox.backend.algebra.utv_operations as utv_operations
-        B, V = _uniform_frame(t3.TuckerTensorTrain.randn(*_STRUCT))
-        # call the backend with a faked d=1 by slicing to one core is fragile; instead assert the guard
-        # message is reachable through a genuine d=1 build path is out of scope -- check the guard directly.
-        with self.assertRaises(NotImplementedError):
-            # craft a minimal d=1 .data pair (square bonds so shapes are valid) to hit the guard
-            d1_frame = (np.random.randn(1, 2, 5), np.random.randn(1, 1, 1, 1), np.random.randn(1, 1, 2, 1),
-                        np.random.randn(1, 1, 2, 1), (5,),
-                        (np.ones((1, 2), bool), np.ones((1, 1), bool), np.ones((2, 1), bool), np.ones((2, 1), bool)))
-            d1_var = (np.random.randn(1, 1, 5), np.random.randn(1, 1, 2, 1))
-            utv_operations.utv_to_ut3(d1_frame, d1_var)
+    def test_one_mode(self):
+        """``d = 1``: a tangent's tensor is ``H`` over ``D`` plus ``U`` over ``V``, and the retraction is the best
+        approximation of rank ``n`` of the point plus the tangent, mode against the two legs together; per element of a
+        stack, on legs of any size."""
+        for (n, r) in ((2, (1, 1)), (2, (2, 3)), (3, (3, 1)), (5, (1, 1))):
+            for C in ((), (4,)):
+                with self.subTest(n=n, r=r, C=C):
+                    x = t3.TuckerTensorTrain.randn((9,), (n,), r, stack_shape=C)
+                    p = t3m.MANIFOLD.base_point(x)
+                    v = t3m.MANIFOLD.randn(p.frame)
+                    (D,), (U,), _, _ = p.frame.data
+                    (V,), (H,) = v.coordinates
+                    dense = np.einsum('...anb,...ni->...aib', H, D) + np.einsum('...anb,...ni->...aib', U, V)
+                    up, uv = ubv.UT3BasePoint.from_t3basepoint(p), ubv.UT3Tangent.from_t3tangent(v)
+                    np.testing.assert_allclose(uv.to_dense('open', 'open'), dense, atol=1e-12)
+                    y = t3m.MANIFOLD.retract(up, uv)
+                    A = np.moveaxis(x.to_dense('open', 'open') + dense, -2, -3)                # C + (N, r0, r1)
+                    L, s, Rt = np.linalg.svd(A.reshape(C + (9, -1)), full_matrices=False)
+                    k = p.frame.down_ranks[0]
+                    best = np.einsum('...ik,...k,...kj->...ij', L[..., :k], s[..., :k], Rt[..., :k, :]).reshape(A.shape)
+                    np.testing.assert_allclose(y.to_dense('open', 'open'), np.moveaxis(best, -3, -2), atol=1e-10)
+
+    def test_the_zero_tensor(self):
+        """A point whose every Tucker rank, or every TT rank, is 0: padded to width 1 by default, and the operations of
+        a point run on it. The tangent space at the zero tensor of rank 0 is the zero space."""
+        y = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
+        for n, r in (((0, 0, 0), (1, 0, 0, 1)), ((0, 0, 0), (1, 1, 1, 1)), ((2, 2, 2), (0, 0, 0, 0))):
+            with self.subTest(n=n, r=r):
+                x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), n, r))
+                self.assertGreater(min(x.n, x.r), 0)
+                small = x.t3svd()[0]
+                self.assertEqual(np.max(small.tucker_ranks), 0)
+                self.assertEqual(np.max(np.abs(small.to_dense())), 0.0)
+                p = t3m.MANIFOLD.base_point(x)
+                self.assertEqual(np.max(p.frame.tangent_space_dimension()), 0)
+                v = t3m.MANIFOLD.randn(p.frame)
+                self.assertEqual(np.max(np.abs(t3m.MANIFOLD.retract(p, v).to_dense())), 0.0)
+        zeros = ut3.UniformTuckerTensorTrain.zeros((4, 5, 6), (0, 0, 0), (1, 0, 0, 1))
+        self.assertEqual((zeros.n, zeros.r), (1, 1))
+        uy = ut3.UniformTuckerTensorTrain.from_t3(y)
+        np.testing.assert_allclose((zeros + uy).t3svd()[0].to_dense(), y.to_dense(), atol=1e-12)
 
     @unittest.skipUnless(HAS_JAX, "jax not installed")
     def test_jit_to_dense(self):

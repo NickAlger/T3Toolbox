@@ -1514,7 +1514,7 @@ class UniformManifoldGeometryOps(GeometryOps):
                     ],
                     Spec(name='masks')
                 ],
-            ],  # d >= 2: a limitation; if self.groups: orthonormal and tied
+            ],  # if self.groups: orthonormal and tied
             centers: Tuple[
                 Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
                 Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],

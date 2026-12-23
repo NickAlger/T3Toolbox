@@ -502,10 +502,10 @@ class ManifoldGeometry:
         """The point ``x + v`` truncated back to ``x``'s ranks by the T3-SVD.
 
         A retraction of second order on a frame of minimal rank (it agrees with the exponential map to second order).
-        On a frame of more than minimal rank it is a first-order retraction that drops the redundant rank. ``v`` must
+        On a frame of more than minimal rank it is a first-order retraction, and the result may still
+        have redundant ranks (:doc:`/t3svd_minimal_ranks`); ``y.t3svd()`` removes them. ``v`` must
         be at ``x``'s frame: core shapes (and on the uniform layer the masks) are checked in every mode, values in safe
-        mode. The result depends on the tensor ``x + v`` only, so the frame need not be orthonormal. The uniform
-        retraction needs ``d >= 2``, a limitation.
+        mode. The result depends on the tensor ``x + v`` only, so the frame need not be orthonormal.
 
         Examples
         --------
@@ -655,8 +655,7 @@ class ManifoldGeometry:
         """Projective transport: ``v``'s tensor projected onto the tangent space at ``frame``.
 
         ``v`` is read through its tensor (``to_t3``), which asks nothing of its frame. Its boundary legs
-        must have the sizes of the new frame's; close them first with ``v.squash_tails(a, b)``. The uniform
-        transport needs ``d >= 2``, a limitation.
+        must have the sizes of the new frame's; close them first with ``v.squash_tails(a, b)``.
 
         Examples
         --------
@@ -1011,8 +1010,7 @@ class SharedManifoldGeometry:
         """The tied point ``x + v`` truncated to ``x``'s ranks by the grouped T3-SVD; it stays exactly tied.
 
         ``v`` is gauged first. Safe mode checks, besides the frame, that ``x``'s factors are tied and that ``v`` is a
-        tied vector (an untied one would be silently projected); :py:meth:`project_tied` makes one. The uniform retraction
-        needs ``d >= 2``, a limitation."""
+        tied vector (an untied one would be silently projected); :py:meth:`project_tied` makes one."""
         who = 'SharedManifoldGeometry.retract'
         uniform = _layer(who, x, v) == 'uniform'
         match_types(SharedManifoldGeometry.retract, locals())

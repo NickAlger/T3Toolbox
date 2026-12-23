@@ -1364,10 +1364,10 @@ def _packed_frame(
 ) -> Tuple['UT3Frame', Dict[str, int]]:  # the uniform frame, and the widths, for packing coordinates alike
     """A ragged frame packed at widths derived from it where not given, and those widths."""
     pad = dict(N=max(frame.shape) if N is None else N,
-               nD=int(max(frame.down_ranks)) if nD is None else nD,
-               nU=int(max(frame.up_ranks)) if nU is None else nU,
-               rL=int(max(frame.left_ranks)) if rL is None else rL,
-               rR=int(max(frame.right_ranks)) if rR is None else rR)
+               nD=int(max(1, *frame.down_ranks)) if nD is None else nD,
+               nU=int(max(1, *frame.up_ranks)) if nU is None else nU,
+               rL=int(max(1, *frame.left_ranks)) if rL is None else rL,
+               rR=int(max(1, *frame.right_ranks)) if rR is None else rR)
     return UT3Frame.from_t3frame(frame, **pad), pad
 
 
