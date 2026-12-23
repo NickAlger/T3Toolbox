@@ -322,7 +322,7 @@ class TestDispatch(unittest.TestCase):
         # a numpy T3 with a jax closing vector: the vector alone selects jax (here traced by grad)
         x_np, y_np = x.to_numpy(), y.to_numpy()
         self._leaves_all_jax(jax.grad(lambda va: x_np.norm(left_boundary=va))(a))
-        self._leaves_all_jax(jax.grad(lambda vb: x_np.inner(y_np, right_boundary=vb))(b))
+        self._leaves_all_jax(jax.grad(lambda vb: x_np.inner(y_np, right_boundary=jnp.outer(vb, vb)))(b))
         self._leaves_all_jax(jax.grad(lambda va: x_np.to_dense(left_boundary=va).sum())(a))
         self._leaves_all_jax(jax.grad(lambda va: x_np.sum(left_boundary=va))(a))
 
@@ -2839,16 +2839,16 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_uniform(  # an open leg is kept, never truncated: static shapes -> jit-able
             lambda u: u.t3svd(max_tucker_ranks=2, max_tt_ranks=2)[0], s, returns_ut3=True)
         self.assert_jit_uniform(lambda u, v, va: ut3_linalg.ut3_inner_product_corewise_transpose(
-            u.data, v.data, va, 'open'), s, s, a)
+            u.data, v.data, jnp.outer(va, va), 'open'), s, s, a)
         self.assert_jit_uniform(lambda u: ut3.UniformTuckerTensorTrain.concatenate(
             [u.segment(0, 1), u.segment(1, 3)]), s, returns_ut3=True)
         # a numpy uniform T3 with a jax closing vector: the vector alone selects jax (here traced by grad)
         s_np = s.to_numpy()
         self._leaves_all_jax(jax.grad(lambda va: s_np.norm(left_boundary=va))(a))
-        self._leaves_all_jax(jax.grad(lambda vb: s_np.inner(s_np, right_boundary=vb))(b))
+        self._leaves_all_jax(jax.grad(lambda vb: s_np.inner(s_np, right_boundary=jnp.outer(vb, vb)))(b))
         self._leaves_all_jax(jax.grad(lambda va: s_np.to_dense(left_boundary=va).sum())(a))
         self._leaves_all_jax(jax.grad(lambda va: ut3_linalg.ut3_inner_product_corewise_transpose(
-            s_np.data, s_np.data, va)[1].sum())(a))
+            s_np.data, s_np.data, jnp.outer(va, va))[1].sum())(a))
 
     # ---------------------------------------------------- jit bucket: ragged <-> uniform bv converters (2c-A)
     def test_jit_cross_layer_fv_converters(self):

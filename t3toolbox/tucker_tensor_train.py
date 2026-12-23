@@ -2709,11 +2709,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             use_orthogonalization: bool = True,  # for numerical stability
 
             left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
-            ] = 'ones',  # 'open' or a vector needs other's leg of size r[0]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0], r_other[0]) | C+(r[0], r_other[0])')]
+            ] = 'ones',  # 'open' needs r_other[0] = r[0]
             right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
-            ] = 'ones',  # 'open' or a vector needs other's leg of size r[d]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d], r_other[d]) | C+(r[d], r_other[d])')]
+            ] = 'ones',  # 'open' needs r_other[d] = r[d]
     ) -> Annotated[NDArray, Spec(shape='C')]:
         """Compute Hilbert-Schmidt inner product of this TuckerTensorTrain with other tensor, ``result=(self, other)_HS``.
 
@@ -2721,9 +2721,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
         TuckerTensorTrains, ``self.to_dense(left_boundary, right_boundary)`` and its counterpart for ``other``.
 
         Boundary legs (:doc:`/boundary_legs`): ``'ones'`` closes each operand's leg with ones of its own
-        size; an array closes both operands' legs with that vector; ``'open'`` contracts the leg between the
-        two operands, whose sizes must agree. A dense ``other`` is compared with
-        ``self.to_dense(left_boundary, right_boundary)``, so it carries an open leg as an axis.
+        size; ``'open'`` contracts the leg between the two operands, whose sizes must agree; a matrix ``M``, one row for
+        each index of ``self``'s leg and one column for each of ``other``'s, stands between the two: what the rest of
+        both networks contributes. To close the legs with vectors ``a`` and ``b``, it is ``np.outer(a, b)``. A dense ``other``
+        is compared with ``self.to_dense(left_boundary, right_boundary)``, so it carries an open leg as an axis, and it
+        takes no matrix.
 
         For corewise dot product, see :func:`t3toolbox.backend.base.corewise.corewise_dot`
 
@@ -2832,6 +2834,13 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> X, Y = x.to_dense('open', 'open'), y.to_dense('open', 'open')    # shapes (2, 14, 15, 16, 3)
         >>> print(np.allclose(hs, np.sum(X * Y)))
         True
+
+        Two pieces of a chain: what the first pair of pieces gives, a matrix on the cut, is what the second pair needs:
+
+        >>> a1, a2 = x.segment(0, 2).to_dense('ones', 'open'), y.segment(0, 2).to_dense('ones', 'open')
+        >>> M = np.einsum('ija,ijb->ab', a1, a2)
+        >>> print(np.allclose(x.segment(2, 3).inner(y.segment(2, 3), left_boundary=M), x.inner(y)))
+        True
         """
         _refuse_other_layer('TuckerTensorTrain.inner', self, other)
         if not isinstance(other, TuckerTensorTrain) and not common.is_ndarray(other):
@@ -2845,6 +2854,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
                 self.data, other.data, use_orthogonalization, left_boundary, right_boundary,
             )
 
+        if not (isinstance(left_boundary, str) and isinstance(right_boundary, str)):
+            raise TypeError("TuckerTensorTrain.inner: a boundary matrix stands between the legs of two T3s, and other is dense. Close "
+                            "this T3's legs first, x.squash_tails(a, b).inner(other), or leave them 'open'")
         dense = self.to_dense(left_boundary, right_boundary)       # other has its shape
         contraction_inds = tuple(range(len(self.stack_shape), len(other.shape)))
         contraction_inds = contraction_inds if contraction_inds else None

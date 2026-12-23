@@ -63,10 +63,15 @@ closing vectors `a` and `b`, `x.squash_tails(a, b).to_dense()` is `x.to_dense(a,
 |---|---|---|
 | `to_dense`, a full `sum` | contracted with its vector | an axis of the result |
 | a partial `sum` (a T3) | an array is contracted into the end core; `'ones'` leaves the leg as it is | left as it is |
-| `inner(other)` | with `'ones'`, each operand's leg closed with ones of its own size; with an array, both closed with it | contracted between the two operands, whose sizes must agree |
+| `inner(other)` | with `'ones'`, each operand's leg closed with ones of its own size; with a **matrix** `M`, `Σ M[a, b] ⟨x_a, y_b⟩`, a row for each index of `self`'s leg and a column for each of `other`'s | contracted between the two operands, whose sizes must agree |
 | `norm` | contracted first | the norm of the tensor with that leg as an axis |
 | a tangent's `to_dense` | contracted with its vector | an axis of the result |
 | `entries`, `apply`, `probe` of a T3 or a tangent, and their transposes | contracted with its vector, which may differ per sample ([below](#sampling)) | an axis of the value; a transpose's `c` carries it |
+
+An inner product has two operands, so what the rest of the two networks contributes at an end is one matrix between the
+two legs. `'open'` is the identity and `'ones'` is `1 1ᵀ`; to close the legs with vectors `a` and `b`, it is `np.outer(a, b)`. It is
+also what a neighbouring pair of pieces sends: `np.einsum('ia,ib->ab', X, Y)` of the two pieces, their modes flattened into `i` and the leg at the cut
+left open.
 
 ## Functions that keep the legs
 

@@ -34,7 +34,7 @@ whatever the rest of the network contracts to, and its type depends on the funct
 | a tangent's value `J p` | a **pair**, plain and dot: the environment, and the environment with one of its own cores varied. At a frame the two are in the two bases, of sizes `rL` and `rR` at that end | `[1, 0]` on the left, `[0, 1]` on the right | the identity on the tangent's own leg, zero on the far one |
 | a transpose `Jᵀ c` | the plain vectors and the seed; for the probe kind also a **tilde** partner (the environment with the seed at one of its own modes) | ones; a zero tilde | the seed carries the legs |
 | second order (the curvature rows of the exact Hessian) | also a **tilde-dot** partner | zero | |
-| bilinear (`inner`, `norm`; the coordinate metric, always the identity) | a **matrix** on the pair of legs: the environment's Gram matrix | `1 1ᵀ` | the identity matrix |
+| bilinear (`inner`, `norm`; the coordinate metric, always the identity) | a **matrix** on the pair of legs, which `inner` takes: the environment's Gram matrix | `1 1ᵀ` | the identity matrix |
 | truncation, orthogonalization | the same Gram matrix: a truncation is optimal in the environment's metric | not offered: squash first | the identity, always |
 
 Four things follow, and each explains something in the code:

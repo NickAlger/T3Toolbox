@@ -1048,17 +1048,17 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             use_orthogonalization: bool = True,  # for numerical stability
 
             left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
-            ] = 'ones',  # 'open' or a vector needs other's leg of real length r[0]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0], r_other[0]) | C+(r[0], r_other[0])')]
+            ] = 'ones',  # 'open' needs r_other[0] = r[0], the real lengths
             right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
-            ] = 'ones',  # 'open' or a vector needs other's leg of real length r[d]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d], r_other[d]) | C+(r[d], r_other[d])')]
+            ] = 'ones',  # 'open' needs r_other[d] = r[d], the real lengths
     ) -> Annotated[NDArray, Spec(shape='C')]:
         """Hilbert-Schmidt inner product with another uniform Tucker tensor train.
 
         Boundary legs as on the ragged :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner`:
-        ``'ones'`` closes each operand's leg with ones, an array closes both (its length is the leg's real
-        length in each), ``'open'`` contracts the leg between the operands real slot by real slot (their real
+        ``'ones'`` closes each operand's leg with ones, a matrix stands between the two (of their real
+        lengths), ``'open'`` contracts the leg between the operands real slot by real slot (their real
         lengths must agree). See :doc:`/boundary_legs`. ``use_orthogonalization=True`` orthogonalizes both
         operands first, for numerical stability; ``False`` is the plain zipper.
 

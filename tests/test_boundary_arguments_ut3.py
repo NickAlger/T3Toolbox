@@ -83,6 +83,11 @@ def _uniform_open_dense(u):
     return out[0] if not u.stack_shape else np.stack(out).reshape(u.stack_shape + out[0].shape)
 
 
+def _between(b):
+    """The matrix between two legs that are both closed with the vector ``b``; a word as it is."""
+    return b if isinstance(b, str) else b[..., :, None] * b[..., None, :]
+
+
 def _kind(arg):
     """A subTest label for a boundary argument."""
     return arg if isinstance(arg, str) else 'vector'
@@ -231,7 +236,7 @@ class TestInnerAndNorm(_Case):
                     with self.subTest(shape=shape, C=C, left=_kind(left), right=_kind(right), orth=orth):
                         S, Wd = self.expected(s, left, right), self.expected(w, left, right)
                         n_axes = tuple(range(len(C), S.ndim))
-                        np.testing.assert_allclose(s.inner(w, orth, left, right), np.sum(S * Wd, axis=n_axes),
+                        np.testing.assert_allclose(s.inner(w, orth, _between(left), _between(right)), np.sum(S * Wd, axis=n_axes),
                                                    rtol=1e-9, atol=1e-9)
                         np.testing.assert_allclose(s.norm(orth, left, right),
                                                    np.sqrt(np.sum(S * S, axis=n_axes)), rtol=1e-10)
@@ -309,15 +314,15 @@ class TestCorewiseTransposeAndHessian(_Case):
                           self.rng.standard_normal(theta.tt_supercore.shape))
             for left, right in self.boundary_choices(theta):
                 with self.subTest(shape=shape, C=C, left=_kind(left), right=_kind(right)):
-                    g = ut3_linalg.ut3_inner_product_corewise_transpose(z.data, theta.data, left, right)
-                    h = ut3_linalg.ut3_inner_product_corewise_hessian(z.data, theta.data, directions, left, right)
+                    g = ut3_linalg.ut3_inner_product_corewise_transpose(z.data, theta.data, _between(left), _between(right))
+                    h = ut3_linalg.ut3_inner_product_corewise_hessian(z.data, theta.data, directions, _between(left), _between(right))
                     for c in np.ndindex(*C):
                         zc, tc = _ragged(z, c).data, _ragged(theta, c).data
                         dc = _gather(directions[0], directions[1], theta.shape, *theta.masks.data, c=c)
                         lc = left if isinstance(left, str) else left[c]
                         rc = right if isinstance(right, str) else right[c]
-                        g_ref = t3_linalg.t3_inner_product_corewise_transpose(zc, tc, lc, rc)
-                        h_ref = t3_linalg.t3_inner_product_corewise_hessian(zc, tc, dc, lc, rc)
+                        g_ref = t3_linalg.t3_inner_product_corewise_transpose(zc, tc, _between(lc), _between(rc))
+                        h_ref = t3_linalg.t3_inner_product_corewise_hessian(zc, tc, dc, _between(lc), _between(rc))
                         for got, ref in ((g, g_ref), (h, h_ref)):
                             got_r = _gather(got[0], got[1], theta.shape, *theta.masks.data, c=c)
                             for A, B in zip(got_r[0] + got_r[1], ref[0] + ref[1]):
@@ -339,7 +344,7 @@ class TestHandBuiltMasks(_Case):
                                                expected, atol=1e-10)
                     np.testing.assert_allclose(s.norm(True, left, right),
                                                np.sqrt(np.sum(expected ** 2, axis=n_axes)), rtol=1e-10)
-                    np.testing.assert_allclose(s.inner(w, True, left, right),
+                    np.testing.assert_allclose(s.inner(w, True, _between(left), _between(right)),
                                                np.sum(expected * self.expected(w, left, right), axis=n_axes),
                                                rtol=1e-9, atol=1e-9)
                     y = s.squash_tails(left, right).t3svd()[0]
@@ -349,8 +354,8 @@ class TestHandBuiltMasks(_Case):
         z, theta = self.hand_built(), self.hand_built()
         for left, right in self.boundary_choices(theta):
             with self.subTest(left=_kind(left), right=_kind(right)):
-                g = ut3_linalg.ut3_inner_product_corewise_transpose(z.data, theta.data, left, right)
-                ref = t3_linalg.t3_inner_product_corewise_transpose(_ragged(z).data, _ragged(theta).data, left, right)
+                g = ut3_linalg.ut3_inner_product_corewise_transpose(z.data, theta.data, _between(left), _between(right))
+                ref = t3_linalg.t3_inner_product_corewise_transpose(_ragged(z).data, _ragged(theta).data, _between(left), _between(right))
                 got = _gather(g[0], g[1], theta.shape, *theta.masks.data)
                 for A, B in zip(got[0] + got[1], ref[0] + ref[1]):
                     np.testing.assert_allclose(A, B, rtol=1e-9, atol=1e-9 * np.abs(B).max())
@@ -406,11 +411,11 @@ class TestSweepCarriesItsBoundary(_Case):
                       self.rng.standard_normal(theta.tt_supercore.shape))
         for left, right in self.boundary_choices(theta):
             with self.subTest(left=_kind(left), right=_kind(right)):
-                sweep = ut3_linalg.ut3_precompute_inner_product_sweep(z.data, theta.data, left, right)
+                sweep = ut3_linalg.ut3_precompute_inner_product_sweep(z.data, theta.data, _between(left), _between(right))
                 h = ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep(z.data, theta.data, directions, sweep)
                 ref = t3_linalg.t3_inner_product_corewise_hessian(
                     _ragged(z).data, _ragged(theta).data,
-                    _gather(directions[0], directions[1], theta.shape, *theta.masks.data), left, right)
+                    _gather(directions[0], directions[1], theta.shape, *theta.masks.data), _between(left), _between(right))
                 got = _gather(h[0], h[1], theta.shape, *theta.masks.data)
                 for A, B in zip(got[0] + got[1], ref[0] + ref[1]):
                     np.testing.assert_allclose(A, B, rtol=1e-9, atol=1e-8 * np.abs(B).max())

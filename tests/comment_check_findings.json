@@ -22,6 +22,7 @@
   "t3toolbox.backend.algebra.ranks:manifold_ranks": "intended: the ranks some manifold has within those given; m[i] <= n[i], q[i] <= r[i]",
   "t3toolbox.backend.algebra.ranks:oversampled_ranks": "intended: new ranks, n + p and r + p reduced, never below the input; the language has no arithmetic",
   "t3toolbox.backend.algebra.sharing:fv_tied_ambient_directions": "intended: one direction per nontrivial sharing group, at the group's rank and mode size; the groups are values, which the language does not read",
+  "t3toolbox.backend.algebra.t3_linalg:_absorb_boundary_matrices": "intended: a leg with a matrix takes the matrix's other size, q[0] is rx[0] or ry0; the language cannot say a size depends on a tag, so the comment says it",
   "t3toolbox.backend.algebra.t3_linalg:_share_boundary_legs": "intended: the inner ranks add and the boundary legs keep their sizes, which the language does not state; the return comment says so",
   "t3toolbox.backend.algebra.t3_linalg:t3_add": "intended: the inner ranks add and the boundary legs keep their sizes, which the language does not state; the return comment says so",
   "t3toolbox.backend.algebra.t3_linalg:t3_plus_scalar": "intended: the inner ranks add and the boundary legs keep their sizes, which the language does not state; the return comment says so",

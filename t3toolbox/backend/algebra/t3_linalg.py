@@ -13,7 +13,7 @@ inner product's derivatives in the cores: ``t3_inner_product_corewise_transpose`
 directions, the exact Riemannian Hessian's T3-T3 term), with ``t3_precompute_inner_product_sweep``.
 """
 import numpy as np
-from typing import Annotated, Any, List, Literal, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, Dict, List, Literal, Optional, Sequence, Tuple, Union
 import math
 
 from t3toolbox.backend.algebra.t3_operations import tt_squash_tails
@@ -315,22 +315,58 @@ def _require_legs_agree(
         b:     Tuple[str, str],                 # the other operand, likewise
         ends:  Sequence[Tuple[str, int, Any]],  # (side, bond, boundary argument) of each end
 ) -> None:
-    """At each end, ``'open'`` contracts the leg of ``a`` with the leg of ``b`` and a vector closes both, so the two
-    legs need one size (the vector's, if a vector); ``'ones'`` closes each with ones of its own size. On the uniform
-    layer a leg's size is its padded width. Raises ``ValueError`` naming ``who``, the boundary argument and both
-    operands."""
+    """At each end, ``'open'`` contracts the leg of ``a`` with the leg of ``b``, so the two need one size; ``'ones'``
+    closes each with ones of its own size, and a matrix between them has a size for each (its type says so). On the
+    uniform layer a leg's size is its padded width. Raises ``ValueError`` naming ``who``, the boundary argument and
+    both operands."""
     uniform = s.tags.get('form') == 'uniform'
     for side, bond, boundary in ends:
-        if isinstance(boundary, str) and boundary == 'ones':
+        if not tt_operations.tt_boundary_is_open(boundary):
             continue
         legs = (s.pads[a[0]][a[1]], s.pads[b[0]][b[1]]) if uniform else (s[a[1]][bond], s[b[1]][bond])
-        is_open = tt_operations.tt_boundary_is_open(boundary)
-        size = legs[0] if is_open else boundary.shape[-1]
-        if legs != (size, size):
-            raise ValueError('%s: %s_boundary %s the %s legs of %s and %s, so they need one size; %s has a leg of %d '
-                             'and %s of %d.' % (who, side, "is 'open' and contracts" if is_open else
-                                                'has shape %s and closes' % (boundary.shape,),
-                                                side, a[0], b[0], a[0], legs[0], b[0], legs[1]))
+        if legs[0] != legs[1]:
+            raise ValueError("%s: %s_boundary is 'open' and contracts the %s legs of %s and %s, so they need one size; "
+                             '%s has a leg of %d and %s of %d.' % (who, side, side, a[0], b[0], a[0], legs[0], b[0], legs[1]))
+
+
+def _absorb_boundary_matrices(
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(nx[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rx[i], nx[i], rx[i+1])')],
+        ],
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx[0], ry0) | C+(rx[0], ry0)')]],
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx[d], ryd) | C+(rx[d], ryd)')]],
+) -> Tuple[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(nx[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], nx[i], q[i+1])')],
+    ],
+    Literal['open', 'ones'],
+    Literal['open', 'ones'],
+]:  # q = rx, but the matrix's other size at an end that has one
+    """The matrix between the legs of ``x`` and ``y`` contracted into the end core of ``x``, whose leg is then ``y``'s and
+    meets it open: ``x`` and the two boundary arguments that are left."""
+    tucker_cores, tt_cores = tuple(x[0]), list(x[1])
+    xnp, _, _ = get_backend(False, tree_contains_jax((x, left_boundary, right_boundary)))
+    C = tt_cores[0].shape[:-3]
+    if not isinstance(left_boundary, str):
+        M_Cxa = xnp.broadcast_to(left_boundary, C + left_boundary.shape[-2:])
+        tt_cores[0], left_boundary = contractions.contract('Cxa,Cxib->Caib', M_Cxa, tt_cores[0]), 'open'
+    if not isinstance(right_boundary, str):
+        M_Cxb = xnp.broadcast_to(right_boundary, C + right_boundary.shape[-2:])
+        tt_cores[-1], right_boundary = contractions.contract('Caix,Cxb->Caib', tt_cores[-1], M_Cxb), 'open'
+    return (tucker_cores, tuple(tt_cores)), left_boundary, right_boundary
+
+
+def _zipper_end(
+        boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rZ, r) | C+(rZ, r)')]],
+        stack:     Annotated[Tuple[int, ...], Spec(value='K+C')],
+        side:      Literal['left', 'right'],
+        xnp,
+) -> Dict[str, Any]:  # the keyword arguments of the zipper from that end: a matrix is where it starts
+    if isinstance(boundary, str):
+        return {side + '_boundary': boundary}
+    return {'start': xnp.broadcast_to(boundary, stack + boundary.shape[-2:])}
 
 
 def t3_inner_product(
@@ -345,17 +381,18 @@ def t3_inner_product(
         use_orthogonalization: bool = True,  # for numerical stability
 
         left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx[0],) | C+(rx[0],)')]
-        ] = 'ones',  # 'open' or a vector needs ry[0] = rx[0]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx[0], ry[0]) | C+(rx[0], ry[0])')]
+        ] = 'ones',  # 'open' needs ry[0] = rx[0]
         right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx[d],) | C+(rx[d],)')]
-        ] = 'ones',  # 'open' or a vector needs ry[d] = rx[d]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx[d], ry[d]) | C+(rx[d], ry[d])')]
+        ] = 'ones',  # 'open' needs ry[d] = rx[d]
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Hilbert-Schmidt inner product of the tensors of two Tucker tensor trains.
 
-    ``'ones'`` closes each operand's leg with ones of its own size; an array closes both operands' legs
-    with it (their sizes must both equal its length); ``'open'`` contracts the leg between the operands
-    (their sizes must agree). See :doc:`/boundary_legs`.
+    What the rest of both networks contributes at an end is a matrix ``M`` between the legs of ``x`` and ``y``:
+    ``sum_ab M[a, b] <x_a, y_b>``. ``'open'`` is the identity, the leg contracted between the operands (their sizes must
+    agree); ``'ones'`` is ``1 1^T``, each leg closed with ones of its own size. Closed with a vector ``a`` for ``x``
+    and ``b`` for ``y`` it is ``a b^T``. See :doc:`/boundary_legs`.
     """
     s = match_types(t3_inner_product, locals())
     _require_legs_agree('t3_inner_product', s, ('x', 'rx'), ('y', 'ry'),
@@ -363,7 +400,8 @@ def t3_inner_product(
     use_jax = tree_contains_jax((x, y, left_boundary, right_boundary))
     xnp, _, _ = get_backend(False, use_jax)
 
-    # Close what is closed (each such end then has size 1); an open end is contracted between x and y.
+    # A matrix goes into x; close what is closed (such an end then has size 1); an open end is contracted between them.
+    x, left_boundary, right_boundary = _absorb_boundary_matrices(x, left_boundary, right_boundary)
     x = (x[0], tt_squash_tails(x[1], left_boundary, right_boundary))
     y = (y[0], tt_squash_tails(y[1], left_boundary, right_boundary))
 
@@ -374,7 +412,7 @@ def t3_inner_product(
     tucker_cores_x, tt_cores_x = x
     tucker_cores_y, tt_cores_y = y
 
-    r0 = s['rx'][0] if s['left_open'] else 1        # the left leg, contracted between x and y; 1 at a closed end
+    r0 = x[1][0].shape[-3]                          # the left leg, contracted between x and y; 1 at a closed end
     M_sp = xnp.broadcast_to(xnp.eye(r0, dtype=xnp.result_type(*tt_cores_x, *tt_cores_y)), s['C'] + (r0, r0))
     for Bx_ai, Gx_sat, By_bi, Gy_pbq in zip(tucker_cores_x, tt_cores_x, tucker_cores_y, tt_cores_y):
         tmp_ab = xnp.einsum('...ai,...bi->...ab', Bx_ai, By_bi)
@@ -945,11 +983,11 @@ def _inner_product_frame_transpose(
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='stack+(rZ[i], nZ[i], rZ[i+1])')],
         ],  # stack is K+C, or none: one z for every frame
         left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]
-        ] = 'ones',  # 'open' or a vector needs rZ[0] = rL[0]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rZ[0], rL[0]) | C+(rZ[0], rL[0])')]
+        ] = 'ones',  # 'open' needs rL[0] = rZ[0]
         right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]
-        ] = 'ones',  # 'open' or a vector needs rZ[d] = rR[d]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rZ[d], rR[d]) | C+(rZ[d], rR[d])')]
+        ] = 'ones',  # 'open' needs rR[d] = rZ[d]
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='V', len='d', elm_shape='K+C+(nU[i], N[i])')],            # not gauged
     Annotated[Tuple[NDArray, ...], Spec(name='H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],  # not gauged
@@ -982,8 +1020,11 @@ def _inner_product_frame_transpose(
 
     # The zippers over the whole chains, less their far ends: the environment left of core i is the
     # zipper's i-th matrix, right of it the (i+1)-th (a zipper over d - 1 cores cannot start at d = 1).
-    zipper_left2right = tt_operations.tt_zipper_left_to_right(other_tt_cores2, left_tt_cores, left_boundary)[:-1]
-    zipper_right2left = tt_operations.tt_zipper_right_to_left(other_tt_cores2, right_tt_cores, right_boundary)[1:]
+    stack = other_tt_cores[0].shape[:-3]
+    zipper_left2right = tt_operations.tt_zipper_left_to_right(
+        other_tt_cores2, left_tt_cores, **_zipper_end(left_boundary, stack, 'left', xnp))[:-1]
+    zipper_right2left = tt_operations.tt_zipper_right_to_left(
+        other_tt_cores2, right_tt_cores, **_zipper_end(right_boundary, stack, 'right', xnp))[1:]
 
     ungauged_tt_coordinates, ungauged_tucker_coordinates = xmap(
         _inner_product_coordinates_step,
@@ -1003,11 +1044,11 @@ def t3_inner_product_corewise_transpose(
         ],
 
         left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
-        ] = 'ones',  # 'open' or a vector needs rZ[0] = r[0]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rZ[0], r[0]) | C+(rZ[0], r[0])')]
+        ] = 'ones',  # 'open' needs r[0] = rZ[0]
         right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
-        ] = 'ones',  # 'open' or a vector needs rZ[d] = r[d]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rZ[d], r[d]) | C+(rZ[d], r[d])')]
+        ] = 'ones',  # 'open' needs r[d] = rZ[d]
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='the Tucker gradients', len='d', elm_shape='K+C+(n[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='the TT gradients',     len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
@@ -1059,11 +1100,11 @@ def t3_precompute_inner_product_sweep(
         ],
 
         left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
-        ] = 'ones',  # 'open' or a vector needs rZ[0] = r[0]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rZ[0], r[0]) | C+(rZ[0], r[0])')]
+        ] = 'ones',  # 'open' needs r[0] = rZ[0]
         right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
-        ] = 'ones',  # 'open' or a vector needs rZ[d] = r[d]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rZ[d], r[d]) | C+(rZ[d], r[d])')]
+        ] = 'ones',  # 'open' needs r[d] = rZ[d]
 ) -> Tuple[
     Annotated[RaggedOrUniform, Spec(name='zB',  len='d', elm_shape='C+(nZ[i], n[i])')],           # z's Tucker cores against theta's
     Annotated[RaggedOrUniform, Spec(name='G2',  len='d', elm_shape='C+(rZ[i], n[i], rZ[i+1])')],  # z's TT cores in theta's basis
@@ -1104,8 +1145,8 @@ def t3_precompute_inner_product_sweep(
         zB = tuple(contractions.contract('Czn,Cun->Czu', z_tucker[ii], tucker_cores[ii]) for ii in range(d))
         G2 = tuple(contractions.contract('Cazb,Czu->Caub', z_tt[ii], zB[ii]) for ii in range(d))
     # the zippers over the whole chains, less their far ends (as in the gradient)
-    ZL = tt_operations.tt_zipper_left_to_right(G2, tt_cores, left_boundary)[:-1]
-    ZR = tt_operations.tt_zipper_right_to_left(G2, tt_cores, right_boundary)[1:]
+    ZL = tt_operations.tt_zipper_left_to_right(G2, tt_cores, **_zipper_end(left_boundary, s['C'], 'left', xnp))[:-1]
+    ZR = tt_operations.tt_zipper_right_to_left(G2, tt_cores, **_zipper_end(right_boundary, s['C'], 'right', xnp))[1:]
     if is_uniform:
         ZL, ZR = xnp.stack(ZL, axis=0), xnp.stack(ZR, axis=0)
         env = contractions.contract('dCxa,dCxzc,dCcb->dCazb', ZL, z_tt, ZR)
@@ -1129,11 +1170,11 @@ def t3_inner_product_corewise_hessian(
         ],
 
         left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
-        ] = 'ones',  # 'open' or a vector needs rZ[0] = r[0]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rZ[0], r[0]) | C+(rZ[0], r[0])')]
+        ] = 'ones',  # 'open' needs r[0] = rZ[0]
         right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
-        ] = 'ones',  # 'open' or a vector needs rZ[d] = r[d]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rZ[d], r[d]) | C+(rZ[d], r[d])')]
+        ] = 'ones',  # 'open' needs r[d] = rZ[d]
 ) -> Tuple[
     Annotated[RaggedOrUniform, Spec(len='d', elm_shape='K+C+(n[i], N[i])')],          # Tucker block of K_z theta_hat
     Annotated[RaggedOrUniform, Spec(len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],  # TT block of K_z theta_hat

@@ -12,6 +12,7 @@ import unittest
 
 import numpy as np
 
+import t3toolbox as t3t
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.backend.algebra.t3_linalg as t3_linalg
 import t3toolbox.backend.algebra.t3_conversions as t3_conversions
@@ -54,6 +55,11 @@ def _close_dense(X, left, right, stack_ndim):
     if left is not None:
         X = (X * left.reshape(left.shape + (1,) * k)).sum(axis=stack_ndim)
     return X
+
+
+def _between(b):
+    """The matrix between two legs that are both closed with the vector ``b``; a word as it is."""
+    return b if isinstance(b, str) else b[..., :, None] * b[..., None, :]
 
 
 def _kind(arg):
@@ -145,8 +151,29 @@ class TestInnerAndNorm(_Case):
                 expected = (Xc * Yc).reshape(C + (-1,)).sum(axis=-1)
                 for orth in (True, False):
                     with self.subTest(shape=shape, C=C, left=_kind(left), right=_kind(right), orth=orth):
-                        result = x.inner(y, use_orthogonalization=orth, left_boundary=left, right_boundary=right)
+                        result = x.inner(y, use_orthogonalization=orth, left_boundary=_between(left), right_boundary=_between(right))
                         np.testing.assert_allclose(result, expected, rtol=1e-9)
+
+    def test_a_matrix_stands_between_two_legs_of_any_sizes(self):
+        """On both layers, a stack with one matrix for each element or one for all; and the derivatives in the cores."""
+        for C in ((), (2,)):
+            x, y = (t3.TuckerTensorTrain(*_cores(self.rng, (4, 5, 3), tk, tt, C))
+                    for tk, tt in (((3, 2, 2), (2, 3, 2, 4)), ((2, 3, 2), (3, 2, 3, 1))))
+            X, Y = _open_dense(*x.data), _open_dense(*y.data)
+            for stack in {(), C}:
+                L, R = self.rng.standard_normal(stack + (2, 3)), self.rng.standard_normal(stack + (4, 1))
+                full = lambda M: np.broadcast_to(M, C + M.shape[-2:])
+                expected = np.einsum('...aijkc,...ab,...cd,...bijkd->...', X, full(L), full(R), Y)
+                left_only = np.einsum('...aijkc,...ab,...bijkd->...', X, full(L), Y)              # ones at the right
+                ux, uy = (t3t.UniformTuckerTensorTrain.from_t3(z, **pads) for z, pads in ((x, dict(r=5)), (y, dict(N=6))))
+                for a, b in ((x, y), (ux, uy)):
+                    for orth in (True, False):
+                        with self.subTest(C=C, stack=stack, layer=type(a).__name__, orth=orth):
+                            np.testing.assert_allclose(a.inner(b, orth, L, R), expected, rtol=1e-9)
+                            np.testing.assert_allclose(a.inner(b, orth, L), left_only, rtol=1e-9)
+                grad = t3_linalg.t3_inner_product_corewise_transpose(x.data, y.data, L, R)
+                pairing = sum(np.sum(g * c, axis=tuple(range(len(C), g.ndim))) for g, c in zip(grad[0] + grad[1], y.data[0] + y.data[1]))
+                np.testing.assert_allclose(pairing, 6 * expected, rtol=1e-9)                 # Euler: degree 2 d = 6
 
     def test_ones_closes_each_operand_with_ones_of_its_own_size(self):
         tucker_x, cores_x = _cores(self.rng, (5, 6, 4), (3, 4, 2), (2, 5, 3, 4), ())
@@ -181,10 +208,10 @@ class TestInnerAndNorm(_Case):
                 with self.subTest(shape=shape, left=_kind(left), right=_kind(right)):
                     bl, br = self.as_vector(left, tt[0], C), self.as_vector(right, tt[-1], C)
                     value = np.sum(_close_dense(Z, bl, br, 0) * _close_dense(T, bl, br, 0))
-                    grad = t3_linalg.t3_inner_product_corewise_transpose(z, theta, left, right)
+                    grad = t3_linalg.t3_inner_product_corewise_transpose(z, theta, _between(left), _between(right))
                     pairing = sum(np.sum(g * c) for g, c in zip(grad[0] + grad[1], theta[0] + theta[1]))
                     np.testing.assert_allclose(pairing, 2 * d * value, rtol=1e-9)
-                    hess = t3_linalg.t3_inner_product_corewise_hessian(z, theta, theta, left, right)
+                    hess = t3_linalg.t3_inner_product_corewise_hessian(z, theta, theta, _between(left), _between(right))
                     for h, g in zip(hess[0] + hess[1], grad[0] + grad[1]):
                         np.testing.assert_allclose(h, (2 * d - 1) * g, rtol=1e-9, atol=1e-9)
 
@@ -211,12 +238,12 @@ class TestInnerAndNorm(_Case):
                     f = lambda th: np.sum(Zc * _close_dense(_open_dense(*th), bl, br, 0))
                     h = 1e-4
                     fd_grad = (f(axpy(theta, h, dth)) - f(axpy(theta, -h, dth))) / (2 * h)
-                    grad = t3_linalg.t3_inner_product_corewise_transpose(z, theta, left, right)
+                    grad = t3_linalg.t3_inner_product_corewise_transpose(z, theta, _between(left), _between(right))
                     np.testing.assert_allclose(dot(grad, dth), fd_grad, rtol=1e-6)
                     h = 3e-4
                     fd_hess = (f(axpy(axpy(theta, h, dth), h, e)) - f(axpy(axpy(theta, h, dth), -h, e))
                                - f(axpy(axpy(theta, -h, dth), h, e)) + f(axpy(axpy(theta, -h, dth), -h, e))) / (4 * h * h)
-                    hess = t3_linalg.t3_inner_product_corewise_hessian(z, theta, dth, left, right)
+                    hess = t3_linalg.t3_inner_product_corewise_hessian(z, theta, dth, _between(left), _between(right))
                     np.testing.assert_allclose(dot(e, hess), fd_hess, rtol=1e-5)
 
 
@@ -415,7 +442,11 @@ class TestRaises(_Case):
         with self.assertRaises(ValueError):
             self.x.inner(y, left_boundary='open')
         with self.assertRaises(ValueError):
-            self.x.inner(y, left_boundary=np.ones(3))                  # y's left leg has size 2
+            self.x.inner(y, left_boundary=np.ones((3, 3)))             # y's left leg has size 2
+        with self.assertRaises(ValueError):
+            self.x.inner(y, left_boundary=np.ones(3))                  # a vector is not a matrix between two legs
+        with self.assertRaisesRegex(TypeError, 'other is dense'):
+            self.x.inner(np.ones((4, 5, 6)), left_boundary=np.ones((3, 2)))
 
     def test_the_svd_step_at_an_end_core_has_no_neighbour(self):
         for x in (self.x, self.x.squash_tails()):
