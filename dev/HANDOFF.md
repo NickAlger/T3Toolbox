@@ -20,7 +20,7 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
 - **And before:** the matcher arc and the reorganisation of `dev/` (2026-12-20).
 - **U8 with U14**, the boundary legs: decided and built. **Read `dev/units/boundary_conventions/START_HERE.md`**: what was
   built and what the build taught.
-- **U9**, the engine at its boundaries: the messages at the two ends of a chain and `inner` with a matrix are built (2026-12-23). Read `dev/units/engine_boundaries/README.md`, which says what is left in the unit.
+- **Next, by the maintainer's plan of 2026-12-23: read `dev/units/engine_boundaries/START_HERE.md`.** Finish U9's smaller questions, close and archive U8 and U9, merge `matcher-arc` into `graded-messages`. The messages at the ends of a chain and `inner` with a matrix are built.
 
 ## The units of work
 
