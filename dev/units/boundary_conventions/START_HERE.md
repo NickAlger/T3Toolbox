@@ -16,7 +16,7 @@ What the check adds to the build:
 
 **His answers, 2026-12-22: "Let's go with the proposed design then."** 1 (sums share the legs): yes. 2 (geometry without boundary arguments): yes, "but I would like to understand this a bit more"; the
 argument was given to him, with `checks/metric_environment.py`. 3 (`x + 1.5` on wide legs): "Raise with a message explaining the ambiguity. In adders which are not dunder, we can allow the user to supply
-environment data." 4 (dense `Z`) and 5 (spelling): as recommended. 6 (evening out in `x - y`): not answered. Object-returning functions without boundary arguments: "OK if 'object-returning' refers to the
+environment data." 4 (dense `Z`) and 5 (spelling): as recommended. 6 (evening out in `x - y`): yes ("x-y may even the scale of its cores"). Object-returning functions without boundary arguments: "OK if 'object-returning' refers to the
 environment-oblivious tensor networks like tucker tensor trains and frames"; he is "somewhat hesitant" and asked for a list from an agent's survey first. **Decide that with him on the list.**
 
 ## Read, in this order
@@ -56,6 +56,19 @@ Order of work: sums and `from_canonical` on both layers; the objects' defaults a
   `squash_tails(v, w)`. Then only the squash functions have a dependent return, and it stays a comment. The rank functions lose "only whether it is None is read" (30 comments).
 - **The one gap:** ranks of their own with the ends of another object (`q[0] = r[0], q[d] = r[d]`), today a comment in about 25 signatures. It **widens** with question 1: `r[i]+r_other[i]` is checked exactly today and is
   wrong at shared ends. `squashed if self` still catches it at legs of size 1. A property word (`legs of self`) would close it and replace most of the 92 `squashed if x`. Recommended: not now.
+
+## The survey (2026-12-22): `who_loses_the_argument_2026-12-22.html`, `checks/squash_first.py`
+
+Oblivious objects can lose the argument (22 builders, 42 checks, 25 rank functions); values and **covectors (transposes, Hessians)** keep it. Waiting for his word, and for question 1 there (an SVD step at the end core).
+For the build: `optimization/fitting.py` `_is_minimal` relies on the default of `compute_minimal_ranks` at rank 0; `method='t3svd'` of the projection refuses open legs; a frame's `has_minimal_ranks` with open legs skips the two far
+legs (add that check); `tt_zipper_*` can use `start=`; `fv_operations.py` has an error text that recommends `base_point(x, left_boundary=...)`; `experimental/weights.py` forwards keywords to `t3svd`; a uniform leg of size 1 whose real
+slot is not slot 0 is moved to slot 0 by closing and stays where it is when open.
+
+## The sums: the plan (nothing built)
+
+- `x + y`: at each end the two legs are identified, slot by slot (uniform: real slots in order, as `ut3_inner` pairs them); different sizes raise. `sum_stack` the same. `from_canonical`: legs of size 1.
+- `x - y`: `t3_even_out` on both first. Use factors that are exact powers of 2 (round the running sums of the logs), so that the scaling loses no bits; `stop_gradient` on the factors, else the gradient at a zero core is nan.
+- To settle with him: the name `direct_sum` for the sum that joins the legs; what `t3_plus_scalar` does with an environment (number spread as `a/|a|^2`; with 'open', added to every entry of the matrix of tensors).
 
 ## Facts worth not finding again
 

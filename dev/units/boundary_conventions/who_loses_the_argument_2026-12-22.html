@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which functions could lose their boundary arguments</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+@media (max-width: 700px) { main { padding: 1rem .8rem 3rem; } table { font-size: .84rem; } th, td { padding: .35rem .4rem; overflow-wrap: break-word; } pre { font-size: .72rem; padding: .6rem; } h1 { font-size: 1.4rem; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Which functions could lose their boundary arguments</h1>
+<p class="meta">For Nick. 22 December 2026. From an agent's survey of every function with a boundary argument (256). I ran the claims that matter most again myself. The library is unchanged.</p>
+<p class="ask"><strong>What I need from you:</strong> whether the first two tables may go through, and question 1 below.</p>
+<h2>The idea</h2><pre><code>x.t3svd(left_boundary=a, right_boundary=b)      # today
+x.squash_tails(a, b).t3svd()                    # the same, bit for bit</code></pre><h2>1. Functions that build a T3 or a frame: all can go</h2>
+<p>These are the environment-oblivious objects you named. All 22 already work by closing first and going on with the legs open.</p><table><thead><tr><th>Family (every layer, frontend and backend)</th><th>Functions</th><th>Squash first gives</th></tr></thead><tbody><tr><td><code>t3svd</code></td><td>6</td><td>the same bits</td></tr><tr><td><code>rank_adjustment_sweep</code></td><td>4</td><td>the same tensor and ranks; the same bits except with shared factors</td></tr><tr><td><code>share</code></td><td>2</td><td>the same tensor; the cores differ</td></tr><tr><td><code>t3_orthogonal_representations</code>, <code>t3svd_orthogonal_representations</code>, <code>base_point</code>, the shared one too</td><td>10</td><td>the same bits</td></tr></tbody></table><h2>2. Functions where the argument is only a check, or only says "open or closed"</h2><table><thead><tr><th>Family</th><th>Functions</th><th>What the argument does</th><th>Without it</th></tr></thead><tbody><tr><td>Geometry, gauge, metric, projections onto the tangent space</td><td>42</td><td>checks that the leg is open or of size 1</td><td>agreed already (your answer 2). A dense <code>Z</code> keeps an environment (your answer 4)</td></tr><tr><td>Ranks and dimensions: <code>minimal_ranks</code>, <code>has_minimal_ranks</code>, <code>oversampled_ranks</code>, <code>continuation_ranks</code>, <code>manifold_dim</code>, of T3s and of frames</td><td>25</td><td>almost everywhere only "open or closed" is read</td><td>they answer for the object as it is, legs included</td></tr></tbody></table><h2>3. Functions that keep it</h2><table><thead><tr><th>Family</th><th>Functions</th><th>Why</th></tr></thead><tbody><tr><td>Values: <code>to_dense</code>, <code>norm</code>, <code>inner</code>, <code>apply</code>, <code>entries</code>, <code>probe</code></td><td>98</td><td>the environment is part of the question</td></tr><tr><td>The squash functions</td><td>17</td><td>closing is what they are for</td></tr><tr><td><strong>Transposes and Hessians</strong> of sampling and of the inner product</td><td>44</td><td><strong>They return covectors, not oblivious objects.</strong> The gradient of a value closed with a and b depends on a and b, and has the shape of the unsquashed cores. There may be one vector per sample</td></tr><tr><td>Full <code>sum</code></td><td>2</td><td>a value. A partial sum returns a T3 and could refuse the argument</td></tr><tr><td>The two zipper sweeps of the backend</td><td>2</td><td>they return messages; they already have <code>start=</code>, which could replace it</td></tr></tbody></table><p>So your condition is the right line: <strong>oblivious objects lose the argument; values and covectors keep it.</strong></p>
+<h2>4. What changes, among the functions that lose it</h2><table><thead><tr><th></th><th>Case</th><th>Today</th><th>Afterwards</th></tr></thead><tbody><tr><td>A</td><td><code>left_svd_tt_core</code> at the last core, <code>right_svd_tt_core</code> at the first (4 functions)</td><td>truncates the core <em>before</em> closing: with <code>max_rank=1</code> the closed tensor is off by 1000 in my test</td><td>question 1</td></tr><tr><td>B</td><td>A wide T3 projected at a frame with legs of size 1; a wide tangent transported there</td><td>closed with ones, without a word</td><td>refused: the legs differ in size. Squash it first</td></tr><tr><td>C</td><td><code>has_minimal_ranks()</code> of a T3 with wide legs</td><td>compared with the closed tensor, so always no</td><td>compared with the tensor and its legs</td></tr><tr><td>D</td><td>The same of a T3 with a rank 0 inside</td><td>the minimal ranks are (1, 0, 0, <strong>0</strong>)</td><td>(1, 0, 0, <strong>1</strong>): the outer leg stays. Better: both layers then agree</td></tr><tr><td>E</td><td><code>t3svd(assume_orthogonal=True)</code> when squashing spoiled the orthogonality</td><td>refused in every mode</td><td>refused in safe mode only, like every other numerical property</td></tr></tbody></table><p>B and E follow from your existing rules. C and D are improvements. In the user docs and examples, two lines of <code>docs/boundary_legs.md</code> pass closing vectors to such a function. All other uses are in tests.</p>
+<h2>Question 1. What should an SVD step do at the end of the chain?</h2>
+<p><code>x.left_svd_tt_core(i)</code> splits core <code>i</code> and pushes the remainder into core <code>i+1</code>. At the last core there is no next core. Today the remainder is multiplied by the closing vector.</p>
+<p><strong>What I would do:</strong> refuse at the last core, as happens today when the leg is open. Nothing in the library uses this case, only tests, and it can truncate badly. <strong>The alternative:</strong> keep the argument for this one case. <strong>To reverse:</strong> easy.</p>
+</main></body></html>
