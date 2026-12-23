@@ -761,7 +761,7 @@ def fv_tied_lift_factors(
                 Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
             ],
-            Spec(properties='orthonormal frame', limitations='squashed')
+            Spec(limitations='orthonormal frame, squashed')
         ],
         centers: Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],

@@ -27,18 +27,8 @@
     "orthonormal frame"
    ]
   },
-  "backend.algebra.fv_operations:fv_lift_factors": {
-   "frame": [
-    "orthonormal frame"
-   ]
-  },
   "backend.algebra.sharing:fv_shared_frame_data": {
    "frame_data": [
-    "orthonormal frame"
-   ]
-  },
-  "backend.algebra.sharing:fv_tied_lift_factors": {
-   "frame": [
     "orthonormal frame"
    ]
   },
@@ -67,11 +57,6 @@
    "frame": [
     "orthonormal frame",
     "tied if shared_data"
-   ]
-  },
-  "backend.algebra.tv_operations:tv_corewise_lift": {
-   "frame": [
-    "orthonormal frame"
    ]
   },
   "backend.algebra.tv_operations:tv_oblique_gauge_projection": {
@@ -118,16 +103,6 @@
   "backend.algebra.ufv_conversions:ut3_orthogonal_representations": {
    "data": [
     "orthogonal(tt[d-1]) if already_left_orthogonal"
-   ]
-  },
-  "backend.algebra.ufv_operations:ufv_lift_factors": {
-   "frame_data": [
-    "orthonormal frame"
-   ]
-  },
-  "backend.algebra.ufv_operations:ufv_tied_lift_factors": {
-   "frame_data": [
-    "orthonormal frame"
    ]
   },
   "backend.algebra.uniform_augmented_frames:ufv_aligned_augmented_frame": {
@@ -185,11 +160,6 @@
     "tied if shared_data"
    ]
   },
-  "backend.algebra.utv_operations:utv_corewise_lift": {
-   "frame_data": [
-    "orthonormal frame"
-   ]
-  },
   "backend.algebra.utv_operations:utv_oblique_gauge_projection": {
    "frame_data": [
     "orthonormal frame"
@@ -245,12 +215,12 @@
     "orthonormal frame"
    ]
   },
-  "backend.optimization.geometry:ManifoldGeometryOps.lift": {
+  "backend.optimization.geometry:ManifoldGeometryOps.riesz": {
    "frame": [
     "orthonormal frame"
    ]
   },
-  "backend.optimization.geometry:ManifoldGeometryOps.riesz": {
+  "backend.optimization.geometry:ManifoldGeometryOps.tangential_curvature": {
    "frame": [
     "orthonormal frame"
    ]
@@ -265,12 +235,12 @@
     "orthonormal frame"
    ]
   },
-  "backend.optimization.geometry:UniformManifoldGeometryOps.lift": {
+  "backend.optimization.geometry:UniformManifoldGeometryOps.riesz": {
    "frame_data": [
     "orthonormal frame"
    ]
   },
-  "backend.optimization.geometry:UniformManifoldGeometryOps.riesz": {
+  "backend.optimization.geometry:UniformManifoldGeometryOps.tangential_curvature": {
    "frame_data": [
     "orthonormal frame"
    ]
@@ -511,8 +481,14 @@
     "squashed"
    ]
   },
+  "backend.algebra.fv_operations:fv_lift_factors": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
   "backend.algebra.sharing:fv_tied_lift_factors": {
    "frame": [
+    "orthonormal frame",
     "squashed"
    ]
   },
@@ -528,6 +504,21 @@
     "squashed if max_tt_ranks",
     "squashed if rtol",
     "squashed if atol"
+   ]
+  },
+  "backend.algebra.tv_operations:tv_corewise_lift": {
+   "frame": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.algebra.ufv_operations:ufv_lift_factors": {
+   "frame_data": [
+    "orthonormal frame"
+   ]
+  },
+  "backend.algebra.ufv_operations:ufv_tied_lift_factors": {
+   "frame_data": [
+    "orthonormal frame"
    ]
   },
   "backend.algebra.ufv_operations:ufv_zero_point_frame": {
@@ -550,6 +541,11 @@
     "squashed"
    ]
   },
+  "backend.algebra.utv_operations:utv_corewise_lift": {
+   "frame_data": [
+    "orthonormal frame"
+   ]
+  },
   "backend.optimization.fitting:ragged_minimal": {
    "x": [
     "squashed"
@@ -563,6 +559,11 @@
   "backend.optimization.geometry:ManifoldGeometryOps.base_point": {
    "x_cores": [
     "squashed"
+   ]
+  },
+  "backend.optimization.geometry:ManifoldGeometryOps.lift": {
+   "frame": [
+    "orthonormal frame"
    ]
   },
   "backend.optimization.geometry:ManifoldGeometryOps.riesz": {
@@ -585,6 +586,11 @@
     "squashed",
     "minimal ranks",
     "prefix masks"
+   ]
+  },
+  "backend.optimization.geometry:UniformManifoldGeometryOps.lift": {
+   "frame_data": [
+    "orthonormal frame"
    ]
   },
   "backend.optimization.geometry:UniformManifoldGeometryOps.riesz": {

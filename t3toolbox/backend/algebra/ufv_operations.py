@@ -915,7 +915,7 @@ def ufv_lift_factors(
                     Spec(name='masks')
                 ],
             ],
-            Spec(properties='orthonormal frame')
+            Spec(limitations='orthonormal frame')
         ],
         centers: Tuple[
             Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
@@ -1071,7 +1071,7 @@ def ufv_tied_lift_factors(
                     Spec(name='masks')
                 ],
             ],
-            Spec(properties='orthonormal frame')
+            Spec(limitations='orthonormal frame')
         ],
         centers: Tuple[
             Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],

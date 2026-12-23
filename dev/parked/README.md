@@ -9,6 +9,7 @@ the detail and their sources.
 
 | Idea | Where it is written |
 |---|---|
+| The exact Hessian's product with the covector to subtract as an input, so that the function needs no metric and only the geometry makes `grad f` (the maintainer, 2026-12-23: low priority, for a later release) | `docs/contributor/curvature_internals.md`, "Where the metric enters"; `dev/units/engine_boundaries/checks/where_the_metric_enters.py` |
 | Wishes for the type language, collected when its unit closed | `type_language_wishes.md` (this folder) |
 | The ambient derivative transpose (to be rewritten in jets if taken up) | `parked_ambient_derivative_transpose_note.md` (this folder) |
 | Compressing a dense array too large for memory, slab by slab, with its program | `FEATURE_IDEAS.md`, `slab_compression/compress_slabs.py` (this folder) |

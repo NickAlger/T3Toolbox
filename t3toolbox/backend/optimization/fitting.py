@@ -641,6 +641,11 @@ class LocalModel:
     exact product by a few per cent). Gauge an arbitrary vector first
     (:py:func:`~t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection`).
 
+    **What must hold of the frame.** The Gauss-Newton product needs nothing of it. The exact one needs, on a manifold
+    geometry, an orthonormal frame with its own centers: the metric does, which makes ``grad f`` in the geometry's
+    ``tangential_curvature``, and so do the lift's formulas (a limitation: any lift of ``p`` would do). The geometry's own
+    ``base_point`` gives such a frame; for a given one see :py:func:`local_model`.
+
     ``gn_quadratic`` (the fit's ``Jp_norm_sq``) / ``jacobian`` / ``residual`` / ``retract`` mean the same in both
     modes (``gn_quadratic`` is always ``<M J p, J p> (+ <H_R p, p>)``); ``quadratic`` is the mode's ``<H p, p>``.
     With ``misfit_scale`` every misfit value is scaled by it (an estimate of the full batch's on a drawn one), the

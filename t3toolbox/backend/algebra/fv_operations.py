@@ -1027,7 +1027,7 @@ def fv_lift_factors(
                 Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
                 Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
             ],
-            Spec(properties='orthonormal frame')
+            Spec(limitations='orthonormal frame')
         ],
         centers: Tuple[
             Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
@@ -1071,8 +1071,8 @@ def fv_lift_factors(
       Hessian"; the TT analogue of Psenka & Boumal (2020), arXiv:2011.13395, ``R_k^{-1}``). The damping
       bounds it by ``1/(2 eps)`` near a rank drop.
 
-    Requires an orthogonal frame and its own centers (the identities presume them; check-free, like all
-    backend functions). Stack-aware: the factors and ``eps`` carry the frame stack ``C``; they broadcast over a
+    Requires an orthogonal frame and its own centers (these formulas presume them, a limitation: a lift needs no
+    metric; check-free, like all backend functions). Stack-aware: the factors and ``eps`` carry the frame stack ``C``; they broadcast over a
     tangent stack ``K`` in the lift. Dispatch is inferred. The boundary legs are legs of the
     tensor, as for the metric (:doc:`/boundary_legs`).
 

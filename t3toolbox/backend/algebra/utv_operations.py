@@ -1049,7 +1049,7 @@ def utv_corewise_lift(
                     Spec(name='masks')
                 ],
             ],
-            Spec(properties='orthonormal frame')
+            Spec(limitations='orthonormal frame')
         ],
         coordinates: Tuple[
             Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],

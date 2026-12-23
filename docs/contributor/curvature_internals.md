@@ -52,6 +52,11 @@ retraction.
 | corewise exact | `GN + K_{AᵀMr}` | no lift and no gradient term: the plain Hessian of `f ∘ Φ` |
 | regularizer | `H_R p = λp` (the lowered `p`, on gauged coordinates) | already exact (`X` lies in its own tangent space); the curvature uses the **misfit** gradient only |
 
+**Where the metric enters.** Only in `grad f`, the Riesz image of `df` at an orthonormal frame. `𝒥ᵀM𝒥`, `K_c` and the lift need no
+metric, and the result is a covector. Away from a critical point a choice is unavoidable: two curves with the velocity `p` can
+differ in acceleration by a tangent vector `t`, and then the second derivative of `f` by `df(t)`. Removing the tangent part of `df` makes
+every lift of `p` give one number, and another metric gives another number. The lift's formulas ask for an orthonormal frame; that is a limitation.
+
 The curvature part of `LocalModel.hvp` (with `_curvature_from`) is four calls, each a member of the
 geometry or `fit_variables`: `θ̂ = geom.lift(frame, p, data)`; one `bfit.fit_variables(..., ('JtJp', 'Kp'),
 core_directions=θ̂)`, shared with the Gauss-Newton product; `k = Kp − geom.tangential_curvature(frame, θ̂,

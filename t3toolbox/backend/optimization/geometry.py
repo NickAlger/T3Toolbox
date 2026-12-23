@@ -719,7 +719,7 @@ class ManifoldGeometryOps(GeometryOps):
                     Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
                     Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
                 ],
-                Spec(properties='orthonormal frame')
+                Spec(limitations='orthonormal frame')
             ],
             coordinates: Tuple[
                 Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
@@ -759,11 +759,14 @@ class ManifoldGeometryOps(GeometryOps):
 
     def tangential_curvature(
             self,
-            frame: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-                Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-                Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            frame: Annotated[
+                Tuple[
+                    Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+                    Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+                    Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+                    Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+                ],
+                Spec(properties='orthonormal frame')
             ],
             core_directions: Tuple[
                 Annotated[Sequence[NDArray], Spec(name='dB', space='X', len='d', elm_shape='K+C+(nD[i], N[i])')],
@@ -776,7 +779,10 @@ class ManifoldGeometryOps(GeometryOps):
     ]:  # K_{grad f} theta_hat: a covector of the core space
         """``K_{grad f} theta_hat``: the core-coordinate Hessian of ``theta -> <grad f, Phi(theta)>`` along the
         directions, at the point the curvature data holds -- the term that turns the ambient curvature into its normal
-        part (:py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_inner_product_corewise_hessian_from_sweep`)."""
+        part (:py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_inner_product_corewise_hessian_from_sweep`).
+
+        This is where the exact Hessian uses the metric: ``grad f``, in the curvature data, is the Riesz image of the
+        gradient covector at an orthonormal frame, with its own centers. On another frame the values are wrong with no error."""
         match_types(ManifoldGeometryOps.tangential_curvature, locals())
         return t3_linalg.t3_inner_product_corewise_hessian_from_sweep(
             curvature_data.z, curvature_data.point, core_directions, curvature_data.z_sweep)
@@ -1849,7 +1855,7 @@ class UniformManifoldGeometryOps(GeometryOps):
                         Spec(name='masks')
                     ],
                 ],
-                Spec(properties='orthonormal frame')
+                Spec(limitations='orthonormal frame')
             ],
             var_sc: Tuple[
                 Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
@@ -1901,21 +1907,24 @@ class UniformManifoldGeometryOps(GeometryOps):
 
     def tangential_curvature(
             self,
-            frame_data: Tuple[
-                Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-                Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-                Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-                Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-                Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+            frame_data: Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+                    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+                    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+                    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
+                    Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
+                    Annotated[
+                        Tuple[
+                            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+                            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+                            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+                            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+                        ],
+                        Spec(name='masks')
                     ],
-                    Spec(name='masks')
                 ],
+                Spec(properties='orthonormal frame')
             ],
             core_directions: Tuple[
                 Annotated[NDArray, Spec(name='dB', space='X', shape='(d,)+K+C+(nD, N)',      real='(mnD[i], N[i])')],
@@ -1928,7 +1937,8 @@ class UniformManifoldGeometryOps(GeometryOps):
     ]:  # K_{grad f} theta_hat: a covector of the core space
         """``K_{grad f} theta_hat`` at the point the curvature data holds, on bare supercore pairs: the uniform T3-T3
         two-hole (:py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep`), which
-        masks ``z``, the point and ``theta_hat`` with their masks and re-masks its output."""
+        masks ``z``, the point and ``theta_hat`` with their masks and re-masks its output. The frame is orthonormal, as for the
+        ragged twin."""
         match_types(UniformManifoldGeometryOps.tangential_curvature, locals())
         return ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep(
             curvature_data.z, curvature_data.point, core_directions, curvature_data.z_sweep)
