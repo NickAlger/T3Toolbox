@@ -9,6 +9,8 @@
   "t3toolbox.backend.optimization.optimizers:_cg_core | _cg_core: local_model must be a tuple #; got a _ToyModel",
   "t3toolbox.backend.optimization.optimizers:_cg_solve | _cg_solve: local_model must be a tuple #; got a _Spy",
   "t3toolbox.backend.optimization.optimizers:_cg_solve | _cg_solve: local_model must be a tuple #; got a _ToyModel",
+  "t3toolbox.backend.sampling.sampling_variables:sampling_variables | sampling_variables: incoming_left.mu_dot must be one of: None | shape=F+W+K+C+#; got 'anything'",
+  "t3toolbox.backend.sampling.sampling_variables:sampling_variables | sampling_variables: incoming_left.mu_tilde must be one of: None | shape=F+W+K_seed+C+#; got 'anything'",
   "t3toolbox.optimizers:_same_kind_and_order | _same_kind_and_order: other.sample.array and batch.sample.array disagree on W.",
   "t3toolbox.optimizers:_same_kind_and_order | _same_kind_and_order: other.sample[#] and batch.sample[#] disagree on W.",
   "t3toolbox.optimizers:newton_cg | newton_cg: val_batch.sample.array and batch.sample.array disagree on W.",

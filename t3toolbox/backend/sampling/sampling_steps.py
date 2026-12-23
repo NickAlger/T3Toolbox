@@ -1295,7 +1295,8 @@ def start_zeros(
 
 
 def start_seeded(
-        node:  Annotated[NDArray, Spec(shape='F+W+K+C')],     # a whole variable of the graph: the apply kind's seed
+        node:  Annotated[NDArray, Spec(shape='F+W+K_seed+C')],  # a whole variable of the graph: the apply kind's seed;
+                                                                #   K_seed = K, or () where only b carries K
         b:  Annotated[NDArray, Spec(shape='stack+(r,)')],  # what arrives at the sweep's end: a boundary vector, or a part of a message;
                                                            #   stack = ~W+~C for a vector, F+W+K+C for a part of a message
         stacks:  Annotated[Tuple[int, ...], Spec(value='W+K+C')],  # K for a row that carries it
