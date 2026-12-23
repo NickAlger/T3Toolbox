@@ -13,6 +13,7 @@ import unittest
 
 import numpy as np
 
+import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox.backend.algebra.t3_constructors as t3k
 import t3toolbox.backend.algebra.t3_conversions as t3c
 import t3toolbox.backend.algebra.t3_operations as t3o
@@ -79,11 +80,11 @@ class TestRefusals(unittest.TestCase):
             ('t3_sum', 'x', ValueError, lambda: t3o.t3_sum(short)),
             ('t3_sum', 'axis', ValueError, lambda: t3o.t3_sum(x, axis=3)),
             ('t3_absorb_weights', 'weights', ValueError,
-             lambda: t3o.t3_absorb_weights(x, _weights(rng, n, r, stack=(9,)))),
+             lambda: t3w_backend.t3_absorb_weights(x, _weights(rng, n, r, stack=(9,)))),
             ('t3_concatenate_weights', 'weights_B', ValueError,
-             lambda: t3o.t3_concatenate_weights(w, _weights(rng, n[:2], r[:3], stack=(3,)))),
+             lambda: t3w_backend.t3_concatenate_weights(w, _weights(rng, n[:2], r[:3], stack=(3,)))),
             ('t3_kronecker_weights', 'weights_B', ValueError,
-             lambda: t3o.t3_kronecker_weights(w, _weights(rng, n, r, stack=(2,)))),
+             lambda: t3w_backend.t3_kronecker_weights(w, _weights(rng, n, r, stack=(2,)))),
             ('tt_reverse', 'tt_cores', ValueError, lambda: tto.tt_reverse([np.ones((2, 3))])),
             ('tt_squash_tails', 'left_boundary', ValueError, lambda: tto.tt_squash_tails(tt, np.ones(5))),
             ('tt_change_core_shapes', 'new_tt_ranks', ValueError, lambda: tto.tt_change_core_shapes(tt, n, r[:3])),
@@ -131,11 +132,11 @@ class TestAccepted(unittest.TestCase):
         x = _t3(rng, (4, 5), (2, 3), (2, 3, 1), stack=(3,))
         w = _weights(rng, (2, 3), (2, 3, 1), stack=(1,))
         wC = tuple(tuple(np.broadcast_to(v, (3,) + v.shape[1:]) for v in part) for part in w)
-        shared, per_element = t3o.t3_absorb_weights(x, w), t3o.t3_absorb_weights(x, wC)
+        shared, per_element = t3w_backend.t3_absorb_weights(x, w), t3w_backend.t3_absorb_weights(x, wC)
         self.assertTrue(all(np.allclose(a, b) for p, q in zip(shared, per_element) for a, b in zip(p, q)))
         for bad in (_weights(rng, (2, 3), (2, 3, 1)), _weights(rng, (2, 3), (2, 3, 2), stack=(3,))):
             with self.assertRaisesRegex(ValueError, 'weights'):
-                t3o.t3_absorb_weights(x, bad)
+                t3w_backend.t3_absorb_weights(x, bad)
 
     def test_the_zippers_take_two_chains_of_one_form(self):
         """A supercore for one chain beside a tuple for the other is refused, either way round."""
@@ -170,14 +171,14 @@ class TestAccepted(unittest.TestCase):
         """The products element by element; other stacks, or none beside one, are refused."""
         rng = np.random.default_rng(6)
         wA, wB = _weights(rng, (2, 3), (2, 3, 1), stack=(3,)), _weights(rng, (3, 2), (1, 2, 2), stack=(3,))
-        product = t3o.t3_kronecker_weights(wA, wB)
+        product = t3w_backend.t3_kronecker_weights(wA, wB)
         self.assertEqual([w.shape for w in product[1]], [(3, 2), (3, 6), (3, 2)])
         for Q, A, B in zip(product, wA, wB):
             for q, a, b in zip(Q, A, B):
                 np.testing.assert_allclose(q, np.stack([np.kron(a[c], b[c]) for c in range(3)]))
         for stack in ((2,), ()):
             with self.assertRaisesRegex(ValueError, r'^t3_kronecker_weights: weights_B'):
-                t3o.t3_kronecker_weights(wA, _weights(rng, (3, 2), (1, 2, 2), stack=stack))
+                t3w_backend.t3_kronecker_weights(wA, _weights(rng, (3, 2), (1, 2, 2), stack=stack))
 
     def test_any_sequence_of_integers_for_sizes(self):
         """A list, a range, a numpy integer array and concrete jax integers are sizes; floats and booleans are not."""

@@ -21,6 +21,8 @@ dispatch test at the bottom and by tests/test_dispatch.py.
 import unittest
 import numpy as np
 
+import t3toolbox.experimental.weights as t3w
+import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
@@ -41,7 +43,7 @@ PADS = [None, (5, 4)]
 def rand_ragged_weights(x, rng):
     """A random ragged T3Weights fitting x. Strictly positive, so reciprocal/sqrt are well-defined on the
     REAL slots and any inf/nan can only have come from the padding."""
-    return t3.T3Weights(
+    return t3w.T3Weights(
         tuple(np.abs(rng.standard_normal(x.stack_shape + (n,))) + 0.5 for n in x.tucker_ranks),
         tuple(np.abs(rng.standard_normal(x.stack_shape + (r,))) + 0.5 for r in x.tt_ranks))
 
@@ -52,14 +54,14 @@ def to_uniform_pair(x, W, pad):
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
     else:
         ux = ut3.UniformTuckerTensorTrain.from_t3(x, n=pad[0], r=pad[1])
-    return ux, ut3.UT3Weights.from_t3weights(W, n=ux.n, r=ux.r)
+    return ux, t3w.UT3Weights.from_t3weights(W, n=ux.n, r=ux.r)
 
 
 def corrupt(weights, value=1e6):
     """Write large-FINITE garbage into every padded slot of a UT3Weights (the phantom-rank tripwire).
     Large-finite, not nan: the layer masks by multiplication, so nan would poison rather than test."""
     tkm, ttm = weights.masks.data
-    return ut3.UT3Weights(np.where(tkm, weights.tucker_weight_supercore, value),
+    return t3w.UT3Weights(np.where(tkm, weights.tucker_weight_supercore, value),
                           np.where(ttm, weights.tt_weight_supercore, value),
                           weights.masks)
 
@@ -96,8 +98,8 @@ class TestUT3WeightsConversion(unittest.TestCase):
             x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1), stack_shape=ss)
             W = rand_ragged_weights(x, rng)
             for size in [dict(n=2), dict(r=1)]:
-                for where, convert in [('backend', lambda: ut3_conversions.t3weights_to_ut3weights(W.data, **size)),
-                                       ('frontend', lambda: ut3.UT3Weights.from_t3weights(W, **size))]:
+                for where, convert in [('backend', lambda: t3w_backend.t3weights_to_ut3weights(W.data, **size)),
+                                       ('frontend', lambda: t3w.UT3Weights.from_t3weights(W, **size))]:
                     with self.subTest(stack=ss, size=size, where=where):
                         with self.assertRaisesRegex(ValueError, 'is too small.*>='):
                             convert()
@@ -111,7 +113,7 @@ class TestUT3WeightsConversion(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn(*STRUCTURES[0])
         W = rand_ragged_weights(x, rng)
         _, uW = to_uniform_pair(x, W, None)
-        jW = ut3.UT3Weights(jnp.asarray(uW.tucker_weight_supercore),
+        jW = t3w.UT3Weights(jnp.asarray(uW.tucker_weight_supercore),
                             jnp.asarray(uW.tt_weight_supercore), uW.masks)
         self.assertTrue(common.is_numpy_ndarray(jW.masks.tucker_edge_mask))
         self.assertTrue(common.is_numpy_ndarray(jW.reciprocal().masks.tt_edge_mask))
@@ -123,8 +125,8 @@ class TestUT3WeightsConversion(unittest.TestCase):
         xs = [t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1)),
               t3.TuckerTensorTrain.randn((6, 7, 8), (1, 2, 3), (1, 1, 2, 1))]
         Ws = [rand_ragged_weights(xi, rng) for xi in xs]
-        uWs = [ut3.UT3Weights.from_t3weights(W, n=3, r=2) for W in Ws]
-        stacked = ut3.UT3Weights(np.stack([w.tucker_weight_supercore for w in uWs], axis=1),
+        uWs = [t3w.UT3Weights.from_t3weights(W, n=3, r=2) for W in Ws]
+        stacked = t3w.UT3Weights(np.stack([w.tucker_weight_supercore for w in uWs], axis=1),
                                  np.stack([w.tt_weight_supercore for w in uWs], axis=1),
                                  ut3.UT3Masks(
                                      np.stack([w.masks.tucker_edge_mask for w in uWs], axis=1),
@@ -150,8 +152,8 @@ class TestUT3AbsorbAndNorm(unittest.TestCase):
                     W = rand_ragged_weights(x, rng)
                     ux, uW = to_uniform_pair(x, W, pad)
 
-                    got = ut3.ut3_absorb_weights(ux, uW).to_t3()
-                    ref = t3.t3_absorb_weights(x, W)
+                    got = t3w.ut3_absorb_weights(ux, uW).to_t3()
+                    ref = t3w.t3_absorb_weights(x, W)
                     for fam_got, fam_ref in zip(got.data, ref.data):
                         for a, b in zip(fam_got, fam_ref):
                             self.assertTrue(np.allclose(a, b, atol=1e-12))
@@ -161,7 +163,7 @@ class TestUT3AbsorbAndNorm(unittest.TestCase):
         rng = np.random.default_rng(4)
         x = t3.TuckerTensorTrain.randn(*STRUCTURES[0])
         ux, uW = to_uniform_pair(x, rand_ragged_weights(x, rng), (5, 4))
-        xw = ut3.ut3_absorb_weights(ux, uW)
+        xw = t3w.ut3_absorb_weights(ux, uW)
         self.assertEqual(xw.masks, ux.masks)
         self.assertEqual(xw.shape, ux.shape)
         self.assertEqual(xw.tucker_supercore.shape, ux.tucker_supercore.shape)
@@ -178,12 +180,12 @@ class TestUT3AbsorbAndNorm(unittest.TestCase):
                     uxA, uWA = to_uniform_pair(xA, WA, pad)
                     uxB, uWB = to_uniform_pair(xB, WB, pad)
 
-                    ref_n = t3.t3_weighted_norm(xA, WA)
-                    got_n = ut3.ut3_weighted_norm(uxA, uWA)
+                    ref_n = t3w.t3_weighted_norm(xA, WA)
+                    got_n = t3w.ut3_weighted_norm(uxA, uWA)
                     self.assertLess(abs(got_n - ref_n), 1e-9 * (abs(ref_n) + 1))
 
-                    ref_i = t3.t3_weighted_inner(xA, WA, xB, WB)
-                    got_i = ut3.ut3_weighted_inner(uxA, uWA, uxB, uWB)
+                    ref_i = t3w.t3_weighted_inner(xA, WA, xB, WB)
+                    got_i = t3w.ut3_weighted_inner(uxA, uWA, uxB, uWB)
                     self.assertLess(abs(got_i - ref_i), 1e-9 * (abs(ref_i) + 1))
 
     def test_garbage_padding_is_inert(self):
@@ -197,17 +199,17 @@ class TestUT3AbsorbAndNorm(unittest.TestCase):
                 ux, uW = to_uniform_pair(x, W, (5, 4))
                 dirty = corrupt(uW)
 
-                clean_cores = ut3.ut3_absorb_weights(ux, uW).to_t3().data
-                dirty_cores = ut3.ut3_absorb_weights(ux, dirty).to_t3().data
+                clean_cores = t3w.ut3_absorb_weights(ux, uW).to_t3().data
+                dirty_cores = t3w.ut3_absorb_weights(ux, dirty).to_t3().data
                 for fam_c, fam_d in zip(clean_cores, dirty_cores):
                     for a, b in zip(fam_c, fam_d):
                         self.assertTrue(np.array_equal(a, b))   # real parts: bit-identical
 
-                self.assertLess(abs(ut3.ut3_weighted_norm(ux, dirty) - ut3.ut3_weighted_norm(ux, uW)),
-                                1e-9 * (ut3.ut3_weighted_norm(ux, uW) + 1))
-                self.assertLess(abs(ut3.ut3_weighted_inner(ux, dirty, ux, dirty)
-                                    - ut3.ut3_weighted_inner(ux, uW, ux, uW)),
-                                1e-8 * (abs(ut3.ut3_weighted_inner(ux, uW, ux, uW)) + 1))
+                self.assertLess(abs(t3w.ut3_weighted_norm(ux, dirty) - t3w.ut3_weighted_norm(ux, uW)),
+                                1e-9 * (t3w.ut3_weighted_norm(ux, uW) + 1))
+                self.assertLess(abs(t3w.ut3_weighted_inner(ux, dirty, ux, dirty)
+                                    - t3w.ut3_weighted_inner(ux, uW, ux, uW)),
+                                1e-8 * (abs(t3w.ut3_weighted_inner(ux, uW, ux, uW)) + 1))
 
 
 class TestUT3WeightsElementwise(unittest.TestCase):
@@ -244,14 +246,14 @@ class TestUT3WeightsElementwise(unittest.TestCase):
         ux, uW = to_uniform_pair(x, rand_ragged_weights(x, rng), (5, 4))
 
         with np.errstate(divide='ignore'):
-            naive = ut3.UT3Weights(1.0 / uW.tucker_weight_supercore,
+            naive = t3w.UT3Weights(1.0 / uW.tucker_weight_supercore,
                                    1.0 / uW.tt_weight_supercore, uW.masks)
         self.assertTrue(np.isinf(naive.tucker_weight_supercore).any())
-        self.assertTrue(np.isnan(ut3.ut3_absorb_weights(ux, naive).to_dense()).any())   # 0 * inf = nan
+        self.assertTrue(np.isnan(t3w.ut3_absorb_weights(ux, naive).to_dense()).any())   # 0 * inf = nan
 
         guarded = uW.reciprocal()
         self.assertTrue(np.isfinite(guarded.tucker_weight_supercore).all())
-        self.assertTrue(np.isfinite(ut3.ut3_absorb_weights(ux, guarded).to_dense()).all())
+        self.assertTrue(np.isfinite(t3w.ut3_absorb_weights(ux, guarded).to_dense()).all())
 
     def test_reciprocal_does_not_guard_real_zeros(self):
         """Deliberate asymmetry: a genuinely zero weight in a REAL slot still gives inf, exactly as in the
@@ -260,7 +262,7 @@ class TestUT3WeightsElementwise(unittest.TestCase):
         rng = np.random.default_rng(9)
         x = t3.TuckerTensorTrain.randn(*STRUCTURES[0])
         _, uW = to_uniform_pair(x, rand_ragged_weights(x, rng), (5, 4))
-        zeroed = ut3.UT3Weights(np.zeros_like(uW.tucker_weight_supercore),
+        zeroed = t3w.UT3Weights(np.zeros_like(uW.tucker_weight_supercore),
                                 uW.tt_weight_supercore, uW.masks)
         with np.errstate(divide='ignore'):
             out = zeroed.reciprocal()
@@ -278,13 +280,13 @@ class TestUT3WeightsPreconditions(unittest.TestCase):
         rng = np.random.default_rng(10)
         x = t3.TuckerTensorTrain.randn(*STRUCTURES[0])
         ux, uW = to_uniform_pair(x, rand_ragged_weights(x, rng), (5, 4))
-        ut3.ut3_absorb_weights(ux, uW)                                   # fits: not refused
+        t3w.ut3_absorb_weights(ux, uW)                                   # fits: not refused
 
         def perturbed(family):
             """uW with one extra real slot claimed on the given mask family (shape unchanged)."""
             tkm, ttm = (m.copy() for m in uW.masks.data)
             {'tucker': tkm, 'tt': ttm}[family][0, -1] = True
-            return ut3.UT3Weights(uW.tucker_weight_supercore, uW.tt_weight_supercore, ut3.UT3Masks(tkm, ttm))
+            return t3w.UT3Weights(uW.tucker_weight_supercore, uW.tt_weight_supercore, ut3.UT3Masks(tkm, ttm))
 
         for family in ('tucker', 'tt'):
             bad = perturbed(family)
@@ -292,9 +294,9 @@ class TestUT3WeightsPreconditions(unittest.TestCase):
                 # The padded shapes are identical -- only the declared masks differ. Nothing would error.
                 self.assertEqual(bad.tucker_weight_supercore.shape, uW.tucker_weight_supercore.shape)
                 self.assertEqual(bad.tt_weight_supercore.shape, uW.tt_weight_supercore.shape)
-                for name, op in (('absorb_weights', lambda: ut3.ut3_absorb_weights(ux, bad)),
-                                 ('weighted_norm', lambda: ut3.ut3_weighted_norm(ux, bad)),
-                                 ('weighted_inner', lambda: ut3.ut3_weighted_inner(ux, bad, ux, uW))):
+                for name, op in (('absorb_weights', lambda: t3w.ut3_absorb_weights(ux, bad)),
+                                 ('weighted_norm', lambda: t3w.ut3_weighted_norm(ux, bad)),
+                                 ('weighted_inner', lambda: t3w.ut3_weighted_inner(ux, bad, ux, uW))):
                     with self.subTest(op=name), self.assertRaisesRegex(ValueError, 'weights'):
                         op()
 
@@ -303,9 +305,9 @@ class TestUT3WeightsPreconditions(unittest.TestCase):
         rng = np.random.default_rng(11)
         x = t3.TuckerTensorTrain.randn(*STRUCTURES[0])
         ux, _ = to_uniform_pair(x, rand_ragged_weights(x, rng), (5, 4))
-        mismatched = ut3.UT3Weights.from_t3weights(rand_ragged_weights(x, rng), n=6, r=4)
+        mismatched = t3w.UT3Weights.from_t3weights(rand_ragged_weights(x, rng), n=6, r=4)
         with self.assertRaises(ValueError):
-            ut3.ut3_absorb_weights(ux, mismatched)
+            t3w.ut3_absorb_weights(ux, mismatched)
 
     def test_validate_raises(self):
         """Structural inconsistency raises at construction (mask/supercore shape disagreement)."""
@@ -313,7 +315,7 @@ class TestUT3WeightsPreconditions(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn(*STRUCTURES[0])
         _, uW = to_uniform_pair(x, rand_ragged_weights(x, rng), (5, 4))
         with self.assertRaises(ValueError):
-            ut3.UT3Weights(uW.tucker_weight_supercore[..., :-1], uW.tt_weight_supercore, uW.masks)
+            t3w.UT3Weights(uW.tucker_weight_supercore[..., :-1], uW.tt_weight_supercore, uW.masks)
 
 
 class TestUT3WeightsCombine(unittest.TestCase):
@@ -413,7 +415,7 @@ class TestUT3WeightsCombine(unittest.TestCase):
         rng = np.random.default_rng(24)
         x = t3.TuckerTensorTrain.randn(*STRUCTURES[0])
         _, uA = to_uniform_pair(x, rand_ragged_weights(x, rng), (5, 4))
-        jA = ut3.UT3Weights(jnp.asarray(uA.tucker_weight_supercore),
+        jA = t3w.UT3Weights(jnp.asarray(uA.tucker_weight_supercore),
                             jnp.asarray(uA.tt_weight_supercore), uA.masks)
         for name in ('concatenate', 'kronecker'):
             with self.subTest(op=name):
@@ -432,11 +434,11 @@ class TestUT3WeightsFromSvd(unittest.TestCase):
                 x = t3.TuckerTensorTrain.randn(*struct)
                 ux = ut3.UniformTuckerTensorTrain.from_t3(x)
 
-                W = ut3.UT3Weights.from_ut3svd(ux)
+                W = t3w.UT3Weights.from_ut3svd(ux)
                 xs, _, _ = ux.t3svd()
-                ut3.ut3_absorb_weights(xs, W)                   # pairs with the t3svd result: not refused
+                t3w.ut3_absorb_weights(xs, W)                   # pairs with the t3svd result: not refused
 
-                ref = t3.T3Weights.from_t3svd(x)
+                ref = t3w.T3Weights.from_t3svd(x)
                 for fam_got, fam_ref in zip(W.to_t3weights().data, ref.data):
                     for a, b in zip(fam_got, fam_ref):
                         self.assertTrue(np.allclose(np.abs(a), np.abs(b), atol=1e-10))
@@ -449,21 +451,21 @@ class TestUT3WeightsFromSvd(unittest.TestCase):
         np.random.seed(0)
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x, n=4, r=4)          # padded above minimal
-        W = ut3.UT3Weights.from_ut3svd(ux, n=ux.n, r=ux.r)
-        got = float(ut3.ut3_weighted_norm(ux, W))
-        detour = ut3.UT3Weights.from_t3weights(                          # the old working route
-            t3.T3Weights.from_t3svd(ux.to_t3()), n=ux.n, r=ux.r)
-        ref = float(ut3.ut3_weighted_norm(ux, detour))
+        W = t3w.UT3Weights.from_ut3svd(ux, n=ux.n, r=ux.r)
+        got = float(t3w.ut3_weighted_norm(ux, W))
+        detour = t3w.UT3Weights.from_t3weights(                          # the old working route
+            t3w.T3Weights.from_t3svd(ux.to_t3()), n=ux.n, r=ux.r)
+        ref = float(t3w.ut3_weighted_norm(ux, detour))
         self.assertLess(abs(got - ref), 1e-9 * (abs(ref) + 1))
         frame = ubvf.ut3_orthogonal_representations(ux).frame            # the headline GK route
-        gk = ubvf.UT3FrameWeights.from_ut3weights(W).reciprocal()
+        gk = t3w.UT3FrameWeights.from_ut3weights(W).reciprocal()
         v = t3m.MANIFOLD.randn(frame, entrywise=True)
-        self.assertTrue(np.isfinite(float(v.weighted_norm(gk))))
-        W0 = ut3.UT3Weights.from_ut3svd(ux)                              # default: tight, unchanged
+        self.assertTrue(np.isfinite(float(t3w.weighted_norm(v, gk))))
+        W0 = t3w.UT3Weights.from_ut3svd(ux)                              # default: tight, unchanged
         xs, _, _ = ux.t3svd()
-        ut3.ut3_absorb_weights(xs, W0)                                   # pairs with the t3svd result
+        t3w.ut3_absorb_weights(xs, W0)                                   # pairs with the t3svd result
         with self.assertRaises(ValueError):                              # padding only grows
-            ut3.UT3Weights.from_ut3svd(ux, n=1)
+            t3w.UT3Weights.from_ut3svd(ux, n=1)
 
     def test_from_ut3svd_reciprocal_is_the_gk_metric(self):
         """The headline path end-to-end: sigmas -> reciprocal -> weighted norm, finite and matching
@@ -473,13 +475,13 @@ class TestUT3WeightsFromSvd(unittest.TestCase):
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         xs, _, _ = ux.t3svd()
 
-        gk = ut3.UT3Weights.from_ut3svd(ux).reciprocal()
+        gk = t3w.UT3Weights.from_ut3svd(ux).reciprocal()
         self.assertTrue(np.isfinite(gk.tucker_weight_supercore).all())
-        got = ut3.ut3_weighted_norm(xs, gk)
+        got = t3w.ut3_weighted_norm(xs, gk)
         self.assertTrue(np.isfinite(got))
 
         xr = xs.to_t3()
-        ref = t3.t3_weighted_norm(xr, t3.T3Weights.from_t3svd(x).reciprocal())
+        ref = t3w.t3_weighted_norm(xr, t3w.T3Weights.from_t3svd(x).reciprocal())
         self.assertLess(abs(got - ref), 1e-8 * (abs(ref) + 1))
 
 
@@ -496,14 +498,14 @@ class TestUT3WeightsDispatch(unittest.TestCase):
         rng = np.random.default_rng(13)
         x = t3.TuckerTensorTrain.randn(*STRUCTURES[0])
         ux, uW = to_uniform_pair(x, rand_ragged_weights(x, rng), (5, 4))
-        ref = ut3.ut3_weighted_norm(ux, uW)
+        ref = t3w.ut3_weighted_norm(ux, uW)
 
         shape, masks = ux.shape, ux.masks.data
         w_masks = uW.masks.data
 
         @jax.jit
         def norm(tk, tt, wtk, wtt):     # masks closed over as host constants
-            return ut3_linalg.ut3_weighted_norm((tk, tt, shape, masks), (wtk, wtt, w_masks))
+            return t3w_backend.ut3_weighted_norm((tk, tt, shape, masks), (wtk, wtt, w_masks))
 
         got = norm(jnp.asarray(ux.tucker_supercore), jnp.asarray(ux.tt_supercore),
                    jnp.asarray(uW.tucker_weight_supercore), jnp.asarray(uW.tt_weight_supercore))
@@ -520,11 +522,11 @@ class TestUT3WeightsDispatch(unittest.TestCase):
         rng = np.random.default_rng(14)
         x = t3.TuckerTensorTrain.randn(*STRUCTURES[0])
         ux, uW = to_uniform_pair(x, rand_ragged_weights(x, rng), (5, 4))
-        ux, uW = ux.to_jax(), ut3.UT3Weights(*[common.to_jax(s) for s in uW.supercores], uW.masks)
+        ux, uW = ux.to_jax(), t3w.UT3Weights(*[common.to_jax(s) for s in uW.supercores], uW.masks)
 
-        f = jax.jit(lambda a, w: ut3.ut3_weighted_norm(a, w))
+        f = jax.jit(lambda a, w: t3w.ut3_weighted_norm(a, w))
         first = np.asarray(f(ux, uW))
-        rebuilt = ut3.UT3Weights(uW.tucker_weight_supercore, uW.tt_weight_supercore,
+        rebuilt = t3w.UT3Weights(uW.tucker_weight_supercore, uW.tt_weight_supercore,
                                  ut3.UT3Masks(*[m.copy() for m in uW.masks.data]))
         self.assertEqual(rebuilt.masks, uW.masks)                       # value-hashed: same key
         self.assertTrue(np.allclose(np.asarray(f(ux, rebuilt)), first))
@@ -546,7 +548,7 @@ class TestUniformNormGradients(unittest.TestCase):
         ux = ut3.UniformTuckerTensorTrain.from_t3(x, n=4, r=4).to_jax()     # padded above the real ranks
         y = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 2, 2), (1, 3, 2, 1))
         uy = ut3.UniformTuckerTensorTrain.from_t3(y, n=4, r=4).to_jax()
-        W, Wy = (ut3.UT3Weights(0.5 + np.random.rand(3, 4), 0.5 + np.random.rand(4, 4), u.masks) for u in (ux, uy))
+        W, Wy = (t3w.UT3Weights(0.5 + np.random.rand(3, 4), 0.5 + np.random.rand(4, 4), u.masks) for u in (ux, uy))
         return jax, jnp, ul, ut3, ux, uy, W, Wy                          # each weight at its train's masks
 
     def test_grad_is_finite_and_matches_finite_differences(self):
@@ -555,8 +557,8 @@ class TestUniformNormGradients(unittest.TestCase):
         funcs = {
             'norm':           lambda a, b: ul.ut3_norm((a, b, shape, masks)),
             'inner':          lambda a, b: ul.ut3_inner((a, b, shape, masks), uy.data),
-            'weighted_norm':  lambda a, b: ul.ut3_weighted_norm((a, b, shape, masks), W.data),
-            'weighted_inner': lambda a, b: ul.ut3_weighted_inner((a, b, shape, masks), W.data, uy.data, Wy.data),
+            'weighted_norm':  lambda a, b: t3w_backend.ut3_weighted_norm((a, b, shape, masks), W.data),
+            'weighted_inner': lambda a, b: t3w_backend.ut3_weighted_inner((a, b, shape, masks), W.data, uy.data, Wy.data),
             'frontend norm':  lambda a, b: ut3.UniformTuckerTensorTrain(a, b, shape, ux.masks).norm(),
         }
         dtk, dtt = jnp.asarray(np.random.randn(*tk.shape)), jnp.asarray(np.random.randn(*tt.shape))
@@ -601,7 +603,7 @@ def rand_ragged_frame_weights(v, rng, stack_shape=None):
     V, H = v.coordinates
     ss = v.frame.stack_shape if stack_shape is None else stack_shape
     d = len(V)
-    return bvf.T3FrameWeights(
+    return t3w.T3FrameWeights(
         tuple(np.abs(rng.standard_normal(ss + (H[i].shape[-2],))) + 0.5 for i in range(d)),   # down <- nD
         tuple(np.abs(rng.standard_normal(ss + (V[i].shape[-2],))) + 0.5 for i in range(d)),   # up   <- nU
         tuple(np.abs(rng.standard_normal(ss + (H[i].shape[-3],))) + 0.5 for i in range(d)),   # left <- rL
@@ -612,7 +614,7 @@ def to_uniform_tangent_pair(v, W):
     """(ragged tangent, ragged metric) -> (uniform tangent, uniform metric) padded consistently."""
     uv = ubv.UT3Tangent.from_t3tangent(v)
     _, _, nD, nU, rL, rR, _ = uv.frame.uniform_structure
-    return uv, ubvf.UT3FrameWeights.from_t3frameweights(W, nD=nD, nU=nU, rL=rL, rR=rR)
+    return uv, t3w.UT3FrameWeights.from_t3frameweights(W, nD=nD, nU=nU, rL=rL, rR=rR)
 
 
 class TestUT3FrameWeights(unittest.TestCase):
@@ -631,8 +633,8 @@ class TestUT3FrameWeights(unittest.TestCase):
                 converters = [('tangent', lambda: ubv.UT3Tangent.from_t3tangent(v, **small))]
                 if name != 'N':
                     converters += [
-                        ('weights backend', lambda: ufv_conversions.t3frameweights_to_ut3frameweights(W.data, **small)),
-                        ('weights frontend', lambda: ubvf.UT3FrameWeights.from_t3frameweights(W, **small))]
+                        ('weights backend', lambda: t3w_backend.t3frameweights_to_ut3frameweights(W.data, **small)),
+                        ('weights frontend', lambda: t3w.UT3FrameWeights.from_t3frameweights(W, **small))]
                 for where, convert in converters:
                     with self.subTest(C=C, size=name, where=where):
                         with self.assertRaisesRegex(ValueError, '%s=%d is too small.*>= %d'
@@ -652,15 +654,15 @@ class TestUT3FrameWeights(unittest.TestCase):
 
                     self.assertEqual(uW.stack_shape, C)          # frame-like: C, never K + C
 
-                    got = np.asarray(uv.weighted_norm(uW))
-                    ref = np.asarray(v.weighted_norm(W))
+                    got = np.asarray(t3w.weighted_norm(uv, uW))
+                    ref = np.asarray(t3w.weighted_norm(v, W))
                     self.assertEqual(got.shape, K + C)
                     self.assertLess(np.abs(got - ref).max(), 1e-9 * (ref.max() + 1))
 
                     w2 = t3m.MANIFOLD.randn(v.frame, tangent_stack_shape=K, entrywise=True)
                     uw2 = ubv.UT3Tangent(uv.frame, to_uniform_tangent_pair(w2, W)[0].coordinates)
-                    gi = np.asarray(uv.weighted_inner(uw2, uW))
-                    ri = np.asarray(v.weighted_inner(w2, W))
+                    gi = np.asarray(t3w.weighted_inner(uv, uw2, uW))
+                    ri = np.asarray(t3w.weighted_inner(v, w2, W))
                     self.assertLess(np.abs(gi - ri).max(), 1e-9 * (np.abs(ri).max() + 1))
 
     def test_C_weight_equals_K_tiled_weight(self):
@@ -678,8 +680,8 @@ class TestUT3FrameWeights(unittest.TestCase):
         tiled = tuple(tile(a) for a in uW.supercores) + (tuple(tile(m) for m in uW.masks.data),)
 
         n_stack = len(uv.stack_shape)
-        got = np.asarray(uv.weighted_norm(uW))
-        ref = np.asarray(utv_operations.ufv_weighted_norm(uv.coordinates, uv.frame.shape, uv._coordinate_masks, tiled,
+        got = np.asarray(t3w.weighted_norm(uv, uW))
+        ref = np.asarray(t3w_backend.ufv_weighted_norm(uv.coordinates, uv.frame.shape, uv._coordinate_masks, tiled,
                                                           n_stack))
         self.assertTrue(np.array_equal(got, ref))    # exactly, not approximately
 
@@ -690,8 +692,8 @@ class TestUT3FrameWeights(unittest.TestCase):
             with self.subTest(C=C, K=K):
                 v = make_ragged_tangent(STRUCTURES[0], C, K)
                 uv, uW = to_uniform_tangent_pair(v, rand_ragged_frame_weights(v, rng))
-                ones = ubvf.UT3FrameWeights(*[np.ones_like(a) for a in uW.supercores], uW.masks)
-                self.assertLess(np.abs(np.asarray(uv.weighted_norm(ones))
+                ones = t3w.UT3FrameWeights(*[np.ones_like(a) for a in uW.supercores], uW.masks)
+                self.assertLess(np.abs(np.asarray(t3w.weighted_norm(uv, ones))
                                        - np.asarray(uv.coordinate_norm())).max(), 1e-12)
 
     def test_absorb_weights_and_gauge(self):
@@ -702,11 +704,11 @@ class TestUT3FrameWeights(unittest.TestCase):
         uv, uW = to_uniform_tangent_pair(v, rand_ragged_frame_weights(v, rng))
         gauged = uv.gauged()
 
-        vw = gauged.absorb_weights(uW)
+        vw = t3w.absorb_weights(gauged, uW)
         self.assertIs(vw.frame, gauged.frame)                       # same frame object, untouched
         self.assertIs(vw.frame.masks, gauged.frame.masks)               # absorb preserves the masks
         self.assertLess(np.abs(np.asarray(vw.coordinate_norm())
-                               - np.asarray(gauged.weighted_norm(uW))).max(), 1e-12)
+                               - np.asarray(t3w.weighted_norm(gauged, uW))).max(), 1e-12)
         self.assertTrue(np.all(gauged.is_gauged()))
         self.assertFalse(np.all(vw.is_gauged()))                    # weighting breaks the gauge
 
@@ -724,13 +726,13 @@ class TestUT3FrameWeights(unittest.TestCase):
 
         x = t3.TuckerTensorTrain.randn(*STRUCTURES[0])
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        uWb = ut3.UT3Weights.from_ut3svd(ux)
-        fw = ubvf.UT3FrameWeights.from_ut3weights(uWb)
+        uWb = t3w.UT3Weights.from_ut3svd(ux)
+        fw = t3w.UT3FrameWeights.from_ut3weights(uWb)
         self.assertTrue(np.array_equal(fw.down_weight_supercore, fw.up_weight_supercore))   # down == up
         self.assertTrue(np.array_equal(fw.left_weight_supercore, uWb.tt_weight_supercore[:-1]))
         self.assertTrue(np.array_equal(fw.right_weight_supercore, uWb.tt_weight_supercore[1:]))
 
-        ref = bvf.T3FrameWeights.from_t3weights(t3.T3Weights.from_t3svd(x))
+        ref = t3w.T3FrameWeights.from_t3weights(t3w.T3Weights.from_t3svd(x))
         for fam_got, fam_ref in zip(fw.to_t3frameweights().data, ref.data):
             for a, b in zip(fam_got, fam_ref):
                 self.assertTrue(np.allclose(np.abs(a), np.abs(b), atol=1e-10))
@@ -742,17 +744,17 @@ class TestUT3FrameWeights(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn(*STRUCTURES[0])
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         frame = ubvf.ut3_orthogonal_representations(ux).frame
-        gk = ubvf.UT3FrameWeights.from_ut3weights(ut3.UT3Weights.from_ut3svd(ux)).reciprocal()
+        gk = t3w.UT3FrameWeights.from_ut3weights(t3w.UT3Weights.from_ut3svd(ux)).reciprocal()
         self.assertTrue(all(np.isfinite(a).all() for a in gk.supercores))
 
         v = t3m.MANIFOLD.randn(frame, entrywise=True)          # unstacked: to_t3coordinates gives one object
-        got = np.asarray(v.weighted_norm(gk))
+        got = np.asarray(t3w.weighted_norm(v, gk))
         self.assertTrue(np.isfinite(got).all())
 
         rframe = bvf.t3_orthogonal_representations(x).frame
-        rgk = bvf.T3FrameWeights.from_t3weights(t3.T3Weights.from_t3svd(x)).reciprocal()
+        rgk = t3w.T3FrameWeights.from_t3weights(t3w.T3Weights.from_t3svd(x)).reciprocal()
         rv = bvf.T3Tangent(rframe, v.to_t3tangent().coordinates)
-        self.assertLess(np.abs(got - np.asarray(rv.weighted_norm(rgk))).max(), 1e-7 * (got.max() + 1))
+        self.assertLess(np.abs(got - np.asarray(t3w.weighted_norm(rv, rgk))).max(), 1e-7 * (got.max() + 1))
 
     def test_reciprocal_padding_is_guarded(self):
         """Same hazard as the base-point layer, on all four families: naive 1/w on the padding gives inf;
@@ -761,9 +763,9 @@ class TestUT3FrameWeights(unittest.TestCase):
         v = make_ragged_tangent(STRUCTURES[0], (), ())
         uv, uW = to_uniform_tangent_pair(v, rand_ragged_frame_weights(v, rng))
         # Force padding to exist on every family.
-        wide = ubvf.UT3FrameWeights(
+        wide = t3w.UT3FrameWeights(
             *[np.pad(a, ((0, 0),) * (a.ndim - 1) + ((0, 2),)) for a in uW.supercores],
-            ubvf.UT3FrameWeightsMasks(*[np.pad(m, ((0, 0),) * (m.ndim - 1) + ((0, 2),)) for m in uW.masks.data]))
+            t3w.UT3FrameWeightsMasks(*[np.pad(m, ((0, 0),) * (m.ndim - 1) + ((0, 2),)) for m in uW.masks.data]))
         with np.errstate(divide='ignore'):
             self.assertTrue(np.isinf(1.0 / wide.down_weight_supercore).any())   # the hazard is real
         out = wide.reciprocal()
@@ -782,9 +784,9 @@ class TestUT3FrameWeights(unittest.TestCase):
         W_bad = rand_ragged_frame_weights(v, rng, stack_shape=K + C)     # NOT frame-like
         _, uW_bad = to_uniform_tangent_pair(v, W_bad)
 
-        for name, op in (('weighted_norm', lambda: uv.weighted_norm(uW_bad)),
-                         ('weighted_inner', lambda: uv.weighted_inner(uv, uW_bad)),
-                         ('absorb_weights', lambda: uv.absorb_weights(uW_bad))):
+        for name, op in (('weighted_norm', lambda: t3w.weighted_norm(uv, uW_bad)),
+                         ('weighted_inner', lambda: t3w.weighted_inner(uv, uv, uW_bad)),
+                         ('absorb_weights', lambda: t3w.absorb_weights(uv, uW_bad))):
             with self.subTest(op=name), self.assertRaises(ValueError):
                 op()
 
@@ -799,20 +801,20 @@ class TestUT3FrameWeights(unittest.TestCase):
         rng = np.random.default_rng(38)
         v = make_ragged_tangent(STRUCTURES[0], (), ())
         uv, uW = to_uniform_tangent_pair(v, rand_ragged_frame_weights(v, rng))
-        uv.absorb_weights(uW)                                            # fits: not refused
+        t3w.absorb_weights(uv, uW)                                            # fits: not refused
 
         for fam, name in enumerate(('down', 'up', 'left', 'right')):
             masks = [m.copy() for m in uW.masks.data]
             last_real = int(masks[fam][0].sum()) - 1
             masks[fam][0, last_real] = False             # declare a REAL slot to be padding
-            bad = ubvf.UT3FrameWeights(*uW.supercores, ubvf.UT3FrameWeightsMasks(*masks))
+            bad = t3w.UT3FrameWeights(*uW.supercores, t3w.UT3FrameWeightsMasks(*masks))
             with self.subTest(family=name):
                 # Every supercore is byte-identical to the good metric -- only the mask differs.
                 for a, b in zip(bad.supercores, uW.supercores):
                     self.assertTrue(np.array_equal(a, b))
-                for op_name, op in (('weighted_norm', lambda: uv.weighted_norm(bad)),
-                                    ('absorb_weights', lambda: uv.absorb_weights(bad)),
-                                    ('weighted_inner', lambda: uv.weighted_inner(uv, bad))):
+                for op_name, op in (('weighted_norm', lambda: t3w.weighted_norm(uv, bad)),
+                                    ('absorb_weights', lambda: t3w.absorb_weights(uv, bad)),
+                                    ('weighted_inner', lambda: t3w.weighted_inner(uv, uv, bad))):
                     with self.subTest(op=op_name), self.assertRaisesRegex(ValueError, 'weights'):
                         op()
 
@@ -824,7 +826,7 @@ class TestUT3FrameWeights(unittest.TestCase):
         rng = np.random.default_rng(39)
         v = make_ragged_tangent(STRUCTURES[0], (), ())
         _, uW = to_uniform_tangent_pair(v, rand_ragged_frame_weights(v, rng))
-        jW = ubvf.UT3FrameWeights(*[jnp.asarray(a) for a in uW.supercores], uW.masks)
+        jW = t3w.UT3FrameWeights(*[jnp.asarray(a) for a in uW.supercores], uW.masks)
         for name in ('reciprocal', 'sqrt'):
             with self.subTest(op=name):
                 self.assertTrue(all(common.is_numpy_ndarray(m) for m in getattr(jW, name)().masks.data))
@@ -839,15 +841,15 @@ class TestUT3FrameWeights(unittest.TestCase):
         go to the down supercore at width nD; the up weights, sized by the TT-shaped cores' middle legs, to width nU."""
         np.random.seed(0)
         F = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 6, 2), (1, 2, 5, 1))).frame
-        W = bvf.T3FrameWeights(*(tuple(np.arange(1.0, c.shape[axis] + 1) for c in cores)
+        W = t3w.T3FrameWeights(*(tuple(np.arange(1.0, c.shape[axis] + 1) for c in cores)
                                  for cores, axis in zip(F.data, (0, 1, 0, 2))))
         down, up = [c.shape[0] for c in F.data[0]], [c.shape[1] for c in F.data[1]]      # [3, 6, 2], [2, 4, 2]
-        packed = ufv_conversions.t3frameweights_to_ut3frameweights(W.data, nD=7, nU=5, rL=6, rR=3)
-        weights = {'positional': ubvf.UT3FrameWeights.from_t3frameweights(W, 7, 5, 6, 3),
-                   'keywords': ubvf.UT3FrameWeights.from_t3frameweights(W, nD=7, nU=5, rL=6, rR=3),
-                   'field keywords': ubvf.UT3FrameWeights(
+        packed = t3w_backend.t3frameweights_to_ut3frameweights(W.data, nD=7, nU=5, rL=6, rR=3)
+        weights = {'positional': t3w.UT3FrameWeights.from_t3frameweights(W, 7, 5, 6, 3),
+                   'keywords': t3w.UT3FrameWeights.from_t3frameweights(W, nD=7, nU=5, rL=6, rR=3),
+                   'field keywords': t3w.UT3FrameWeights(
                        down_weight_supercore=packed[0], up_weight_supercore=packed[1], left_weight_supercore=packed[2],
-                       right_weight_supercore=packed[3], masks=ubvf.UT3FrameWeightsMasks(*packed[4]))}
+                       right_weight_supercore=packed[3], masks=t3w.UT3FrameWeightsMasks(*packed[4]))}
         for name, uW in weights.items():
             with self.subTest(weights=name):
                 self.assertEqual((uW.nD, uW.nU), (7, 5))

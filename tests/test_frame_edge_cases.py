@@ -6,6 +6,7 @@ import warnings
 
 import numpy as np
 
+import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox as t3t
 import t3toolbox.manifold as t3m
 import t3toolbox.tangent_vectors as bvf
@@ -117,12 +118,12 @@ class TestStacksAndIndices(unittest.TestCase):
         uniform = lambda W, C: tuple(np.stack(f) for f in W) + (tuple(np.ones((3,) + C + (2,), bool) for _ in range(4)),)
         A, B = weights((3,)), weights((3,))
         expected = [np.stack([np.stack([np.kron(a[c], b[c]) for c in range(3)]) for a, b in zip(fa, fb)]) for fa, fb in zip(A, B)]
-        for got in (fvo.fv_kronecker_weights(A, B), ufvo.ufv_kronecker_weights(uniform(A, (3,)), uniform(B, (3,)))[:4]):
+        for got in (t3w_backend.fv_kronecker_weights(A, B), t3w_backend.ufv_kronecker_weights(uniform(A, (3,)), uniform(B, (3,)))[:4]):
             for g, e in zip(got, expected):
                 np.testing.assert_allclose(np.stack(tuple(g)), e)
         for CA, CB in (((3,), ()), ((), (2,)), ((2,), (1,))):
             A, B = weights(CA), weights(CB)
-            for call in (lambda: fvo.fv_kronecker_weights(A, B), lambda: ufvo.ufv_kronecker_weights(uniform(A, CA), uniform(B, CB))):
+            for call in (lambda: t3w_backend.fv_kronecker_weights(A, B), lambda: t3w_backend.ufv_kronecker_weights(uniform(A, CA), uniform(B, CB))):
                 with self.subTest(CA=CA, CB=CB), self.assertRaises(ValueError):
                     call()
 

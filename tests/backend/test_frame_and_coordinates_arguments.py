@@ -13,6 +13,7 @@ import unittest
 
 import numpy as np
 
+import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.fv_operations as fvo
@@ -102,16 +103,16 @@ class TestRefusals(unittest.TestCase):
             ('fv_lift_factors', 'centers', ValueError, lambda: fvo.fv_lift_factors(frame, other_centers, 0.0)),
             ('fv_lift_factors', 'left_boundary', TypeError, lambda: fvo.fv_lift_factors(frame, centers, 0.0, None, np.ones(1))),
             ('fv_lift_factors', 'left boundary leg', ValueError, lambda: fvo.fv_lift_factors(wide, wide_centers, 0.0)),
-            ('fv_absorb_weights', 'weights', ValueError, lambda: fvo.fv_absorb_weights(v, _frame_weights(rng, frame, (1,)))),
+            ('fv_absorb_weights', 'weights', ValueError, lambda: t3w_backend.fv_absorb_weights(v, _frame_weights(rng, frame, (1,)))),
             ('fv_concatenate_weights', 'weights_B', ValueError,
-             lambda: fvo.fv_concatenate_weights(w, tuple(f[:2] for f in w))),
+             lambda: t3w_backend.fv_concatenate_weights(w, tuple(f[:2] for f in w))),
             ('fv_kronecker_weights', 'weights_B', ValueError,
-             lambda: fvo.fv_kronecker_weights(w, _frame_weights(rng, frame, (2,)))),
+             lambda: t3w_backend.fv_kronecker_weights(w, _frame_weights(rng, frame, (2,)))),
             ('t3weights_to_t3frameweights', 't3_weights', ValueError,
-             lambda: fvo.t3weights_to_t3frameweights((w[0], w[2]))),                         # d+1 TT weights due, d given
-            ('fv_weighted_norm', 'weights', ValueError, lambda: fvo.fv_weighted_norm(v, tuple(f[:2] for f in w), 2)),
+             lambda: t3w_backend.t3weights_to_t3frameweights((w[0], w[2]))),                         # d+1 TT weights due, d given
+            ('fv_weighted_norm', 'weights', ValueError, lambda: t3w_backend.fv_weighted_norm(v, tuple(f[:2] for f in w), 2)),
             ('fv_weighted_inner', 'coordinates_B', ValueError,
-             lambda: fvo.fv_weighted_inner(_coordinates(rng, frame), v, w, 1)),
+             lambda: t3w_backend.fv_weighted_inner(_coordinates(rng, frame), v, w, 1)),
             ('t3_corewise_frame', 'x_cores', ValueError, lambda: fvc.t3_corewise_frame((x[0][:2], x[1]))),
             ('fv_to_t3', 'coordinates', ValueError,                            # their stack (4, 2) does not end in (3,)
              lambda: fvc.fv_to_t3((True, 0), frame, _coordinates(rng, _frame_and_centers(rng, (2,))[0], K=(4,)))),
@@ -196,7 +197,7 @@ class TestAccepted(unittest.TestCase):
         frame, _ = _frame_and_centers(rng, stack=(2,))
         A, B = _coordinates(rng, frame, K=(4,)), _coordinates(rng, frame)
         with self.assertRaisesRegex(ValueError, r'^fv_weighted_inner: coordinates_B'):
-            fvo.fv_weighted_inner(A, B, _frame_weights(rng, frame, (2,)), 2)
+            t3w_backend.fv_weighted_inner(A, B, _frame_weights(rng, frame, (2,)), 2)
 
     def test_weights_with_no_stack_are_shared_by_the_stack(self):
         rng = np.random.default_rng(7)
@@ -204,7 +205,7 @@ class TestAccepted(unittest.TestCase):
         v = _coordinates(rng, frame, K=(4,))
         w = _frame_weights(rng, frame, ())
         w_over_C = tuple(tuple(np.broadcast_to(c, (2,) + c.shape) for c in f) for f in w)
-        (V, H), (V2, H2) = fvo.fv_absorb_weights(v, w), fvo.fv_absorb_weights(v, w_over_C)
+        (V, H), (V2, H2) = t3w_backend.fv_absorb_weights(v, w), t3w_backend.fv_absorb_weights(v, w_over_C)
         for a, b in zip(V + H, V2 + H2):
             np.testing.assert_array_equal(a, b)
 

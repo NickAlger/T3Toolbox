@@ -15,27 +15,18 @@ deliberately not re-exported here. Naming conventions: ``docs/naming_conventions
 """
 from t3toolbox.tucker_tensor_train import (
     TuckerTensorTrain,
-    T3Weights,
-    t3_absorb_weights,
-    t3_weighted_norm,
-    t3_weighted_inner,
 )
 from t3toolbox.uniform_tucker_tensor_train import (
     UniformTuckerTensorTrain,
     PackedVectors,
     UT3Masks,
-    UT3Weights,
-    ut3_absorb_weights,
-    ut3_weighted_norm,
-    ut3_weighted_inner,
 )
 from t3toolbox.tangent_vectors import (
     T3Frame, T3BasePoint, T3Tangent, T3Cotangent, t3_orthogonal_representations, t3svd_orthogonal_representations,
-    T3FrameWeights,
 )
 from t3toolbox.uniform_tangent_vectors import (
     UT3Frame, UT3BasePoint, UT3Tangent, UT3Cotangent, ut3_orthogonal_representations,
-    ut3svd_orthogonal_representations, UT3FrameWeights,
+    ut3svd_orthogonal_representations,
 )
 from t3toolbox.corewise_vectors import T3CorewiseTangent, T3CorewiseCotangent, UT3CorewiseTangent, UT3CorewiseCotangent
 from t3toolbox.manifold import MANIFOLD, COREWISE, shared
@@ -74,7 +65,7 @@ __all__ = [
     'UT3Cotangent',
     't3_orthogonal_representations',
     'ut3_orthogonal_representations',
-    # the frame in the T3-SVD gauge, with its singular values (one SVD) -- what a sigma-metric pairs with
+    # the frame in the T3-SVD gauge, with its singular values (one SVD)
     't3svd_orthogonal_representations',
     'ut3svd_orthogonal_representations',
     # the vectors and covectors of the core space (no frame)
@@ -82,21 +73,8 @@ __all__ = [
     'T3CorewiseCotangent',
     'UT3CorewiseTangent',
     'UT3CorewiseCotangent',
-    # weights (edge weights on a tensor; a metric on a tangent's coordinates) -- docs/weighting.md.
-    # The free functions carry the family prefix because, unlike a method, they have no class namespace
-    # to disambiguate them -- the t3_orthogonal_representations pattern. Without it the
-    # absorb_weights functions would collide here.
-    'T3Weights',
-    'UT3Weights',
+    # which slots of a uniform T3 are real
     'UT3Masks',
-    'T3FrameWeights',
-    'UT3FrameWeights',
-    't3_absorb_weights',
-    'ut3_absorb_weights',
-    't3_weighted_norm',
-    't3_weighted_inner',
-    'ut3_weighted_norm',
-    'ut3_weighted_inner',
     # geometries
     'MANIFOLD',
     'COREWISE',

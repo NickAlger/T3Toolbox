@@ -29,8 +29,6 @@ __all__ = [
     't3frame_to_ut3frame',
     'ut3coordinates_to_t3coordinates',
     't3coordinates_to_ut3coordinates',
-    't3frameweights_to_ut3frameweights',
-    'ut3frameweights_to_t3frameweights',
 ]
 
 
@@ -543,99 +541,3 @@ def ut3tangent_to_t3tangent(
         return frames, vectors
 
     return pairs(frames, vectors, len(K), len(C))
-
-
-def t3frameweights_to_ut3frameweights(
-        weights: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nD[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nU[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rL[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rR[i+1],)')],
-        ],
-        nD:  Optional[int] = None,  # padded down rank  (default max); pass to match the tangent's pad
-        nU:  Optional[int] = None,  # padded up rank    (default max)
-        rL:  Optional[int] = None,  # padded left rank  (default max)
-        rR:  Optional[int] = None,  # padded right rank (default max)
-) -> Tuple[
-    Annotated[NDArray, Spec(name='down_weight_supercore',  shape='(d,)+C+(nD,)', real='(mnD[i],)')],
-    Annotated[NDArray, Spec(name='up_weight_supercore',    shape='(d,)+C+(nU,)', real='(mnU[i],)')],
-    Annotated[NDArray, Spec(name='left_weight_supercore',  shape='(d,)+C+(rL,)', real='(mrL[i],)')],
-    Annotated[NDArray, Spec(name='right_weight_supercore', shape='(d,)+C+(rR,)', real='(mrR[i+1],)')],
-    Annotated[
-        Tuple[
-            Annotated[NDArray, Spec(name='down_mask',  tags='HOST bool', shape='(d,)+C+(nD,)', value='mnD')],
-            Annotated[NDArray, Spec(name='up_mask',    tags='HOST bool', shape='(d,)+C+(nU,)', value='mnU')],
-            Annotated[NDArray, Spec(name='left_mask',  tags='HOST bool', shape='(d,)+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='right_mask', tags='HOST bool', shape='(d,)+C+(rR,)', value='mrR[i+1]')],
-        ],
-        Spec(name='masks')
-    ],
-]:  # at the padded widths nD, nU, rL, rR
-    """Pack a ragged ``T3FrameWeights`` into uniform frame-weight supercores + masks (the ``.data`` layout).
-
-    The frame-weight twin of :py:func:`t3frame_to_ut3frame`, and simpler: each family is one vector per
-    edge, so only the last axis is padded, and there is no physical ``shape`` (weights live on internal
-    edges only). The ``C`` stack is carried through untouched -- a frame weight is **frame-like**, so it
-    never grows a ``K`` axis (``docs/contributor/weighted_internals.md``, "A weight batches with the frame").
-
-    Pass ``nD``/``nU``/``rL``/``rR`` to match the padding of the tangent these weights will pair with
-    (e.g. from ``frame.uniform_structure``); the defaults pad tightly to the weights' own max ranks.
-    """
-    s = match_types(t3frameweights_to_ut3frameweights, locals())
-    use_jax = tree_contains_jax(weights)
-    stack_shape = s['C']
-
-    sizes = []
-    for fam, override in zip(weights, (nD, nU, rL, rR)):
-        sizes.append(max(w.shape[-1] for w in fam) if override is None else override)
-    require_pads_cover([(name, size, max(w.shape[-1] for w in fam))
-                        for name, size, fam in zip(('nD', 'nU', 'rL', 'rR'), sizes, weights)])
-
-    supercores = tuple(_pad_stack(fam, (size,), use_jax) for fam, size in zip(weights, sizes))
-    # prefix_mask, not the masking layer: weighting and masking each call the shared neutral primitive.
-    masks = tuple(prefix_mask(_broadcast_ranks_over_stack([w.shape[-1] for w in fam], stack_shape), size)
-                  for fam, size in zip(weights, sizes))
-    return supercores + (masks,)
-
-
-def ut3frameweights_to_t3frameweights(
-        weights: Tuple[
-            Annotated[NDArray, Spec(name='down_weight_supercore',  shape='(d,)+C+(nD,)', real='(mnD[i],)')],
-            Annotated[NDArray, Spec(name='up_weight_supercore',    shape='(d,)+C+(nU,)', real='(mnU[i],)')],
-            Annotated[NDArray, Spec(name='left_weight_supercore',  shape='(d,)+C+(rL,)', real='(mrL[i],)')],
-            Annotated[NDArray, Spec(name='right_weight_supercore', shape='(d,)+C+(rR,)', real='(mrR[i+1],)')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',  tags='HOST bool', shape='(d,)+C+(nD,)', value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',    tags='HOST bool', shape='(d,)+C+(nU,)', value='mnU')],
-                    Annotated[NDArray, Spec(name='left_mask',  tags='HOST bool', shape='(d,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='right_mask', tags='HOST bool', shape='(d,)+C+(rR,)', value='mrR[i+1]')],
-                ],
-                Spec(name='masks')
-            ],
-        ],
-) -> Union[
-    Tuple[Tuple[NDArray, ...], ...],  # (down, up, left, right) ragged families, if unstacked
-    Tuple,                            # else a nested tree (shaped like C) of those
-]:
-    """Convert uniform frame-weight supercores + masks back to ragged ``T3FrameWeights`` families.
-
-    The frame-weight twin of :py:func:`ut3frame_to_t3frame`. As there, a **stacked** weight returns a
-    *tree* of ragged weights (a varying-rank stack has no single ragged representation), and the real slots
-    are selected *through the masks* rather than by slicing a prefix, since a mask may be gappy after
-    ``+``/``x`` (``docs/uniform_masks_vs_ranks.md``).
-    """
-    match_types(ut3frameweights_to_t3frameweights, locals())
-    supercores, masks = weights[:4], weights[4]
-
-    stack_shape = supercores[0].shape[1:-1]   # C
-
-    if not stack_shape:  # unstacked -> one ragged 4-tuple of families
-        return tuple(tuple(w[m] for m, w in zip(list(mask), list(sc)))
-                     for sc, mask in zip(supercores, masks))
-
-    return tuple(
-        ut3frameweights_to_t3frameweights(
-            tuple(sc[:, ii] for sc in supercores) + (tuple(m[:, ii] for m in masks),))
-        for ii in range(supercores[0].shape[1])
-    )

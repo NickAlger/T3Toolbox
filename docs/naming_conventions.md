@@ -32,9 +32,8 @@ cataloged at the end. (What to know when *changing* names is in
 | `dense_` | a dense (full) tensor operand | `dense_probe`, `dense_t3svd` |
 | *(none)* | representation-agnostic infrastructure | `common`, `contractions`, `stacking`, `linalg`, `ranks`, `regularization`, `optimizer_display` |
 
-The **weighted** layer has no prefix of its own: it names its operations inside the existing
-families (`t3_absorb_weights` / `ut3_absorb_weights` / `fv_absorb_weights` / `ufv_absorb_weights`,
-see below).
+The experimental edge weights (`t3toolbox.experimental.weights`) have no prefix of their own: they name their operations inside the
+existing families (`t3_absorb_weights`, `ut3_absorb_weights`).
 
 > **The fitting batch's weights are a different thing.** A batch's `block_weight` and
 > `full_weight` scale the *measurements* ([`fitting_and_optimization.md`](fitting_and_optimization.md)
@@ -149,7 +148,7 @@ which layer you are holding.
     **property**.
   - **Backend: `<family>_<subject>_<predicate>`, adjective last.** The family prefix comes first
     (that is the whole grammar), so `t3_is_...` would read badly and bury the subject. Hence
-    `tucker_factors_shared`, `ut3_tucker_weights_shared`
+    `tucker_factors_shared`
     (`ranks.frame_has_minimal_ranks` is an exception). The paired *residual* — the continuous quantity the boolean
     thresholds — takes the same stem with `_residual` (`tucker_sharing_residual`,
     `fv_tied_coordinates_residual`), and both keep the stack.
@@ -218,20 +217,14 @@ the idiomatic term in manifold optimization for exactly this kind of possibly-re
 - **Frontend *free* functions DO carry the family prefix** — they have no class namespace, so the
   prefix does that job instead. It is the same rule as the bullet above, not an exception to it:
   whatever disambiguates, disambiguates. Examples: `t3_orthogonal_representations` /
-  `ut3_orthogonal_representations`, and the weighted layer's `t3_absorb_weights` /
-  `ut3_absorb_weights` / `fv_absorb_weights` / `ufv_absorb_weights` (+ `t3_`/`ut3_weighted_norm`,
-  `_weighted_inner`).
+  `ut3_orthogonal_representations`, and the experimental edge weights' `t3_absorb_weights` /
+  `ut3_absorb_weights`.
   - **Sharing a name with the backend twin is fine, and intended** — `t3_orthogonal_representations`
     exists in *both* `tangent_vectors` (objects) and `backend/algebra/fv_conversions` (raw `.data`).
     Same operation, two levels; the module namespace tells them apart, and the backend is never
     re-exported flat, so they never meet. Likewise the fitting pairs `fitting.LocalModel` /
     `backend.optimization.fitting.LocalModel` and `fitting.ProbeBatch` /
     `backend.optimization.fitting.ProbeBatch`; where a page mentions both levels, qualify each.
-  - **The prefix is what makes the root export possible.** Ragged/uniform × tensor/tangent gives
-    **four** distinct "absorb the weights" operations; unprefixed they would all be `absorb_weights`
-    and could not coexist in `t3toolbox/__init__.py` (the second import would silently shadow the
-    first). The *classes* never had the problem — `T3Weights` / `UT3Weights` /
-    `T3FrameWeights` / `UT3FrameWeights` are already distinct.
 - **`require_concrete_masks`** is a jit guard (infrastructure), unprefixed by design — and lives in
   `backend/base/common.py` for the same reason, beside the `ValueHashedMasks` mixin and `prefix_mask`: those
   three are the uniform **mask-representation** contract (concrete host arrays · value-based hash/eq ·

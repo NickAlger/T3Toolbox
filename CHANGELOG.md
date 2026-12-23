@@ -7,6 +7,11 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **Edge weights are experimental, and have moved** to `t3toolbox.experimental.weights`: `T3Weights`, `T3FrameWeights`, their uniform twins, and
+  `t3_absorb_weights`, `t3_weighted_norm`, `t3_weighted_inner` with theirs. They are no longer at the top level. The raw functions are in
+  `t3toolbox.experimental.weights_backend`. On tangents, `v.weighted_norm(W)`, `v.weighted_inner(w, W)` and `v.absorb_weights(W)` are the functions `weighted_norm(v, W)`,
+  `weighted_inner(v, w, W)` and `absorb_weights(v, W)`. An experimental module is tested and documented like the rest; its interface may change in any release.
+- **`t3svd_orthogonal_representations` returns the singular values as arrays**, `(point, ss_tucker, ss_tt)` as `t3svd` does, and not as weights: `T3Weights(ss_tucker, ss_tt)`.
 - **`ufv_unstack`, `ufv_stack`, `ufv_unstack_axes`, `ufv_stack_axes` and `ufv_leaf_structure` have no `n_supercores`**: a frame has four stores.
 - **Boundary legs are not closed unasked.** `T3Frame.random_orthogonal` and its uniform twin return the end ranks they were asked for,
   where they returned 1. `consistency_residual` and `is_consistent` of a base point compare the tensors with their legs open: a point whose

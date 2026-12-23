@@ -10,6 +10,7 @@ import unittest
 import numpy as np
 
 import _properties
+import t3toolbox.experimental.weights as t3w
 import t3toolbox.corewise_vectors as cv
 import t3toolbox.tucker_tensor_train as t3
 from t3toolbox.backend.base.type_patterns import signature_statements
@@ -60,13 +61,13 @@ class TestWhatTheReturnsState(unittest.TestCase):
         for x in points():
             ones = [np.arange(1., N + 1) for N in SHAPE]
             v = cv.T3CorewiseTangent(x.data)
-            w = t3.T3Weights(tuple(np.ones(x.stack_shape + (n,)) for n in x.tucker_ranks),
+            w = t3w.T3Weights(tuple(np.ones(x.stack_shape + (n,)) for n in x.tucker_ranks),
                              tuple(np.ones(x.stack_shape + (r,)) for r in x.tt_ranks))
             for method, args in ((T3.segment, (1, 3)), (T3.reverse, ()), (T3.unscale_modes, (ones,)), (T3.__neg__, ()),
                                  (T3.__truediv__, (2.0,)), (T3.sum, (1,)), (T3.sum_stack_corewise, ()), (T3.pushforward, (v,)),
                                  (T3.down_orthogonalize_tucker_cores, ()), (T3.up_orthogonalize_tt_cores, ()),
                                  (T3.left_orthogonalize_tt_cores, ()), (T3.right_orthogonalize_tt_cores, ()),
-                                 (t3.t3_absorb_weights, (w,))):
+                                 (t3w.t3_absorb_weights, (w,))):
                 ask(method, x, *args)
             for ii in range(3):
                 for method in (T3.down_svd_tucker_core, T3.left_svd_tt_core, T3.right_svd_tt_core, T3.up_svd_tt_core,

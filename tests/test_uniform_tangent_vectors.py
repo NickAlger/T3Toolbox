@@ -1166,7 +1166,7 @@ class TestPadSafeFrame(unittest.TestCase):
         for name, x in self._cases().items():
             with self.subTest(case=name):
                 u = ut3.UniformTuckerTensorTrain.from_t3(x)
-                p, w = ubv.ut3svd_orthogonal_representations(u)
+                p, _, _ = ubv.ut3svd_orthogonal_representations(u)
                 frame = p.frame
                 self.assertLess(float(np.max(np.asarray(frame.orthogonality_residual))), 1e-12)
                 self.assertEqual(self._lost_directions(frame), 0)
@@ -1177,7 +1177,7 @@ class TestPadSafeFrame(unittest.TestCase):
         y0 = t3.TuckerTensorTrain.randn((6, 6, 6), (2, 2, 2), (1, 2, 2, 1)).share((0, 0, 0))
         yB = y0.resize((6, 6, 6), (3, 3, 3), (1, 3, 3, 1)).share((0, 0, 0))
         u = ut3.UniformTuckerTensorTrain.from_t3(yB)
-        p, w = ubv.ut3svd_orthogonal_representations(u, sharing=(0, 0, 0))
+        p, _, _ = ubv.ut3svd_orthogonal_representations(u, sharing=(0, 0, 0))
         frame = p.frame
         self.assertLess(float(np.max(np.asarray(frame.orthogonality_residual))), 1e-12)
         self.assertEqual(self._lost_directions(frame), 0)

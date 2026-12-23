@@ -15,6 +15,8 @@ import unittest
 
 import numpy as np
 
+import t3toolbox.experimental.weights as t3w
+import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.tangent_vectors as bvf
@@ -94,14 +96,14 @@ class TestRaggedObjects(_Objects):
         patterns = signature_patterns(t3.TuckerTensorTrain.inner)
         self.assertIs(patterns['self'], A.T3)
         self.assertIs(patterns['other'].body.members[0], A.T3.renamed(n='n_other', r='r_other'))
-        self.assertIs(signature_patterns(t3.T3Weights.allclose)['self'], A.T3_WEIGHTS)
-        for cls, named in ((t3.TuckerTensorTrain, A.T3), (t3.T3Weights, A.T3_WEIGHTS), (ut3.UniformTuckerTensorTrain, A.UNIFORM_T3),
-                           (ut3.UT3Weights, A.UNIFORM_T3_WEIGHTS)):
+        self.assertIs(signature_patterns(t3w.T3Weights.allclose)['self'], t3w_backend.T3_WEIGHTS)
+        for cls, named in ((t3.TuckerTensorTrain, A.T3), (t3w.T3Weights, t3w_backend.T3_WEIGHTS), (ut3.UniformTuckerTensorTrain, A.UNIFORM_T3),
+                           (t3w.UT3Weights, t3w_backend.UNIFORM_T3_WEIGHTS)):
             with self.subTest(cls.__name__):
                 self.assertIs(class_pattern(cls), named)
-        for cls, named in ((bvf.T3Frame, A.FRAME), (bvf.T3FrameWeights, A.FRAME_WEIGHTS)):      # their fields' names are longer
+        for cls, named in ((bvf.T3Frame, A.FRAME), (t3w.T3FrameWeights, t3w_backend.FRAME_WEIGHTS)):      # their fields' names are longer
             self.assertEqual(class_pattern(cls).body.patterns, named.body.patterns)
-        self.assertIs(signature_patterns(t3.T3Weights.reciprocal)['self'], A.T3_WEIGHTS)
+        self.assertIs(signature_patterns(t3w.T3Weights.reciprocal)['self'], t3w_backend.T3_WEIGHTS)
 
     def test_tt_chain_in_both_forms(self):
         s = match_types('f', cores=(self.x.tt_cores, A.TT_CHAIN))
@@ -146,22 +148,22 @@ class TestRaggedObjects(_Objects):
 
     def test_weights(self):
         x = t3.TuckerTensorTrain.randn(N, (2, 5, 3), (1, 2, 3, 1), stack_shape=C)      # minimal ranks: t3svd keeps them
-        weights = t3.T3Weights.from_t3svd(x)
-        s = match_types('f', x=(x.data, A.T3), weights=(weights.data, A.T3_WEIGHTS))
+        weights = t3w.T3Weights.from_t3svd(x)
+        s = match_types('f', x=(x.data, A.T3), weights=(weights.data, t3w_backend.T3_WEIGHTS))
         self.assertEqual((s['n'], s['r'], s['C']), ((2, 5, 3), (1, 2, 3, 1), C))
         self.refused(ValueError, r'weights.tt_weights and x.tucker_cores disagree on d',
-                     x=(x.data, A.T3), weights=((weights.data[0], weights.data[1][:3]), A.T3_WEIGHTS))
+                     x=(x.data, A.T3), weights=((weights.data[0], weights.data[1][:3]), t3w_backend.T3_WEIGHTS))
         self.refused(ValueError, r'weights.tucker_weights\[0\] and x.tucker_cores\[0\] disagree on n\[0\]',
-                     x=(self.x.data, A.T3), weights=(weights.data, A.T3_WEIGHTS))
+                     x=(self.x.data, A.T3), weights=(weights.data, t3w_backend.T3_WEIGHTS))
         frame = bvf.t3_orthogonal_representations(x).frame
-        frame_weights = bvf.T3FrameWeights.from_t3weights(weights)
-        s = match_types('f', frame=(frame.data, A.FRAME), weights=(frame_weights.data, A.FRAME_WEIGHTS))
+        frame_weights = t3w.T3FrameWeights.from_t3weights(weights)
+        s = match_types('f', frame=(frame.data, A.FRAME), weights=(frame_weights.data, t3w_backend.FRAME_WEIGHTS))
         self.assertEqual((s['nD'], s['nU'], s['rL'], s['rR']),
                          (frame.down_ranks, frame.up_ranks, frame.left_ranks, frame.right_ranks))
         self.refused(TypeError, r'weights must be a tuple \(down_weights, up_weights, left_weights, right_weights\)',
-                     frame=(frame.data, A.FRAME), weights=(weights.data, A.FRAME_WEIGHTS))
+                     frame=(frame.data, A.FRAME), weights=(weights.data, t3w_backend.FRAME_WEIGHTS))
         self.refused(ValueError, r'weights.down_weights\[0\] and frame.down\[0\] disagree on nD\[0\]',
-                     frame=(self.frame.data, A.FRAME), weights=(frame_weights.data, A.FRAME_WEIGHTS))
+                     frame=(self.frame.data, A.FRAME), weights=(frame_weights.data, t3w_backend.FRAME_WEIGHTS))
 
     def test_integer_arguments(self):
         s = match_types('f', shape=(self.x.shape, A.MODE_SIZES),
@@ -264,20 +266,20 @@ class TestUniformObjects(_Objects):
     def test_uniform_weights(self):
         x = t3.TuckerTensorTrain.randn(N, (2, 5, 3), (1, 2, 3, 1), stack_shape=C)
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        weights = ut3.UT3Weights.from_t3weights(t3.T3Weights.from_t3svd(x))
-        s = match_types('f', x=(ux.data, A.UNIFORM_T3), weights=(weights.data, A.UNIFORM_T3_WEIGHTS))
+        weights = t3w.UT3Weights.from_t3weights(t3w.T3Weights.from_t3svd(x))
+        s = match_types('f', x=(ux.data, A.UNIFORM_T3), weights=(weights.data, t3w_backend.UNIFORM_T3_WEIGHTS))
         self.assertEqual(pads(s), {'x': {'n': 5, 'N': 12, 'r': 3}, 'weights': {'n': 5, 'r': 3}})
         self.refused(ValueError, r'weights.tt_weight_supercore and x.tucker_supercore disagree on d',
                      x=(ux.data, A.UNIFORM_T3),
-                     weights=((weights.data[0], weights.data[0], weights.data[2]), A.UNIFORM_T3_WEIGHTS))
-        frame_weights = ubv.UT3FrameWeights.from_ut3weights(weights)
+                     weights=((weights.data[0], weights.data[0], weights.data[2]), t3w_backend.UNIFORM_T3_WEIGHTS))
+        frame_weights = t3w.UT3FrameWeights.from_ut3weights(weights)
         frame = ubv.ut3_orthogonal_representations(ux).frame
-        s = match_types('f', frame=(frame.data, A.UNIFORM_FRAME), weights=(frame_weights.data, A.UNIFORM_FRAME_WEIGHTS))
+        s = match_types('f', frame=(frame.data, A.UNIFORM_FRAME), weights=(frame_weights.data, t3w_backend.UNIFORM_FRAME_WEIGHTS))
         self.assertEqual(pads(s)['weights'], {'nD': frame_weights.nD, 'nU': frame_weights.nU, 'rL': frame_weights.rL,
                                               'rR': frame_weights.rR})
         self.refused(TypeError, r'weights must be a tuple \(down_weight_supercore, ',
                      frame=(frame.data, A.UNIFORM_FRAME),
-                     weights=(weights.data, A.UNIFORM_FRAME_WEIGHTS))
+                     weights=(weights.data, t3w_backend.UNIFORM_FRAME_WEIGHTS))
 
 
 class TestEitherForm(_Objects):

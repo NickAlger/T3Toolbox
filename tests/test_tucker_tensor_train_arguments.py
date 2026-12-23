@@ -12,6 +12,7 @@ import unittest
 
 import numpy as np
 
+import t3toolbox.experimental.weights as t3w
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 
@@ -23,7 +24,7 @@ def _t3(rng, shape, tucker_ranks, tt_ranks, stack=()):
 
 
 def _weights(rng, tucker_ranks, tt_ranks, stack=()):
-    return t3.T3Weights(tuple(rng.uniform(0.5, 2.0, stack + (n,)) for n in tucker_ranks),
+    return t3w.T3Weights(tuple(rng.uniform(0.5, 2.0, stack + (n,)) for n in tucker_ranks),
                         tuple(rng.uniform(0.5, 2.0, stack + (r,)) for r in tt_ranks))
 
 
@@ -44,9 +45,9 @@ class TestTheClassesCheckTheirArrays(unittest.TestCase):
              lambda: t3.TuckerTensorTrain([np.ones((3,) + b.shape) for b in B[:1]] + B[1:], G)),
             ('TuckerTensorTrain', 'tucker_cores', TypeError, lambda: t3.TuckerTensorTrain(B[0], G)),
             ('TuckerTensorTrain', 'tucker_cores', ValueError, lambda: t3.TuckerTensorTrain([], [])),
-            ('T3Weights', 'tt_weights', ValueError, lambda: t3.T3Weights(w[0], w[1][:3])),
-            ('T3Weights', 'tucker_weights', ValueError, lambda: t3.T3Weights([np.ones((2, 2))] + w[0][1:], w[1])),
-            ('T3Weights', 'tucker_weights', ValueError, lambda: t3.T3Weights([], [np.ones(1)])),
+            ('T3Weights', 'tt_weights', ValueError, lambda: t3w.T3Weights(w[0], w[1][:3])),
+            ('T3Weights', 'tucker_weights', ValueError, lambda: t3w.T3Weights([np.ones((2, 2))] + w[0][1:], w[1])),
+            ('T3Weights', 'tucker_weights', ValueError, lambda: t3w.T3Weights([], [np.ones(1)])),
         ]
         for name, argument, kind, call in rows:
             with self.subTest(function=name, argument=argument):
@@ -119,12 +120,12 @@ class TestTheMethodsRefuseFirst(unittest.TestCase):
             ('T3Weights.allclose', 'other', lambda: w.allclose(w_other)),
             ('T3Weights.concatenate', 'other', lambda: w.concatenate(_weights(rng, n, r, stack=(2,)))),
             ('T3Weights.kronecker', 'other', lambda: w.kronecker(_weights(rng, n[:2], r[:3]))),
-            ('t3_absorb_weights', 'weights', lambda: t3.t3_absorb_weights(x, w_other)),
-            ('t3_absorb_weights', 'weights', lambda: t3.t3_absorb_weights(x, _weights(rng, n, r, stack=(2,)))),
-            ('t3_absorb_weights', 'weights', lambda: t3.t3_absorb_weights(x, _weights(rng, n, r, stack=()))),
-            ('t3_weighted_norm', 'weights', lambda: t3.t3_weighted_norm(u, w)),
-            ('t3_weighted_inner', 'x_B', lambda: t3.t3_weighted_inner(x, w, y, w_other)),
-            ('t3_weighted_inner', 'weights_B', lambda: t3.t3_weighted_inner(x, w, x, w_other)),
+            ('t3_absorb_weights', 'weights', lambda: t3w.t3_absorb_weights(x, w_other)),
+            ('t3_absorb_weights', 'weights', lambda: t3w.t3_absorb_weights(x, _weights(rng, n, r, stack=(2,)))),
+            ('t3_absorb_weights', 'weights', lambda: t3w.t3_absorb_weights(x, _weights(rng, n, r, stack=()))),
+            ('t3_weighted_norm', 'weights', lambda: t3w.t3_weighted_norm(u, w)),
+            ('t3_weighted_inner', 'x_B', lambda: t3w.t3_weighted_inner(x, w, y, w_other)),
+            ('t3_weighted_inner', 'weights_B', lambda: t3w.t3_weighted_inner(x, w, x, w_other)),
         ]
         for name, argument, call in rows:
             with self.subTest(function=name, argument=argument):

@@ -8,6 +8,7 @@ import unittest
 import numpy as np
 
 import _properties
+import t3toolbox.experimental.weights as t3w
 import t3toolbox as t3t
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -85,14 +86,14 @@ class TestTheReturns(unittest.TestCase):
                 self.ask(UT3.t3svd, x.t3svd(max_tt_ranks=2, **legs), {'self': x})
                 for direction in ('right_to_left', 'left_to_right'):
                     self.ask(UT3.rank_adjustment_sweep, x.rank_adjustment_sweep(direction, **legs), {'self': x})
-            w = ut3.UT3Weights(np.ones(x.tucker_supercore.shape[:-1]), np.ones(x.masks.tt_edge_mask.shape), x.masks)
-            self.ask(ut3.ut3_absorb_weights, ut3.ut3_absorb_weights(x, w), {'x': x})
+            w = t3w.UT3Weights(np.ones(x.tucker_supercore.shape[:-1]), np.ones(x.masks.tt_edge_mask.shape), x.masks)
+            self.ask(t3w.ut3_absorb_weights, t3w.ut3_absorb_weights(x, w), {'x': x})
             for name in ('reciprocal', 'sqrt'):
-                self.ask(getattr(ut3.UT3Weights, name), getattr(w, name)(), {'self': w})
-            self.ask(ut3.UT3Weights.from_ut3svd, ut3.UT3Weights.from_ut3svd(x, n=12, r=15), {'x': x})
+                self.ask(getattr(t3w.UT3Weights, name), getattr(w, name)(), {'self': w})
+            self.ask(t3w.UT3Weights.from_ut3svd, t3w.UT3Weights.from_ut3svd(x, n=12, r=15), {'x': x})
             for y in _properties.elements(x):
                 self.ask(UT3.from_t3, UT3.from_t3(y, n=6, r=7, N=9), {'x': y})
-                self.ask(ut3.UT3Weights.from_t3weights, ut3.UT3Weights.from_t3weights(t3t.T3Weights.from_t3svd(y), n=9, r=15), {})
+                self.ask(t3w.UT3Weights.from_t3weights, t3w.UT3Weights.from_t3weights(t3w.T3Weights.from_t3svd(y), n=9, r=15), {})
         for name, given in (('zeros', ((2, 3, 2), (2, 1, 3, 1))), ('randn', ((2, 3, 2), (2, 1, 3, 1))), ('ones', ())):
             self.ask(getattr(UT3, name), getattr(UT3, name)(SHAPE, *given), {})
         self.assertGreater(len(self.asked), 55)          # every word was asked of something

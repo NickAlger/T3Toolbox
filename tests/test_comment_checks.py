@@ -517,7 +517,7 @@ class TestCallsOnAnnotations(unittest.TestCase):
         **{'t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.%s: the call is not the first statement' % function:
             'an operand of the other layer is refused first, by a message that says how to convert it'
            for function in ('allclose', '__add__', '__sub__', 'inner')},
-        't3toolbox.uniform_tucker_tensor_train:UT3Weights.from_ut3svd kwargs: may be an array, and has no pattern':
+        't3toolbox.experimental.weights:UT3Weights.from_ut3svd kwargs: may be an array, and has no pattern':
             'passed on to UniformTuckerTensorTrain.t3svd, which parses them',
         **{'t3toolbox.backend.algebra.%s like: may be an array, and has no pattern' % function:
             'any array: only its dtype is read, and whether it is a jax array'

@@ -10,7 +10,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 ## Tensor formats and layers
 
 - **absorb** (`t3_absorb_weights`, `ut3_absorb_weights`, `fv_absorb_weights`, `ufv_absorb_weights`;
-  `T3Tangent.absorb_weights`). Contract diagonal edge weights into the cores (tensor weights) or into the coordinate
+  `absorb_weights` on a tangent; experimental, `t3toolbox.experimental.weights`). Contract diagonal edge weights into the cores (tensor weights) or into the coordinate
   cores only (a tangent metric), keeping all shapes. [Edge weighting](weighting.md)
 - **batch** (`ProbeBatch`, `ApplyBatch`, `EntriesBatch`; also: least-squares batch). The measurements of a fit: the sample,
   the data `y` and the two weights, one class for each sampling operation.
@@ -46,7 +46,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **edge mask** (`tucker_edge_mask`, `tt_edge_mask`; `UT3Masks`; also: rank mask, mask). Per edge and stack element, a
   host boolean vector over the padded width: slot `j` is real iff the mask is `True` there. The rank is `mask.sum(-1)`.
   [What a mask means](uniform_masks_vs_ranks.md#what-a-mask-means)
-- **edge weights** (`T3Weights`, `UT3Weights`; also: weighted layer, `weights`). One diagonal per Tucker edge (`d`) and
+- **edge weights** (experimental, `t3toolbox.experimental.weights`; `T3Weights`, `UT3Weights`; also: weighted layer, `weights`). One diagonal per Tucker edge (`d`) and
   per TT bond (`d+1`), the layout `t3svd`'s singular values come in. Unrelated to the residual weight `weight=`.
   [Edge weighting](weighting.md)
 - **environment** (also: the rest of the network). What a chain, read as a segment of a larger network, is joined to

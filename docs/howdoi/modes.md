@@ -41,8 +41,8 @@ how to do each.
 
 A reversed tangent vector is in the [mirror image of the library's gauge](#tangent-vectors), hence
 the "gauge it again" row.
-[`T3Weights`](#t3toolbox.tucker_tensor_train.T3Weights.reverse) and
-[`T3FrameWeights`](#t3toolbox.tangent_vectors.T3FrameWeights.reverse) have `reverse` too
+[`T3Weights`](#t3toolbox.experimental.weights.T3Weights.reverse) and
+[`T3FrameWeights`](#t3toolbox.experimental.weights.T3FrameWeights.reverse) have `reverse` too
 (ragged only); their `concatenate` is something else, the weights of a sum `x + y`.
 
 ## Tucker tensor trains
@@ -592,8 +592,8 @@ Everything used on this page.
 [`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails),
 [`allclose`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.allclose)
 
-Weights: [`T3Weights.reverse`](#t3toolbox.tucker_tensor_train.T3Weights.reverse),
-[`T3FrameWeights.reverse`](#t3toolbox.tangent_vectors.T3FrameWeights.reverse)
+Weights: [`T3Weights.reverse`](#t3toolbox.experimental.weights.T3Weights.reverse),
+[`T3FrameWeights.reverse`](#t3toolbox.experimental.weights.T3FrameWeights.reverse)
 
 Tangent vectors: [`T3Tangent.reverse`](#t3toolbox.tangent_vectors.T3Tangent.reverse),
 [`T3Tangent.is_gauged`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged),

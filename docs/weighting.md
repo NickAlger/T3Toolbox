@@ -1,5 +1,8 @@
 # Weighting (edge weights)
 
+> **Experimental.** This lives in `t3toolbox.experimental.weights`: it is tested like the rest of the library, but its interface may change
+> in any release without notice. The examples write `import t3toolbox.experimental.weights as t3w`.
+
 It is often useful to imagine **diagonal matrices inserted on the internal edges** of a Tucker tensor
 train. Put the inverse singular values there and the norm of the weighted network penalises the
 *less-informed* rank directions — the idea behind Grasedyck–Kramer preconditioning. This layer gives you
@@ -28,21 +31,22 @@ values are the canonical weight:
 ```python
 >>> import numpy as np
 >>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.experimental.weights as t3w
 >>> np.random.seed(0)
 >>> x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))
 >>> x, _, _ = x.t3svd()                    # the same tensor, on the cores its singular values belong to
->>> W  = t3.T3Weights.from_t3svd(x)        # the singular values of x (unmodified)
+>>> W  = t3w.T3Weights.from_t3svd(x)        # the singular values of x (unmodified)
 >>> Wp = W.reciprocal()                    # inverse-σ (Grasedyck–Kramer) weighting; also .sqrt()
->>> xw = t3.t3_absorb_weights(x, Wp)       # a plain TuckerTensorTrain: the fully-weighted network
->>> n  = t3.t3_weighted_norm(x, Wp)        # = xw.norm(); the inserted diagonal is squared by the norm
+>>> xw = t3w.t3_absorb_weights(x, Wp)       # a plain TuckerTensorTrain: the fully-weighted network
+>>> n  = t3w.t3_weighted_norm(x, Wp)        # = xw.norm(); the inserted diagonal is squared by the norm
 >>> print(bool(np.allclose(n, xw.norm())))
 True
 >>> print(xw.shape == x.shape, xw.ranks == x.ranks)   # absorb is shape- and rank-preserving
 True True
 >>> y  = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 3), (1, 2, 3, 1)).t3svd()[0]
->>> W2 = t3.T3Weights.from_t3svd(y)
->>> g  = t3.t3_weighted_inner(x, W, y, W2)    # <absorb(x,W), absorb(y,W2)>  (same physical shape)
->>> print(bool(np.allclose(g, t3.t3_absorb_weights(x, W).inner(t3.t3_absorb_weights(y, W2)))))
+>>> W2 = t3w.T3Weights.from_t3svd(y)
+>>> g  = t3w.t3_weighted_inner(x, W, y, W2)    # <absorb(x,W), absorb(y,W2)>  (same physical shape)
+>>> print(bool(np.allclose(g, t3w.t3_absorb_weights(x, W).inner(t3w.t3_absorb_weights(y, W2)))))
 True
 
 ```
@@ -80,17 +84,17 @@ one per coordinate core — in four families matching the tangent's rank types:
 ```python
 >>> import t3toolbox.tangent_vectors as bvf
 >>> import t3toolbox.manifold as t3m
->>> p, sigma = bvf.t3svd_orthogonal_representations(x)   # x at its frame in the T3-SVD gauge + x's σ's
+>>> p, ss_tucker, ss_tt = bvf.t3svd_orthogonal_representations(x)   # x at its frame in the T3-SVD gauge + x's σ's
 >>> frame = p.frame
 >>> tangent = t3m.MANIFOLD.randn(frame)                 # two tangent vectors there
 >>> other   = t3m.MANIFOLD.randn(frame)
->>> W = bvf.T3FrameWeights.from_t3weights(sigma)        # a metric: x's σ's, per coordinate of THIS frame
->>> n  = tangent.weighted_norm(W)            # absorb W into the coordinates V,H; take the coordinate norm
->>> g  = tangent.weighted_inner(other, W)    # one metric W; the same-frame precondition is checked
->>> vw = tangent.absorb_weights(W)           # the weighted tangent itself (vw.coordinate_norm() == n)
+>>> W = t3w.T3FrameWeights.from_t3weights(t3w.T3Weights(ss_tucker, ss_tt))   # a metric: x's σ's, per coordinate of THIS frame
+>>> n  = t3w.weighted_norm(tangent, W)            # absorb W into the coordinates V,H; take the coordinate norm
+>>> g  = t3w.weighted_inner(tangent, other, W)    # one metric W; the same-frame precondition is checked
+>>> vw = t3w.absorb_weights(tangent, W)           # the weighted tangent itself (vw.coordinate_norm() == n)
 >>> print(bool(np.allclose(vw.coordinate_norm(), n)))
 True
->>> print(bool(np.allclose(g, vw.coordinate_dot(other.absorb_weights(W)))))
+>>> print(bool(np.allclose(g, vw.coordinate_dot(t3w.absorb_weights(other, W)))))
 True
 
 ```
@@ -100,15 +104,16 @@ basis. `t3svd_orthogonal_representations` builds the frame with `already_left_or
 Tucker basis *is* the singular basis the σ's belong to (and it costs one SVD, not two). The default
 `t3_orthogonal_representations(x)` re-orthogonalizes the already-orthonormal Tucker factors, whose spectrum
 is degenerate, and comes back rotated by an arbitrary orthogonal matrix — σ-weights applied on that frame
-weight the wrong directions, silently (this was the documented recipe before 2026.2.0).
+weight the wrong directions, silently.
 
 The weights are absorbed into the **coordinate** cores (`up`→`V`, `down`/`left`/`right`→`H`); the frame
 stays orthonormal and untouched, so this is `O(ranks)` and does not disturb the tangent space.
-`tangent.absorb_weights(W)` returns the weighted tangent at the same frame — but note it is **not gauged**
+`t3w.absorb_weights(tangent, W)` returns the weighted tangent at the same frame — but note it is **not gauged**
 (scaling the coordinates breaks the gauge, though not the frame's orthogonality), so use `corewise` ops on
 it, or re-gauge with `T3Tangent.gauged()` for Hilbert–Schmidt semantics. (The backend
-`fv_operations.fv_absorb_weights(coordinates, W.data)` returns the weighted coordinates.) All-ones
-weights recover `tangent.coordinate_norm()`. Like `T3Weights`, `T3FrameWeights` has `reciprocal` / `sqrt` /
+`weights_backend.fv_absorb_weights(coordinates, W.data)` returns the weighted coordinates.) All-ones
+weights recover `tangent.coordinate_norm()`. The tangent is not gauged first, so the weighted norm depends on which
+coordinates represent the vector, unlike `MANIFOLD.norm`; pass `tangent.gauged()` for one value for each vector. Like `T3Weights`, `T3FrameWeights` has `reciprocal` / `sqrt` /
 `concatenate` / `kronecker` / `reverse` / `stack` / `unstack`.
 
 **From a base-point weight.** `T3FrameWeights.from_t3weights(W)` builds a tangent metric from a
@@ -118,7 +123,7 @@ singular values** is one line:
 
 ```python
 >>> import t3toolbox.tangent_vectors as bvf
->>> gk = bvf.T3FrameWeights.from_t3weights(t3.T3Weights.from_t3svd(x)).reciprocal()
+>>> gk = t3w.T3FrameWeights.from_t3weights(t3w.T3Weights.from_t3svd(x)).reciprocal()
 >>> print(gk.down_ranks, gk.up_ranks)              # down = up = the Tucker weights
 (2, 2, 2) (2, 2, 2)
 >>> print(gk.left_ranks, gk.right_ranks)           # left = tt[:-1], right = tt[1:]
@@ -169,10 +174,10 @@ carries no `shape` — weights live only on internal edges.
 ```python
 >>> import t3toolbox.uniform_tucker_tensor_train as ut3
 >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
->>> W  = ut3.UT3Weights.from_ut3svd(ux)          # or .from_t3weights(ragged_W, n=ux.n, r=ux.r)
+>>> W  = t3w.UT3Weights.from_ut3svd(ux)          # or .from_t3weights(ragged_W, n=ux.n, r=ux.r)
 >>> gk = W.reciprocal()                          # inverse-σ; also .sqrt() / .concatenate() / .kronecker()
->>> n  = ut3.ut3_weighted_norm(ux, gk)           # + absorb_weights / weighted_inner
->>> print(bool(np.allclose(n, t3.t3_weighted_norm(x, t3.T3Weights.from_t3svd(x).reciprocal()))))
+>>> n  = t3w.ut3_weighted_norm(ux, gk)           # + absorb_weights / weighted_inner
+>>> print(bool(np.allclose(n, t3w.t3_weighted_norm(x, t3w.T3Weights.from_t3svd(x).reciprocal()))))
 True
 
 ```
@@ -204,11 +209,11 @@ directly with a `K`-stack of tangents there, broadcasting over `K` for free.
 >>> import t3toolbox.manifold as t3m
 >>> xs  = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,))
 >>> uxs = ut3.UniformTuckerTensorTrain.from_t3(xs)                   # C = 2 base points
->>> p, sigma = ubvf.ut3svd_orthogonal_representations(uxs)           # the T3-SVD gauge, as in ragged
+>>> p, _, _ = ubvf.ut3svd_orthogonal_representations(uxs)           # the T3-SVD gauge, as in ragged
 >>> frame = p.frame
->>> gk = ubvf.UT3FrameWeights.from_ut3weights(sigma).reciprocal()
+>>> gk = t3w.UT3FrameWeights.from_ut3weights(t3w.UT3Weights.from_ut3svd(uxs)).reciprocal()
 >>> tangent = t3m.MANIFOLD.randn(frame, tangent_stack_shape=(3,))            # K = 3 tangents at each base point
->>> n  = tangent.weighted_norm(gk)     # + weighted_inner / absorb_weights; gk.stack_shape == frame.stack_shape
+>>> n  = t3w.weighted_norm(tangent, gk)     # + weighted_inner / absorb_weights; gk.stack_shape == frame.stack_shape
 >>> print(gk.stack_shape == frame.stack_shape)   # the metric is FRAME-like: it carries C, not K + C
 True
 >>> print(n.shape)                               # ...and broadcasts over K for free: K + C
@@ -222,8 +227,7 @@ Shipped: the two ragged weight classes, `absorb`, `weighted_norm` / `weighted_in
 `kronecker`, `from_t3svd` / `from_t3weights`, `reverse` / `stack` / `unstack`; and the uniform mirror —
 `UT3Weights` and `UT3FrameWeights` with the same arithmetic (`absorb`, `weighted_norm` / `weighted_inner`,
 `reciprocal` / `sqrt`, `concatenate` / `kronecker`), plus `from_ut3svd` / `from_ut3weights` and the
-ragged↔uniform conversions. The uniform classes have no `reverse` / `stack` / `unstack` yet (deliberately
-deferred; go through the ragged classes for those). Not yet packaged (but reachable from these primitives): weighted `+` / `−` / scale / `⊙` as
+ragged↔uniform conversions. Not yet packaged (but reachable from these primitives): weighted `+` / `−` / scale / `⊙` as
 operations, and the **Grasedyck–Kramer singular-value regularizer** — a `SingularValueRegularizer` that
 builds `W` from the frame's singular values and applies it through the `T3FrameWeights` metric (see the
 regularization notes). Both layers now have everything that regularizer needs.

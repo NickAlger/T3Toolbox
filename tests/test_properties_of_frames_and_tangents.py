@@ -8,6 +8,7 @@ import unittest
 import numpy as np
 
 import _properties
+import t3toolbox.experimental.weights as t3w
 import t3toolbox as t3t
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.uniform_tangent_vectors as ubv
@@ -70,19 +71,19 @@ class TestTheReturns(unittest.TestCase):
             for legs in ({}, OPEN):
                 p = make(x, **legs)
                 self.check(make, p, x=x)
-                q, sigma = svd(x, max_tt_ranks=2, **legs)
+                q, *svals = svd(x, max_tt_ranks=2, **legs)
                 self.check(svd, q, 'return[0]')
                 self.check(Point.reverse, p.reverse(), self=p)
                 self.check(Point.segment, p.segment(0, 2), self=p)
                 self.check(Point.to_ut3 if uniform else Point.to_t3, p.to_ut3() if uniform else p.to_t3(), self=p)
                 self.assertTrue(np.all(p.as_tangent().is_gauged(**legs)))
                 if uniform:
-                    self.check(svd, sigma, 'return[1]')
                     self.check(Point.squash_tails, p.squash_tails(), self=p)
-                    W = ubv.UT3FrameWeights.from_ut3weights(sigma)
-                    self.check(ubv.UT3FrameWeights.from_ut3weights, W, weights=sigma)
-                    self.check(ubv.UT3FrameWeights.reciprocal, W.reciprocal(), self=W)
-                    self.check(ubv.UT3FrameWeights.sqrt, W.sqrt(), self=W)
+                    sigma = t3w.UT3Weights(*svals, x.t3svd(max_tt_ranks=2, **legs)[0].masks)
+                    W = t3w.UT3FrameWeights.from_ut3weights(sigma)
+                    self.check(t3w.UT3FrameWeights.from_ut3weights, W, weights=sigma)
+                    self.check(t3w.UT3FrameWeights.reciprocal, W.reciprocal(), self=W)
+                    self.check(t3w.UT3FrameWeights.sqrt, W.sqrt(), self=W)
                 else:
                     self.check(ubv.UT3BasePoint.from_t3basepoint, ubv.UT3BasePoint.from_t3basepoint(p), x=p)
 

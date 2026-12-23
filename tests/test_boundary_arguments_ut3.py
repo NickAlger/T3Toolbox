@@ -17,6 +17,7 @@ import unittest
 
 import numpy as np
 
+import t3toolbox.experimental.weights as t3w
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.backend.algebra.t3_linalg as t3_linalg
@@ -292,7 +293,7 @@ class TestTruncation(_Case):
         self.assertTrue(bool(y_u.has_shared_tucker_factors(sharing)))
         z = y_u.rank_adjustment_sweep(sharing=sharing, left_boundary='ones', right_boundary=None)
         np.testing.assert_allclose(z.to_dense('ones', None), expected, atol=1e-9)
-        W = ut3.UT3Weights.from_ut3svd(s, sharing=sharing, left_boundary=a, right_boundary=None)
+        W = t3w.UT3Weights.from_ut3svd(s, sharing=sharing, left_boundary=a, right_boundary=None)
         self.assertEqual(W.tt_ranks.tolist(), y_u.tt_ranks.tolist())
 
 

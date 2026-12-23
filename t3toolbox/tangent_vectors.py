@@ -43,7 +43,6 @@ __all__ = [
     'T3BasePoint',
     'T3Tangent',
     'T3Cotangent',
-    'T3FrameWeights',
     't3_orthogonal_representations',
     't3svd_orthogonal_representations',
     'fv_aligned_augmented_frame',
@@ -2136,52 +2135,6 @@ class T3Tangent(_CoordinatesAtFrame):
             sharing=sharing, update=update)
         return T3Frame(*frame), movement
 
-    # ---- edge weights (experimental) ------------------------------------------------------------------------------
-    def absorb_weights(
-            self:     Annotated['T3Tangent', Spec(frame='F')],
-            weights:  'T3FrameWeights',  # at this frame: its stack C exactly, its ranks the slots'
-    ) -> Annotated['T3Tangent', Spec(frame='F')]:
-        """The coordinates with the metric ``weights`` absorbed (``up`` into ``V``; ``down``, ``left``, ``right``
-        into ``H``), at the same frame. Its :py:meth:`coordinate_norm` is :py:meth:`weighted_norm`. The result is not
-        gauged in general.
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.tangent_vectors as bvf
-        >>> import t3toolbox.manifold as t3m
-        >>> np.random.seed(0)
-        >>> x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))
-        >>> p, sigma = bvf.t3svd_orthogonal_representations(x)     # the frame the singular values belong to
-        >>> v = t3m.MANIFOLD.randn(p.frame)                                   # gauged
-        >>> W = bvf.T3FrameWeights.from_t3weights(sigma)
-        >>> vw = v.absorb_weights(W)
-        >>> print(bool(np.isclose(vw.coordinate_norm(), v.weighted_norm(W))), bool(vw.is_gauged()))
-        True False
-        """
-        match_types(T3Tangent.absorb_weights, locals())
-        return T3Tangent(self.frame, fv_operations.fv_absorb_weights(self.coordinates, weights.data))
-
-    def weighted_norm(
-            self,
-            weights: 'T3FrameWeights',  # at this frame: its stack C exactly, its ranks the slots'
-    ) -> Annotated[NDArray, Spec(shape='K+C')]:
-        """The coordinate norm with the metric ``weights`` absorbed (Grasedyck-Kramer); ``weights`` has the frame
-        stack ``C`` exactly."""
-        match_types(T3Tangent.weighted_norm, locals())
-        return fv_operations.fv_weighted_norm(self.coordinates, weights.data, len(self.stack_shape))
-
-    def weighted_inner(
-            self:  Annotated['T3Tangent', Spec(frame='F')],
-            other: Annotated['T3Tangent', Spec(frame='F')],
-            weights:  'T3FrameWeights',  # at this frame: its stack C exactly, its ranks the slots'
-    ) -> Annotated[NDArray, Spec(shape='K+C')]:
-        """The coordinate dot with the metric ``weights`` absorbed into both; at the same frame."""
-        match_types(T3Tangent.weighted_inner, locals())
-        safety.check_numerical_properties(T3Tangent.weighted_inner, locals())
-        return fv_operations.fv_weighted_inner(self.coordinates, other.coordinates, weights.data,
-                                               len(self.stack_shape))
 
 
 @dataclass(frozen=True, eq=False, repr=False)   # restates the coordinates' field with their space
@@ -2352,200 +2305,6 @@ def t3_orthogonal_representations(
     return T3BasePoint(T3Frame(*frame), centers)
 
 
-@dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
-class T3FrameWeights(common.ExplicitEquality):
-    """Diagonal weights defining a **metric on the tangent coordinates** -- a Grasedyck-Kramer-style
-    reweighting of the ``d`` coordinate directions (penalise poorly-informed ones with e.g. ``1/sigma``).
-
-    Four families, each ``len=d`` (one per coordinate core; the weights are a metric on the coordinates):
-    ``down`` (on ``H``'s ``nD`` leg), ``up`` (on ``V``'s ``nU`` leg), ``left`` (``H``'s ``rL``),
-    ``right`` (``H``'s ``rR``). :py:meth:`T3Tangent.weighted_norm` / :py:meth:`~T3Tangent.weighted_inner`
-    absorb these into the coordinate cores and take the coordinate norm/inner -- the frame stays orthonormal
-    and untouched.
-
-    **Batching: a weight is FRAME-like** (it is *absorbed into* the coordinates, but it *batches with* the
-    frame -- do not conflate the two). Every vector is ``stack_shape + (rank,)``, and that stack is the frame
-    stack ``C``, like :py:class:`T3Frame` -- **not** the coordinates' ``K + C``: a weight is one metric per
-    base point, shared by all ``K`` tangent vectors at that frame, and it broadcasts over ``K`` for free
-    (``C`` is innermost). Pairing with coordinates alone follows the same trailing-stack rule as
-    the tangent's coordinates (the weight's stack is the trailing/inner part of theirs); at the
-    tangent level, where the frame is present too, the exact ``weights.stack_shape == frame.stack_shape`` is
-    enforced.
-    """
-    down_weights:   Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(nD[i],)')]
-    up_weights:     Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(nU[i],)')]
-    left_weights:   Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(rL[i],)')]
-    right_weights:  Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(rR[i+1],)')]
-
-    @ft.cached_property
-    def data(self) -> Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(name='down_weights',  len='d', elm_shape='C+(nD[i],)')],
-        Annotated[Tuple[NDArray, ...], Spec(name='up_weights',    len='d', elm_shape='C+(nU[i],)')],
-        Annotated[Tuple[NDArray, ...], Spec(name='left_weights',  len='d', elm_shape='C+(rL[i],)')],
-        Annotated[Tuple[NDArray, ...], Spec(name='right_weights', len='d', elm_shape='C+(rR[i+1],)')],
-    ]:
-        return self.down_weights, self.up_weights, self.left_weights, self.right_weights
-
-    def allclose(
-            self,
-            other: 'T3FrameWeights',
-
-            rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
-            atol:  Optional[float] = None,  # None: 0.0
-    ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
-        """True where the four weight families are numerically equal, per stack element (norm-based:
-        ``atol + rtol * max(||self||, ||other||)``). Structural mismatches raise. Bitwise:
-        :py:meth:`corewise_equal`; ``==`` is undefined."""
-        match_types(T3FrameWeights.allclose, locals())
-        if rtol is None:
-            rtol = safety.comparison_rtol(self.data, other.data)
-        atol = 0.0 if atol is None else atol
-        n_stack = np.ndim(self.down_weights[0]) - 1
-        use_jax = common.tree_contains_jax((self.data, other.data))
-        xnp, _, _ = common.get_backend(False, use_jax)
-        diff = cw.corewise_sub(self.data, other.data)
-        dn = cw.corewise_stack_dot(diff, diff, n_stack) ** 0.5
-        rn = xnp.maximum(cw.corewise_stack_dot(self.data, self.data, n_stack),
-                         cw.corewise_stack_dot(other.data, other.data, n_stack)) ** 0.5
-        return dn <= atol + rtol * rn
-
-    def corewise_equal(
-            self,
-            other: object,  # anything: False but for a T3FrameWeights with the same arrays
-    ) -> bool:
-        """Bitwise equality of the stored weight vectors (``False`` on mismatch, never raises)."""
-        return type(other) is type(self) and cw.corewise_equal(self.data, other.data)
-
-    @ft.cached_property
-    def d(self) -> int:
-        return len(self.down_weights)
-
-    @ft.cached_property
-    def down_ranks(self) -> Annotated[Tuple[int, ...], Spec(value='(nD[0],...,nD[d-1])')]:
-        return tuple(int(w.shape[-1]) for w in self.down_weights)
-
-    @ft.cached_property
-    def up_ranks(self) -> Annotated[Tuple[int, ...], Spec(value='(nU[0],...,nU[d-1])')]:
-        return tuple(int(w.shape[-1]) for w in self.up_weights)
-
-    @ft.cached_property
-    def left_ranks(self) -> Annotated[Tuple[int, ...], Spec(value='(rL[0],...,rL[d-1])')]:
-        return tuple(int(w.shape[-1]) for w in self.left_weights)
-
-    @ft.cached_property
-    def right_ranks(self) -> Annotated[Tuple[int, ...], Spec(len='d')]:  # rR[1], ..., rR[d]
-        return tuple(int(w.shape[-1]) for w in self.right_weights)
-
-    @ft.cached_property
-    def stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='C')]:
-        return self.down_weights[0].shape[:-1]
-
-    def validate(self) -> None:
-        """Structural: four families each of length d, and one stack C on every vector."""
-        down, up, left, right = class_pattern(T3FrameWeights).body.patterns
-        match_types('T3FrameWeights', down_weights=(self.down_weights, down), up_weights=(self.up_weights, up),
-                    left_weights=(self.left_weights, left), right_weights=(self.right_weights, right))
-
-    def __post_init__(self):
-        self.validate()
-
-    def reciprocal(self) -> 'T3FrameWeights':
-        """Elementwise ``1/w`` on every family (e.g. inverse-singular-value weights)."""
-        return T3FrameWeights(*[tuple(1.0 / w for w in fam) for fam in self.data])
-
-    def sqrt(self) -> 'T3FrameWeights':
-        """Elementwise ``sqrt`` on every family."""
-        xnp, _, _ = get_backend(False, tree_contains_jax(self.data))
-        return T3FrameWeights(*[tuple(xnp.sqrt(w) for w in fam) for fam in self.data])
-
-    def reverse(
-            self,
-    ) -> Annotated[
-        'T3FrameWeights',
-        Spec(name='down_weights',  len='d', elm_shape='C+(mD[i],)'),
-        Spec(name='up_weights',    len='d', elm_shape='C+(mU[i],)'),
-        Spec(name='left_weights',  len='d', elm_shape='C+(sL[i],)'),
-        Spec(name='right_weights', len='d', elm_shape='C+(sR[i+1],)')
-    ]:  # mD[i] = nD[d-1-i], mU[i] = nU[d-1-i], sL[i] = rR[d-i], sR[i] = rL[d-i]
-        """Reverse the mode order, swapping ``left``<->``right`` (mirrors :py:meth:`T3Frame.reverse`)."""
-        return T3FrameWeights(self.down_weights[::-1], self.up_weights[::-1],
-                              self.right_weights[::-1], self.left_weights[::-1])
-
-    def concatenate(
-            self,
-            other: Annotated[
-                'T3FrameWeights',
-                Spec(name='down_weights',  len='d', elm_shape='C+(nD_other[i],)'),
-                Spec(name='up_weights',    len='d', elm_shape='C+(nU_other[i],)'),
-                Spec(name='left_weights',  len='d', elm_shape='C+(rL_other[i],)'),
-                Spec(name='right_weights', len='d', elm_shape='C+(rR_other[i+1],)')
-            ],
-    ) -> Annotated[
-        'T3FrameWeights',
-        Spec(name='down_weights',  len='d', elm_shape='C+(nD[i]+nD_other[i],)'),
-        Spec(name='up_weights',    len='d', elm_shape='C+(nU[i]+nU_other[i],)'),
-        Spec(name='left_weights',  len='d', elm_shape='C+(rL[i]+rL_other[i],)'),
-        Spec(name='right_weights', len='d', elm_shape='C+(rR[i+1]+rR_other[i+1],)')
-    ]:
-        """Per-edge concatenation (the ``+`` combine; ranks add)."""
-        match_types(T3FrameWeights.concatenate, locals())
-        return T3FrameWeights(*fv_operations.fv_concatenate_weights(self.data, other.data))
-
-    def kronecker(
-            self,
-            other: Annotated[
-                'T3FrameWeights',
-                Spec(name='down_weights',  len='d', elm_shape='C+(nD_other[i],)'),
-                Spec(name='up_weights',    len='d', elm_shape='C+(nU_other[i],)'),
-                Spec(name='left_weights',  len='d', elm_shape='C+(rL_other[i],)'),
-                Spec(name='right_weights', len='d', elm_shape='C+(rR_other[i+1],)')
-            ],
-    ) -> Annotated[
-        'T3FrameWeights',
-        Spec(name='down_weights',  len='d', elm_shape='C+(nD[i]*nD_other[i],)'),
-        Spec(name='up_weights',    len='d', elm_shape='C+(nU[i]*nU_other[i],)'),
-        Spec(name='left_weights',  len='d', elm_shape='C+(rL[i]*rL_other[i],)'),
-        Spec(name='right_weights', len='d', elm_shape='C+(rR[i+1]*rR_other[i+1],)')
-    ]:
-        """Per-edge Kronecker product (the Hadamard combine; ranks multiply)."""
-        match_types(T3FrameWeights.kronecker, locals())
-        return T3FrameWeights(*fv_operations.fv_kronecker_weights(self.data, other.data))
-
-    def unstack(self):  # a T3FrameWeights if C = (), else a nested tuple of them, shaped like C
-        """Unstack a stack of frame-weights into an array-like tree ."""
-        result_tuple = stacking.basic_ragged_unstack(self.data, 1)
-        return stacking.apply_func_to_leaf_subtrees(result_tuple, lambda x: T3FrameWeights(*x), self.data)
-
-    @staticmethod
-    def stack(
-            xx,  # nested tuples of T3FrameWeights
-    ) -> 'T3FrameWeights':  # the tree's levels before the weights' own stack
-        """Stack an array-like tree of frame-weights into one ."""
-        xx_tuples = stacking.apply_func_to_leaf_subtrees(xx, lambda x: x.data, None)
-        return T3FrameWeights(*stacking.basic_ragged_stack(xx_tuples))
-
-    @classmethod
-    def from_t3weights(
-            cls,
-            t3_weights: 't3.T3Weights',
-    ) -> Annotated[
-        'T3FrameWeights',
-        Spec(name='down_weights',  len='d', elm_shape='C+(n[i],)'),
-        Spec(name='up_weights',    len='d', elm_shape='C+(n[i],)'),
-        Spec(name='left_weights',  len='d', elm_shape='C+(r[i],)'),
-        Spec(name='right_weights', len='d', elm_shape='C+(r[i+1],)')
-    ]:
-        """Build a tangent metric from base-point edge weights (e.g. ``T3Weights.from_t3svd(x)``):
-        ``down = up = tucker_weights``, ``left = tt_weights[:-1]``, ``right = tt_weights[1:]``. The TT
-        slicing follows the ``Hᵢ`` bond convention (``Hᵢ``'s left bond is TT bond ``i``, right bond
-        ``i+1``) -- simple but convention-dependent, hence a named method. The result pairs with a
-        **minimal-rank** tangent at ``x`` (where the complement rank ``nU`` equals the Tucker rank ``nD``,
-        as for ``t3svd`` output); the Grasedyck–Kramer metric is
-        ``T3FrameWeights.from_t3weights(T3Weights.from_t3svd(x)).reciprocal()``."""
-        match_types(T3FrameWeights.from_t3weights, locals(), who='%s.from_t3weights' % cls.__name__)
-        return cls(*fv_operations.t3weights_to_t3frameweights(t3_weights.data))
-
-
 def t3svd_orthogonal_representations(
         x:               't3.TuckerTensorTrain',
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
@@ -2556,19 +2315,16 @@ def t3svd_orthogonal_representations(
         T3BasePoint,
         Spec(properties='orthonormal frame')
     ],  # the T3-SVD of x at an orthonormal frame in the T3-SVD's gauge (its Tucker basis the singular one)
-    Annotated[
-        't3.T3Weights',
-        Spec(name='tucker_weights', len='d',   elm_shape='C+(m[i],)'),
-        Spec(name='tt_weights',     len='d+1', elm_shape='C+(k[i],)')
-    ],  # the singular values; m and k the ranks of the T3-SVD
-]:
+    Annotated[Tuple[NDArray, ...], Spec(name='ss_tucker', len='d',   elm_shape='C+(m[i],)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='ss_tt',     len='d+1', elm_shape='C+(k[i],)')],
+]:  # the singular values, as t3svd returns them; m and k the ranks of the T3-SVD
     '''The T3-SVD of ``x`` at an orthonormal frame whose Tucker basis is the singular basis, with the singular values.
 
     ``x.t3svd(left_boundary=..., right_boundary=..., **t3svd_kwargs)``, then :py:func:`t3_orthogonal_representations`
     with ``already_left_orthogonal=True``. The flag matters: a T3-SVD result is left-orthogonal, and the default sweep
     would re-SVD its orthonormal Tucker factors, whose spectrum is degenerate, and return a Tucker basis rotated by an
-    arbitrary orthogonal matrix. Per-coordinate singular-value weights (``T3FrameWeights.from_t3weights``,
-    ``docs/weighting.md``) mean something only in the singular basis. The boundary arguments are those of
+    arbitrary orthogonal matrix. Weighing coordinates by singular values (:doc:`/weighting`) means something only in the
+    singular basis. The boundary arguments are those of
     :py:func:`t3_orthogonal_representations`; the T3-SVD closes a closed leg first.
 
     Examples
@@ -2578,18 +2334,15 @@ def t3svd_orthogonal_representations(
     >>> import t3toolbox.tangent_vectors as bvf
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 3, 3), (1, 3, 3, 1))
-    >>> p, sigma = bvf.t3svd_orthogonal_representations(x)
+    >>> p, ss_tucker, ss_tt = bvf.t3svd_orthogonal_representations(x)
     >>> xs, _, _ = x.t3svd()
     >>> print(all(np.allclose(D, B) for D, B in zip(p.frame.down_tucker_cores, xs.tucker_cores)))  # same gauge
     True
-    >>> W = bvf.T3FrameWeights.from_t3weights(sigma)     # the sigma-metric on this frame's coordinates
-    >>> print(float(bvf.T3Tangent.zeros(p.frame).weighted_norm(W)))
-    0.0
     '''
     match_types(t3svd_orthogonal_representations, locals())
     xs, tucker_svals, tt_svals = x.t3svd(left_boundary=left_boundary, right_boundary=right_boundary, **t3svd_kwargs)
     p = t3_orthogonal_representations(xs, already_left_orthogonal=True, left_boundary=None, right_boundary=None)
-    return p, t3.T3Weights(tuple(tucker_svals), tuple(tt_svals))
+    return p, tuple(tucker_svals), tuple(tt_svals)
 
 
 if jax_available:
@@ -2609,11 +2362,6 @@ if jax_available:
             lambda x: ((x.frame, x.centers if isinstance(x, T3BasePoint) else x.coordinates), None),
             (lambda cls: lambda aux_data, children: cls(children[0], children[1]))(_cls),
         )
-    jax.tree_util.register_pytree_node(
-        T3FrameWeights,
-        lambda x: (x.data, None),
-        lambda aux_data, children: T3FrameWeights(*children),
-    )
 
 
 # --------------------------------------------------------------------------------------------------

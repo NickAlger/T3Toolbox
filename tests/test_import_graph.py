@@ -9,7 +9,7 @@ for every ``t3toolbox.*`` import) is not an edge -- it would make every module d
 edge to a package ``__init__`` appears only when a module imports the package itself, or a name defined there.
 Every ``import`` statement counts, function-level ones included: a lazy import is still a dependency.
 
-Nine facts are pinned:
+Ten facts are pinned:
 
 - the backend's import graph (everything reachable from ``t3toolbox/backend/``) is acyclic;
 - the backend's five folders import downward only: a module imports from its own folder and from the folders
@@ -19,6 +19,7 @@ Nine facts are pinned:
   ``geometry`` and ``regularization``, never from ``algebra`` or ``sampling``; and ``fitting`` does not import the
   optimizers. The optimizers fit T3s to sampling data by least squares: they see a fit through its model at a point
   (``fitting``), and reach T3s only through a geometry and the data only through the engine;
+- no module outside ``t3toolbox/experimental/`` imports from it;
 - the padded-frame modules import only the modules their plan names (downward; no new cycle);
 - no backend module imports ``t3toolbox.safety``: there is no safe mode in the backend, which gives checkers and not
   guarantees, and the frontend enforces (graded messages, P3);
@@ -160,6 +161,15 @@ class TestImportGraph(unittest.TestCase):
                                 '%s imports %s' % (optimizers, imported))
         self.assertIn('t3toolbox.backend.optimization.fitting', GRAPH[optimizers])
         self.assertNotIn(optimizers, GRAPH['t3toolbox.backend.optimization.fitting'])
+
+    def test_nothing_imports_the_experimental_modules(self):
+        """The library does not rest on what may change without notice; the experimental modules import from it."""
+        experimental = [m for m in MODULES if m.startswith('t3toolbox.experimental')]
+        self.assertGreater(len(experimental), 1)
+        for module in sorted(set(MODULES) - set(experimental)):
+            with self.subTest(module=module):
+                self.assertEqual([m for m in GRAPH[module] if m.startswith('t3toolbox.experimental')], [])
+        self.assertNotIn('t3toolbox.safety', GRAPH['t3toolbox.experimental.weights_backend'])
 
     def test_the_augmented_frame_modules_import_downward(self):
         base = {'t3toolbox.backend.base.' + n for n in ('common', 'contractions', 'linalg', 'type_patterns')}

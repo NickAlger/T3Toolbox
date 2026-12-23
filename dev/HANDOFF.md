@@ -35,10 +35,10 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 |---|---|---|---|---|---|
 | **Now** | U2 The annotations and the type language | in progress; the uniform notation is built | nothing | with him, then build | `units/annotations/START_HERE.md` |
 | Within U2 | U24 Preconditions, limitations and guarantees in the signatures | stage 1 built; the rest is next | nothing | build in stages | `units/annotations/` |
-| **Next, 1** | U18 Gaps between the layers, and conveniences | not planned | nothing | a triage, then a list | `units/layer_gaps/` |
-| Next, 2: its mechanical part (items 8, 9, 10, 14, 15) | U17 Rewrites toward the mathematics | not planned | nothing | sketches shown, then a list | `units/readability/` |
-| Next, 3: what the audit of U2 left | U13 Gauges, closeness and tolerances | not planned | better after U2 | plan, then build | `units/numerical_checks/` |
-| Next, 4 | U16 Weights and regularizers: the experimental folder | not planned | nothing | a decision, then a list | `units/weights/` |
+| Done | U18 Gaps between the layers, and conveniences | built 2026-12-22 | nothing | a triage, then a list | `units/layer_gaps/` |
+| When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
+| Done | U13 Gauges, closeness and tolerances | done 2026-12-22, three small items left | better after U2 | plan, then build | `units/numerical_checks/` |
+| Done | U16 Weights and regularizers: the experimental folder | moved 2026-12-22; research items left | nothing | a decision, then a list | `units/weights/` |
 | Then, with U14 | U8 Boundary conventions across the library | not planned | U2 | with him, then a list | `units/boundary_conventions/` |
 | With U8 | U14 Rank 0, `d = 1` and non-minimal points | not planned | nothing | a ruling, then a list | `units/degenerate_chains/` |
 | Performance, with U6 and U10 | U5 The contraction interpreters: speed and layout | needs its plan agreed | nothing | plan, then build | `units/contractions/` |

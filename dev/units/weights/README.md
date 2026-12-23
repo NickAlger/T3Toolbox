@@ -10,6 +10,18 @@ metrics are in view. U1 kept `Regularizer`, checks for it, and leaves it unscale
 
 **Kind of session.** A decision with the maintainer, then independent work. **Size:** medium. **Depends on:** nothing (U1 is done).
 
+## Decided and built, 2026-12-22
+
+The maintainer: edge weights move; "basic l2/identity regularization would stay, but everything else would move to experimental". There is no other regularizer
+today: `Regularizer` is the interface the optimizers call, and `IdentityRegularizer` the one instance. A research one (singular values) is a subclass in
+`t3toolbox/experimental/`, and needs no change elsewhere.
+
+- `t3toolbox/experimental/weights.py`, `weights_backend.py`. **Experimental means:** tested and documented like the rest, the interface may change in any release, and
+  the library never imports it (a test holds that).
+- The weighted functions of a tangent are functions, not methods; `t3svd_orthogonal_representations` returns plain singular values.
+
+**Open:** items 3, 5, 6 (research), 4, and the last one, that the weighted metric does not gauge: now stated in the docstrings and in `docs/weighting.md`.
+
 ## Items
 
 Sources: `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `LF` =
@@ -17,7 +29,7 @@ Sources: `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `LF` 
 
 | # | What | Came from | Checked | Kind |
 |---|---|---|---|---|
-| 1 | T4: move `T3Weights`, `T3FrameWeights`, the uniform twins and the regularizers to an experimental folder; state the split (weights in the data space are structural; edge weights are the research part). Simplification question 2 also asks which optimizer features are unsettled | SR T4 | read | D then move |
+| 1 | **DONE 2026-12-22.** T4: move `T3Weights`, `T3FrameWeights`, the uniform twins and the regularizers to an experimental folder; state the split (weights in the data space are structural; edge weights are the research part). Simplification question 2 also asks which optimizer features are unsettled | SR T4 | read | D then move |
 | 2 | **DONE 2026-12-22 (U18).** Uniform weights have no `stack`, `unstack`, `reverse` (LF #18a, #108) | LF | ran | F |
 | 3 | Reciprocal weights blow up after a lossless `t3svd` keeps a zero singular value; a guard `1/max(eps, σ)`: open research, deferred (LF #86, #90; 09 A19; in `carried_over.md`) | LF; 09 A19 | no | D (deferred) |
 | 4 | The regularizer refuses a stacked point with a reason no longer true (`optimizers.py` near 608) (LF S12) | LF | read | message/D |

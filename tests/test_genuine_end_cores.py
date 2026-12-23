@@ -532,10 +532,10 @@ class TestT3svdOrthogonalRepresentations(unittest.TestCase):
                 x = _point(shape, tucker, tt)
                 with self.subTest(uniform=uniform, left=lb, right=rb):
                     if uniform:
-                        p, _ = ubv.ut3svd_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x),
+                        p, _, _ = ubv.ut3svd_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x),
                                                                      left_boundary=lb, right_boundary=rb)
                     else:
-                        p, _ = bvf.t3svd_orthogonal_representations(x, left_boundary=lb, right_boundary=rb)
+                        p, _, _ = bvf.t3svd_orthogonal_representations(x, left_boundary=lb, right_boundary=rb)
                     (q,), (X,) = _elements(p), _dense_elements(x)
                     ones = lambda b, n: None if b is None else np.ones(n)
                     X = _close(X, ones(lb, X.shape[0]), ones(rb, X.shape[-1]))

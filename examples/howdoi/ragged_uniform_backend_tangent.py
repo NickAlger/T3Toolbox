@@ -10,6 +10,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/ragged_uniform.html
 import numpy as np
 import t3toolbox as t3t
 from t3toolbox.backend.algebra import tv_operations, ufv_conversions, ufv_masking, ut3_conversions, utv_operations
+import t3toolbox.experimental.weights as t3w
+import t3toolbox.experimental.weights_backend as t3w_backend
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
@@ -30,19 +32,19 @@ frame2 = ufv_conversions.ut3frame_to_t3frame(uframe)
 u2 = ufv_conversions.ut3coordinates_to_t3coordinates(uu, uframe[4], ufv_masking.ufv_coordinate_masks(uframe[5]))
 print(np.allclose(tv_operations.tv_to_dense(frame2, u2), U))
 
-weights = t3t.T3Weights(  # positive vectors as long as the ranks of x
+weights = t3w.T3Weights(  # positive vectors as long as the ranks of x
     tucker_weights=tuple(np.random.rand(n) + 0.5 for n in x.tucker_ranks),
     tt_weights=tuple(np.random.rand(r) + 0.5 for r in x.tt_ranks),
 )
 w = weights.data                                                  # (tucker_weights, tt_weights)
-fw = t3t.T3FrameWeights.from_t3weights(weights).data              # (down, up, left, right)
+fw = t3w.T3FrameWeights.from_t3weights(weights).data              # (down, up, left, right)
 
 ux = ut3_conversions.t3_to_ut3(x.data)
 n, r = ux[1].shape[-2], ux[1].shape[-1]
-uw = ut3_conversions.t3weights_to_ut3weights(w, n=n, r=r)         # pad like the T3
-ufw = ufv_conversions.t3frameweights_to_ut3frameweights(fw, nD=nD, nU=nU, rL=rL, rR=rR)  # pad like the frame
+uw = t3w_backend.t3weights_to_ut3weights(w, n=n, r=r)         # pad like the T3
+ufw = t3w_backend.t3frameweights_to_ut3frameweights(fw, nD=nD, nU=nU, rL=rL, rR=rR)  # pad like the frame
 print([s.shape for s in uw[:2]], [s.shape for s in ufw[:4]])
 
-w2 = ut3_conversions.ut3weights_to_t3weights(uw)
-fw2 = ufv_conversions.ut3frameweights_to_t3frameweights(ufw)
-print(t3t.T3Weights(*w2).allclose(weights), t3t.T3FrameWeights(*fw2).allclose(t3t.T3FrameWeights(*fw)))
+w2 = t3w_backend.ut3weights_to_t3weights(uw)
+fw2 = t3w_backend.ut3frameweights_to_t3frameweights(ufw)
+print(t3w.T3Weights(*w2).allclose(weights), t3w.T3FrameWeights(*fw2).allclose(t3w.T3FrameWeights(*fw)))

@@ -11,6 +11,7 @@ import numpy as np
 from t3toolbox.backend.algebra import (ufv_conversions, ufv_masking, ufv_operations, ut3_constructors, ut3_linalg,
                                        ut3_operations, utv_operations)
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+import t3toolbox.experimental.weights_backend as t3w_backend
 
 np.random.seed(0)
 x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
@@ -22,41 +23,41 @@ def random_weights(t):  # positive on the real slots, zero in the padding
             (np.random.rand(*tt_mask.shape) + 0.5) * tt_mask, t[3])
 
 w, wy = random_weights(x), random_weights(y)
-XW = ut3_to_dense(ut3_operations.ut3_absorb_weights(x, w))
-YW = ut3_to_dense(ut3_operations.ut3_absorb_weights(y, wy))
+XW = ut3_to_dense(t3w_backend.ut3_absorb_weights(x, w))
+YW = ut3_to_dense(t3w_backend.ut3_absorb_weights(y, wy))
 
 print(w[0].shape, w[1].shape)
 tucker_mask = w[2][0].copy()
 tucker_mask[2, -1] = True  # mode 2 has Tucker rank 2: claim a padded slot as real
 try:
-    ut3_operations.ut3_absorb_weights(x, (w[0], w[1], (tucker_mask, w[2][1])))
+    t3w_backend.ut3_absorb_weights(x, (w[0], w[1], (tucker_mask, w[2][1])))
 except ValueError as e:
     print('ValueError:', str(e).splitlines()[0])
-print(np.isclose(ut3_linalg.ut3_weighted_norm(x, w), np.linalg.norm(XW), atol=0))
-print(np.isclose(ut3_linalg.ut3_weighted_inner(x, w, y, wy), np.sum(XW * YW), atol=0))
+print(np.isclose(t3w_backend.ut3_weighted_norm(x, w), np.linalg.norm(XW), atol=0))
+print(np.isclose(t3w_backend.ut3_weighted_inner(x, w, y, wy), np.sum(XW * YW), atol=0))
 
-inv = ut3_operations.ut3_reciprocal_weights(w)  # the padding stays zero
-print(np.allclose(ut3_to_dense(ut3_operations.ut3_absorb_weights(ut3_operations.ut3_absorb_weights(x, w), inv)),
+inv = t3w_backend.ut3_reciprocal_weights(w)  # the padding stays zero
+print(np.allclose(ut3_to_dense(t3w_backend.ut3_absorb_weights(t3w_backend.ut3_absorb_weights(x, w), inv)),
                   ut3_to_dense(x)))
 
 xy = ut3_linalg.ut3_add(x, y)  # not squashed: boundary TT ranks 2
-ws = ut3_operations.ut3_concatenate_weights(w, wy)
-print(np.allclose(ut3_to_dense(ut3_operations.ut3_absorb_weights(xy, ws)), XW + YW))
+ws = t3w_backend.ut3_concatenate_weights(w, wy)
+print(np.allclose(ut3_to_dense(t3w_backend.ut3_absorb_weights(xy, ws)), XW + YW))
 
-wp = ut3_operations.ut3_kronecker_weights(w, wy)  # ranks multiply; no uniform product to absorb into
+wp = t3w_backend.ut3_kronecker_weights(w, wy)  # ranks multiply; no uniform product to absorb into
 print(wp[2][0].sum(axis=-1).tolist())             # the Tucker ranks, from the mask
 
 frame, _ = ufv_conversions.ut3_orthogonal_representations(x)
 shape, masks = frame[4], ufv_masking.ufv_coordinate_masks(frame[5])  # what the coordinates are read through
-fw = ufv_operations.ufv_weights_from_ut3_weights(w)
+fw = t3w_backend.ufv_weights_from_ut3_weights(w)
 
 def randn_gauged():
     g = tuple(np.random.randn(*s) for s in ufv_operations.ufv_coordinate_shapes(frame))
     return utv_operations.utv_orthogonal_gauge_projection(frame, g)
 
 u, v = randn_gauged(), randn_gauged()
-uw, vw = ufv_operations.ufv_absorb_weights(u, masks, fw), ufv_operations.ufv_absorb_weights(v, masks, fw)
-print(np.isclose(utv_operations.ufv_weighted_norm(u, shape, masks, fw, 0),
+uw, vw = t3w_backend.ufv_absorb_weights(u, masks, fw), t3w_backend.ufv_absorb_weights(v, masks, fw)
+print(np.isclose(t3w_backend.ufv_weighted_norm(u, shape, masks, fw, 0),
                  utv_operations.utv_corewise_inner(uw, uw, shape, masks, 0) ** 0.5, atol=0))
-print(np.isclose(utv_operations.ufv_weighted_inner(u, v, shape, masks, fw, 0),
+print(np.isclose(t3w_backend.ufv_weighted_inner(u, v, shape, masks, fw, 0),
                  utv_operations.utv_corewise_inner(uw, vw, shape, masks, 0), atol=0))

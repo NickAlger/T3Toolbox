@@ -58,8 +58,6 @@ __all__ = [
     'utv_squash_tails',
     'utv_segment',
     'utv_concatenate',
-    'ufv_weighted_norm',
-    'ufv_weighted_inner',
 ]
 
 
@@ -1245,104 +1243,6 @@ def utv_corewise_lift_transpose(
     Gd = xnp.pad(Gd, [(0, 0)] * (Gd.ndim - 1) + [(0, r - Gd.shape[-1])])           # the right leg: r (it may be rL)
     H = contractions.contract('dKCaic,dCbc->dKCaib', Gd, lift_factors.bond_pinvs)
     return tuple(ufv_masking.ufv_apply_coordinates_masks((V, H), shape, _coordinate_masks_at(frame_data, (V, H))))
-
-
-def ufv_weighted_norm(
-        coordinates: Tuple[
-            Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
-            Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
-        ],
-        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
-        masks: Tuple[
-            Annotated[NDArray, Spec(name='down',  tags='HOST bool', shape='(d,)+K+C+(nD,)', value='mnD')],
-            Annotated[NDArray, Spec(name='up',    tags='HOST bool', shape='(d,)+K+C+(nU,)', value='mnU')],
-            Annotated[NDArray, Spec(name='left',  tags='HOST bool', shape='(d,)+K+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='right', tags='HOST bool', shape='(d,)+K+C+(rR,)', value='mrR[i+1]')],
-        ],  # of the legs of the coordinates
-        weights: Tuple[
-            Annotated[NDArray, Spec(name='down_weight_supercore',  shape='(d,)+C+(nD,)', real='(mnD[i],)')],
-            Annotated[NDArray, Spec(name='up_weight_supercore',    shape='(d,)+C+(nU,)', real='(mnU[i],)')],
-            Annotated[NDArray, Spec(name='left_weight_supercore',  shape='(d,)+C+(rL,)', real='(mrL[i],)')],
-            Annotated[NDArray, Spec(name='right_weight_supercore', shape='(d,)+C+(rR,)', real='(mrR[i+1],)')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',  tags='HOST bool', shape='(d,)+C+(nD,)', value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',    tags='HOST bool', shape='(d,)+C+(nU,)', value='mnU')],
-                    Annotated[NDArray, Spec(name='left_mask',  tags='HOST bool', shape='(d,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='right_mask', tags='HOST bool', shape='(d,)+C+(rR,)', value='mrR[i+1]')],
-                ],
-                Spec(name='masks')
-            ],
-        ],
-        n_stack: int,  # how many leading stack axes are kept; 0: a scalar
-) -> Annotated[NDArray, Spec(shape='stack')]:  # the leading n_stack axes of K+C
-    """Weighted (Grasedyck-Kramer) coordinate norm of a uniform tangent's coordinates: absorb the metric
-    into the coordinate supercores, then take the corewise stack-norm. Uniform twin of ``fv_weighted_norm``.
-
-    The frame (orthonormal) is not needed and not touched, so this is O(ranks). The inserted diagonal is
-    **squared** by the norm, so ``weights = 1/sigma`` penalises by ``1/sigma^2``. Like ``corewise_norm``
-    this is the coordinate metric (= Hilbert-Schmidt only on an orthonormal, gauged frame) -- and note that
-    absorbing weights **breaks the gauge**, so the HS reading does not survive the weighting.
-
-    Weighting does not mask; the reduction does (``utv_corewise_inner`` masks its own input), so garbage
-    padding is zeroed where the sum happens. The weight's masks equal ``masks`` (a ``ValueError`` otherwise, from
-    :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_absorb_weights`).
-
-    **Named for its operand, placed for its imports.** The prefix is ``ufv_`` because the operands are
-    coordinates + weights with no frame (the ``fv`` family), matching the ragged twin ``fv_weighted_norm``
-    so the pair is findable by name. It nonetheless *lives* in ``utv_operations`` beside its siblings,
-    because the corewise reduction it needs is ``utv_corewise_inner`` and ``utv_operations`` already
-    imports ``ufv_operations`` -- the other placement would be a circular import. A module hosting more
-    than one family is not unusual here (``backend/algebra/sharing.py`` hosts four); the prefix tracks the data,
-    not the file. (Ragged has no such constraint: its ``fv_weighted_norm`` reaches a standalone
-    ``corewise`` module.)
-    """
-    match_types(ufv_weighted_norm, locals())
-    weighted = ufv_operations.ufv_absorb_weights(coordinates, masks, weights)
-    xnp, _, _ = get_backend(True, tree_contains_jax(weighted))
-    return xnp.sqrt(xnp.abs(utv_corewise_inner(weighted, weighted, shape, masks, n_stack)))
-
-
-def ufv_weighted_inner(
-        coordinates_a: Tuple[
-            Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
-            Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
-        ],
-        coordinates_b: Tuple[
-            Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
-            Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
-        ],
-        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
-        masks: Tuple[
-            Annotated[NDArray, Spec(name='down',  tags='HOST bool', shape='(d,)+K+C+(nD,)', value='mnD')],
-            Annotated[NDArray, Spec(name='up',    tags='HOST bool', shape='(d,)+K+C+(nU,)', value='mnU')],
-            Annotated[NDArray, Spec(name='left',  tags='HOST bool', shape='(d,)+K+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='right', tags='HOST bool', shape='(d,)+K+C+(rR,)', value='mrR[i+1]')],
-        ],  # of the legs of the coordinates
-        weights: Tuple[
-            Annotated[NDArray, Spec(name='down_weight_supercore',  shape='(d,)+C+(nD,)', real='(mnD[i],)')],
-            Annotated[NDArray, Spec(name='up_weight_supercore',    shape='(d,)+C+(nU,)', real='(mnU[i],)')],
-            Annotated[NDArray, Spec(name='left_weight_supercore',  shape='(d,)+C+(rL,)', real='(mrL[i],)')],
-            Annotated[NDArray, Spec(name='right_weight_supercore', shape='(d,)+C+(rR,)', real='(mrR[i+1],)')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',  tags='HOST bool', shape='(d,)+C+(nD,)', value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',    tags='HOST bool', shape='(d,)+C+(nU,)', value='mnU')],
-                    Annotated[NDArray, Spec(name='left_mask',  tags='HOST bool', shape='(d,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='right_mask', tags='HOST bool', shape='(d,)+C+(rR,)', value='mrR[i+1]')],
-                ],
-                Spec(name='masks')
-            ],
-        ],
-        n_stack: int,  # how many leading stack axes are kept; 0: a scalar
-) -> Annotated[NDArray, Spec(shape='stack')]:  # the leading n_stack axes of K+C
-    """Weighted coordinate inner product ``<absorb(W, A), absorb(W, B)>`` w.r.t. **one** metric -- absorb
-    into both tangents' coordinates and dot. Uniform twin of ``fv_weighted_inner``. The caller checks
-    same-frame."""
-    match_types(ufv_weighted_inner, locals())
-    weighted_a = ufv_operations.ufv_absorb_weights(coordinates_a, masks, weights)
-    weighted_b = ufv_operations.ufv_absorb_weights(coordinates_b, masks, weights)
-    return utv_corewise_inner(weighted_a, weighted_b, shape, masks, n_stack)
 
 
 def utv_squash_tails(

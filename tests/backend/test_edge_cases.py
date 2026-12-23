@@ -5,6 +5,7 @@ import unittest
 
 import numpy as np
 
+import t3toolbox.experimental.weights as t3w
 import t3toolbox as t3t
 import t3toolbox.fitting as t3f
 import t3toolbox.manifold as t3m
@@ -17,7 +18,7 @@ from t3toolbox.backend.optimization import fitting, geometry
 from t3toolbox.backend.sampling import data_preparation, packing, probing, sampling_variables, ut3_sampling
 
 T3, UT3, M = t3t.TuckerTensorTrain, t3t.UniformTuckerTensorTrain, t3m.MANIFOLD
-T3Weights, UT3Weights = t3t.T3Weights, t3t.UT3Weights
+T3Weights, UT3Weights = t3w.T3Weights, t3w.UT3Weights
 
 
 class TestTrees(unittest.TestCase):

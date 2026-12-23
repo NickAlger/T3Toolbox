@@ -14,6 +14,7 @@ import unittest
 
 import numpy as np
 
+import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.sharing as sharing
 import t3toolbox.backend.algebra.t3_conversions as t3c
@@ -77,9 +78,9 @@ class TestRefusals(unittest.TestCase):
             ('t3m_swap', 'y', ValueError, lambda: t3la.t3m_swap(x, other_stack, max_tt_ranks=2)),
             ('t3m_swap', 'oversample', ValueError, lambda: t3la.t3m_swap(x, y, max_tt_ranks=2, oversample=0.5)),
             ('t3_weighted_norm', 'weights', ValueError,
-             lambda: t3la.t3_weighted_norm(x, _weights(rng, n, r, stack=(2,)))),
+             lambda: t3w_backend.t3_weighted_norm(x, _weights(rng, n, r, stack=(2,)))),
             ('t3_weighted_inner', 'weights_B', ValueError,
-             lambda: t3la.t3_weighted_inner(x, w, y, _weights(rng, n, r, stack=(3,)))),
+             lambda: t3w_backend.t3_weighted_inner(x, w, y, _weights(rng, n, r, stack=(3,)))),
             ('t3_inner_product_corewise_transpose', 'core_pair', ValueError,
              lambda: t3la.t3_inner_product_corewise_transpose(z, _t3(rng, (4, 5, 7), n, r))),
             ('t3_precompute_inner_product_sweep', 'left_boundary', ValueError,
@@ -142,9 +143,9 @@ class TestRefusals(unittest.TestCase):
             ('tucker_factors_shared', 'sharing', ValueError, lambda: sharing.tucker_factors_shared(x[0], (0, 0))),
             ('tucker_tie_factors', 'tucker_factors', ValueError, lambda: sharing.tucker_tie_factors(short[0], (0, 0, 1))),
             ('t3_tucker_weights_sharing_residual', 'weights', ValueError,
-             lambda: sharing.t3_tucker_weights_sharing_residual((w[0], w[1][:3]), (0, 0, 1))),
+             lambda: t3w_backend.t3_tucker_weights_sharing_residual((w[0], w[1][:3]), (0, 0, 1))),
             ('t3_tucker_weights_shared', 'sharing', ValueError,
-             lambda: sharing.t3_tucker_weights_shared(w, (0, 1))),
+             lambda: t3w_backend.t3_tucker_weights_shared(w, (0, 1))),
         ]
         for name, argument, kind, call in rows:
             with self.subTest(function=name, argument=argument):

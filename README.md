@@ -119,8 +119,8 @@ for the full tour with verified outputs.
 - **Shared Tucker factors (SF-T3)**: optimize over T3s whose Tucker factors are constrained equal
   within user-specified groups of modes — `shared(MANIFOLD, sharing)` wraps any geometry, and the
   grouped T3-SVD, rank bookkeeping and continuation follow.
-- **Edge weighting**: diagonal weights on a T3's internal edges (`T3Weights`) and on a tangent's
-  coordinates (`T3FrameWeights`, the Grasedyck-Kramer preconditioner), with `absorb` into cores.
+- **Edge weighting** (experimental, `t3toolbox.experimental.weights`): diagonal weights on a T3's internal edges and on a tangent's
+  coordinates (the Grasedyck-Kramer preconditioner), with `absorb` into cores.
 - The **uniform layer**: zero-padded supercores + boolean rank masks mirroring the whole stack —
   same results, uniform shapes — for `jax.lax.scan` vectorization, GPU efficiency, and
   compile-once `jit` (optimizers included).

@@ -4,9 +4,7 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """Linear algebra on uniform supercores (dense-tensor semantics) with mask bookkeeping.
 
-``ut3_scale``/``ut3_add``/``ut3_sum_stack``/``ut3_inner_product``/``ut3_norm_orthogonalized``, plus the
-weighted-layer ``ut3_weighted_norm``/``ut3_weighted_inner`` (uniform twins of ``t3_weighted_norm``/
-``t3_weighted_inner``), and the uniform twins of the core-coordinate gradient and Hessian of
+``ut3_scale``/``ut3_add``/``ut3_sum_stack``/``ut3_inner_product``/``ut3_norm_orthogonalized``, and the uniform twins of the core-coordinate gradient and Hessian of
 ``<z, Phi(theta)>`` (``ut3_inner_product_corewise_*``, the exact Riemannian Hessian's T3-T3 term). Output
 masks follow the rank recurrences (add = mask concatenation) on the host (``np``), while the supercores flow
 through ``xnp`` (``docs/uniform_masks_vs_ranks.md``).
@@ -37,8 +35,6 @@ __all__ = [
     'ut3_norm_orthogonalized',
     'ut3_norm',
     'ut3_inner',
-    'ut3_weighted_norm',
-    'ut3_weighted_inner',
     'ut3_inner_product_corewise_transpose',
     'ut3_precompute_inner_product_sweep',
     'ut3_inner_product_corewise_hessian',
@@ -644,114 +640,6 @@ def ut3_inner(
     if jax_available and tree_contains_jax((x[:2], y[:2])):
         return _inner_jax(x[2], x[3], y[2], y[3])(x[0], x[1], y[0], y[1])
     return _inner_value(x, y)
-
-
-def ut3_weighted_norm(
-        x: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
-        ],
-        weights: Tuple[
-            Annotated[NDArray, Spec(name='tucker_weight_supercore', shape='(d,)+~C+(n,)',   real='(mn[i],)')],
-            Annotated[NDArray, Spec(name='tt_weight_supercore',     shape='(d+1,)+~C+(r,)', real='(mr[i],)')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+~C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+~C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
-        ],  # an axis of size 1: one set of weights for that axis of the stack; masks equal to x's
-        use_orthogonalization: bool = True,  # for numerical stability
-) -> Annotated[NDArray, Spec(shape='C')]:
-    """Weighted Hilbert-Schmidt norm of a uniform Tucker tensor train -- the norm of the fully-weighted
-    network, ``norm(absorb(x, weights))``, a wide boundary leg read against ones. Uniform twin of ``t3_weighted_norm``.
-
-    The plain norm **squares** the inserted diagonals, so ``weights = 1/sigma`` penalises by
-    ``1/sigma^2``. Absorbing breaks any orthogonality ``x`` had (that is what the weights do), so the
-    orthogonalization here runs on the *weighted* train, as in ragged.
-
-    Weighting does not mask, but the norm does: the reduction is the existing plain uniform norm, which
-    masks its own input on entry -- so the garbage padding ``absorb`` passes through is zeroed there,
-    where reductions are, not here (``docs/contributor/weighted_internals.md``, "Masking and weighting are kept apart").
-
-    ``weights``' masks equal ``x``'s (a ``ValueError`` otherwise, from
-    :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_absorb_weights`).
-    """
-    match_types(ut3_weighted_norm, locals(),
-                notes={'weights': "The weights' edges are the edges of x, so their padding and masks are the same."})
-    weighted = ut3_operations.ut3_absorb_weights(x, weights)
-    return ut3_norm(weighted, use_orthogonalization)
-
-
-def ut3_weighted_inner(
-        x_A: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nA, N)',      real='(mnA[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rA, nA, rA)', real='(mrA[i], mnA[i], mrA[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nA,)',   value='mnA')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(rA,)', value='mrA')],
-                ],
-                Spec(name='masks')
-            ],
-        ],
-        weights_A: Tuple[
-            Annotated[NDArray, Spec(name='tucker_weight_supercore', shape='(d,)+~C+(nA,)',   real='(mnA[i],)')],
-            Annotated[NDArray, Spec(name='tt_weight_supercore',     shape='(d+1,)+~C+(rA,)', real='(mrA[i],)')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+~C+(nA,)',   value='mnA')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+~C+(rA,)', value='mrA')],
-                ],
-                Spec(name='masks')
-            ],
-        ],  # an axis of size 1: one set of weights for that axis of the stack; masks equal to x_A's
-        x_B: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nB, NB)',     real='(mnB[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rB, nB, rB)', real='(mrB[i], mnB[i], mrB[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nB,)',   value='mnB')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(rB,)', value='mrB')],
-                ],
-                Spec(name='masks')
-            ],
-        ],
-        weights_B: Tuple[
-            Annotated[NDArray, Spec(name='tucker_weight_supercore', shape='(d,)+~C+(nB,)',   real='(mnB[i],)')],
-            Annotated[NDArray, Spec(name='tt_weight_supercore',     shape='(d+1,)+~C+(rB,)', real='(mrB[i],)')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+~C+(nB,)',   value='mnB')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+~C+(rB,)', value='mrB')],
-                ],
-                Spec(name='masks')
-            ],
-        ],  # an axis of size 1: one set of weights for that axis of the stack; masks equal to x_B's
-        use_orthogonalization: bool = True,  # for numerical stability
-) -> Annotated[NDArray, Spec(shape='C')]:
-    """Weighted Hilbert-Schmidt inner product ``<absorb(A, weights_A), absorb(B, weights_B)>`` of two
-    weighted uniform Tucker tensor trains, a wide boundary leg read against ones. Uniform twin of ``t3_weighted_inner``.
-
-    A and B must share physical ``shape`` (the same ambient space); their ranks, masks and weights may
-    differ from each other. Each operand's weights have *its own* object's masks (a ``ValueError`` otherwise, from
-    :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_absorb_weights`).
-    """
-    match_types(ut3_weighted_inner, locals())
-    weighted_A = ut3_operations.ut3_absorb_weights(x_A, weights_A)
-    weighted_B = ut3_operations.ut3_absorb_weights(x_B, weights_B)
-    return ut3_inner(weighted_A, weighted_B, use_orthogonalization)
 
 
 # --------------------------------------------------------------------------------------------------

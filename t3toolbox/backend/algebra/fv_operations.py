@@ -9,8 +9,7 @@
 (``fv_centers_consistency_residual`` checks the center cores a frame can come with against it),
 ``fv_zero_point_frame`` builds the canonical frame at the zero tensor from a frame's structure, and
 ``fv_center_factors`` / ``fv_lift_factors`` derive the small per-mode factors that relate the frame
-coordinates to raw core variations (the lift of the exact Riemannian Hessian). The
-``fv_*_weights`` functions are the weighted-layer tangent metric (absorb into the coordinate cores).
+coordinates to raw core variations (the lift of the exact Riemannian Hessian).
 """
 import dataclasses as dc
 import math
@@ -45,12 +44,6 @@ __all__ = [
     'fv_center_factors',
     'LiftFactors',
     'fv_lift_factors',
-    'fv_absorb_weights',
-    'fv_concatenate_weights',
-    'fv_kronecker_weights',
-    't3weights_to_t3frameweights',
-    'fv_weighted_norm',
-    'fv_weighted_inner',
 ]
 
 
@@ -1141,173 +1134,6 @@ def fv_lift_factors(
     return LiftFactors(tucker_pinvs=tuple(p for p, _ in tucker), bond_pinvs=tuple(p for p, _ in bond) + (last,),
                        tucker_svals=tuple(s for _, s in tucker), bond_svals=tuple(s for _, s in bond),
                        eps=eps)
-
-
-def fv_absorb_weights(
-        coordinates: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
-        ],
-        weights: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nD[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nU[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rL[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rR[i+1],)')],
-        ],
-) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='weighted V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='weighted H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
-]:
-    """Absorb the four-family metric weights into the COORDINATE cores (the tangent metric on coordinates,
-    i.e. on the coordinates): ``up`` -> V's ``nU`` leg; ``down``/``left``/``right`` -> H's
-    ``nD``/``rL``/``rR`` legs. The frame is left orthonormal and untouched. ``corewise_stack_norm`` of the
-    result is the weighted (Grasedyck-Kramer) tangent norm. All families are len=d (one per coordinate core).
-
-    **The weight is frame-like (stack ``C``) while the coordinates carry ``K + C``, and the broadcast is
-    free**: the single leading ``'...'`` right-aligns, so one metric per base point lifts over the ``K``
-    tangent vectors at that point. That works *only because* ``C`` is innermost -- the library-wide
-    frame-inner convention (``docs/batching_and_stacking.md``). Do not read the weight as carrying
-    ``K+C``: it does not, and conflating the two was a real bug once
-    (``docs/contributor/weighted_internals.md``). So the weights' stack is the trailing part of the coordinates'
-    stack (``()`` included: one metric for every tangent); any other is refused (``ValueError``)."""
-    match_types(fv_absorb_weights, locals())
-    xnp, _, _ = get_backend(False, tree_contains_jax((coordinates, weights)))
-    V_cores, H_cores = coordinates
-    down, up, left, right = weights
-    wV = tuple(xnp.einsum('...i,...io->...io', w, V) for w, V in zip(up, V_cores))
-    wH = tuple(xnp.einsum('...aib,...a,...i,...b->...aib', H, lf, w, rt)
-               for H, lf, w, rt in zip(H_cores, left, down, right))
-    return wV, wH
-
-
-def fv_concatenate_weights(
-        weights_A: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nDA[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nUA[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rLA[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rRA[i+1],)')],
-        ],
-        weights_B: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nDB[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nUB[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rLB[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rRB[i+1],)')],
-        ],
-) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='down_weights',  len='d', elm_shape='C+(nDA[i]+nDB[i],)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='up_weights',    len='d', elm_shape='C+(nUA[i]+nUB[i],)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='left_weights',  len='d', elm_shape='C+(rLA[i]+rLB[i],)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='right_weights', len='d', elm_shape='C+(rRA[i+1]+rRB[i+1],)')],
-]:
-    """Per-edge concatenation of two frame-weight 4-tuples (the '+' combine; ranks add). Last-axis ``concatenate``;
-    the shared ``C`` stack rides along."""
-    match_types(fv_concatenate_weights, locals())
-    xnp, _, _ = get_backend(False, tree_contains_jax((weights_A, weights_B)))
-    return tuple(tuple(xnp.concatenate([a, b], axis=-1) for a, b in zip(fA, fB))
-                 for fA, fB in zip(weights_A, weights_B))
-
-
-def fv_kronecker_weights(
-        weights_A: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nDA[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nUA[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rLA[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rRA[i+1],)')],
-        ],
-        weights_B: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nDB[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nUB[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rLB[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rRB[i+1],)')],
-        ],
-) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='down_weights',  len='d', elm_shape='C+(nDA[i]*nDB[i],)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='up_weights',    len='d', elm_shape='C+(nUA[i]*nUB[i],)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='left_weights',  len='d', elm_shape='C+(rLA[i]*rLB[i],)')],
-    Annotated[Tuple[NDArray, ...], Spec(name='right_weights', len='d', elm_shape='C+(rRA[i+1]*rRB[i+1],)')],
-]:
-    """Per-edge Kronecker product of two frame-weight 4-tuples (the Hadamard combine; ranks multiply).
-    Last-axis outer product over the stack (A-major); NOT np.kron."""
-    match_types(fv_kronecker_weights, locals())
-    xnp, _, _ = get_backend(False, tree_contains_jax((weights_A, weights_B)))
-
-    def kv(a, b):
-        ss = xnp.broadcast_shapes(a.shape[:-1], b.shape[:-1])
-        return (a[..., :, None] * b[..., None, :]).reshape(ss + (a.shape[-1] * b.shape[-1],))
-
-    return tuple(tuple(kv(a, b) for a, b in zip(fA, fB)) for fA, fB in zip(weights_A, weights_B))
-
-
-def t3weights_to_t3frameweights(
-        t3_weights: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='C+(n[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='C+(r[i],)')],
-        ],
-) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='down_weights',  len='d', elm_shape='C+(n[i],)')],    # tucker_weights
-    Annotated[Tuple[NDArray, ...], Spec(name='up_weights',    len='d', elm_shape='C+(n[i],)')],    # tucker_weights
-    Annotated[Tuple[NDArray, ...], Spec(name='left_weights',  len='d', elm_shape='C+(r[i],)')],    # tt_weights[:-1]
-    Annotated[Tuple[NDArray, ...], Spec(name='right_weights', len='d', elm_shape='C+(r[i+1],)')],  # tt_weights[1:]
-]:
-    """Build frame weights (a tangent metric) from base-point edge weights ``(tucker_weights, tt_weights)``.
-
-    ``down = up = tucker_weights``; ``left = tt_weights[:-1]``, ``right = tt_weights[1:]``. The TT slicing
-    encodes the convention that ``H_i``'s left bond is TT bond ``i`` and its right bond is bond ``i+1`` --
-    non-obvious, hence a named function. The result is a valid ``T3FrameWeights``; it pairs with a
-    **minimal-rank** tangent (where the up/complement rank ``nU`` equals the Tucker rank ``nD``, e.g. from
-    ``t3svd``). A non-minimal tangent has ``nU < nD`` and would mismatch the up family at use."""
-    match_types(t3weights_to_t3frameweights, locals())
-    tucker_weights, tt_weights = t3_weights
-    down = tuple(tucker_weights)
-    up = tuple(tucker_weights)
-    left = tuple(tt_weights[:-1])
-    right = tuple(tt_weights[1:])
-    return down, up, left, right
-
-
-def fv_weighted_norm(
-        coordinates: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
-        ],
-        weights: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nD[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nU[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rL[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rR[i+1],)')],
-        ],
-        n_stack: int,  # how many leading stack axes are kept
-) -> Annotated[NDArray, Spec(shape='stack')]:  # the leading n_stack axes of K+C
-    """Weighted (Grasedyck-Kramer) coordinate norm of a tangent's coordinates: the corewise stack-norm of
-    the weight-absorbed coordinates. The frame (orthonormal) is not needed. Backend twin of
-    ``T3Tangent.weighted_norm``."""
-    match_types(fv_weighted_norm, locals())
-    return corewise.corewise_stack_norm(fv_absorb_weights(coordinates, weights), n_stack)
-
-
-def fv_weighted_inner(
-        coordinates_A: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
-        ],
-        coordinates_B: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
-        ],
-        weights: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nD[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nU[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rL[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rR[i+1],)')],
-        ],
-        n_stack: int,  # how many leading stack axes are kept
-) -> Annotated[NDArray, Spec(shape='stack')]:  # the leading n_stack axes of K+C
-    """Weighted coordinate inner product ``<absorb(W,A), absorb(W,B)>`` w.r.t. one metric ``weights`` --
-    the corewise stack-dot of the two weight-absorbed coordinates. The caller checks same-frame. Backend
-    twin of ``T3Tangent.weighted_inner``."""
-    match_types(fv_weighted_inner, locals())
-    return corewise.corewise_stack_dot(fv_absorb_weights(coordinates_A, weights),
-                                       fv_absorb_weights(coordinates_B, weights), n_stack)
 
 
 if jax_available:

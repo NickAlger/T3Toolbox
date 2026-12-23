@@ -140,6 +140,9 @@ Frontend, `t3toolbox/*.py`: `tucker_tensor_train` (`TuckerTensorTrain`), `tangen
 and cotangents of both layers); `manifold` (the geometries `MANIFOLD`, `COREWISE`, `shared(...)`,
 each serving both layers); `fitting`, `optimizers`.
 
+Experimental, `t3toolbox/experimental/`: parts that are still research (edge weights), tested and documented like the rest, whose interface may
+change in any release. They import from the library, and nothing in the library imports them.
+
 Backend, `t3toolbox/backend/`: five folders. A module imports only from its own folder and the ones
 above it in this table (`tests/test_import_graph.py`). Each folder has its own aim, so take your
 examples from the folder you are working in.

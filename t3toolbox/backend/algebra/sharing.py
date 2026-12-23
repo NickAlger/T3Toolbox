@@ -28,7 +28,6 @@ import numpy as np
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 import dataclasses as dc
 from dataclasses import dataclass
-from types import ModuleType
 
 import t3toolbox.backend.algebra.tt_orthogonalization as tt_orthogonalization
 import t3toolbox.backend.algebra.tt_operations as tt_operations
@@ -62,10 +61,6 @@ __all__ = [
     'ufv_share_tucker_coordinates',
     'ufv_share_tucker_coordinates_corewise',
     'ufv_tied_coordinates_residual',
-    't3_tucker_weights_sharing_residual',
-    't3_tucker_weights_shared',
-    'ut3_tucker_weights_sharing_residual',
-    'ut3_tucker_weights_shared',
 ]
 
 
@@ -118,7 +113,7 @@ def _groups_from_labels(
         d:        int,                                 # the number of modes
 ) -> Tuple[Tuple[int, ...], ...]:  # the groups, as validate_sharing gives them, with no check of mode sizes
     '''The label-grouping core of :py:func:`validate_sharing`, without the equal-mode-sizes check --
-    for objects that carry no mode sizes (the edge-weight checkers: weights live on internal edges
+    for objects that carry no mode sizes (edge weights, which live on internal edges
     only). Length and hashability are structural errors.'''
     sharing = tuple(sharing)
     if len(sharing) != d:
@@ -1210,150 +1205,6 @@ def ufv_tied_coordinates_residual(
                      xnp.where(num > 0.0, xnp.inf, 0.0))
 
 
-############################################################
-##########    Edge-weight sharing compatibility    #########
-############################################################
-
-
-def _weights_deviation(
-        vectors:   Annotated[RaggedOrUniform, Spec(len='d', elm_shape='stack+(n[i],)')],
-        groups:    Tuple[Tuple[int, ...], ...],  # static; canonical, equal n[i] within a group
-        xnp:       ModuleType,                   # numpy or jax.numpy
-        stack_of:  Annotated[Tuple[int, ...], Spec(value='stack')],
-) -> Annotated[NDArray, Spec(shape='stack')]:  # the largest relative deviation, 0 when equal
-    '''Max relative deviation of per-mode weight VECTORS within each group (the shared core of the
-    two weight checkers): ``||w_i - w_ref|| / ||w_ref||`` per stack element, branch-free zero guard
-    (zero reference + nonzero other -> inf); all-singleton -> 0.'''
-    devs = []
-    for group in groups:
-        if len(group) < 2:
-            continue
-        w_ref = vectors[group[0]]
-        denom = xnp.sqrt(xnp.sum(w_ref * w_ref, axis=-1))
-        for ii in group[1:]:
-            diff = vectors[ii] - w_ref
-            num = xnp.sqrt(xnp.sum(diff * diff, axis=-1))
-            pos = denom > 0.0
-            devs.append(xnp.where(pos, num / xnp.where(pos, denom, 1.0),
-                                  xnp.where(num > 0.0, xnp.inf, 0.0)))
-    if not devs:
-        return xnp.zeros(stack_of)
-    return xnp.max(xnp.stack(devs), axis=0)
-
-
-def t3_tucker_weights_sharing_residual(
-        weights: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='C+(n[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='C+(r[i],)')],
-        ],
-        sharing: Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode; equal labels need equal n[i]
-) -> Annotated[NDArray, Spec(shape='C')]:  # the largest relative deviation, 0 when equal
-    '''Non-enforcing check that edge weights are COMPATIBLE with a sharing partition, per stack
-    element: the max over groups and group modes of ``||w_i - w_ref|| / ||w_ref||`` on the TUCKER
-    weight vectors. TT-bond weights are unconstrained (they are absorbed into the TT cores and
-    never touch the factors -- only equal group Tucker weights keep ``absorb_weights`` on a tied
-    T3 tied). Weights carry no mode sizes, so the size check of :py:func:`validate_sharing` does
-    not apply; unequal weight LENGTHS within a group (unequal Tucker ranks) raise (structural).
-    ``T3Weights.from_t3svd(x, sharing=...)`` produces group-equal weights by construction (the
-    group spectrum at every group mode), and ``concatenate``/``kronecker``/``reciprocal``/``sqrt``
-    all preserve group-equality.
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.backend.algebra.sharing as sharing
-    >>> np.random.seed(0)
-    >>> x = t3.TuckerTensorTrain.randn((6, 6, 5), (3, 3, 2), (1, 3, 2, 1))
-    >>> tk, tt = x.data
-    >>> xs = t3.TuckerTensorTrain((tk[0], tk[0], tk[2]), tt)          # a tied point
-    >>> W = t3.T3Weights.from_t3svd(xs, sharing=(0, 0, 1))            # grouped svals: group-equal
-    >>> print(float(sharing.t3_tucker_weights_sharing_residual(W.data, (0, 0, 1))))
-    0.0
-    >>> W2 = t3.T3Weights.from_t3svd(xs)                              # per-mode svals: NOT group-equal
-    >>> print(bool(sharing.t3_tucker_weights_sharing_residual(W2.data, (0, 0, 1)) > 1e-3))
-    True
-    '''
-    s = match_types(t3_tucker_weights_sharing_residual, locals())
-    sharing = tuple(sharing)
-    tucker_weights, _tt_weights = weights
-    groups = _groups_from_labels(sharing, s['d'])
-    for group in groups:
-        lengths = tuple(s['n'][ii] for ii in group)
-        if len(set(lengths)) > 1:
-            raise ValueError(
-                't3_tucker_weights_sharing_residual: Tucker weights in a sharing group must have equal lengths (one '
-                'shared rank per group); group %r has lengths %r' % (group, lengths))
-    use_jax = tree_contains_jax(weights)
-    xnp, _, _ = get_backend(False, use_jax)
-    return _weights_deviation(tucker_weights, groups, xnp, s['C'])
-
-
-def t3_tucker_weights_shared(
-        weights: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='C+(n[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='C+(r[i],)')],
-        ],
-        sharing:  Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode; equal labels need equal n[i]
-        rtol:     float = 1e-9,                        # relative tolerance on the Tucker-weight deviation
-) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
-    '''True (per stack element) where the Tucker weights are equal within every sharing group --
-    the boolean form of :py:func:`t3_tucker_weights_sharing_residual`. A non-enforcing checker:
-    absorbing group-UNEQUAL weights into a tied T3 is legitimate (it just unties the result --
-    repair with :py:func:`tucker_tie_factors` or re-enter with ``share`` if wanted).'''
-    match_types(t3_tucker_weights_shared, locals())
-    sharing = tuple(sharing)
-    return t3_tucker_weights_sharing_residual(weights, sharing) <= rtol
-
-
-def ut3_tucker_weights_sharing_residual(
-        weights_data: Tuple[
-            Annotated[NDArray, Spec(name='tucker_weight_supercore', shape='(d,)+C+(n,)',   real='(mn[i],)')],
-            Annotated[NDArray, Spec(name='tt_weight_supercore',     shape='(d+1,)+C+(r,)', real='(mr[i],)')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
-        ],
-
-        sharing: Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode; equal labels need equal mn[i]
-) -> Annotated[NDArray, Spec(shape='C')]:  # the largest relative deviation of the masked Tucker weights, 0 when equal
-    '''The uniform twin of :py:func:`t3_tucker_weights_sharing_residual`: the comparison runs on the
-    MASKED Tucker weight vectors (padding is don't-care), and unequal group rank masks raise
-    (structural -- unequal ranks cannot carry one shared weight).'''
-    s = match_types(ut3_tucker_weights_sharing_residual, locals())
-    tucker_w_sc, _tt_w_sc, (tucker_mask, _tt_mask) = weights_data
-    groups = _groups_from_labels(sharing, s['d'])
-    _validate_group_tucker_rank_masks(tucker_mask, groups)
-    use_jax = tree_contains_jax(weights_data[:2])
-    xnp, _, _ = get_backend(True, use_jax)
-    masked = tucker_w_sc * tucker_mask
-    return _weights_deviation(masked, groups, xnp, masked.shape[1:-1])
-
-
-def ut3_tucker_weights_shared(
-        weights_data: Tuple[
-            Annotated[NDArray, Spec(name='tucker_weight_supercore', shape='(d,)+C+(n,)',   real='(mn[i],)')],
-            Annotated[NDArray, Spec(name='tt_weight_supercore',     shape='(d+1,)+C+(r,)', real='(mr[i],)')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
-        ],
-
-        sharing:  Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode; equal labels need equal mn[i]
-        rtol:     float = 1e-9,                        # relative tolerance on the Tucker-weight deviation
-) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
-    '''True (per stack element) where the MASKED Tucker weights are equal within every sharing
-    group -- the boolean form of :py:func:`ut3_tucker_weights_sharing_residual` (non-enforcing).'''
-    match_types(ut3_tucker_weights_shared, locals())
-    return ut3_tucker_weights_sharing_residual(weights_data, sharing) <= rtol
 
 
 if jax_available:

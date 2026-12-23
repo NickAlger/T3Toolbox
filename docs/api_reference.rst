@@ -51,16 +51,6 @@ Everything below is importable directly from ``t3toolbox``.
   :py:class:`~t3toolbox.manifold.CorewiseGeometry` -- and
   :py:func:`~t3toolbox.manifold.manifold_dim` (the tangent-space dimension).
 
-**Weights**
-
-- :py:class:`~t3toolbox.tucker_tensor_train.T3Weights` /
-  :py:class:`~t3toolbox.uniform_tucker_tensor_train.UT3Weights` -- diagonal edge weights on a T3 *as a
-  tensor*; :py:class:`~t3toolbox.tangent_vectors.T3FrameWeights` /
-  :py:class:`~t3toolbox.uniform_tangent_vectors.UT3FrameWeights` -- a metric on a tangent's
-  coordinates (:doc:`weighting`).
-- The free functions ``t3_absorb_weights`` / ``ut3_absorb_weights`` / ``fv_absorb_weights`` /
-  ``ufv_absorb_weights``, and ``t3_weighted_norm`` / ``t3_weighted_inner`` (+ the ``ut3_`` twins).
-
 **Fitting and optimization**
 
 - :py:class:`t3toolbox.fitting.LocalModel` -- the geometry-generic local model

@@ -28,7 +28,7 @@ functions never check. Structural problems (shapes and ranks that do not fit) ra
 
 | Operation | [Checks](#what-each-operation-checks) |
 |---|---|
-| [`u + v`](#t3toolbox.tangent_vectors.T3Tangent.__add__), [`u - v`](#t3toolbox.tangent_vectors.T3Tangent.__sub__), [`u.allclose(v)`](#t3toolbox.tangent_vectors.T3Tangent.allclose), [`u.coordinate_dot(v)`](#t3toolbox.tangent_vectors.T3Tangent.coordinate_dot), [`u.weighted_inner(v, w)`](#t3toolbox.tangent_vectors.T3Tangent.weighted_inner), [`T3Tangent.stack_tangents`](#t3toolbox.tangent_vectors.T3Tangent.stack_tangents) | the same frame |
+| [`u + v`](#t3toolbox.tangent_vectors.T3Tangent.__add__), [`u - v`](#t3toolbox.tangent_vectors.T3Tangent.__sub__), [`u.allclose(v)`](#t3toolbox.tangent_vectors.T3Tangent.allclose), [`u.coordinate_dot(v)`](#t3toolbox.tangent_vectors.T3Tangent.coordinate_dot), [`weighted_inner(u, v, w)`](#t3toolbox.experimental.weights.weighted_inner), [`T3Tangent.stack_tangents`](#t3toolbox.tangent_vectors.T3Tangent.stack_tangents) | the same frame |
 | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | the same frame, an orthogonal frame |
 | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm), [`MANIFOLD.riesz`](#t3toolbox.manifold.ManifoldGeometry.riesz), [`gauged`](#t3toolbox.tangent_vectors.T3Tangent.gauged), [`project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient), [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn) | an orthogonal frame |
 | [`MANIFOLD.retract(p, u)`](#t3toolbox.manifold.ManifoldGeometry.retract) | `u` at the frame of `p` |

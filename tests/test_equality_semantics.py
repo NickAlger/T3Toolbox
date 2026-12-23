@@ -19,6 +19,7 @@ import unittest
 
 import numpy as np
 
+import t3toolbox.experimental.weights as t3w
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.tangent_vectors as bvf
@@ -38,15 +39,15 @@ def _fixtures():
     fr = p.frame
     v = t3m.MANIFOLD.randn(fr)
     g = bvf.T3Cotangent(fr, t3m.MANIFOLD.randn(fr, entrywise=True).coordinates)
-    W = t3.T3Weights.from_t3svd(x)
-    fw = bvf.T3FrameWeights.from_t3weights(W)
+    W = t3w.T3Weights.from_t3svd(x)
+    fw = t3w.T3FrameWeights.from_t3weights(W)
     ux = ut3.UniformTuckerTensorTrain.from_t3(x)
     up = ubvf.ut3_orthogonal_representations(ux)
     uf = up.frame
     uv = t3m.MANIFOLD.randn(uf)
     ug = ubvf.UT3Cotangent(uf, t3m.MANIFOLD.randn(uf, entrywise=True).coordinates)
-    uW = ut3.UT3Weights.from_ut3svd(ux)
-    ufw = ubvf.UT3FrameWeights.from_ut3weights(uW)
+    uW = t3w.UT3Weights.from_ut3svd(ux)
+    ufw = t3w.UT3FrameWeights.from_ut3weights(uW)
     return x, fr, p, v, g, W, fw, ux, uf, up, uv, ug, uW, ufw
 
 
@@ -126,7 +127,7 @@ class TestNamedEqualityChecks(unittest.TestCase):
         self.assertTrue(bool(np.all(v.allclose(v * (1.0 + 1e-12), rtol=1e-9))))
         vk = t3m.MANIFOLD.randn(fr, tangent_stack_shape=(2,))            # per-element over the tangent stack K
         self.assertEqual(np.shape(vk.allclose(vk * 1.0)), (2,))
-        W2 = t3.T3Weights(tuple(w * 1.001 for w in W.tucker_weights), W.tt_weights)
+        W2 = t3w.T3Weights(tuple(w * 1.001 for w in W.tucker_weights), W.tt_weights)
         self.assertFalse(bool(W.allclose(W2)))
         self.assertFalse(W.corewise_equal(W2))
 
@@ -193,14 +194,14 @@ class TestUniformEqualityReadsTheRealSlots(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1))
         _p = bvf.t3_orthogonal_representations(x)
         fr, var = _p.frame, _p.centers
-        W = t3.T3Weights.from_t3svd(x)
+        W = t3w.T3Weights.from_t3svd(x)
         pads = dict(N=8, nD=4, nU=5, rL=4, rR=5)
         conv = dict(   # name: (ragged, its converter at padded widths)
             train=(x, lambda r: ut3.UniformTuckerTensorTrain.from_t3(r, N=8, n=4, r=5)),
             frame=(fr, lambda r: ubvf.UT3Frame.from_t3frame(r, **pads)),
-            weights=(W, lambda r: ut3.UT3Weights.from_t3weights(r, n=4, r=5)),
-            frame_weights=(bvf.T3FrameWeights.from_t3weights(W),
-                           lambda r: ubvf.UT3FrameWeights.from_t3frameweights(r, nD=4, nU=5, rL=4, rR=5)))
+            weights=(W, lambda r: t3w.UT3Weights.from_t3weights(r, n=4, r=5)),
+            frame_weights=(t3w.T3FrameWeights.from_t3weights(W),
+                           lambda r: t3w.UT3FrameWeights.from_t3frameweights(r, nD=4, nU=5, rL=4, rR=5)))
         self.clean, self.real = {}, {}
         # the coordinates of a vector are a bare pair (V, H): clean and real slots through the tangent's converter
         ut = lambda r: ubvf.UT3Tangent.from_t3tangent(bvf.T3Tangent(fr, r), **pads).coordinates

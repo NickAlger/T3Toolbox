@@ -22,6 +22,8 @@ import unittest
 import unittest.mock
 
 from _fits import batch_of, check_batch
+import t3toolbox.experimental.weights as t3w
+import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.tangent_vectors as bvf
@@ -213,14 +215,14 @@ class TestDispatch(unittest.TestCase):
     def test_jit_uniform_sums_and_weights(self):
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2, 3))
         ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x).to_jax(), ut3.UniformTuckerTensorTrain.from_t3(x, N=8).to_jax()
-        W = ut3.UT3Weights(jnp.ones((3, 2, 3, 3)), jnp.ones((4, 2, 3, 2)), ux.masks)
+        W = t3w.UT3Weights(jnp.ones((3, 2, 3, 3)), jnp.ones((4, 2, 3, 2)), ux.masks)
         self.assert_jit_jax(lambda a: a.sum_stack(axis=1), ux)
         self.assert_jit_jax(lambda a, b: a + b, ux, uy)                # other padded widths N
         self.assert_jit_jax(lambda a, b: a.inner(b), ux, uy)
         self.assert_jit_jax(lambda a, b: a.allclose(b), ux, uy)        # evened out first
         self.assert_jit_jax(lambda a, b: a.allclose(b), x.to_jax(), x.to_jax())
         self.assert_jit_jax(lambda w: w.reverse(), W)
-        self.assert_jit_jax(lambda w: ut3.UT3Weights.stack(w.unstack()), W)
+        self.assert_jit_jax(lambda w: t3w.UT3Weights.stack(w.unstack()), W)
         g = jax.jit(jax.grad(lambda a, b: a.inner(b).sum()))(ux, uy)   # through the widening
         self.assertEqual(g.tucker_supercore.shape, ux.tucker_supercore.shape)
 
@@ -262,14 +264,14 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(  # resize (change_tucker/tt_core_shapes); static shapes -> jit-able
             lambda a: a.resize((5, 6, 7), (3, 3, 3), (1, 3, 3, 1)), self.x)
         # weighted layer: absorb edge weights into the cores (t3_absorb_weights); T3Weights is a pytree
-        Wj = t3.T3Weights(tuple(jnp.ones(n) for n in self.x.tucker_ranks),
+        Wj = t3w.T3Weights(tuple(jnp.ones(n) for n in self.x.tucker_ranks),
                           tuple(jnp.ones(r) for r in self.x.tt_ranks))
-        self.assert_jit_jax(lambda a, w: t3.t3_absorb_weights(a, w), self.x, Wj)
-        self.assert_jit_jax(lambda a, w: t3.t3_weighted_norm(a, w), self.x, Wj)
-        self.assert_jit_jax(lambda a, w: t3.t3_weighted_inner(a, w, a, w), self.x, Wj)
+        self.assert_jit_jax(lambda a, w: t3w.t3_absorb_weights(a, w), self.x, Wj)
+        self.assert_jit_jax(lambda a, w: t3w.t3_weighted_norm(a, w), self.x, Wj)
+        self.assert_jit_jax(lambda a, w: t3w.t3_weighted_inner(a, w, a, w), self.x, Wj)
         self.assert_jit_jax(lambda w1, w2: w1.concatenate(w2), Wj, Wj)  # ranks add
         self.assert_jit_jax(lambda w1, w2: w1.kronecker(w2), Wj, Wj)    # ranks multiply
-        self.assert_jit_jax(lambda w: bvf.T3FrameWeights.from_t3weights(w), Wj)  # T3Weights -> tangent metric
+        self.assert_jit_jax(lambda w: t3w.T3FrameWeights.from_t3weights(w), Wj)  # T3Weights -> tangent metric
         # ambient adjoints: residual c shape W (+ C); both sum modes; returns CP factors (a pytree)
         N = STRUCT[0]
         self.assert_jit_jax(
@@ -341,11 +343,11 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda g, a: g.pair(a), bvf.T3Cotangent(self.frame, self.w.coordinates), self.v)
         # weighted layer: T3FrameWeights metric on the coordinates (absorb into V,H -> corewise)
         Vv, Hv = self.v.coordinates
-        Wf = bvf.T3FrameWeights(tuple(jnp.ones(H.shape[-2]) for H in Hv), tuple(jnp.ones(V.shape[-2]) for V in Vv),
+        Wf = t3w.T3FrameWeights(tuple(jnp.ones(H.shape[-2]) for H in Hv), tuple(jnp.ones(V.shape[-2]) for V in Vv),
                                 tuple(jnp.ones(H.shape[-3]) for H in Hv), tuple(jnp.ones(H.shape[-1]) for H in Hv))
-        self.assert_jit_jax(lambda a, w: a.weighted_norm(w), self.v, Wf)
-        self.assert_jit_jax(lambda a, b, w: a.weighted_inner(b, w), self.v, self.w, Wf)
-        self.assert_jit_jax(lambda a, w: a.absorb_weights(w), self.v, Wf)  # -> weighted T3Tangent
+        self.assert_jit_jax(lambda a, w: t3w.weighted_norm(a, w), self.v, Wf)
+        self.assert_jit_jax(lambda a, b, w: t3w.weighted_inner(a, b, w), self.v, self.w, Wf)
+        self.assert_jit_jax(lambda a, w: t3w.absorb_weights(a, w), self.v, Wf)  # -> weighted T3Tangent
         self.assert_jit_jax(lambda w1, w2: w1.concatenate(w2), Wf, Wf)
         self.assert_jit_jax(lambda w1, w2: w1.kronecker(w2), Wf, Wf)
         self.assert_jit_jax(lambda a, b: a + b, self.v, self.w)
@@ -1640,9 +1642,9 @@ class TestDispatch(unittest.TestCase):
         # the weights-compatibility residual/checker (weights carry no shape; labels-only groups)
         wv = (jnp.asarray(np.random.rand(3)),) * 2
         wtt = tuple(jnp.asarray(np.random.rand(k)) for k in (1, 2, 1))
-        self.assert_jit_jax(lambda w0, w1: bsharing.t3_tucker_weights_sharing_residual(((w0, w1), wtt), (0, 0)),
+        self.assert_jit_jax(lambda w0, w1: t3w_backend.t3_tucker_weights_sharing_residual(((w0, w1), wtt), (0, 0)),
                             wv[0], wv[1])
-        self.assert_jit_jax(lambda w0, w1: bsharing.t3_tucker_weights_shared(((w0, w1), wtt), (0, 0)),
+        self.assert_jit_jax(lambda w0, w1: t3w_backend.t3_tucker_weights_shared(((w0, w1), wtt), (0, 0)),
                             wv[0], wv[1])
         # the shared-frame companion (re-sweep + batched thin SVD); groups static, arrays leaves
         def _shared_frame_data(a, g0, g1):
@@ -4124,10 +4126,10 @@ class TestJitStack(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((4, 5), (2, 2), (1, 2, 1), stack_shape=(3,)).to_jax()
         out = jax.jit(lambda a: t3.TuckerTensorTrain.stack(a.unstack()).data)(x)
         self.assertTrue(all(common.is_jax_ndarray(l) for l in jax.tree_util.tree_leaves(out)))
-        W = t3.T3Weights.from_t3svd(t3.TuckerTensorTrain.randn((4, 5), (2, 2), (1, 2, 1),
+        W = t3w.T3Weights.from_t3svd(t3.TuckerTensorTrain.randn((4, 5), (2, 2), (1, 2, 1),
                                                               stack_shape=(3,)))
-        outw = jax.jit(lambda w: t3.T3Weights.stack(w.unstack()).data)(
-            t3.T3Weights(tuple(jnp.asarray(a) for a in W.tucker_weights),
+        outw = jax.jit(lambda w: t3w.T3Weights.stack(w.unstack()).data)(
+            t3w.T3Weights(tuple(jnp.asarray(a) for a in W.tucker_weights),
                          tuple(jnp.asarray(a) for a in W.tt_weights)))
         self.assertTrue(all(common.is_jax_ndarray(l) for l in jax.tree_util.tree_leaves(outw)))
 
@@ -4251,9 +4253,9 @@ class TestTracedMaskGuard(unittest.TestCase):
         tangent = base.as_tangent()
         frame = base.frame
         coordinates = (tuple(tangent.coordinates), frame.shape, tangent._coordinate_masks)   # (V, H), shape, masks
-        uW = ut3.UT3Weights.from_t3weights(
-            t3.T3Weights.from_t3svd(x), n=ux.n, r=ux.r)
-        jW = ut3.UT3Weights(common.to_jax(uW.tucker_weight_supercore),
+        uW = t3w.UT3Weights.from_t3weights(
+            t3w.T3Weights.from_t3svd(x), n=ux.n, r=ux.r)
+        jW = t3w.UT3Weights(common.to_jax(uW.tucker_weight_supercore),
                             common.to_jax(uW.tt_weight_supercore), uW.masks)
 
         # plain layer
@@ -4269,8 +4271,8 @@ class TestTracedMaskGuard(unittest.TestCase):
         self._assert_parsed('ut3coordinates_to_t3coordinates',
                             lambda a: ufv_conversions.ut3coordinates_to_t3coordinates(*a), coordinates)
         # weights
-        self._assert_parsed('ut3weights_to_t3weights', ut3_conversions.ut3weights_to_t3weights, jW.data)
-        self._assert_parsed('ut3_reciprocal_weights', ut3_operations.ut3_reciprocal_weights, jW.data)
+        self._assert_parsed('ut3weights_to_t3weights', t3w_backend.ut3weights_to_t3weights, jW.data)
+        self._assert_parsed('ut3_reciprocal_weights', t3w_backend.ut3_reciprocal_weights, jW.data)
 
     def test_the_right_form_works(self):
         """The counterpart: close over the masks, trace only the supercores -- the documented recipe."""
@@ -4303,11 +4305,11 @@ class TestJitUniformWeighted(unittest.TestCase):
         self.ubv = ubv
         self.x = t3.TuckerTensorTrain.randn(*STRUCT, use_jax=True)
         self.ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
-        self.W = ut3.UT3Weights.from_ut3svd(self.ux)
+        self.W = t3w.UT3Weights.from_ut3svd(self.ux)
         self.frame = t3m.MANIFOLD.base_point(self.ux).frame
         self.v = t3m.MANIFOLD.randn(self.frame)
         self.w2 = t3m.MANIFOLD.randn(self.frame)
-        self.Wf = ubv.UT3FrameWeights.from_ut3weights(self.W)
+        self.Wf = t3w.UT3FrameWeights.from_ut3weights(self.W)
 
     def _leaves_all_jax(self, out):
         leaves = jax.tree_util.tree_leaves(out)
@@ -4319,22 +4321,22 @@ class TestJitUniformWeighted(unittest.TestCase):
         self._leaves_all_jax(jax.jit(fn)(*args))
 
     def test_jit_uniform_tensor_weights(self):
-        self.assert_jit_jax(lambda u, w: ut3.ut3_absorb_weights(u, w), self.ux, self.W)
-        self.assert_jit_jax(lambda u, w: ut3.ut3_weighted_norm(u, w), self.ux, self.W)
-        self.assert_jit_jax(lambda u, w: ut3.ut3_weighted_norm(u, w, use_orthogonalization=False),
+        self.assert_jit_jax(lambda u, w: t3w.ut3_absorb_weights(u, w), self.ux, self.W)
+        self.assert_jit_jax(lambda u, w: t3w.ut3_weighted_norm(u, w), self.ux, self.W)
+        self.assert_jit_jax(lambda u, w: t3w.ut3_weighted_norm(u, w, use_orthogonalization=False),
                             self.ux, self.W)
-        self.assert_jit_jax(lambda u, wu, y, wy: ut3.ut3_weighted_inner(u, wu, y, wy),
+        self.assert_jit_jax(lambda u, wu, y, wy: t3w.ut3_weighted_inner(u, wu, y, wy),
                             self.ux, self.W, self.ux, self.W)
         self.assert_jit_jax(lambda w1, w2: w1.concatenate(w2), self.W, self.W)
         self.assert_jit_jax(lambda w1, w2: w1.kronecker(w2), self.W, self.W)
         self.assert_jit_jax(lambda w: w.sqrt(), self.W)
         self.assert_jit_jax(lambda w: w.reciprocal(), self.W)
-        self.assert_jit_jax(lambda w: self.ubv.UT3FrameWeights.from_ut3weights(w), self.W)
+        self.assert_jit_jax(lambda w: t3w.UT3FrameWeights.from_ut3weights(w), self.W)
 
     def test_jit_uniform_tangent_metric(self):
-        self.assert_jit_jax(lambda a, w: a.weighted_norm(w), self.v, self.Wf)
-        self.assert_jit_jax(lambda a, b, w: a.weighted_inner(b, w), self.v, self.w2, self.Wf)
-        self.assert_jit_jax(lambda a, w: a.absorb_weights(w), self.v, self.Wf)
+        self.assert_jit_jax(lambda a, w: t3w.weighted_norm(a, w), self.v, self.Wf)
+        self.assert_jit_jax(lambda a, b, w: t3w.weighted_inner(a, b, w), self.v, self.w2, self.Wf)
+        self.assert_jit_jax(lambda a, w: t3w.absorb_weights(a, w), self.v, self.Wf)
 
     def test_jit_svd_gauge_representations(self):
         # the S14 additions: the frame in the T3-SVD gauge, with its singular-value weights

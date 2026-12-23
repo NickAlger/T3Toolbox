@@ -4,6 +4,8 @@
 import numpy as np
 import unittest
 
+import t3toolbox.experimental.weights as t3w
+import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox.tucker_tensor_train as t3
 from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
 import t3toolbox.manifold as t3m
@@ -1540,35 +1542,35 @@ class TestWeightsSharing(unittest.TestCase):
     def test_equal_weights_preserve_tying_unequal_untie_without_error(self):
         spec = (0, 0, 1)
         xs = self._tied()
-        w_eq = t3.T3Weights((np.array([1., 2., 3.]), np.array([1., 2., 3.]), np.array([1., 2.])),
+        w_eq = t3w.T3Weights((np.array([1., 2., 3.]), np.array([1., 2., 3.]), np.array([1., 2.])),
                             (np.ones(1), np.array([1., 2., 3.]), np.array([2., 1.]), np.ones(1)))
         self.assertTrue(bool(w_eq.has_shared_tucker_weights(spec)))
-        xa = t3.t3_absorb_weights(xs, w_eq)
+        xa = t3w.t3_absorb_weights(xs, w_eq)
         self.assertTrue(np.all(np.asarray(xa.has_shared_tucker_factors(spec))))
         # ... and the absorbed tied network flows through the grouped machinery
         ya, _, _ = xa.t3svd(sharing=spec)
         self.assertTrue(np.all(np.asarray(ya.has_shared_tucker_factors(spec))))
         # unequal group weights: checker False, absorb legal, result untied (the legitimate escape)
-        w_neq = t3.T3Weights((np.array([1., 2., 3.]), np.array([3., 1., 2.]), np.array([1., 2.])),
+        w_neq = t3w.T3Weights((np.array([1., 2., 3.]), np.array([3., 1., 2.]), np.array([1., 2.])),
                              w_eq.data[1])
         self.assertFalse(bool(w_neq.has_shared_tucker_weights(spec)))
-        xb = t3.t3_absorb_weights(xs, w_neq)                             # no error
+        xb = t3w.t3_absorb_weights(xs, w_neq)                             # no error
         self.assertFalse(np.all(np.asarray(xb.has_shared_tucker_factors(spec))))
         # TT-bond weights are unconstrained: any values keep the checker verdict
-        w_tt = t3.T3Weights(w_eq.data[0],
+        w_tt = t3w.T3Weights(w_eq.data[0],
                             (np.ones(1), np.array([9., 1., 2.]), np.array([5., 7.]), np.ones(1)))
         self.assertTrue(bool(w_tt.has_shared_tucker_weights(spec)))
         self.assertTrue(np.all(np.asarray(
-            t3.t3_absorb_weights(xs, w_tt).has_shared_tucker_factors(spec))))
+            t3w.t3_absorb_weights(xs, w_tt).has_shared_tucker_factors(spec))))
 
     def test_grouped_from_t3svd_is_compatible_and_algebra_is_closed(self):
         spec = (0, 0, 1)
         xs = self._tied()
-        W = t3.T3Weights.from_t3svd(xs, sharing=spec)          # group spectra: group-equal by construction
+        W = t3w.T3Weights.from_t3svd(xs, sharing=spec)          # group spectra: group-equal by construction
         self.assertTrue(bool(W.has_shared_tucker_weights(spec)))
         self.assertTrue(np.array_equal(np.asarray(W.data[0][0]), np.asarray(W.data[0][1])))
         # per-mode svals of the same tied tensor are NOT group-equal (checker catches it)
-        self.assertFalse(bool(t3.T3Weights.from_t3svd(xs).has_shared_tucker_weights(spec)))
+        self.assertFalse(bool(t3w.T3Weights.from_t3svd(xs).has_shared_tucker_weights(spec)))
         # the weight algebra preserves group-equality
         for out in (W.reciprocal(), W.sqrt(), W.concatenate(W), W.kronecker(W)):
             self.assertTrue(bool(out.has_shared_tucker_weights(spec)))
@@ -1579,12 +1581,12 @@ class TestWeightsSharing(unittest.TestCase):
         w_bad = ((np.ones(2), np.ones(3), np.ones(2)),
                  (np.ones(1), np.ones(2), np.ones(2), np.ones(1)))
         with self.assertRaises(ValueError):
-            sharing.t3_tucker_weights_sharing_residual(w_bad, spec)
+            t3w_backend.t3_tucker_weights_sharing_residual(w_bad, spec)
         # per-stack-element verdicts
         tw = np.ones((2, 3))
         tw2 = tw.copy()
         tw2[1] += 1e-3                                          # perturb stack element 1 only
-        W = t3.T3Weights((tw, tw2, np.ones((2, 2))),
+        W = t3w.T3Weights((tw, tw2, np.ones((2, 2))),
                          (np.ones((2, 1)), np.ones((2, 3)), np.ones((2, 2)), np.ones((2, 1))))
         verdicts = np.asarray(W.has_shared_tucker_weights(spec))
         self.assertTrue(bool(verdicts[0]) and not bool(verdicts[1]))
@@ -1595,13 +1597,13 @@ class TestWeightsSharing(unittest.TestCase):
         spec = (0, 0, 1)
         xs = self._tied()
         uxs = ut3.UniformTuckerTensorTrain.from_t3(xs)
-        W = ut3.UT3Weights.from_ut3svd(uxs, sharing=spec)
+        W = t3w.UT3Weights.from_ut3svd(uxs, sharing=spec)
         self.assertTrue(bool(np.all(np.asarray(W.has_shared_tucker_weights(spec)))))
         self.assertFalse(bool(np.all(np.asarray(
-            ut3.UT3Weights.from_ut3svd(uxs).has_shared_tucker_weights(spec)))))
+            t3w.UT3Weights.from_ut3svd(uxs).has_shared_tucker_weights(spec)))))
         # garbage in the padded weight slots must not change the verdict
         tkm, _ = W.masks.data
-        dirty = ut3.UT3Weights(np.asarray(W.tucker_weight_supercore) + 7.7 * (1.0 - tkm),
+        dirty = t3w.UT3Weights(np.asarray(W.tucker_weight_supercore) + 7.7 * (1.0 - tkm),
                                W.tt_weight_supercore, W.masks)
         self.assertTrue(bool(np.all(np.asarray(dirty.has_shared_tucker_weights(spec)))))
 

@@ -9,6 +9,7 @@ import unittest
 import numpy as np
 
 import _properties
+import t3toolbox.experimental.weights_backend as t3w_backend
 import t3toolbox.backend.algebra.t3_linalg as t3la
 import t3toolbox.backend.algebra.t3_operations as t3ops
 import t3toolbox.backend.algebra.t3_orthogonalization as orth
@@ -63,7 +64,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
                 (t3ops.t3_segment,       lambda x: t3ops.t3_segment(x, 0, 2)),
                 (t3ops.t3_segment,       lambda x: t3ops.t3_segment(x, 1)),
                 (t3ops.t3_sum,           lambda x: t3ops.t3_sum(x, (0,))),
-                (t3ops.t3_absorb_weights, lambda x: t3ops.t3_absorb_weights(x, weights(x)))):
+                (t3w_backend.t3_absorb_weights, lambda x: t3w_backend.t3_absorb_weights(x, weights(x)))):
             with self.subTest(function=function.__name__):
                 self._check(function, call, _points())
 
@@ -85,7 +86,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
                 (ut3ops.ut3_segment,             lambda x: ut3ops.ut3_segment(x, 0, 2)),
                 (ut3ops.ut3_segment,             lambda x: ut3ops.ut3_segment(x, 1)),
                 (ut3ops.ut3_reverse,             ut3ops.ut3_reverse),
-                (ut3ops.ut3_absorb_weights,      lambda x: ut3ops.ut3_absorb_weights(x, weights(x)))):
+                (t3w_backend.ut3_absorb_weights,      lambda x: t3w_backend.ut3_absorb_weights(x, weights(x)))):
             with self.subTest(function=function.__name__):
                 self._check(function, call, points())
 

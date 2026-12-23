@@ -62,7 +62,7 @@ canonical Grasedyck–Kramer weight `T3FrameWeights.from_t3weights(T3Weights.fro
 - **The tangent's weighted members: the exact stack, where the frame is present.** A `K + C` weight
   passes the trailing rule (it reads as `K + C` base points with one tangent each, a coherent object but
   not this frame's metric), so only where the frame is present is there enough information to refuse it.
-  The parse of `T3Tangent.weighted_norm`, `weighted_inner` and `absorb_weights` (and their uniform twins)
+  The parse of `weighted_norm`, `weighted_inner` and `absorb_weights`
   reads the weight's stack as the frame's `C`.
 
 Checking the weight against the frame inside the backend absorption was considered and not taken: it
@@ -164,26 +164,11 @@ Uniform coordinate add and subtract carry the same precondition
 
 ## Placement
 
-Both of these are forced by the code, not chosen:
+The whole layer is `t3toolbox/experimental/`: `weights.py` holds the classes and the functions on objects, `weights_backend.py` the functions on
+raw data. They import from the library; nothing in the library imports them (`tests/test_import_graph.py`).
 
-- **`ufv_weighted_norm` and `ufv_weighted_inner` live in `utv_operations`**, not beside
-  `ufv_absorb_weights` as their ragged twins live in `fv_operations`. They need `utv_corewise_inner`, and
-  `utv_operations` already imports `ufv_operations`, so the ragged placement would be a circular import.
-  Ragged has no such constraint: its `fv_` layer reaches a standalone `corewise` module.
-- **The root-level free functions carry the family prefix** (`t3_absorb_weights`, `ut3_absorb_weights`,
-  `fv_absorb_weights`, `ufv_absorb_weights`). Ragged or uniform times tensor or tangent gives four
-  different operations; unprefixed, they would all be `absorb_weights` at the package root. A free
-  function has no class namespace, so the prefix does that job
-  ([`../naming_conventions.md`](../naming_conventions.md)).
-
-## The module chooses the layer
-
-The weighted free functions are parallel and module-scoped: nothing infers the layer from the argument.
-The user chooses by working in one layer, and switches with the conversions.
-
-`optimizers.py`'s `isinstance(x0, UniformTuckerTensorTrain)` is a different case: `newton_cg` is one
-entry point called with whatever `x0` the user has, so it has no module to choose through.
-`absorb_weights` has one.
+The functions on a T3 carry the family prefix, one for each layer (`t3_absorb_weights`, `ut3_absorb_weights`). Those on a tangent
+(`absorb_weights`, `weighted_norm`, `weighted_inner`) take a tangent of either layer with weights of the same layer, as the geometries do.
 
 ## Not built yet
 

@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""The type patterns of the algebra's objects: a T3, a chain, a frame, centers, coordinates, weights, the
+"""The type patterns of the algebra's objects: a T3, a chain, a frame, centers, coordinates, the
 boundary arguments, and the uniform twins.
 
 Each is a :py:class:`~t3toolbox.backend.base.type_patterns.TypePattern`, stated once here under a name, for use
@@ -49,8 +49,6 @@ __all__ = [
     'CENTERS',
     'COORDINATES',
     'COREWISE_COORDINATES',
-    'T3_WEIGHTS',
-    'FRAME_WEIGHTS',
     'T3_RAGGED_OR_UNIFORM',
     'FRAME_RAGGED_OR_UNIFORM',
     'CENTERS_RAGGED_OR_UNIFORM',
@@ -72,8 +70,6 @@ __all__ = [
     'UNIFORM_CENTERS',
     'UNIFORM_COORDINATES',
     'UNIFORM_COREWISE_COORDINATES',
-    'UNIFORM_T3_WEIGHTS',
-    'UNIFORM_FRAME_WEIGHTS',
 ]
 
 
@@ -113,10 +109,6 @@ COORDINATES_RAGGED_OR_UNIFORM = type_pattern('ragged or uniform, (V, H), each le
 COREWISE_COORDINATES_RAGGED_OR_UNIFORM = type_pattern('ragged or uniform, (dB, dG), each len=d, elm_shapes '
                                                       'K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])')
 
-# T3Weights.data: a weight per Tucker edge and per bond. T3FrameWeights.data: a weight per leg of each slot.
-T3_WEIGHTS = type_pattern('(tucker_weights, tt_weights), lens d, d+1, elm_shapes C+(n[i],), C+(r[i],)')
-FRAME_WEIGHTS = type_pattern('(down_weights, up_weights, left_weights, right_weights), each len=d, '
-                             'elm_shapes C+(nD[i],), C+(nU[i],), C+(rL[i],), C+(rR[i+1],)')
 
 
 ###############################################################################
@@ -178,21 +170,3 @@ UNIFORM_COORDINATES = tuple_pattern(V='shape=(d,)+K+C+(nU, N), real=(mnU[i], N[i
                                     H='shape=(d,)+K+C+(rL, nD, rR), real=(mrL[i], mnD[i], mrR[i+1])')
 UNIFORM_COREWISE_COORDINATES = tuple_pattern(dB='shape=(d,)+K+C+(n, N), real=(mn[i], N[i])',
                                              dG='shape=(d,)+K+C+(r, n, r), real=(mr[i], mn[i], mr[i+1])')
-
-# UT3Weights.data and UT3FrameWeights.data: the weight supercores, then the masks of the object they weigh.
-UNIFORM_T3_WEIGHTS = tuple_pattern(
-    tucker_weight_supercore='shape=(d,)+C+(n,), real=(mn[i],)',
-    tt_weight_supercore='shape=(d+1,)+C+(r,), real=(mr[i],)',
-    masks=tuple_pattern(tucker_edge_mask='HOST bool, shape=(d,)+C+(n,), value=mn',
-                        tt_edge_mask='HOST bool, shape=(d+1,)+C+(r,), value=mr'),
-)
-UNIFORM_FRAME_WEIGHTS = tuple_pattern(
-    down_weight_supercore='shape=(d,)+C+(nD,), real=(mnD[i],)',
-    up_weight_supercore='shape=(d,)+C+(nU,), real=(mnU[i],)',
-    left_weight_supercore='shape=(d,)+C+(rL,), real=(mrL[i],)',
-    right_weight_supercore='shape=(d,)+C+(rR,), real=(mrR[i+1],)',
-    masks=tuple_pattern(down_mask='HOST bool, shape=(d,)+C+(nD,), value=mnD',
-                        up_mask='HOST bool, shape=(d,)+C+(nU,), value=mnU',
-                        left_mask='HOST bool, shape=(d,)+C+(rL,), value=mrL',
-                        right_mask='HOST bool, shape=(d,)+C+(rR,), value=mrR[i+1]'),
-)

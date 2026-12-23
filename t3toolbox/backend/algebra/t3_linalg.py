@@ -23,7 +23,6 @@ import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.t3_orthogonalization as ragged_orth
-import t3toolbox.backend.algebra.t3_operations as t3_ops
 import t3toolbox.backend.algebra.t3_svd as ragged_t3svd
 import t3toolbox.backend.algebra.tt_orthogonalization as orth
 import t3toolbox.backend.base.linalg as linalg
@@ -42,8 +41,6 @@ __all__ = [
     't3m_inplace_fused',
     't3m_swap',
     't3_plus_scalar',
-    't3_weighted_norm',
-    't3_weighted_inner',
     't3_inner_product_corewise_transpose',
     't3_precompute_inner_product_sweep',
     't3_inner_product_corewise_hessian',
@@ -786,51 +783,6 @@ def t3_plus_scalar(
     y = t3_scale(y0, s)
     xs = t3_add(x, y)
     return xs
-
-
-def t3_weighted_norm(
-        x0: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        ],
-        weights: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='~C+(n[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='~C+(r[i],)')],
-        ],  # an axis of size 1: one set of weights for that axis of the stack
-        use_orthogonalization: bool = True,  # for numerical stability
-) -> Annotated[NDArray, Spec(shape='C')]:
-    """Weighted Hilbert-Schmidt norm of a Tucker tensor train: ``t3_norm(absorb(x0, weights))`` -- the norm
-    of the fully-weighted network, as a tensor over its modes: a wide boundary leg is read against ones. The plain norm
-    squares the inserted diagonals (so ``diag(1/sigma)`` penalises by ``1/sigma^2``)."""
-    match_types(t3_weighted_norm, locals(), notes={'weights': t3_ops._ONE_FOR_A_STACK})
-    return t3_norm(t3_ops.t3_absorb_weights(x0, weights), use_orthogonalization=use_orthogonalization)
-
-
-def t3_weighted_inner(
-        x0_A: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(nA[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rA[i], nA[i], rA[i+1])')],
-        ],
-        weights_A: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='~C+(nA[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='~C+(rA[i],)')],
-        ],  # an axis of size 1: one set of weights for that axis of the stack
-        x0_B: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(nB[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rB[i], nB[i], rB[i+1])')],
-        ],
-        weights_B: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='~C+(nB[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='~C+(rB[i],)')],
-        ],  # an axis of size 1: one set of weights for that axis of the stack
-        use_orthogonalization: bool = True,  # for numerical stability
-) -> Annotated[NDArray, Spec(shape='C')]:
-    """Weighted Hilbert-Schmidt inner product ``<absorb(A), absorb(B)>`` of two weighted Tucker tensor
-    trains. A and B must share physical shape (same ambient space); ranks/weights may differ. A wide boundary leg is read against ones."""
-    match_types(t3_weighted_inner, locals(), notes={'weights_A': t3_ops._ONE_FOR_A_STACK, 'weights_B': t3_ops._ONE_FOR_A_STACK})
-    return t3_inner_product(t3_ops.t3_absorb_weights(x0_A, weights_A),
-                            t3_ops.t3_absorb_weights(x0_B, weights_B),
-                            use_orthogonalization=use_orthogonalization)
 
 
 # --------------------------------------------------------------------------------------------------
