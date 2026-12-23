@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boundary legs: the design in a fit</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+@media (max-width: 700px) { main { padding: 1rem .8rem 3rem; } table { font-size: .84rem; } th, td { padding: .35rem .4rem; overflow-wrap: break-word; } pre { font-size: .72rem; padding: .6rem; } h1 { font-size: 1.4rem; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Boundary legs: the design in a fit</h1>
+<p class="meta">For Nick. 22 December 2026. The check you asked for before committing to the defaults. The library is unchanged.</p>
+<p class="ask"><strong>The answer: no more awkward. The code of the fit does not change by a line.</strong> No new decision here; it bears on questions 1 and 4 of the inventory.</p>
+<h2>The fit, under the new design</h2>
+<p>Your recipe: jetted probes, ranks from ones, growth by singular values, a start aligned with the projected gradient, trust-region Newton-CG with Gauss-Newton first.</p><pre><code>batch = ProbeBatch(order, jets, y)
+x     = TuckerTensorTrain.zeros(shape, (1,)*d, (1,)*(d+1))
+start = None
+while True:
+    x, stats = newton_cg(MANIFOLD, batch, x, hessian=&#x27;switch&#x27;, start_base_point=start)
+    n, r = x.continuation_ranks()
+    if (n, r) == (x.tucker_ranks, x.tt_ranks) or too_few_data(n, r):
+        break
+    start, _, _ = augmented_start(MANIFOLD, batch, x, n, r)
+    x = start.to_t3()</code></pre><p>This is today's code and it would be the code afterwards. No line mentions a boundary, because every default is right at size 1:</p><table><thead><tr><th>Step</th><th>Default today</th><th>Default proposed</th><th>At legs of size 1</th></tr></thead><tbody><tr><td>Sampling, in the objective and its derivatives</td><td>ones</td><td>ones</td><td>the same</td></tr><tr><td>Metric, gauge, gradient, retraction</td><td>closed, or no argument</td><td>the legs count in, no argument</td><td>the same</td></tr><tr><td><code>continuation_ranks</code></td><td>ones; stops on a wide leg</td><td>keeps the legs</td><td>the same. The end ranks are never grown, open or closed</td></tr><tr><td><code>augmented_start</code>, the projected gradient</td><td>no argument</td><td>no argument</td><td>the same, after one repair inside (below)</td></tr><tr><td>Validation error, <code>to_dense</code>, <code>norm</code></td><td>ones</td><td>ones</td><td>the same</td></tr><tr><td><code>manifold_dim</code> for the data budget</td><td>ones</td><td>keeps the legs</td><td>the same</td></tr></tbody></table><h2>What I ran</h2>
+<p>You said running it was not needed. It was cheap, and it found something. I put the proposed defaults on today's library from outside (about 85 functions) and ran both versions.</p><table><thead><tr><th>Run</th><th>Result, new defaults against today's</th></tr></thead><tbody><tr><td>The fit above, six or five rank levels, on ragged, uniform and with shared factors</td><td><strong>identical, to the last bit</strong>: ranks, steps, tensor and validation errors</td></tr><tr><td>Two shipped examples: the varied-rank continuation, and the uniform fit to probe derivatives</td><td>the same printed output</td></tr><tr><td>A control: <code>t3svd</code> of a T3 with legs of size 2</td><td>the legs stay, so the new defaults were really in force</td></tr><tr><td>The fitting, geometry and augmented-frame tests</td><td><strong>all pass but one</strong> with the repair of A below. The one starts from a sum, whose legs have size 2 today; it goes away when sums share their legs</td></tr></tbody></table><p>Not covered by the runs: jax with <code>jit</code>, and the spelling change.</p>
+<h2>What it found</h2>
+<h3>A. One place inside relies on today's default</h3>
+<p>Starting a continuation from the <strong>rank-0</strong> point (the cone reference for the stopping test) fails with a <code>ValueError</code> under the new defaults. A layout check in the augmented frames asks for the ranks of a frame and passes the left ranks alone. At rank 0 those do not know the size of the right end leg. Today's "closed" default fills in the 1.</p>
+<p>Naming the environment there repairs it: the reference is then today's number on both layers. The lesson for the build: <strong>first make every call inside the library name its environment, then change the defaults.</strong> That first step changes no result, so it can be tested alone.</p>
+<h3>B. A dense hint needs question 4 answered as proposed</h3>
+<p>I first gave the projection of a <em>dense</em> tensor the "keep the legs" default as well. Then every ordinary dense <code>Z</code> was refused, for lack of two leg axes, and many tests failed. With <code>Z</code> read as closed with ones, as question 4 proposes, that goes away. So a dense hint stays <code>project_ambient(frame, Z)</code>.</p>
+<h2>Where a fitter would notice something</h2><table><thead><tr><th>Situation</th><th>Today</th><th>Proposed</th><th></th></tr></thead><tbody><tr><td>Start from a sum, <code>x + y</code>, or from <code>from_canonical</code></td><td>the fit refuses it: legs of size 2. Squash first</td><td>works as it is (question 1)</td><td><strong>easier</strong></td></tr><tr><td>A hand-written step, <code>(x + p.to_t3()).t3svd(...)</code></td><td>the sum has legs of size 2, and <code>t3svd</code> closes them</td><td>the legs stay 1 throughout</td><td>the same code</td></tr><tr><td>A start with truly wide legs, truncated first</td><td><code>t3svd</code> closes them with ones without a word, and the fit runs</td><td>the legs stay, and the fit refuses, naming <code>squash_tails()</code></td><td><strong>one more call</strong>, said openly</td></tr></tbody></table><p>The second row needs both changes together. With the new default of <code>t3svd</code> but today's <code>+</code>, a sum would keep legs of size 2 and the fit would refuse it. So the sums come first, as in the order of work.</p>
+<h2>T3Polynomial</h2>
+<p>Its fitting code has no boundary argument either. Its seeds have legs of size 1, and it holds the end ranks at 1 itself when it caps ranks. The new design asks nothing of it. It is written for an older version of the library and will need updating for other reasons.</p>
+<h2>Later, with U9</h2>
+<p>A fit in an open environment would say so once, where the data is made: the batch carries the vectors at the ends, ones by default. The loop above would again not change.</p>
+</main></body></html>

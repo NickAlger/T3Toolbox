@@ -4,8 +4,15 @@ _Written 2026-12-22 for the next session, before a planned compaction. Nothing o
 
 ## State
 
-The maintainer read the framework and the supplement, decided the architecture, and asked for an inventory of defaults. On the inventory he said (2026-12-22): "Ok, this broadly sounds right but **there is
-one more check I would like to do before committing to it**." He has not said what the check is. **Next: ask him, or hear it; do that check; build only after his go-ahead.**
+The maintainer decided the architecture and asked for an inventory of defaults: "broadly sounds right". His one more check was how the design works in a rank-continuation fit. **Done:
+`fit_check_2026-12-22.html`.** The fit's code does not change by a line and its results are identical. **Next: his answers to the six questions below, then his go-ahead.**
+
+What the check adds to the build:
+- **First make every call inside the library name its environment, then change the defaults.** The layout checks of the augmented frames (`augmented_frames.py`, `uniform_augmented_frames.py`) call
+  `compute_orthogonal_representation_ranks` with left ranks only and rely on the default; at rank 0 the open default is wrong there (a `ValueError`; the cone reference uses it).
+- A dense `Z` in the projection must default to ones (question 4).
+- The sums (question 1) come before `t3svd`'s default: otherwise `(x + y).t3svd()` keeps legs of size 2 and a fit refuses it.
+- `checks/patch_defaults.py` puts the new defaults on the library from outside; `pytest -p patch_plugin` runs any tests under them. Run so far only on the fitting, geometry and augmented-frame tests.
 
 ## Read, in this order
 
