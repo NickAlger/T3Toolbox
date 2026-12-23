@@ -468,7 +468,7 @@ def t3tangent_to_ut3tangent(
                 Spec(name='masks')
             ],
         ],
-        Spec(properties='orthonormal frame if frame_data, squashed if frame_data, minimal ranks if frame_data, prefix masks')
+        Spec(properties='orthonormal frame if frame, squashed if frame, minimal ranks if frame, prefix masks')
     ],
     Tuple[
         Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
