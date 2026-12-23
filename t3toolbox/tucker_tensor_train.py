@@ -2206,7 +2206,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             self,
             other: Annotated[Union[float, NDArray], Spec(shape='() | C')],
     ) -> Annotated[
-        'TuckerTensorTrain', Spec(properties='squashed if self, minimal ranks if self, orthogonal(tucker[d-1]) if self')
+        'TuckerTensorTrain', Spec(properties='squashed if self, minimal ranks if self, orthogonal(tt[d-1]) if self')
     ]: ...
     @overload
     def __mul__(
@@ -2430,7 +2430,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             self,
             s: Annotated[Union[float, NDArray], Spec(shape='() | C')],
     ) -> Annotated[
-        'TuckerTensorTrain', Spec(properties='squashed if self, minimal ranks if self, orthogonal(tucker[d-1]) if self')
+        'TuckerTensorTrain', Spec(properties='squashed if self, minimal ranks if self, orthogonal(tt[d-1]) if self')
     ]:
         """Scale by ``1/s`` -- ``x / 2 == x * 0.5``; a stack of divisors (shape ``C``) lines up with the stack axes,
         as in :py:meth:`__mul__`. For elementwise division by a tensor there is no T3 operation (ranks are
@@ -2490,7 +2490,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
     def __neg__(
             self,
     ) -> Annotated[
-        'TuckerTensorTrain', Spec(properties='squashed if self, minimal ranks if self, orthogonal(tucker[d-1]) if self')
+        'TuckerTensorTrain', Spec(properties='squashed if self, minimal ranks if self, orthogonal(tt[d-1]) if self')
     ]:
         """Scale a TuckerTensorTrain by -1. ``result=-self``.
 

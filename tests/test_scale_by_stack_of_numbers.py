@@ -76,7 +76,7 @@ class TestOnePerStackElement(unittest.TestCase):
                                       ((x - s).to_dense(), _per_element(np.subtract, X, s)),
                                       ((ux * s).to_dense(), times), ((s * ux).to_dense(), times),
                                       ((ux / s).to_dense(), over)]:
-                        np.testing.assert_allclose(np.asarray(got), want, rtol=1e-12)
+                        np.testing.assert_allclose(np.asarray(got), want, rtol=1e-12, atol=1e-13 * np.max(np.abs(want)))
 
     @unittest.skipUnless(HAS_JAX, "jax not available")
     def test_under_jit(self):

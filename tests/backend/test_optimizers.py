@@ -870,6 +870,11 @@ _EPS64 = float(np.finfo(np.float64).eps)
 _PD_SHAPE = (6, 6, 6)
 
 
+def _tensor_norm(cores):
+    """The norm of the tensor of a T3's cores (tucker_cores, tt_cores), formed dense."""
+    return float(np.linalg.norm(t3.TuckerTensorTrain(*cores).to_dense()))
+
+
 def _pd_problem(seed, target_ranks=((3, 3, 3), (1, 3, 3, 1)), W=60, order=1, noise=0.01):
     """A fit of probe-derivative data (order ``order`` along lines; the probe kind at the jet shape ``(order,)``, which
     has the exact Hessian) on the manifold: data from a target T3 plus relative noise ``noise`` (0 = noise-free)."""
@@ -1040,7 +1045,7 @@ class TestTrustRegionNewton(unittest.TestCase):
                 self.assertAlmostEqual(seen[0].tr_radius, r0, delta=1e-12 * r0)
                 rules = set()
                 for a, b in zip(seen, seen[1:]):
-                    p_norm = a.step_rel * float(cw.corewise_norm(a.x_cores))           # ‖p‖ = step_rel·‖x‖ (α = 1)
+                    p_norm = a.step_rel * _tensor_norm(a.x_cores)                       # ‖p‖ = step_rel·‖x‖ (α = 1)
                     if (not math.isfinite(a.rho)) or a.rho < 0.25:
                         expected, rule = 0.25 * p_norm, 'shrink'
                     elif a.rho > 0.75 and a.cg_boundary:
@@ -1065,7 +1070,7 @@ class TestTrustRegionNewton(unittest.TestCase):
         lm0 = problem.local_model(x0)
         g = lm0.riesz(lm0.gradient)                                          # the Riemannian gradient
         gnorm = float(problem.geom.inner(lm0.frame, g, g)) ** 0.5
-        x_norm = float(cw.corewise_norm(x0))
+        x_norm = _tensor_norm(x0)
 
         def ascent(lm, rhs, tol, maxiter, use_jit, radius=math.inf):         # p = +riesz(g): slope ≥ 0 -> the guard
             return cw.corewise_scale(lm.riesz(rhs), -1.0), 1, 0.0, True, False                           # fires
@@ -1100,7 +1105,7 @@ class TestTrustRegionNewton(unittest.TestCase):
         problem = _offset(base, 10.0 * float(base.objective(_rank2_start())), _rank2_start())   # every trial rejected
         _, stats = problem.newton_cg(_rank2_start(), max_newton=2, step_control='trust_region', tr_radius0=1e3)
         first, second = stats['history']
-        p_norm = first['step_rel'] * float(cw.corewise_norm(_rank2_start()))
+        p_norm = first['step_rel'] * _tensor_norm(_rank2_start())
         self.assertFalse(first['tr_accepted'] or first['cg_boundary'])
         self.assertLess(p_norm, 0.5 * first['tr_radius'])                                   # an interior step
         self.assertAlmostEqual(second['tr_radius'], 0.25 * p_norm, delta=1e-12 * p_norm)
@@ -1169,7 +1174,7 @@ class TestTrustRegionNewton(unittest.TestCase):
                 for row, nxt in zip(h, h[1:]):
                     self.assertGreaterEqual(nxt['tr_radius'], 1e-12 * r0)                 # not yet below the floor
                     self.assertLessEqual(nxt['tr_radius'], 0.25 * row['tr_radius'] * (1 + 1e-12))
-                p_last = h[-1]['step_rel'] * float(cw.corewise_norm(_rank2_start()))
+                p_last = h[-1]['step_rel'] * _tensor_norm(_rank2_start())
                 self.assertLess(0.25 * p_last, 1e-12 * r0)                                 # ... and now it is
                 for row in h:
                     self.assertGreater(abs(_pred(row)), 10.0 * _resolution(problem, row))
@@ -1985,7 +1990,7 @@ class TestNewtonTiming(unittest.TestCase):
                   'geom.retract': (geom_cls, 'retract'), '_lift_diagnostics': (opt, '_lift_diagnostics'),
                   '_resolve_g0_reference': (opt, '_resolve_g0_reference'), '_cg_solve': (opt, '_cg_solve'),
                   '_initial_radius': (opt, '_initial_radius'),
-                  'cw.corewise_scale': (cw, 'corewise_scale'), 'cw.corewise_norm': (cw, 'corewise_norm')}
+                  'cw.corewise_scale': (cw, 'corewise_scale'), 'geom.point_norm_sq': (geom_cls, 'point_norm_sq')}
         def attribute(events):
             phases, pending = {}, []
             for event in events + [('close',)]:
@@ -2031,7 +2036,7 @@ class TestNewtonTiming(unittest.TestCase):
                   'geom.retract': {'trial_retraction'},
                   '_lift_diagnostics': {'gradient'}, '_resolve_g0_reference': {'reference'}, '_cg_solve': {'cg'},
                   'callback': {'previous_callback', 'remainder'},
-                  'cw.corewise_norm': {'remainder'},                                  # ‖x‖
+                  'geom.point_norm_sq': {'remainder'},                                # ‖x‖
                   'cw.corewise_scale': {'remainder', 'cg', 'trial_retraction'}}       # -g; CG; α p
         with self.subTest(case='exact, trust region'):
             phases, seen = traced_run(problem, max_newton=4, hessian='exact')        # the default radius: forms

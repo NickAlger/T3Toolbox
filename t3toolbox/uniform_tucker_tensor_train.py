@@ -830,7 +830,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             s: Annotated[Union[float, NDArray], Spec(shape='() | C')],
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(properties='squashed if self, minimal ranks if self, prefix masks if self, orthogonal(tucker[d-1]) if self')
+        Spec(properties='squashed if self, minimal ranks if self, prefix masks if self, orthogonal(tt[d-1]) if self')
     ]:
         """Scale by a number, or each tensor of a stack by its own number. (Numbers only: the
         elementwise/Hadamard product of two trains is a ragged operation -- convert with ``.to_t3()`` and use
@@ -867,7 +867,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             s: Annotated[Union[float, NDArray], Spec(shape='() | C')],
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(properties='squashed if self, minimal ranks if self, prefix masks if self, orthogonal(tucker[d-1]) if self')
+        Spec(properties='squashed if self, minimal ranks if self, prefix masks if self, orthogonal(tt[d-1]) if self')
     ]:
         """Scale by ``1/s``: a number, or one per stack element, lined up with the stack axes as in
         :py:meth:`__mul__`."""
@@ -930,7 +930,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(properties='squashed if self, minimal ranks if self, prefix masks if self, orthogonal(tucker[d-1]) if self')
+        Spec(properties='squashed if self, minimal ranks if self, prefix masks if self, orthogonal(tt[d-1]) if self')
     ]:
         return self * (-1.0)
 
