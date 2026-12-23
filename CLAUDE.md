@@ -90,7 +90,7 @@ tier it belongs to, and to let it ask for no more than that tier needs.
 
 **A chain is a segment in an environment.** A T3, a frame or a tangent may have boundary legs of any
 size. The caller knows the rest of the network and supplies what a function needs of it
-(`left_boundary=`, `right_boundary=`); with nothing supplied a value is that of the chain closed with ones, and a function
+(`left_boundary=`, `right_boundary=`; in sampling, the messages `incoming_left=`, `incoming_right=`); with nothing supplied a value is that of the chain closed with ones, and a function
 that returns a T3 or a frame keeps the legs and takes no environment. Only `squash_tails` closes a leg. Legs of
 size 1 are the common case, not something the library assumes (`docs/boundary_legs.md`).
 

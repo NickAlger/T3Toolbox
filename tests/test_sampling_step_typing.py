@@ -23,6 +23,7 @@ NOT_A_CONTRACTION = {
     'Jp_norm_sq_step':    'a weighted sum of squares, <Jp, M Jp>',
     'g_step':             'the pair of the two families of blocks',
     'close_step':         'bond d closed by b_right, a product and a sum; b_right has no declared legs',
+    'close_moving_step':  'two such closings, one with the direction on each side of bond d',
     'mu_close_step':      'mu_step through G[d-1] = Hc[d-1], closed by b_right: the last site only, and b_right has '
                           'no declared legs',
     'xi_gather_step':     "a gather of the core's columns at the grid points; index has no legs",

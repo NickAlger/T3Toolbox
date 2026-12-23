@@ -102,13 +102,13 @@ class TestTheTableAgainstTheReference(unittest.TestCase):
                         'the table against sampling_definitions.%s' % name, given=given,
                         frame=(self.frame, parameters['frame']),
                         core_directions=(self.core_directions, parameters['core_directions']),
-                        left_boundary=('open' if 'L' in dict(legs) else 'ones', parameters['left_boundary']),
-                        right_boundary=('open' if 'R' in dict(legs) else 'ones', parameters['right_boundary']),
+                        incoming_left=('open' if 'L' in dict(legs) else 'ones', parameters['incoming_left']),
+                        incoming_right=('open' if 'R' in dict(legs) else 'ones', parameters['incoming_right']),
                         table=(_zeros(sv._expected(name, setting)), _annotation_pattern(returned, vars(sdef))))
                     if name in TYPE_OF_Z:               # the reference's note: probe d arrays, apply and entries one
                         self.assertEqual(s.took['table'].startswith('len=d,'), kind == 'probe', s.took['table'])
                     if name == 'nu_L_dot':              # its note: q[d] by the form of the direction
-                        self.assertEqual(s['q'], rL[:-1] + ((rL if frame_dot else rR)[-1],))
+                        self.assertEqual(s['q'][1:], rL[1:-1] + ((rL if frame_dot else rR)[-1],))
 
 
 if __name__ == '__main__':

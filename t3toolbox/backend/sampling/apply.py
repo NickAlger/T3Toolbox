@@ -15,15 +15,16 @@ is a ``TypeError`` naming :py:func:`~t3toolbox.backend.sampling.packing.unpack_v
 frame, given a uniform one, raises a ``TypeError`` naming its twin in :py:mod:`~t3toolbox.backend.sampling.ut3_sampling` or
 :py:mod:`~t3toolbox.backend.sampling.utv_sampling` (each names it in its ``See Also``).
 
-Every function here that calls the engine takes ``left_boundary=`` and ``right_boundary=``, the environment's data at
-the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default), a vector of the leg's
-size (one for all, one per base point ``C + (r,)``, or one per sample ``W + C + (r,)``), or ``'open'``, the leg open.
+Every function here that calls the engine takes ``incoming_left=`` and ``incoming_right=``, what the rest of
+the network contributes at the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default); a
+vector of the leg's size, one for all or one per sample ``W + C + (r,)``; a message, the tuple of four that a neighbouring
+piece sends; or ``'open'``, the leg open.
 In the shapes, ``[(r0,)]`` and ``[(rd,)]`` are the open legs, present only where that leg is open: the left one before
 a value's own axes, the right one after. A transpose's ``c`` carries them, and its blocks contract them. The ambient
 transposes take neither: they take no tensor and no frame; they are adjoints on the dense space, where there is no
 chain to close.
 """
-from typing import Annotated, Literal, Sequence, Tuple, Union
+from typing import Annotated, Any, Literal, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -56,11 +57,19 @@ def t3_apply(
 
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r[0],)]+[(r[d],)]')]:
     '''Apply a Tucker tensor train in every mode to the input jets: one number per sample and slot.
@@ -89,7 +98,7 @@ def t3_apply(
     match_types(t3_apply, locals(), given={'F': packing._box(order, 't3_apply')},
                 notes=packing._notes('ragged', 'ut3_sampling.ut3_apply', x=x, ww=ww))
     (z,) = sampling_variables.sampling_variables('apply', x, ww, ('z',), order=order,
-                                                 left_boundary=left_boundary, right_boundary=right_boundary)
+                                                 incoming_left=incoming_left, incoming_right=incoming_right)
     return z
 
 
@@ -177,11 +186,21 @@ def tv_apply(
 
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(rR[0],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(rL[d],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(name='Jp', space='P', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')]:
     '''The apply of a tangent vector: ``J p``, the derivative along the direction ``coordinates`` at ``frame``.
@@ -209,7 +228,7 @@ def tv_apply(
     match_types(tv_apply, locals(), given={'F': packing._box(order, 'tv_apply')},
                 notes=packing._notes('ragged', 'utv_sampling.utv_apply', frame=frame, coordinates=coordinates, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('apply', frame, ww, ('Jp',), order=order, coordinates=coordinates,
-                                                  left_boundary=left_boundary, right_boundary=right_boundary)
+                                                  incoming_left=incoming_left, incoming_right=incoming_right)
     return Jp
 
 
@@ -226,11 +245,19 @@ def tv_apply_transpose(
         order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Tuple[
     Annotated[
@@ -280,7 +307,7 @@ def tv_apply_transpose(
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', frame, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
-                                                       left_boundary=left_boundary, right_boundary=right_boundary)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right)
     return blocks
 
 
@@ -297,11 +324,21 @@ def t3_apply_corewise_tangent(
 
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(r[0],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(r[d],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(name='J x_dot', space='P', shape='F+W+K+C+[(r[0],)]+[(r[d],)]')]:
     '''The corewise forward derivative: ``J x_dot``, the derivative of ``z(x)`` (:py:func:`t3_apply`) along
@@ -344,7 +381,7 @@ def t3_apply_corewise_tangent(
                                      core_directions=core_directions, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('apply', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions,
-                                                   left_boundary=left_boundary, right_boundary=right_boundary)
+                                                   incoming_left=incoming_left, incoming_right=incoming_right)
     return Jp
 
 
@@ -359,11 +396,19 @@ def t3_apply_corewise_transpose(
         order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Tuple[
     Annotated[
@@ -413,7 +458,7 @@ def t3_apply_corewise_transpose(
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
-                                                       left_boundary=left_boundary, right_boundary=right_boundary)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right)
     return blocks
 
 
@@ -432,11 +477,21 @@ def t3_apply_corewise_hessian(
         order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(r[0],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(r[d],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Tuple[
     Annotated[
@@ -491,7 +546,7 @@ def t3_apply_corewise_hessian(
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
                                                        sum_over_samples=sum_over_samples,
-                                                       left_boundary=left_boundary, right_boundary=right_boundary)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right)
     return blocks
 
 

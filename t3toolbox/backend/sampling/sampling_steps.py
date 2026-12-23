@@ -974,10 +974,27 @@ def identity_step(
     return value
 
 
+def _closed(
+        x:  Annotated[NDArray, Spec(shape='F+W+K+C+(r,)')],  # a side at an end bond; K where it carries the direction
+        b:  Annotated[NDArray, Spec(shape='stack+(rb,)')],  # the other side: a boundary vector, or one with jets; rb = r up to padding;
+                                                            #   stack = ~W+~C for a vector, F+W+C for a part of a message
+        lens:   contractions.GroupLengths,
+        order:  Tuple[int, ...],
+        form:   Literal['loop', 'scan'],
+) -> Annotated[NDArray, Spec(shape='F+W+K+C')]:
+    '''The two sides of a bond paired: summed over it, the jet axes multiplied as polynomials.'''
+    xnp, _, _ = get_backend(False, tree_contains_jax((x, b)))
+    if _moves(b, lens):
+        b = _at_width(b, np.shape(x)[-1], xnp)
+        return contractions.jet_contract('PWKCa,PWCa->PWKC', x, b, lens=lens, order=order, over_orders=form)
+    return xnp.sum(x * _placed(b, lens, np.shape(x)[-1], xnp), axis=-1)
+
+
 def close_step(
         out: Annotated[NDArray, Spec(shape='F+W+K+C+(r,)')],  # the outgoing end of a left side, at bond d
 
-        b:      Annotated[NDArray, Spec(shape='~W+~C+(rb,)')],  # the boundary vector of bond d; rb = r[d] up to padding
+        b:  Annotated[NDArray, Spec(shape='stack+(rb,)')],  # what arrives at bond d: a vector, or the plain part of a message; rb = r[d] up to padding;
+                                                            #   stack = ~W+~C for a vector, F+W+C for a part of a message
         *,
         lens:   contractions.GroupLengths,
         order:  Tuple[int, ...],
@@ -986,8 +1003,23 @@ def close_step(
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C')]:  # bond d closed by the vector
     '''The apply kind's ``Jp``: the direction's left side at bond ``d``, ``mu_R_dot`` (or ``mu_dot``), closed by the
     boundary vector of bond ``d`` in the right basis (a product and a sum over the last axis).'''
-    xnp, _, _ = get_backend(False, tree_contains_jax((out, b)))
-    return xnp.sum(out * _placed(b, lens, np.shape(out)[-1], xnp), axis=-1)
+    return _closed(out, b, lens, order, form)
+
+
+def close_moving_step(
+        out_dot:  Annotated[NDArray, Spec(shape='F+W+K+C+(r,)')],  # the outgoing dot of the left side, at bond d
+        b:        Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],   # the plain part of what arrives there
+        out:      Annotated[NDArray, Spec(shape='F+W+C+(q,)')],    # the outgoing left side, in the other basis
+        b_dot:    Annotated[NDArray, Spec(shape='F+W+K+C+(qb,)')],  # the dot part of what arrives
+        *,
+        lens:   contractions.GroupLengths,
+        order:  Tuple[int, ...],
+        form:   Literal['loop', 'scan'],
+        kind:   Literal['probe', 'apply', 'entries'],
+) -> Annotated[NDArray, Spec(shape='F+W+K+C')]:
+    '''The apply kind's ``Jp`` where cores beyond bond ``d`` move too: the product rule, the direction on the left of the
+    bond or on its right.'''
+    return _closed(out_dot, b, lens, order, form) + _closed(b_dot, out, lens, order, form)
 
 
 def mu_close_step(
@@ -996,7 +1028,8 @@ def mu_close_step(
         xi:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='F_leaf[i]+~W+C+(nD[i],)')],    # the leaves; F_leaf[i] =
                                                                                                 #   min(F_in[i], F)
 
-        b:      Annotated[NDArray, Spec(shape='~W+~C+(rb,)')],  # the boundary vector of bond d; rb = rG[d] up to padding
+        b:  Annotated[NDArray, Spec(shape='stack+(rb,)')],  # what arrives at bond d: a vector, or the plain part of a message; rb = rG[d] up to padding;
+                                                            #   stack = ~W+~C for a vector, F+W+C for a part of a message
         *,
         lens:   contractions.GroupLengths,
         order:  Tuple[int, ...],
@@ -1007,8 +1040,7 @@ def mu_close_step(
     ``mu_term(mu[d-1], G[d-1], xi[d-1])``, closed by the boundary vector of bond ``d`` in the right basis. (The step
     through the frame's own ``L[d-1]`` is not the point.)'''
     last = mu_step(mu[-1], G[-1], xi[-1], lens=lens, order=order, form=form)
-    xnp, _, _ = get_backend(False, tree_contains_jax((last, b)))
-    return xnp.sum(last * _placed(b, lens, np.shape(last)[-1], xnp), axis=-1)
+    return _closed(last, b, lens, order, form)
 
 
 def Jp_norm_sq_step(
@@ -1222,17 +1254,26 @@ def _placed(
     return xnp.reshape(b, (1,) * lens.P + W + (1,) * lens.K + np.shape(b)[lens.W:])
 
 
+def _moves(b: NDArray, lens: contractions.GroupLengths) -> bool:
+    '''Whether what arrives at an end is given with jet axes, ``F+W+[K]+C+(r,)``, and is not one vector, constant in the
+    jets, ``~W+~C+(r,)``. With no jets and no ``K`` the two are one shape, and the same arithmetic.'''
+    return np.ndim(b) > lens.W + lens.C + 1
+
+
 def start_vector(
-        b:       Annotated[NDArray, Spec(shape='~W+~C+(r,)')],     # the boundary vector of the sweep's end
+        b:  Annotated[NDArray, Spec(shape='stack+(r,)')],  # what arrives at the sweep's end: a boundary vector, or a part of a message;
+                                                           #   stack = ~W+~C for a vector, F+W+K+C for a part of a message
         box:     Annotated[Tuple[int, ...], Spec(value='F')],      # the full jet sizes
         stacks:  Annotated[Tuple[int, ...], Spec(value='W+K+C')],  # K for a row that carries it
         size:    int,                                              # the end bond, in the basis of the sweep's own store
         lens:    contractions.GroupLengths,                        # of the sweep
         dtype:   Any,
         xnp,
-) -> Annotated[NDArray, Spec(shape='F+W+K+C+(size,)')]:  # b in slot (0, ..., 0), zero in every other slot
-    '''The start of a sweep of the plain grade: the boundary vector of its end, as a constant polynomial on the
-    full box (a scan carry has one shape at every site).'''
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(size,)')]:  # a vector in slot (0, ..., 0), zero in every other slot
+    '''The start of a sweep: what arrives at its end, on the full box (a scan carry has one shape at every site). A
+    boundary vector is a constant polynomial.'''
+    if _moves(b, lens):
+        return xnp.broadcast_to(_at_width(b, size, xnp), box + stacks + (size,))
     corner = np.zeros(box)                                         # host: 1 in slot (0, ..., 0)
     corner[(0,) * len(box)] = 1.0
     slots_F = xnp.asarray(corner, dtype=dtype).reshape(box + (1,) * (len(stacks) + 1))
@@ -1255,11 +1296,20 @@ def start_zeros(
 
 def start_seeded(
         node:  Annotated[NDArray, Spec(shape='F+W+K+C')],     # a whole variable of the graph: the apply kind's seed
-        b:     Annotated[NDArray, Spec(shape='~W+~C+(r,)')],  # the boundary vector of the sweep's end
-        lens:  contractions.GroupLengths,                     # of the sweep
-        size:  int,                                           # the end bond, in the basis of the sweep's own store
+        b:  Annotated[NDArray, Spec(shape='stack+(r,)')],  # what arrives at the sweep's end: a boundary vector, or a part of a message;
+                                                           #   stack = ~W+~C for a vector, F+W+K+C for a part of a message
+        stacks:  Annotated[Tuple[int, ...], Spec(value='W+K+C')],  # K for a row that carries it
+        lens:    contractions.GroupLengths,                        # of the sweep
+        size:    int,                                              # the end bond, in the basis of the sweep's own store
+        order:   Tuple[int, ...],
+        form:    Literal['loop', 'scan'],
         xnp,
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(size,)')]:
     '''The start of a sweep that is a node times the boundary vector of its end. The apply kind's seed sits on the
     vector that closes bond ``d``, so its right sides start from the product.'''
-    return node[..., None] * _placed(b, lens, size, xnp)
+    if not _moves(b, lens):
+        return node[..., None] * _placed(b, lens, size, xnp)
+    b = _at_width(b, size, xnp)
+    if np.ndim(node) < lens.P + len(stacks):                       # a seed with no K, and the part of b that has it
+        return contractions.jet_contract('PWC,PWKCa->PWKCa', node, b, lens=lens, order=order, over_orders=form)
+    return contractions.jet_contract('PWKC,PWCa->PWKCa', node, b, lens=lens, order=order, over_orders=form)

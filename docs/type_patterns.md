@@ -155,7 +155,7 @@ decided before any shape is matched.
 
 | Tag | Set by | Read by |
 |---|---|---|
-| `left_open`, `right_open` | an argument named `left_boundary` or `right_boundary`: the end is open if and only if it is `'open'` (or a boolean of the tag's name in `given`) | a bracketed leg with nothing else written, `[(r[0],)]`, `[(r[d],)]`: present at an open end ([Boundary legs](boundary_legs.md)) |
+| `left_open`, `right_open` | an argument named `left_boundary` or `right_boundary`, `incoming_left` or `incoming_right`: the end is open if and only if it is `'open'` (or a boolean of the tag's name in `given`) | a bracketed leg with nothing else written, `[(r[0],)]`, `[(r[d],)]`: present at an open end ([Boundary legs](boundary_legs.md)) |
 | a flag | a boolean in `given`, or the parameter of that name in `match_types(f, locals())` | a term that writes its guard, `[W if not sum_over_samples]` |
 | `form` | the containers of the arguments that say `ragged or uniform` | section 5 |
 
@@ -345,11 +345,12 @@ module is imported. Words on the letters (`n[i] = nD[i] + nU[i]`) are not a type
 | `Annotated[RaggedOrUniform, Spec(len=..., elm_shape=...)]` | either; the same form in every argument so annotated, and `s['form']` says which |
 | `Annotated[NDArray, Spec(shape=...)]` | one array |
 | `Tuple[Annotated[..., Spec(name='V', ...)], Annotated[..., Spec(name='H', ...)]]` | a tuple of named parts |
+| `Tuple[Optional[Annotated[..., Spec(name='mu', ...)]], Any, ...]` | the same, where the function does not read the place written `Any`: whatever stands there passes |
 | `Union[...]`, `Optional[...]` | alternatives (section 4); `None`, `Literal['ones']` and `int` (one integer) in it are alternatives too |
 | a class whose fields state their types | an object of it (below) |
 
 `NDArray` and `RaggedOrUniform` are in `t3toolbox.backend.base.common`. A parameter whose annotation states no pattern is not
-read, but for `left_boundary` and `right_boundary`, whose `'open'` sets a tag (section 4).
+read, but for the boundary arguments, whose `'open'` sets a tag (section 4).
 
 ```python
 >>> from t3toolbox.backend.base.common import RaggedOrUniform

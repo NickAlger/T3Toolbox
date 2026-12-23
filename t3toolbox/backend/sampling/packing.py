@@ -322,7 +322,7 @@ def unpack_vectors(
     uniform tensor's ``shape``), and input jets whose jet sizes differed by mode come back with the largest, the extra
     coefficients zero.
 
-    The mode is the last axis. A uniform probe with an open right leg (``right_boundary='open'``) has that leg after the mode,
+    The mode is the last axis. A uniform probe with an open right leg (``incoming_right='open'``) has that leg after the mode,
     and is not of this form: move the leg first (``np.moveaxis(z, -1, 1)``).
 
     The padding is not read. On numpy each array is a view of ``packed`` (copy it before writing into it); on jax a

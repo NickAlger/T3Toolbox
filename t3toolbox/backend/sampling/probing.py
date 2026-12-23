@@ -16,9 +16,10 @@ takes a point or a frame, given a uniform one, raises a ``TypeError`` naming its
 :py:mod:`~t3toolbox.backend.sampling.ut3_sampling` or :py:mod:`~t3toolbox.backend.sampling.utv_sampling` (each names it in its
 ``See Also``).
 
-Every function here that calls the engine takes ``left_boundary=`` and ``right_boundary=``, the environment's data at
-the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default), a vector of the leg's
-size (one for all, one per base point ``C + (r,)``, or one per sample ``W + C + (r,)``), or ``'open'``, the leg open.
+Every function here that calls the engine takes ``incoming_left=`` and ``incoming_right=``, what the rest of
+the network contributes at the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default); a
+vector of the leg's size, one for all or one per sample ``W + C + (r,)``; a message, the tuple of four that a neighbouring
+piece sends; or ``'open'``, the leg open.
 In the shapes, ``[(r0,)]`` and ``[(rd,)]`` are the open legs, present only where that leg is open: the left one before
 a value's own axes, the right one after. A transpose's ``c`` carries them, and its blocks contract them. The ambient
 transposes take neither: they take no tensor and no frame; they are adjoints on the dense space, where there is no
@@ -26,7 +27,7 @@ chain to close.
 """
 import itertools
 import math
-from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
+from typing import Any, Annotated, Literal, Optional, Sequence, Tuple, Union
 
 import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.sampling.jets as jets
@@ -69,11 +70,19 @@ def t3_probe(
 
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Annotated[Tuple[NDArray, ...], Spec(name='z', space='P⊗V_i*', len='d', elm_shape='F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]')]:
     '''Probe a Tucker tensor train: contract every mode but one with the input jets, ``d`` vectors.
@@ -102,7 +111,7 @@ def t3_probe(
     match_types(t3_probe, locals(), given={'F': packing._box(order, 't3_probe')},
                 notes=packing._notes('ragged', 'ut3_sampling.ut3_probe', x=x, ww=ww))
     (z,) = sampling_variables.sampling_variables('probe', x, ww, ('z',), order=order,
-                                                 left_boundary=left_boundary, right_boundary=right_boundary)
+                                                 incoming_left=incoming_left, incoming_right=incoming_right)
     return z
 
 
@@ -125,11 +134,21 @@ def tv_probe(
 
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(rR[0],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(rL[d],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Annotated[
     Tuple[NDArray, ...], Spec(name='Jp', space='P⊗V_i*', len='d', elm_shape='F+W+K+C+[(rL[0],)]+(N[i],)+[(rR[d],)]')
@@ -159,7 +178,7 @@ def tv_probe(
     match_types(tv_probe, locals(), given={'F': packing._box(order, 'tv_probe')},
                 notes=packing._notes('ragged', 'utv_sampling.utv_probe', frame=frame, coordinates=coordinates, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('probe', frame, ww, ('Jp',), order=order, coordinates=coordinates,
-                                                  left_boundary=left_boundary, right_boundary=right_boundary)
+                                                  incoming_left=incoming_left, incoming_right=incoming_right)
     return Jp
 
 
@@ -180,11 +199,23 @@ def tv_probe_transpose(
         order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                Any,
+                Optional[Annotated[NDArray, Spec(name='mu_tilde', shape='F+W+K+C+(rL[0],)')]],
+                Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                Any,
+                Optional[Annotated[NDArray, Spec(name='nu_tilde', shape='F+W+K+C+(rR[d],)')]],
+                Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Tuple[
     Annotated[
@@ -234,7 +265,7 @@ def tv_probe_transpose(
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, None))
     (blocks,) = sampling_variables.sampling_variables('probe', frame, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
-                                                       left_boundary=left_boundary, right_boundary=right_boundary)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right)
     return blocks
 
 
@@ -325,11 +356,21 @@ def t3_probe_corewise_tangent(
 
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(r[0],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(r[d],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Annotated[
     Tuple[NDArray, ...], Spec(name='J x_dot', space='P⊗V_i*', len='d', elm_shape='F+W+K+C+[(r[0],)]+(N[i],)+[(r[d],)]')
@@ -374,7 +415,7 @@ def t3_probe_corewise_tangent(
                                      core_directions=core_directions, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('probe', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions,
-                                                   left_boundary=left_boundary, right_boundary=right_boundary)
+                                                   incoming_left=incoming_left, incoming_right=incoming_right)
     return Jp
 
 
@@ -389,11 +430,23 @@ def t3_probe_corewise_transpose(
         order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                Any,
+                Optional[Annotated[NDArray, Spec(name='mu_tilde', shape='F+W+K+C+(r[0],)')]],
+                Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                Any,
+                Optional[Annotated[NDArray, Spec(name='nu_tilde', shape='F+W+K+C+(r[d],)')]],
+                Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Tuple[
     Annotated[
@@ -455,7 +508,7 @@ def t3_probe_corewise_transpose(
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, None))
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
-                                                       left_boundary=left_boundary, right_boundary=right_boundary)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right)
     return blocks
 
 
@@ -478,11 +531,23 @@ def t3_probe_corewise_hessian(
         order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(r[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_tilde', shape='F+W+C+(r[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_tilde_dot', shape='F+W+K+C+(r[0],)')]]
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(r[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_tilde', shape='F+W+C+(r[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_tilde_dot', shape='F+W+K+C+(r[d],)')]]
+            ]
         ] = 'ones',
 ) -> Tuple[
     Annotated[
@@ -536,7 +601,7 @@ def t3_probe_corewise_hessian(
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
                                                        sum_over_samples=sum_over_samples,
-                                                       left_boundary=left_boundary, right_boundary=right_boundary)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right)
     return blocks
 
 

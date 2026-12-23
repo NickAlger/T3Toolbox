@@ -373,9 +373,9 @@ class TestSamplingObjects(_Objects):
             with self.subTest(took=took):
                 sides = dict(left_boundary=(left, S.SAMPLING_LEFT_BOUNDARY),
                              right_boundary=(right, S.SAMPLING_RIGHT_BOUNDARY))
-                z = x.probe(self.ww, order=self.order, left_boundary=left, right_boundary=right)
-                a = x.apply(self.ww, order=self.order, left_boundary=left, right_boundary=right)
-                e = x.entries(self.index, left_boundary=left, right_boundary=right)
+                z = x.probe(self.ww, order=self.order, incoming_left=left, incoming_right=right)
+                a = x.apply(self.ww, order=self.order, incoming_left=left, incoming_right=right)
+                e = x.entries(self.index, incoming_left=left, incoming_right=right)
                 s = match_types('f', x=(x.data, A.T3), ww=(self.ww, S.INPUT_JETS), index=(self.index, S.INDEX),
                                 z=(z, S.PROBE_VALUE), a=(a, S.APPLY_VALUE), e=(e, S.ENTRIES_VALUE), given=self.given,
                                 **sides)

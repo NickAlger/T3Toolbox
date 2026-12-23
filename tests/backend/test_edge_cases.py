@@ -121,8 +121,8 @@ class TestSamplingData(unittest.TestCase):
         np.random.seed(0)
         x = T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 3))
         ux, w = UT3.from_t3(x), [np.random.randn(4, N) for N in x.shape]
-        z = ut3_sampling.ut3_probe(ux.data, packing.pack_vectors(w), right_boundary='open')
-        ragged = probing.t3_probe(x.data, w, right_boundary='open')
+        z = ut3_sampling.ut3_probe(ux.data, packing.pack_vectors(w), incoming_right='open')
+        ragged = probing.t3_probe(x.data, w, incoming_right='open')
         for got, expected in zip(packing.unpack_vectors(np.moveaxis(z, -1, 1), x.shape), ragged):
             np.testing.assert_allclose(got, np.moveaxis(expected, -1, 0), atol=1e-12)
 
@@ -156,11 +156,11 @@ class TestWideBoundaryLegs(unittest.TestCase):
         for y in (x, UT3.from_t3(x)):
             samples = ww if y is x else t3t.PackedVectors.pack(ww)
             with self.subTest(type(y).__name__):
-                with self.assertRaisesRegex(ValueError, 'left_boundary'):
-                    y.apply(samples, left_boundary=a)
-                got = y.apply(samples, left_boundary=np.broadcast_to(a[:, None], (3, 3, 2)))
+                with self.assertRaisesRegex(ValueError, 'incoming_left'):
+                    y.apply(samples, incoming_left=a)
+                got = y.apply(samples, incoming_left=np.broadcast_to(a[:, None], (3, 3, 2)))
                 np.testing.assert_allclose(got, np.einsum('wr,crijk,wi,wj,wk->wc', a, X, *ww), atol=1e-11)
-                got = y.apply(samples, left_boundary=a[0])
+                got = y.apply(samples, incoming_left=a[0])
                 np.testing.assert_allclose(got, np.einsum('r,crijk,wi,wj,wk->wc', a[0], X, *ww), atol=1e-11)
 
     def test_the_ranks_to_grow_to_keep_the_tensor(self):
@@ -393,7 +393,7 @@ class TestTheFrontend(unittest.TestCase):
         x = UT3.stack(parts)
         np.testing.assert_allclose(x.sum(), [p.sum() for p in parts])
         with self.assertRaisesRegex(ValueError, 'one length'):
-            x.entries(np.zeros((3, 4), int), left_boundary='open')
+            x.entries(np.zeros((3, 4), int), incoming_left='open')
 
     def test_the_reference_refuses_what_does_not_fit(self):
         import t3toolbox.backend.reference.sampling_definitions as ref

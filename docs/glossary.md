@@ -22,10 +22,10 @@ different pages are collected at the end, in [Symbols](#symbols).
   whose result depends on them takes `left_boundary=` and `right_boundary=`: closed with ones (the default), closed
   with a given vector, or open (`'open'`). A function that returns a T3 or a frame keeps the legs, and the metric counts them in.
   [Boundary legs](boundary_legs.md)
-- **boundary data** (also: the environment's data; `left_boundary=`, `right_boundary=`). What the
-  environment contributes at a boundary bond, given as arguments. The sampling engine takes its plain
-  member, a vector on each end bond (`b_left`, `b_right`; one per base point or one per sample), as the start of its
-  plain sweeps; `'ones'` is the chain closed with ones and `'open'` the leg open. [Sampling](boundary_legs.md#sampling)
+- **boundary data** (also: the environment's data; `left_boundary=`, `right_boundary=`; in the sampling functions
+  `incoming_left=`, `incoming_right=`). What the environment contributes at a boundary bond, given as arguments: a vector on
+  each leg, `'ones'` (the default) or `'open'`; in sampling a message, of which a vector is the simplest case.
+  [Sampling](boundary_legs.md#sampling)
 - **central core** (also: central Tucker core; `C` in the `t3m` page). The `n0 × … × n(d-1)` core tensor of the Tucker
   decomposition, which a T3 stores as a tensor train. Never called a "Tucker core" here.
   [What there is to truncate](t3m_methods.md#what-there-is-to-truncate)
@@ -52,7 +52,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **environment** (also: the rest of the network). What a chain, read as a segment of a larger network, is joined to
   at its two boundary bonds. The caller knows it and supplies what a function needs of it, its
   boundary data; with nothing supplied the chain is closed with ones. What a sampled chain contributes
-  to a neighbour's environment is `'outgoing_right'` and `'outgoing_left'`. [Sampling](boundary_legs.md#sampling)
+  to a neighbour's environment is its outgoing message. [Sampling](boundary_legs.md#sampling)
 - **equivalence contract** (also: uniform equivalence contract). `to_uniform → op → to_ragged` equals the ragged op on
   the real slots; padding is don't-care. Gauge-carrying ops agree only up to gauge. A small number of operations are
   exceptions, most notably the alignment, whose two layers agree only if its fixed-point iteration runs to convergence
@@ -491,6 +491,10 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **measurement space**. Where residuals live: one scalar per sample for `entries`/`apply`, `d` vectors per sample for
   `probe`, with the plain sum-of-products inner product. [Measurement spaces](entries_apply_probe.md#5-measurement-spaces-for-fitting)
 - **misfit**. The data term of the objective, `½‖ω ⊙ (S(x) − y)‖²`. [Regularization](fitting_and_optimization.md#49-regularization-an-optional-objective-term)
+- **message** (`incoming_left=`, `incoming_right=`; `'outgoing_left'`, `'outgoing_right'`). What one piece of a chain sends
+  to its neighbour in a sampling function: one polynomial in `e1` (the cores move along the direction) and `e2` (the inputs
+  move along the seed), given as the tuple of its coefficients `(mu, mu_dot, mu_tilde, mu_tilde_dot)`, or of `nu` from the
+  right, `None` for a zero one. [Pieces that exchange messages](boundary_legs.md#pieces-that-exchange-messages)
 - **multilinear extension** (also: Taylor data, grid corner). The represented tensor as a function of `d` vectors,
   `apply`. Its derivatives at the grid corner `index` are the jet of `apply(e_index + sP)`, with
   `index_to_one_hot(index, shape)` for `e_index`.

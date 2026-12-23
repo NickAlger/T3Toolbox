@@ -1625,8 +1625,8 @@ class TestStructure(unittest.TestCase):
                     ('block_weight', inspect.Parameter.KEYWORD_ONLY, None),
                     ('full_weight', inspect.Parameter.KEYWORD_ONLY, None),
                     ('w_tilde', inspect.Parameter.KEYWORD_ONLY, None),
-                    ('left_boundary', inspect.Parameter.KEYWORD_ONLY, 'ones'),
-                    ('right_boundary', inspect.Parameter.KEYWORD_ONLY, 'ones')]
+                    ('incoming_left', inspect.Parameter.KEYWORD_ONLY, 'ones'),
+                    ('incoming_right', inspect.Parameter.KEYWORD_ONLY, 'ones')]
         for name in ALL_NAMES:
             with self.subTest(name=name):
                 parameters = inspect.signature(getattr(sdef, name)).parameters.values()

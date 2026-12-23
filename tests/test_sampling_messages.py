@@ -1,0 +1,205 @@
+# Authors: Nick Alger and Blake Christierson
+# Copyright: MIT License (2026)
+# Github: https://github.com/NickAlger/T3Toolbox
+# Documentation: https://nickalger.github.io/T3Toolbox/index.html
+"""The messages at the two ends of a chain: what arrives (``incoming_left``, ``incoming_right``) and what a piece sends
+(``outgoing_left``, ``outgoing_right``).
+
+The statement tested is the meaning of a message: a chain cut in two, each piece sampled with what the other sends, gives
+the whole. The whole is one call with no message, so it does not use the code under test; the direction and the seed are
+in both pieces, so every part of a message matters. Ragged and uniform, with stacks ``W``, ``K`` and ``C`` and with jets.
+"""
+import unittest
+
+import numpy as np
+
+import t3toolbox.backend.sampling.sampling_variables as sv
+import t3toolbox.manifold as t3m
+import t3toolbox.tucker_tensor_train as t3
+import t3toolbox.uniform_tucker_tensor_train as ut3
+
+N, n, r, D, CUT = (4, 5, 3, 4), (3, 2, 3, 2), (2, 3, 4, 3, 2), 4, 2
+W, K = (5,), (2,)
+
+
+def flat(x):
+    return np.concatenate([flat(y) for y in x]) if isinstance(x, (tuple, list)) else np.ravel(x)
+
+
+class Case:
+    """A point, a direction, samples and seeds on one layer, whole; and the arguments of a call on some of its sites."""
+
+    def __init__(self, kind, call, order, C, uniform, seed=0):
+        rng = np.random.default_rng(seed)
+        np.random.seed(seed)
+        self.kind, self.call, self.order, self.uniform = kind, call, order, uniform
+        F = tuple(a + 1 for a in order)
+        x = t3.TuckerTensorTrain.randn(N, n, r, stack_shape=C)
+        self.shape, self.masks = N, None
+        if uniform:
+            x = ut3.UniformTuckerTensorTrain.from_t3(x, N=6, n=4, r=5)
+        point = t3m.MANIFOLD.base_point(x)
+        at = point.frame.data if call == 'manifold' else x.data
+        stores = 4 if call == 'manifold' else 2
+        self.stores, self.masks = at[:stores], at[stores + 1] if uniform else ()
+        like = (point.data[1] if call == 'manifold' else x.data[:2])
+        if uniform:                                                         # padded alike: noise, its padding included
+            self.direction = tuple(rng.standard_normal(a.shape[:1] + K + a.shape[1:]) for a in like)
+            self.centers = like
+        else:
+            self.direction = tuple(tuple(rng.standard_normal(K + a.shape) for a in part) for part in like)
+            self.centers = like
+        NN = (6,) * D if uniform else N
+        real = [np.arange(m) < k for m, k in zip(NN, N)]
+        jets = lambda stack: [rng.standard_normal(stack + (m,)) * keep for m, keep in zip(NN, real)]
+        pack = np.stack if uniform else tuple
+        self.sample = pack(jets(F + W)) if kind != 'entries' else tuple(rng.integers(0, k, W) for k in N)
+        if kind == 'entries' and uniform:
+            self.sample = np.stack(self.sample)
+        self.c = {q: pack(jets(F + W + q + C)) if kind == 'probe' else rng.standard_normal(F + W + q + C) for q in ((), K)}
+        self.y = pack(jets(F + W + C)) if kind == 'probe' else rng.standard_normal(F + W + C)
+
+    def of(self, sites):
+        cut = lambda part: part[sites]
+        frame = tuple(map(cut, self.stores))
+        if self.uniform:
+            bonds = slice(sites.start, sites.stop + 1)
+            tucker = 2 if self.call == 'manifold' else 1
+            frame += (self.shape[sites], tuple(m[sites if k < tucker else bonds] for k, m in enumerate(self.masks)))
+        return frame, cut(self.sample), sites
+
+    def ask(self, sites, want, seed=None, y=False, direction=True, **messages):
+        frame, sample, sites = self.of(sites)
+        per_mode = lambda v: v[sites] if self.kind == 'probe' else v
+        args = dict(order=self.order, **messages)
+        if direction:
+            args['coordinates' if self.call == 'manifold' else 'core_directions'] = tuple(p[sites] for p in self.direction)
+        if seed is not None:
+            name, stack = seed
+            args['held'] = sv.HeldVariables(**{name: per_mode(self.c[stack])})
+        if y:
+            args['y'] = per_mode(self.y)
+            if self.call == 'manifold':
+                args['centers'] = tuple(p[sites] for p in self.centers)
+        return sv.sampling_variables(self.kind, frame, sample, want, **args)
+
+
+# what is asked: (the variable, on which calls, the arguments of ask, whether it is per site, a block pair, or one value)
+QUESTIONS = (
+    ('Jp',   ('manifold', 'corewise'), dict(), 'value'),
+    ('JtJp', ('manifold', 'corewise'), dict(seed=('JtJp_seed', K), direction=False), 'blocks'),       # J^T c
+    ('JtJp', ('manifold', 'corewise'), dict(), 'blocks'),                                             # J^T J p
+    ('Kp',   ('corewise',), dict(seed=('w_tilde', ())), 'blocks'),
+    ('z',    ('manifold', 'corewise'), dict(y=True), 'value'),
+    ('g',    ('manifold', 'corewise'), dict(y=True), 'blocks'),
+)
+
+
+class TestTwoPiecesAreTheWhole(unittest.TestCase):
+
+    def close(self, a, b, tol=1e-11):
+        a, b = flat(a), flat(b)
+        self.assertEqual(a.shape, b.shape)
+        self.assertLess(np.linalg.norm(a - b), tol * np.linalg.norm(b))
+
+    def pieces(self, case, name, kw):
+        """Three exchanges: the plain and dot parts are right after one, a seed made from them after two, the tilde
+        parts after three."""
+        left, right = slice(0, CUT), slice(CUT, D)
+        to_left = to_right = 'ones'
+        for _ in range(3):
+            to_right, to_left = (case.ask(left, (name, 'outgoing_right'), incoming_right=to_left, **kw)[1],
+                                 case.ask(right, (name, 'outgoing_left'), incoming_left=to_right, **kw)[1])
+        return (case.ask(left, (name,), incoming_right=to_left, **kw)[0],
+                case.ask(right, (name,), incoming_left=to_right, **kw)[0])
+
+    def check(self, uniform, orders=((), (2,)), stacks=((), (3,))):
+        for kind in ('probe', 'apply', 'entries'):
+            for order in orders if kind != 'entries' else ((),):
+                for C in stacks:
+                    for call in ('manifold', 'corewise'):
+                        case = Case(kind, call, order, C, uniform)
+                        for name, calls, kw, form in QUESTIONS:
+                            if call not in calls:
+                                continue
+                            with self.subTest(kind=kind, order=order, C=C, call=call, name=name, args=str(kw)):
+                                whole, = case.ask(slice(0, D), (name,), **kw)
+                                a, b = self.pieces(case, name, kw)
+                                if form == 'blocks':
+                                    self.close([tuple(p) + tuple(q) for p, q in zip(a, b)], [tuple(p) for p in whole])
+                                elif kind == 'probe':
+                                    self.close(tuple(a) + tuple(b), tuple(whole))
+                                else:                                # each piece knows the value of the whole
+                                    self.close(a, whole)
+                                    self.close(b, whole)
+
+    def test_ragged(self):
+        self.check(uniform=False)
+
+    def test_uniform(self):
+        self.check(uniform=True)
+
+
+class TestTheForms(unittest.TestCase):
+    """What an incoming message may be, on both layers."""
+
+    def cases(self, kind='probe', call='corewise', order=()):
+        for uniform in (False, True):
+            with self.subTest(uniform=uniform):
+                yield Case(kind, call, order, (3,), uniform)
+
+    def same(self, a, b):
+        np.testing.assert_allclose(flat(a), flat(b), rtol=1e-12, atol=1e-12)
+
+    def test_a_vector_is_the_message_that_does_not_move(self):
+        a = np.random.default_rng(1).standard_normal(W + (3, r[0]))
+        for case in self.cases():
+            self.same(case.ask(slice(0, D), ('Jp',), incoming_left=a), case.ask(slice(0, D), ('Jp',), incoming_left=(a, None, None, None)))
+        for case in self.cases(order=(2,)):                                 # constant in the jets as well
+            jets = np.stack([a, 0 * a, 0 * a])
+            self.same(case.ask(slice(0, D), ('Jp',), incoming_left=a), case.ask(slice(0, D), ('Jp',), incoming_left=(jets, None, None, None)))
+
+    def test_no_plain_part_is_zero(self):
+        dot = np.random.default_rng(2).standard_normal(W + K + (3, r[0]))
+        for case in self.cases():
+            args = dict(incoming_left=(None, dot, None, None))
+            zero = dict(incoming_left=(0 * dot[:, 0], dot, None, None))
+            self.assertGreater(np.linalg.norm(flat(case.ask(slice(0, D), ('Jp',), **args))), 1.0)
+            self.same(case.ask(slice(0, D), ('Jp',), **args), case.ask(slice(0, D), ('Jp',), **zero))
+
+    def test_parts_that_are_not_read_pass(self):
+        a = np.random.default_rng(3).standard_normal(W + (3, r[0]))
+        for case in self.cases():
+            for name, message in (('z', (a, 'anything', None, 7)), ('Jp', (a, None, 'anything', np.ones(1)))):
+                self.same(case.ask(slice(0, D), (name,), incoming_left=message), case.ask(slice(0, D), (name,), incoming_left=a))
+
+    def test_an_open_leg_beside_a_message(self):
+        """A moving message at the left, the right leg open: the leg's axis is one call for each unit vector."""
+        rng = np.random.default_rng(4)
+        message = (rng.standard_normal(W + (3, r[0])), rng.standard_normal(W + K + (3, r[0])), None, None)
+        for case in self.cases(kind='apply'):
+            opened, = case.ask(slice(0, D), ('Jp',), incoming_left=message, incoming_right='open')
+            for k, e in enumerate(np.eye(r[-1])):
+                self.same(opened[..., k], case.ask(slice(0, D), ('Jp',), incoming_left=message, incoming_right=e))
+
+    def test_what_is_refused(self):
+        rng = np.random.default_rng(5)
+        a, dot = rng.standard_normal(W + (3, r[0])), rng.standard_normal(W + K + (3, r[0]))
+        for case in self.cases():
+            for what, message, pattern in (('a wrong size', (a[..., :1], None, None, None), 'incoming_left'),
+                                           ('another K', (a, dot[:, :1], None, None), 'incoming_left'),
+                                           ('three parts', (a, None, None), 'incoming_left must be')):
+                with self.subTest(what=what), self.assertRaisesRegex((ValueError, TypeError), pattern):
+                    case.ask(slice(0, D), ('Jp',), incoming_left=message)
+            with self.subTest(what='two seeds, one tilde'), self.assertRaisesRegex(ValueError, 'two seeds'):
+                case.ask(slice(0, D), ('g', 'JtJp'), y=True, incoming_left=(a, None, a, None))
+            with self.subTest(what='two seeds, one tilde sent'), self.assertRaisesRegex(ValueError, 'two seeds'):
+                case.ask(slice(0, D), ('g', 'JtJp', 'outgoing_left'), y=True)
+        frame = Case('probe', 'manifold', (), (3,), False)
+        with self.assertRaisesRegex(ValueError, 'give the direction as coordinates'):
+            sv.sampling_variables('probe', frame.stores, frame.sample, ('Kp',), core_directions=(frame.stores[0], frame.stores[2]),
+                                  centers=frame.centers, y=frame.y, incoming_left=(a, dot, None, None))
+
+
+if __name__ == '__main__':
+    unittest.main()

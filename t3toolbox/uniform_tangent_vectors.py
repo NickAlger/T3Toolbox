@@ -650,11 +650,23 @@ class UT3Frame(common.ExplicitEquality):
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: keep the sample stack W
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                    Any,
+                    Optional[Annotated[NDArray, Spec(name='mu_tilde', shape='F+W+K+C+(rL[0],)')]],
+                    Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+            incoming_right: Union[
+                Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                    Any,
+                    Optional[Annotated[NDArray, Spec(name='nu_tilde', shape='F+W+K+C+(rR[d],)')]],
+                    Any  # Any: not read here
+                ]
             ] = 'ones',  # not 'open': PackedVectors has no place for an open right leg, a limitation
     ) -> Annotated[
         'UT3Cotangent',
@@ -700,10 +712,10 @@ class UT3Frame(common.ExplicitEquality):
         """
         match_types(UT3Frame.probe_transpose, locals(), given={'F': packing._box(order, 'UT3Frame.probe_transpose')},
                     notes={**ut3._sample_notes(self.shape, self.N, order, ww=ww, c=c),
-                           'right_boundary': ut3._NO_OPEN_RIGHT_LEG})
+                           'incoming_right': ut3._NO_OPEN_RIGHT_LEG})
         coordinates = utv_sampling.utv_probe_transpose(self.data, ww.array, c.array, order=order,
                                                        sum_over_samples=sum_over_samples,
-                                                       left_boundary=left_boundary, right_boundary=right_boundary)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right)
         return UT3Cotangent(self, tuple(coordinates))
 
     def apply_transpose(
@@ -717,11 +729,19 @@ class UT3Frame(common.ExplicitEquality):
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: keep the sample stack W
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[
         'UT3Cotangent',
@@ -744,7 +764,7 @@ class UT3Frame(common.ExplicitEquality):
                     notes=ut3._sample_notes(self.shape, self.N, order, ww=ww, c_array=c))
         coordinates = utv_sampling.utv_apply_transpose(self.data, ww.array, c, order=order,
                                                        sum_over_samples=sum_over_samples,
-                                                       left_boundary=left_boundary, right_boundary=right_boundary)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right)
         return UT3Cotangent(self, tuple(coordinates))
 
     def entries_transpose(
@@ -754,11 +774,19 @@ class UT3Frame(common.ExplicitEquality):
 
             sum_over_samples: bool = True,  # False: keep the sample stack W
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(rL[0],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(rR[d],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[
         'UT3Cotangent',
@@ -781,7 +809,7 @@ class UT3Frame(common.ExplicitEquality):
         match_types(UT3Frame.entries_transpose, locals(),
                     notes=ut3._sample_notes(self.shape, self.N, (), index=index, c_array=c))
         coordinates = utv_sampling.utv_entries_transpose(self.data, index, c, sum_over_samples=sum_over_samples,
-                                                         left_boundary=left_boundary, right_boundary=right_boundary)
+                                                         incoming_left=incoming_left, incoming_right=incoming_right)
         return UT3Cotangent(self, tuple(coordinates))
 
 
@@ -2055,11 +2083,21 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             ],  # input jets
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(rR[0],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+            incoming_right: Union[
+                Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(rL[d],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',  # not 'open': PackedVectors has no place for an open right leg, a limitation
     ) -> Annotated[
         'ut3.PackedVectors',
@@ -2096,9 +2134,9 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         """
         match_types(UT3Tangent.probe, locals(), given={'F': packing._box(order, 'UT3Tangent.probe')},
                     notes={**ut3._sample_notes(self.shape, self.frame.N, order, ww=ww),
-                           'right_boundary': ut3._NO_OPEN_RIGHT_LEG})
+                           'incoming_right': ut3._NO_OPEN_RIGHT_LEG})
         z = utv_sampling.utv_probe(self.frame.data, self.coordinates, ww.array, order=order,
-                                   left_boundary=left_boundary, right_boundary=right_boundary)
+                                   incoming_left=incoming_left, incoming_right=incoming_right)
         return ut3.PackedVectors(z, self.shape)
 
     def apply(
@@ -2110,11 +2148,21 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             ],  # input jets
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(rR[0],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(rL[d],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')]:
         """Contract the vector's tensor with ``ww`` in every mode (``J v``); stacked ``W + K + C``. The uniform twin
@@ -2137,17 +2185,27 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         match_types(UT3Tangent.apply, locals(), given={'F': packing._box(order, 'UT3Tangent.apply')},
                     notes=ut3._sample_notes(self.shape, self.frame.N, order, ww=ww))
         return utv_sampling.utv_apply(self.frame.data, self.coordinates, ww.array, order=order,
-                                      left_boundary=left_boundary, right_boundary=right_boundary)
+                                      incoming_left=incoming_left, incoming_right=incoming_right)
 
     def entries(
             self,
             index: Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # one array, not bool
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(rL[0],)')]],
+                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='W+K+C+(rR[0],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(rR[d],)')]],
+                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='W+K+C+(rL[d],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')]:
         """Entries of the vector's tensor at ``index`` (one integer array ``(d,) + W``, as for
@@ -2168,7 +2226,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         """
         match_types(UT3Tangent.entries, locals(), notes=ut3._sample_notes(self.shape, self.frame.N, (), index=index))
         return utv_sampling.utv_entries(self.frame.data, self.coordinates, index,
-                                        left_boundary=left_boundary, right_boundary=right_boundary)
+                                        incoming_left=incoming_left, incoming_right=incoming_right)
 
     # ---- augmented frames --------------------------------------------------------------------------------------------
     def align_augmented(

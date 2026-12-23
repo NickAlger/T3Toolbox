@@ -43,8 +43,8 @@ Four things follow, and each explains something in the code:
   Gram matrix is the identity, and the segment's norm with open legs is the norm of the whole. A wide leg closed with
   a vector `b` is an environment with Gram matrix `b bᵀ`, of rank one. This is why the metric and the gauge of a frame
   take no boundary arguments: they are right for an isometric environment and for no other.
-- **A frame has two sizes at each end.** The far legs (`rR[0]`, `rL[d]`) are the legs on which a dot partner would
-  arrive, and the two end cores (`R[0]`, `L[d-1]`) carry it through the segment. On a closed chain the partner is zero.
+- **A frame has two sizes at each end.** The far legs (`rR[0]`, `rL[d]`) are the legs on which the dot part of a message
+  arrives, and the two end cores (`R[0]`, `L[d-1]`) carry it through the segment. On a closed chain it is zero.
 - **What a sampled chain contributes to a neighbour's environment** is asked of the engine as `'outgoing_right'` and
   `'outgoing_left'`: a chain's own entries are what arrives at each site.
 - **The open form is universal.** Every function above is multilinear in what the environment contributes, so the
@@ -56,21 +56,21 @@ Four things follow, and each explains something in the code:
 | | The caller supplies | Where |
 |---|---|---|
 | open legs | `'open'`, and for a transpose a seed that carries the legs | every function with the two arguments |
-| a vector for each closed leg | a vector with stack `C`; in the sampling functions also `W + C`, one per sample | the same |
+| a vector for each closed leg | a vector with stack `C`; in the sampling functions `W + C`, one per sample | the same |
+| a message, whose parts may move | the four parts, or as many as are not zero | the sampling functions, and the engine, which also gives the messages that go out |
 
-In the sampling engine a boundary vector is the start value of the plain sweeps: `b_left` and `b_right` are arguments
-of the graph, and a rule's start is `'zeros'` or a product of named arguments. It is not contracted into the end cores
-first, because a vector that differs per sample has an axis the cores do not have. An open leg runs as extra sample
-axes.
+In the sampling engine the four parts of a message are arguments of the graph (`b_left`, `b_left_dot`, `b_left_tilde`,
+`b_left_tilde_dot`, and the same at the right), and a rule's start names the part of its own grade, or a node times one
+(the apply kind's seed). They are not contracted into the end cores first, because what differs per sample has an axis the
+cores do not have. The steps are the same with and without a message. An open leg runs as extra sample axes.
 
-**Not offered:** the partners of the table (dot, tilde, tilde-dot) as inputs. Their sweeps start from zero, which is
-the value for a chain closed with vectors. So a tangent that also varies outside the piece, a probe-kind transpose
-across a cut, and the exact Hessian across a cut can be had today only from the open form.
+The parts are the coefficients of one polynomial, in `e1` (the cores move along the direction) and `e2` (the inputs move along
+the seed): plain `1`, dot `e1`, tilde `e2`, tilde-dot `e1 e2`, and the jets are further variables of the same kind. Every rule
+of the sweeps is the product rule. So whatever a caller passes is the data of some environment, which would not be so if a
+caller could set the start of one sweep: in the apply kind `nu_tilde` starts from the seed times `nu`'s start.
 
-The engine's interface takes what the environment contributes and derives every sweep's start from it; it does not let
-a caller set the start of one sweep variable. The reason is that the starts are not independent: in the apply kind,
-`nu_tilde` at bond `d` is the seed times `nu`'s start, and a caller who set the two starts and the seed separately
-could ask for the adjoint of no function. Whatever is passed as environment data is the data of some environment.
+**Not covered:** the exact Hessian on the manifold has a term that is an inner product of two chains, and shared Tucker factors
+couple all the sites of a group. Neither is a message at a bond.
 
 ## True of today's callers, and not relied on
 
@@ -81,9 +81,9 @@ because each has, at some time, been built in by accident or proposed as a simpl
 | What holds for today's callers | What the code does instead of relying on it | A test that fails if it is relied on |
 |---|---|---|
 | a boundary vector has the stack `C` only, so it could be contracted into the end cores | the vector is the start of the plain sweeps, and may carry `W` | `tests/test_sampling_boundary.py`, vectors that differ per sample |
-| the dot, tilde and tilde-dot sweeps start from zero, so the terms through the two end cores could be skipped | the engine computes them; the step beyond a chain runs when its outgoing end is read | `TestAcrossACut` in the same file, which reads the far entries and both end cores at a cut |
-| a piece contains the last site | not yet avoided: the engine's store `G` is `(L[0..d-2], Hc[d-1])`, and the apply kind's `z` closes through `Hc[d-1]`. A piece of a T3 is sampled as a T3; a piece of a base point's point is a piece of `x.to_t3()` | |
-| what the environment contributes is one vector | at the engine's entry it is the plain member of the table above; in text for contributors, "vector" names that member only | |
+| the dot, tilde and tilde-dot sweeps start from zero, so the terms through the two end cores could be skipped | a message may start them elsewhere; the engine computes the terms, and the step beyond a chain runs when its outgoing end is read | `tests/test_sampling_messages.py` |
+| a base point is sampled whole | a piece of one, with its own centers, is sampled like the whole: the point may be read with its center at any site, so the last center `Hc[d-1]` of the piece meets the `R` basis of what arrives | `tests/test_sampling_messages.py`, `z` and `g` on a frame |
+| what the environment contributes is one vector | a vector is the message that does not move | the same file |
 | each end has one size | frames of tensors with wide legs have two sizes at each end | `tests/test_genuine_end_cores.py`, `tests/test_boundary_rule_frames.py` |
 | held variables (`mu`, `nu`, `eta` kept across queries) do not depend on the boundary | they do; with an open leg the engine accepts held variables only for values and sums | `TestRaises` in `tests/test_sampling_boundary.py` |
 | the apply kind's seed enters at the right end | open legs put the legs on the seed | `TestTransposes` in the same file |
@@ -103,4 +103,5 @@ from open results, and a test written that way states what the function means:
 
 Two pieces reproduce the whole only in rounds that follow the engine's graph: the plain chains across the cut, then
 the values and the seed, then the tilde chains across, then the blocks. One call cannot do it, since a piece's adjoint
-chains need the other piece's forward chains first. `TestAcrossACut` runs the rounds for the blocks of `g`.
+chains need the other piece's forward chains first. `TestAcrossACut` in `tests/test_sampling_boundary.py` checks single quantities
+against open results; `tests/test_sampling_messages.py` runs the rounds for every quantity, on both layers.

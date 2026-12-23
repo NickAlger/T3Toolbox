@@ -22,7 +22,7 @@ A function with ``typing.overload`` stubs has one case for each: its call is mat
 case whose parameters fit it as well (an object fits a parameter that names its class), and a call that fits none is
 refused. It records and never raises: whatever the function returns or raises passes through untouched. Beyond the
 arguments it supplies: each boolean parameter that a guard names, as a flag of its own name; ``left_open`` and
-``right_open`` from ``left_boundary`` and ``right_boundary`` when their types are not matched; ``F`` from
+``right_open`` from the boundary arguments (``left_boundary``, ``incoming_left``, ...) when their types are not matched; ``F`` from
 ``order`` (``tuple(n + 1 for n in order)``), an argument or the field of a batch. A weak reading (``[W]``, kinds) passes if any of its readings fits; the
 readings of one call take one kind. Outcomes, keyed by function and the first line of the message:
 
@@ -58,7 +58,7 @@ import numpy as np
 
 import _signature_comments
 from t3toolbox import safety
-from t3toolbox.backend.base.type_patterns import (Alternatives, Parts, Sum, _class_fields, _Fields, _fields_of, _leaves, _object_of,
+from t3toolbox.backend.base.type_patterns import (Alternatives, BOUNDARY_ARGUMENTS, Parts, Sum, _class_fields, _Fields, _fields_of, _leaves, _object_of,
                                                   _terms, is_asked_for, match_types, signature_statements, type_pattern)
 
 ENV = 'T3TOOLBOX_TYPE_TEST_MODE'
@@ -411,7 +411,7 @@ def _before(spec: _Spec, args, kwargs):
     used = {name: _of_class(c, values[name]) for name, c in spec.inputs.items() if name in passed and name != 'cls'
             and spec.signature.parameters[name].kind not in (inspect.Parameter.VAR_POSITIONAL,
                                                              inspect.Parameter.VAR_KEYWORD)}
-    for name, end in (('left_boundary', 'left_open'), ('right_boundary', 'right_open')):
+    for name, end in ((name, end + '_open') for name, end in BOUNDARY_ARGUMENTS.items()):
         if name in values and name not in used:
             given[end] = (isinstance(values[name], str) and values[name] == 'open')
     kind = values.get('kind') if isinstance(values.get('kind'), str) else None

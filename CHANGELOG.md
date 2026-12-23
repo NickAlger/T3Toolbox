@@ -7,6 +7,10 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **The sampling functions take `incoming_left=` and `incoming_right=`** in place of `left_boundary=` and `right_boundary=`: `entries`, `apply`, `probe`,
+  their transposes and Hessians, on both layers, and `sampling_variables`. `to_dense`, `norm` and the others keep the old names. Besides `'ones'`,
+  `'open'` and a vector, each takes a message: the tuple of its plain, dot, tilde and tilde-dot parts, as a neighbouring piece sends it. So a piece of a
+  chain can be sampled and differentiated inside a network that moves too (`docs/boundary_legs.md`, "Pieces that exchange messages").
 - **A sampling chain has one entry per site.** `mu[i]` is what arrives at site `i` from the left and `nu[i]` what arrives from the right,
   in every basis and grade; so `nu[i]` is the old `nu[i+1]`, and the old `mu[d]` and `nu[0]` are no entries. What a piece of a chain sends to its
   neighbours is asked of `sampling_variables` as `'outgoing_right'` and `'outgoing_left'`, each a tuple of four: the plain, dot, tilde and tilde-dot

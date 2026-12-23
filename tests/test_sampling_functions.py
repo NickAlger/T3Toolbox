@@ -480,7 +480,7 @@ class TestTheRaggedFunctions(unittest.TestCase):
                     owner = ut3s if name.startswith('ut3') else utvs if name.startswith('utv') else module
                     sig = inspect.signature(getattr(owner, name % kind))
                     names = [p for p in sig.parameters if p != 'order']
-                    self.assertEqual(names, params + ['left_boundary', 'right_boundary'])
+                    self.assertEqual(names, params + ['incoming_left', 'incoming_right'])
                     self.assertEqual([sig.parameters[p].default for p in names[-2:]], ['ones', 'ones'])
                     self.assertEqual('order' in sig.parameters, kind != 'entries')
                     if kind != 'entries':
@@ -489,7 +489,7 @@ class TestTheRaggedFunctions(unittest.TestCase):
                         self.assertIs(sig.parameters['sum_over_samples'].default, True)
             ambient = inspect.signature(getattr(module, 't3_%s_ambient_transpose' % kind))
             self.assertIs(ambient.parameters['sum_over_samples'].default, False)
-            self.assertNotIn('left_boundary', ambient.parameters)
+            self.assertNotIn('incoming_left', ambient.parameters)
 
 
 if __name__ == '__main__':

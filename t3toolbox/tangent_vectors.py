@@ -639,11 +639,23 @@ class T3Frame(common.ExplicitEquality):
             order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,           # False: keep the sample stack W
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                    Any,
+                    Optional[Annotated[NDArray, Spec(name='mu_tilde', shape='F+W+K+C+(rL[0],)')]],
+                    Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                    Any,
+                    Optional[Annotated[NDArray, Spec(name='nu_tilde', shape='F+W+K+C+(rR[d],)')]],
+                    Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[
         'T3Cotangent',
@@ -689,7 +701,7 @@ class T3Frame(common.ExplicitEquality):
                         notes=packing._notes('ragged', None, ww=ww, c=c))
         packing._require_jet_slots(s['F_in'], 'ww', 'T3Frame.probe_transpose')
         V, H = probing.tv_probe_transpose(self.data, ww, c, order=order, sum_over_samples=sum_over_samples,
-                                          left_boundary=left_boundary, right_boundary=right_boundary)
+                                          incoming_left=incoming_left, incoming_right=incoming_right)
         return T3Cotangent(self, (V, H))
 
     def apply_transpose(
@@ -700,11 +712,19 @@ class T3Frame(common.ExplicitEquality):
             order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,           # False: keep the sample stack W
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[
         'T3Cotangent',
@@ -736,7 +756,7 @@ class T3Frame(common.ExplicitEquality):
                         notes=packing._notes('ragged', None, ww=ww))
         packing._require_jet_slots(s['F_in'], 'ww', 'T3Frame.apply_transpose')
         V, H = apply.tv_apply_transpose(self.data, ww, c, order=order, sum_over_samples=sum_over_samples,
-                                        left_boundary=left_boundary, right_boundary=right_boundary)
+                                        incoming_left=incoming_left, incoming_right=incoming_right)
         return T3Cotangent(self, (V, H))
 
     def entries_transpose(
@@ -749,11 +769,19 @@ class T3Frame(common.ExplicitEquality):
 
             sum_over_samples: bool = True,  # False: keep the sample stack W
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(rL[0],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(rR[d],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[
         'T3Cotangent',
@@ -771,7 +799,7 @@ class T3Frame(common.ExplicitEquality):
         """
         match_types(T3Frame.entries_transpose, locals(), notes=packing._notes('ragged', None, index=index))
         V, H = entries.tv_entries_transpose(self.data, index, c, sum_over_samples=sum_over_samples,
-                                            left_boundary=left_boundary, right_boundary=right_boundary)
+                                            incoming_left=incoming_left, incoming_right=incoming_right)
         return T3Cotangent(self, (V, H))
 
 
@@ -1919,11 +1947,21 @@ class T3Tangent(_CoordinatesAtFrame):
 
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(rR[0],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(rL[d],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[
         Tuple[NDArray, ...], Spec(name='z', space='P⊗V_i*', len='d', elm_shape='F+W+K+C+[(rL[0],)]+(N[i],)+[(rR[d],)]')
@@ -1960,7 +1998,7 @@ class T3Tangent(_CoordinatesAtFrame):
                         notes=packing._notes('ragged', None, ww=ww))
         packing._require_jet_slots(s['F_in'], 'ww', 'T3Tangent.probe')
         return probing.tv_probe(self.frame.data, self.coordinates, ww, order=order,
-                                left_boundary=left_boundary, right_boundary=right_boundary)
+                                incoming_left=incoming_left, incoming_right=incoming_right)
 
     def apply(
             self,
@@ -1968,11 +2006,21 @@ class T3Tangent(_CoordinatesAtFrame):
 
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(rR[0],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(rL[d],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')]:
         """Contract the vector's tensor with ``ww`` in every mode (``J v``); stacked ``W + K + C``.
@@ -1995,7 +2043,7 @@ class T3Tangent(_CoordinatesAtFrame):
                         notes=packing._notes('ragged', None, ww=ww))
         packing._require_jet_slots(s['F_in'], 'ww', 'T3Tangent.apply')
         return apply.tv_apply(self.frame.data, self.coordinates, ww, order=order,
-                              left_boundary=left_boundary, right_boundary=right_boundary)
+                              incoming_left=incoming_left, incoming_right=incoming_right)
 
     def entries(
             self,
@@ -2004,11 +2052,21 @@ class T3Tangent(_CoordinatesAtFrame):
                 Spec(space='index^d', tags='int', len='d', elm_shape='W')
             ],  # one W exactly (not broadcast)
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(rL[0],)')]],
+                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='W+K+C+(rR[0],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(rR[d],)')]],
+                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='W+K+C+(rL[d],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')]:
         """Entries of the vector's tensor at ``index`` (numpy's multi-index), without forming it; stacked
@@ -2028,7 +2086,7 @@ class T3Tangent(_CoordinatesAtFrame):
         """
         match_types(T3Tangent.entries, locals(), notes=packing._notes('ragged', None, index=index))
         return entries.tv_entries(self.frame.data, self.coordinates, index,
-                                  left_boundary=left_boundary, right_boundary=right_boundary)
+                                  incoming_left=incoming_left, incoming_right=incoming_right)
 
     # ---- augmented frames --------------------------------------------------------------------------------------------
     def align_augmented(

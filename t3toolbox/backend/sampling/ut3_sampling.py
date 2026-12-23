@@ -24,13 +24,14 @@ check the ragged data first (:py:mod:`~t3toolbox.backend.sampling.packing`'s che
 :py:func:`~t3toolbox.backend.sampling.sampling_variables.frame_shape`), or use the frontend's ``PackedVectors``, which carries
 them and is checked.
 
-Every function here that calls the engine takes ``left_boundary=`` and ``right_boundary=``, the environment's data at
-the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default), a vector of the leg's
-size (one for all, one per base point ``C + (r,)``, or one per sample ``W + C + (r,)``), or ``'open'``, the leg open.
+Every function here that calls the engine takes ``incoming_left=`` and ``incoming_right=``, what the rest of
+the network contributes at the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default); a
+vector of the leg's size, one for all or one per sample ``W + C + (r,)``; a message, the tuple of four that a neighbouring
+piece sends; or ``'open'``, the leg open.
 In the shapes, ``[(r0,)]`` and ``[(rd,)]`` are the open legs, present only where that leg is open: the left one before
 a value's own axes, the right one after. A transpose's ``c`` carries them, and its blocks contract them.
 """
-from typing import Annotated, Literal, Tuple, Union
+from typing import Annotated, Any, Literal, Optional, Tuple, Union
 
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.packing as packing
@@ -70,11 +71,19 @@ def ut3_entries(
         ],
         index: Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # packed
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(r[0],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(r[d],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+C+[(r[0],)]+[(r[d],)]')]:
     """Entries of a uniform Tucker tensor train at ``index``: the uniform twin of
@@ -82,7 +91,7 @@ def ut3_entries(
     integer array ``(d,) + W`` (numpy's multi-index packed: :py:func:`~t3toolbox.backend.sampling.packing.pack_index`)."""
     match_types(ut3_entries, locals(), notes=packing._notes('uniform', 'entries.t3_entries', x=x, index=index))
     (z,) = sampling_variables.sampling_variables('entries', x, index, ('z',),
-                                                 left_boundary=left_boundary, right_boundary=right_boundary)
+                                                 incoming_left=incoming_left, incoming_right=incoming_right)
     return z
 
 
@@ -103,11 +112,19 @@ def ut3_apply(
 
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r[0],)]+[(r[d],)]')]:
     """Contract a uniform Tucker tensor train with the input jets in all modes: the uniform twin of
@@ -116,7 +133,7 @@ def ut3_apply(
     match_types(ut3_apply, locals(), given={'F': packing._box(order, 'ut3_apply')},
                 notes=packing._notes('uniform', 'apply.t3_apply', order=order, x=x, ww=ww))
     (z,) = sampling_variables.sampling_variables('apply', x, ww, ('z',), order=order,
-                                                 left_boundary=left_boundary, right_boundary=right_boundary)
+                                                 incoming_left=incoming_left, incoming_right=incoming_right)
     return z
 
 
@@ -137,11 +154,19 @@ def ut3_probe(
 
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(name='z', space='P⊗V_i*', shape='(d,)+F+W+C+[(r[0],)]+(N,)+[(r[d],)]', real='(N[i],)')]:  # packed
     """Probe a uniform Tucker tensor train (all modes but one contracted, for each mode in turn): the uniform twin of
@@ -152,7 +177,7 @@ def ut3_probe(
     match_types(ut3_probe, locals(), given={'F': packing._box(order, 'ut3_probe')},
                 notes=packing._notes('uniform', 'probing.t3_probe', order=order, x=x, ww=ww))
     (z,) = sampling_variables.sampling_variables('probe', x, ww, ('z',), order=order,
-                                                 left_boundary=left_boundary, right_boundary=right_boundary)
+                                                 incoming_left=incoming_left, incoming_right=incoming_right)
     return z
 
 
@@ -210,11 +235,21 @@ def ut3_apply_corewise_tangent(
 
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(r[0],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(r[d],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(name='J x_dot', space='P', shape='F+W+K+C+[(r[0],)]+[(r[d],)]')]:
     """The corewise forward derivative on supercores: the uniform twin of
@@ -226,7 +261,7 @@ def ut3_apply_corewise_tangent(
                                      core_directions=core_directions, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('apply', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions,
-                                                   left_boundary=left_boundary, right_boundary=right_boundary)
+                                                   incoming_left=incoming_left, incoming_right=incoming_right)
     return Jp
 
 
@@ -249,11 +284,19 @@ def ut3_apply_corewise_transpose(
         order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Tuple[
     Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)', real='(mn[i], N[i])')],
@@ -273,7 +316,7 @@ def ut3_apply_corewise_transpose(
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
-                                                       left_boundary=left_boundary, right_boundary=right_boundary)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right)
     return blocks
 
 
@@ -296,11 +339,21 @@ def ut3_entries_corewise_tangent(
             Annotated[NDArray, Spec(name='dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
         ],  # masked with the point's masks
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(r[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='W+K+C+(r[0],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(r[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='W+K+C+(r[d],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(name='J x_dot', space='Y*', shape='W+K+C+[(r[0],)]+[(r[d],)]')]:
     """The corewise forward derivative on supercores: the uniform twin of
@@ -312,7 +365,7 @@ def ut3_entries_corewise_tangent(
                                      core_directions=core_directions, index=index))
     (Jp,) = sampling_variables.sampling_variables('entries', x, index, ('Jp',),
                                                    core_directions=core_directions,
-                                                   left_boundary=left_boundary, right_boundary=right_boundary)
+                                                   incoming_left=incoming_left, incoming_right=incoming_right)
     return Jp
 
 
@@ -334,11 +387,19 @@ def ut3_entries_corewise_transpose(
 
         sum_over_samples: bool = True,  # False: W joins the blocks' stack
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(r[0],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(r[d],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Tuple[
     Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)', real='(mn[i], N[i])')],
@@ -356,7 +417,7 @@ def ut3_entries_corewise_transpose(
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('JtJp',), held=held,
                                                        sum_over_samples=sum_over_samples,
-                                                       left_boundary=left_boundary, right_boundary=right_boundary)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right)
     return blocks
 
 
@@ -381,11 +442,21 @@ def ut3_probe_corewise_tangent(
 
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(r[0],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(r[d],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Annotated[
     NDArray, Spec(name='J x_dot', space='P⊗V_i*', shape='(d,)+F+W+K+C+[(r[0],)]+(N,)+[(r[d],)]', real='(N[i],)')
@@ -400,7 +471,7 @@ def ut3_probe_corewise_tangent(
                                      core_directions=core_directions, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('probe', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions,
-                                                   left_boundary=left_boundary, right_boundary=right_boundary)
+                                                   incoming_left=incoming_left, incoming_right=incoming_right)
     return Jp
 
 
@@ -423,11 +494,23 @@ def ut3_probe_corewise_transpose(
         order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                Any,
+                Optional[Annotated[NDArray, Spec(name='mu_tilde', shape='F+W+K+C+(r[0],)')]],
+                Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                Any,
+                Optional[Annotated[NDArray, Spec(name='nu_tilde', shape='F+W+K+C+(r[d],)')]],
+                Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Tuple[
     Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)', real='(mn[i], N[i])')],
@@ -446,7 +529,7 @@ def ut3_probe_corewise_transpose(
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 1))
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
-                                                       left_boundary=left_boundary, right_boundary=right_boundary)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right)
     return blocks
 
 
@@ -478,11 +561,23 @@ def ut3_probe_corewise_hessian(
         order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(r[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_tilde', shape='F+W+C+(r[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_tilde_dot', shape='F+W+K+C+(r[0],)')]]
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(r[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_tilde', shape='F+W+C+(r[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_tilde_dot', shape='F+W+K+C+(r[d],)')]]
+            ]
         ] = 'ones',
 ) -> Tuple[
     Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)', real='(mn[i], N[i])')],
@@ -531,7 +626,7 @@ def ut3_probe_corewise_hessian(
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
                                                        sum_over_samples=sum_over_samples,
-                                                       left_boundary=left_boundary, right_boundary=right_boundary)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right)
     return blocks
 
 
@@ -558,11 +653,21 @@ def ut3_apply_corewise_hessian(
         order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(r[0],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(r[d],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Tuple[
     Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)', real='(mn[i], N[i])')],
@@ -581,7 +686,7 @@ def ut3_apply_corewise_hessian(
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
                                                        sum_over_samples=sum_over_samples,
-                                                       left_boundary=left_boundary, right_boundary=right_boundary)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right)
     return blocks
 
 
@@ -607,11 +712,21 @@ def ut3_entries_corewise_hessian(
 
         sum_over_samples: bool = True,  # False: W joins the blocks' stack
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(r[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='W+K+C+(r[0],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(r[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='W+K+C+(r[d],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Tuple[
     Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)', real='(mn[i], N[i])')],
@@ -629,6 +744,6 @@ def ut3_entries_corewise_hessian(
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('Kp',), held=held,
                                                        core_directions=core_directions,
                                                        sum_over_samples=sum_over_samples,
-                                                       left_boundary=left_boundary, right_boundary=right_boundary)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right)
     return blocks
 

@@ -56,12 +56,14 @@ STRINGS = {
             'PWKCa,PWCi,PWCb->WKCaib',      'PWCa,PWKCi,PWCb->WKCaib',          'PWCa,PWCi,PWKCb->WKCaib'],   # W kept
     'eta_top': ['PWKCa,Caib,PWCb->WKCi',    'PWCa,Caib,PWKCb->WKCi',            # a slot of eta_tilde (P6)
                 'PWCa,KCaib,PWCb->WKCi'],                                       # ... of eta_D_tilde_dot (P8)
+    'bond': ['PWKCa,PWCa->PWKC',            'PWKC,PWCa->PWKCa',                 # an end bond closed; a seed there, times a
+             'PWC,PWKCa->PWKCa'],                                               #   side (with K on the seed or on the side)
 }
 ALL_STRINGS = [(family, string) for family, strings in STRINGS.items() for string in strings]
 
 # the operand that is a leaf (mu, nu, H: the leaf xi, of two slots for a line input or full for a tilde
 # leaf) or a sample vector (xi, V: an input of its own sizes where its term has no C; a full seed where it has)
-LEAF = {'xi': 0, 'mu': 2, 'nu': 1, 'V': 1, 'H': 1}
+LEAF = {'xi': 0, 'mu': 2, 'nu': 1, 'V': 1, 'H': 1}             # none in the others
 
 SIZE = dict(a=2, i=3, b=4, o=5, c=6, j=7)  # the single axes; all different, so a transposed axis is a shape error
 

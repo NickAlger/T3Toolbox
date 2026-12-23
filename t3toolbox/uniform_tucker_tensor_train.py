@@ -21,7 +21,7 @@ import os
 import numpy as np
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Annotated, BinaryIO, Dict, Literal, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, BinaryIO, Dict, Literal, Optional, Sequence, Tuple, Union
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.backend.algebra.tt_operations as tt_operations
@@ -1114,11 +1114,19 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             index: Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # one array, not bool
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(r[0],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(r[d],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+C+[(r[0],)]+[(r[d],)]')]:
         """Entry/entries of the represented dense tensor at ``index``, evaluated without forming it: the uniform twin of
@@ -1167,7 +1175,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """
         match_types(UniformTuckerTensorTrain.entries, locals(),
                     notes=_sample_notes(self.shape, self.N, (), index=index))
-        return ut3_sampling.ut3_entries(self.data, index, left_boundary=left_boundary, right_boundary=right_boundary)
+        return ut3_sampling.ut3_entries(self.data, index, incoming_left=incoming_left, incoming_right=incoming_right)
 
     def apply(
             self,
@@ -1178,11 +1186,19 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ],  # input jets
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r[0],)]+[(r[d],)]')]:
         """Contract the represented tensor with vectors in **all** modes, without forming it: the uniform twin of
@@ -1224,7 +1240,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.apply')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww))
         return ut3_sampling.ut3_apply(self.data, ww.array, order=order,
-                                      left_boundary=left_boundary, right_boundary=right_boundary)
+                                      incoming_left=incoming_left, incoming_right=incoming_right)
 
     def probe(
             self,
@@ -1235,11 +1251,19 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ],  # input jets
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[
         'PackedVectors',
@@ -1291,10 +1315,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         match_types(UniformTuckerTensorTrain.probe, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww))
-        _require_right_leg_closed(right_boundary, 'UniformTuckerTensorTrain.probe')
+        _require_right_leg_closed(incoming_right, 'UniformTuckerTensorTrain.probe')
         return PackedVectors(ut3_sampling.ut3_probe(self.data, ww.array, order=order,
-                                                    left_boundary=left_boundary,
-                                                    right_boundary=right_boundary), self.shape)
+                                                    incoming_left=incoming_left,
+                                                    incoming_right=incoming_right), self.shape)
 
     # --------------------------------------------------------- corewise (non-manifold) sampling transposes
     def apply_corewise_transpose(
@@ -1310,11 +1334,19 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,           # False: W joins the stack
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
@@ -1367,8 +1399,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                     notes=_sample_notes(self.shape, self.N, order, ww=ww, c_array=c))
         return self._cotangent(ut3_sampling.ut3_apply_corewise_transpose(self.data, ww.array, c, order=order,
                                                                          sum_over_samples=sum_over_samples,
-                                                                         left_boundary=left_boundary,
-                                                                         right_boundary=right_boundary))
+                                                                         incoming_left=incoming_left,
+                                                                         incoming_right=incoming_right))
 
     def entries_corewise_transpose(
             self,
@@ -1377,11 +1409,19 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
             sum_over_samples: bool = True,  # False: W joins the stack
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(r[0],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(r[d],)')]],
+                    Any, Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
@@ -1399,8 +1439,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                     notes=_sample_notes(self.shape, self.N, (), index=index, c_array=c))
         return self._cotangent(ut3_sampling.ut3_entries_corewise_transpose(self.data, index, c,
                                                                            sum_over_samples=sum_over_samples,
-                                                                           left_boundary=left_boundary,
-                                                                           right_boundary=right_boundary))
+                                                                           incoming_left=incoming_left,
+                                                                           incoming_right=incoming_right))
 
     def probe_corewise_transpose(
             self,
@@ -1418,11 +1458,23 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,           # False: W joins the stack
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                    Any,
+                    Optional[Annotated[NDArray, Spec(name='mu_tilde', shape='F+W+K+C+(r[0],)')]],
+                    Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                    Any,
+                    Optional[Annotated[NDArray, Spec(name='nu_tilde', shape='F+W+K+C+(r[d],)')]],
+                    Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
@@ -1441,11 +1493,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         match_types(UniformTuckerTensorTrain.probe_corewise_transpose, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe_corewise_transpose')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww, c=c))
-        _require_right_leg_closed(right_boundary, 'UniformTuckerTensorTrain.probe_corewise_transpose')
+        _require_right_leg_closed(incoming_right, 'UniformTuckerTensorTrain.probe_corewise_transpose')
         return self._cotangent(ut3_sampling.ut3_probe_corewise_transpose(self.data, ww.array, c.array, order=order,
                                                                          sum_over_samples=sum_over_samples,
-                                                                         left_boundary=left_boundary,
-                                                                         right_boundary=right_boundary))
+                                                                         incoming_left=incoming_left,
+                                                                         incoming_right=incoming_right))
 
     def _cotangent(
             self,
@@ -1526,11 +1578,21 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(r[0],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(r[d],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[
         'PackedVectors',
@@ -1554,10 +1616,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         match_types(UniformTuckerTensorTrain.probe_corewise_tangent, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe_corewise_tangent')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww))
-        _require_right_leg_closed(right_boundary, 'UniformTuckerTensorTrain.probe_corewise_tangent')
+        _require_right_leg_closed(incoming_right, 'UniformTuckerTensorTrain.probe_corewise_tangent')
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.probe_corewise_tangent')
         z = ut3_sampling.ut3_probe_corewise_tangent(self.data, ww.array, directions, order=order,
-                                                    left_boundary=left_boundary, right_boundary=right_boundary)
+                                                    incoming_left=incoming_left, incoming_right=incoming_right)
         return PackedVectors(z, self.shape)
 
     def probe_corewise_hessian(
@@ -1584,11 +1646,23 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,           # False: W joins the stack
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(r[0],)')]],
+                    Optional[Annotated[NDArray, Spec(name='mu_tilde', shape='F+W+C+(r[0],)')]],
+                    Optional[Annotated[NDArray, Spec(name='mu_tilde_dot', shape='F+W+K+C+(r[0],)')]]
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(r[d],)')]],
+                    Optional[Annotated[NDArray, Spec(name='nu_tilde', shape='F+W+C+(r[d],)')]],
+                    Optional[Annotated[NDArray, Spec(name='nu_tilde_dot', shape='F+W+K+C+(r[d],)')]]
+                ]
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
@@ -1611,12 +1685,12 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         match_types(UniformTuckerTensorTrain.probe_corewise_hessian, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe_corewise_hessian')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww, c=c))
-        _require_right_leg_closed(right_boundary, 'UniformTuckerTensorTrain.probe_corewise_hessian')
+        _require_right_leg_closed(incoming_right, 'UniformTuckerTensorTrain.probe_corewise_hessian')
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.probe_corewise_hessian')
         return self._cotangent(ut3_sampling.ut3_probe_corewise_hessian(self.data, ww.array, c.array, directions, order=order,
                                                                        sum_over_samples=sum_over_samples,
-                                                                       left_boundary=left_boundary,
-                                                                       right_boundary=right_boundary))
+                                                                       incoming_left=incoming_left,
+                                                                       incoming_right=incoming_right))
 
     def apply_corewise_tangent(
             self,
@@ -1636,11 +1710,21 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(r[0],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(r[d],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(name='J v', space='P', shape='F+W+K+C+[(r[0],)]+[(r[d],)]')]:
         """The corewise forward derivative of :py:meth:`apply` on supercores, as :py:meth:`probe_corewise_tangent`. The
@@ -1651,7 +1735,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                     notes=_sample_notes(self.shape, self.N, order, ww=ww))
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.apply_corewise_tangent')
         return ut3_sampling.ut3_apply_corewise_tangent(self.data, ww.array, directions, order=order,
-                                                       left_boundary=left_boundary, right_boundary=right_boundary)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right)
 
     def apply_corewise_hessian(
             self,
@@ -1674,11 +1758,21 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,           # False: W joins the stack
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
+                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(r[0],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
+                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(r[d],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
@@ -1698,8 +1792,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.apply_corewise_hessian')
         return self._cotangent(ut3_sampling.ut3_apply_corewise_hessian(self.data, ww.array, c, directions, order=order,
                                                                        sum_over_samples=sum_over_samples,
-                                                                       left_boundary=left_boundary,
-                                                                       right_boundary=right_boundary))
+                                                                       incoming_left=incoming_left,
+                                                                       incoming_right=incoming_right))
 
     def entries_corewise_tangent(
             self,
@@ -1714,11 +1808,21 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                 Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+M+(r,)', value='mr')
             ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(r[0],)')]],
+                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='W+K+C+(r[0],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(r[d],)')]],
+                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='W+K+C+(r[d],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(name='J v', space='Y*', shape='W+K+C+[(r[0],)]+[(r[d],)]')]:
         """The corewise forward derivative of :py:meth:`entries` on supercores, as :py:meth:`probe_corewise_tangent`.
@@ -1728,7 +1832,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                     notes=_sample_notes(self.shape, self.N, (), index=index))
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.entries_corewise_tangent')
         return ut3_sampling.ut3_entries_corewise_tangent(self.data, index, directions,
-                                                         left_boundary=left_boundary, right_boundary=right_boundary)
+                                                         incoming_left=incoming_left, incoming_right=incoming_right)
 
     def entries_corewise_hessian(
             self,
@@ -1745,11 +1849,21 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
             sum_over_samples: bool = True,  # False: W joins the stack
 
-            left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+            incoming_left: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(r[0],)')]],
+                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='W+K+C+(r[0],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
-            right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+            incoming_right: Union[
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
+                Tuple[
+                    Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(r[d],)')]],
+                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='W+K+C+(r[d],)')]],
+                    Any, Any  # Any: not read here
+                ]
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
@@ -1768,8 +1882,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.entries_corewise_hessian')
         return self._cotangent(ut3_sampling.ut3_entries_corewise_hessian(self.data, index, c, directions,
                                                                          sum_over_samples=sum_over_samples,
-                                                                         left_boundary=left_boundary,
-                                                                         right_boundary=right_boundary))
+                                                                         incoming_left=incoming_left,
+                                                                         incoming_right=incoming_right))
 
     def sum(
             self,

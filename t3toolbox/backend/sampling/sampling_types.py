@@ -21,9 +21,9 @@ mode sizes; ``r[0]`` and ``r[d]`` the boundary legs, axes of a value where the e
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 5), (2, 2, 6, 1))
     >>> ww = [np.random.randn(7, N) for N in x.shape]                           # 7 samples, no jets
-    >>> z = x.probe(ww, left_boundary='open')                                     # the left leg open: an axis of z
+    >>> z = x.probe(ww, incoming_left='open')                                     # the left leg open: an axis of z
     >>> s = match_types('my_function', x=(x.data, T3), ww=(ww, INPUT_JETS), z=(z, PROBE_VALUE),
-    ...                 left_boundary=('open', "'open' | 'ones'"), right_boundary=('ones', "'open' | 'ones'"),
+    ...                 incoming_left=('open', "'open' | 'ones'"), incoming_right=('ones', "'open' | 'ones'"),
     ...                 given={'F': ()})
     >>> print(s['W'], s['C'], s['left_open'], z[1].shape)
     (7,) () True (7, 2, 11)

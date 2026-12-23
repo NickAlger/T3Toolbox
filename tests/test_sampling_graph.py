@@ -128,18 +128,17 @@ class TestGraph(unittest.TestCase):
         self.assertIn('_eta_tilde_top', sv._made(sv._PROBE_GRAPH))
 
     def test_every_sweep_declares_its_start(self):
-        """Each row declares its start (not chosen by grade): the plain sweeps at the boundary vector of their end
-        (an argument), the probe kind's tilde sweeps at zeros, and a row of another driver declares none."""
-        expected = {'mu': ('b_left',), 'nu': ('b_right',), 'nu_L': ('b_right',), 'mu_tilde': 'zeros',
-                    'nu_tilde': 'zeros',
-                    'mu_R_dot': 'zeros', '_frame.nu_L_dot': 'zeros', '_Jp.mu_tilde': 'zeros', '_Jp.nu_tilde': 'zeros',
-                    'nu_L_tilde': 'zeros', 'mu_dot': 'zeros', '_raw.nu_L_dot': 'zeros', 'mu_tilde_dot': 'zeros',
-                    'nu_L_tilde_dot': 'zeros'}
+        """Each row declares its start (not chosen by grade): each sweep at the part of the incoming
+        message of its own grade and end, and a row of another driver declares none."""
+        expected = {'mu': ('b_left',), 'nu': ('b_right',), 'nu_L': ('b_right',),
+                    'mu_tilde': ('b_left_tilde',), 'nu_tilde': ('b_right_tilde',), 'nu_L_tilde': ('b_right_tilde',),
+                    '_Jp.mu_tilde': ('b_left_tilde',), '_Jp.nu_tilde': ('b_right_tilde',),
+                    'mu_R_dot': ('b_left_dot',), '_frame.nu_L_dot': ('b_right_dot',),
+                    'mu_dot': ('b_left_dot',), '_raw.nu_L_dot': ('b_right_dot',),
+                    'mu_tilde_dot': ('b_left_tilde_dot',), 'nu_L_tilde_dot': ('b_right_tilde_dot',)}
         for rule in sv._PROBE_GRAPH:
             with self.subTest(name=rule.name):
                 self.assertEqual(rule.start, expected.get(rule.name))
-                if isinstance(rule.start, tuple):
-                    self.assertEqual(rule.start, (sv._BOUNDARY[rule.step[0]],))      # the vector of its own end
         problem = defs.small()
         mu_tilde, nu_tilde = sv.sampling_variables('probe', problem.frame, problem.input_jets(defs.LINE_1),
                                                    ('mu_tilde', 'nu_tilde'), order=(1,),
@@ -185,7 +184,7 @@ class TestGraph(unittest.TestCase):
         (``_boundary_vector``)."""
         read = {name for graph in sv._GRAPHS.values() for rule in graph for name in sv._deps(rule)}
         self.assertEqual(set(sv._DIRECTION_MASKS), read & sv._ARGUMENTS - {'w', 'index', 'y', 'block_weight',
-                                                                          'full_weight', 'b_left', 'b_right'})
+                                                                          'full_weight'}.union(*sv._BOUNDARY.values()))
         self.assertEqual(sv._DIRECTION_MASKS, {'V': 'coordinates', 'H': 'coordinates', 'Vc': 'coordinates',
                                                'D_dot': 'D', 'G_dot': 'G'})
 
@@ -265,9 +264,9 @@ class TestGraph(unittest.TestCase):
                 with self.subTest(graph=repr(key), name=rule.name):
                     self.assertTrue(set(sv._deps(rule)) <= made | stores | sv._ARGUMENTS)
                     self.assertTrue(callable(getattr(sampling_steps, rule.step[1], None)))
-                    if rule.step[0] in ('left', 'right'):           # zeros, or the vector of its end after a node
-                        self.assertTrue(rule.start == sv._ZEROS or (rule.start[-1] == sv._BOUNDARY[rule.step[0]]
-                                                                     and set(rule.start[:-1]) <= made))
+                    if rule.step[0] in ('left', 'right'):           # a part of its end's message, maybe after a node
+                        self.assertIn(rule.start[-1], sv._BOUNDARY[rule.step[0]])
+                        self.assertTrue(set(rule.start[:-1]) <= made)
                     else:
                         self.assertIsNone(rule.start)
 
@@ -294,13 +293,13 @@ class TestGraph(unittest.TestCase):
             sv._manifold(tuple(rule for rule in sv._APPLY_ROWS if rule.name != 'H_tilde'), 'apply')
 
     def test_the_starts_of_the_apply_kind(self):
-        """The apply kind's right tilde sweeps start from the seed times the right boundary vector; its tilde-dot
-        sweep from zeros."""
+        """The apply kind's right tilde sweeps start from the seed times what arrives at the right, its tilde-dot sweep
+        from the seed times the dot part of it; a dot sweep from the dot part at its end."""
         starts = {rule.name: rule.start for rule in sv._GRAPHS['apply', '_manifold'] if rule.start is not None}
         self.assertEqual(starts, {'mu': ('b_left',), 'nu': ('b_right',), 'nu_L': ('b_right',),
                                   'nu_tilde': ('w_tilde', 'b_right'), 'nu_L_tilde': ('w_tilde', 'b_right'),
-                                  'mu_R_dot': 'zeros', '_frame.nu_L_dot': 'zeros', 'mu_dot': 'zeros',
-                                  '_raw.nu_L_dot': 'zeros', 'nu_L_tilde_dot': 'zeros',
+                                  'mu_R_dot': ('b_left_dot',), '_frame.nu_L_dot': ('b_right_dot',), 'mu_dot': ('b_left_dot',),
+                                  '_raw.nu_L_dot': ('b_right_dot',), 'nu_L_tilde_dot': ('w_tilde', 'b_right_dot'),
                                   '_Jp.nu_tilde': ('JtJp_seed', 'b_right')})
 
     def test_the_earlier_applicable_row_wins_on_apply(self):
@@ -315,7 +314,9 @@ class TestGraph(unittest.TestCase):
                 every_fact = frozenset().union(*(rule.needs for rule in rules)) | {'_manifold', 'centers'}
                 chosen = [rule for rule in sv._closure('apply', (name,), held_for(every_fact), every_fact) if rule.name == name]
                 self.assertEqual(chosen, [rules[0]])
-        self.assertEqual([rule.reads for rule in rows['Jp']], [('_out.mu_R_dot', 'b_right'), ('_out.mu_dot', 'b_right')])
+        self.assertEqual([rule.reads for rule in rows['Jp']], [
+            ('_out.mu_R_dot', 'b_right', '_out.mu', 'b_right_dot'), ('_out.mu_dot', 'b_right', '_out.mu', 'b_right_dot'),
+            ('_out.mu_R_dot', 'b_right'), ('_out.mu_dot', 'b_right')])
 
     def test_a_zero_name_is_not_made(self):
         for kind in ('apply', 'entries'):

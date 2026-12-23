@@ -304,26 +304,39 @@ They are not names of those kinds: asking for one raises, and the message says w
 
 ## Boundary data
 
-A chain is a segment in an environment: whatever the rest of a network contributes at the two end bonds is the
-environment's data, the arguments `left_boundary=` and `right_boundary=`. The engine takes its plain member, a
-vector on each end bond: `b_left` on bond 0 (size `rL_0`) and `b_right` on bond `d` (size `rR_d`). Each is `'ones'`
-(the default), a vector with no stack, one per sample and base point (`W + C + (r,)`), or
-`'open'`, the leg open. The engine derives every start from them; no start is set by the caller:
+A chain is a segment in an environment. What the rest of a network contributes at an end bond is a **message**, the
+arguments `incoming_left=` and `incoming_right=`. It is one polynomial, in `e1`, which moves the cores along the direction,
+and `e2`, which moves the inputs along the seed, with `e1² = e2² = 0`; and it is given as the tuple of its coefficients of
+`1, e1, e2, e1 e2`, `None` where one is zero:
 
-| Chain | Closed with ones (the default) | A given vector | The leg open |
-| --- | --- | --- | --- |
-| `mu` | `mu[0]` = ones | `mu[0] = b_left` | the identity on the leg |
-| `nu`, `nu_L` | `nu[d-1]` = ones | `nu[d-1] = b_right` | the identity on the leg |
-| `nu_tilde`, `nu_L_tilde` of `apply` and `entries` | the seed times ones | the seed times `b_right` | the seed, which carries the legs |
-| every dot, tilde-dot and `probe` tilde chain | zero | zero | zero |
+| The coefficient of | At the left | Its leg at a frame | At the right | Its leg at a frame | Shape |
+| --- | --- | --- | --- | --- | --- |
+| `1` | `mu` | `rL_0` | `nu` | `rR_d` | `F + W + C + (r,)` |
+| `e1` | `mu_dot` | `rR_0` | `nu_dot` | `rL_d` | `F + W + K + C + (r,)` |
+| `e2` | `mu_tilde` | `rL_0` | `nu_tilde` | `rR_d` | `F + W + C + (r,)`, for `JtJp` with `K` before `C` |
+| `e1 e2`, on a corewise point | `mu_tilde_dot` | `r_0` | `nu_tilde_dot` | `r_d` | `F + W + K + C + (r,)` |
 
-`z` and `Jp` of `apply` and `entries` close bond `d` with `b_right`.
+The shorter forms: one vector, `(r,)` or one per sample and base point `W + C + (r,)`, is the message that does not move;
+`'ones'` (the default) is the vector of ones; `'open'` leaves the leg open. Every chain starts from the coefficient of its own
+grade: `mu[0]` is the plain part of `incoming_left`, `mu_dot[0]` its dot part, `nu[d-1]` the plain part of `incoming_right`,
+and so on. For `apply` and `entries` the seed is one array, which every piece is given. It multiplies what arrives at bond `d`,
+so `nu_tilde` starts from the seed times `nu`, and no tilde part is read.
 
-**What a piece sends** is asked for by name: `'outgoing_right'` is what the chain contributes to a neighbour joined at
-bond `d`, one per sample, and `'outgoing_left'` what it contributes at bond 0. Each is a tuple of four, `(mu, mu_dot,
-mu_tilde, mu_tilde_dot)` on the right and the same of `nu` on the left, `None` for what does not move in the call. A
-neighbour sampled with the first of them as its boundary vector reproduces the whole ([boundary
-legs](boundary_legs.md#sampling)).
+What each quantity reads, at each end:
+
+| | `probe` | `apply`, `entries` |
+| --- | --- | --- |
+| `z` | plain | plain |
+| `Jp` | plain, dot | plain, dot |
+| `g`, and a transpose | plain, tilde | plain |
+| `JtJp` | plain, dot, tilde | plain, dot |
+| `Kp` | all four | plain, dot |
+
+The other parts pass unread.
+
+**What a piece sends** is asked for by name, `'outgoing_right'` at bond `d` and `'outgoing_left'` at bond 0, in the form of an
+incoming message: one piece's `outgoing_right` is the next one's `incoming_left`. It has the parts that move in the call, `None`
+for the others. [Boundary legs](boundary_legs.md#pieces-that-exchange-messages) shows two pieces that reproduce the whole.
 
 **An open leg** is an axis of each variable that carries it, after the stacks: the left leg before the variable's
 own axes, the right one after (`P + W + [K] + C + (r0, size, rd)`, each leg only where open). A value carries both;

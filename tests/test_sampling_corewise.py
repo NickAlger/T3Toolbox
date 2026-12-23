@@ -163,13 +163,13 @@ class TestAgainstTheManifoldCall(unittest.TestCase):
             with self.subTest(name=name):
                 for x_, y_ in zip(tsv.arrays_of(a), tsv.arrays_of(b)):
                     self.assertLessEqual(defs.relative_error(x_, y_), 1e-13)
-        legs = dict(left_boundary='open', right_boundary='open')
+        legs = dict(incoming_left='open', incoming_right='open')
         (z,) = sv.sampling_variables('probe', (B, G), ww, ('z',), **legs)
         (z_frame,) = sv.sampling_variables('probe', (B, G, G, G), ww, ('z',), centers=(B, G), **legs)
         for a, b in zip(z, z_frame):
             self.assertLessEqual(defs.relative_error(a, b), 1e-13)
-        with self.assertRaisesRegex(ValueError, r'right_boundary and frame\.G\[2\] disagree on rL\[3\]'):
-            sv.sampling_variables('probe', (B, G), ww, ('z',), right_boundary=np.ones(3))
+        with self.assertRaisesRegex(ValueError, r'incoming_right and frame\.G\[2\] disagree on rL\[3\]'):
+            sv.sampling_variables('probe', (B, G), ww, ('z',), incoming_right=np.ones(3))
         wide = dG[:2] + (np.concatenate([dG[2], dG[2][..., :1]], axis=-1),)     # bond d of G_dot, one more
         with self.assertRaisesRegex(ValueError, r"core_directions\.G_dot\[2\] has shape \(3, 2, 3\), where the point's "
                                                 r'TT core G\[2\] has the axes \(3, 2, 2\)$'):

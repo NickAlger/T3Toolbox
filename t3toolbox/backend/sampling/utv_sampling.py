@@ -18,13 +18,14 @@ These are the bare Jacobian ``𝒥`` (no gauge projector ``Π``) and its transpo
 ``(V, H)`` at the frame, **re-masked** with the frame's gauge masks over the new tangent stack (the real block is
 unchanged bit for bit).
 
-Every function here that calls the engine takes ``left_boundary=`` and ``right_boundary=``, the environment's data at
-the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default), a vector of the leg's
-size (one for all, one per base point ``C + (r,)``, or one per sample ``W + C + (r,)``), or ``'open'``, the leg open.
+Every function here that calls the engine takes ``incoming_left=`` and ``incoming_right=``, what the rest of
+the network contributes at the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default); a
+vector of the leg's size, one for all or one per sample ``W + C + (r,)``; a message, the tuple of four that a neighbouring
+piece sends; or ``'open'``, the leg open.
 In the shapes, ``[(r0,)]`` and ``[(rd,)]`` are the open legs, present only where that leg is open: the left one before
 a value's own axes, the right one after. A transpose's ``c`` carries them, and its blocks contract them.
 """
-from typing import Annotated, Literal, Tuple, Union
+from typing import Annotated, Any, Literal, Optional, Tuple, Union
 
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.sampling.jets as jets
@@ -69,11 +70,21 @@ def utv_probe(
 
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(rR[0],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(rL[d],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Annotated[
     NDArray, Spec(name='Jp', space='P⊗V_i*', shape='(d,)+F+W+K+C+[(rL[0],)]+(N,)+[(rR[d],)]', real='(N[i],)')
@@ -87,7 +98,7 @@ def utv_probe(
                                      ww=ww))
     (Jp,) = sampling_variables.sampling_variables('probe', frame, ww, ('Jp',), order=order,
                                                    coordinates=tuple(coordinates),
-                                                   left_boundary=left_boundary, right_boundary=right_boundary)
+                                                   incoming_left=incoming_left, incoming_right=incoming_right)
     return Jp
 
 
@@ -116,11 +127,21 @@ def utv_apply(
 
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(rR[0],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(rL[d],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(name='Jp', space='P', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.apply.tv_apply` (the bare ``J``, no gauge projector): one
@@ -131,7 +152,7 @@ def utv_apply(
                                      ww=ww))
     (Jp,) = sampling_variables.sampling_variables('apply', frame, ww, ('Jp',), order=order,
                                                    coordinates=tuple(coordinates),
-                                                   left_boundary=left_boundary, right_boundary=right_boundary)
+                                                   incoming_left=incoming_left, incoming_right=incoming_right)
     return Jp
 
 
@@ -158,11 +179,21 @@ def utv_entries(
         ],  # read through the frame's masks
         index: Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # packed
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(rL[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='W+K+C+(rR[0],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(rR[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='W+K+C+(rL[d],)')]],
+                Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(name='Jp', space='Y*', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.entries.tv_entries` (the bare ``J``, no gauge projector):
@@ -173,7 +204,7 @@ def utv_entries(
                                      index=index))
     (Jp,) = sampling_variables.sampling_variables('entries', frame, index, ('Jp',),
                                                    coordinates=tuple(coordinates),
-                                                   left_boundary=left_boundary, right_boundary=right_boundary)
+                                                   incoming_left=incoming_left, incoming_right=incoming_right)
     return Jp
 
 
@@ -263,11 +294,23 @@ def utv_probe_transpose(
         order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                Any,
+                Optional[Annotated[NDArray, Spec(name='mu_tilde', shape='F+W+K+C+(rL[0],)')]],
+                Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                Any,
+                Optional[Annotated[NDArray, Spec(name='nu_tilde', shape='F+W+K+C+(rR[d],)')]],
+                Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Tuple[
     Annotated[NDArray, Spec(name='V', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(nU, N)', real='(mnU[i], N[i])')],
@@ -285,8 +328,8 @@ def utv_probe_transpose(
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 1))
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('probe', frame, ww, ('JtJp',), order=order, held=held,
                                                                    sum_over_samples=sum_over_samples,
-                                                                   left_boundary=left_boundary,
-                                                                   right_boundary=right_boundary)
+                                                                   incoming_left=incoming_left,
+                                                                   incoming_right=incoming_right)
     return _remasked_transpose_output(frame, V_tilde, H_tilde)
 
 
@@ -313,11 +356,19 @@ def utv_apply_transpose(
         order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Tuple[
     Annotated[NDArray, Spec(name='V', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(nU, N)', real='(mnU[i], N[i])')],
@@ -336,8 +387,8 @@ def utv_apply_transpose(
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('apply', frame, ww, ('JtJp',), order=order, held=held,
                                                                    sum_over_samples=sum_over_samples,
-                                                                   left_boundary=left_boundary,
-                                                                   right_boundary=right_boundary)
+                                                                   incoming_left=incoming_left,
+                                                                   incoming_right=incoming_right)
     return _remasked_transpose_output(frame, V_tilde, H_tilde)
 
 
@@ -363,11 +414,19 @@ def utv_entries_transpose(
 
         sum_over_samples: bool = True,  # False: W joins the blocks' stack
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(rL[0],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(rR[d],)')]],
+                Any, Any, Any  # Any: not read here
+            ]
         ] = 'ones',
 ) -> Tuple[
     Annotated[NDArray, Spec(name='V', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(nU, N)', real='(mnU[i], N[i])')],
@@ -385,7 +444,7 @@ def utv_entries_transpose(
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('entries', frame, index, ('JtJp',), held=held,
                                                                    sum_over_samples=sum_over_samples,
-                                                                   left_boundary=left_boundary,
-                                                                   right_boundary=right_boundary)
+                                                                   incoming_left=incoming_left,
+                                                                   incoming_right=incoming_right)
     return _remasked_transpose_output(frame, V_tilde, H_tilde)
 

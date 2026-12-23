@@ -1443,22 +1443,22 @@ class TestDispatch(unittest.TestCase):
         pw = ut3.PackedVectors.pack(ww, N=u.N)
         a_np, b_np = np.random.randn(2, 2), np.random.randn(3)          # a: one per sample, W + (r0,)
         a, b = jnp.asarray(a_np), jnp.asarray(b_np)
-        legs = dict(left_boundary='open', right_boundary='open')
+        legs = dict(incoming_left='open', incoming_right='open')
         for y, w in ((x, ww), (u, pw)):
             with self.subTest(layer=type(y).__name__):
-                self.assert_jit_jax(lambda y, w, va, vb: y.apply(w, left_boundary=va, right_boundary=vb), y, w, a, b)
-                self.assert_jit_jax(lambda y, w, va: y.probe(w, left_boundary=va, right_boundary='ones'), y, w, a)
+                self.assert_jit_jax(lambda y, w, va, vb: y.apply(w, incoming_left=va, incoming_right=vb), y, w, a, b)
+                self.assert_jit_jax(lambda y, w, va: y.probe(w, incoming_left=va, incoming_right='ones'), y, w, a)
                 self.assert_jit_jax(lambda y, w: y.apply(w, **legs), y, w)
-                self.assert_jit_jax(lambda y, w: y.probe(w, left_boundary='open'), y, w)
+                self.assert_jit_jax(lambda y, w: y.probe(w, incoming_left='open'), y, w)
                 z = y.apply(w, **legs)
                 self.assert_jit_jax(lambda y, w, c: y.apply_corewise_transpose(w, c, **legs).data[:2], y, w, z)
                 self.assertLess(np.max(np.abs(np.asarray(jax.jit(lambda y, w, va: y.apply(
-                    w, left_boundary=va, right_boundary='open'))(y, w, a)) - x_np.apply(ww_np, left_boundary=a_np,
-                                                                                    right_boundary='open'))), 1e-10)
+                    w, incoming_left=va, incoming_right='open'))(y, w, a)) - x_np.apply(ww_np, incoming_left=a_np,
+                                                                                    incoming_right='open'))), 1e-10)
         T = x_np.apply(ww_np, **legs)                                   # d/da sum_w a[w] T(w) b = T(w) b
         for y, w in ((x_np, ww_np), (ut3.UniformTuckerTensorTrain.from_t3(x_np), ut3.PackedVectors.pack(ww_np, N=u.N))):
             with self.subTest(layer=type(y).__name__, grad=True):
-                g = jax.grad(lambda va: y.apply(w, left_boundary=va, right_boundary=b).sum())(a)
+                g = jax.grad(lambda va: y.apply(w, incoming_left=va, incoming_right=b).sum())(a)
                 self._leaves_all_jax(g)
                 self.assertLess(np.max(np.abs(np.asarray(g) - np.einsum('wab,b->wa', T, b_np))), 1e-10)
 
@@ -2808,6 +2808,20 @@ class TestDispatch(unittest.TestCase):
         for a, b in zip(ragged, uniform):
             self.assertEqual(a.shape, b.shape)
             self.assertLess(float(jnp.abs(a - b).max()), 1e-9 * float(jnp.abs(a).max()))
+
+    def test_jit_the_incoming_messages(self):
+        """A message with every part traced, both layers: the exact curvature in an environment that moves; and its gradient."""
+        import t3toolbox.backend.sampling.probing as probing
+        import t3toolbox.backend.sampling.ut3_sampling as ut3_sampling
+        x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 3, 2, 3)).to_jax()
+        ww, c = (tuple(jnp.array(np.random.randn(7, N)) for N in x.shape) for _ in range(2))
+        left, right = (tuple(jnp.array(np.random.randn(7, k)) for _ in range(4)) for k in (2, 3))
+        ragged = lambda y, l, r: probing.t3_probe_corewise_hessian(y.data, ww, c, y.data, incoming_left=l, incoming_right=r)
+        self.assert_jit_jax(ragged, x, left, right)
+        u, pad = ut3.UniformTuckerTensorTrain.from_t3(x, r=4), lambda vs: jnp.stack([jnp.pad(v, ((0, 0), (0, 6 - v.shape[1]))) for v in vs])
+        self.assert_jit_jax(lambda y, l, r: ut3_sampling.ut3_probe_corewise_hessian(
+            y.data, pad(ww), pad(c), y.data[:2], incoming_left=l, incoming_right=r), u, left, right)
+        self._leaves_all_jax(jax.grad(lambda l: sum(jnp.sum(b) for part in ragged(x.to_numpy(), l, right) for b in part))(left))
 
     def test_jit_uniform_boundary_arguments(self):
         """The boundary arguments on the uniform layer: a traced closing vector, an open leg, end masks with gaps."""

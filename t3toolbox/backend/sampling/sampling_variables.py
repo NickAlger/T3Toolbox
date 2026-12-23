@@ -25,16 +25,16 @@ start)``.
 - ``reads``: the step's arrays, in order, each a name of one of three disjoint namespaces: a variable some row
   makes; a store (``D``, ``U``, ``L``, ``R`` of the frame, and ``G``, the base point's TT cores); an argument of the
   call (``w``, the sample; ``y``; ``block_weight``; ``full_weight``; ``Vc``; the directions; ``b_left``,
-  ``b_right``, the boundary vectors). A sweep's carry is its first argument and is not listed; its first read is the
+  ``b_right`` and their moving parts, what arrives at the ends). A sweep's carry is its first argument and is not listed; its first read is the
   TT store it sweeps through, and that store's end bond sizes its start value (``R`` for ``nu``, ``G`` for ``nu_L``:
   with tails they differ).
 - ``needs``: the facts of the call the row requires: the arguments given (``y``, ``centers``, ``coordinates``,
   ``core_directions``) and the call type (``_manifold``, ``_corewise``).
 - ``carries_K``: whether the row runs with the call's stack of directions ``K``, or with ``K = 0``.
-- ``start``: for a sweep, its start value, one of three forms: ``'zeros'`` (a tilde, dot or tilde-dot sweep);
-  ``(b,)``, the argument of the sweep's end, ``b_left`` for a left sweep and ``b_right`` for a right one (the plain
-  grade); or ``(node, b)``, a node of the graph times that argument, written ``node · b`` in the tables (the apply
-  kind's seed, which sits on the vector that closes bond ``d``). ``None`` for the other drivers. The forms are
+- ``start``: for a sweep, its start value: ``(b,)``, a coefficient of the message that arrives at the sweep's end, of the
+  sweep's own grade (``b_left``, ``b_left_dot``, ``b_left_tilde``, ``b_left_tilde_dot``, and ``b_right`` likewise; zero
+  where the message has none); or ``(node, b)``, a node of the graph times one, written ``node · b`` in the tables (the
+  apply kind's seed, which multiplies what arrives at bond ``d``). ``None`` for the other drivers. The forms are
   checked when the graphs are built, at import. A start is not read per site, so its names are not among
   the reads; what a row depends on is its reads and its start's names (``_deps``), and every walk of the graph (the
   closure, the dtype count, the twins, the corewise derivation) reads both.
@@ -74,11 +74,11 @@ The graph of the probe kind on a manifold frame (the graph of a corewise point i
 | `y_block_norm_sq` | whole | `r_block_norm_sq_step` | `y`, `block_weight`, `full_weight` | `y` | no |  |
 | `w_tilde` | whole | `w_tilde_step` | `r`, `block_weight`, `full_weight` |  | no |  |
 | `xi_tilde` | site | `xi_tilde_step` | `D`, `w_tilde` |  | no |  |
-| `mu_tilde` | left | `mu_tilde_step` | `L`, `mu`, `xi`, `xi_tilde` |  | no | zeros |
-| `nu_tilde` | right | `nu_tilde_step` | `R`, `nu`, `xi`, `xi_tilde` |  | no | zeros |
+| `mu_tilde` | left | `mu_tilde_step` | `L`, `mu`, `xi`, `xi_tilde` |  | no | b_left_tilde |
+| `nu_tilde` | right | `nu_tilde_step` | `R`, `nu`, `xi`, `xi_tilde` |  | no | b_right_tilde |
 | `eta_tilde` | site | `eta_tilde_step` | `mu_tilde`, `mu`, `U`, `nu_tilde`, `nu` |  | no |  |
 | `_eta_tilde_top` | site | `eta_tilde_top_step` | `mu_tilde`, `mu`, `U`, `nu_tilde`, `nu`, `w` |  | no |  |
-| `nu_L_tilde` | right | `nu_tilde_step` | `G`, `nu_L`, `xi`, `xi_tilde` | `centers` | no | zeros |
+| `nu_L_tilde` | right | `nu_tilde_step` | `G`, `nu_L`, `xi`, `xi_tilde` | `centers` | no | b_right_tilde |
 | `eta_D_tilde` | site | `eta_tilde_step` | `mu_tilde`, `mu`, `G`, `nu_L_tilde`, `nu_L` | `centers` | no |  |
 | `_eta_D_tilde_top` | site | `eta_tilde_top_step` | `mu_tilde`, `mu`, `G`, `nu_L_tilde`, `nu_L`, `w` | `centers` | no |  |
 | `V_tilde` | site | `V_tilde_step` | `_eta_D_tilde_top`, `eta_D`, `w`, `w_tilde` | `_corewise` | no |  |
@@ -87,12 +87,12 @@ The graph of the probe kind on a manifold frame (the graph of a corewise point i
 | `H_tilde` | site | `H_tilde_step` | `mu_tilde`, `mu`, `xi_tilde`, `xi`, `nu_tilde`, `nu` |  | no |  |
 | `g` | whole | `g_step` | `V_tilde`, `H_tilde` |  | no |  |
 | `xi_U_dot` | site | `xi_dot_step` | `V`, `w` | `coordinates` | yes | |
-| `mu_R_dot` | left | `mu_dot_step` | `R`, `mu`, `xi`, `xi_U_dot`, `U`, `H` | `coordinates` | yes | zeros |
-| `_frame.nu_L_dot` | right | `nu_dot_step` | `L`, `nu`, `xi`, `xi_U_dot`, `U`, `H` | `coordinates` | yes | zeros |
+| `mu_R_dot` | left | `mu_dot_step` | `R`, `mu`, `xi`, `xi_U_dot`, `U`, `H` | `coordinates` | yes | b_left_dot |
+| `_frame.nu_L_dot` | right | `nu_dot_step` | `L`, `nu`, `xi`, `xi_U_dot`, `U`, `H` | `coordinates` | yes | b_right_dot |
 | `_frame.eta_D_dot` | site | `eta_dot_step` | `mu_R_dot`, `R`, `mu`, `H`, `L`, `_frame.nu_L_dot`, `nu` | `coordinates` | yes | |
 | `xi_dot` | site | `xi_dot_step` | `D_dot`, `w` | `core_directions` | yes |  |
-| `mu_dot` | left | `mu_dot_step` | `G`, `mu`, `xi`, `xi_dot`, `G`, `G_dot` | `centers`, `core_directions` | yes | zeros |
-| `_raw.nu_L_dot` | right | `nu_dot_step` | `G`, `nu_L`, `xi`, `xi_dot`, `G`, `G_dot` | `centers`, `core_directions` | yes | zeros |
+| `mu_dot` | left | `mu_dot_step` | `G`, `mu`, `xi`, `xi_dot`, `G`, `G_dot` | `centers`, `core_directions` | yes | b_left_dot |
+| `_raw.nu_L_dot` | right | `nu_dot_step` | `G`, `nu_L`, `xi`, `xi_dot`, `G`, `G_dot` | `centers`, `core_directions` | yes | b_right_dot |
 | `_raw.eta_D_dot` | site | `eta_dot_step` | `mu_dot`, `G`, `mu`, `G_dot`, `G`, `_raw.nu_L_dot`, `nu_L` | `centers`, `core_directions` | yes |  |
 | `nu_L_dot` | whole | `identity_step` | `_raw.nu_L_dot` | `core_directions` | yes |  |
 | `nu_L_dot` | whole | `identity_step` | `_frame.nu_L_dot` | `coordinates` | yes | |
@@ -102,8 +102,8 @@ The graph of the probe kind on a manifold frame (the graph of a corewise point i
 | `Jp` | site | `Jp_step` | `_raw.eta_D_dot`, `D`, `eta_D`, `D_dot` | `core_directions` | yes |  |
 | `Jp_norm_sq` | whole | `Jp_norm_sq_step` | `Jp`, `block_weight`, `full_weight` |  | yes |  |
 | `xi_tilde_dot` | site | `xi_tilde_dot_step` | `D_dot`, `w_tilde` | `core_directions` | yes |  |
-| `mu_tilde_dot` | left | `mu_tilde_dot_step` | `G`, `mu_dot`, `mu_tilde`, `mu`, `xi_tilde_dot`, `xi_dot`, `xi_tilde`, `xi`, `G_dot` | `centers`, `core_directions` | yes | zeros |
-| `nu_L_tilde_dot` | right | `nu_tilde_dot_step` | `G`, `_raw.nu_L_dot`, `nu_L_tilde`, `nu_L`, `xi_tilde_dot`, `xi_dot`, `xi_tilde`, `xi`, `G_dot` | `centers`, `core_directions` | yes | zeros |
+| `mu_tilde_dot` | left | `mu_tilde_dot_step` | `G`, `mu_dot`, `mu_tilde`, `mu`, `xi_tilde_dot`, `xi_dot`, `xi_tilde`, `xi`, `G_dot` | `centers`, `core_directions` | yes | b_left_tilde_dot |
+| `nu_L_tilde_dot` | right | `nu_tilde_dot_step` | `G`, `_raw.nu_L_dot`, `nu_L_tilde`, `nu_L`, `xi_tilde_dot`, `xi_dot`, `xi_tilde`, `xi`, `G_dot` | `centers`, `core_directions` | yes | b_right_tilde_dot |
 | `eta_D_tilde_dot` | site | `eta_tilde_dot_step` | `mu_tilde_dot`, `mu_dot`, `mu_tilde`, `mu`, `G`, `nu_L_tilde_dot`, `_raw.nu_L_dot`, `nu_L_tilde`, `nu_L`, `G_dot` | `centers`, `core_directions` | yes |  |
 | `_eta_D_tilde_dot_top` | site | `eta_tilde_dot_top_step` | `mu_tilde_dot`, `mu_dot`, `mu_tilde`, `mu`, `G`, `nu_L_tilde_dot`, `_raw.nu_L_dot`, `nu_L_tilde`, `nu_L`, `G_dot`, `w` | `centers`, `core_directions` | yes |  |
 | `V_tilde_dot` | site | `V_tilde_dot_step` | `_eta_D_tilde_dot_top`, `_raw.eta_D_dot`, `w`, `w_tilde` | `core_directions` | yes |  |
@@ -111,8 +111,8 @@ The graph of the probe kind on a manifold frame (the graph of a corewise point i
 | `Kp` | whole | `g_step` | `V_tilde_dot`, `H_tilde_dot` | `core_directions` | yes |  |
 | `JtJp_seed` | whole | `w_tilde_step` | `Jp`, `block_weight`, `full_weight` |  | yes |  |
 | `_Jp.xi_tilde` | site | `xi_tilde_step` | `D`, `JtJp_seed` |  | yes |  |
-| `_Jp.mu_tilde` | left | `mu_tilde_step` | `L`, `mu`, `xi`, `_Jp.xi_tilde` |  | yes | zeros |
-| `_Jp.nu_tilde` | right | `nu_tilde_step` | `R`, `nu`, `xi`, `_Jp.xi_tilde` |  | yes | zeros |
+| `_Jp.mu_tilde` | left | `mu_tilde_step` | `L`, `mu`, `xi`, `_Jp.xi_tilde` |  | yes | b_left_tilde |
+| `_Jp.nu_tilde` | right | `nu_tilde_step` | `R`, `nu`, `xi`, `_Jp.xi_tilde` |  | yes | b_right_tilde |
 | `_Jp.eta_tilde_top` | site | `eta_tilde_top_step` | `_Jp.mu_tilde`, `mu`, `U`, `_Jp.nu_tilde`, `nu`, `w` |  | yes |  |
 | `_Jp.V_tilde` | site | `V_tilde_step` | `_Jp.eta_tilde_top`, `eta`, `w`, `JtJp_seed` |  | yes |  |
 | `_Jp.H_tilde` | site | `H_tilde_step` | `_Jp.mu_tilde`, `mu`, `_Jp.xi_tilde`, `xi`, `_Jp.nu_tilde`, `nu` |  | yes |  |
@@ -196,9 +196,11 @@ steps take the kind) and the apply kind's own rows, its twins included:
 | `H_tilde` | site | `H_readout_step` | `mu`, `xi`, `nu_L_tilde` | `_corewise` | no |  |
 | `H_tilde` | site | `H_readout_step` | `mu`, `xi`, `nu_tilde` |  | no |  |
 | `g` | whole | `g_step` | `V_tilde`, `H_tilde` |  | no |  |
+| `Jp` | whole | `close_moving_step` | `_out.mu_R_dot`, `b_right`, `_out.mu`, `b_right_dot` | `coordinates`, `incoming_right:dot` | yes | |
+| `Jp` | whole | `close_moving_step` | `_out.mu_dot`, `b_right`, `_out.mu`, `b_right_dot` | `core_directions`, `incoming_right:dot` | yes | |
 | `Jp` | whole | `close_step` | `_out.mu_R_dot`, `b_right` | `coordinates` | yes | |
 | `Jp` | whole | `close_step` | `_out.mu_dot`, `b_right` | `core_directions` | yes |  |
-| `nu_L_tilde_dot` | right | `nu_dot_step` | `G`, `nu_L_tilde`, `xi`, `xi_dot`, `G`, `G_dot` | `centers`, `core_directions` | yes | zeros |
+| `nu_L_tilde_dot` | right | `nu_dot_step` | `G`, `nu_L_tilde`, `xi`, `xi_dot`, `G`, `G_dot` | `centers`, `core_directions` | yes | w_tilde · b_right_dot |
 | `eta_D_tilde_dot` | site | `eta_dot_step` | `mu_dot`, `G`, `mu`, `G_dot`, `G`, `nu_L_tilde_dot`, `nu_L_tilde` | `centers`, `core_directions` | yes |  |
 | `_eta_D_tilde_dot_top` | site | `eta_dot_top_step` | `mu_dot`, `G`, `mu`, `G_dot`, `G`, `nu_L_tilde_dot`, `nu_L_tilde`, `w` | `centers`, `core_directions` | yes |  |
 | `V_tilde_dot` | site | `V_top_step` | `_eta_D_tilde_dot_top`, `w` | `core_directions` | yes |  |
@@ -317,28 +319,30 @@ This column is the order factor of a type. The other factor, the legs (which edg
 and which way it travels relative to the arrow), is declared in ``_CORE_LEGS`` and ``_leg`` and stated in
 ``docs/sampling_variables.md``, "Types".
 
-**The boundary: a chain is a segment in an environment.** What the rest of a network contributes at the two end
-bonds is the environment's data, ``left_boundary`` and ``right_boundary`` at the entry. Its plain member, the one the
-engine takes, is a vector on each end bond: ``b_left`` on bond 0 of ``L`` (``rL[0]``) and ``b_right`` on bond ``d`` of
-``R`` (``rR[d]``), arguments of the graph. A start declares only which argument and which node it is made of; the
-engine derives every start from the environment's data, and a caller sets none:
+**The boundary: a chain is a segment in an environment.** What the rest of a network contributes at an end bond is a
+*message*: ``incoming_left`` at bond 0 and ``incoming_right`` at bond ``d``. A message is one polynomial in ``e1``, which
+moves the cores along the direction, and ``e2``, which moves the inputs along the seed, with ``e1^2 = e2^2 = 0``: the tuple
+of its coefficients of ``1, e1, e2, e1 e2``, ``None`` where one is zero.
 
-| Chain | Closed with ones (the default) | A given vector | The leg open (``'open'``) |
-| --- | --- | --- | --- |
-| `mu` | ``mu[0]`` = ones | ``mu[0] = b_left`` (one for all, per base point, or per sample) | the identity on the leg |
-| `nu`, `nu_L` | ``nu[d-1]`` = ones | ``nu[d-1] = b_right`` | the identity on the leg |
-| apply's `nu_tilde`, `nu_L_tilde`, `_Jp.nu_tilde` | the seed times ones | the seed times ``b_right`` | the seed, which carries the legs |
-| every dot, tilde-dot and probe tilde sweep | zero | zero | zero |
-| apply's ``z`` and ``Jp`` (closings) | the sum over bond ``d`` | contracted with ``b_right`` | the leg kept |
+| The coefficient of | At the left | Its leg at a frame | At the right | Its leg at a frame | Stacks |
+| --- | --- | --- | --- | --- | --- |
+| ``1``, plain | ``mu`` | ``rL[0]`` | ``nu`` | ``rR[d]`` | ``F + W + C`` |
+| ``e1``, dot | ``mu_dot`` | ``rR[0]`` | ``nu_dot`` | ``rL[d]`` | ``F + W + K + C`` |
+| ``e2``, tilde | ``mu_tilde`` | ``rL[0]`` | ``nu_tilde`` | ``rR[d]`` | ``F + W + C``; for ``JtJp``, ``F + W + K + C`` |
+| ``e1 e2``, tilde-dot (a corewise point) | ``mu_tilde_dot`` | ``rL[0]`` | ``nu_tilde_dot`` | ``rR[d]`` | ``F + W + K + C`` |
 
-So ``'ones'`` is the chain closed with ones, as a whole tensor is read; a vector per sample is a segment's incoming
-message from its neighbour. **What a piece sends** is asked for in ``want``: ``'outgoing_right'`` is its contribution to
-the environment of a neighbour joined at bond ``d``, ``'outgoing_left'`` at bond 0, one per sample, computed with the
-given boundary data. A message is one polynomial in ``e1``, which moves the cores along the direction, and ``e2``, which
-moves the inputs along the seed (``e1^2 = e2^2 = 0``): the tuple of its coefficients of ``1, e1, e2, e1 e2``, for the
-right ``(mu, mu_dot, mu_tilde, mu_tilde_dot)`` in the bases of the leg each leaves on (at a frame ``mu_R_dot``; for the
-left ``nu`` and ``nu_L_dot``), ``None`` for what does not move in the call. A direction moves ``e1``. A seed moves
-``e2`` in the probe kind; for apply and entries it is one array that every piece is given, and no tilde is sent.
+One vector (``(r,)`` or ``W + C + (r,)``) is the message that does not move, constant in the jets; ``'ones'`` is the
+vector of ones, the chain closed as a whole tensor is read; ``'open'`` is the identity, the leg left open. Each sweep
+starts from the coefficient of its own grade, so what a caller gives is always the data of some environment, never the start
+of one sweep. For apply and entries the seed is one array, given to every piece: it multiplies what arrives at bond ``d``, so
+their tilde sweeps start from the seed times the plain and the dot parts, and no tilde part is read. Their ``z`` and
+``Jp`` close bond ``d`` with what arrives there; where it has a dot part, ``Jp`` is ``mu_dot nu + mu nu_dot``. A part
+that the call does not read passes unread.
+
+**What a piece sends** is asked for in ``want``: ``'outgoing_right'`` at bond ``d`` and ``'outgoing_left'`` at bond 0, in the
+form of an incoming message, so that one piece's ``outgoing_right`` is the next one's ``incoming_left``. The parts that move
+in the call are filled: the dot where a direction is given, the tilde (of the probe kind) where a seed is (``y``, a held
+seed, or ``Jp`` when ``JtJp`` is asked for), and at a corewise point the tilde-dot where both are.
 
 An open leg is the identity laid along the sample stack: its axis runs innermost in ``W``, and on the way out it moves
 to its place, after the stacks, the left leg before a variable's own axes and the right one after (for probe, mode
@@ -426,7 +430,7 @@ import dataclasses as dc
 import functools
 import numbers
 from typing import (Annotated, Any, Callable, Collection, Dict, FrozenSet, Iterator, List, Literal, NamedTuple, Optional,
-                    Sequence, Tuple, Union)
+                    Sequence, Tuple, Union, get_args, get_origin, get_type_hints)
 
 import numpy as np
 
@@ -439,8 +443,8 @@ import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.sampling_steps as sampling_steps
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import xappend, xprepend
-from t3toolbox.backend.base.type_patterns import (Spec, TypeMatch, TypePattern, match_types, signature_patterns,
-                                                  tuple_pattern, type_pattern)
+from t3toolbox.backend.base.type_patterns import (Spec, TypeMatch, TypePattern, _annotation_pattern, match_types,
+                                                  signature_patterns, tuple_pattern, type_pattern)
 from t3toolbox.backend.sampling.jets import _lowest_precision_dtype, _read_block_weight
 
 if jax_available:
@@ -479,8 +483,9 @@ _COR = frozenset({'core_directions'})
 _COREWISE = frozenset({'_corewise'})
 _CEN = frozenset({'centers'})               # a row that reads the point: G, or the Tucker centers Vc
 _COR_CEN = _COR | _CEN
-_ZEROS = 'zeros'                            # the start of a sweep that is zero at its end
-_BOUNDARY = {'left': 'b_left', 'right': 'b_right'}  # the argument a sweep's end reads: the environment's plain vector
+# The arguments a sweep's end reads: the coefficients of 1, e1, e2, e1 e2 of the incoming message, zero where it has none.
+_BOUNDARY = {side: tuple('b_%s%s' % (side, grade) for grade in ('', '_dot', '_tilde', '_tilde_dot')) for side in ('left', 'right')}
+_MOVING_RIGHT = 'incoming_right:dot'        # the fact of an incoming message at bond d with a dot part
 _HELD_JP = 'held:Jp'                        # the fact of a held Jp, in present for a held Jp only (P12)
 _HELD_SEED = 'held:JtJp_seed'               # the fact of a held JtJp_seed, in present for a held JtJp_seed only
 _WHOSE_C = {'JtJp_seed': ' (the flipped c of a transpose)', 'w_tilde': ' (the flipped c of a Hessian)'}
@@ -532,17 +537,17 @@ _DOT_ROWS = (
     # the dot grade, the frame's form: the direction (V, H) at one site, summed over the sites
     Rule('xi_U_dot',       ('site', 'xi_dot_step'),         ('V', 'w'),                    _VAR,              True),
     Rule('mu_R_dot',       ('left', 'mu_dot_step'),         ('R', 'mu', 'xi', 'xi_U_dot', 'U', 'H'),
-                                                                                           _VAR,              True, 'zeros'),
+                                                                                           _VAR,              True, ('b_left_dot',)),
     Rule('_frame.nu_L_dot', ('right', 'nu_dot_step'),       ('L', 'nu', 'xi', 'xi_U_dot', 'U', 'H'),
-                                                                                           _VAR,              True, 'zeros'),
+                                                                                           _VAR,              True, ('b_right_dot',)),
     Rule('_frame.eta_D_dot', ('site', 'eta_dot_step'),      ('mu_R_dot', 'R', 'mu', 'H', 'L', '_frame.nu_L_dot', 'nu'),
                                                                                            _VAR,              True),
     # the dot grade, the raw form: the direction (D_dot, G_dot) at the base point, every other core a G core
     Rule('xi_dot',         ('site', 'xi_dot_step'),         ('D_dot', 'w'),                _COR,              True),
     Rule('mu_dot',         ('left', 'mu_dot_step'),         ('G', 'mu', 'xi', 'xi_dot', 'G', 'G_dot'),
-                                                                                           _COR_CEN,          True, 'zeros'),
+                                                                                           _COR_CEN,          True, ('b_left_dot',)),
     Rule('_raw.nu_L_dot',  ('right', 'nu_dot_step'),        ('G', 'nu_L', 'xi', 'xi_dot', 'G', 'G_dot'),
-                                                                                           _COR_CEN,          True, 'zeros'),
+                                                                                           _COR_CEN,          True, ('b_right_dot',)),
     Rule('_raw.eta_D_dot', ('site', 'eta_dot_step'),        ('mu_dot', 'G', 'mu', 'G_dot', 'G', '_raw.nu_L_dot', 'nu_L'),
                                                                                            _COR_CEN,          True),
     # the two names with both forms (O-12): the raw form when core_directions is given, else the frame's
@@ -565,14 +570,14 @@ _PROBE_Z_ROWS = (
 _PROBE_ADJOINT_ROWS = (
     # the tilde grade: the residual's adjoint
     Rule('xi_tilde',       ('site', 'xi_tilde_step'),       ('D', 'w_tilde'),              _NONE,             False),
-    Rule('mu_tilde',       ('left', 'mu_tilde_step'),       ('L', 'mu', 'xi', 'xi_tilde'), _NONE,             False, 'zeros'),
-    Rule('nu_tilde',       ('right', 'nu_tilde_step'),      ('R', 'nu', 'xi', 'xi_tilde'), _NONE,             False, 'zeros'),
+    Rule('mu_tilde',       ('left', 'mu_tilde_step'),       ('L', 'mu', 'xi', 'xi_tilde'), _NONE,             False, ('b_left_tilde',)),
+    Rule('nu_tilde',       ('right', 'nu_tilde_step'),      ('R', 'nu', 'xi', 'xi_tilde'), _NONE,             False, ('b_right_tilde',)),
     Rule('eta_tilde',      ('site', 'eta_tilde_step'),      ('mu_tilde', 'mu', 'U', 'nu_tilde', 'nu'),
                                                                                            _NONE,             False),
     Rule('_eta_tilde_top', ('site', 'eta_tilde_top_step'),  ('mu_tilde', 'mu', 'U', 'nu_tilde', 'nu', 'w'),
                                                                                            _NONE,             False),
     Rule('nu_L_tilde',     ('right', 'nu_tilde_step'),      ('G', 'nu_L', 'xi', 'xi_tilde'),
-                                                                                           _CEN,              False, 'zeros'),
+                                                                                           _CEN,              False, ('b_right_tilde',)),
     Rule('eta_D_tilde',    ('site', 'eta_tilde_step'),      ('mu_tilde', 'mu', 'G', 'nu_L_tilde', 'nu_L'),
                                                                                            _CEN,              False),
     Rule('_eta_D_tilde_top', ('site', 'eta_tilde_top_step'), ('mu_tilde', 'mu', 'G', 'nu_L_tilde', 'nu_L', 'w'),
@@ -601,10 +606,10 @@ _PROBE_CURVATURE_ROWS = (
     # the tilde-dot grade: the direction (raw form) and the residual's seed, both, at the base point
     Rule('xi_tilde_dot',   ('site', 'xi_tilde_dot_step'),   ('D_dot', 'w_tilde'),          _COR,              True),
     Rule('mu_tilde_dot',   ('left', 'mu_tilde_dot_step'),   ('G', 'mu_dot', 'mu_tilde', 'mu', 'xi_tilde_dot', 'xi_dot',
-                                                             'xi_tilde', 'xi', 'G_dot'),   _COR_CEN,          True, 'zeros'),
+                                                             'xi_tilde', 'xi', 'G_dot'),   _COR_CEN,          True, ('b_left_tilde_dot',)),
     Rule('nu_L_tilde_dot', ('right', 'nu_tilde_dot_step'),  ('G', '_raw.nu_L_dot', 'nu_L_tilde', 'nu_L', 'xi_tilde_dot',
                                                              'xi_dot', 'xi_tilde', 'xi', 'G_dot'),
-                                                                                           _COR_CEN,          True, 'zeros'),
+                                                                                           _COR_CEN,          True, ('b_right_tilde_dot',)),
     Rule('eta_D_tilde_dot', ('site', 'eta_tilde_dot_step'), ('mu_tilde_dot', 'mu_dot', 'mu_tilde', 'mu', 'G',
                                                              'nu_L_tilde_dot', '_raw.nu_L_dot', 'nu_L_tilde', 'nu_L',
                                                              'G_dot'),                     _COR_CEN,          True),
@@ -650,6 +655,11 @@ _APPLY_ADJOINT_ROWS = (
 )
 
 _APPLY_JP_ROWS = (
+    # where the right end moves too, the product rule: the left's dot times the right, and the left times the right's dot
+    Rule('Jp',             ('whole', 'close_moving_step'),  ('_out.mu_R_dot', 'b_right', '_out.mu', 'b_right_dot'),
+                                                                                           _VAR | {_MOVING_RIGHT}, True),
+    Rule('Jp',             ('whole', 'close_moving_step'),  ('_out.mu_dot', 'b_right', '_out.mu', 'b_right_dot'),
+                                                                                           _COR | {_MOVING_RIGHT}, True),
     # the direction's output: mu_R_dot (or the raw mu_dot) at bond d, closed by the boundary vector of its end bond
     Rule('Jp',             ('whole', 'close_step'),         ('_out.mu_R_dot', 'b_right'),  _VAR,              True),
     Rule('Jp',             ('whole', 'close_step'),         ('_out.mu_dot', 'b_right'),    _COR,              True),
@@ -657,7 +667,7 @@ _APPLY_JP_ROWS = (
 
 _APPLY_CURVATURE_ROWS = (
     Rule('nu_L_tilde_dot', ('right', 'nu_dot_step'),        ('G', 'nu_L_tilde', 'xi', 'xi_dot', 'G', 'G_dot'),
-                                                                                           _COR_CEN,          True, 'zeros'),
+                                                                                           _COR_CEN,          True, ('w_tilde', 'b_right_dot')),
     Rule('eta_D_tilde_dot', ('site', 'eta_dot_step'),       ('mu_dot', 'G', 'mu', 'G_dot', 'G', 'nu_L_tilde_dot',
                                                              'nu_L_tilde'),                _COR_CEN,          True),
     Rule('_eta_D_tilde_dot_top', ('site', 'eta_dot_top_step'),
@@ -866,9 +876,8 @@ for _kind, _rows in _ROWS.items():
             raise RuntimeError('the %s kind makes %s, declared zero for it' % (_kind, sorted(_clash)))
         for _rule in _GRAPHS[_kind, _call]:          # a sweep's start is one of the three forms; no other row has one
             _end = _BOUNDARY.get(_rule.step[0])
-            _ok = (_rule.start is None if _end is None else _rule.start == _ZEROS or _rule.start == (_end,) or (
-                isinstance(_rule.start, tuple) and len(_rule.start) == 2 and _rule.start[1] == _end
-                and _rule.start[0] in _made(_GRAPHS[_kind, _call])))
+            _ok = (_rule.start is None if _end is None else isinstance(_rule.start, tuple) and _rule.start[-1] in _end
+                   and (len(_rule.start) == 1 or len(_rule.start) == 2 and _rule.start[0] in _made(_GRAPHS[_kind, _call])))
             if not _ok:
                 raise RuntimeError('the %s row %r declares the start %r: a sweep starts from %r, (%r,) or (node, %r)'
                                    % (_kind, _rule.name, _rule.start, _ZEROS, _end, _end))
@@ -879,12 +888,10 @@ _KINDS = ('probe', 'apply', 'entries')
 
 _STORES = frozenset({'D', 'U', 'L', 'R', 'G'})              # the stores of a manifold frame, and the point's TT cores
                                                             #   G = (L[0], ..., L[d-2], Hc[d-1]), made at entry
-_ARGUMENTS = frozenset({'w', 'index', 'y', 'block_weight', 'full_weight', 'Vc', 'V', 'H', 'D_dot', 'G_dot',
-                        'b_left', 'b_right'})       # what a row may read but
-                                                    # the stores: 'w' the sample (input jets) or 'index' (the entries
-                                                    # kind's grid points); Vc the Tucker centers; V, H the coordinates;
-                                                    # D_dot, G_dot the core directions; b_left, b_right the boundary
-                                                    # vectors (the plain member of the environment's data at the ends)
+# What a row may read but the stores: 'w' the sample (input jets) or 'index' (the entries kind's grid points); Vc the Tucker
+# centers; V, H the coordinates; D_dot, G_dot the core directions; and the parts of the messages that arrive at the ends.
+_ARGUMENTS = frozenset({'w', 'index', 'y', 'block_weight', 'full_weight', 'Vc', 'V', 'H', 'D_dot', 'G_dot'}).union(
+    *_BOUNDARY.values())
 _INTEGER_ARGUMENTS = frozenset({'index'})           # integer: it indexes; never counted for the dtype, never cast
 
 # The direction operands and the masks P11 masks each with on the uniform layout: the frame's coordinate masks for the
@@ -1065,7 +1072,7 @@ def _closure(
                 break
         else:
             missing = sorted({fact for rule in rows[name] for fact in rule.needs - present     # a held variable
-                              if fact not in (_HELD_JP, _HELD_SEED) and not fact.startswith('_')})   # or a call type
+                              if fact not in (_HELD_JP, _HELD_SEED, _MOVING_RIGHT) and not fact.startswith('_')})   # or a call type
                                                                                          # is not an argument
             through = (' (needed through %s)' % ' -> '.join(chain + (name,))) if chain else ''
             raise ValueError('sampling_variables: %r needs the argument %s, which was not given%s'
@@ -1116,7 +1123,7 @@ class HeldVariables:
 
     It checks no shape: the engine checks every held variable it is handed, at every call, against the shapes of its
     table, and trusts the values. A held variable depends on the boundary data of the call that made it
-    (``left_boundary``, ``right_boundary``): hand it back only to a call with the same. Where jax is importable it is
+    (``incoming_left``, ``incoming_right``): hand it back only to a call with the same. Where jax is importable it is
     a registered pytree: the filled slots are the leaves, the set of filled slots is the static structure. It refuses
     ``==`` and is unhashable, as every array-carrying class of the library is: compare the slots you mean.
 
@@ -1509,7 +1516,7 @@ def _check_held(held: 'HeldVariables', setting: _Setting) -> None:
 ########    The boundary    #########################
 #####################################################
 # A chain is a segment in an environment: what the rest of the network contributes at the two end bonds is the
-# environment's data, given at the entry as left_boundary and right_boundary. The engine takes its plain member, a
+# environment's data, given at the entry as incoming_left and incoming_right. The engine takes its plain member, a
 # vector on each end bond, b_left and b_right in the graph: the start of the plain sweeps, and what the apply
 # kind's value and seed close bond d with. 'ones' (the default) closes the chain with ones; an array is that vector,
 # one per base point or one per sample; 'open' leaves it open. An open leg is run as the identity laid along the
@@ -1613,6 +1620,67 @@ def _boundary_vector(
     E = ut3_masking.ut3_end_slots(mask, side)            # host, C+(size, width)
     E = xnp.asarray(E.reshape((1,) * (nW + len(legs)) + E.shape), dtype=dtype)
     return xnp.sum(b[..., None] * E, axis=-2)
+
+
+_PARTS = ('', '_dot', '_tilde', '_tilde_dot')            # the parts of a message, by the grades of its coefficients
+
+
+def _parts_read(
+        message:  Any,                                    # incoming_left or incoming_right, as given
+        end:      Literal['left', 'right'],
+        rules:    Tuple[Rule, ...],                       # the rows the call runs
+        call:     Literal['_manifold', '_corewise'],
+) -> Any:                                                 # a message without the parts nothing reads; else as given
+    '''A message (a tuple of four) cut to the parts that this call reads: the others pass unread, whatever they are.'''
+    if not isinstance(message, (tuple, list)) or len(message) != 4:
+        return message
+    read = {name for rule in rules for name in _deps(rule)}
+    kept = tuple(part if name in read else None for part, name in zip(message, _BOUNDARY[end]))
+    if call == '_manifold' and (kept[3] is not None or kept[1] is not None and any(
+            name.startswith('_raw.') or _table_name(name) == 'mu_dot' for name in (rule.name for rule in rules))):
+        raise ValueError('sampling_variables: incoming_%s moves along core_directions, which is for a corewise point (D, G); '
+                         'at a frame give the direction as coordinates' % end)
+    if kept[2] is not None and len({rule.name.startswith('_Jp.') for rule in rules if rule.start is not None
+                                    and rule.start[-1] == _BOUNDARY[end][2]}) == 2:
+        raise ValueError('sampling_variables: this call has two seeds, the residual (g) and Jp (JtJp), and incoming_%s has '
+                         'one tilde part; ask for the two in two calls' % end)
+    return kept
+
+
+def _message_part(
+        part:     Optional[Annotated[NDArray, Spec(shape='F+W+K+C+(r,)')]],  # checked, but for its size and K; None: zero
+        k:        int,                                    # which: the coefficient of 1, e1, e2 or e1 e2
+        side:     Literal['left', 'right'],
+        K:        Tuple[int, ...],                        # its stack of directions: () for one that carries none
+        setting:  _Setting,                               # the call's, with W the samples (no legs)
+        call:     Literal['_manifold', '_corewise'],
+        dtype:    Any,
+        xnp,
+) -> Optional[Annotated[NDArray, Spec(shape='F+W+legs+K+C+(width,)')]]:  # width as _boundary_vector's
+    '''One part of an incoming message in the engine's layout: an axis per open leg after the samples and, on the
+    uniform layout, the real slots of the end mask at the padded width. A dot part at a frame is in the other basis.'''
+    if part is None and k > 0:
+        return None
+    m, nW, nC, legs = len(setting.order), len(setting.W), len(setting.C), tuple(size for _, size in setting.legs)
+    family = {'left': 'right', 'right': 'left'}[side] if k == 1 and call == '_manifold' else side
+    size = setting.sizes[{'left': 'rL', 'right': 'rR'}[family]][0 if side == 'left' else -1]
+    if part is None:                                       # no plain part: zero, and the other parts may be there
+        return xnp.zeros(setting.box + setting.W + legs + setting.C + (size,), dtype=dtype)
+    x = xnp.asarray(part, dtype=dtype)
+    at = m + nW
+    if np.shape(x)[at:np.ndim(x) - nC - 1] != K:
+        raise ValueError('sampling_variables: incoming_%s[%d] has the stack of directions %s, where this call has %s'
+                         % (side, k, np.shape(x)[at:np.ndim(x) - nC - 1], K))
+    x = xnp.reshape(x, np.shape(x)[:at] + (1,) * len(legs) + np.shape(x)[at:])
+    x = xnp.broadcast_to(x, np.shape(x)[:at] + legs + np.shape(x)[at + len(legs):])
+    if setting.masks is None:
+        return x
+    E = ut3_masking.ut3_end_slots(np.asarray(setting.masks[family][0 if side == 'left' else -1], dtype=bool), side)
+    if np.shape(x)[-1] != np.shape(E)[-2]:
+        raise ValueError('sampling_variables: incoming_%s%s has size %d on its leg, which has %d real slots (the end mask\'s): on the '
+                         'uniform layout a message has the leg\'s real length, not its padded width'
+                         % (side, '[%d]' % k, np.shape(x)[-1], np.shape(E)[-2]))
+    return xnp.sum(x[..., None] * xnp.asarray(E, dtype=dtype), axis=-2)
 
 
 def _each_array(value: Any, fn: Callable[[NDArray], NDArray]) -> Any:
@@ -1784,12 +1852,13 @@ def _run(
     at_start = driver == 'left'
     size = np.shape(store[0])[-3] if at_start else np.shape(store[-1])[-1]
     stacks = setting.W + (setting.K if rule.carries_K else ()) + tuple(np.shape(store[0])[:-3])     # W + [K] + C
-    if rule.start == _ZEROS:                                # the three forms, checked at import
+    *node, b = [values[name] for name in rule.start]        # (b,), or (node, b): a node times it; checked at import
+    if b is None:
         start = sampling_steps.start_zeros(setting.box, setting.W, stacks[len(setting.W):], size, dtype, xnp)
-    elif len(rule.start) == 1:                              # (b,): the boundary vector of the sweep's end
-        start = sampling_steps.start_vector(values[rule.start[0]], setting.box, stacks, size, lens, dtype, xnp)
-    else:                                                   # (node, b): a node times it
-        start = sampling_steps.start_seeded(values[rule.start[0]], values[rule.start[1]], lens, size, xnp)
+    elif node:
+        start = sampling_steps.start_seeded(node[0], b, stacks, lens, size, order, form, xnp)
+    else:
+        start = sampling_steps.start_vector(b, setting.box, stacks, size, lens, dtype, xnp)
     if setting.masks is not None:                           # uniform: the start on the real slots of the end bond only
         bond = setting.masks[_STORE_FAMILY[rule.reads[0]]][0 if at_start else -1]       # C+(size,)
         start = start * bond.reshape((1,) * (np.ndim(start) - bond.ndim) + bond.shape)
@@ -1995,6 +2064,7 @@ def _closure_facts(
         core_directions:  Any,              # presence only
         centers:          Any,              # that it is a pair, and its presence
         held:             Any,              # that it is a HeldVariables or None, and its filled slots
+        incoming_right:   Any,              # whether it is a message with a dot part
 ) -> Tuple[
     Tuple[int, ...],                    # order, read
     Tuple[str, ...],                    # want
@@ -2042,7 +2112,9 @@ def _closure_facts(
     held_names = frozenset(held.keys()) if held is not None else frozenset()
     present = (frozenset(name for name, value in given.items() if value is not None) | {call}
                | ({_HELD_JP} if 'Jp' in held_names else frozenset())
-               | ({_HELD_SEED} if 'JtJp_seed' in held_names else frozenset()))
+               | ({_HELD_SEED} if 'JtJp_seed' in held_names else frozenset())
+               | ({_MOVING_RIGHT} if isinstance(incoming_right, (tuple, list)) and len(incoming_right) == 4
+                  and incoming_right[1] is not None else frozenset()))
     w_given = 'w' not in _made(_GRAPHS[kind, call])    # probe, apply: 'w' is the sample as given, no row
     variables = tuple(name for name in want if name not in _OUTGOING and not (name == 'w' and w_given))
     rules = _closure(kind, variables, held_names, present)
@@ -2174,8 +2246,8 @@ def computed_names(
         sum_over_samples:  bool = True,                     # not read
         held:              Optional[HeldVariables] = None,  # its filled slots
 
-        left_boundary:   Union[Literal['open', 'ones'], NDArray] = 'ones',  # not read
-        right_boundary:  Union[Literal['open', 'ones'], NDArray] = 'ones',  # not read
+        incoming_left:   Union[Literal['open', 'ones'], NDArray] = 'ones',  # not read
+        incoming_right:  Union[Literal['open', 'ones'], NDArray] = 'ones',  # not read
 ) -> FrozenSet[str]:  # the public names the call would compute
     '''The names of the variables a call of :py:func:`sampling_variables` with these arguments would compute: a pure
     query, which computes nothing. Its arguments are exactly an engine call's, so ``computed_names(*args, **kwargs)``
@@ -2222,7 +2294,7 @@ def computed_names(
     >>> print(extras, held.keys())
     ('xi', 'mu', 'nu', 'eta', 'r') ('xi', 'mu', 'nu', 'eta', 'r')
     '''
-    rules = _closure_facts(kind, frame, want, order, y, coordinates, core_directions, centers, held)[-1]
+    rules = _closure_facts(kind, frame, want, order, y, coordinates, core_directions, centers, held, incoming_right)[-1]
     return frozenset(rule.name for rule in rules if not rule.name.startswith('_'))
 
 
@@ -2402,8 +2474,8 @@ def _parse_arguments(
         centers:          Any = None,               # as given, or None
         coordinates:      Any = None,               # as given, or None
         core_directions:  Any = None,               # as given, or None
-        left_boundary:    Any = 'ones',             # as given
-        right_boundary:   Any = 'ones',             # as given
+        incoming_left:    Any = 'ones',             # as given
+        incoming_right:   Any = 'ones',             # as given
 ) -> TypeMatch:                                     # d, the stacks W, K, C, the jet sizes F_in and every size
     '''The parse of an engine call: the frame and the sample against their rows of ``_ARGUMENT_TYPES`` (picked by the
     frame's form, :py:func:`frame_form`, and the kind), every other argument against the type the entry's signature
@@ -2424,7 +2496,7 @@ def _parse_arguments(
     types = dict(_annotated_types(call), frame=_ARGUMENT_TYPES['frame', layout, call],
                  sample=_ARGUMENT_TYPES['sample', 'index' if kind == 'entries' else 'jets'])
     given = dict(frame=frame, sample=sample, centers=centers, coordinates=coordinates,
-                 core_directions=core_directions, left_boundary=left_boundary, right_boundary=right_boundary)
+                 core_directions=core_directions, incoming_left=incoming_left, incoming_right=incoming_right)
     point, sample_name = 'frame' if call == 'manifold' else 'x', 'index' if kind == 'entries' else 'ww'
     notes = packing._notes(layout, None, order=order, centers=centers, coordinates=coordinates,
                            core_directions=core_directions, **{point: frame, sample_name: sample})
@@ -2448,6 +2520,17 @@ def _parse_arguments(
     return s
 
 
+def _in_one_basis(annotation: Any) -> Any:
+    '''The annotation of a message with ``rR`` read as ``rL``: at a corewise point the two bases of a bond are one.'''
+    if get_origin(annotation) is Annotated:
+        python_type, spec = get_args(annotation)
+        return Annotated[python_type, dc.replace(spec, shape=spec.shape.replace('rR', 'rL'))]
+    if get_origin(annotation) in (Union, tuple):
+        parts = tuple(map(_in_one_basis, get_args(annotation)))
+        return Union[parts] if get_origin(annotation) is Union else Tuple[parts]
+    return annotation
+
+
 @functools.lru_cache(maxsize=None)
 def _annotated_types(
         call: Literal['manifold', 'corewise'],  # what the frame is
@@ -2457,7 +2540,8 @@ def _annotated_types(
     ``(B, G, G, G)``, whose right basis is its left one: there the right boundary's leg ``rR[d]`` is ``rL[d]``.'''
     types = dict(signature_patterns(sampling_variables))
     if call == 'corewise':
-        types['right_boundary'] = types['right_boundary'].renamed(rR='rL')
+        annotations = get_type_hints(sampling_variables, include_extras=True)
+        types.update({name: _annotation_pattern(_in_one_basis(annotations[name])) for name in ('incoming_left', 'incoming_right')})
     return types
 
 
@@ -2561,11 +2645,23 @@ def sampling_variables(
         sum_over_samples:  bool = True,                     # on the blocks; False: they keep the sample stack
         held:              Optional[HeldVariables] = None,  # variables computed earlier here; shapes: the table _SHAPES
 
-        left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
-        ] = 'ones',  # the environment at bond 0: a closing vector, 'ones', or 'open'
-        right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+        incoming_left: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(rR[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_tilde', shape='F+W+K_seed+C+(rL[0],)')]],
+                Optional[Annotated[NDArray, Spec(name='mu_tilde_dot', shape='F+W+K+C+(rL[0],)')]]
+            ]
+        ] = 'ones',  # what arrives at bond 0: a message, one vector, 'ones', or 'open'; K_seed: K for JtJp, () for g and Kp
+        incoming_right: Union[
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
+            Tuple[
+                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(rL[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_tilde', shape='F+W+K_seed+C+(rR[d],)')]],
+                Optional[Annotated[NDArray, Spec(name='nu_tilde_dot', shape='F+W+K+C+(rR[d],)')]]
+            ]
         ] = 'ones',  # the same at bond d
 ) -> Tuple[Any, ...]:  # aligned with want; the form and shape of each variable: the table _SHAPES
     """The sampling variables ``want`` of a Tucker tensor train at a frame, sampled at input jets.
@@ -2625,8 +2721,8 @@ def sampling_variables(
         packed, ``(d,)+F_in+W+(N,)`` (:py:func:`~t3toolbox.backend.sampling.packing.pack_vectors` with ``len_P=len(order)``),
         the index ``(d,)+W`` (:py:func:`~t3toolbox.backend.sampling.packing.pack_index`).
     want: sequence of str
-        The names wanted (the module's graph, and ``'w'``, the input vectors: for probe and apply the sample as
-        given; for entries the one-hot vectors ``e_index`` of its definition, made only when wanted, in the result
+        The names wanted (the module's graph; ``'outgoing_left'`` and ``'outgoing_right'``, what the chain sends to its
+        neighbours; and ``'w'``, the input vectors: for probe and apply the sample as given; for entries the one-hot vectors ``e_index`` of its definition, made only when wanted, in the result
         dtype).
     order: tuple of int
         The jet shape. ``()`` for no jets.
@@ -2671,19 +2767,19 @@ def sampling_variables(
         Variables computed earlier at this frame and sample, and with the same boundary data: a held variable depends
         on it, and only its shape is checked (on the uniform layout one array each, its padding selected away on
         entry). With a leg open only values and sums are held.
-    left_boundary, right_boundary: 'ones', NDArray or 'open'
-        The environment's data at bond 0 and at bond ``d`` (the module docstring, "The boundary"). The engine takes
-        its plain member: a vector of the leg's size, ``rL[0]`` and ``rR[d]`` (on a corewise point ``r[0]`` and
-        ``r[d]``; on the uniform layout the real slots of the end mask), with no stack, the stack ``C`` or ``W + C``
-        (one per sample: a neighbour's outgoing ``mu`` or ``nu``). ``'ones'`` is the vector of ones; ``None`` leaves the
-        leg open, an axis of every value. The plain sweeps start from it, and apply's ``z`` and ``Jp`` close with the
-        right one.
+    incoming_left, incoming_right: 'ones', 'open', NDArray or tuple
+        What the rest of the network contributes at bond 0 and at bond ``d`` (the module docstring, "The boundary"): a
+        message, the tuple ``(mu, mu_dot, mu_tilde, mu_tilde_dot)``, or of ``nu`` at the right, ``None`` for a part that is
+        zero; one vector of the leg's size (``(r,)``, or ``W + C + (r,)``, one per sample), which does not move; ``'ones'``,
+        the vector of ones; or ``'open'``, the leg open, an axis of every value. On the uniform layout an array has the
+        leg's real length. A neighbour's outgoing message goes in as it is. Parts the call does not read are not looked at.
 
     Returns
     -------
     tuple
-        One entry per name of ``want``: a tuple of ``d`` over the index for an indexed variable, an array for ``f`` and ``r_block_norm_sq``, and for the apply and entries kinds' ``z``,
-        ``r``, ``w_tilde``, ``Jp`` and ``JtJp_seed``. An open leg is an axis of each variable that carries it (the
+        One entry per name of ``want``: a tuple of ``d`` over the index for an indexed variable, an array for ``f`` and
+        ``r_block_norm_sq``, and for the apply and entries kinds' ``z``, ``r``, ``w_tilde``, ``Jp`` and ``JtJp_seed``, and a
+        tuple of four for ``'outgoing_left'`` and ``'outgoing_right'``. An open leg is an axis of each variable that carries it (the
         module docstring, "The boundary").
 
     Raises
@@ -2691,11 +2787,12 @@ def sampling_variables(
     ValueError
         For what the engine cannot run, as listed above; for ``centers`` given on a corewise point; on a uniform
         frame whose right basis has real slots at bond ``d`` beyond the left basis's padded width, when a row reads
-        the base point; for a boundary vector of another length or stack, an end mask whose real length differs
+        the base point; for a message of another size or stack, ``core_directions`` at a frame with a
+        message that moves, a tilde part where the call has two seeds (``g`` and ``JtJp``), an end mask whose real length differs
         across ``C``, and a held variable that is not a value or a sum with a leg open.
     TypeError
-        If ``order`` is not a tuple of integers, ``held`` is not a ``HeldVariables``, a boundary argument is not
-        ``'ones'``, ``None`` or an array (another string included), a block weight is a tuple or a
+        If ``order`` is not a tuple of integers, ``held`` is not a ``HeldVariables``, a message is not
+        ``'ones'``, ``'open'``, an array or a tuple of four (another string included), a block weight is a tuple or a
         list, an apply or entries ``y`` or full weight is a tuple or a list, a held variable whose form is one array is
         a sequence, or a per-mode argument (or, on a uniform frame, a direction or a center) is not in the form of the
         frame's layout: one array on a ragged frame, a tuple or a list on a uniform one, or a store of the frame is in
@@ -2787,21 +2884,23 @@ def sampling_variables(
     TypeError: sampling_variables: sample must be a tuple or a list (one member per mode); got one array of shape (3, 3). ...
     """
     # 1. to 3. the facts of the call and its closure: the one reading computed_names shares
-    facts = _closure_facts(kind, frame, want, order, y, coordinates, core_directions, centers, held)
+    facts = _closure_facts(kind, frame, want, order, y, coordinates, core_directions, centers, held, incoming_right)
     order, want, uniform, call, held_names, w_given, messages, rules = facts
     stores = dict(zip(('D', 'L') if call == '_corewise' else ('D', 'U', 'L', 'R'), frame))
     read = {name for rule in rules for name in _deps(rule)}
     if uniform:                                         # first: a traced mask is refused in its own words
         require_concrete_masks(*frame[-1])
-    s = _parse_arguments(kind, frame, sample, order, centers, coordinates, core_directions, left_boundary,
-                         right_boundary)
+    incoming_left, incoming_right = (_parts_read(message, end, rules, call) for message, end in
+                                     ((incoming_left, 'left'), (incoming_right, 'right')))
+    s = _parse_arguments(kind, frame, sample, order, centers, coordinates, core_directions, incoming_left,
+                         incoming_right)
     masks = _families(frame) if uniform else None
     _require_data_form(kind, uniform, s['d'], np.shape(frame[0])[-1] if uniform else None, y, full_weight, held)
     graph = _GRAPHS[kind, call]
-    sizes = _leg_sizes(stores, masks, (left_boundary, right_boundary))
-    boundaries = (left_boundary, right_boundary)
+    sizes = _leg_sizes(stores, masks, (incoming_left, incoming_right))
+    boundaries = (incoming_left, incoming_right)
     legs = tuple((leg, size) for leg, size, boundary in zip('LR', sizes, boundaries)
-                 if tt_operations.tt_boundary_is_open(boundary))
+                 if not isinstance(boundary, tuple) and tt_operations.tt_boundary_is_open(boundary))
     seed_name = next((name for name in ('JtJp_seed', 'Jp') if held is not None and name in held), None)
     setting = _read_setting(s, kind, call, order, graph, frame_dot=core_directions is None,
                             keep_W=not sum_over_samples, masks=masks, legs=legs,
@@ -2840,7 +2939,8 @@ def sampling_variables(
 
     # 4. numpy or jax, and the result dtype over the arrays the closure reads; those are cast once
     held_values = {name: held[name] for name in held_names}
-    given = tuple(boundary for boundary in (left_boundary, right_boundary) if is_ndarray(boundary))
+    given = tuple(part for message in boundaries for part in (message if isinstance(message, tuple) else (message,))
+                  if is_ndarray(part))
     use_jax = tree_contains_jax((frame, sample, y, block_weight, full_weight, coordinates, core_directions, centers,
                                  tuple(held_values.values()), given))
     xnp, xmap, xscan = get_backend(uniform, use_jax)
@@ -2862,8 +2962,7 @@ def sampling_variables(
     y = _over_stack(y, setting, kind)                   # data shared by the stack: the same data at each base point
     inputs = dict(stores, y=y, block_weight=block_weight, full_weight=full_weight,
                   Vc=None if centers is None else centers[0], V=V, H=H, D_dot=D_dot, G_dot=G_dot,
-                  b_left=left_boundary if is_ndarray(left_boundary) else None,
-                  b_right=right_boundary if is_ndarray(right_boundary) else None,
+                  **{name: None for end in _BOUNDARY.values() for name in end},
                   **{('index' if kind == 'entries' else 'w'): sample})
     held_counted = held_names & (read | set(want))         # a held variable read by a row, or wanted (an output)
     floating = (read & set(inputs)) - _INTEGER_ARGUMENTS   # the integer index is neither counted nor cast
@@ -2883,10 +2982,13 @@ def sampling_variables(
     values.update({name: inputs[name] if isinstance(inputs[name], tuple) else xnp.asarray(inputs[name])
                    for name in (read & set(inputs)) & _INTEGER_ARGUMENTS})     # a ragged index: the reader's tuple
     values.update({name: _cast(held_values[name], dtype, xnp) for name in held_counted})
-    for name, side, size, boundary in zip(('b_left', 'b_right'), ('left', 'right'), sizes,
-                                          (left_boundary, right_boundary)):
-        if name in read:                                # the start of the plain sweeps at that end
-            values[name] = _boundary_vector(boundary, side, size, setting, dtype, xnp)
+    for side, size, boundary in zip(('left', 'right'), sizes, boundaries):
+        for k, name in enumerate(_BOUNDARY[side]):      # the starts of the sweeps at that end
+            if name in read and isinstance(boundary, tuple):
+                K = setting.K if k in (1, 3) or any(rule.carries_K and rule.start == (name,) for rule in rules) and k else ()
+                values[name] = _message_part(boundary[k], k, side, K, setting, call, dtype, xnp)
+            elif name in read:                          # one that does not move: the plain part alone
+                values[name] = _boundary_vector(boundary, side, size, setting, dtype, xnp) if k == 0 else None
 
     # 5. to 7. run the rows
     m = len(order)

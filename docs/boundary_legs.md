@@ -110,9 +110,10 @@ True
 `entries`, `apply` and `probe` contract a chain with a sample's inputs. For one sample `w` the chain becomes a
 matrix `T(w)` between its two legs, of size `r0 × rd`, and the sampled value is
 
-    a(w)ᵀ T(w) b(w),       a(w) = left_boundary,  b(w) = right_boundary
+    a(w)ᵀ T(w) b(w),       a(w) = incoming_left,  b(w) = incoming_right
 
-Read the chain as a **segment** of a larger network. The boundary vectors are what the rest of that network, its
+The sampling functions name these arguments for what they hold: what comes in at each end. Read the chain as a **segment**
+of a larger network. The boundary vectors are what the rest of that network, its
 **environment**, contributes at the two end bonds; the default, ones, is the chain closed by itself. So a vector may
 be one for all, or **one per sample** and stack element (`W + C + (r,)`, every axis written): the left vector of a piece
 is what the piece to its left contributes for that sample. One vector per stack element, the same for every sample, is repeated over the
@@ -144,7 +145,7 @@ per sample:
 >>> np.random.seed(0)
 >>> x = t3.TuckerTensorTrain.randn((4, 5, 6, 7), (2, 3, 2, 3), (2, 3, 4, 3, 3))
 >>> ww = [np.random.randn(5, N) for N in x.shape]                    # 5 samples: W = (5,)
->>> open_legs = dict(left_boundary='open', right_boundary='open')
+>>> open_legs = dict(incoming_left='open', incoming_right='open')
 >>> T = x.apply(ww, **open_legs)
 >>> T.shape                                                           # one 2 x 3 matrix per sample
 (5, 2, 3)
@@ -158,21 +159,73 @@ True
 >>> mu = message[0]                                                   # the part that is not a derivative
 >>> mu.shape                                                          # what a contributes at the cut, per sample
 (5, 4)
->>> np.round(b.apply(ww[2:], left_boundary=mu), 4)
+>>> np.round(b.apply(ww[2:], incoming_left=mu), 4)
 array([-1419.3337,    -6.8204,  -816.8046,  1389.8406,  -152.5105])
 >>> np.round(x.apply(ww), 4)
 array([-1419.3337,    -6.8204,  -816.8046,  1389.8406,  -152.5105])
 
 ```
 
-The sampling engine (`sampling_variables`) takes the same two arguments. The boundary vector is the start of its plain
-sweeps (`mu[0]`, `nu[d-1]`); every other start (the dot and tilde chains) the engine derives from it, and a caller
-sets none. Its variables are stated, with the axes an open leg adds to each, in
-[the sampling variables](sampling_variables.md#boundary-data). A held variable (`HeldVariables`) depends on the
-boundary data it was computed with: hand it back only to a call with the same.
+### Pieces that exchange messages
 
-On the uniform layer a vector has the leg's real length and closes its real slots in order, and an outgoing message is
-given at the real slots of its bond. A uniform `probe` returns a `PackedVectors`, which keeps the mode edge last, so its
+A vector is enough for the value. The derivatives need more, since the rest of the network may move too: its cores along
+the direction `p`, or its inputs along the seed `c` of a transpose. What a neighbour sends is then a **message** of four parts,
+
+    (mu, mu_dot, mu_tilde, mu_tilde_dot)      or of nu, from the right
+
+the coefficients of `1, e1, e2, e1 e2` of one polynomial, where `e1` moves the cores along `p` and `e2` the inputs along `c`. A
+part that is zero is `None`, and a vector is the message that does not move. A piece sends its message in the same form
+(`'outgoing_right'`, `'outgoing_left'`), so it goes into the next piece as it is.
+
+Here a tangent varies in both pieces, and its probes `J p` are computed piece by piece. One exchange is enough: each piece
+sends what it knows alone, and then samples itself with what it was sent.
+
+```python
+>>> import t3toolbox.manifold as t3m
+>>> sample = sampling_variables.sampling_variables
+>>> v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(x).frame)
+>>> v1, v2 = v.segment(0, 2), v.segment(2, 4)
+>>> ((to_right,), (to_left,)) = (
+...     sample('probe', v1.frame.data, ww[:2], ('outgoing_right',), coordinates=v1.coordinates),
+...     sample('probe', v2.frame.data, ww[2:], ('outgoing_left',), coordinates=v2.coordinates))
+>>> [None if part is None else part.shape for part in to_right]       # mu and mu_dot, in the two bases of the cut
+[(5, 4), (5, 4), None, None]
+>>> Jp = v1.probe(ww[:2], incoming_right=to_left) + v2.probe(ww[2:], incoming_left=to_right)
+>>> all(np.allclose(a, b) for a, b in zip(Jp, v.probe(ww)))
+True
+
+```
+
+A transpose has the seed in both pieces, and its messages carry the tilde part:
+
+```python
+>>> c = [np.random.randn(*z.shape) for z in Jp]
+>>> held = lambda part: sampling_variables.HeldVariables(JtJp_seed=tuple(part))
+>>> ((to_right,), (to_left,)) = (
+...     sample('probe', v1.frame.data, ww[:2], ('outgoing_right',), held=held(c[:2])),
+...     sample('probe', v2.frame.data, ww[2:], ('outgoing_left',), held=held(c[2:])))
+>>> [part is not None for part in to_right]
+[True, False, True, False]
+>>> g1 = v1.frame.probe_transpose(ww[:2], c[:2], incoming_right=to_left)
+>>> g2 = v2.frame.probe_transpose(ww[2:], c[2:], incoming_left=to_right)
+>>> g = v.frame.probe_transpose(ww, c)
+>>> all(np.allclose(a, b) for k in (0, 1) for a, b in zip(g1.data[1][k] + g2.data[1][k], g.data[1][k]))
+True
+
+```
+
+How many exchanges a quantity takes follows from what it is made of. A message with a seed that is itself computed, the
+residual of a gradient or the `J p` of `Jᵀ J p`, is right only when that seed is, so there the plain and dot parts are
+exchanged first, and then the tilde parts. For `apply` and `entries` each piece knows the value of the whole once it has the
+plain part, and no tilde is exchanged. Which parts each quantity reads is a table in
+[the sampling variables](sampling_variables.md#boundary-data), with the shapes and the bases. A held variable
+(`HeldVariables`) depends on the messages it was computed with: hand it back only to a call with the same.
+
+Not covered by these messages: the exact Hessian on the manifold, which also needs an inner product of two chains, and
+shared Tucker factors, which couple every site of a group.
+
+On the uniform layer a vector and each part of a message have the leg's real length, in the order of its real slots, both
+coming in and going out. A uniform `probe` returns a `PackedVectors`, which keeps the mode edge last, so its
 right leg cannot be open there; the backend's `ut3_sampling.ut3_probe` returns it as above.
 
 ## Segments
