@@ -808,7 +808,7 @@ class TestTheUniformBackend(unittest.TestCase):
              lambda: ufv_conversions.t3coordinates_to_ut3coordinates(self.rv, N=7),
              lambda: probing.tv_probe(self.rf.data, self.rv, self.ww)),
             ('E9 D_dot on the unequal frame', frame, centers, 'core_directions', rd,
-             lambda: ut3_conversions.t3_to_ut3(self.direction.data, N=7, n=4, r=3)[:2],
+             lambda: ut3_conversions.t3_to_ut3(self.direction.data, N=7, n=4, r=5)[:2],      # max(rL, rR)
              lambda: ut3_conversions.t3_to_ut3(self.direction.data)[:2],
              lambda: sv.sampling_variables('probe', self.rf.data, self.ww, ('Jp',),
                                            core_directions=self.direction.data, centers=self.rc)[0]),
@@ -819,9 +819,12 @@ class TestTheUniformBackend(unittest.TestCase):
         )
         for label, fr, cen, argument, ragged, fix, default, reference in rows:
             name = 'V' if argument == 'coordinates' else 'D_dot'
+            advice = 'r=4' if cen is None else 'rL=3, rR=5' if name == 'V' else 'r=5'       # the widths it names
             with self.subTest(row=label):
-                self.refused(TypeError, '%s.%s' % (argument, name), lambda: sv.sampling_variables(
-                    'probe', fr, packed_ww, ('Jp',), centers=cen, **{argument: ragged}))
+                call = lambda: sv.sampling_variables('probe', fr, packed_ww, ('Jp',), centers=cen, **{argument: ragged})
+                self.refused(TypeError, '%s.%s' % (argument, name), call)
+                with self.assertRaisesRegex(TypeError, advice + r'\) converts'):
+                    call()
                 (Jp,) = sv.sampling_variables('probe', fr, packed_ww, ('Jp',), centers=cen,
                                               **{argument: fix()})                                  # the fix, run
                 self.assert_probe_close(Jp, reference())

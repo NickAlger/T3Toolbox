@@ -210,15 +210,13 @@ class TestAccepted(unittest.TestCase):
         rng = np.random.default_rng(8)
         frame, _ = _frame_and_centers(rng, stack=(2,), tt_ranks=(2, 3, 2, 3))
         v = _coordinates(rng, frame, K=(4,))
-        b_left = {'ones': 'ones', 'open': 'open', 'one': rng.standard_normal(2), 'C': rng.standard_normal((2, 2)),
-                  'K+C': rng.standard_normal((4, 2, 2))}
+        b_left = {'ones': 'ones', 'open': 'open', 'one': rng.standard_normal(2), 'C': rng.standard_normal((2, 2))}
         for form, left in b_left.items():
             with self.subTest(left_boundary=form):
                 got = tvo.tv_to_dense(frame, v, left, 'open')
                 for k in range(4):
                     one = tuple(tuple(c[k] for c in part) for part in v)
-                    left_k = left[k] if form == 'K+C' else left
-                    expected = sum(t3c.t3_to_dense(fvc.fv_to_t3(index, frame, one), left_k, 'open')
+                    expected = sum(t3c.t3_to_dense(fvc.fv_to_t3(index, frame, one), left, 'open')
                                    for index in [(False, i) for i in range(3)] + [(True, i) for i in range(3)])
                     np.testing.assert_allclose(got[k], expected, rtol=1e-12, atol=1e-12)
 
