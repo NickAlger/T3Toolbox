@@ -104,5 +104,5 @@ ENTRIES_FULL_WEIGHT = type_pattern('shape=~W+~C')
 # one per stack element, or one per sample (docs/boundary_legs.md, "Sampling").
 ###############################################################################
 
-SAMPLING_LEFT_BOUNDARY = type_pattern("'ones' | None | (r[0],) | C+(r[0],) | W+C+(r[0],)")
-SAMPLING_RIGHT_BOUNDARY = type_pattern("'ones' | None | (r[d],) | C+(r[d],) | W+C+(r[d],)")
+SAMPLING_LEFT_BOUNDARY = type_pattern("'ones' | None | (r[0],) | W+C+(r[0],)")
+SAMPLING_RIGHT_BOUNDARY = type_pattern("'ones' | None | (r[d],) | W+C+(r[d],)")

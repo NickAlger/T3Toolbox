@@ -7,6 +7,10 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **A boundary vector in sampling is one vector or has every stack axis**, `(r,)` or `W + C + (r,)`. `C + (r,)`, one for each
+  stack element, is refused: one vector per sample was read as that, without a word, when there were as many samples as elements. Repeat it over the samples:
+  `np.broadcast_to(a, W + a.shape)`.
+- **`continuation_ranks` refuses a closed boundary leg wider than 1.** The ranks were those of the squashed T3, and `resize` to them changed the tensor.
 - **Edge weights are experimental, and have moved** to `t3toolbox.experimental.weights`: `T3Weights`, `T3FrameWeights`, their uniform twins, and
   `t3_absorb_weights`, `t3_weighted_norm`, `t3_weighted_inner` with theirs. They are no longer at the top level. The raw functions are in
   `t3toolbox.experimental.weights_backend`. On tangents, `v.weighted_norm(W)`, `v.weighted_inner(w, W)` and `v.absorb_weights(W)` are the functions `weighted_norm(v, W)`,

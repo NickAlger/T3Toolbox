@@ -70,10 +70,10 @@ def t3_probe(
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
         ] = 'ones',
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
         ] = 'ones',
 ) -> Annotated[Tuple[NDArray, ...], Spec(name='z', space='P⊗V_i*', len='d', elm_shape='F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]')]:
     '''Probe a Tucker tensor train: contract every mode but one with the input jets, ``d`` vectors.
@@ -126,10 +126,10 @@ def tv_probe(
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
         ] = 'ones',
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
         ] = 'ones',
 ) -> Annotated[
     Tuple[NDArray, ...], Spec(name='Jp', space='P⊗V_i*', len='d', elm_shape='F+W+K+C+[(rL[0],)]+(N[i],)+[(rR[d],)]')
@@ -181,10 +181,10 @@ def tv_probe_transpose(
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
         ] = 'ones',
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
         ] = 'ones',
 ) -> Tuple[
     Annotated[
@@ -326,10 +326,10 @@ def t3_probe_corewise_tangent(
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
         ] = 'ones',
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
         ] = 'ones',
 ) -> Annotated[
     Tuple[NDArray, ...], Spec(name='J x_dot', space='P⊗V_i*', len='d', elm_shape='F+W+K+C+[(r[0],)]+(N[i],)+[(r[d],)]')
@@ -390,10 +390,10 @@ def t3_probe_corewise_transpose(
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
         ] = 'ones',
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
         ] = 'ones',
 ) -> Tuple[
     Annotated[
@@ -479,10 +479,10 @@ def t3_probe_corewise_hessian(
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
         ] = 'ones',
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
         ] = 'ones',
 ) -> Tuple[
     Annotated[

@@ -23,6 +23,9 @@ right value; `allclose` of tangents compares vectors), 11 (single precision is k
 | 4, 7, 10 | As they are: `x == x` is `True` by identity; `to_numpy` keeps the precision; the orthogonalizing methods stay on the class |
 | 9 | To U16, with a number: one tangent in two coordinates has weighted norms 37307 and 160555 |
 
+**Larger than first measured:** in float32, `(z - s).norm()` for a correct `z` (the T3-SVD of `s = x + y`) is off by `1e-4` of the norm at 4 modes, `1e-2` at 6 and `1e-1` at 7; evened out first, by
+`4e-6`. `allclose` is right; `-` followed by `norm` is not, and jax computes in float32 by default. Whether `-` or `norm` should even out too is open again.
+
 **Open:** 5 (the `U` store under `jit` against eager), 12 (one line of docs), 14 (guarded since). Small; for whoever is next here.
 
 ## Items

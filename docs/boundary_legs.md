@@ -101,13 +101,14 @@ matrix `T(w)` between its two legs, of size `r0 × rd`, and the sampled value is
 
 Read the chain as a **segment** of a larger network. The boundary vectors are what the rest of that network, its
 **environment**, contributes at the two end bonds; the default, ones, is the chain closed by itself. So a vector may
-be one for all, one per stack element (`C + (r,)`), or **one per sample** (`W + C + (r,)`): the left vector of a piece
-is what the piece to its left contributes for that sample.
+be one for all, or **one per sample** and stack element (`W + C + (r,)`, every axis written): the left vector of a piece
+is what the piece to its left contributes for that sample. One vector per stack element, the same for every sample, is repeated over the
+samples, `np.broadcast_to(a, W + a.shape)`, or contracted in first with `squash_tails(a)`.
 
 | Argument | The value of sample `w` |
 |---|---|
 | `'ones'`, the default | `1ᵀ T(w) 1` |
-| a vector, `(r,)` or `C + (r,)` | `aᵀ T(w) b` |
+| a vector, `(r,)` | `aᵀ T(w) b` |
 | one per sample, `W + C + (r,)` | `a(w)ᵀ T(w) b(w)` |
 | `None` | the leg is an axis of the value: `apply` and `entries` `W + C + (r0, rd)`, `probe` mode `i` `W + C + (r0, N_i, rd)`, each leg only where open (with a tangent's stack, `W + K + C + ...`) |
 

@@ -25,8 +25,13 @@ case-by-case basis; we have not found a general rule."
 decisions for the maintainer. Not decided, nothing built. The numerical checks are in `checks/` (the first three use numpy alone). U14 (rank 0, `d = 1`) is in its part 8; for U9, part 2: the four kinds
 of engine message are the coefficients of one polynomial.
 
-Found on the way, both on wide legs, both wrong without a word, not fixed yet: `apply` and its kin on a stack read an array `(W, r)` as one vector per T3 when the sizes agree; and
-`x.resize(x.shape, *x.continuation_ranks())` changes the tensor.
+Found on the way, both on wide legs, both wrong without a word, **fixed 2026-12-22**: sampling on a stack read an array `(W, r)` as one vector per T3 when the sizes agreed (now
+`(r,)` or `W + C + (r,)`, nothing between); and `x.resize(x.shape, *x.continuation_ranks())` changed the tensor (now refused on a closed wide leg). **Left:** a tangent's `to_dense` takes `(r,)`, `C + (r,)`
+or `K + C + (r,)`, so `(K, r)` can be read as `C + (r,)` in the same way. A tangent's environment is its point's, so `C` is the natural stack, and the question is whether `K + C` has a meaning there.
+
+**The maintainer's first reaction (2026-12-22):** the idea "seems about right", with one concern: what is said by nothing depends on the size of the leg, which "does not play nicely with rank-1 Tucker
+tensor trains, which are a practically important case (starting point for rank continuation, one term in a canonical decomposition, etc). The ideal design would handle this kind of boundary, and maybe even
+the rank-0 boundary, naturally without special cases."
 
 ## Items
 

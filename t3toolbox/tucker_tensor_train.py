@@ -3851,10 +3851,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
             ],  # one W exactly (not broadcast)
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+C+[(r[0],)]+[(r[d],)]')]:
         '''Compute an entry (or multiple entries) of a Tucker tensor train.
@@ -4007,10 +4007,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r[0],)]+[(r[d],)]')]:
         '''Contract a Tucker tensor train with vectors in all indices.
@@ -4117,10 +4117,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[
         Tuple[NDArray, ...], Spec(name='z', space='P⊗V_i*', len='d', elm_shape='F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]')
@@ -4312,10 +4312,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,           # False: W joins the stack
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[
         'cv.T3CorewiseCotangent',
@@ -4511,10 +4511,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,           # False: W joins the stack
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[
         'cv.T3CorewiseCotangent',
@@ -4593,10 +4593,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples: bool = True,  # False: W joins the stack
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[
         'cv.T3CorewiseCotangent',
@@ -4677,10 +4677,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
             order:            Tuple[int, ...] = (),    # the jet shape; F=tuple(n+1 for n in order)
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[
         Tuple[NDArray, ...], Spec(name='J v', space='P⊗V_i*', len='d', elm_shape='F+W+K+C+[(r[0],)]+(N[i],)+[(r[d],)]')
@@ -4739,10 +4739,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
             order:            Tuple[int, ...] = (),    # the jet shape; F=tuple(n+1 for n in order)
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(name='J v', space='P', shape='F+W+K+C+[(r[0],)]+[(r[d],)]')]:
         """The corewise forward derivative of :py:meth:`apply`, as :py:meth:`probe_corewise_tangent`."""
@@ -4764,10 +4764,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
             core_directions: 'cv.T3CorewiseTangent',  # X, stack K+C
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(name='J v', space='Y*', shape='W+K+C+[(r[0],)]+[(r[d],)]')]:
         """The corewise forward derivative of :py:meth:`entries`, as :py:meth:`probe_corewise_tangent`."""
@@ -4787,10 +4787,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,             # False: W joins the blocks' stack
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[
         'cv.T3CorewiseCotangent',
@@ -4853,10 +4853,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,             # False: W joins the blocks' stack
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[
         'cv.T3CorewiseCotangent',
@@ -4887,10 +4887,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,             # False: W joins the blocks' stack
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[
         'cv.T3CorewiseCotangent',
@@ -5317,8 +5317,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ``resize(..., sharing=...)`` so the zero-padded warm start stays exactly tied (one array per
         group).
 
-        The boundary arguments go to :py:meth:`t3svd` and say whether each boundary leg is open: a closed
-        leg has size 1 in the result, an open one keeps its size (:doc:`/boundary_legs`).
+        Each boundary leg is open (``None``) or of size 1. The ranks are to grow ``self``, and those of a wide leg closed
+        with a vector are the ranks of another T3: ``x.squash_tails()`` first (``ValueError`` otherwise).
 
         See Also
         --------
@@ -5382,6 +5382,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ((3, 3, 2), (1, 2, 2, 1))
         '''
         match_types(TuckerTensorTrain.continuation_ranks, locals())
+        for side, boundary, leg in (('left', left_boundary, self.tt_ranks[0]), ('right', right_boundary, self.tt_ranks[-1])):
+            if boundary is not None and leg != 1:
+                raise ValueError('TuckerTensorTrain.continuation_ranks: the %s boundary leg is closed and has size %d. The ranks are to grow '
+                                 'this T3, and those of the closed tensor belong to its squashed form: squash first '
+                                 '(x.squash_tails()), or keep the leg open (%s_boundary=None).' % (side, leg, side))
         sharing = None if sharing is None else tuple(sharing)
         if len(self.stack_shape) > 0:
             raise ValueError(

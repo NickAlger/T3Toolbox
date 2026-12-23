@@ -64,10 +64,10 @@ def t3_entries(
         ],  # one W exactly (not broadcast)
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
         ] = 'ones',
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+C+[(r[0],)]+[(r[d],)]')]:
     '''The entries of a Tucker tensor train at the grid points ``index``.
@@ -179,10 +179,10 @@ def tv_entries(
         ],  # one W exactly (not broadcast)
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
         ] = 'ones',
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(name='Jp', space='Y*', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')]:
     '''The entries of a tangent vector: ``J p``, the derivative along the direction ``coordinates`` at ``frame``.
@@ -230,10 +230,10 @@ def tv_entries_transpose(
         sum_over_samples: bool = True,  # False: W joins the blocks' stack
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
         ] = 'ones',
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
         ] = 'ones',
 ) -> Tuple[
     Annotated[
@@ -301,10 +301,10 @@ def t3_entries_corewise_tangent(
         ],
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
         ] = 'ones',
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(name='J x_dot', space='Y*', shape='W+K+C+[(r[0],)]+[(r[d],)]')]:
     '''The corewise forward derivative: ``J x_dot``, the derivative of ``z(x)`` (:py:func:`t3_entries`) along
@@ -363,10 +363,10 @@ def t3_entries_corewise_transpose(
         sum_over_samples: bool = True,  # False: W joins the blocks' stack
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
         ] = 'ones',
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
         ] = 'ones',
 ) -> Tuple[
     Annotated[
@@ -436,10 +436,10 @@ def t3_entries_corewise_hessian(
         sum_over_samples: bool = True,  # False: W joins the blocks' stack
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
         ] = 'ones',
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
         ] = 'ones',
 ) -> Tuple[
     Annotated[

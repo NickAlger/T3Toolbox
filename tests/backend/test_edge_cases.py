@@ -151,6 +151,36 @@ class TestSamplingData(unittest.TestCase):
             ask(D, U, L, R, shape, (masks[0][:, :1],) + masks[1:])
 
 
+class TestWideBoundaryLegs(unittest.TestCase):
+    def setUp(self):
+        np.random.seed(0)
+
+    def test_a_vector_for_each_sample_is_not_taken_for_one_for_each_element(self):
+        """As many samples as stack elements: the shapes alone would fit both."""
+        x = T3.randn((4, 5, 6), (2, 3, 2), (2, 2, 2, 3), stack_shape=(3,))
+        ww, a = [np.random.randn(3, N) for N in x.shape], np.random.randn(3, 2)
+        X = x.to_dense(left_boundary=None)                                     # C + (r0, N...)
+        for y in (x, UT3.from_t3(x)):
+            samples = ww if y is x else t3t.PackedVectors.pack(ww)
+            with self.subTest(type(y).__name__):
+                with self.assertRaisesRegex(ValueError, 'left_boundary'):
+                    y.apply(samples, left_boundary=a)
+                got = y.apply(samples, left_boundary=np.broadcast_to(a[:, None], (3, 3, 2)))
+                np.testing.assert_allclose(got, np.einsum('wr,crijk,wi,wj,wk->wc', a, X, *ww), atol=1e-11)
+                got = y.apply(samples, left_boundary=a[0])
+                np.testing.assert_allclose(got, np.einsum('r,crijk,wi,wj,wk->wc', a[0], X, *ww), atol=1e-11)
+
+    def test_the_ranks_to_grow_to_keep_the_tensor(self):
+        x = T3.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 3))
+        for legs in ({}, dict(left_boundary=None), dict(left_boundary=np.ones(2), right_boundary=None)):
+            with self.assertRaisesRegex(ValueError, 'squash_tails'):
+                x.continuation_ranks(**legs)
+        legs = dict(left_boundary=None, right_boundary=None)
+        np.testing.assert_allclose(x.resize(x.shape, *x.continuation_ranks(**legs)).to_dense(**legs), x.to_dense(**legs), atol=1e-12)
+        y = x.squash_tails()
+        np.testing.assert_allclose(y.resize(y.shape, *y.continuation_ranks()).to_dense(), x.to_dense(), atol=1e-11)
+
+
 class TestLayerGaps(unittest.TestCase):
     """What a user of one layer found missing. Expected values are dense."""
     def setUp(self):

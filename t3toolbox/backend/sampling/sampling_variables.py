@@ -1555,7 +1555,7 @@ def _leg_sizes(
 
 def _boundary_vector(
         boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,) | W+C+(r,)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')]
         ],  # a boundary argument, checked
         side:     Literal['left', 'right'],
         size:     int,                             # the leg's size r (uniform: its real slots)
@@ -1579,10 +1579,10 @@ def _boundary_vector(
         b = xnp.ones((1,) * (nW + len(legs) + nC) + (size,), dtype=dtype)
     else:
         b = xnp.asarray(boundary, dtype=dtype)
-        if np.ndim(b) == nW + nC + 1:                   # one per sample
+        if np.ndim(b) == 1:                             # one for all
+            b = xnp.reshape(b, (1,) * (nW + len(legs) + nC) + np.shape(b))
+        else:                                           # one per sample and base point
             b = xnp.reshape(b, setting.W + ones + np.shape(b)[nW:])
-        else:                                           # one per base point, or one for all
-            b = xnp.reshape(b, (1,) * (nW + len(legs) + nC + 1 - np.ndim(b)) + np.shape(b))
     if setting.masks is None:
         return b
     mask = np.asarray(setting.masks['left'][0] if side == 'left' else setting.masks['right'][-1], dtype=bool)
@@ -2488,10 +2488,10 @@ def sampling_variables(
         held:              Optional[HeldVariables] = None,  # variables computed earlier here; shapes: the table _SHAPES
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
         ] = 'ones',  # the environment at bond 0: a closing vector, 'ones', or None (the leg open)
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
         ] = 'ones',  # the same at bond d
 ) -> Tuple[Any, ...]:  # aligned with want; the form and shape of each variable: the table _SHAPES
     """The sampling variables ``want`` of a Tucker tensor train at a frame, sampled at input jets.

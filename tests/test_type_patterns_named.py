@@ -360,7 +360,7 @@ class TestSamplingObjects(_Objects):
     def test_the_value_of_each_kind_with_each_boundary(self):
         x, W, F = self.x, self.W, self.F
         boundaries = ((('ones', 'ones'), ("'ones'", "'ones'")), ((None, None), ('None', 'None')),
-                      ((np.ones(W + C + (2,)), np.ones(C + (3,))), ('shape=W+C+(r[0],)', 'shape=C+(r[d],)')),
+                      ((np.ones(W + C + (2,)), np.ones(3)), ('shape=W+C+(r[0],)', 'shape=(r[d],)')),
                       ((np.ones(2), None), ('shape=(r[0],)', 'None')))
         for (left, right), took in boundaries:
             with self.subTest(took=took):

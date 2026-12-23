@@ -307,7 +307,7 @@ They are not names of those kinds: asking for one raises, and the message says w
 A chain is a segment in an environment: whatever the rest of a network contributes at the two end bonds is the
 environment's data, the arguments `left_boundary=` and `right_boundary=`. The engine takes its plain member, a
 vector on each end bond: `b_left` on bond 0 (size `rL_0`) and `b_right` on bond `d` (size `rR_d`). Each is `'ones'`
-(the default), a vector with no stack, one per base point (`C + (r,)`) or one per sample (`W + C + (r,)`), or
+(the default), a vector with no stack, one per sample and base point (`W + C + (r,)`), or
 `None`, the leg open. The engine derives every start from them; no start is set by the caller:
 
 | Chain | Closed with ones (the default) | A given vector | The leg open |

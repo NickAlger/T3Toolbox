@@ -420,12 +420,10 @@ True True
 Complete program: [checking_jax.py](../../examples/howdoi/checking_jax.py)
 
 jax computes in float32 unless [64-bit mode](numpy_jax.md#float32-and-float64) is enabled. Its results agree with a float64 oracle to
-a relative error of about `1e-7` to `1e-5`. But `allclose` computes the distance in compressed
-form, and in float32 the roundoff of that computation grows with the number of modes: from about
-`1e-6` of the norm at three modes to `1e-3` at six, while the result itself stays correct to a
-few `1e-6`. So no fixed float32 tolerance works for every T3. Compare in float64 instead: cast
-the cores, and the distance is accurate again. Here, with four modes, a correct result fails
-`allclose` at the jax default `rtol=1e-5`, and passes in float64:
+a relative error of about `1e-7` to `1e-5`, and `allclose` with its default `rtol=1e-5` tells whether they do. Use it, and not
+`(z - s).norm()`: that distance is computed from cores whose scales differ, and in float32 its roundoff grows with the number of modes, from about `1e-6`
+of the norm at three modes to `1e-1` at seven. `allclose` spreads the scale evenly over the cores first
+([`t3_even_out`](#t3toolbox.backend.algebra.t3_linalg.t3_even_out)). For the size of the error, cast the cores to float64:
 
 ```python
 import numpy as np
@@ -437,17 +435,17 @@ y = t3t.TuckerTensorTrain.randn((8, 9, 10, 11), (3, 3, 3, 3), (1, 3, 3, 3, 1))
 s = x + y  # the float64 reference
 
 z, _, _ = (x.to_jax() + y.to_jax()).t3svd()  # the float32 result to check
-print(z.allclose(s.to_jax()))                # float32 distance: fails
+print(z.allclose(s.to_jax()))
 
 z64 = t3t.TuckerTensorTrain(*(tuple(np.asarray(c, np.float64) for c in cores) for cores in z.data))
-print(z64.allclose(s, rtol=1e-4))            # float64 distance: the true error, about 2e-6
-print((z64 - s).norm() / s.norm() < 1e-5)
+print((z64 - s).norm() / s.norm() < 1e-5)    # the true error, about 2e-6
+print((z - s.to_jax()).norm() / s.norm() < 1e-5)  # the same distance in float32
 ```
 
 ```text
+True
+True
 False
-True
-True
 ```
 
 The checkers do not compute a distance, and their residuals stay near float32 roundoff, about

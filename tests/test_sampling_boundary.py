@@ -54,7 +54,7 @@ def sampled(kind, X, ww, n_stack):
 
 
 def placed(vector, n_C, n_K):
-    """A closing vector, ``(r,)``, ``C+(r,)`` or ``W+C+(r,)``, as the stacks ``W+K+C`` of a value read it."""
+    """A closing vector, ``(r,)`` or ``W+C+(r,)``, as the stacks ``W+K+C`` of a value read it."""
     lead = vector.shape[:-1]
     if len(lead) == n_C + len(W):                   # one per sample: W, then K, then C
         return vector.reshape(W + (1,) * n_K + lead[len(W):] + vector.shape[-1:])
@@ -119,10 +119,12 @@ class _Case(unittest.TestCase):
         return UT3(junk(u.tucker_supercore, real_tk), junk(u.tt_supercore, real_tt), shape, u.masks), x + y
 
     def boundaries(self, r0, rd, stack):
-        """Each kind of argument on each side: ones, a vector for all, one per base point, one per sample, open."""
+        """Each kind of argument on each side: ones, a vector for all, one per base point (repeated over the samples), one
+        per sample, open."""
         n = self.rng.standard_normal
-        lefts = ('ones', n(r0), n(stack + (r0,)), n(W + stack + (r0,)), None)
-        rights = ('ones', n(rd), n(stack + (rd,)), n(W + stack + (rd,)), None)
+        repeated = lambda a: np.broadcast_to(a, W + a.shape)
+        lefts = ('ones', n(r0), repeated(n(stack + (r0,))), n(W + stack + (r0,)), None)
+        rights = ('ones', n(rd), repeated(n(stack + (rd,))), n(W + stack + (rd,)), None)
         return [(a, b) for a in lefts for b in rights]
 
     def assertClose(self, a, b, tol=1e-10):
@@ -209,7 +211,8 @@ class TestValues(_Case):
         x = self.t3(*STRUCTURES[2], stack=(2,))
         ww = [self.rng.standard_normal(W + (N,)) for N in x.shape]
         lb, rb = self.rng.standard_normal(W + (2, 2)), self.rng.standard_normal((2, 3))
-        mu, nu = sv.sampling_variables('apply', x.data, ww, ('mu', 'nu'), left_boundary=lb, right_boundary=rb)
+        mu, nu = sv.sampling_variables('apply', x.data, ww, ('mu', 'nu'), left_boundary=lb,
+                                         right_boundary=np.broadcast_to(rb, W + rb.shape))
         X = x.to_dense(left_boundary=None, right_boundary=None)
         Z = sampled('apply', X, ww, 1)                                                  # W + C + (r0, rd)
         self.assertClose(mu[-1], np.einsum('wca,wcab->wcb', lb, Z))

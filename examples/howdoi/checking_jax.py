@@ -16,11 +16,11 @@ y = t3t.TuckerTensorTrain.randn((8, 9, 10, 11), (3, 3, 3, 3), (1, 3, 3, 3, 1))
 s = x + y  # the float64 reference
 
 z, _, _ = (x.to_jax() + y.to_jax()).t3svd()  # the float32 result to check
-print(z.allclose(s.to_jax()))                # float32 distance: fails
+print(z.allclose(s.to_jax()))
 
 z64 = t3t.TuckerTensorTrain(*(tuple(np.asarray(c, np.float64) for c in cores) for cores in z.data))
-print(z64.allclose(s, rtol=1e-4))            # float64 distance: the true error, about 2e-6
-print((z64 - s).norm() / s.norm() < 1e-5)
+print((z64 - s).norm() / s.norm() < 1e-5)    # the true error, about 2e-6
+print((z - s.to_jax()).norm() / s.norm() < 1e-5)  # the same distance in float32
 
 frame = t3t.MANIFOLD.base_point(x.to_jax()).frame
 print(frame.is_orthogonal(), frame.is_orthogonal(atol=1e-9))
