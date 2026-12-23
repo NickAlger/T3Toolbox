@@ -36,6 +36,11 @@ stand on the two legs (L and R). Not covered: the exact Hessian on the manifold 
 - **`g` and `J^T J p` in one call** (two seeds, so two tildes) may refuse a tilde: "Ok for now". The quadratic model does not need it: `0.5 |Jp|^2` is `Jp_norm_sq`, and one call gives `f`, `g`, `Jp_norm_sq`, across a cut too
   (`checks/quadratic_model.py`).
 
+**More, the same day.** Extra parts pass without an error (his lean): held variables work so, and a caller can fill in the tuple as they compute. A message is named for the argument it fills: `left_boundary_message` for the mus,
+`right_boundary_message` for the nus (his suggestion, open to others). In a signature, the places a function does not read are marked in the tuple (`None` in his sketch). The outgoing message must not be returned twice: **open**,
+whether the chains lose their outgoing end (`mu[d]`, `nu[0]`) and the message is asked for, or the user reads `mu[-1]`. `checks/who_reads_the_ends.py`: the outgoing end is read only by `J p` of apply and entries (`mu_R_dot[d]`,
+`mu_dot[d]`), never from a variable the library holds; the incoming end is read by almost everything.
+
 ## Found 2026-12-22, at the start of the design (`checks/starts_only.py`)
 
 - **Graded messages do not touch the step strings.** The engine run as it is on two pieces, ragged, with only the starts of its sweeps replaced by the end values of the same variables on the other piece, gives the
