@@ -6,10 +6,11 @@ silent untying and the silent acceptance of a companion made elsewhere, and rewr
 **Kind of session.** A planning session with the maintainer, then independent work. **Size:** medium. **Depends on:**
 nothing.
 
-## Where the trouble comes from (the maintainer, 2026-12-23)
+## An observation of the maintainer's, 2026-12-23 (not a decision)
 
-"This is a mess. In my thinking the issue derives from the current architecture which views sharing as an option of functions rather than a property of objects." **Start there when the unit is taken up**: with sharing on
-the object, a function could not forget it, and most items below would not arise. To weigh against the guide's "an object has few properties; a function has preconditions", which this may be an exception to.
+"This is a mess. In my thinking the issue derives from the current architecture which views sharing as an option of functions rather than a property of objects." And, the same day: "I am not saying that sharing should or should not
+become a property of an object. I am not making that decision at this time. I am simply pointing out an issue as I see it." So the question is open, and nothing here leans either way.
+
 "For the rest let's leave it for now and come back to it after we work on other more straightforward units."
 
 **Done that day, by his word:** scaling, negation and subtraction keep tied factors tied (the number goes into the last TT core; `t3_even_out` gives factors of one norm one power of 2); `sharing=` on `minimal_ranks`,
