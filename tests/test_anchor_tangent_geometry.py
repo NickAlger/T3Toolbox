@@ -417,13 +417,12 @@ class TestUniformTailedFrame(_TailedFrame, unittest.TestCase):
 
 
 # ------------------------------------------------------------------------------------------------ other known wrong answers
-class TestKnownWrongAnswers(unittest.TestCase):
-    """Known wrong answers not covered above, each stated as the correct behaviour."""
+class TestOnceWrongAnswers(unittest.TestCase):
+    """Answers that were wrong once and are not covered above, each stated as the correct behaviour."""
 
     def setUp(self):
         np.random.seed(0)
 
-    @unittest.expectedFailure  # the uniform tangent at d = 1 is not implemented
     def test_uniform_doubled_rank_tangent_at_d1(self):
         """At ``d = 1`` the uniform tangent's tensor is ``V_0`` under ``U_0`` plus ``D_0`` under ``H_0``, and its
         retraction at zero is the point, as on the ragged layer."""
