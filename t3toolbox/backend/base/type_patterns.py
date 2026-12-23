@@ -113,9 +113,8 @@ JET_BLOCKS = ('F', 'F_in')
 MODE_FAMILIES = ('N', 'n', 'nD', 'nU')
 BOND_FAMILIES = ('r', 'rL', 'rR', 'rA', 'rB')
 
-# The arguments that say whether an end of a chain is open: open if and only if the value is 'open' (those of the
-# sampling functions, whose value is a message, and those of every other function). Read by the
-# matcher, which sets the tags 'left_open' and 'right_open' from them. A bracketed leg with no guard, [(r[0],)] or
+# The arguments that say whether an end of a chain is open, in the sampling functions (incoming_*) and in the others:
+# open if and only if the value is 'open'. Read by the matcher, which sets the tags 'left_open' and 'right_open' from them. A bracketed leg with no guard, [(r[0],)] or
 # [(r[d],)], is present exactly where its end is open.
 BOUNDARY_ARGUMENTS = {'left_boundary': 'left', 'right_boundary': 'right', 'incoming_left': 'left', 'incoming_right': 'right'}
 
@@ -187,8 +186,9 @@ class Constant(typ.NamedTuple):
     value:  typ.Optional[str]
 
 
-class Anything(typ.NamedTuple):
-    """A part of a tuple that the function does not read, ``Any`` in its annotation: any value stands there."""
+class Object(typ.NamedTuple):
+    """An alternative that is an object of a class whose fields state no types: taken as it is, checked by its reader."""
+    cls:  type
 
 
 class Alternatives(typ.NamedTuple):
@@ -720,8 +720,8 @@ def _length_text(length: typ.Tuple[typ.Optional[str], int]) -> str:
 def _body_text(body, tags: typ.Tuple[str, ...] = ()) -> str:
     if isinstance(body, Constant):
         return 'None' if body.value is None else repr(body.value)
-    if isinstance(body, Anything):
-        return 'Any'
+    if isinstance(body, Object):
+        return body.cls.__name__
     if isinstance(body, Given):
         return '%s = %s' % (body.name, body.prose)
     if isinstance(body, Alternatives):
@@ -743,8 +743,7 @@ def _body_text(body, tags: typ.Tuple[str, ...] = ()) -> str:
                 and p.name is p.space is p.note is None for p in body.patterns)
     if not plain:                                    # parts of different sorts: no string spelling; for messages
         return '(%s) with %s' % (', '.join(body.names),
-                                 ', '.join('%s {%s}' % (n, p.text) for n, p in zip(body.names, body.patterns)
-                                           if not isinstance(p.body, Anything)))
+                                 ', '.join('%s {%s}' % (n, p.text) for n, p in zip(body.names, body.patterns)))
     lengths = [_length_text(p.body.length) for p in body.patterns]
     lens = 'each len=' + lengths[0] if len(set(lengths)) == 1 else 'lens ' + ', '.join(lengths)
     return '(%s), %s, elm_shapes %s' % (', '.join(body.names), lens,
@@ -775,10 +774,10 @@ def _sizes(leaf: Leaf) -> typ.Iterator:
 
 def _sorts(member: 'TypePattern') -> typ.Tuple[str, ...]:
     """Which containers a member of alternatives takes: 'array' (one array or a number), 'sequence' (a tuple or a
-    list); None and a string take neither."""
+    list); None, a string and an object of a class take neither."""
     body, tags = member.body, member.tags
-    if isinstance(body, (Constant, Anything)) or getattr(body, 'keyword', None) == 'shape':
-        return () if isinstance(body, (Constant, Anything)) else ('array',)
+    if isinstance(body, (Constant, Object)) or getattr(body, 'keyword', None) == 'shape':
+        return () if isinstance(body, (Constant, Object)) else ('array',)
     if getattr(body, 'keyword', None) == 'elm_shape' and _EITHER in tags:
         return ('array', 'sequence')
     return ('sequence',)
@@ -1398,14 +1397,6 @@ def _annotation_members(annotation, namespace) -> typ.List[TypePattern]:
     if origin is typ.Union:
         return [member for argument in arguments for member in _annotation_members(argument, namespace)]
     if origin is tuple and Ellipsis not in arguments:            # a tuple of parts: each part says its name
-        if typ.Any in arguments:                                 # a part that is not read, by its place
-            unread = _make_pattern(None, None, (), None, Anything(), 'Any')
-            parts = [('Any', unread) if part is typ.Any else
-                     (_specs(part)[0].name if _specs(part) else None, _annotation_pattern(part, namespace))
-                     for part in arguments]
-            if None in (name for name, _ in parts):
-                raise SyntaxError("each part of a tuple needs one Spec, with a name of its own, or is Any")
-            return [_make_pattern(None, None, (), None, Parts(*zip(*parts)), 'a tuple')]
         names = tuple(spec.name for spec in specs)
         if len(names) != len(arguments) or None in names or len(set(names)) < len(names):
             raise SyntaxError("each part of a tuple needs one Spec, with a name of its own, Spec(name='...', ...); the "
@@ -1438,6 +1429,8 @@ def _annotation_members(annotation, namespace) -> typ.List[TypePattern]:
             raise SyntaxError('%r: a name alone is of a tuple of parts, Tuple[Annotated[...], ...], each part with its '
                               'own Spec; the Python type beside it is %s' % (specs[0], arguments[0]))
         return [_in_container(member, arguments[0], specs[0]) for member in members]
+    if dataclasses.is_dataclass(annotation):                     # a class that states no types on its fields
+        return [_make_pattern(None, None, (), None, Object(annotation), annotation.__name__)]
     raise SyntaxError('%s states no pattern: it needs Annotated[..., Spec(...)], or a class whose fields state theirs'
                       % (annotation,))
 
@@ -1591,7 +1584,9 @@ def signature_patterns(
 
     - in a ``Union`` with a sequence of arrays, ``Union[Annotated[Sequence[NDArray], ...], 'PackedVectors']``, likewise:
       an object of the class is matched against the class's pattern, and a tuple or a list against the sequence's. The
-      same in a field of a class.
+      same in a field of a class;
+    - a class whose fields state no types, in a ``Union`` with patterns, ``Union[Literal['ones'], BoundaryMessage]``: an
+      object of it passes as it is, and the function that reads it checks it.
 
     :py:func:`match_types` then takes the fields of the value, which must be an object of the class (also where the
     class stands in a ``Union`` with an array or ``None``: a tuple there is refused), and an object in a field apart in
@@ -1889,13 +1884,15 @@ def _flatten(argument: str, path: str, value, pattern: TypePattern, leaves: typ.
     if isinstance(pattern.body, Alternatives) and isinstance(value, _Fields if pattern.body.cls else (tuple, list)):
         for member in (m for m in pattern.body.members if isinstance(m.body, Parts)):
             took[path], pattern = member.text, member
+    if isinstance(pattern.body, Alternatives) and any(isinstance(m.body, Object) and isinstance(value, m.body.cls)
+                                                      for m in pattern.body.members):
+        took[path] = type(value).__name__
+        return
     body = pattern.body
     if isinstance(body, Given):
         raise _Refusal(SyntaxError, (), 'the pattern %r of %s documents a value known beforehand; pass the value '
                        'itself: given={%r: ...}. (If a body was meant, its keywords are %s.)'
                        % (pattern.text, path, body.name, ', '.join(k + '=' for k in _KEYWORDS)))
-    if isinstance(body, Anything):
-        return
     if not isinstance(body, Parts):
         leaves.append((argument, path, value, pattern))
         return
@@ -2571,9 +2568,9 @@ def match_types(
     - ``given``: values known beforehand, by name: a size (``d=3``), a group (``F=(3, 2)``), a family's true sizes
       (``N=(4, 5, 6)``), or a boolean, which is a tag that a guarded term reads (``sum_over_samples=True``).
       With a function, a flag that is one of its parameters is found in the mapping.
-    - An argument named ``left_boundary`` or ``right_boundary`` (``incoming_left``, ``incoming_right``) sets the tag
-      ``left_open`` or ``right_open``: the
-      end is open if and only if the value is ``'open'``. A bracketed leg, ``[(r[0],)]``, is present at an open end.
+    - An argument named ``left_boundary`` or ``right_boundary`` (in sampling ``incoming_left``, ``incoming_right``) sets
+      the tag ``left_open`` or ``right_open``: the end is open if and only if the value is ``'open'``. A bracketed leg,
+      ``[(r[0],)]``, is present at an open end.
     - ``who``: the name that messages start with, where a function speaks for its caller. ``None``: its own name.
     - ``notes``: a sentence to add to the refusals of one argument, for a way out that only the caller knows.
     - ``first``: the names of arguments to read before the others (the rest in their order). Where arguments

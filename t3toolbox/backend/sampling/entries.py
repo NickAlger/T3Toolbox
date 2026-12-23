@@ -25,14 +25,14 @@ validate indices yourself on the jax path.
 
 Every function here that calls the engine takes ``incoming_left=`` and ``incoming_right=``, what the rest of
 the network contributes at the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default); a
-vector of the leg's size, one for all or one per sample ``W + C + (r,)``; a message, the tuple of four that a neighbouring
-piece sends; or ``'open'``, the leg open.
+vector of the leg's size, one for all or one per sample ``W + C + (r,)``; a :py:class:`~t3toolbox.backend.sampling.sampling_variables.BoundaryMessage`,
+what a neighbouring piece sends; or ``'open'``, the leg open.
 In the shapes, ``[(r0,)]`` and ``[(rd,)]`` are the open legs, present only where that leg is open: the left one before
 a value's own axes, the right one after. A transpose's ``c`` carries them, and its blocks contract them. The ambient
 transposes take neither: they take no tensor and no frame; they are adjoints on the dense space, where there is no
 chain to close.
 """
-from typing import Annotated, Any, Literal, Optional, Sequence, Tuple, Union
+from typing import Annotated, Literal, Sequence, Tuple, Union
 
 import t3toolbox.backend.sampling.apply as apply
 import t3toolbox.backend.sampling.jets as jets
@@ -41,6 +41,7 @@ import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.sampling.sampling_variables as sampling_variables
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, match_types
+from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage
 
 __all__ = [
     't3_entries',
@@ -65,19 +66,11 @@ def t3_entries(
         ],  # one W exactly (not broadcast)
 
         incoming_left: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
-            Tuple[
-                Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(r[0],)')]],
-                Any, Any, Any  # Any: not read here
-            ]
-        ] = 'ones',
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
-            Tuple[
-                Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(r[d],)')]],
-                Any, Any, Any  # Any: not read here
-            ]
-        ] = 'ones',
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain
 ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+C+[(r[0],)]+[(r[d],)]')]:
     '''The entries of a Tucker tensor train at the grid points ``index``.
 
@@ -188,21 +181,11 @@ def tv_entries(
         ],  # one W exactly (not broadcast)
 
         incoming_left: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
-            Tuple[
-                Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(rL[0],)')]],
-                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='W+K+C+(rR[0],)')]],
-                Any, Any  # Any: not read here
-            ]
-        ] = 'ones',
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain, dot
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
-            Tuple[
-                Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(rR[d],)')]],
-                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='W+K+C+(rL[d],)')]],
-                Any, Any  # Any: not read here
-            ]
-        ] = 'ones',
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain, dot
 ) -> Annotated[NDArray, Spec(name='Jp', space='Y*', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')]:
     '''The entries of a tangent vector: ``J p``, the derivative along the direction ``coordinates`` at ``frame``.
 
@@ -249,19 +232,11 @@ def tv_entries_transpose(
         sum_over_samples: bool = True,  # False: W joins the blocks' stack
 
         incoming_left: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
-            Tuple[
-                Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(rL[0],)')]],
-                Any, Any, Any  # Any: not read here
-            ]
-        ] = 'ones',
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
-            Tuple[
-                Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(rR[d],)')]],
-                Any, Any, Any  # Any: not read here
-            ]
-        ] = 'ones',
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain
 ) -> Tuple[
     Annotated[
         Tuple[NDArray, ...], Spec(name='V', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(nU[i], N[i])')
@@ -328,21 +303,11 @@ def t3_entries_corewise_tangent(
         ],
 
         incoming_left: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
-            Tuple[
-                Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(r[0],)')]],
-                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='W+K+C+(r[0],)')]],
-                Any, Any  # Any: not read here
-            ]
-        ] = 'ones',
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain, dot
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
-            Tuple[
-                Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(r[d],)')]],
-                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='W+K+C+(r[d],)')]],
-                Any, Any  # Any: not read here
-            ]
-        ] = 'ones',
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain, dot
 ) -> Annotated[NDArray, Spec(name='J x_dot', space='Y*', shape='W+K+C+[(r[0],)]+[(r[d],)]')]:
     '''The corewise forward derivative: ``J x_dot``, the derivative of ``z(x)`` (:py:func:`t3_entries`) along
     ``core_directions = (B_dot, G_dot)``, of the type of ``z`` with the stack of directions ``K`` after ``W``.
@@ -400,19 +365,11 @@ def t3_entries_corewise_transpose(
         sum_over_samples: bool = True,  # False: W joins the blocks' stack
 
         incoming_left: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
-            Tuple[
-                Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(r[0],)')]],
-                Any, Any, Any  # Any: not read here
-            ]
-        ] = 'ones',
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
-            Tuple[
-                Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(r[d],)')]],
-                Any, Any, Any  # Any: not read here
-            ]
-        ] = 'ones',
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain
 ) -> Tuple[
     Annotated[
         Tuple[NDArray, ...], Spec(name='dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])')
@@ -481,21 +438,11 @@ def t3_entries_corewise_hessian(
         sum_over_samples: bool = True,  # False: W joins the blocks' stack
 
         incoming_left: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
-            Tuple[
-                Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(r[0],)')]],
-                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='W+K+C+(r[0],)')]],
-                Any, Any  # Any: not read here
-            ]
-        ] = 'ones',
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain, dot
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
-            Tuple[
-                Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(r[d],)')]],
-                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='W+K+C+(r[d],)')]],
-                Any, Any  # Any: not read here
-            ]
-        ] = 'ones',
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain, dot
 ) -> Tuple[
     Annotated[
         Tuple[NDArray, ...], Spec(name='dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])')

@@ -17,6 +17,7 @@ import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.manifold as t3m
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
+from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage as Message
 
 N, n, r, D, CUT = (4, 5, 3, 4), (3, 2, 3, 2), (2, 3, 4, 3, 2), 4, 2
 W, K = (5,), (2,)
@@ -154,29 +155,29 @@ class TestTheForms(unittest.TestCase):
     def test_a_vector_is_the_message_that_does_not_move(self):
         a = np.random.default_rng(1).standard_normal(W + (3, r[0]))
         for case in self.cases():
-            self.same(case.ask(slice(0, D), ('Jp',), incoming_left=a), case.ask(slice(0, D), ('Jp',), incoming_left=(a, None, None, None)))
+            self.same(case.ask(slice(0, D), ('Jp',), incoming_left=a), case.ask(slice(0, D), ('Jp',), incoming_left=Message(a)))
         for case in self.cases(order=(2,)):                                 # constant in the jets as well
             jets = np.stack([a, 0 * a, 0 * a])
-            self.same(case.ask(slice(0, D), ('Jp',), incoming_left=a), case.ask(slice(0, D), ('Jp',), incoming_left=(jets, None, None, None)))
+            self.same(case.ask(slice(0, D), ('Jp',), incoming_left=a), case.ask(slice(0, D), ('Jp',), incoming_left=Message(jets)))
 
     def test_no_plain_part_is_zero(self):
         dot = np.random.default_rng(2).standard_normal(W + K + (3, r[0]))
         for case in self.cases():
-            args = dict(incoming_left=(None, dot, None, None))
-            zero = dict(incoming_left=(0 * dot[:, 0], dot, None, None))
+            args = dict(incoming_left=Message(dot=dot))
+            zero = dict(incoming_left=Message(0 * dot[:, 0], dot))
             self.assertGreater(np.linalg.norm(flat(case.ask(slice(0, D), ('Jp',), **args))), 1.0)
             self.same(case.ask(slice(0, D), ('Jp',), **args), case.ask(slice(0, D), ('Jp',), **zero))
 
     def test_parts_that_are_not_read_pass(self):
         a = np.random.default_rng(3).standard_normal(W + (3, r[0]))
         for case in self.cases():
-            for name, message in (('z', (a, 'anything', None, 7)), ('Jp', (a, None, 'anything', np.ones(1)))):
+            for name, message in (('z', Message(a, dot=np.ones(1), tilde_dot=a)), ('Jp', Message(a, tilde=np.ones(1)))):
                 self.same(case.ask(slice(0, D), (name,), incoming_left=message), case.ask(slice(0, D), (name,), incoming_left=a))
 
     def test_an_open_leg_beside_a_message(self):
         """A moving message at the left, the right leg open: the leg's axis is one call for each unit vector."""
         rng = np.random.default_rng(4)
-        message = (rng.standard_normal(W + (3, r[0])), rng.standard_normal(W + K + (3, r[0])), None, None)
+        message = Message(rng.standard_normal(W + (3, r[0])), rng.standard_normal(W + K + (3, r[0])))
         for case in self.cases(kind='apply'):
             opened, = case.ask(slice(0, D), ('Jp',), incoming_left=message, incoming_right='open')
             for k, e in enumerate(np.eye(r[-1])):
@@ -186,19 +187,21 @@ class TestTheForms(unittest.TestCase):
         rng = np.random.default_rng(5)
         a, dot = rng.standard_normal(W + (3, r[0])), rng.standard_normal(W + K + (3, r[0]))
         for case in self.cases():
-            for what, message, pattern in (('a wrong size', (a[..., :1], None, None, None), 'incoming_left'),
-                                           ('another K', (a, dot[:, :1], None, None), 'incoming_left'),
-                                           ('three parts', (a, None, None), 'incoming_left must be')):
+            for what, message, pattern in (('a wrong size', Message(a[..., :1]), r'incoming_left\.plain has shape \(5, 3, 1\), where this call needs \(5, 3, 2\)'),
+                                           ('another K', Message(a, dot[:, :1]), r'incoming_left\.dot has shape'),
+                                           ('a tuple', (a, dot, None, None), 'incoming_left must be one of: .*BoundaryMessage; got a tuple')):
                 with self.subTest(what=what), self.assertRaisesRegex((ValueError, TypeError), pattern):
                     case.ask(slice(0, D), ('Jp',), incoming_left=message)
             with self.subTest(what='two seeds, one tilde'), self.assertRaisesRegex(ValueError, 'two seeds'):
-                case.ask(slice(0, D), ('g', 'JtJp'), y=True, incoming_left=(a, None, a, None))
+                case.ask(slice(0, D), ('g', 'JtJp'), y=True, incoming_left=Message(a, tilde=a))
             with self.subTest(what='two seeds, one tilde sent'), self.assertRaisesRegex(ValueError, 'two seeds'):
                 case.ask(slice(0, D), ('g', 'JtJp', 'outgoing_left'), y=True)
+        with self.assertRaisesRegex(TypeError, 'dot is an array'):
+            Message(a, dot='anything')
         frame = Case('probe', 'manifold', (), (3,), False)
         with self.assertRaisesRegex(ValueError, 'give the direction as coordinates'):
             sv.sampling_variables('probe', frame.stores, frame.sample, ('Kp',), core_directions=(frame.stores[0], frame.stores[2]),
-                                  centers=frame.centers, y=frame.y, incoming_left=(a, dot, None, None))
+                                  centers=frame.centers, y=frame.y, incoming_left=Message(a, dot))
 
 
 if __name__ == '__main__':

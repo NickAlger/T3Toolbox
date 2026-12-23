@@ -345,7 +345,7 @@ module is imported. Words on the letters (`n[i] = nD[i] + nU[i]`) are not a type
 | `Annotated[RaggedOrUniform, Spec(len=..., elm_shape=...)]` | either; the same form in every argument so annotated, and `s['form']` says which |
 | `Annotated[NDArray, Spec(shape=...)]` | one array |
 | `Tuple[Annotated[..., Spec(name='V', ...)], Annotated[..., Spec(name='H', ...)]]` | a tuple of named parts |
-| `Tuple[Optional[Annotated[..., Spec(name='mu', ...)]], Any, ...]` | the same, where the function does not read the place written `Any`: whatever stands there passes |
+| `Union[Literal['ones'], ..., BoundaryMessage]`, a dataclass whose fields state no types | an object of the class, as it is: the function that reads it checks it |
 | `Union[...]`, `Optional[...]` | alternatives (section 4); `None`, `Literal['ones']` and `int` (one integer) in it are alternatives too |
 | a class whose fields state their types | an object of it (below) |
 

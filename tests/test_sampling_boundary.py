@@ -215,9 +215,9 @@ class TestValues(_Case):
                                                     incoming_left=lb, incoming_right=np.broadcast_to(rb, W + rb.shape))
         X = x.to_dense(left_boundary='open', right_boundary='open')
         Z = sampled('apply', X, ww, 1)                                                  # W + C + (r0, rd)
-        self.assertClose(right[0], np.einsum('wca,wcab->wcb', lb, Z))
-        self.assertEqual(right[1:] + left[1:], (None,) * 6)
-        self.assertClose(left[0], np.einsum('wcab,cb->wca', Z, rb))
+        self.assertClose(right.plain, np.einsum('wca,wcab->wcb', lb, Z))
+        self.assertEqual(tuple(right.parts[1:] + left.parts[1:]), (None,) * 6)
+        self.assertClose(left.plain, np.einsum('wcab,cb->wca', Z, rb))
         self.assertClose(mu[0], lb)
         self.assertClose(nu[-1], np.broadcast_to(rb, W + rb.shape))
 
@@ -460,7 +460,7 @@ class TestRaises(_Case):
                     u.apply(PV.pack(ww, N=u.N), incoming_left=bad)     # the real leg: its mask, or the engine's
         with self.assertRaisesRegex(TypeError, r"^TuckerTensorTrain\.probe: incoming_right must be one of: .*; got 'zeros'"):
             x.probe(ww, incoming_right='zeros')
-        with self.assertRaisesRegex(TypeError, r'^TuckerTensorTrain\.apply: incoming_right must be a tuple \(nu, Any, Any, Any\); got a list'):
+        with self.assertRaisesRegex(TypeError, r'^TuckerTensorTrain\.apply: incoming_right must be one of: .*BoundaryMessage; got a list'):
             x.apply(ww, incoming_right=[1.0, 2.0, 3.0])
 
     def test_a_held_chain_with_an_open_leg(self):
@@ -493,9 +493,9 @@ class TestAcrossACut(_Case):
                 open_ = dict(incoming_left='open', incoming_right='open')
                 Ta, Tb = getattr(a, kind)(sample[:2], **open_), getattr(b, kind)(sample[2:], **open_)
                 self.assertClose(whole, np.einsum('wa,wak,wkb,wb->w', lam, Ta, Tb, rho))
-                ((mu, *_),) = sv.sampling_variables(kind, a.data, sample[:2], ('outgoing_right',), incoming_left=lam)
+                (mu,) = sv.sampling_variables(kind, a.data, sample[:2], ('outgoing_right',), incoming_left=lam)
                 self.assertClose(whole, getattr(b, kind)(sample[2:], incoming_left=mu, incoming_right=rho))
-                ((nu, *_),) = sv.sampling_variables(kind, b.data, sample[2:], ('outgoing_left',), incoming_right=rho)
+                (nu,) = sv.sampling_variables(kind, b.data, sample[2:], ('outgoing_left',), incoming_right=rho)
                 self.assertClose(whole, getattr(a, kind)(sample[:2], incoming_left=lam, incoming_right=nu))
 
     def test_the_blocks_of_g_in_rounds(self):
@@ -507,8 +507,8 @@ class TestAcrossACut(_Case):
         y = self.rng.standard_normal(W)
         whole = x.apply_corewise_transpose(ww, x.apply(ww, incoming_left=lam, incoming_right=rho) - y,
                                            incoming_left=lam, incoming_right=rho)
-        ((mu, *_),) = sv.sampling_variables('apply', a.data, ww[:2], ('outgoing_right',), incoming_left=lam)   # round 1
-        ((nu, *_),) = sv.sampling_variables('apply', b.data, ww[2:], ('outgoing_left',), incoming_right=rho)
+        (mu,) = sv.sampling_variables('apply', a.data, ww[:2], ('outgoing_right',), incoming_left=lam)   # round 1
+        (nu,) = sv.sampling_variables('apply', b.data, ww[2:], ('outgoing_left',), incoming_right=rho)
         c = b.apply(ww[2:], incoming_left=mu, incoming_right=rho) - y                         # round 2
         ga = a.apply_corewise_transpose(ww[:2], c, incoming_left=lam, incoming_right=nu)          # round 3
         gb = b.apply_corewise_transpose(ww[2:], c, incoming_left=mu, incoming_right=rho)
@@ -547,11 +547,11 @@ class TestAcrossACut(_Case):
         open_ = dict(incoming_left='open', incoming_right='open')
         Ta, Tb = a.apply(PV.pack(ww[:2], N=8), **open_), b.apply(PV.pack(ww[2:], N=8), **open_)
         self.assertClose(whole, np.einsum('wa,wak,wkb,wb->w', lam, Ta, Tb, rho))
-        ((message, *_),) = sv.sampling_variables('apply', a.data, PV.pack(ww[:2], N=8).array, ('outgoing_right',),
+        (message,) = sv.sampling_variables('apply', a.data, PV.pack(ww[:2], N=8).array, ('outgoing_right',),
                                                  incoming_left=lam)                   # at the leg's real slots
         self.assertClose(whole, b.apply(PV.pack(ww[2:], N=8), incoming_left=message, incoming_right=rho))
         # the blocks of g in rounds: the chains across the cut, the seed, each piece's transpose
-        ((back, *_),) = sv.sampling_variables('apply', b.data, PV.pack(ww[2:], N=8).array, ('outgoing_left',),
+        (back,) = sv.sampling_variables('apply', b.data, PV.pack(ww[2:], N=8).array, ('outgoing_left',),
                                               incoming_right=rho)
         c = whole - self.rng.standard_normal(W)
         g = u.apply_corewise_transpose(PV.pack(ww, N=8), c, incoming_left=lam, incoming_right=rho)

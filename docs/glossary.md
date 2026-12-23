@@ -491,10 +491,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **measurement space**. Where residuals live: one scalar per sample for `entries`/`apply`, `d` vectors per sample for
   `probe`, with the plain sum-of-products inner product. [Measurement spaces](entries_apply_probe.md#5-measurement-spaces-for-fitting)
 - **misfit**. The data term of the objective, `½‖ω ⊙ (S(x) − y)‖²`. [Regularization](fitting_and_optimization.md#49-regularization-an-optional-objective-term)
-- **message** (`incoming_left=`, `incoming_right=`; `'outgoing_left'`, `'outgoing_right'`). What one piece of a chain sends
+- **message** (`BoundaryMessage`; `incoming_left=`, `incoming_right=`; `'outgoing_left'`, `'outgoing_right'`). What one piece of a chain sends
   to its neighbour in a sampling function: one polynomial in `e1` (the cores move along the direction) and `e2` (the inputs
-  move along the seed), given as the tuple of its coefficients `(mu, mu_dot, mu_tilde, mu_tilde_dot)`, or of `nu` from the
-  right, `None` for a zero one. [Pieces that exchange messages](boundary_legs.md#pieces-that-exchange-messages)
+  move along the seed), whose coefficients are its parts `plain`, `dot`, `tilde` and `tilde_dot`, `None` for a zero one. [Pieces that exchange messages](boundary_legs.md#pieces-that-exchange-messages)
 - **multilinear extension** (also: Taylor data, grid corner). The represented tensor as a function of `d` vectors,
   `apply`. Its derivatives at the grid corner `index` are the jet of `apply(e_index + sP)`, with
   `index_to_one_hot(index, shape)` for `e_index`.

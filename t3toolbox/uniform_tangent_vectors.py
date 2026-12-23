@@ -34,6 +34,7 @@ from t3toolbox.backend.algebra.augmented_frames import (ALIGN_OVERSAMPLING, ALIG
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, match_types
+from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage
 
 
 __all__ = [
@@ -651,23 +652,11 @@ class UT3Frame(common.ExplicitEquality):
             sum_over_samples:  bool = True,                # False: keep the sample stack W
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
-                    Any,
-                    Optional[Annotated[NDArray, Spec(name='mu_tilde', shape='F+W+K+C+(rL[0],)')]],
-                    Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, tilde
             incoming_right: Union[
-                Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
-                    Any,
-                    Optional[Annotated[NDArray, Spec(name='nu_tilde', shape='F+W+K+C+(rR[d],)')]],
-                    Any  # Any: not read here
-                ]
-            ] = 'ones',  # not 'open': PackedVectors has no place for an open right leg, a limitation
+                Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, tilde; not 'open': PackedVectors has no place for an open right leg, a limitation
     ) -> Annotated[
         'UT3Cotangent',
         Spec(frame='F'),
@@ -730,19 +719,11 @@ class UT3Frame(common.ExplicitEquality):
             sum_over_samples:  bool = True,                # False: keep the sample stack W
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
-                    Any, Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
-                    Any, Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain
     ) -> Annotated[
         'UT3Cotangent',
         Spec(frame='F'),
@@ -775,19 +756,11 @@ class UT3Frame(common.ExplicitEquality):
             sum_over_samples: bool = True,  # False: keep the sample stack W
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(rL[0],)')]],
-                    Any, Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(rR[d],)')]],
-                    Any, Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain
     ) -> Annotated[
         'UT3Cotangent',
         Spec(frame='F'),
@@ -2084,21 +2057,11 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
-                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(rR[0],)')]],
-                    Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot
             incoming_right: Union[
-                Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
-                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(rL[d],)')]],
-                    Any, Any  # Any: not read here
-                ]
-            ] = 'ones',  # not 'open': PackedVectors has no place for an open right leg, a limitation
+                Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot; not 'open': PackedVectors has no place for an open right leg, a limitation
     ) -> Annotated[
         'ut3.PackedVectors',
         Spec(name='array',      space='P⊗V_i*', shape='(d,)+F+W+K+C+[(rL[0],)]+(N,)', real='(N[i],)'),
@@ -2149,21 +2112,11 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
-                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(rR[0],)')]],
-                    Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
-                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(rL[d],)')]],
-                    Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot
     ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')]:
         """Contract the vector's tensor with ``ww`` in every mode (``J v``); stacked ``W + K + C``. The uniform twin
         of :py:meth:`T3Tangent.apply <t3toolbox.tangent_vectors.T3Tangent.apply>`, ``ww`` packed as for
@@ -2192,21 +2145,11 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             index: Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # one array, not bool
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(rL[0],)')]],
-                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='W+K+C+(rR[0],)')]],
-                    Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(rR[d],)')]],
-                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='W+K+C+(rL[d],)')]],
-                    Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot
     ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')]:
         """Entries of the vector's tensor at ``index`` (one integer array ``(d,) + W``, as for
         :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.entries`), without forming it. The

@@ -306,15 +306,15 @@ They are not names of those kinds: asking for one raises, and the message says w
 
 A chain is a segment in an environment. What the rest of a network contributes at an end bond is a **message**, the
 arguments `incoming_left=` and `incoming_right=`. It is one polynomial, in `e1`, which moves the cores along the direction,
-and `e2`, which moves the inputs along the seed, with `e1² = e2² = 0`; and it is given as the tuple of its coefficients of
-`1, e1, e2, e1 e2`, `None` where one is zero:
+and `e2`, which moves the inputs along the seed, with `e1² = e2² = 0`; and it is given as a `BoundaryMessage`, whose fields
+are its coefficients, `None` where one is zero:
 
-| The coefficient of | At the left | Its leg at a frame | At the right | Its leg at a frame | Shape |
-| --- | --- | --- | --- | --- | --- |
-| `1` | `mu` | `rL_0` | `nu` | `rR_d` | `F + W + C + (r,)` |
-| `e1` | `mu_dot` | `rR_0` | `nu_dot` | `rL_d` | `F + W + K + C + (r,)` |
-| `e2` | `mu_tilde` | `rL_0` | `nu_tilde` | `rR_d` | `F + W + C + (r,)`, for `JtJp` with `K` before `C` |
-| `e1 e2`, on a corewise point | `mu_tilde_dot` | `r_0` | `nu_tilde_dot` | `r_d` | `F + W + K + C + (r,)` |
+| Field | The coefficient of | At the left | Its leg at a frame | At the right | Its leg at a frame | Shape |
+| --- | --- | --- | --- | --- | --- | --- |
+| `plain` | `1` | `mu` | `rL_0` | `nu` | `rR_d` | `F + W + C + (r,)` |
+| `dot` | `e1` | `mu_dot` | `rR_0` | `nu_dot` | `rL_d` | `F + W + K + C + (r,)` |
+| `tilde` | `e2` | `mu_tilde` | `rL_0` | `nu_tilde` | `rR_d` | `F + W + C + (r,)`, for `JtJp` with `K` before `C` |
+| `tilde_dot` | `e1 e2`, on a corewise point | `mu_tilde_dot` | `r_0` | `nu_tilde_dot` | `r_d` | `F + W + K + C + (r,)` |
 
 The shorter forms: one vector, `(r,)` or one per sample and base point `W + C + (r,)`, is the message that does not move;
 `'ones'` (the default) is the vector of ones; `'open'` leaves the leg open. Every chain starts from the coefficient of its own

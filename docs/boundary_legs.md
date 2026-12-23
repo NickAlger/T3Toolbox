@@ -161,7 +161,7 @@ per sample:
 >>> bool(np.allclose(np.einsum('wak,wkb->wab', Ta, Tb), T))
 True
 >>> (message,) = sampling_variables.sampling_variables('apply', a.data, ww[:2], ('outgoing_right',))
->>> mu = message[0]                                                   # the part that is not a derivative
+>>> mu = message.plain                                                # the part that is not a derivative
 >>> mu.shape                                                          # what a contributes at the cut, per sample
 (5, 4)
 >>> np.round(b.apply(ww[2:], incoming_left=mu), 4)
@@ -174,13 +174,13 @@ array([-1419.3337,    -6.8204,  -816.8046,  1389.8406,  -152.5105])
 ### Pieces that exchange messages
 
 A vector is enough for the value. The derivatives need more, since the rest of the network may move too: its cores along
-the direction `p`, or its inputs along the seed `c` of a transpose. What a neighbour sends is then a **message** of four parts,
+the direction `p`, or its inputs along the seed `c` of a transpose. What a neighbour sends is then a **message**,
 
-    (mu, mu_dot, mu_tilde, mu_tilde_dot)      or of nu, from the right
+    BoundaryMessage(plain, dot, tilde, tilde_dot)
 
-the coefficients of `1, e1, e2, e1 e2` of one polynomial, where `e1` moves the cores along `p` and `e2` the inputs along `c`. A
-part that is zero is `None`, and a vector is the message that does not move. A piece sends its message in the same form
-(`'outgoing_right'`, `'outgoing_left'`), so it goes into the next piece as it is.
+whose parts are the coefficients of `1, e1, e2, e1 e2` of one polynomial, where `e1` moves the cores along `p` and `e2` the inputs
+along `c`. A part that is zero is `None` and need not be written, and a vector is the message that does not move. A piece sends
+its message in the same form (`'outgoing_right'`, `'outgoing_left'`), so it goes into the next piece as it is.
 
 Here a tangent varies in both pieces, and its probes `J p` are computed piece by piece. One exchange is enough: each piece
 sends what it knows alone, and then samples itself with what it was sent.
@@ -193,8 +193,8 @@ sends what it knows alone, and then samples itself with what it was sent.
 >>> ((to_right,), (to_left,)) = (
 ...     sample('probe', v1.frame.data, ww[:2], ('outgoing_right',), coordinates=v1.coordinates),
 ...     sample('probe', v2.frame.data, ww[2:], ('outgoing_left',), coordinates=v2.coordinates))
->>> [None if part is None else part.shape for part in to_right]       # mu and mu_dot, in the two bases of the cut
-[(5, 4), (5, 4), None, None]
+>>> to_right                                                          # its two parts are in the two bases of the cut
+BoundaryMessage(plain=(5, 4), dot=(5, 4))
 >>> Jp = v1.probe(ww[:2], incoming_right=to_left) + v2.probe(ww[2:], incoming_left=to_right)
 >>> all(np.allclose(a, b) for a, b in zip(Jp, v.probe(ww)))
 True
@@ -209,8 +209,8 @@ A transpose has the seed in both pieces, and its messages carry the tilde part:
 >>> ((to_right,), (to_left,)) = (
 ...     sample('probe', v1.frame.data, ww[:2], ('outgoing_right',), held=held(c[:2])),
 ...     sample('probe', v2.frame.data, ww[2:], ('outgoing_left',), held=held(c[2:])))
->>> [part is not None for part in to_right]
-[True, False, True, False]
+>>> to_right
+BoundaryMessage(plain=(5, 4), tilde=(5, 4))
 >>> g1 = v1.frame.probe_transpose(ww[:2], c[:2], incoming_right=to_left)
 >>> g2 = v2.frame.probe_transpose(ww[2:], c[2:], incoming_left=to_right)
 >>> g = v.frame.probe_transpose(ww, c)

@@ -35,7 +35,8 @@ import t3toolbox.corewise_vectors as cv
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, class_pattern, match_types
-from typing import Annotated, Any, BinaryIO, Literal, Optional, Sequence, Tuple, Union, overload
+from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage
+from typing import Annotated, BinaryIO, Literal, Optional, Sequence, Tuple, Union, overload
 
 jax = None
 if common.jax_available:
@@ -3867,19 +3868,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             ],  # one W exactly (not broadcast)
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(r[0],)')]],
-                    Any, Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(r[d],)')]],
-                    Any, Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain
     ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+C+[(r[0],)]+[(r[d],)]')]:
         '''Compute an entry (or multiple entries) of a Tucker tensor train.
 
@@ -4031,19 +4024,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
-                    Any, Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
-                    Any, Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain
     ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r[0],)]+[(r[d],)]')]:
         '''Contract a Tucker tensor train with vectors in all indices.
 
@@ -4149,19 +4134,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
-                    Any, Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
-                    Any, Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain
     ) -> Annotated[
         Tuple[NDArray, ...], Spec(name='z', space='P⊗V_i*', len='d', elm_shape='F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]')
     ]:
@@ -4352,23 +4329,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,           # False: W joins the stack
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
-                    Any,
-                    Optional[Annotated[NDArray, Spec(name='mu_tilde', shape='F+W+K+C+(r[0],)')]],
-                    Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, tilde
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
-                    Any,
-                    Optional[Annotated[NDArray, Spec(name='nu_tilde', shape='F+W+K+C+(r[d],)')]],
-                    Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, tilde
     ) -> Annotated[
         'cv.T3CorewiseCotangent',
         Spec(name='coordinates.dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
@@ -4563,19 +4528,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,           # False: W joins the stack
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
-                    Any, Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
-                    Any, Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain
     ) -> Annotated[
         'cv.T3CorewiseCotangent',
         Spec(name='coordinates.dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
@@ -4653,19 +4610,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples: bool = True,  # False: W joins the stack
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(r[0],)')]],
-                    Any, Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(r[d],)')]],
-                    Any, Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain
     ) -> Annotated[
         'cv.T3CorewiseCotangent',
         Spec(name='coordinates.dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
@@ -4745,21 +4694,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             order:            Tuple[int, ...] = (),    # the jet shape; F=tuple(n+1 for n in order)
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
-                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(r[0],)')]],
-                    Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
-                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(r[d],)')]],
-                    Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot
     ) -> Annotated[
         Tuple[NDArray, ...], Spec(name='J v', space='P⊗V_i*', len='d', elm_shape='F+W+K+C+[(r[0],)]+(N[i],)+[(r[d],)]')
     ]:
@@ -4817,21 +4756,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             order:            Tuple[int, ...] = (),    # the jet shape; F=tuple(n+1 for n in order)
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
-                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(r[0],)')]],
-                    Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
-                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(r[d],)')]],
-                    Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot
     ) -> Annotated[NDArray, Spec(name='J v', space='P', shape='F+W+K+C+[(r[0],)]+[(r[d],)]')]:
         """The corewise forward derivative of :py:meth:`apply`, as :py:meth:`probe_corewise_tangent`."""
         s = match_types(TuckerTensorTrain.apply_corewise_tangent, locals(),
@@ -4852,21 +4781,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             core_directions: 'cv.T3CorewiseTangent',  # X, stack K+C
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(r[0],)')]],
-                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='W+K+C+(r[0],)')]],
-                    Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(r[d],)')]],
-                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='W+K+C+(r[d],)')]],
-                    Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot
     ) -> Annotated[NDArray, Spec(name='J v', space='Y*', shape='W+K+C+[(r[0],)]+[(r[d],)]')]:
         """The corewise forward derivative of :py:meth:`entries`, as :py:meth:`probe_corewise_tangent`."""
         match_types(TuckerTensorTrain.entries_corewise_tangent, locals(),
@@ -4885,23 +4804,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,             # False: W joins the blocks' stack
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
-                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(r[0],)')]],
-                    Optional[Annotated[NDArray, Spec(name='mu_tilde', shape='F+W+C+(r[0],)')]],
-                    Optional[Annotated[NDArray, Spec(name='mu_tilde_dot', shape='F+W+K+C+(r[0],)')]]
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot, tilde, tilde_dot
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
-                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(r[d],)')]],
-                    Optional[Annotated[NDArray, Spec(name='nu_tilde', shape='F+W+C+(r[d],)')]],
-                    Optional[Annotated[NDArray, Spec(name='nu_tilde_dot', shape='F+W+K+C+(r[d],)')]]
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot, tilde, tilde_dot
     ) -> Annotated[
         'cv.T3CorewiseCotangent',
         Spec(name='coordinates.dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
@@ -4963,21 +4870,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,             # False: W joins the blocks' stack
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(r[0],)')]],
-                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(r[0],)')]],
-                    Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(r[d],)')]],
-                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(r[d],)')]],
-                    Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot
     ) -> Annotated[
         'cv.T3CorewiseCotangent',
         Spec(name='coordinates.dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
@@ -5007,21 +4904,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,             # False: W joins the blocks' stack
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='mu', shape='W+C+(r[0],)')]],
-                    Optional[Annotated[NDArray, Spec(name='mu_dot', shape='W+K+C+(r[0],)')]],
-                    Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')],
-                Tuple[
-                    Optional[Annotated[NDArray, Spec(name='nu', shape='W+C+(r[d],)')]],
-                    Optional[Annotated[NDArray, Spec(name='nu_dot', shape='W+K+C+(r[d],)')]],
-                    Any, Any  # Any: not read here
-                ]
-            ] = 'ones',
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+            ] = 'ones',  # reads of a message: plain, dot
     ) -> Annotated[
         'cv.T3CorewiseCotangent',
         Spec(name='coordinates.dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),

@@ -2801,7 +2801,7 @@ class TestDispatch(unittest.TestCase):
         ww = tuple(jnp.array(np.random.randn(7, N)) for N in x.shape)
         u, uw = ut3.UniformTuckerTensorTrain.from_t3(x, r=4), jnp.stack([jnp.pad(w, ((0, 0), (0, 6 - w.shape[1]))) for w in ww])
         send = lambda at, sample, dx: [part for message in sv.sampling_variables(
-            'probe', at, sample, ('outgoing_left', 'outgoing_right'), core_directions=dx) for part in message[:2]]
+            'probe', at, sample, ('outgoing_left', 'outgoing_right'), core_directions=dx) for part in message.parts[:2]]
         ragged = jax.jit(lambda y, w: send(y.data, w, y.data))(x, ww)
         uniform = jax.jit(lambda y, w: send(y.data, w, y.data[:2]))(u, uw)
         self._leaves_all_jax((ragged, uniform))
@@ -2813,9 +2813,10 @@ class TestDispatch(unittest.TestCase):
         """A message with every part traced, both layers: the exact curvature in an environment that moves; and its gradient."""
         import t3toolbox.backend.sampling.probing as probing
         import t3toolbox.backend.sampling.ut3_sampling as ut3_sampling
+        from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 3, 2, 3)).to_jax()
         ww, c = (tuple(jnp.array(np.random.randn(7, N)) for N in x.shape) for _ in range(2))
-        left, right = (tuple(jnp.array(np.random.randn(7, k)) for _ in range(4)) for k in (2, 3))
+        left, right = (BoundaryMessage(*(jnp.array(np.random.randn(7, k)) for _ in range(4))) for k in (2, 3))
         ragged = lambda y, l, r: probing.t3_probe_corewise_hessian(y.data, ww, c, y.data, incoming_left=l, incoming_right=r)
         self.assert_jit_jax(ragged, x, left, right)
         u, pad = ut3.UniformTuckerTensorTrain.from_t3(x, r=4), lambda vs: jnp.stack([jnp.pad(v, ((0, 0), (0, 6 - v.shape[1]))) for v in vs])

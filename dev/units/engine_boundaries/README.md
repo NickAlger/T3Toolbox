@@ -35,6 +35,9 @@ Items 1, 11 and 13 below. Report: `messages_2026-12-23.html`. What it is, for us
 - **Left in this unit:** 2 (open legs as sample axes or as a letter: waits for U6), 3 and 4 (only a frame at the engine's entry), 5, 6, 7, 8 (the exact Hessian on the manifold across a cut needs the inner product's matrix messages with
   their dots), 9, 10, 12. Not started: a driver that runs the exchange (the maintainer was offered it and asked for the messages alone).
 
+**The same day, after the build: the tuple became a class.** The maintainer: "Perhaps we can do something similar here like we did for held variables, where we made a dataclass. This is not a pattern for the rest of the library, but I
+think it can make sense here in the sampling layer." So a message is a `BoundaryMessage(plain, dot, tilde, tilde_dot)`; the tuple, its `None`s and `Any` in signatures, described below as decided, are gone (700 lines of signatures).
+
 ## The basis of the design: a message is one polynomial (agreed in U8)
 
 **Read `../boundary_conventions/framework_2026-12-22.html`, parts 2 and 3, first**, and run `../boundary_conventions/checks/polynomial_message.py`. The maintainer on it: "quite elegant". With `e1` moving the cores along a

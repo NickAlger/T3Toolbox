@@ -11,7 +11,9 @@ the constants the object was built from and with the object's own properties. Ea
 wrong object, with the first line of the message pinned to the function's and the argument's names. The language
 itself is tested on plain arrays in ``tests/test_type_patterns.py``.
 """
+import dataclasses
 import unittest
+from typing import Annotated, Literal, Union
 
 import numpy as np
 
@@ -29,7 +31,7 @@ import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.algebra.algebra_types as A
 import t3toolbox.backend.sampling.sampling_types as S
-from t3toolbox.backend.base.type_patterns import class_pattern, match_types, signature_patterns, type_pattern, TypePattern
+from t3toolbox.backend.base.type_patterns import Spec, class_pattern, match_types, signature_patterns, type_pattern, TypePattern
 
 N, n, r, C, K = (10, 11, 12), (3, 4, 5), (2, 7, 6, 3), (8,), (9,)      # every size different
 OPEN = dict(left_boundary='open', right_boundary='open')
@@ -633,6 +635,27 @@ class TestWorkedExamples(_Objects):
         self.assertTrue(not s['left_open'] and s['rL'][0] != 1)
         with self.assertRaisesRegex(TypeError, r'^MANIFOLD.inner: left_boundary must be one of.*\n    A vector closes'):
             parse(left=np.ones(2))
+
+
+@dataclasses.dataclass(frozen=True)
+class _Opaque:
+    """A class whose fields state no types."""
+    a: object = None
+
+
+class TestAnObjectOfAClassThatStatesNoTypes(unittest.TestCase):
+
+    def test_it_passes_as_it_is_and_anything_else_is_matched(self):
+        def f(core:  Annotated[np.ndarray, Spec(shape='C+(r,)')],
+              x:     Union[Literal['ones'], Annotated[np.ndarray, Spec(shape='(r,)')], _Opaque] = 'ones'):
+            return match_types(f, locals())
+        core = np.ones((4, 3))
+        for x, took in ((_Opaque('junk'), '_Opaque'), ('ones', "'ones'"), (np.ones(3), 'shape=(r,)')):
+            with self.subTest(took=took):
+                self.assertEqual(f(core, x).took['x'], took)
+        for x in ('two', (1, 2), object()):
+            with self.subTest(x=str(x)), self.assertRaisesRegex(TypeError, 'x must be one .*; got'):
+                f(core, x)
 
 
 if __name__ == '__main__':

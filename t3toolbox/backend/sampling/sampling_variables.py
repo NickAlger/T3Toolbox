@@ -320,16 +320,16 @@ and which way it travels relative to the arrow), is declared in ``_CORE_LEGS`` a
 ``docs/sampling_variables.md``, "Types".
 
 **The boundary: a chain is a segment in an environment.** What the rest of a network contributes at an end bond is a
-*message*: ``incoming_left`` at bond 0 and ``incoming_right`` at bond ``d``. A message is one polynomial in ``e1``, which
-moves the cores along the direction, and ``e2``, which moves the inputs along the seed, with ``e1^2 = e2^2 = 0``: the tuple
-of its coefficients of ``1, e1, e2, e1 e2``, ``None`` where one is zero.
+*message* (:py:class:`BoundaryMessage`): ``incoming_left`` at bond 0 and ``incoming_right`` at bond ``d``. It is one polynomial in ``e1``, which
+moves the cores along the direction, and ``e2``, which moves the inputs along the seed, with ``e1^2 = e2^2 = 0``. Its fields
+are the coefficients of ``1, e1, e2, e1 e2``, ``None`` where one is zero.
 
-| The coefficient of | At the left | Its leg at a frame | At the right | Its leg at a frame | Stacks |
+| Field: the coefficient of | At the left | Its leg at a frame | At the right | Its leg at a frame | Stacks |
 | --- | --- | --- | --- | --- | --- |
-| ``1``, plain | ``mu`` | ``rL[0]`` | ``nu`` | ``rR[d]`` | ``F + W + C`` |
-| ``e1``, dot | ``mu_dot`` | ``rR[0]`` | ``nu_dot`` | ``rL[d]`` | ``F + W + K + C`` |
-| ``e2``, tilde | ``mu_tilde`` | ``rL[0]`` | ``nu_tilde`` | ``rR[d]`` | ``F + W + C``; for ``JtJp``, ``F + W + K + C`` |
-| ``e1 e2``, tilde-dot (a corewise point) | ``mu_tilde_dot`` | ``rL[0]`` | ``nu_tilde_dot`` | ``rR[d]`` | ``F + W + K + C`` |
+| ``plain``: ``1`` | ``mu`` | ``rL[0]`` | ``nu`` | ``rR[d]`` | ``F + W + C`` |
+| ``dot``: ``e1`` | ``mu_dot`` | ``rR[0]`` | ``nu_dot`` | ``rL[d]`` | ``F + W + K + C`` |
+| ``tilde``: ``e2`` | ``mu_tilde`` | ``rL[0]`` | ``nu_tilde`` | ``rR[d]`` | ``F + W + C``; for ``JtJp``, ``F + W + K + C`` |
+| ``tilde_dot``: ``e1 e2`` (a corewise point) | ``mu_tilde_dot`` | ``rL[0]`` | ``nu_tilde_dot`` | ``rR[d]`` | ``F + W + K + C`` |
 
 One vector (``(r,)`` or ``W + C + (r,)``) is the message that does not move, constant in the jets; ``'ones'`` is the
 vector of ones, the chain closed as a whole tensor is read; ``'open'`` is the identity, the leg left open. Each sweep
@@ -430,7 +430,7 @@ import dataclasses as dc
 import functools
 import numbers
 from typing import (Annotated, Any, Callable, Collection, Dict, FrozenSet, Iterator, List, Literal, NamedTuple, Optional,
-                    Sequence, Tuple, Union, get_args, get_origin, get_type_hints)
+                    Sequence, Tuple, Union)
 
 import numpy as np
 
@@ -443,8 +443,8 @@ import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.sampling_steps as sampling_steps
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import xappend, xprepend
-from t3toolbox.backend.base.type_patterns import (Spec, TypeMatch, TypePattern, _annotation_pattern, match_types,
-                                                  signature_patterns, tuple_pattern, type_pattern)
+from t3toolbox.backend.base.type_patterns import (Spec, TypeMatch, TypePattern, match_types, signature_patterns,
+                                                  tuple_pattern, type_pattern)
 from t3toolbox.backend.sampling.jets import _lowest_precision_dtype, _read_block_weight
 
 if jax_available:
@@ -453,6 +453,7 @@ if jax_available:
 __all__ = [
     'sampling_variables',
     'HeldVariables',
+    'BoundaryMessage',
     'frame_form',
     'frame_shape',
     'frame_stack_shape',
@@ -1244,6 +1245,73 @@ if jax_available:
     )
 
 
+@dc.dataclass(frozen=True, eq=False)
+class BoundaryMessage:
+    """What one piece of a chain sends to its neighbour at an end bond, in a sampling function.
+
+    It is one polynomial, in ``e1``, which moves the cores along the direction, and ``e2``, which moves the inputs along the
+    seed, with ``e1^2 = e2^2 = 0``. Its fields are the coefficients of ``1, e1, e2, e1 e2``, ``None`` where one is zero. A
+    boundary vector, which does not move, is the message with a ``plain`` part alone.
+
+    It goes in as ``incoming_left`` or ``incoming_right``, and :py:func:`sampling_variables` gives one for each of
+    ``'outgoing_left'`` and ``'outgoing_right'``. A function reads the parts it needs, and the others pass unread. Which leg a
+    part is on, and its size, only the call says that it is handed to: the call checks the parts it reads
+    (:py:mod:`~t3toolbox.backend.sampling.sampling_variables`, "The boundary"). Where jax is importable it is a registered
+    pytree. It refuses ``==`` and is unhashable, as every array-carrying class of the library is.
+
+    >>> import numpy as np
+    >>> from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage
+    >>> message = BoundaryMessage(np.ones((5, 2)), dot=np.zeros((5, 3)))        # 5 samples; legs of size 2 and 3
+    >>> message.dot.shape, message.tilde
+    ((5, 3), None)
+    >>> message
+    BoundaryMessage(plain=(5, 2), dot=(5, 3))
+    """
+    plain:      Optional[NDArray] = None  # shape=F+W+C+(r,)
+    dot:        Optional[NDArray] = None  # shape=F+W+K+C+(r,); at a frame r is the leg's size in the other basis
+    tilde:      Optional[NDArray] = None  # shape=F+W+C+(r,), or F+W+K+C+(r,) for JtJp; flipped, as the tilde variables
+    tilde_dot:  Optional[NDArray] = None  # shape=F+W+K+C+(r,); flipped; at a corewise point
+
+    def __post_init__(self):
+        for name, part in zip(self.parts._fields, self.parts):
+            if part is not None and not is_ndarray(part):
+                raise TypeError('BoundaryMessage: %s is an array, or None where it is zero; got a %s' % (name, type(part).__name__))
+
+    @property
+    def parts(self) -> '_Parts':
+        '''The four parts in order, as a tuple.'''
+        return _Parts(self.plain, self.dot, self.tilde, self.tilde_dot)
+
+    def __repr__(self) -> str:
+        return 'BoundaryMessage(%s)' % ', '.join('%s=%s' % (name, np.shape(part)) for name, part in
+                                                 zip(self.parts._fields, self.parts) if part is not None)
+
+    def __eq__(self, other: Any) -> bool:
+        if self is other:
+            return True
+        raise TypeError('BoundaryMessage does not define ==: compare the parts you mean (`a is b` is identity)')
+
+    __hash__ = None
+
+
+class _Parts(NamedTuple):
+    plain:      Optional[NDArray]
+    dot:        Optional[NDArray]
+    tilde:      Optional[NDArray]
+    tilde_dot:  Optional[NDArray]
+
+
+def _message_of(parts: Sequence[Any]) -> BoundaryMessage:  # unchecked: a pytree's leaves may be jax's own placeholders
+    message = object.__new__(BoundaryMessage)
+    for name, part in zip(_Parts._fields, parts):
+        object.__setattr__(message, name, part)
+    return message
+
+
+if jax_available:
+    jax.tree_util.register_pytree_node(BoundaryMessage, lambda message: (tuple(message.parts), None), lambda _, parts: _message_of(parts))
+
+
 #####################################################
 ########    The setting of a call    ################
 #####################################################
@@ -1622,25 +1690,22 @@ def _boundary_vector(
     return xnp.sum(b[..., None] * E, axis=-2)
 
 
-_PARTS = ('', '_dot', '_tilde', '_tilde_dot')            # the parts of a message, by the grades of its coefficients
-
-
 def _parts_read(
         message:  Any,                                    # incoming_left or incoming_right, as given
         end:      Literal['left', 'right'],
         rules:    Tuple[Rule, ...],                       # the rows the call runs
         call:     Literal['_manifold', '_corewise'],
-) -> Any:                                                 # a message without the parts nothing reads; else as given
-    '''A message (a tuple of four) cut to the parts that this call reads: the others pass unread, whatever they are.'''
-    if not isinstance(message, (tuple, list)) or len(message) != 4:
+) -> Any:                                                 # a message's _Parts, None for those nothing reads; else as given
+    '''The parts of a message that this call reads: the others pass unread.'''
+    if not isinstance(message, BoundaryMessage):
         return message
     read = {name for rule in rules for name in _deps(rule)}
-    kept = tuple(part if name in read else None for part, name in zip(message, _BOUNDARY[end]))
-    if call == '_manifold' and (kept[3] is not None or kept[1] is not None and any(
+    kept = _Parts(*(part if name in read else None for part, name in zip(message.parts, _BOUNDARY[end])))
+    if call == '_manifold' and (kept.tilde_dot is not None or kept.dot is not None and any(
             name.startswith('_raw.') or _table_name(name) == 'mu_dot' for name in (rule.name for rule in rules))):
         raise ValueError('sampling_variables: incoming_%s moves along core_directions, which is for a corewise point (D, G); '
                          'at a frame give the direction as coordinates' % end)
-    if kept[2] is not None and len({rule.name.startswith('_Jp.') for rule in rules if rule.start is not None
+    if kept.tilde is not None and len({rule.name.startswith('_Jp.') for rule in rules if rule.start is not None
                                     and rule.start[-1] == _BOUNDARY[end][2]}) == 2:
         raise ValueError('sampling_variables: this call has two seeds, the residual (g) and Jp (JtJp), and incoming_%s has '
                          'one tilde part; ask for the two in two calls' % end)
@@ -1648,7 +1713,7 @@ def _parts_read(
 
 
 def _message_part(
-        part:     Optional[Annotated[NDArray, Spec(shape='F+W+K+C+(r,)')]],  # checked, but for its size and K; None: zero
+        part:     Optional[Annotated[NDArray, Spec(shape='F+W+K+C+(r,)')]],  # as given; None: zero
         k:        int,                                    # which: the coefficient of 1, e1, e2 or e1 e2
         side:     Literal['left', 'right'],
         K:        Tuple[int, ...],                        # its stack of directions: () for one that carries none
@@ -1663,23 +1728,22 @@ def _message_part(
         return None
     m, nW, nC, legs = len(setting.order), len(setting.W), len(setting.C), tuple(size for _, size in setting.legs)
     family = {'left': 'right', 'right': 'left'}[side] if k == 1 and call == '_manifold' else side
-    size = setting.sizes[{'left': 'rL', 'right': 'rR'}[family]][0 if side == 'left' else -1]
+    size = setting.sizes[{'left': 'rL', 'right': 'rR'}[family]][0 if side == 'left' else -1]      # uniform: padded
     if part is None:                                       # no plain part: zero, and the other parts may be there
         return xnp.zeros(setting.box + setting.W + legs + setting.C + (size,), dtype=dtype)
+    E = None if setting.masks is None else ut3_masking.ut3_end_slots(
+        np.asarray(setting.masks[family][0 if side == 'left' else -1], dtype=bool), side)
+    expected = setting.box + setting.W + K + setting.C + (size if E is None else np.shape(E)[-2],)
+    if np.shape(part) != expected:
+        raise ValueError('sampling_variables: incoming_%s.%s has shape %s, where this call needs %s: %s and the leg\'s %ssize'
+                         % (side, _Parts._fields[k], np.shape(part), expected, 'F+W+K+C' if K else 'F+W+C',
+                            '' if E is None else 'real '))
     x = xnp.asarray(part, dtype=dtype)
     at = m + nW
-    if np.shape(x)[at:np.ndim(x) - nC - 1] != K:
-        raise ValueError('sampling_variables: incoming_%s[%d] has the stack of directions %s, where this call has %s'
-                         % (side, k, np.shape(x)[at:np.ndim(x) - nC - 1], K))
     x = xnp.reshape(x, np.shape(x)[:at] + (1,) * len(legs) + np.shape(x)[at:])
     x = xnp.broadcast_to(x, np.shape(x)[:at] + legs + np.shape(x)[at + len(legs):])
-    if setting.masks is None:
+    if E is None:
         return x
-    E = ut3_masking.ut3_end_slots(np.asarray(setting.masks[family][0 if side == 'left' else -1], dtype=bool), side)
-    if np.shape(x)[-1] != np.shape(E)[-2]:
-        raise ValueError('sampling_variables: incoming_%s%s has size %d on its leg, which has %d real slots (the end mask\'s): on the '
-                         'uniform layout a message has the leg\'s real length, not its padded width'
-                         % (side, '[%d]' % k, np.shape(x)[-1], np.shape(E)[-2]))
     return xnp.sum(x[..., None] * xnp.asarray(E, dtype=dtype), axis=-2)
 
 
@@ -2113,8 +2177,8 @@ def _closure_facts(
     present = (frozenset(name for name, value in given.items() if value is not None) | {call}
                | ({_HELD_JP} if 'Jp' in held_names else frozenset())
                | ({_HELD_SEED} if 'JtJp_seed' in held_names else frozenset())
-               | ({_MOVING_RIGHT} if isinstance(incoming_right, (tuple, list)) and len(incoming_right) == 4
-                  and incoming_right[1] is not None else frozenset()))
+               | ({_MOVING_RIGHT} if isinstance(incoming_right, BoundaryMessage) and incoming_right.dot is not None
+                  else frozenset()))
     w_given = 'w' not in _made(_GRAPHS[kind, call])    # probe, apply: 'w' is the sample as given, no row
     variables = tuple(name for name in want if name not in _OUTGOING and not (name == 'w' and w_given))
     rules = _closure(kind, variables, held_names, present)
@@ -2520,17 +2584,6 @@ def _parse_arguments(
     return s
 
 
-def _in_one_basis(annotation: Any) -> Any:
-    '''The annotation of a message with ``rR`` read as ``rL``: at a corewise point the two bases of a bond are one.'''
-    if get_origin(annotation) is Annotated:
-        python_type, spec = get_args(annotation)
-        return Annotated[python_type, dc.replace(spec, shape=spec.shape.replace('rR', 'rL'))]
-    if get_origin(annotation) in (Union, tuple):
-        parts = tuple(map(_in_one_basis, get_args(annotation)))
-        return Union[parts] if get_origin(annotation) is Union else Tuple[parts]
-    return annotation
-
-
 @functools.lru_cache(maxsize=None)
 def _annotated_types(
         call: Literal['manifold', 'corewise'],  # what the frame is
@@ -2540,8 +2593,7 @@ def _annotated_types(
     ``(B, G, G, G)``, whose right basis is its left one: there the right boundary's leg ``rR[d]`` is ``rL[d]``.'''
     types = dict(signature_patterns(sampling_variables))
     if call == 'corewise':
-        annotations = get_type_hints(sampling_variables, include_extras=True)
-        types.update({name: _annotation_pattern(_in_one_basis(annotations[name])) for name in ('incoming_left', 'incoming_right')})
+        types['incoming_right'] = types['incoming_right'].renamed(rR='rL')
     return types
 
 
@@ -2646,22 +2698,10 @@ def sampling_variables(
         held:              Optional[HeldVariables] = None,  # variables computed earlier here; shapes: the table _SHAPES
 
         incoming_left: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')],
-            Tuple[
-                Optional[Annotated[NDArray, Spec(name='mu', shape='F+W+C+(rL[0],)')]],
-                Optional[Annotated[NDArray, Spec(name='mu_dot', shape='F+W+K+C+(rR[0],)')]],
-                Optional[Annotated[NDArray, Spec(name='mu_tilde', shape='F+W+K_seed+C+(rL[0],)')]],
-                Optional[Annotated[NDArray, Spec(name='mu_tilde_dot', shape='F+W+K+C+(rL[0],)')]]
-            ]
-        ] = 'ones',  # what arrives at bond 0: a message, one vector, 'ones', or 'open'; K_seed: K for JtJp, () for g and Kp
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+        ] = 'ones',  # what arrives at bond 0; the parts of a message that a call reads: the module's table
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')],
-            Tuple[
-                Optional[Annotated[NDArray, Spec(name='nu', shape='F+W+C+(rR[d],)')]],
-                Optional[Annotated[NDArray, Spec(name='nu_dot', shape='F+W+K+C+(rL[d],)')]],
-                Optional[Annotated[NDArray, Spec(name='nu_tilde', shape='F+W+K_seed+C+(rR[d],)')]],
-                Optional[Annotated[NDArray, Spec(name='nu_tilde_dot', shape='F+W+K+C+(rR[d],)')]]
-            ]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
         ] = 'ones',  # the same at bond d
 ) -> Tuple[Any, ...]:  # aligned with want; the form and shape of each variable: the table _SHAPES
     """The sampling variables ``want`` of a Tucker tensor train at a frame, sampled at input jets.
@@ -2767,10 +2807,9 @@ def sampling_variables(
         Variables computed earlier at this frame and sample, and with the same boundary data: a held variable depends
         on it, and only its shape is checked (on the uniform layout one array each, its padding selected away on
         entry). With a leg open only values and sums are held.
-    incoming_left, incoming_right: 'ones', 'open', NDArray or tuple
+    incoming_left, incoming_right: 'ones', 'open', NDArray or BoundaryMessage
         What the rest of the network contributes at bond 0 and at bond ``d`` (the module docstring, "The boundary"): a
-        message, the tuple ``(mu, mu_dot, mu_tilde, mu_tilde_dot)``, or of ``nu`` at the right, ``None`` for a part that is
-        zero; one vector of the leg's size (``(r,)``, or ``W + C + (r,)``, one per sample), which does not move; ``'ones'``,
+        :py:class:`BoundaryMessage`; one vector of the leg's size (``(r,)``, or ``W + C + (r,)``, one per sample), which does not move; ``'ones'``,
         the vector of ones; or ``'open'``, the leg open, an axis of every value. On the uniform layout an array has the
         leg's real length. A neighbour's outgoing message goes in as it is. Parts the call does not read are not looked at.
 
@@ -2779,7 +2818,7 @@ def sampling_variables(
     tuple
         One entry per name of ``want``: a tuple of ``d`` over the index for an indexed variable, an array for ``f`` and
         ``r_block_norm_sq``, and for the apply and entries kinds' ``z``, ``r``, ``w_tilde``, ``Jp`` and ``JtJp_seed``, and a
-        tuple of four for ``'outgoing_left'`` and ``'outgoing_right'``. An open leg is an axis of each variable that carries it (the
+        :py:class:`BoundaryMessage` for ``'outgoing_left'`` and ``'outgoing_right'``. An open leg is an axis of each variable that carries it (the
         module docstring, "The boundary").
 
     Raises
@@ -2791,8 +2830,8 @@ def sampling_variables(
         message that moves, a tilde part where the call has two seeds (``g`` and ``JtJp``), an end mask whose real length differs
         across ``C``, and a held variable that is not a value or a sum with a leg open.
     TypeError
-        If ``order`` is not a tuple of integers, ``held`` is not a ``HeldVariables``, a message is not
-        ``'ones'``, ``'open'``, an array or a tuple of four (another string included), a block weight is a tuple or a
+        If ``order`` is not a tuple of integers, ``held`` is not a ``HeldVariables``, a boundary argument is
+        not ``'ones'``, ``'open'``, an array or a ``BoundaryMessage`` (another string included), a block weight is a tuple or a
         list, an apply or entries ``y`` or full weight is a tuple or a list, a held variable whose form is one array is
         a sequence, or a per-mode argument (or, on a uniform frame, a direction or a center) is not in the form of the
         frame's layout: one array on a ragged frame, a tuple or a list on a uniform one, or a store of the frame is in
@@ -2892,8 +2931,9 @@ def sampling_variables(
         require_concrete_masks(*frame[-1])
     incoming_left, incoming_right = (_parts_read(message, end, rules, call) for message, end in
                                      ((incoming_left, 'left'), (incoming_right, 'right')))
-    s = _parse_arguments(kind, frame, sample, order, centers, coordinates, core_directions, incoming_left,
-                         incoming_right)
+    vector_or_word = lambda message: 'ones' if isinstance(message, _Parts) else message      # a message: _message_part's
+    s = _parse_arguments(kind, frame, sample, order, centers, coordinates, core_directions, vector_or_word(incoming_left),
+                         vector_or_word(incoming_right))
     masks = _families(frame) if uniform else None
     _require_data_form(kind, uniform, s['d'], np.shape(frame[0])[-1] if uniform else None, y, full_weight, held)
     graph = _GRAPHS[kind, call]
@@ -3003,8 +3043,9 @@ def sampling_variables(
     #    legs in their places
     def output(name):
         if name in messages:
-            return tuple(None if node is None else _legs_out(node, _real_slots(node, values[node], graph, masks), setting)
-                         for node in messages[name])
+            return BoundaryMessage(*(
+                None if node is None else _legs_out(node, _real_slots(node, values[node], graph, masks), setting)
+                for node in messages[name]))
         if name == 'w' and w_given:
             return _mask_variable(name, given_sample, inner) if uniform else given_sample
         return _legs_out(name, _mask_variable(name, values[name], inner) if uniform else values[name], setting)

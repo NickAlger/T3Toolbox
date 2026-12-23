@@ -177,17 +177,17 @@ class TestTheSeedOnBondD(unittest.TestCase):
         D, U, L, R = problem.frame
         self.assertNotEqual(L[-1].shape[-1], R[-1].shape[-1])
         for case in (defs.NO_JETS, defs.LINE_3):
-            z, Jp, (mu, mu_R_dot, *_) = apply_call(problem, case, ('z', 'Jp', 'outgoing_right'),
-                                                   coordinates=(problem.V, problem.H))
-            Jp_raw, (_, mu_dot, *_) = apply_call(problem, case, ('Jp', 'outgoing_right'), at=(D, problem.G),
-                                                 core_directions=(problem.D_dot, problem.G_dot))
+            z, Jp, out = apply_call(problem, case, ('z', 'Jp', 'outgoing_right'),
+                                    coordinates=(problem.V, problem.H))
+            Jp_raw, raw = apply_call(problem, case, ('Jp', 'outgoing_right'), at=(D, problem.G),
+                                     core_directions=(problem.D_dot, problem.G_dot))
             with self.subTest(jets=case.label):
-                self.assertEqual((mu.shape[-1], mu_R_dot.shape[-1]), (L[-1].shape[-1], R[-1].shape[-1]))
+                self.assertEqual((out.plain.shape[-1], out.dot.shape[-1]), (L[-1].shape[-1], R[-1].shape[-1]))
                 expected_z = sdef.z('apply', problem.frame, problem.input_jets(case), None, case.order,
                                     centers=problem.centers)
                 self.assertLessEqual(defs.relative_error(z, expected_z), TOL)
-                self.assertTrue(np.array_equal(Jp, mu_R_dot.sum(axis=-1)))
-                self.assertTrue(np.array_equal(Jp_raw, mu_dot.sum(axis=-1)))
+                self.assertTrue(np.array_equal(Jp, out.dot.sum(axis=-1)))
+                self.assertTrue(np.array_equal(Jp_raw, raw.dot.sum(axis=-1)))
                 expected = sdef.Jp('apply', problem.frame, problem.input_jets(case), None, case.order,
                                    coordinates=(problem.V, problem.H), centers=problem.centers)
                 self.assertLessEqual(defs.relative_error(Jp, expected), TOL)
