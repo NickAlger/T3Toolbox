@@ -14,6 +14,11 @@ What the check adds to the build:
 - The sums (question 1) come before `t3svd`'s default: otherwise `(x + y).t3svd()` keeps legs of size 2 and a fit refuses it.
 - `checks/patch_defaults.py` puts the new defaults on the library from outside; `pytest -p patch_plugin` runs any tests under them. Run so far only on the fitting, geometry and augmented-frame tests.
 
+**His answers, 2026-12-22: "Let's go with the proposed design then."** 1 (sums share the legs): yes. 2 (geometry without boundary arguments): yes, "but I would like to understand this a bit more"; the
+argument was given to him, with `checks/metric_environment.py`. 3 (`x + 1.5` on wide legs): "Raise with a message explaining the ambiguity. In adders which are not dunder, we can allow the user to supply
+environment data." 4 (dense `Z`) and 5 (spelling): as recommended. 6 (evening out in `x - y`): not answered. Object-returning functions without boundary arguments: "OK if 'object-returning' refers to the
+environment-oblivious tensor networks like tucker tensor trains and frames"; he is "somewhat hesitant" and asked for a list from an agent's survey first. **Decide that with him on the list.**
+
 ## Read, in this order
 
 1. `README.md` here, section "The framework": his decisions in his words.
