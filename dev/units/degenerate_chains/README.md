@@ -21,6 +21,7 @@ that day. The ragged layer handles all of them; nothing below gives a wrong answ
 | 4 | **`retract` at a non-minimal point** may return ranks that are neither the frame's nor minimal: Tucker `(4,5,6)`, TT `(1,2,2,1)` gives Tucker `(4,5,2)`, on both layers. Not looked into | LF #58 | I |
 | 5 | **A uniform stack whose elements have boundary legs of different sizes.** `x + x`, `transport` and `project_ambient` refuse it (`ut3_linalg._share_boundary_legs`, `ut3_masking.ut3_end_slots`), though each is defined element by element; `inner`, `norm`, `retract`, `t3svd` work. `x + x` worked before U8. An `'open'` leg is rightly refused: an axis needs one size. Added with the maintainer's word, 2026-12-23 | U8 | F |
 | 6 | The special branches for `d = 1` (`t3_linalg.py`, `tv_operations.py`, `ufv_operations.py`): do the general formulas cover them? | SR T3 | I then B |
+| 7 | The uniform orthogonal representation's `U` store differs between `jit` and eager (LF S7). Not looked into | U13, item 5 | I |
 
 Settled since: `from_canonical` has legs of size 1 (U8); `has_numerically_minimal_ranks` is `False` on a zero tensor of positive ranks.
 

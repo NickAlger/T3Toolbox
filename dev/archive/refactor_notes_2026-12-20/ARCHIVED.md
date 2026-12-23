@@ -23,8 +23,8 @@ packing; `from_t3`; the seed route; P17, P18). Not built: P19 (the documentation
 | `09` A9, A22 | `dev/units/annotations/` |
 | `09` A10 | `dev/units/api_surface/` |
 | `09` A16, A17 | `dev/units/optimizers/` |
-| `09` A19 | `dev/units/weights/` |
-| `09` A24 | `dev/units/numerical_checks/` |
+| `09` A19 | `dev/archive/weights_2026-12-22/` |
+| `09` A24 | `dev/archive/numerical_checks_2026-12-22/` |
 
 **Part B of `09_DECISIONS.md`** (decisions recorded firmer than given, calls by an orchestrator or an agent, readings
 never confirmed) stays here as a caution list: none of it is a decision of the maintainer's. Questions A1-A3, A8, A11,

@@ -21,7 +21,7 @@ Numbers are those of the page ideas list (in `carried_over.md`, with the brainst
 | 10, 17, 28 differentiation, assessed together; 17 "minimize my own objective over fixed-rank T3s" must be re-posed under the 2026-12-19 scope (the optimizers are for least-squares fitting of T3s) | nothing | D then Doc |
 | 25 memory and cost; 26 own `jit` function on uniform T3s; 27 a backend function for numpy and jax; 29 batched SVD helpers (maybe a contributor page, not a how-do-I) | U10 | Doc |
 | 32 upgrading between releases | U22 | Doc |
-| Singular-value weights on `weights.md` | U16 | Doc |
+| Singular-value weights on `weights.md` | parked, with a draft (`dev/parked/README.md`) | Doc |
 | 31 merged into 4 (a question) | — | D |
 
 ## Records not to plan from

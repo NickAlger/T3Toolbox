@@ -15,5 +15,5 @@ What lives elsewhere now:
 | Every requirement and limitation, function by function | `tests/what_functions_ask.json` |
 | Wishes for the language | `dev/parked/type_language_wishes.md` |
 | One Tucker coordinate for each sharing group; one form of the shared data | U15, `dev/units/shared_factors/` |
-| The stacks of a corewise vector (`carried_over.md` here has the full note) | U18, `dev/units/layer_gaps/` |
+| The stacks of a corewise vector (`carried_over.md` here has the full note) | U18, `dev/archive/layer_gaps_2026-12-22/` |
 | A leg of size 1 in a pattern; `inner` in two environments | U9, `dev/archive/engine_boundaries_2026-12-23/`, and U8 |

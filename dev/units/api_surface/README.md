@@ -28,6 +28,9 @@ Sources: `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `09`,
 | 6 | Whether low-level helpers such as `xcat` may be narrowed by what the library itself does with them (the maintainer, 2026-12-15: "xcat is a low level helper function, so it's use can be fairly judged by use within the library"; "Maybe we can close up some of the functions that are not intended for the user"). `xcat` has since been narrowed | `carried_over.md` | read | D |
 | 7 | Uniform `orthogonalize_relative_to_tucker_core` / `_tt_core`: only the ragged layer has them. The uniform layer need not have everything the ragged one has (`docs/contributor/uniform_polymorphism.md`) | U8, item 6 (LF #74) | ran | D |
 | 8 | `concatenate` joins chains on `TuckerTensorTrain` and is a direct sum on the experimental weights | U8, item 4 | read | D (naming) |
+| 9 | No uniform partial `sum(axis=)`; tangents have no `sum`; no helper to weight one mode's index | U18, item 7 | ran | D |
+| 10 | No uniform `share` or `continuation_ranks`; to add only if the uniform layer does them better | U18, item 8 | ran | D |
+| 11 | No random constructor takes a `seed` or `rng`; jax draws come from numpy. A small design of its own | U18, item 11 | ran | D then B |
 
 ## Read first
 

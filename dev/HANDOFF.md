@@ -11,7 +11,7 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   #26 (`graded-messages` into `main`) exists so CI runs on every push; it is not merged.
 - **Last finished: U8 and U9**, the boundary legs and the messages at the ends of a chain (2026-12-22 and 23; `dev/archive/boundary_conventions_2026-12-23/` and
   `dev/archive/engine_boundaries_2026-12-23/`, `ARCHIVED.md` first).
-- **Before that:** U18, the mechanical part of U17, U13 and U16 (2026-12-22, pages still in `dev/units/`); U2, the annotations and the type language
+- **Before that:** U18, the mechanical part of U17, U13 and U16 (2026-12-22, archived); U2, the annotations and the type language
   (`dev/archive/annotations_2026-12-22/`); U3, U4 and U20, the small lists (`dev/archive/docs_bugs_ci_2026-12-21/`); U1, the fitting mini-arc
   (`dev/archive/fitting_layers_2026-12-21/`); the matcher arc and the reorganisation of `dev/` (2026-12-20).
 - **Next: the maintainer's to choose.** Ready to start: U14 (small), the performance group U5, U6 and U10, U17's rewrites, U15.
@@ -29,12 +29,12 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| Done | U18 Gaps between the layers, and conveniences | built 2026-12-22 | nothing | a triage, then a list | `units/layer_gaps/` |
+| Done | U18 Gaps between the layers, and conveniences | built 2026-12-22, archived | — | — | `archive/layer_gaps_2026-12-22/` |
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
-| Done | U13 Gauges, closeness and tolerances | done 2026-12-22, three small items left | better after U2 | plan, then build | `units/numerical_checks/` |
-| Done | U16 Weights and regularizers: the experimental folder | moved 2026-12-22; research items left | nothing | a decision, then a list | `units/weights/` |
+| Done | U13 Gauges, closeness and tolerances | done 2026-12-22, archived | — | — | `archive/numerical_checks_2026-12-22/` |
+| Done | U16 Weights and regularizers: the experimental folder | moved 2026-12-22, archived | — | — | `archive/weights_2026-12-22/` |
 | Done | U8 Boundary conventions across the library | built, archived 2026-12-23 | — | — | `archive/boundary_conventions_2026-12-23/` |
-| When he chooses | U14 Rank 0, `d = 1`, non-minimal points, uneven stacks | six small items, nearly all uniform; the zero tensor first | nothing | a short ruling, then a list | `units/degenerate_chains/` |
+| When he chooses | U14 Rank 0, `d = 1`, non-minimal points, uneven stacks | seven small items, nearly all uniform; the zero tensor first | nothing | a short ruling, then a list | `units/degenerate_chains/` |
 | Performance, with U6 and U10 | U5 The contraction interpreters: speed and layout | needs its plan agreed | nothing | plan, then build | `units/contractions/` |
 | Performance | U6 A benchmark against 2026.5.0 at scale | ready | nothing | a list (investigation) | `units/benchmark/` |
 | Performance | U10 Performance options (plan, chunking, sharding, traced masks, tuning, open legs) | not planned; his scope is larger than listed | U6, U7 | with him, then build | `units/performance_options/` |
@@ -77,6 +77,7 @@ and where its live parts went. The latest:
 |---|---|
 | `engine_boundaries_2026-12-23/` | U9: the messages at the ends of a chain |
 | `boundary_conventions_2026-12-23/` | U8: the boundary legs across the library |
+| `layer_gaps_2026-12-22/`, `numerical_checks_2026-12-22/`, `weights_2026-12-22/` | U18, U13, U16 |
 | `annotations_2026-12-22/` | U2: the annotations and the type language |
 | `docs_bugs_ci_2026-12-21/` | U3, U4 and U20: the bug list, the docs corrections, CI and tests |
 | `fitting_layers_2026-12-21/` | U1, the fitting mini-arc, with the T3Polynomial dry port |

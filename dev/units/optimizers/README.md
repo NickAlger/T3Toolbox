@@ -26,6 +26,9 @@ Sources: `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `LF` 
 | 10 | Split each optimizer into a blind algorithm and a T3 driver: not decided; to look at again when `fit(...)` (the ladder of ranks) is built | `M/OPEN_QUESTION_extension_surface.md`, last paragraph of its live part; the layers page, "Not proposed" | idea | D (waits) |
 | 11 | One objective value per point. Today `newton_cg` and `gradient_descent` score a point from its cores (`point_objective`; what the acceptance compares and the history reports) and the model computes it again at its frame (`model.misfit`; the floor's dtype, the display); the two differ by rounding (up to 5 times `f_resolution`, measured 2026-12-21), so an invariant in the loop keeps them apart. **Agreed 2026-12-21:** evaluate each trial through its own frame and hand an accepted trial's frame and sweep to the next model: one value, one pass over the samples fewer per accepted step, one orthogonalization per rejected trial. To check when built: exact mode's build also wants `g`, so a trial wants `f` alone and passes `held` on; what is held at once | U1 item 12; his agreement | measured (small sizes) | B |
 | 12 | The cone reference (the gradient norm at the augmented start from the zero tensor) is about six lines for the user since it left `newton_cg`'s options; whether it deserves a function | U1, the dry port (`dev/archive/fitting_layers_2026-12-21/dry_port/NOTES.md`) | ran | D |
+| 13 | Scoring a fit in derivative form takes three calls (`affine_jet`, `probe(order=)`, `probe_taylor_to_derivatives`), where 2026.5.0 had one method | U18, item 15 | ran | D |
+| 14 | The validation batch of a derivative fit is built by hand beside the training one, with the block weight repeated and a second `.pack(N=)` | U18, item 16 | ran | D |
+| 15 | The regularizer refuses a stacked point with a reason no longer true (LF S12) | U16, item 4 | read | message/D |
 
 ## Records not to plan from
 

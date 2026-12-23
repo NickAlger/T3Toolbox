@@ -10,7 +10,7 @@ About a third of the findings were fixed by 2026-12-20; they stay recorded here.
 finding still open is a row of a unit page in `dev/units/` (most in `bugs`, `layer_gaps`, `docs_corrections`, and the
 design units that own their area); the unwritten pages are in `dev/units/howdoi/`; the wiring (`README.md`,
 `test_howdoi.py`) is in `dev/units/docs_corrections/howdoi_wiring/`; the contractions draft in `dev/units/contractions/`;
-the singular-value weights draft in `dev/units/weights/`; the traced-masks idea and `reviews/jit_recompile_scout.md` in
+the singular-value weights draft in `dev/archive/weights_2026-12-22/`; the traced-masks idea and `reviews/jit_recompile_scout.md` in
 `dev/units/performance_options/`; `FEATURE_IDEAS.md` and the slab-compression draft in `dev/parked/`.
 
 **Paths.** Read `dev/archive/howdoi_pages_2026-12-05/` for `dev/howdoi/`.

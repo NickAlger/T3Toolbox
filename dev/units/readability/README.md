@@ -57,4 +57,4 @@ withdrawn list, how far to trust the surveys); `dev/archive/simplification_surve
 ## Questions for the maintainer that belong here
 
 1. Do the rewrites match what he wants? Two or three shown first (T10, T11, T7 were proposed).
-2. S11, S22, S28: carry forward or drop (simplification question 9; S11's cases are in U12 and U13).
+2. S11, S22, S28: carry forward or drop (simplification question 9; S11's cases are in U12 and in U13, archived).

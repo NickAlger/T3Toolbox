@@ -30,6 +30,7 @@ Sources: `07`, `08`, `09` = files of `dev/archive/refactor_notes_2026-12-20/`.
 | 6 | 09 A4: the packing arc's decisions never put to the maintainer. By default (a): 09 is the record; what is not quoted as his is revisable without ceremony | 09 A4 | — | (record) |
 | 7 | What U1 owes: the upgrade notes for `newton_cg(geometry, batch, x0)`, the three batch classes, a draw returning `(batch, gamma)`, `augmented_start` before `newton_cg`, and no user-written geometry, oracle or batch (rewriting `P19_owed_by_the_redesign.md` §3); the dry port's table of old call against new is a draft (`dev/archive/fitting_layers_2026-12-21/dry_port/NOTES.md`). The CHANGELOG has the entries. `carried_over.md` still names `LeastSquaresBatch` and `LeastSquaresOracle`, which are gone | U1 | — | Doc |
 | 8 | The README's "How do I ...?" section, once the pages are on `main` (text: `dev/archive/docs_bugs_ci_2026-12-21/docs_corrections/howdoi_wiring/README.md`, step 7) | U3 | — | Doc |
+| 9 | The local model's same-frame guard is partly structural (compared in every mode and under `jit`), while `docs/numerical_contracts.md` and the catalog call it numerical: one line in each | U13, item 12 | no | Doc |
 
 ## Records not to plan from
 
