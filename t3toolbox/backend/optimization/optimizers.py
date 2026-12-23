@@ -1050,7 +1050,7 @@ class NewtonInfo:
     pHp:          Optional[float] = None               # pᵀHp of the mode's model (GN: ‖𝒥p‖² (+ reg); exact: + pKp)
     delta_f:      Optional[float] = None               # actual objective change f_new − f
     rho:          Optional[float] = None               # actual / predicted reduction (model trust)
-    step_rel:     Optional[float] = None               # ‖αp‖ / ‖x‖ (coordinate norms; relative step size)
+    step_rel:     Optional[float] = None               # ‖αp‖ / ‖x‖, both in the geometry's metric (relative step size)
     wall_time:    Optional[float] = None               # seconds spent in this iteration (host clock)
     g0_reference: Optional[str]   = None               # the Newton-stop reference: 'zero' | 'warm_start' | 'override'
     cg_reference: Optional[str]   = None               # the CG-forcing reference: 'override' iff g0norm_cg, else = g0_reference
@@ -1745,7 +1745,7 @@ def newton_cg(
                     switched, switched_at = True, it + 1
                 switch_fields = dict(switch_pKp=pKp_track, switch_e_gn=e_gn, switch_e_n=e_n, switch_count=count,
                                      switch_fired=switched)
-            x_norm = float(cw.corewise_norm(x))                         # coordinate norm (ragged-exact; uniform: D6)
+            x_norm = float(geom.point_norm_sq(x)) ** 0.5                # in the geometry's metric, as p_norm; real entries only
             step_rel = (alpha * p_norm / x_norm) if x_norm > 0 else float('nan')
             last_row = stop_now or it == max_newton - 1
             t_now = time.perf_counter()

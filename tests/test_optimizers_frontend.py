@@ -1333,6 +1333,50 @@ def cw_leaves(tree):
     return [tree]
 
 
+class TestTheRelativeStep(unittest.TestCase):
+    """``step_rel`` in Newton's history is the step's length over the point's, both in the geometry's metric: of the
+    tensors on the manifold, of the cores in the corewise geometry. Read off the point before and after one step."""
+
+    def setUp(self):
+        rng = np.random.default_rng(0)
+        np.random.seed(0)
+        self.x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 3, 1))
+        self.near = self.x + 1e-3 * t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 3, 1))
+        self.ww = [rng.standard_normal((200, n)) for n in self.x.shape]
+
+    def one_step(self, geometry, scale, layer, junk=0.0):
+        x0 = (scale * self.near).t3svd(max_tucker_ranks=(2, 3, 2), max_tt_ranks=(1, 2, 3, 1))[0]
+        batch = ApplyBatch((), self.ww, scale * self.x.apply(self.ww))
+        if layer == 'uniform':
+            batch = batch.pack(N=9)
+            clean = ut3.UniformTuckerTensorTrain.from_t3(x0, N=9, n=5, r=4)
+            tucker, tt = clean.masks.tucker_edge_mask, clean.masks.tt_edge_mask
+            modes = np.arange(9) < np.array(x0.shape)[:, None]
+            x0 = ut3.UniformTuckerTensorTrain(
+                np.where(tucker[:, :, None] & modes[:, None, :], clean.tucker_supercore, junk),
+                np.where(tt[:-1, :, None, None] & tucker[:, None, :, None] & tt[1:, None, None, :], clean.tt_supercore, junk),
+                clean.shape, clean.masks)
+        x1, stats = topt.newton_cg(geometry, batch, x0, max_newton=1)
+        as_ragged = (lambda y: y.to_t3()) if layer == 'uniform' else (lambda y: y)
+        return as_ragged(x0), as_ragged(x1), float(stats['history'][0]['step_rel'])
+
+    def test_on_the_manifold(self):
+        for scale, layer, junk in ((1.0, 'ragged', 0.0), (1e-3, 'ragged', 0.0), (1e-3, 'uniform', 1e3)):
+            with self.subTest(scale=scale, layer=layer):
+                x0, x1, got = self.one_step(t3m.MANIFOLD, scale, layer, junk)
+                want = np.linalg.norm(x1.to_dense() - x0.to_dense()) / np.linalg.norm(x0.to_dense())
+                self.assertLess(want, 1e-2)                       # a short step: the retraction hardly bends it
+                self.assertAlmostEqual(got / want, 1.0, delta=1e-2)
+
+    def test_on_the_cores(self):
+        flat = lambda y: np.concatenate([np.ravel(c) for part in y.data for c in part])
+        for layer, junk in (('ragged', 0.0), ('uniform', 0.0), ('uniform', 1e3)):
+            with self.subTest(layer=layer, junk=junk):
+                x0, x1, got = self.one_step(t3m.COREWISE, 1.0, layer, junk)
+                want = np.linalg.norm(flat(x1) - flat(x0)) / np.linalg.norm(flat(x0))
+                self.assertAlmostEqual(got / want, 1.0, delta=1e-9)
+
+
 class TestOneKindAndOrderPerFit(unittest.TestCase):
     """K1 part 0: with the kind and the order in the batch each batch is read under its own, so the frontend refuses a
     second batch of another kind or order (a validation batch at entry, each drawn batch at its draw) before it could

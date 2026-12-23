@@ -558,6 +558,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   legs open**: the legs are matched element by element, where a stack of this kind was refused.
 - **A rank cap of 0 gives rank 0**, the zero tensor, on both layers and in the dense decompositions; it kept rank 1. A tolerance alone still keeps
   at least rank 1.
+- **The relative step `‖Δx‖/‖x‖` in Newton's display and history** (`step_rel`) measured the point by its stored cores, padding included: too small on the manifold for a
+  tensor of small norm, by a factor of 20 at norm 0.17. Both lengths are now in the geometry's metric. The fits are unchanged.
 - **`allclose` of two forms of one large tensor** was `False` when they hold their scale in different cores (a left- and a right-orthogonal T3 of norm `1e8`).
   It now spreads the scale evenly first (`t3_linalg.t3_even_out`, `ut3_linalg.ut3_even_out`).
 - **The T3-SVD with shared factors gave another tensor when the factors were tied only up to rounding** and had orthonormal rows, with errors as
