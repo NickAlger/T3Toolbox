@@ -1,28 +1,28 @@
-# U14. Rank 0, `d = 1` and non-minimal points
+# U14. Unusual inputs: rank 0, `d = 1`, non-minimal points, uneven stacks
 
-**Purpose.** One ruling (is a rank-0 edge legal everywhere; do chains of length 0 and 1 go through the general
-formulas), then the degenerate cases fixed to follow it. The maintainer's firm goal: degenerate points are handled
-correctly (numerical rank below structural rank, non-minimal structural rank, boundary bonds not 1; rank continuation
-warm-starts at the degenerate point with no jitter).
+**Purpose.** What is left after U8, all but one item on the uniform layer. The maintainer's firm goal: degenerate points are handled
+correctly (numerical rank below structural rank, non-minimal structural rank, boundary bonds not 1; rank continuation warm-starts at the
+degenerate point with no jitter).
 
-**Goes with U8** (the maintainer, 2026-12-22): "whether d=1 (or even d=0) make sense is connected to how the T3s are seen in their environments".
+**State, 2026-12-23.** It was to go with U8, but what is left is not about boundaries. The maintainer: "keep U14 open and we will deal with it later". Every case was run again
+that day. The ragged layer handles all of them; nothing below gives a wrong answer without a word.
 
-**Kind of session.** A ruling with the maintainer, then independent work through a list. **Size:** medium. **Depends
-on:** nothing.
+**Kind of session.** A short ruling with the maintainer, then independent work. **Size:** small. **Depends on:** nothing; item 1 is near U7 (padding).
 
 ## Items
 
-Sources: `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `LF` =
-`dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`.
+`SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`.
 
-| # | What | Came from | Checked | Kind |
-|---|---|---|---|---|
-| 1 | T3: rank 0, `d = 1` and empty chains through the general formulas; the `d == 1` branch at `t3_linalg.py:1118`; `utv_to_ut3` refuses `d < 2`; the branches inside `tv_to_t3`. Whether rank 0 is legal everywhere is the maintainer's open question (simplification question 1) | SR T3 | ran / read | D then B |
-| 2 | `truncated_svd` floors the rank at 1: a ragged rank-0 cap gives `(1,1,1,1)`, the uniform `[1,0,0,0]` (LF S2) | LF | ran | F after D |
-| 3 | `MANIFOLD.base_point` fails on a rank-0 uniform T3 (`ValueError: all input arrays must have the same shape`); the ragged zero point works and gives ranks (0,0,0). Reproduced with `from_t3(zeros((4,5,6),(0,0,0),(1,0,0,1)), N=6)`. The docs' uniform recipe for a reference at the zero point goes near this case | found at the end of the matcher arc, not written before | ran | F (cause unknown: I first) |
-| 4 | `from_canonical` gives boundary ranks equal to the CP rank (#38); a rank-0 `zeros` reports non-minimal (#64); `has_numerically_minimal_ranks` is `True` on zeros (#80) | LF | ran | F/D |
-| 5 | `MANIFOLD.retract` at a non-minimal point returns Tucker ranks that are neither the frame's nor minimal (LF #58) | LF | ran | D/F |
-| 6 | The uniform tangent at `d = 1` is not implemented (the maintainer's ruling); the message says little (LF S15) | LF | read `utv_operations.py:373` | message |
+| # | What | Came from | Kind |
+|---|---|---|---|
+| 1 | **The uniform zero tensor.** Where every Tucker rank or every TT rank is 0, the default padded width is 0, and `t3svd`, and mostly `base_point` and `retract`, fail inside numpy (`all input arrays must have the same shape`; `zero-size array to reduction operation maximum`). Reproduce: `UniformTuckerTensorTrain.from_t3(TuckerTensorTrain.randn((4,5,6), (0,0,0), (1,0,0,1)))`. Where only some ranks are 0 all three work, so a padded width of at least 1 may be the whole fix (not tried). It matters most: the zero tensor starts a rank continuation | 2, 3 of the old list | I then F |
+| 2 | **A rank cap of 0** gives rank 1 in `t3svd` on both layers: `truncated_svd` keeps at least one singular value. Keep, or allow 0? | LF S2 | D |
+| 3 | **The uniform `retract` at `d = 1`** raises `NotImplementedError` (`utv_to_ut3`), by the maintainer's ruling. `t3svd` and `base_point` work | LF S15; SR T3 | D (reopen?) |
+| 4 | **`retract` at a non-minimal point** may return ranks that are neither the frame's nor minimal: Tucker `(4,5,6)`, TT `(1,2,2,1)` gives Tucker `(4,5,2)`, on both layers. Not looked into | LF #58 | I |
+| 5 | **A uniform stack whose elements have boundary legs of different sizes.** `x + x`, `transport` and `project_ambient` refuse it (`ut3_linalg._share_boundary_legs`, `ut3_masking.ut3_end_slots`), though each is defined element by element; `inner`, `norm`, `retract`, `t3svd` work. `x + x` worked before U8. An `'open'` leg is rightly refused: an axis needs one size. Added with the maintainer's word, 2026-12-23 | U8 | F |
+| 6 | The special branches for `d = 1` (`t3_linalg.py`, `tv_operations.py`, `ufv_operations.py`): do the general formulas cover them? | SR T3 | I then B |
+
+Settled since: `from_canonical` has legs of size 1 (U8); `has_numerically_minimal_ranks` is `False` on a zero tensor of positive ranks.
 
 ## Read first
 
@@ -31,4 +31,5 @@ Sources: `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `LF` 
 
 ## Questions for the maintainer that belong here
 
-1. Is a rank-0 edge legal everywhere, and do `d = 0, 1` chains go through the general formulas (item 1)?
+1. Item 2: may a cap of 0 give rank 0?
+2. Item 3: does the ruling on `d = 1` stand?

@@ -26,6 +26,8 @@ Sources: `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `09`,
 | 4 | A public reader of the engine's names | 08 §5c | — | D |
 | 5 | `ut3_corewise_frame` and `ut3svd_supercores(squash_tails_first=True)`'s default branch are unused by the library: no action (kept); listed so the audit sees them | SR | no | — |
 | 6 | Whether low-level helpers such as `xcat` may be narrowed by what the library itself does with them (the maintainer, 2026-12-15: "xcat is a low level helper function, so it's use can be fairly judged by use within the library"; "Maybe we can close up some of the functions that are not intended for the user"). `xcat` has since been narrowed | `carried_over.md` | read | D |
+| 7 | Uniform `orthogonalize_relative_to_tucker_core` / `_tt_core`: only the ragged layer has them. The uniform layer need not have everything the ragged one has (`docs/contributor/uniform_polymorphism.md`) | U8, item 6 (LF #74) | ran | D |
+| 8 | `concatenate` joins chains on `TuckerTensorTrain` and is a direct sum on the experimental weights | U8, item 4 | read | D (naming) |
 
 ## Read first
 

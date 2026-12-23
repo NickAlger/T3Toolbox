@@ -5,7 +5,7 @@ the archive. Headings are demoted; paths and line numbers inside are as they wer
 that have since moved (`dev/refactor/...` is now `dev/archive/refactor_notes_2026-12-20/...`,
 `dev/validator/...` is `dev/archive/matcher_arc_2026-12-20/...`, `dev/howdoi/...` is
 `dev/archive/howdoi_pages_2026-12-05/...`, `dev/simplification/...` is `dev/archive/simplification_surveys_2026-12-08/...`,
-`dev/graded_boundary_messages/...` is `dev/units/engine_boundaries/...`). The unit's `README.md` says what each
+`dev/graded_boundary_messages/...` is `dev/archive/engine_boundaries_2026-12-23/...`). The unit's `README.md` says what each
 section bears on.
 
 ---
@@ -54,9 +54,9 @@ Each is held in full in `09_DECISIONS.md`.
 
 ## From the planned arc of graded boundary messages: the open right leg and "PackedTensors"
 
-_From `dev/units/engine_boundaries/graded_boundary_messages.md`, lines 49 to 56; now at `dev/units/engine_boundaries/graded_boundary_messages.md`._
+_From `dev/archive/engine_boundaries_2026-12-23/graded_boundary_messages.md`, lines 49 to 56; now at `dev/archive/engine_boundaries_2026-12-23/graded_boundary_messages.md`._
 
-**Note, 2026-12-20:** Copied, not moved: the note stays in `dev/units/engine_boundaries/`.
+**Note, 2026-12-20:** Copied, not moved: the note stays in `dev/archive/engine_boundaries_2026-12-23/`.
 
 ##### What else belongs to this arc
 

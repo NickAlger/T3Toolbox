@@ -7,20 +7,14 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
 ## The state of the library
 
 - **Released:** 2026.5.0 (tag `v2026.5.0`, 2026-11-15; on PyPI). Nothing since. `main` changes only by pull request.
-- **Branches:** the sampling refactor and the arcs around it are on `graded-messages`; the matcher arc is on
-  `matcher-arc` (off `graded-messages` at `74f6bc35`). The draft pull request #26 (`graded-messages` into `main`) exists
-  so CI runs on every push; it is not merged.
-- **Last finished: U2**, the annotations and the type language (2026-12-22; `dev/archive/annotations_2026-12-22/`, `ARCHIVED.md` first), then the small units on the same day: U18, the mechanical part of
-  U17, U13, and U16 (edge weights are `t3toolbox.experimental.weights`).
-- **Before that: U3, U4 and U20**, the small lists (2026-12-21, on `matcher-arc`; `dev/archive/docs_bugs_ci_2026-12-21/`, its
-  `ARCHIVED.md` and report first).
-- **Before that: U1, the fitting mini-arc** (2026-12-20 to 21, on `matcher-arc`; `dev/archive/fitting_layers_2026-12-21/`,
-  its `ARCHIVED.md` first). Fitting is below, the optimizers above; `newton_cg(MANIFOLD, batch, x0)`; three batch classes
-  that check themselves; the T3Polynomial dry port runs.
-- **And before:** the matcher arc and the reorganisation of `dev/` (2026-12-20).
-- **U8 with U14**, the boundary legs: decided and built. **Read `dev/units/boundary_conventions/START_HERE.md`**: what was
-  built and what the build taught.
-- **Next, by the maintainer's plan of 2026-12-23: read `dev/units/engine_boundaries/START_HERE.md`.** Finish U9's smaller questions, close and archive U8 and U9, merge `matcher-arc` into `graded-messages`. The messages at the ends of a chain and `inner` with a matrix are built.
+- **Branches:** work goes on `graded-messages`. `matcher-arc` was merged into it on 2026-12-23, a fast-forward; everything below is there. The draft pull request
+  #26 (`graded-messages` into `main`) exists so CI runs on every push; it is not merged.
+- **Last finished: U8 and U9**, the boundary legs and the messages at the ends of a chain (2026-12-22 and 23; `dev/archive/boundary_conventions_2026-12-23/` and
+  `dev/archive/engine_boundaries_2026-12-23/`, `ARCHIVED.md` first).
+- **Before that:** U18, the mechanical part of U17, U13 and U16 (2026-12-22, pages still in `dev/units/`); U2, the annotations and the type language
+  (`dev/archive/annotations_2026-12-22/`); U3, U4 and U20, the small lists (`dev/archive/docs_bugs_ci_2026-12-21/`); U1, the fitting mini-arc
+  (`dev/archive/fitting_layers_2026-12-21/`); the matcher arc and the reorganisation of `dev/` (2026-12-20).
+- **Next: the maintainer's to choose.** Ready to start: U14 (small), the performance group U5, U6 and U10, U17's rewrites, U15.
 
 ## The units of work
 
@@ -39,23 +33,23 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | Done | U13 Gauges, closeness and tolerances | done 2026-12-22, three small items left | better after U2 | plan, then build | `units/numerical_checks/` |
 | Done | U16 Weights and regularizers: the experimental folder | moved 2026-12-22; research items left | nothing | a decision, then a list | `units/weights/` |
-| **Now**, with U14 | U8 Boundary conventions across the library | built (`START_HERE.md`) | nothing | with him, then a list | `units/boundary_conventions/` |
-| With U8 | U14 Rank 0, `d = 1` and non-minimal points | not planned | nothing | a ruling, then a list | `units/degenerate_chains/` |
+| Done | U8 Boundary conventions across the library | built, archived 2026-12-23 | — | — | `archive/boundary_conventions_2026-12-23/` |
+| When he chooses | U14 Rank 0, `d = 1`, non-minimal points, uneven stacks | six small items, nearly all uniform; the zero tensor first | nothing | a short ruling, then a list | `units/degenerate_chains/` |
 | Performance, with U6 and U10 | U5 The contraction interpreters: speed and layout | needs its plan agreed | nothing | plan, then build | `units/contractions/` |
 | Performance | U6 A benchmark against 2026.5.0 at scale | ready | nothing | a list (investigation) | `units/benchmark/` |
-| Performance | U10 Performance options (plan, chunking, sharding, traced masks, tuning) | not planned; his scope is larger than listed | U6, U7; U9 for sites | with him, then build | `units/performance_options/` |
+| Performance | U10 Performance options (plan, chunking, sharding, traced masks, tuning, open legs) | not planned; his scope is larger than listed | U6, U7 | with him, then build | `units/performance_options/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
-| After U8 | U9 The engine at its boundaries (graded boundary messages, open legs) | designed in part (`SEGMENTS_AND_ENVIRONMENTS.md`) | U8, U6, U2 | with him, then build in slices | `units/engine_boundaries/` |
-| After U9 | U11 Per-site data: the packed layout | not planned | U9 | with him, then build | `units/packed_layout/` |
+| Done | U9 The engine at its boundaries (messages; `inner` with a matrix) | built, archived 2026-12-23; open legs went to U10 | — | — | `archive/engine_boundaries_2026-12-23/` |
+| After U10's open legs | U11 Per-site data: the packed layout | not planned | U10, item 11 | with him, then build | `units/packed_layout/` |
 | When he chooses | U7 What padding may hold | not planned | nothing | a decision, then a list | `units/padding/` |
-| After U2, interleaved | U15 Shared factors: what "tied" promises | not planned | nothing | plan, then build | `units/shared_factors/` |
+| When he chooses | U15 Shared factors: what "tied" promises | not planned | nothing | plan, then build | `units/shared_factors/` |
 | Late | U19 The API surface and names | not started | U2, most building | with him | `units/api_surface/` |
 | Late, by page | U21 How-do-I pages | the sampling pages can be written now | the unit each page names | writer and critic, then him | `units/howdoi/` |
 | Late | U22 Release documentation (P19) | not started | every interface-changing unit | with him | `units/release_docs/` |
 | Last | U23 Release mechanics | — | everything | one more check, then his go-ahead | `units/release/` |
 
-**The order, as the maintainer set it on 2026-12-22.** The smaller, mostly mechanical units first: U18, the mechanical part of U17, U13, U16. U14 goes with
-U8, "because whether d=1 (or even d=0) make sense is connected to how the T3s are seen in their environments". U5, U6 and U10 are one chunk of work on
+**The order, as the maintainer set it on 2026-12-22.** The smaller, mostly mechanical units first: U18, the mechanical part of U17, U13, U16 (done). U14 was to go with
+U8 (what is left of it stayed open, 2026-12-23), "because whether d=1 (or even d=0) make sense is connected to how the T3s are seen in their environments". U5, U6 and U10 are one chunk of work on
 performance: "the decisions made in U5 will inform what we can do in U10, and things we may want to do in U10 might require U5 work".
 
 Beside the units: `dev/paper/` (the math notes' deferred glossary rows and the reference paper) and `dev/parked/`
@@ -81,6 +75,9 @@ and where its live parts went. The latest:
 
 | Folder | What |
 |---|---|
+| `engine_boundaries_2026-12-23/` | U9: the messages at the ends of a chain |
+| `boundary_conventions_2026-12-23/` | U8: the boundary legs across the library |
+| `annotations_2026-12-22/` | U2: the annotations and the type language |
 | `docs_bugs_ci_2026-12-21/` | U3, U4 and U20: the bug list, the docs corrections, CI and tests |
 | `fitting_layers_2026-12-21/` | U1, the fitting mini-arc, with the T3Polynomial dry port |
 | `matcher_arc_2026-12-20/` | the matcher arc (was `dev/validator/`), with its last briefs and the answered `OPEN_QUESTION_extension_surface.md` |

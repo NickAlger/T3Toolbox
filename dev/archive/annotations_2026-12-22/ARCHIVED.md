@@ -16,4 +16,4 @@ What lives elsewhere now:
 | Wishes for the language | `dev/parked/type_language_wishes.md` |
 | One Tucker coordinate for each sharing group; one form of the shared data | U15, `dev/units/shared_factors/` |
 | The stacks of a corewise vector (`carried_over.md` here has the full note) | U18, `dev/units/layer_gaps/` |
-| A leg of size 1 in a pattern; `inner` in two environments | U9, `dev/units/engine_boundaries/`, and U8 |
+| A leg of size 1 in a pattern; `inner` in two environments | U9, `dev/archive/engine_boundaries_2026-12-23/`, and U8 |

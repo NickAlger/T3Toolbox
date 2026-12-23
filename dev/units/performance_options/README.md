@@ -13,7 +13,7 @@ set when the unit starts.
 **One chunk of work with U5, U6 and U10** (the maintainer, 2026-12-22): the decisions of U5 inform what U10 can do, and U10 may need work in U5.
 
 **Kind of session.** Interactive design with the maintainer ("hooks and defaults"), then independent work. **Size:**
-large. **Depends on:** U6 (measurements), U7 (padding); U9's design for the sites option.
+large. **Depends on:** U6 (measurements), U7 (padding); U9's design, for the sites option, is done.
 **Waiting on it:** the performance how-do-I pages (U21).
 
 ## In this folder
@@ -34,11 +34,13 @@ Sources: `08`, `09` = files of `dev/archive/refactor_notes_2026-12-20/`; `LF` =
 | 3 | Sharding the sample stack over devices (`shard_map`, `psum` at reductions over `W`); three scope questions. The old design was written for deleted code | `dev/archive/sharded_fitting_plan_2026-07-17_stale.md` (goal in `carried_over.md`) | goal live, design stale | D |
 | 4 | Defaults decided in principle and not built: trial-point policies (b) and (c); the name `over_orders`; order 0 as a jet; skipping the engine's input masking (its premise has been false since 2026-12-06: nothing is promised about padding); several MC-SGD steps in one program; `optimize='greedy'` in the dense reference (`sampling_definitions.py` 515-516) | 09 A15 rows 3, 5, 8-12, 14 | partly read | D |
 | 5 | Traced masks: no recompile when uniform ranks change. Masks are host numpy booleans by rule today, which a traced mask must revisit. Sampling functions first, so Newton-CG's CG loop compiles once | `IDEA_traced_masks_for_part2.md`; `jit_recompile_scout.md`; 08 §4e | — | D |
-| 6 | Sites scanned or vectorized as a user option (the maintainer, 2026-12-11; no written plan); today's sequential scan over sites is temporary, so engine drivers stay regular per term. After U9's design | 08 §4 | — | D then B |
+| 6 | Sites scanned or vectorized as a user option (the maintainer, 2026-12-11; no written plan); today's sequential scan over sites is temporary, so engine drivers stay regular per term. U9 is done; a sweep now has one entry per site | 08 §4 | — | D then B |
 | 7 | The tests the plan design called for (the plan does not change results; memory affine in chunk size; no reference cycles); test-time costs (`tests/test_dispatch.py`'s `jet_contract` jit test, about a minute) | 08 §4 | no | B |
 | 8 | Under `jit`, a traced rank cap gives "iteration over a 0-d array"; `rtol` a raw `ConcretizationTypeError`; the uniform `t3svd` has no `rtol` (LF #50) | LF | ran | message + F |
 | 9 | `corewise_stack_norm` speed | 08 §5d | no | I |
 | 10 | Mask values in a type pattern (waits on traced masks) | `M/PLAN.md` §10 | — | D |
+| 11 | Open legs: as extra sample axes (today: the engine widens `W`, so every sweep costs a factor `r0 * rd`) or as a leg letter in each step's string; how the leaves broadcast. Waits for U6's measurements. The messages of U9 do not touch the step strings, so this stands alone | U9, item 2; `IDEA_open_leg_leaves_for_part2.md` (this folder) | read | D (needs U6) |
+| 12 | Engine efficiencies, against U6: Gauss-Newton product fusion for probes; cheaper rules (`nu` through `L`; `nu_tilde` as residual times `nu`); choosing a route by what is held; exact mode recomputing `nu_L` at each `Kp`; the entries scatter `np.add.at`; zero slots of affine jets; a scan over several jet axes | U9, item 9; 08 §4 | partly read | I then B |
 
 ## Records not to plan from
 

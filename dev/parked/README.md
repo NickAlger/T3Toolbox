@@ -9,7 +9,8 @@ the detail and their sources.
 
 | Idea | Where it is written |
 |---|---|
-| The exact Hessian's product with the covector to subtract as an input, so that the function needs no metric and only the geometry makes `grad f` (the maintainer, 2026-12-23: low priority, for a later release) | `docs/contributor/curvature_internals.md`, "Where the metric enters"; `dev/units/engine_boundaries/checks/where_the_metric_enters.py` |
+| The exact Hessian's product with the covector to subtract as an input, so that the function needs no metric and only the geometry makes `grad f` (the maintainer, 2026-12-23: low priority, for a later release) | `docs/contributor/curvature_internals.md`, "Where the metric enters"; `dev/archive/engine_boundaries_2026-12-23/checks/where_the_metric_enters.py` |
+| The exact Hessian on the manifold for a piece of a chain: the second derivative of `<grad f, Phi(theta)>` needs a matrix message with its dot, and the lift treats the last site apart (2026-12-23) | `dev/archive/engine_boundaries_2026-12-23/README.md`, "The exact Hessian on the manifold by pieces" |
 | A Hessian beyond Gauss-Newton that uses only the data metric: the curvature seeded by the residual left after a Gauss-Newton step (the Fisher metric's Riemannian Hessian). The maintainer, 2026-12-23: a curiosity, not to be implemented | `data_metric_hessian.md`, `data_metric_hessian.py` (this folder) |
 | Wishes for the type language, collected when its unit closed | `type_language_wishes.md` (this folder) |
 | The ambient derivative transpose (to be rewritten in jets if taken up) | `parked_ambient_derivative_transpose_note.md` (this folder) |
@@ -27,4 +28,4 @@ the detail and their sources.
 | Drawing a variable's picture and its dense contraction from one specification ("not examined") | 08 §5c item 20 |
 | A display for the other optimizers (through `callback=`) and per-stack tables for batched fits | 08 §5c item 21 |
 | The standalone grouped-contractions library | 08 §5c item 22 |
-| Fitting an open tensor: the data space, the batches, the model and the optimizers carry no legs and work at boundary size 1 (a stated limitation). After U9 | `dev/units/engine_boundaries/graded_boundary_messages.md`, "What else belongs to this arc" |
+| Fitting an open tensor: the data space, the batches, the model and the optimizers carry no legs and work at boundary size 1 (a stated limitation) | `dev/archive/engine_boundaries_2026-12-23/graded_boundary_messages.md`, "What else belongs to this arc" |

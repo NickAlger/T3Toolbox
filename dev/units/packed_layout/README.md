@@ -3,14 +3,14 @@
 **Purpose.** Decide what per-site data is as an object: `PackedVectors` (the frontend's per-mode vectors, padded into
 one array with the mode axis last) as a typed object or a plain packed array; and per-site data that carries axes
 after the mode axis ("PackedTensors", the maintainer's idea of 2026-12-14, "not thought through"), which an open right
-leg on the uniform `probe` needs. The third unit of the graded boundary messages, after U9's answer on open legs.
+leg on the uniform `probe` needs. The third unit of the graded boundary messages, after the answer on open legs (U10, item 11).
 
 **Kind of session.** Interactive design with the maintainer, then independent work. **Size:** medium. **Depends on:**
-U9 (how open legs appear in the output).
+U10, item 11 (open legs as sample axes or as a letter). U9 is done and left this open.
 
 ## Items
 
-Sources: `GBM` = `dev/units/engine_boundaries/graded_boundary_messages.md` (the relevant rows also in
+Sources: `GBM` = `dev/archive/engine_boundaries_2026-12-23/graded_boundary_messages.md` (the relevant rows also in
 `carried_over.md`); `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `04` =
 `dev/archive/refactor_notes_2026-12-20/04_DESIGN_data_space_and_packing.md`; old HANDOFF =
 `dev/archive/handoff_2026-12-20_pre-reorganisation.md`.

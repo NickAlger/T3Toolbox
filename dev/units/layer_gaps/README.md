@@ -25,7 +25,7 @@ add it." (now in `docs/contributor/uniform_polymorphism.md`).
 | 10, 14 | Left in the backend |
 | 5, 13 | Moot, done |
 
-**Open, and where:** 7 (sums over modes) with U8; 11 (seeds) a design of its own; 15, 16 with U12; 18 with U13; 19, 21 (stacks of corewise vectors, stacking stacked frames) later.
+**Open, and where:** 7 (sums over modes; not taken up in U8, still here); 11 (seeds) a design of its own; 15, 16 with U12; 18 with U13; 19, 21 (stacks of corewise vectors, stacking stacked frames) later.
 
 ## Items
 
