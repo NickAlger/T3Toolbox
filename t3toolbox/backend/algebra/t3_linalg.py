@@ -378,14 +378,15 @@ def t3_inner_product(
             Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(ny[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(ry[i], ny[i], ry[i+1])')],
         ],
-        use_orthogonalization: bool = True,  # for numerical stability
-
         left_boundary: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx[0], ry[0]) | C+(rx[0], ry[0])')]
         ] = 'ones',  # 'open' needs ry[0] = rx[0]
         right_boundary: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx[d], ry[d]) | C+(rx[d], ry[d])')]
         ] = 'ones',  # 'open' needs ry[d] = rx[d]
+
+        *,
+        use_orthogonalization: bool = True,  # for numerical stability
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Hilbert-Schmidt inner product of the tensors of two Tucker tensor trains.
 
@@ -430,10 +431,11 @@ def t3_norm(
             Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],
-        use_orthogonalization: bool = True,  # for numerical stability
-
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+
+        *,
+        use_orthogonalization: bool = True,  # for numerical stability
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Hilbert-Schmidt (Frobenius) norm of the tensor of a Tucker tensor train.
 
@@ -451,7 +453,7 @@ def t3_norm(
         Gf = x[1][-1]
         norm_sq = (Gf*Gf).sum(axis=(-3,-2,-1)) # Don't sum over stacked axes
     else:   # honor the flag: the raw zipper; the closed ends have size 1 now
-        norm_sq = t3_inner_product(x, x, use_orthogonalization=False, left_boundary='open', right_boundary='open')
+        norm_sq = t3_inner_product(x, x, 'open', 'open', use_orthogonalization=False)
 
     return xnp.sqrt(xnp.abs(norm_sq))
 

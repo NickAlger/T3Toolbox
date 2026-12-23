@@ -662,10 +662,11 @@ def ut3_norm(
                 Spec(name='masks')
             ],
         ],
-        use_orthogonalization: bool = True,  # orthogonalize first, the stable path
-
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+
+        *,
+        use_orthogonalization: bool = True,  # orthogonalize first, the stable path
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Hilbert-Schmidt norm of a uniform Tucker tensor train -- the twin of the ragged ``t3_norm``.
 
@@ -732,14 +733,15 @@ def ut3_inner(
                 Spec(name='masks')
             ],
         ],
-        use_orthogonalization: bool = True,  # orthogonalize both first, the stable path
-
         left_boundary: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx[0], ry[0]) | C+(rx[0], ry[0])')]
         ] = 'ones',  # 'open' needs ry[0] = rx[0], the real lengths
         right_boundary: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx[d], ry[d]) | C+(rx[d], ry[d])')]
         ] = 'ones',  # 'open' needs ry[d] = rx[d], the real lengths
+
+        *,
+        use_orthogonalization: bool = True,  # orthogonalize both first, the stable path
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Hilbert-Schmidt inner product of two uniform Tucker tensor trains -- the twin of the ragged
     ``t3_inner_product``. ``'ones'`` closes each operand's leg with ones, a matrix of the two real lengths

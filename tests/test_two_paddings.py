@@ -34,7 +34,7 @@ class TestTwoPaddings(unittest.TestCase):
         for name, f in {
             'add': lambda y: self.x + y, 'subtract': lambda y: self.x - y,
             'inner': lambda y: self.x.inner(y),
-            'corewise inner': lambda y: ut3_linalg.ut3_inner(self.x.data, y.data, False),
+            'corewise inner': lambda y: ut3_linalg.ut3_inner(self.x.data, y.data, use_orthogonalization=False),
         }.items():
             with self.subTest(name):
                 self.same(f, *wider)

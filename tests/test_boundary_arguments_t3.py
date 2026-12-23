@@ -169,8 +169,8 @@ class TestInnerAndNorm(_Case):
                 for a, b in ((x, y), (ux, uy)):
                     for orth in (True, False):
                         with self.subTest(C=C, stack=stack, layer=type(a).__name__, orth=orth):
-                            np.testing.assert_allclose(a.inner(b, orth, L, R), expected, rtol=1e-9)
-                            np.testing.assert_allclose(a.inner(b, orth, L), left_only, rtol=1e-9)
+                            np.testing.assert_allclose(a.inner(b, L, R, use_orthogonalization=orth), expected, rtol=1e-9)
+                            np.testing.assert_allclose(a.inner(b, L, use_orthogonalization=orth), left_only, rtol=1e-9)
                 grad = t3_linalg.t3_inner_product_corewise_transpose(x.data, y.data, L, R)
                 pairing = sum(np.sum(g * c, axis=tuple(range(len(C), g.ndim))) for g, c in zip(grad[0] + grad[1], y.data[0] + y.data[1]))
                 np.testing.assert_allclose(pairing, 6 * expected, rtol=1e-9)                 # Euler: degree 2 d = 6

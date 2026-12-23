@@ -1046,14 +1046,15 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                 Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n_other,)',   value='mn_other'),
                 Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r_other,)', value='mr_other')
             ],
-            use_orthogonalization: bool = True,  # for numerical stability
-
             left_boundary: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0], r_other[0]) | C+(r[0], r_other[0])')]
             ] = 'ones',  # 'open' needs r_other[0] = r[0], the real lengths
             right_boundary: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d], r_other[d]) | C+(r[d], r_other[d])')]
             ] = 'ones',  # 'open' needs r_other[d] = r[d], the real lengths
+
+            *,
+            use_orthogonalization: bool = True,  # for numerical stability
     ) -> Annotated[NDArray, Spec(shape='C')]:
         """Hilbert-Schmidt inner product with another uniform Tucker tensor train.
 
@@ -1079,14 +1080,15 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """
         t3._refuse_other_layer('UniformTuckerTensorTrain.inner', self, other)
         match_types(UniformTuckerTensorTrain.inner, locals())
-        return ut3_linalg.ut3_inner(self.data, other.data, use_orthogonalization, left_boundary, right_boundary)
+        return ut3_linalg.ut3_inner(self.data, other.data, left_boundary, right_boundary, use_orthogonalization=use_orthogonalization)
 
     def norm(
             self,
-            use_orthogonalization: bool = True,  # for numerical stability
-
             left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
             right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+
+            *,
+            use_orthogonalization: bool = True,  # for numerical stability
     ) -> Annotated[NDArray, Spec(shape='C')]:
         """Hilbert-Schmidt (Frobenius) norm of the represented tensor, ``np.linalg.norm(x.to_dense(a, b))`` over
         the non-stack axes: a closed leg is contracted with its vector, an open leg (``'open'``) is an axis
@@ -1108,7 +1110,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         True
         """
         match_types(UniformTuckerTensorTrain.norm, locals())
-        return ut3_linalg.ut3_norm(self.data, use_orthogonalization, left_boundary, right_boundary)
+        return ut3_linalg.ut3_norm(self.data, left_boundary, right_boundary, use_orthogonalization=use_orthogonalization)
 
     # ----------------------------------------------------------------- sampling / evaluation
     def entries(

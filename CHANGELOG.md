@@ -14,6 +14,9 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **`inner` takes a matrix at a boundary leg**, a row for each index of the first operand's leg and a column for each of the second's, in place of one vector for both:
   `x.inner(y, left_boundary=a)` is now `x.inner(y, left_boundary=np.outer(a, a))`. The same in `t3_inner_product`, `ut3_inner`, and the inner product's corewise
   transpose, sweep and Hessian. `'ones'` and `'open'` are unchanged.
+- **`use_orthogonalization` is keyword-only in `inner` and `norm`**, and in `t3_inner_product`, `t3_norm`, `ut3_inner` and `ut3_norm`; the boundary arguments come before it, as in
+  `to_dense`: `x.inner(y, 'open', 'open')`, where the first `'open'` was read as the flag and one leg was closed without a word. `x.norm(False)` is
+  `x.norm(use_orthogonalization=False)`.
 - **A sampling chain has one entry per site.** `mu[i]` is what arrives at site `i` from the left and `nu[i]` what arrives from the right,
   in every basis and grade; so `nu[i]` is the old `nu[i+1]`, and the old `mu[d]` and `nu[0]` are no entries. What a piece of a chain sends to its
   neighbours is asked of `sampling_variables` as `'outgoing_right'` and `'outgoing_left'`, each a `BoundaryMessage`,

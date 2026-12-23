@@ -2707,14 +2707,15 @@ class TuckerTensorTrain(common.ExplicitEquality):
                 ],
                 Annotated[NDArray, Spec(shape='C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]')]
             ],
-            use_orthogonalization: bool = True,  # for numerical stability
-
             left_boundary: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0], r_other[0]) | C+(r[0], r_other[0])')]
             ] = 'ones',  # 'open' needs r_other[0] = r[0]
             right_boundary: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d], r_other[d]) | C+(r[d], r_other[d])')]
             ] = 'ones',  # 'open' needs r_other[d] = r[d]
+
+            *,
+            use_orthogonalization: bool = True,  # for numerical stability
     ) -> Annotated[NDArray, Spec(shape='C')]:
         """Compute Hilbert-Schmidt inner product of this TuckerTensorTrain with other tensor, ``result=(self, other)_HS``.
 
@@ -2852,7 +2853,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         match_types(TuckerTensorTrain.inner, locals())
         if isinstance(other, TuckerTensorTrain):
             return ragged_linalg.t3_inner_product(
-                self.data, other.data, use_orthogonalization, left_boundary, right_boundary,
+                self.data, other.data, left_boundary, right_boundary, use_orthogonalization=use_orthogonalization,
             )
 
         if not (isinstance(left_boundary, str) and isinstance(right_boundary, str)):
@@ -2866,10 +2867,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def norm(
             self,
-            use_orthogonalization: bool = True,  # for numerical stability
-
             left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
             right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+
+            *,
+            use_orthogonalization: bool = True,  # for numerical stability
     ) -> Annotated[NDArray, Spec(shape='C')]:
         """Compute Hilbert-Schmidt (Frobenius) norm of this TuckerTensorTrain.
 
@@ -2932,7 +2934,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True
         """
         match_types(TuckerTensorTrain.norm, locals())
-        return ragged_linalg.t3_norm(self.data, use_orthogonalization, left_boundary, right_boundary)
+        return ragged_linalg.t3_norm(self.data, left_boundary, right_boundary, use_orthogonalization=use_orthogonalization)
 
     def sum(
             self,

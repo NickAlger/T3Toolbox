@@ -792,7 +792,7 @@ def ut3_weighted_norm(
     match_types(ut3_weighted_norm, locals(),
                 notes={'weights': "The weights' edges are the edges of x, so their padding and masks are the same."})
     weighted = ut3_absorb_weights(x, weights)
-    return ut3_linalg.ut3_norm(weighted, use_orthogonalization)
+    return ut3_linalg.ut3_norm(weighted, use_orthogonalization=use_orthogonalization)
 
 
 def ut3_weighted_inner(
@@ -854,7 +854,7 @@ def ut3_weighted_inner(
     match_types(ut3_weighted_inner, locals())
     weighted_A = ut3_absorb_weights(x_A, weights_A)
     weighted_B = ut3_absorb_weights(x_B, weights_B)
-    return ut3_linalg.ut3_inner(weighted_A, weighted_B, use_orthogonalization)
+    return ut3_linalg.ut3_inner(weighted_A, weighted_B, use_orthogonalization=use_orthogonalization)
 
 
 ############################################################

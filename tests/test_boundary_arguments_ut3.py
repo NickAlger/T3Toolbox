@@ -237,9 +237,9 @@ class TestInnerAndNorm(_Case):
                     with self.subTest(shape=shape, C=C, left=_kind(left), right=_kind(right), orth=orth):
                         S, Wd = self.expected(s, left, right), self.expected(w, left, right)
                         n_axes = tuple(range(len(C), S.ndim))
-                        np.testing.assert_allclose(s.inner(w, orth, _between(left), _between(right)), np.sum(S * Wd, axis=n_axes),
+                        np.testing.assert_allclose(s.inner(w, _between(left), _between(right), use_orthogonalization=orth), np.sum(S * Wd, axis=n_axes),
                                                    rtol=1e-9, atol=1e-9)
-                        np.testing.assert_allclose(s.norm(orth, left, right),
+                        np.testing.assert_allclose(s.norm(left, right, use_orthogonalization=orth),
                                                    np.sqrt(np.sum(S * S, axis=n_axes)), rtol=1e-10)
 
     def test_open_legs_pair_real_slots_across_different_layouts(self):
@@ -249,7 +249,7 @@ class TestInnerAndNorm(_Case):
         v = UT3.from_t3(y, r=7).direct_sum(UT3.from_t3(x))                                  # in another, at another width
         expected = np.sum(x.direct_sum(y).to_dense('open', 'open') * y.direct_sum(x).to_dense('open', 'open'))
         for orth in (True, False):
-            np.testing.assert_allclose(u.inner(v, orth, 'open', 'open'), expected, rtol=1e-10)
+            np.testing.assert_allclose(u.inner(v, 'open', 'open', use_orthogonalization=orth), expected, rtol=1e-10)
 
 
 class TestTruncation(_Case):
@@ -343,9 +343,9 @@ class TestHandBuiltMasks(_Case):
                     np.testing.assert_allclose(s.to_dense(left, right), expected, atol=1e-10)
                     np.testing.assert_allclose(s.squash_tails(left, right).to_dense(_reading(left), _reading(right)),
                                                expected, atol=1e-10)
-                    np.testing.assert_allclose(s.norm(True, left, right),
+                    np.testing.assert_allclose(s.norm(left, right),
                                                np.sqrt(np.sum(expected ** 2, axis=n_axes)), rtol=1e-10)
-                    np.testing.assert_allclose(s.inner(w, True, _between(left), _between(right)),
+                    np.testing.assert_allclose(s.inner(w, _between(left), _between(right)),
                                                np.sum(expected * self.expected(w, left, right), axis=n_axes),
                                                rtol=1e-9, atol=1e-9)
                     y = s.squash_tails(left, right).t3svd()[0]
@@ -491,6 +491,19 @@ class TestRaises(_Case):
             x.to_dense(left_boundary='open')
         np.testing.assert_allclose(x.to_dense(), np.stack([u.to_dense() for u in x.unstack()]), atol=1e-10)
 
+    def test_the_boundary_arguments_come_first(self):
+        """``inner`` and ``norm`` take the boundary arguments by position as ``to_dense`` does, on both layers; the choice of
+        algorithm is by keyword, so that it cannot be taken for one."""
+        x, y = (self.randn_t3((5, 6), (3, 4), (2, 3, 2), ()) for _ in range(2))
+        X, Y = x.to_dense('open', 'open'), y.to_dense('open', 'open')
+        for a, b in ((x, y), (UT3.from_t3(x), UT3.from_t3(y))):
+            with self.subTest(layer=type(a).__name__):
+                np.testing.assert_allclose(a.inner(b, 'open', 'open'), np.sum(X * Y), rtol=1e-10)
+                np.testing.assert_allclose(a.norm('open', 'open'), np.linalg.norm(X), rtol=1e-10)
+                for wrong in (lambda: a.inner(b, False), lambda: a.norm(False)):
+                    with self.assertRaisesRegex(ValueError, 'left_boundary'):
+                        wrong()
+
     def test_legs_of_different_sizes_across_a_stack(self):
         """A uniform stack may vary its boundary legs, as its other ranks. What asks nothing of an axis for a leg is done
         element by element: sums, inner products with the legs open, the projections. The legs of two operands must still
@@ -505,7 +518,7 @@ class TestRaises(_Case):
                               (x - y, each(lambda a, b: a.to_dense(*OPEN) - b.to_dense(*OPEN)))):
             for i in range(2):
                 np.testing.assert_allclose(dense(got, i), expected[i], atol=1e-10)
-        np.testing.assert_allclose(x.inner(y, left_boundary='open', right_boundary='open'), each(lambda a, b: np.sum(a.to_dense(*OPEN) * b.to_dense(*OPEN))), rtol=1e-10)
+        np.testing.assert_allclose(x.inner(y, *OPEN), each(lambda a, b: np.sum(a.to_dense(*OPEN) * b.to_dense(*OPEN))), rtol=1e-10)
         frame = M.base_point(x).frame
         projected = M.project_ambient(frame, y)
         moved = M.transport(projected, M.base_point(y).frame)
