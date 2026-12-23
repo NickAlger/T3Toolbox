@@ -319,7 +319,7 @@ engine takes, is a vector on each end bond: ``b_left`` on bond 0 of ``L`` (``rL[
 ``R`` (``rR[d]``), arguments of the graph. A start declares only which argument and which node it is made of; the
 engine derives every start from the environment's data, and a caller sets none:
 
-| Chain | Closed with ones (the default) | A given vector | The leg open (``None``) |
+| Chain | Closed with ones (the default) | A given vector | The leg open (``'open'``) |
 | --- | --- | --- | --- |
 | `mu` | ``mu[0]`` = ones | ``mu[0] = b_left`` (one for all, per base point, or per sample) | the identity on the leg |
 | `nu`, `nu_L` | ``nu[d]`` = ones | ``nu[d] = b_right`` | the identity on the leg |
@@ -423,6 +423,7 @@ from typing import (Annotated, Any, Callable, Collection, Dict, FrozenSet, Itera
 
 import numpy as np
 
+import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
@@ -1490,7 +1491,7 @@ def _check_held(held: 'HeldVariables', setting: _Setting) -> None:
 # environment's data, given at the entry as left_boundary and right_boundary. The engine takes its plain member, a
 # vector on each end bond, b_left and b_right in the graph: the start of the plain sweeps, and what the apply
 # kind's value and seed close bond d with. 'ones' (the default) closes the chain with ones; an array is that vector,
-# one per base point or one per sample; None leaves the leg open. An open leg is run as the identity laid along the
+# one per base point or one per sample; 'open' leaves it open. An open leg is run as the identity laid along the
 # sample stack: its axis is computed as samples, innermost in W (the inputs have an axis of 1 there: the leaves are
 # computed once and broadcast), and moved to its place on the way out (left before a variable's own axes, right
 # after), or contracted where the variable does not carry it.
@@ -1537,7 +1538,7 @@ def _leg_sizes(
         stores:  Dict[str, Any],                   # D, U, L, R; or D, L on a corewise point
         masks:   Optional[Dict[str, NDArray]],     # the uniform families; None on ragged
 
-        boundaries: Tuple[Union[None, Literal['ones'], NDArray], Union[None, Literal['ones'], NDArray]],  # the two arguments
+        boundaries: Tuple[Union[Literal['open', 'ones'], NDArray], Union[Literal['open', 'ones'], NDArray]],  # the two arguments
 ) -> Annotated[Tuple[int, int], Spec(value='(rL[0], rR[d])')]:  # the sizes of the left leg and the right
     '''The sizes of the chain's own legs: bond 0 of ``L`` and bond ``d`` of ``R`` (of the point's cores on a corewise
     point); on the uniform layout the number of real slots of the end masks, which must be one across ``C`` for an open leg or a
@@ -1548,14 +1549,14 @@ def _leg_sizes(
     sizes = []
     for side, mask, boundary in zip(('left', 'right'), (masks['left'][0], masks['right'][-1]), boundaries):
         mask = np.asarray(mask, dtype=bool)
-        sizes.append(int(mask.sum(axis=-1).max(initial=0)) if isinstance(boundary, str)
+        sizes.append(int(mask.sum(axis=-1).max(initial=0)) if isinstance(boundary, str) and boundary == 'ones'
                      else np.shape(ut3_masking.ut3_end_slots(mask, side))[-2])
     return sizes[0], sizes[1]
 
 
 def _boundary_vector(
         boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')]
         ],  # a boundary argument, checked
         side:     Literal['left', 'right'],
         size:     int,                             # the leg's size r (uniform: its real slots)
@@ -1571,7 +1572,7 @@ def _boundary_vector(
     the end mask, in order, at the bond's padded width.'''
     nW, nC, legs = len(setting.W), len(setting.C), [leg for leg, _ in setting.legs]
     ones = (1,) * len(legs)
-    if boundary is None:                                # open: the identity, on this leg's own axis
+    if tt_operations.tt_boundary_is_open(boundary):     # the identity, on this leg's own axis
         at = legs.index(side[0].upper())
         shape = (1,) * nW + tuple(size if j == at else 1 for j in range(len(legs))) + (1,) * nC + (size,)
         b = xnp.asarray(np.eye(size).reshape(shape), dtype=dtype)
@@ -1586,7 +1587,7 @@ def _boundary_vector(
     if setting.masks is None:
         return b
     mask = np.asarray(setting.masks['left'][0] if side == 'left' else setting.masks['right'][-1], dtype=bool)
-    if isinstance(boundary, str):                       # 1 on the real slots of each element
+    if isinstance(boundary, str) and boundary == 'ones':     # 1 on the real slots of each element
         return xnp.asarray(mask.reshape((1,) * (nW + len(legs)) + mask.shape), dtype=dtype)
     E = ut3_masking.ut3_end_slots(mask, side)            # host, C+(size, width)
     E = xnp.asarray(E.reshape((1,) * (nW + len(legs)) + E.shape), dtype=dtype)
@@ -2100,8 +2101,8 @@ def computed_names(
         sum_over_samples:  bool = True,                     # not read
         held:              Optional[HeldVariables] = None,  # its filled slots
 
-        left_boundary:   Union[None, Literal['ones'], NDArray] = 'ones',  # not read
-        right_boundary:  Union[None, Literal['ones'], NDArray] = 'ones',  # not read
+        left_boundary:   Union[Literal['open', 'ones'], NDArray] = 'ones',  # not read
+        right_boundary:  Union[Literal['open', 'ones'], NDArray] = 'ones',  # not read
 ) -> FrozenSet[str]:  # the public names the call would compute
     '''The names of the variables a call of :py:func:`sampling_variables` with these arguments would compute: a pure
     query, which computes nothing. Its arguments are exactly an engine call's, so ``computed_names(*args, **kwargs)``
@@ -2488,10 +2489,10 @@ def sampling_variables(
         held:              Optional[HeldVariables] = None,  # variables computed earlier here; shapes: the table _SHAPES
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
-        ] = 'ones',  # the environment at bond 0: a closing vector, 'ones', or None (the leg open)
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')]
+        ] = 'ones',  # the environment at bond 0: a closing vector, 'ones', or 'open'
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')]
         ] = 'ones',  # the same at bond d
 ) -> Tuple[Any, ...]:  # aligned with want; the form and shape of each variable: the table _SHAPES
     """The sampling variables ``want`` of a Tucker tensor train at a frame, sampled at input jets.
@@ -2597,7 +2598,7 @@ def sampling_variables(
         Variables computed earlier at this frame and sample, and with the same boundary data: a held variable depends
         on it, and only its shape is checked (on the uniform layout one array each, its padding selected away on
         entry). With a leg open only values and sums are held.
-    left_boundary, right_boundary: 'ones', NDArray or None
+    left_boundary, right_boundary: 'ones', NDArray or 'open'
         The environment's data at bond 0 and at bond ``d`` (the module docstring, "The boundary"). The engine takes
         its plain member: a vector of the leg's size, ``rL[0]`` and ``rR[d]`` (on a corewise point ``r[0]`` and
         ``r[d]``; on the uniform layout the real slots of the end mask), with no stack, the stack ``C`` or ``W + C``
@@ -2727,7 +2728,8 @@ def sampling_variables(
     graph = _GRAPHS[kind, call]
     sizes = _leg_sizes(stores, masks, (left_boundary, right_boundary))
     boundaries = (left_boundary, right_boundary)
-    legs = tuple((leg, size) for leg, size, boundary in zip('LR', sizes, boundaries) if boundary is None)
+    legs = tuple((leg, size) for leg, size, boundary in zip('LR', sizes, boundaries)
+                 if tt_operations.tt_boundary_is_open(boundary))
     seed_name = next((name for name in ('JtJp_seed', 'Jp') if held is not None and name in held), None)
     setting = _read_setting(s, kind, call, order, graph, frame_dot=core_directions is None,
                             keep_W=not sum_over_samples, masks=masks, legs=legs,

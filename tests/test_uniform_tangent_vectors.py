@@ -1090,13 +1090,13 @@ class TestRetractAtWideLegs(unittest.TestCase):
 
     def test_an_open_right_leg_wider_than_the_padding_of_the_left_cores(self):
         """The result's last bond is the right leg. ``from_t3basepoint`` pads L and R each to its own largest rank."""
-        legs = dict(left_boundary=None, right_boundary=None)
+        legs = dict(left_boundary='open', right_boundary='open')
         for stack in ((), (2,)):
             for tt_ranks in ((4, 3, 2, 6), (6, 3, 2, 4), (1, 3, 2, 5), (1, 3, 2, 1)):
                 with self.subTest(stack=stack, tt_ranks=tt_ranks):
                     np.random.seed(0)
-                    p = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((9, 8, 7), (3, 3, 2), tt_ranks, stack_shape=stack), **legs)
-                    v = t3m.MANIFOLD.randn(p.frame, **legs)
+                    p = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((9, 8, 7), (3, 3, 2), tt_ranks, stack_shape=stack))
+                    v = t3m.MANIFOLD.randn(p.frame)
                     want = p.to_t3().to_dense(**legs) + v.to_dense(**legs)
                     ragged = t3m.MANIFOLD.retract(p, v).to_dense(**legs)
                     up = ubv.UT3BasePoint.from_t3basepoint(p)

@@ -148,7 +148,7 @@ class TestT3M(unittest.TestCase):
     def test_wide_legs(self):
         """The product is taken at each pair of leg indices, the first operand's varying slowest; truncation never touches the
         legs, and is as good as that of the dense tensor whose end modes carry them. A truncated swap is refused."""
-        legs = dict(left_boundary=None, right_boundary=None)
+        legs = dict(left_boundary='open', right_boundary='open')
         for N, n, rA, rB in (((7, 8, 9), (3, 4, 3), (2, 3, 3, 3), (3, 2, 2, 3)), ((7, 8, 9), (3, 4, 3), (2, 3, 3, 2), (1, 2, 2, 3)),
                              ((5, 6, 4, 5), (2, 3, 3, 2), (3, 2, 3, 2, 1), (2, 3, 2, 3, 2)), ((6,), (3,), (2, 3), (3, 2))):
             for C in STACK_SHAPES:
@@ -169,7 +169,7 @@ class TestT3M(unittest.TestCase):
                         P = A.t3m(B, method=method, max_tucker_ranks=3, max_tt_ranks=3)
                         self.assertEqual((P.tt_ranks[0], P.tt_ranks[-1]), (r0, rd))
                         self.assertTrue(all(r <= 3 for r in P.tt_ranks[1:-1] + P.tucker_ranks), P.data)
-                        best = (A * B).t3svd(max_tucker_ranks=3, max_tt_ranks=3, **legs)[0]
+                        best = (A * B).t3svd(max_tucker_ranks=3, max_tt_ranks=3)[0]
                         self.assertLess(_relerr(P.to_dense(**legs), expected), 2.0 * _relerr(best.to_dense(**legs), expected) + 1e-12)
 
     def test_swap_per_position_tt_array(self):

@@ -19,7 +19,6 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 from t3toolbox import safety
 from t3toolbox.backend.base.type_patterns import signature_statements
 
-OPEN = dict(left_boundary=None, right_boundary=None)
 SHARING = (0, 1, 0, 2)                               # modes 0 and 2 tied
 SHAPE = (6, 7, 6, 5)
 PAD = dict(N=8, nD=6, nU=5, rL=7, rR=8)
@@ -76,7 +75,7 @@ class TestStatedProperties(unittest.TestCase):
         for legs in ((1, 1), (2, 3)):
             for C, K in (((), ()), ((2,), (3,))):
                 B, G = t3.TuckerTensorTrain.randn(SHAPE, (3, 5, 3, 2), (legs[0], 3, 6, 2, legs[1]), stack_shape=C).data
-                frame, centers = fvc.t3_orthogonal_representations(((B[0], B[1], B[0], B[3]), G), **OPEN)
+                frame, centers = fvc.t3_orthogonal_representations(((B[0], B[1], B[0], B[3]), G))
                 companion = sharing.fv_shared_frame_data(frame, centers, sharing.validate_sharing(SHARING, SHAPE))
                 with self.subTest(legs=legs, C=C, K=K):
                     yield frame, centers, companion, _coordinates(frame, K), legs
@@ -91,10 +90,11 @@ class TestStatedProperties(unittest.TestCase):
             z = t3.TuckerTensorTrain.randn(SHAPE, (2, 3, 2, 3), (legs[0], 2, 3, 2, legs[1]), stack_shape=v[0][0].shape[:-2]).data
             self.assertGreater(_gauge_residual(frame, v), 0.1)
             self.assertGreater(_untied(frame, centers, v[0]), 0.1)
-            self.assertLess(_gauge_residual(frame, tvo.tv_oblique_gauge_projection(frame, v, **OPEN)), 1e-11)
+            self.assertLess(_gauge_residual(frame, tvo.tv_oblique_gauge_projection(frame, v)), 1e-11)
             for function, x in ((tvo.tv_orthogonal_gauge_projection, v), (tvo.tv_project_t3_onto_tangent_space, z),
-                                (tvo.tv_project_dense_onto_tangent_space, t3c.t3_to_dense(z, None, None))):
-                plain, tied = function(frame, x, **OPEN), function(frame, x, companion, **OPEN)
+                                (tvo.tv_project_dense_onto_tangent_space, t3c.t3_to_dense(z, 'open', 'open'))):
+                legs_of = dict(left_boundary='open', right_boundary='open') if function is tvo.tv_project_dense_onto_tangent_space else {}
+                plain, tied = function(frame, x, **legs_of), function(frame, x, companion, **legs_of)
                 self.assertLess(_gauge_residual(frame, plain), 1e-10)
                 self.assertLess(_gauge_residual(frame, tied), 1e-10)
                 self.assertLess(_untied(frame, centers, tied[0]), 1e-10)
@@ -104,7 +104,7 @@ class TestStatedProperties(unittest.TestCase):
             uz = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*z), N=9, n=5, r=6).data
             ucompanion = sharing.ufv_shared_frame_data(uframe, uc, companion.groups)
             for function, x in ((utvo.utv_orthogonal_gauge_projection, uv), (utvo.utv_project_ut3_onto_tangent_space, uz)):
-                tied = _real_slots(frame, function(uframe, x, ucompanion, **OPEN))
+                tied = _real_slots(frame, function(uframe, x, ucompanion))
                 self.assertLess(_gauge_residual(frame, tied), 1e-10)
                 self.assertLess(_untied(frame, centers, tied[0]), 1e-10)
 
@@ -114,7 +114,7 @@ class TestStatedProperties(unittest.TestCase):
         self.assertEqual(_stated(tvo.tv_retract), ['orthogonal(tt[d-1])', 'tied'])
         self.assertEqual(_stated(utvo.utv_retract), ['orthogonal(tt[d-1])', 'tied', 'prefix masks'])
         for frame, centers, companion, v, _ in self._tied_points():
-            tied = tvo.tv_orthogonal_gauge_projection(frame, v, companion, **OPEN)
+            tied = tvo.tv_orthogonal_gauge_projection(frame, v, companion)
             uframe, uc, uv = (ufvc.t3frame_to_ut3frame(frame, **PAD), *(ufvc.t3coordinates_to_ut3coordinates(c, **PAD) for c in (centers, tied)))
             for gaps in (False, True):
                 if gaps:
@@ -136,7 +136,7 @@ class TestStatedProperties(unittest.TestCase):
         self.assertEqual(_stated(utvo.utv_segment, 'return[0]'), ['orthonormal frame', 'prefix masks'])
         self.assertEqual(_stated(utvo.utv_squash_tails, 'return[0]'), ['prefix masks'])
         for frame, centers, _, v, _ in self._tied_points():
-            v = tvo.tv_oblique_gauge_projection(frame, v, **OPEN)
+            v = tvo.tv_oblique_gauge_projection(frame, v)
             uframe, uv = ufvc.t3frame_to_ut3frame(frame, **PAD), ufvc.t3coordinates_to_ut3coordinates(v, **PAD)
             for sites in ((0, 2), (1, 3), (2, 4)):
                 piece, w = tvo.tv_segment(frame, v, *sites)
@@ -155,8 +155,8 @@ class TestStatedProperties(unittest.TestCase):
         for frame, _, _, v, _ in self._tied_points():
             skewed = tuple(tuple(np.random.randn(*c.shape) for c in store) for store in frame)
             with safety.unsafe():                    # the argument breaks its own type: test mode does not ask the return
-                self.assertGreater(_gauge_residual(skewed, tvo.tv_orthogonal_gauge_projection(skewed, v, **OPEN)), 0.1)
-                self.assertGreater(_gauge_residual(skewed, tvo.tv_oblique_gauge_projection(skewed, v, **OPEN)), 0.1)
+                self.assertGreater(_gauge_residual(skewed, tvo.tv_orthogonal_gauge_projection(skewed, v)), 0.1)
+                self.assertGreater(_gauge_residual(skewed, tvo.tv_oblique_gauge_projection(skewed, v)), 0.1)
 
 
 if __name__ == '__main__':

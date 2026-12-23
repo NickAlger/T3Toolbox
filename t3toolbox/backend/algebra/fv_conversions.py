@@ -12,11 +12,10 @@ same-looking near-twins, different math).
 ``require_left_orthogonality_kept`` is internal to the library.
 """
 import numpy as np
-from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
+from typing import Annotated, Optional, Sequence, Tuple
 
 from t3toolbox.backend.base.common import *
 import t3toolbox.backend.algebra.tt_orthogonalization as orth
-import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.t3_orthogonalization as ragged_orth
 import t3toolbox.backend.algebra.ut3_orthogonalization as uniform_orth
 import t3toolbox.backend.algebra.ranks as ranks
@@ -168,22 +167,6 @@ def _end_core(
     return E.reshape(lead + (a, n, b))
 
 
-def require_left_orthogonality_kept(
-        left_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='stack+(a,)')]],  # the left boundary argument
-        left_size:      int,                                                                         # the left leg's size
-                                                                                                     #   (uniform: most real slots)
-) -> None:
-    """``ValueError`` unless closing the left leg keeps a left-orthogonal first core so: the leg is open, or it has
-    size 1 and is closed with ones. A closing array is contracted into the core and scales it."""
-    who = 'orthogonal_representations(already_left_orthogonal=True)'
-    if not (left_boundary is None or isinstance(left_boundary, str)):
-        tt_operations.tt_boundary_is_open(left_boundary)            # the type check
-        raise ValueError('%s needs the left end core orthogonal, but the left boundary leg is closed with an array, '
-                         'which is contracted into that core and voids its orthogonality. Keep the leg open '
-                         '(left_boundary=None), or squash first (squash_tails) and drop the claim.' % who)
-    tt_operations.tt_require_open_or_size_one(left_boundary, left_size, 'left', who)
-
-
 def t3_orthogonal_representations(
         x: Annotated[
             Tuple[
@@ -194,8 +177,6 @@ def t3_orthogonal_representations(
         ],
         already_left_orthogonal: bool = False,
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
 
         uniform_masks: Optional[Tuple[Sequence[int], NDArray, NDArray]] = None,
                                   # uniform only: (shape, tucker_edge_mask, tt_edge_mask) -- HOST static ints +
@@ -223,12 +204,8 @@ def t3_orthogonal_representations(
     ``Hc[0]``, which at boundary size 1 is ``Hc / ||Hc||``. The ranks are those of
     :py:func:`~t3toolbox.backend.algebra.ranks.compute_orthogonal_representation_ranks`.
 
-    A closed boundary leg (``'ones'`` or an array) is contracted with its vector first, so it has size 1; an open
-    leg (``None``) is kept (:doc:`/boundary_legs`): the frame's ``rL[0]`` is 1 at a closed left end and ``r[0]`` at an
-    open one, and ``rR[d]`` likewise. With ``already_left_orthogonal=True`` the left sweep is skipped,
-    and the left leg must be open, or of size 1 and closed with ones (``ValueError`` otherwise): a closing vector
-    would be contracted into the first core and void its left-orthogonality. On the uniform layer with ``uniform_masks`` a closing vector has the
-    padded width (:py:func:`~t3toolbox.backend.algebra.tt_operations.tt_squash_tails`).
+    The boundary legs are kept (:doc:`/boundary_legs`): ``rL[0] = r[0]`` and ``rR[d] = r[d]``. With
+    ``already_left_orthogonal=True`` the left sweep is skipped.
     '''
     s = match_types(t3_orthogonal_representations, locals())
     is_uniform = s['form'] == 'uniform'
@@ -244,34 +221,20 @@ def t3_orthogonal_representations(
         down_orthogonalize_tucker_cores = ragged_orth.t3_down_orthogonalize_tucker_cores
         up_orthogonalize_tt_cores = ragged_orth.t3_up_orthogonalize_tt_cores
 
-    if already_left_orthogonal and s['d'] > 1:   # the first core is claimed left-orthogonal
-        if uniform_masks is not None:             # the leg's most real slots
-            left_size = int(np.asarray(uniform_masks[2][0]).sum(axis=-1).max(initial=0))
-        else:
-            left_size = s.pads['x']['r'] if is_uniform else s['r'][0]
-        require_left_orthogonality_kept(left_boundary, left_size)
-    # tt_squash_tails is polymorphic over the representation (ragged core tuple / supercore)
-    x = (x[0], tt_operations.tt_squash_tails(x[1], left_boundary, right_boundary))
-
     if uniform_masks is not None:
         # The pad-safe uniform sweep: every SVD below goes through pad_safe_svd, with the per-site masks precomputed
         # HERE (host numpy) from the ranks of the representation (ranks.compute_orthogonal_representation_ranks). Each
         # site also zeroes its don't-care completion columns (out masks), so the chain stays bitwise-clean and every
         # downstream pad-safe SVD sees genuinely zero padding. The boundary legs keep the input's masks, which may
-        # have gaps; a closed leg has one real slot, slot 0.
+        # have gaps.
         shape_u, tkm_u, ttm_u = uniform_masks
         d_u = tkm_u.shape[0]
         stack_u = tkm_u.shape[1:-1]
         r_u = ttm_u.shape[-1]
         N_u = x[0].shape[-1]
-        one_r = np.broadcast_to(prefix_mask(np.ones((), dtype=int), r_u), stack_u + (r_u,))
         bond_masks = np.array(ttm_u, dtype=bool)
-        if not tt_operations.tt_boundary_is_open(left_boundary):
-            bond_masks[0] = one_r
-        if not tt_operations.tt_boundary_is_open(right_boundary):
-            bond_masks[-1] = one_r
         down_r, up_r, left_r, right_r = ranks.compute_orthogonal_representation_ranks(
-            shape_u, tkm_u.sum(axis=-1), bond_masks.sum(axis=-1), left_boundary=None, right_boundary=None)
+            shape_u, tkm_u.sum(axis=-1), bond_masks.sum(axis=-1))
         shape_col = np.asarray(shape_u).reshape((d_u,) + (1,) * len(stack_u))
         inner = lambda rr: [prefix_mask(rr[i], r_u) for i in range(1, d_u)]
         left_masks = np.stack([bond_masks[0]] + inner(left_r) + [bond_masks[-1]])     # the chains before their end steps

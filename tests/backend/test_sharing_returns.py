@@ -36,12 +36,12 @@ class TestTiedAndGaugedCoordinates(unittest.TestCase):
     def test_the_manifold_post_pass_ties_and_keeps_the_gauge(self):
         rng = np.random.default_rng(0)
         for n, r, legs in (((3, 3, 2), (1, 2, 3, 1), {}), ((5, 5, 2), (1, 2, 3, 1), {}),       # the second: slack Tucker ranks
-                           ((3, 3, 2), (2, 2, 3, 3), dict(left_boundary=None, right_boundary=None))):
+                           ((3, 3, 2), (2, 2, 3, 3), dict(left_boundary='open', right_boundary='open'))):
             with self.subTest(n=n, r=r):
-                frame, centers = fvc.t3_orthogonal_representations(_tied_point(rng, n, r), **legs)
+                frame, centers = fvc.t3_orthogonal_representations(_tied_point(rng, n, r))
                 companion = sharing.fv_shared_frame_data(frame, centers, GROUPS)
                 raw = tuple(tuple(rng.standard_normal((4,) + c.shape) for c in cores) for cores in centers)     # K = (4,)
-                gauged = tvo.tv_orthogonal_gauge_projection(frame, raw, **legs)
+                gauged = tvo.tv_orthogonal_gauge_projection(frame, raw)
                 V, H = sharing.fv_share_tucker_coordinates(gauged, companion)
 
                 uframe, ucenters = ufvc.t3frame_to_ut3frame(frame, **WIDTHS), ufvc.t3coordinates_to_ut3coordinates(centers, **WIDTHS)

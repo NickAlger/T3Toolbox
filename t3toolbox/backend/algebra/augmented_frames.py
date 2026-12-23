@@ -111,7 +111,7 @@ def _require_augmented_layout(
     """``ValueError`` unless a frame has the layout this file works with, the stores of an orthogonal representation at the
     frame's own down and left widths."""
     nD, nU, rL, rR = stores
-    expected = ranks.compute_orthogonal_representation_ranks(shape, nD, rL)
+    expected = ranks.compute_orthogonal_representation_ranks(shape, nD, rL[:-1] + rR[-1:])   # the tensor's own TT ranks
     if expected == tuple(stores):
         return
     for store, cores, core_shapes in zip(_STORE_NAMES, _frame_core_shapes(shape, *stores, stack),

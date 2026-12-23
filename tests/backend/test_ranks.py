@@ -413,7 +413,7 @@ class TestSharedManifoldDim(unittest.TestCase):
         self.assertEqual(ranks.compute_manifold_dim((6, 6, 4), (4, 4, 2), (1, 2, 2, 1)), 36)
 
     def test_sharing_none_and_singletons_agree(self):
-        s = ((15, 16, 13), (9, 10, 8), (2, 7, 6, 3))
+        s = ((15, 16, 13), (9, 10, 8), (1, 7, 6, 1))
         self.assertEqual(ranks.compute_manifold_dim(*s), 578)                       # the known value
         self.assertEqual(ranks.compute_manifold_dim(*s, sharing=(0, 1, 2)), 578)
 

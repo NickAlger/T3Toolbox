@@ -148,11 +148,11 @@ class TestMatching(unittest.TestCase):
     def test_an_open_leg_after_the_mode_axis(self):
         """real= speaks of the last plain parentheses; a leg is there where its end is open."""
         z, sizes = 'shape=(d,)+C+[(r[0],)]+(N,)+[(r[d],)], real=(N[i],)', ((4, 5), 'value=(N[0],...,N[d-1])')
-        for right, array in ((None, np.zeros((2, 3, 6, 2))), ('ones', np.zeros((2, 3, 6)))):
-            s = match_types('f', z=(array, z), N=sizes, left_boundary=('ones', "'ones' | None"), right_boundary=(right, "'ones' | None"))
+        for right, array in (('open', np.zeros((2, 3, 6, 2))), ('ones', np.zeros((2, 3, 6)))):
+            s = match_types('f', z=(array, z), N=sizes, left_boundary=('ones', "'open' | 'ones'"), right_boundary=(right, "'open' | 'ones'"))
             self.assertEqual((s['C'], s.pads['z']['N']), ((3,), 6))
         self.refused(r'N\[1\] = 5 slots are real', z=(np.zeros((2, 3, 4, 7)), z), N=sizes,
-                     left_boundary=('ones', "'ones' | None"), right_boundary=(None, "'ones' | None"))
+                     left_boundary=('ones', "'open' | 'ones'"), right_boundary=('open', "'open' | 'ones'"))
 
     def test_one_number_per_bond(self):
         self.assertEqual(match_types('f', x=(np.zeros(4, int), 'int, shape=(d+1,)'))['d'], 3)

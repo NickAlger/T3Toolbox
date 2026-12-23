@@ -5,7 +5,7 @@
 (docs/boundary_legs.md, "Sampling").
 
 Expected values come from ``np.einsum`` on the dense tensor with its boundary legs as axes, ``X[C, a, i0, ..., b]``
-(``to_dense(None, None)``), sampled and then contracted with the closing vectors, written out here. Boundary legs are
+(``to_dense('open', 'open')``), sampled and then contracted with the closing vectors, written out here. Boundary legs are
 above 1 and differ at the two ends; mode sizes and ranks all differ; ``d = 1, 2, 4``; stacks ``C``, ``K`` and ``W``.
 The uniform tensors are sums whose end masks have gaps, padded wider than their ranks, with junk in the padding.
 
@@ -78,8 +78,8 @@ def truth(kind, X, ww, left, right, n_C, n_K=0):
     """What sampling ``X = K+C+(r0,)+N+(rd,)`` with these boundary arguments is: the open value closed with its
     vectors ('ones' at the leg's size)."""
     Z = sampled(kind, X, ww, n_K + n_C)
-    left = np.ones(X.shape[n_K + n_C]) if isinstance(left, str) else left
-    right = np.ones(X.shape[-1]) if isinstance(right, str) else right
+    vector = lambda v, size: v if not isinstance(v, str) else (None if v == 'open' else np.ones(size))
+    left, right = vector(left, X.shape[n_K + n_C]), vector(right, X.shape[-1])
     if kind == 'apply':
         return closed(Z, left, right, n_C, n_K, 0)
     return tuple(closed(z, left, right, n_C, n_K, 1) for z in Z)
@@ -123,8 +123,8 @@ class _Case(unittest.TestCase):
         per sample, open."""
         n = self.rng.standard_normal
         repeated = lambda a: np.broadcast_to(a, W + a.shape)
-        lefts = ('ones', n(r0), repeated(n(stack + (r0,))), n(W + stack + (r0,)), None)
-        rights = ('ones', n(rd), repeated(n(stack + (rd,))), n(W + stack + (rd,)), None)
+        lefts = ('ones', n(r0), repeated(n(stack + (r0,))), n(W + stack + (r0,)), 'open')
+        rights = ('ones', n(rd), repeated(n(stack + (rd,))), n(W + stack + (rd,)), 'open')
         return [(a, b) for a in lefts for b in rights]
 
     def assertClose(self, a, b, tol=1e-10):
@@ -140,7 +140,7 @@ class TestValues(_Case):
         for structure in STRUCTURES:
             for stack in ((), (2,)):
                 x = self.t3(*structure, stack=stack)
-                X = x.to_dense(left_boundary=None, right_boundary=None)
+                X = x.to_dense(left_boundary='open', right_boundary='open')
                 ww = [self.rng.standard_normal(W + (N,)) for N in x.shape]
                 index = tuple(self.rng.integers(0, N, size=W) for N in x.shape)
                 for lb, rb in self.boundaries(x.tt_ranks[0], x.tt_ranks[-1], stack):
@@ -156,7 +156,7 @@ class TestValues(_Case):
         for structure in STRUCTURES[1:]:
             for stack in ((), (2,)):
                 u, x = self.gappy(*structure, stack=stack)
-                X = x.to_dense(left_boundary=None, right_boundary=None)
+                X = x.to_dense(left_boundary='open', right_boundary='open')
                 ww = [self.rng.standard_normal(W + (N,)) for N in x.shape]
                 pw = PV.pack(ww, N=u.N)
                 index = tuple(self.rng.integers(0, N, size=W) for N in x.shape)
@@ -167,7 +167,7 @@ class TestValues(_Case):
                         self.assertClose(u.apply(pw, **args), truth('apply', X, ww, lb, rb, len(stack)))
                         self.assertClose(u.entries(np.asarray(index), **args),
                                          truth('apply', X, one_hot(index, x.shape), lb, rb, len(stack)))
-                        if rb is None:                      # a PackedVectors keeps the edge last: refused
+                        if isinstance(rb, str) and rb == 'open':                      # a PackedVectors keeps the edge last: refused
                             with self.assertRaisesRegex(ValueError, 'PackedVectors keeps the mode edge last'):
                                 u.probe(pw, **args)
                             continue
@@ -176,18 +176,18 @@ class TestValues(_Case):
 
     def test_tangents_at_frames_of_open_tensors(self):
         """A tangent's legs are rL[0] and rR[d]; one frame's far size at bond d shrinks below the leg."""
-        legs = dict(left_boundary=None, right_boundary=None)
+        legs = dict(left_boundary='open', right_boundary='open')
         structures = STRUCTURES + (((5, 6, 7), (3, 4, 1), (2, 3, 2, 5)),)     # left_ranks[3] = 2 < right_ranks[3] = 5
         for structure in structures:
             x = self.t3(*structure)
-            p = t3m.MANIFOLD.base_point(x, **legs)
+            p = t3m.MANIFOLD.base_point(x)
             v = t3m.MANIFOLD.randn(p.frame, tangent_stack_shape=(2,), entrywise=True)           # K = (2,)
             X = v.to_dense(**legs)
             ww = [self.rng.standard_normal(W + (N,)) for N in x.shape]
             index = tuple(self.rng.integers(0, N, size=W) for N in x.shape)
             r0, rd = p.frame.left_ranks[0], p.frame.right_ranks[-1]
-            for lb, rb in [(None, None), (self.rng.standard_normal(W + (r0,)), None),
-                           ('ones', self.rng.standard_normal(rd)), (None, self.rng.standard_normal(W + (rd,)))]:
+            for lb, rb in [('open', 'open'), (self.rng.standard_normal(W + (r0,)), 'open'),
+                           ('ones', self.rng.standard_normal(rd)), ('open', self.rng.standard_normal(W + (rd,)))]:
                 with self.subTest(structure=structure, left=np.shape(lb), right=np.shape(rb)):
                     args = dict(left_boundary=lb, right_boundary=rb)
                     self.assertClose(v.apply(ww, **args), truth('apply', X, ww, lb, rb, 0, 1))
@@ -197,14 +197,14 @@ class TestValues(_Case):
                         self.assertClose(z, z_)
             if len(x.shape) == 1:                                                       # a uniform tangent's dense
                 continue                                                                #   form needs d >= 2
-            u = t3m.MANIFOLD.base_point(UT3.from_t3(x), **legs)                          # the uniform twin
+            u = t3m.MANIFOLD.base_point(UT3.from_t3(x))                          # the uniform twin
             uv = t3m.MANIFOLD.randn(u.frame, tangent_stack_shape=(2,), entrywise=True)
             Xu = uv.to_dense(**legs)
             lb = self.rng.standard_normal(W + (r0,))
-            self.assertClose(uv.apply(PV.pack(ww, N=u.frame.N), left_boundary=lb, right_boundary=None),
-                             truth('apply', Xu, ww, lb, None, 0, 1))
-            self.assertClose(uv.probe(PV.pack(ww, N=u.frame.N), left_boundary=None).unpack()[0],
-                             truth('probe', Xu, ww, None, 'ones', 0, 1)[0])
+            self.assertClose(uv.apply(PV.pack(ww, N=u.frame.N), left_boundary=lb, right_boundary='open'),
+                             truth('apply', Xu, ww, lb, 'open', 0, 1))
+            self.assertClose(uv.probe(PV.pack(ww, N=u.frame.N), left_boundary='open').unpack()[0],
+                             truth('probe', Xu, ww, 'open', 'ones', 0, 1)[0])
 
     def test_the_outgoing_messages(self):
         """``mu[d]`` and ``nu[0]`` with given boundary vectors are the dense left and right sides, one per sample."""
@@ -213,7 +213,7 @@ class TestValues(_Case):
         lb, rb = self.rng.standard_normal(W + (2, 2)), self.rng.standard_normal((2, 3))
         mu, nu = sv.sampling_variables('apply', x.data, ww, ('mu', 'nu'), left_boundary=lb,
                                          right_boundary=np.broadcast_to(rb, W + rb.shape))
-        X = x.to_dense(left_boundary=None, right_boundary=None)
+        X = x.to_dense(left_boundary='open', right_boundary='open')
         Z = sampled('apply', X, ww, 1)                                                  # W + C + (r0, rd)
         self.assertClose(mu[-1], np.einsum('wca,wcab->wcb', lb, Z))
         self.assertClose(nu[0], np.einsum('wcab,cb->wca', Z, rb))
@@ -246,7 +246,7 @@ class TestEveryVariable(_Case):
         for kind, sample, order in (('probe', ww, ()), ('probe', line, (2,)), ('apply', ww, ()), ('apply', line, (2,)),
                                     ('entries', index, ())):
             names = [name for name in sv._names(kind, '_manifold') if name not in ('w', 'JtJp', 'JtJp_seed')]
-            for lb, rb in ((None, None), (n(W + (2,)), None), (None, n(W + (3,)))):
+            for lb, rb in (('open', 'open'), (n(W + (2,)), 'open'), ('open', n(W + (3,)))):
                 args = dict(centers=centers, left_boundary=lb, right_boundary=rb, order=order)
                 (z,) = sv.sampling_variables(kind, frame, sample, ('z',), **args)
                 y = tuple(n(a.shape) for a in z) if kind == 'probe' else n(z.shape)
@@ -294,7 +294,7 @@ class TestTransposes(_Case):
 
     def cases(self, r0, rd):
         n = self.rng.standard_normal
-        return [(None, None), (n(W + (r0,)), None), (None, n(rd)), (n(r0), n(W + (rd,)))]
+        return [('open', 'open'), (n(W + (r0,)), 'open'), ('open', n(rd)), (n(r0), n(W + (rd,)))]
 
     def test_the_corewise_transposes(self):
         for structure in STRUCTURES:
@@ -319,7 +319,7 @@ class TestTransposes(_Case):
                         dX = sum(t3.TuckerTensorTrain(*(tuple(B[i] if (part, i) == (p, j) else A[i]
                                                               for i in range(len(A)))
                                                         for part, (A, B) in enumerate(zip(x.data, v.data))))
-                                 .to_dense(left_boundary=None, right_boundary=None)
+                                 .to_dense(left_boundary='open', right_boundary='open')
                                  for p in (0, 1) for j in range(len(x.shape)))
                         sample_ww = one_hot(index, x.shape) if kind == 'entries' else ww
                         dense = truth('probe' if kind == 'probe' else 'apply', dX, sample_ww, lb, rb, 0)
@@ -332,7 +332,7 @@ class TestTransposes(_Case):
         x = self.t3(*STRUCTURES[1], stack=(2,))
         u = UT3.from_t3(x)
         ww = [self.rng.standard_normal(W + (N,)) for N in x.shape]
-        legs = dict(left_boundary=None, right_boundary=None)
+        legs = dict(left_boundary='open', right_boundary='open')
         for kind in ('apply', 'probe'):
             z = getattr(x, kind)(ww, **legs)
             c = (tuple(self.rng.standard_normal(a.shape) for a in z) if kind == 'probe'
@@ -385,26 +385,26 @@ class TestTransposes(_Case):
                 Jv = u.apply_corewise_tangent(pw, v, **args)
                 c = self.rng.standard_normal(Jv.shape)
                 self.assertClose(u.apply_corewise_transpose(pw, c, **args).pair(v), np.sum(c * Jv))
-                if rb is not None:                          # a probe's right leg cannot be open in a PackedVectors
+                if not (isinstance(rb, str) and rb == 'open'):                          # a probe's right leg cannot be open in a PackedVectors
                     Jv = u.probe_corewise_tangent(pw, v, **args)
                     c = PV(self.rng.standard_normal(Jv.array.shape), u.shape)
                     self.assertClose(u.probe_corewise_transpose(pw, c, **args).pair(v),
                                      sum(np.sum(a * b) for a, b in zip(c.unpack(), Jv.unpack())))
-        legs = dict(left_boundary=None, right_boundary=None)
-        frame = t3m.MANIFOLD.base_point(u, **legs).frame
+        legs = dict(left_boundary='open', right_boundary='open')
+        frame = t3m.MANIFOLD.base_point(u).frame
         t = t3m.MANIFOLD.randn(frame, entrywise=True)
         for lb, rb in self.cases(r0, rd):
             args = dict(left_boundary=lb, right_boundary=rb)
             with self.subTest(frame=True, left=np.shape(lb), right=np.shape(rb)):
                 Jt = t.apply(pw, **args)
                 c = self.rng.standard_normal(Jt.shape)
-                self.assertClose(frame.apply_transpose(pw, c, **args).pair(t, **legs), np.sum(c * Jt))
+                self.assertClose(frame.apply_transpose(pw, c, **args).pair(t), np.sum(c * Jt))
 
     def test_the_frame_transposes_and_the_dense_adjoint(self):
-        legs = dict(left_boundary=None, right_boundary=None)
+        legs = dict(left_boundary='open', right_boundary='open')
         for structure in STRUCTURES:
             x = self.t3(*structure)
-            frame = t3m.MANIFOLD.base_point(x, **legs).frame
+            frame = t3m.MANIFOLD.base_point(x).frame
             ww = [self.rng.standard_normal(W + (N,)) for N in x.shape]
             index = tuple(self.rng.integers(0, N, size=W) for N in x.shape)
             v = t3m.MANIFOLD.randn(frame, entrywise=True)
@@ -421,14 +421,14 @@ class TestTransposes(_Case):
                         g = getattr(frame, kind + '_transpose')(sample, c, **args)
                         lhs = (sum(np.sum(a * b) for a, b in zip(c, dense)) if kind == 'probe'
                                else np.sum(c * dense))
-                        self.assertClose(g.pair(v, **legs), lhs)                      # <J^T c, v> = <c, dense J v>
+                        self.assertClose(g.pair(v), lhs)                      # <J^T c, v> = <c, dense J v>
                         self.assertEqual([a.shape for a in g.coordinates[0] + g.coordinates[1]],
                                          [a.shape for a in v.coordinates[0] + v.coordinates[1]])
 
     def test_f_and_the_blocks_have_their_usual_shapes(self):
         x = self.t3(*STRUCTURES[1], stack=(2,))
         ww = [self.rng.standard_normal(W + (N,)) for N in x.shape]
-        legs = dict(left_boundary=None, right_boundary=None)
+        legs = dict(left_boundary='open', right_boundary='open')
         for kind in ('apply', 'probe'):
             with self.subTest(kind=kind):
                 zero = lambda z: tuple(np.zeros_like(a) for a in z) if kind == 'probe' else np.zeros_like(z)
@@ -467,11 +467,11 @@ class TestRaises(_Case):
         ww = [self.rng.standard_normal(W + (N,)) for N in x.shape]
         (mu,) = sv.sampling_variables('apply', x.data, ww, ('mu',))
         with self.assertRaisesRegex(ValueError, 'holds only variables of the type of z'):
-            sv.sampling_variables('apply', x.data, ww, ('z',), held=sv.HeldVariables(mu=mu), left_boundary=None)
-        (z,) = sv.sampling_variables('apply', x.data, ww, ('z',), left_boundary=None)
+            sv.sampling_variables('apply', x.data, ww, ('z',), held=sv.HeldVariables(mu=mu), left_boundary='open')
+        (z,) = sv.sampling_variables('apply', x.data, ww, ('z',), left_boundary='open')
         with self.assertRaisesRegex(ValueError, 'the held Jp has shape'):                 # the legs are in its shape
             sv.sampling_variables('apply', x.data, ww, ('JtJp',), held=sv.HeldVariables(Jp=z[:, :1]),
-                                  left_boundary=None)
+                                  left_boundary='open')
 
 
 class TestAcrossACut(_Case):
@@ -489,7 +489,7 @@ class TestAcrossACut(_Case):
         for kind, sample in (('apply', ww), ('entries', index)):
             with self.subTest(kind=kind):
                 whole = getattr(x, kind)(sample, left_boundary=lam, right_boundary=rho)
-                open_ = dict(left_boundary=None, right_boundary=None)
+                open_ = dict(left_boundary='open', right_boundary='open')
                 Ta, Tb = getattr(a, kind)(sample[:2], **open_), getattr(b, kind)(sample[2:], **open_)
                 self.assertClose(whole, np.einsum('wa,wak,wkb,wb->w', lam, Ta, Tb, rho))
                 (mu,) = sv.sampling_variables(kind, a.data, sample[:2], ('mu',), left_boundary=lam)
@@ -515,9 +515,9 @@ class TestAcrossACut(_Case):
             self.assertClose(got, expected)
 
     def test_a_tangent_is_the_top_right_block_of_the_block_transfer_matrices(self):
-        legs = dict(left_boundary=None, right_boundary=None)
+        legs = dict(left_boundary='open', right_boundary='open')
         x = self.t3(*STRUCTURES[2])
-        frame = t3m.MANIFOLD.base_point(x, **legs).frame
+        frame = t3m.MANIFOLD.base_point(x).frame
         v = t3m.MANIFOLD.randn(frame, entrywise=True)                   # varies in both pieces
         ww = [self.rng.standard_normal(W + (N,)) for N in x.shape]
         whole = v.apply(ww, **legs)
@@ -543,7 +543,7 @@ class TestAcrossACut(_Case):
         ww = [self.rng.standard_normal(W + (N,)) for N in x.shape]
         lam, rho = self.rng.standard_normal(W + (2,)), self.rng.standard_normal(W + (3,))
         whole = u.apply(PV.pack(ww, N=8), left_boundary=lam, right_boundary=rho)
-        open_ = dict(left_boundary=None, right_boundary=None)
+        open_ = dict(left_boundary='open', right_boundary='open')
         Ta, Tb = a.apply(PV.pack(ww[:2], N=8), **open_), b.apply(PV.pack(ww[2:], N=8), **open_)
         self.assertClose(whole, np.einsum('wa,wak,wkb,wb->w', lam, Ta, Tb, rho))
         (mu,) = sv.sampling_variables('apply', a.data, PV.pack(ww[:2], N=8).array, ('mu',), left_boundary=lam)
@@ -559,8 +559,8 @@ class TestAcrossACut(_Case):
         for part in (0, 1):
             self.assertClose(np.concatenate([ga.data[part], gb.data[part]]), g.data[part])
         # a tangent at a uniform frame, cut in two
-        legs = dict(left_boundary=None, right_boundary=None)
-        frame = t3m.MANIFOLD.base_point(u, **legs).frame
+        legs = dict(left_boundary='open', right_boundary='open')
+        frame = t3m.MANIFOLD.base_point(u).frame
         v = t3m.MANIFOLD.randn(frame, entrywise=True)
         T = v.apply(PV.pack(ww, N=8), **legs)
 

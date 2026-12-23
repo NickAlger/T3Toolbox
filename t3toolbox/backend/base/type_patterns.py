@@ -113,7 +113,7 @@ JET_BLOCKS = ('F', 'F_in')
 MODE_FAMILIES = ('N', 'n', 'nD', 'nU')
 BOND_FAMILIES = ('r', 'rL', 'rR', 'rA', 'rB')
 
-# The arguments that say whether an end of a chain is open: open if and only if the value is None. Read by the
+# The arguments that say whether an end of a chain is open: open if and only if the value is 'open'. Read by the
 # matcher, which sets the tags 'left_open' and 'right_open' from them. A bracketed leg with no guard, [(r[0],)] or
 # [(r[d],)], is present exactly where its end is open.
 BOUNDARY_ARGUMENTS = {'left_boundary': 'left', 'right_boundary': 'right'}
@@ -274,9 +274,9 @@ class TypeMatch:
     >>> import numpy as np
     >>> from t3toolbox.backend.base.type_patterns import match_types
     >>> s = match_types('f', x=(np.zeros((2, 3, 5)), 'shape=W+C+(a,)'), y=(np.zeros((3, 5)), 'shape=C+(a,)'),
-    ...                 left_boundary=(None, "'ones' | None"))
+    ...                 left_boundary=('open', "'open' | 'ones'"))
     >>> print(dict(s.sizes), dict(s.tags), dict(s.took))
-    {'W': (2,), 'C': (3,), 'a': 5} {'left_open': True} {'left_boundary': 'None'}
+    {'W': (2,), 'C': (3,), 'a': 5} {'left_open': True} {'left_boundary': "'open'"}
     >>> print(s['W'], s['left_open'])
     (2,) True
     """
@@ -623,9 +623,9 @@ def type_pattern(
     Examples
     --------
     >>> from t3toolbox.backend.base.type_patterns import type_pattern
-    >>> p = type_pattern("'ones' | None | (r[0],) | C+(r[0],)")
+    >>> p = type_pattern("'open' | 'ones' | (r[0],) | C+(r[0],)")
     >>> print(p.text)
-    'ones' | None | shape=(r[0],) | shape=C+(r[0],)
+    'open' | 'ones' | shape=(r[0],) | shape=C+(r[0],)
     >>> type_pattern('shape=[K]+C')                                  # doctest: +ELLIPSIS
     Traceback (most recent call last):
         ...
@@ -1583,7 +1583,7 @@ def signature_patterns(
     In the annotation of a return the class's name alone has the class's letters too, the same sizes as ``self``; a result
     whose sizes are its own (a sum's ranks, an SVD's) has them written out.
 
-    A boundary argument (``left_boundary``, ``right_boundary``) is read also where only ``None`` and ``'ones'`` are
+    A boundary argument (``left_boundary``, ``right_boundary``) is read also where only ``'open'`` and ``'ones'`` are
     allowed, since its value sets a tag. The annotation of the return is not read: a call is not matched against it.
 
     The annotations are read once per function. One that cannot be read raises ``SyntaxError`` naming the function and
@@ -1860,7 +1860,7 @@ def _carried(arguments: typ.Sequence, patterns: typ.Dict, tags: typ.Dict) -> str
             if present:
                 why = '%s is %s' % (tag, tags[tag])
                 if term.guard is None and tag[:-5] + '_boundary' in patterns:
-                    why = '%s_boundary is None' % tag[:-5]
+                    why = "%s_boundary is 'open'" % tag[:-5]
                 lines.append('\n    %s, so %s carries %s%s'
                              % (why, argument, '' if term.guard else 'the leg ', _term_text(term.term)))
     return ''.join(dict.fromkeys(lines))
@@ -2341,7 +2341,7 @@ def _match(given: typ.Mapping, arguments: typ.Mapping) -> 'TypeMatch':
             if end + '_open' in tags:
                 raise _Refusal(SyntaxError, (), 'the tag %s_open is set twice: by the argument %s and in given'
                                % (end, name))
-            tags[end + '_open'] = arguments[name][0] is None
+            tags[end + '_open'] = isinstance(arguments[name][0], str) and arguments[name][0] == 'open'
     for name in tags:
         if name in kinds:
             raise _Refusal(SyntaxError, (), 'the name %s is a tag of this call and also a %s in a pattern'
@@ -2553,7 +2553,7 @@ def match_types(
       (``N=(4, 5, 6)``), or a boolean, which is a tag that a guarded term reads (``sum_over_samples=True``).
       With a function, a flag that is one of its parameters is found in the mapping.
     - An argument named ``left_boundary`` or ``right_boundary`` sets the tag ``left_open`` or ``right_open``: the
-      end is open if and only if the value is ``None``. A bracketed leg, ``[(r[0],)]``, is present at an open end.
+      end is open if and only if the value is ``'open'``. A bracketed leg, ``[(r[0],)]``, is present at an open end.
     - ``who``: the name that messages start with, where a function speaks for its caller. ``None``: its own name.
     - ``notes``: a sentence to add to the refusals of one argument, for a way out that only the caller knows.
     - ``first``: the names of arguments to read before the others (the rest in their order). Where arguments

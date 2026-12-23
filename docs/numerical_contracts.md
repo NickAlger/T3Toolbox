@@ -15,8 +15,8 @@ exist in the literature).
   enforced** — enforcing it would reject legitimate use.
 
 Some preconditions are read from shapes and not from the numbers; those raise in every mode. The one to know is
-that the metric and the gauge of a frame need each boundary leg open or of size 1
-([boundary legs](boundary_legs.md#the-metric-and-the-gauge-need-each-leg-open-or-of-size-1)). Why each function asks
+that a tensor projected onto a tangent space needs boundary legs of the sizes of the frame's
+([boundary legs](boundary_legs.md#the-metric-counts-the-legs-in)). Why each function asks
 for what it does, in one screen: [the tiers of the library](tiers_and_preconditions.md).
 
 The classic example: orthogonality/gaugedness is a **caveat** for a raw coordinate inner product

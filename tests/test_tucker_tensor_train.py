@@ -175,7 +175,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
             ((14, 15, 16),      (5, 6, 5),      (1, 4, 5, 1),       (2, 3)), # tt rank too small vs tucker rank
             ((14, 15, 16),      (4, 6, 5),      (1, 40, 5, 1),      (2, 3)), # tt rank too big
             ((14, 15, 16),      (4, 60, 5),     (1, 4, 5, 1),       (2, 3)), # tucker rank too big
-            ((14, 15, 16),      (4, 6, 5),      (2, 4, 5, 1),       (2, 3)), # not squashed
+            ((14, 15, 16),      (4, 6, 5),      (2, 4, 5, 1),       (2, 3)), # minimal, with a wide leg
             ((14, 15, 16),      (4, 6, 5),      (1, 4, 5, 1),       ()), # minimal, no stacking.
         ]
         minimal_structures = [
@@ -183,7 +183,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
             ((14, 15, 16),      (4, 6, 5),      (1, 4, 5, 1),       (2, 3)), # decrease tucker rank
             ((14, 15, 16),      (4, 6, 5),      (1, 4, 5, 1),       (2, 3)), # decrease tt-rank
             ((14, 15, 16),      (4, 15, 5),     (1, 4, 5, 1),       (2, 3)), # decrease tucker rank
-            ((14, 15, 16),      (4, 6, 5),      (1, 4, 5, 1),       (2, 3)), # squash
+            ((14, 15, 16),      (4, 6, 5),      (2, 4, 5, 1),       (2, 3)), # do nothing: the leg is kept
             ((14, 15, 16),      (4, 6, 5),      (1, 4, 5, 1),       ()), # do nothing
         ]
 
@@ -201,9 +201,6 @@ class TestTuckerTensorTrain(unittest.TestCase):
                     is_minimal = is_minimal and rL <= n * rR
                     is_minimal = is_minimal and n <= rL * rR
                     is_minimal = is_minimal and rR <= rL * n
-
-                is_minimal = is_minimal and tt_ranks[0] == 1
-                is_minimal = is_minimal and tt_ranks[-1] == 1
 
                 self.assertEqual(is_minimal,            x.has_minimal_ranks())
                 self.assertEqual(MIN_STRUCTURE[1:3],    x.minimal_ranks())
@@ -260,7 +257,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
                     x = t3.TuckerTensorTrain(tucker_cores, tt_cores)  # random TuckerTensorTrain
 
                     x_dense = (x.to_dense() if SQUASH_TAILS
-                               else x.to_dense(left_boundary=None, right_boundary=None))
+                               else x.to_dense(left_boundary='open', right_boundary='open'))
                     if common.jax_available:
                         self.assertEqual(False, common.is_jax_ndarray(x_dense))
 
@@ -1155,8 +1152,8 @@ class TestTuckerTensorTrain(unittest.TestCase):
                                 sum_tucker_ranks = tuple(nx + ny for nx, ny in zip(STRUCTURE[1], OTHER_RANKS[0]))
                                 inner = tuple(rx + ry for rx, ry in zip(STRUCTURE[2], OTHER_RANKS[1]))[1:-1]
                                 sum_tt_ranks = STRUCTURE[2][:1] + inner + STRUCTURE[2][-1:]
-                                np.testing.assert_allclose(x_op_y.to_dense(None, None), (x.to_dense(None, None) + y.to_dense(None, None)
-                                                           if OP == 'PLUS' else x.to_dense(None, None) - y.to_dense(None, None)), atol=1e-8)
+                                np.testing.assert_allclose(x_op_y.to_dense('open', 'open'), (x.to_dense('open', 'open') + y.to_dense('open', 'open')
+                                                           if OP == 'PLUS' else x.to_dense('open', 'open') - y.to_dense('open', 'open')), atol=1e-8)
                                 self.assertEqual(sum_tucker_ranks, x_op_y.tucker_ranks)
                                 self.assertEqual(sum_tt_ranks, x_op_y.tt_ranks)
 
@@ -1535,7 +1532,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
                             )
                             x = x.resize(shape, tucker_ranks, tt_ranks)
 
-                        for CORE_IND in range(len(shape)):
+                        for CORE_IND in range(len(shape) - 1):    # the last core has none to its right
                             with self.subTest(
                                     FRAME_STRUCTURE=FRAME_STRUCTURE, STACK_SHAPE=STACK_SHAPE,
                                     MIN_RANK=MIN_RANK, MAX_RANK=MAX_RANK,
@@ -1558,12 +1555,11 @@ class TestTuckerTensorTrain(unittest.TestCase):
                                 _, ss2, _ = np.linalg.svd(A, full_matrices=False)
                                 self.check_relerr(ss2[..., :r], ss)
 
-                                if CORE_IND < len(shape) - 1:
-                                    G2 = x2.tt_cores[CORE_IND]
-                                    self.check_relerr(
-                                        np.eye(G2.shape[-1]),
-                                        np.einsum('...iaj,...iak ->...jk', G2, G2)
-                                    )
+                                G2 = x2.tt_cores[CORE_IND]
+                                self.check_relerr(
+                                    np.eye(G2.shape[-1]),
+                                    np.einsum('...iaj,...iak ->...jk', G2, G2)
+                                )
 
     def test_left_svd_tucker_core_tols(self):
         structures = [
@@ -1582,7 +1578,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
                     for MIN_RANK in [1,2,3,4,5,6,7]:
                         for MAX_RANK in range(MIN_RANK, 8):   # min > max now raises (review R3-6;
                                                               # the guard is pinned in tests/backend/test_linalg.py)
-                            for CORE_IND in range(len(shape)):
+                            for CORE_IND in range(len(shape) - 1):    # the last core has none to its right
                                 with self.subTest(
                                         STRUCTURE=STRUCTURE,
                                         RTOL=RTOL, ATOL=ATOL,
@@ -1647,7 +1643,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
                             )
                             x = x.resize(shape, tucker_ranks, tt_ranks)
 
-                        for CORE_IND in range(len(shape)):
+                        for CORE_IND in range(1, len(shape)):     # the first core has none to its left
                             with self.subTest(
                                     FRAME_STRUCTURE=FRAME_STRUCTURE, STACK_SHAPE=STACK_SHAPE,
                                     MIN_RANK=MIN_RANK, MAX_RANK=MAX_RANK,
@@ -1694,7 +1690,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
                     for MIN_RANK in [1,2,3,4,5,6,7]:
                         for MAX_RANK in range(MIN_RANK, 8):   # min > max now raises (review R3-6;
                                                               # the guard is pinned in tests/backend/test_linalg.py)
-                            for CORE_IND in range(len(shape)):
+                            for CORE_IND in range(1, len(shape)):     # the first core has none to its left
                                 with self.subTest(
                                         STRUCTURE=STRUCTURE,
                                         RTOL=RTOL, ATOL=ATOL,
@@ -2565,9 +2561,9 @@ class TestTuckerTensorTrain(unittest.TestCase):
             ]
 
             for STACK_SHAPE in stack_shapes:
-                x = _random_preconditioned_t3(shape, tucker_ranks, tt_ranks, STACK_SHAPE)
+                x = _random_preconditioned_t3(shape, tucker_ranks, tt_ranks, STACK_SHAPE).squash_tails()
 
-                xs = x.squash_tails().to_dense()
+                xs = x.to_dense()
 
                 num_stack_dims = len(STACK_SHAPE)
 
@@ -2679,7 +2675,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
         for STRUCTURE in structures:
             shape, tucker_ranks, tt_ranks, stack_shape = STRUCTURE
             resized_tucker_ranks = (max(tucker_ranks)+5,) * len(shape)
-            resized_tt_ranks = (max(tt_ranks)+6,) * (len(shape) + 1)
+            resized_tt_ranks = tt_ranks[:1] + (max(tt_ranks)+6,) * (len(shape) - 1) + tt_ranks[-1:]   # the legs are kept
 
             min_tucker_ranks, min_tt_ranks = t3.TuckerTensorTrain.get_minimal_ranks(shape, tucker_ranks, tt_ranks)
 
@@ -3022,7 +3018,8 @@ class TestTuckerTensorTrain(unittest.TestCase):
             resized_tucker_ranks = (max(tucker_ranks)+5,) * len(shape)
             resized_tt_ranks = (max(tt_ranks)+6,) * (len(shape) + 1)
 
-            min_tucker_ranks, min_tt_ranks = t3.TuckerTensorTrain.get_minimal_ranks(shape, tucker_ranks, tt_ranks)
+            min_tucker_ranks, min_tt_ranks = t3.TuckerTensorTrain.get_minimal_ranks(
+                shape, tucker_ranks, (1,) + tt_ranks[1:-1] + (1,))          # of X, the tensor with its legs closed
 
             x = t3.TuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks, stack_shape)
 
@@ -3040,10 +3037,14 @@ class TestTuckerTensorTrain(unittest.TestCase):
                     self.assertEqual(min_tt_ranks, x2.tt_ranks)
 
     def test_get_minimal_ranks(self):
-        mr = t3.TuckerTensorTrain.get_minimal_ranks((10, 11, 12, 13), (14, 15, 16, 17), (98, 99, 100, 101, 102))
+        mr = t3.TuckerTensorTrain.get_minimal_ranks((10, 11, 12, 13), (14, 15, 16, 17), (1, 99, 100, 101, 1))
 
         mr_true = ((10, 11, 12, 13), (1, 10, 100, 13, 1))
         self.assertEqual(mr, mr_true)
+
+        # wide legs count: with r[0] = 98 and r[4] = 102, no TT rank is too large
+        mr = t3.TuckerTensorTrain.get_minimal_ranks((10, 11, 12, 13), (14, 15, 16, 17), (98, 99, 100, 101, 102))
+        self.assertEqual(mr, ((10, 11, 12, 13), (98, 99, 100, 101, 102)))
 
     def test_get_core_shapes(self):
         frame_structures = [

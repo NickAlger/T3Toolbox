@@ -99,14 +99,7 @@ class TestT3s(unittest.TestCase):
 
 
 class TestRanksAndLegs(unittest.TestCase):
-    def test_a_boundary_vector_for_each_element_of_a_stack(self):
-        """The rank functions read only whether a leg is open."""
-        np.random.seed(0)
-        x = T3.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 3), stack_shape=(4,))
-        a, b = np.random.randn(4, 2), np.random.randn(4, 3)
-        self.assertEqual(x.has_minimal_ranks(left_boundary=a, right_boundary=b), x.has_minimal_ranks())
-        self.assertEqual(ranks.compute_minimal_ranks((5, 6), (9, 9), (2, 9, 3), left_boundary=a, right_boundary=b[0]),
-                         ((5, 5), (1, 5, 1)))
+    def test_ranks_of_different_stacks(self):
         with self.assertRaisesRegex(ValueError, 'one stack'):
             ranks.compute_minimal_ranks((5, 6), (2, 2), np.ones((3, 4), int))
 
@@ -128,8 +121,8 @@ class TestSamplingData(unittest.TestCase):
         np.random.seed(0)
         x = T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 3))
         ux, w = UT3.from_t3(x), [np.random.randn(4, N) for N in x.shape]
-        z = ut3_sampling.ut3_probe(ux.data, packing.pack_vectors(w), right_boundary=None)
-        ragged = probing.t3_probe(x.data, w, right_boundary=None)
+        z = ut3_sampling.ut3_probe(ux.data, packing.pack_vectors(w), right_boundary='open')
+        ragged = probing.t3_probe(x.data, w, right_boundary='open')
         for got, expected in zip(packing.unpack_vectors(np.moveaxis(z, -1, 1), x.shape), ragged):
             np.testing.assert_allclose(got, np.moveaxis(expected, -1, 0), atol=1e-12)
 
@@ -159,7 +152,7 @@ class TestWideBoundaryLegs(unittest.TestCase):
         """As many samples as stack elements: the shapes alone would fit both."""
         x = T3.randn((4, 5, 6), (2, 3, 2), (2, 2, 2, 3), stack_shape=(3,))
         ww, a = [np.random.randn(3, N) for N in x.shape], np.random.randn(3, 2)
-        X = x.to_dense(left_boundary=None)                                     # C + (r0, N...)
+        X = x.to_dense(left_boundary='open')                                     # C + (r0, N...)
         for y in (x, UT3.from_t3(x)):
             samples = ww if y is x else t3t.PackedVectors.pack(ww)
             with self.subTest(type(y).__name__):
@@ -172,11 +165,8 @@ class TestWideBoundaryLegs(unittest.TestCase):
 
     def test_the_ranks_to_grow_to_keep_the_tensor(self):
         x = T3.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 3))
-        for legs in ({}, dict(left_boundary=None), dict(left_boundary=np.ones(2), right_boundary=None)):
-            with self.assertRaisesRegex(ValueError, 'squash_tails'):
-                x.continuation_ranks(**legs)
-        legs = dict(left_boundary=None, right_boundary=None)
-        np.testing.assert_allclose(x.resize(x.shape, *x.continuation_ranks(**legs)).to_dense(**legs), x.to_dense(**legs), atol=1e-12)
+        legs = dict(left_boundary='open', right_boundary='open')
+        np.testing.assert_allclose(x.resize(x.shape, *x.continuation_ranks()).to_dense(**legs), x.to_dense(**legs), atol=1e-12)
         y = x.squash_tails()
         np.testing.assert_allclose(y.resize(y.shape, *y.continuation_ranks()).to_dense(), x.to_dense(), atol=1e-11)
 
@@ -403,7 +393,7 @@ class TestTheFrontend(unittest.TestCase):
         x = UT3.stack(parts)
         np.testing.assert_allclose(x.sum(), [p.sum() for p in parts])
         with self.assertRaisesRegex(ValueError, 'one length'):
-            x.entries(np.zeros((3, 4), int), left_boundary=None)
+            x.entries(np.zeros((3, 4), int), left_boundary='open')
 
     def test_the_reference_refuses_what_does_not_fit(self):
         import t3toolbox.backend.reference.sampling_definitions as ref
@@ -551,17 +541,17 @@ class TestSVDs(unittest.TestCase):
         return tk[..., n, :], tt[..., r, :, :][..., n, :][..., r], shape, (tkm[..., n], ttm[..., r])
 
     def test_real_slots_with_gaps(self):
-        legs = dict(left_boundary=None, right_boundary=None)
+        legs = dict(left_boundary='open', right_boundary='open')
         dense = lambda data: ubv._ut3_from_data(data).to_dense(**legs)
         for C in ((), (2,)):
             for _ in range(3):
                 x = UT3.from_t3(T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 3, 2), stack_shape=C), n=5, r=5)
                 right = self._scattered(x.down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores())
                 left = self._scattered(x.down_orthogonalize_tucker_cores().left_orthogonalize_tt_cores())
-                self.assertSameTensor(dense(ut3_svd.ut3svd(right, assume_orthogonal=True, **legs)[0]), dense(right))
+                self.assertSameTensor(dense(ut3_svd.ut3svd(right, assume_orthogonal=True)[0]), dense(right))
                 for direction in ('left_to_right', 'right_to_left'):
-                    self.assertSameTensor(dense(ut3_svd.ut3_rank_adjustment_sweep(right, direction, **legs)), dense(right))
-                frame, centers = ufv_conversions.ut3_orthogonal_representations(left, already_left_orthogonal=True, **legs)
+                    self.assertSameTensor(dense(ut3_svd.ut3_rank_adjustment_sweep(right, direction)), dense(right))
+                frame, centers = ufv_conversions.ut3_orthogonal_representations(left, already_left_orthogonal=True)
                 p = ubv.UT3BasePoint(ubv.UT3Frame(*frame[:5], ubv.UT3FrameMasks(*frame[5])), centers)
                 self.assertLess(np.max(p.frame.orthogonality_residual), 1e-10)
                 self.assertSameTensor(p.to_ut3().to_dense(**legs), dense(left))

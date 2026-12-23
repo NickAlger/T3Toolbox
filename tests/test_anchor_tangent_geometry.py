@@ -8,12 +8,11 @@ beyond ``.to_dense()`` of a point: the network of a frame with one slot filled i
 Everything runs in both layers (ragged, uniform) at ``d = 1, 2, 4`` on three kinds of input:
 
 - ``one``: a point with boundary TT ranks 1;
-- ``tails``: a point with boundary TT ranks above 1, through the default path (which squashes the tails);
-- ``tailed_frame``: a frame whose boundary legs are above 1 (``left_boundary=None, right_boundary=None``).
+- ``tails``: a point with boundary TT ranks above 1, squashed first;
+- ``tailed_frame``: a frame whose boundary legs are above 1.
 
-On ``tailed_frame`` the operations that use the metric or the gauge need each boundary leg open or of size 1
-(``docs/boundary_legs.md``): with the default they raise, and with the legs open (``None``) they are checked against
-the dense tensors with their legs open (:func:`_dense_open`). A known wrong answer that is not yet fixed is an
+On ``tailed_frame`` the operations that use the metric or the gauge are those of the tensors with their legs
+(``docs/boundary_legs.md``): they are checked against the dense tensors with their legs open (:func:`_dense_open`). A known wrong answer that is not yet fixed is an
 expected failure, stated as the correct behaviour.
 """
 import unittest
@@ -23,7 +22,6 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.manifold as t3m
-import t3toolbox.safety as safety
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.backend.algebra.fv_operations as fvo
@@ -101,16 +99,15 @@ class _Anchors:
     def setUp(self):
         np.random.seed(0)
 
-    @property
-    def boundaries(self):
-        """The boundary arguments of the orthogonal representation: open for ``tailed_frame``, else the default."""
-        return dict(left_boundary=None, right_boundary=None) if self.kind == 'tailed_frame' else {}
+    def closed(self, x):
+        """The point under test: squashed for ``tails``."""
+        return x.squash_tails() if self.kind == 'tails' else x
 
     # -- input, in the layer under test
     def ragged_frame(self, d):
         """``(x, frame, centers)``: the dense point and its ragged orthogonal representation for this kind."""
-        x = _point(d, self.kind != 'one')
-        p = bvf.t3_orthogonal_representations(x, **self.boundaries)
+        x = self.closed(_point(d, self.kind != 'one'))
+        p = bvf.t3_orthogonal_representations(x)
         return x.to_dense(), p.frame, p.centers
 
     @staticmethod
@@ -147,15 +144,15 @@ class _Anchors:
     def coordinates(self, v):
         return self.to_ragged(v).coordinates
 
-    def gauged(self, v, **boundaries):
+    def gauged(self, v):
         """The same vector, gauged (the oblique projection)."""
-        return v.gauged(**boundaries)
+        return v.gauged()
 
-    def project(self, v, **boundaries):
+    def project(self, v):
         """The orthogonal projection of the coordinates onto the gauged subspace: the Riesz map of the same arrays
         read as a covector."""
         cotangent = ubv.UT3Cotangent if self.uniform else bvf.T3Cotangent
-        return self.geometry.riesz(cotangent(v.frame, v.coordinates), **boundaries)
+        return self.geometry.riesz(cotangent(v.frame, v.coordinates))
 
     def base_point(self, frame, centers):
         """The ragged base point ``(frame, centers)`` in the layer under test (uniform: at :py:meth:`widths`)."""
@@ -173,10 +170,10 @@ class _Anchors:
 
     # -- the orthogonal representation of a point
     def orthogonal_representation(self, x):
+        x = self.closed(x)
         if not self.uniform:
-            return bvf.t3_orthogonal_representations(x, **self.boundaries).data
-        up = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x),
-                                                **self.boundaries).to_t3basepoint()
+            return bvf.t3_orthogonal_representations(x).data
+        up = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x)).to_t3basepoint()
         return up.frame, up.centers
 
     def test_orthogonal_representation(self):
@@ -229,40 +226,40 @@ class _Anchors:
             np.testing.assert_allclose(doubled.to_dense(), X + T, atol=1e-10, err_msg='doubled rank, d=%d' % d)
 
     # -- the gauge projections
-    def test_oblique_projection(self, legs=_dense, **boundaries):
+    def test_oblique_projection(self, legs=_dense):
         """The oblique projection keeps the tangent's tensor and gauges it: the slot terms become mutually orthogonal."""
         for d in DS:
             X, frame, _ = self.ragged_frame(d)
             v = self.random_tangent(frame)
-            w = self.gauged(v, **boundaries)
+            w = self.gauged(v)
             np.testing.assert_allclose(self.dense(w, legs), self.dense(v, legs), atol=1e-10, err_msg='d=%d' % d)
             r = self.to_ragged(w)
             self.assertLess(_max_cross_inner(_slot_terms(r.frame.data, r.coordinates, legs)), 1e-10, 'd=%d' % d)
 
-    def test_orthogonal_projection(self, legs=_dense, **boundaries):
+    def test_orthogonal_projection(self, legs=_dense):
         """The orthogonal projection is idempotent, its result is gauged, and what it removes is orthogonal (as
         coordinates) to every gauged coordinate array."""
         for d in DS:
             X, frame, _ = self.ragged_frame(d)
             v = self.random_tangent(frame)
-            w = self.project(v, **boundaries)
-            ww = self.project(w, **boundaries)
+            w = self.project(v)
+            ww = self.project(w)
             for a, b in zip(sum(self.coordinates(w), ()), sum(self.coordinates(ww), ())):
                 np.testing.assert_allclose(a, b, atol=1e-10, err_msg='idempotent, d=%d' % d)
             r = self.to_ragged(w)
             self.assertLess(_max_cross_inner(_slot_terms(r.frame.data, r.coordinates, legs)), 1e-10, 'd=%d' % d)
-            g = self.project(self.random_tangent(frame), **boundaries)
+            g = self.project(self.random_tangent(frame))
             removed = tuple(tuple(a - b for a, b in zip(p, q)) for p, q in zip(self.coordinates(v), self.coordinates(w)))
             self.assertAlmostEqual(_coordinate_dot(removed, self.coordinates(g)), 0.0, places=9, msg='d=%d' % d)
 
     # -- the metric
-    def test_inner_product(self, legs=_dense, **boundaries):
+    def test_inner_product(self, legs=_dense):
         """The inner product of two gauged tangents is the dense inner product of their tensors."""
         for d in DS:
             X, frame, _ = self.ragged_frame(d)
-            a = self.project(self.random_tangent(frame), **boundaries)
-            b = self.project(self.random_tangent(frame), **boundaries)
-            self.assertAlmostEqual(float(self.geometry.inner(a, b, **boundaries)),
+            a = self.project(self.random_tangent(frame))
+            b = self.project(self.random_tangent(frame))
+            self.assertAlmostEqual(float(self.geometry.inner(a, b)),
                                    float(np.vdot(self.dense(a, legs), self.dense(b, legs))), places=9, msg='d=%d' % d)
 
     # -- the retraction
@@ -284,26 +281,26 @@ class _Anchors:
             self.assertEqual(y.tt_ranks[1:-1], frame.left_ranks[1:-1], 'd=%d' % d)
 
     # -- the lift used by the exact Hessian
-    def lift(self, v, centers, **boundaries):
+    def lift(self, v, centers):
         """``(dB, dG)``, ragged: the lift of ``v`` to a direction of the point's cores ``(D, L[0], ..., L[d-2],
         Hc[d-1])``. ``centers`` are the point's, ragged."""
         if not self.uniform:
             return tvo.tv_corewise_lift(v.frame.data, v.coordinates,
-                                        fvo.fv_lift_factors(v.frame.data, centers, 0.0, **boundaries))
+                                        fvo.fv_lift_factors(v.frame.data, centers, 0.0))
         uniform_centers = self.base_point(self.to_ragged(v).frame, centers).centers
         dB, dG = utvo.utv_corewise_lift(v.frame.data, v.coordinates,
-                                              ufo.ufv_lift_factors(v.frame.data, uniform_centers, 0.0, **boundaries))
+                                              ufo.ufv_lift_factors(v.frame.data, uniform_centers, 0.0))
         D, G = fvo.fv_point_cores(self.to_ragged(v).frame.data, centers)   # the real blocks have the point's shapes
         return (tuple(dB[i][:D[i].shape[0], :D[i].shape[1]] for i in range(len(D))),
                 tuple(dG[i][:G[i].shape[0], :G[i].shape[1], :G[i].shape[2]] for i in range(len(G))))
 
-    def test_lift(self, legs=_dense, **boundaries):
+    def test_lift(self, legs=_dense):
         """The derivative of the cores-to-tensor map at the frame's cores ``(D, L)``, along the lift of ``v``, is the
         tensor of ``v`` (a central difference)."""
         for d in DS:
             X, frame, centers = self.ragged_frame(d)
             v = self.random_tangent(frame)
-            dB, dG = self.lift(v, centers, **boundaries)
+            dB, dG = self.lift(v, centers)
             D, L = fvo.fv_point_cores(frame.data, centers)
             np.testing.assert_allclose(_dense(D, L), X, atol=1e-10, err_msg='the cores are x, d=%d' % d)
             h = 1e-5
@@ -377,43 +374,21 @@ class _Anchors:
 
 
 class _TailedFrame(_Anchors):
-    """Input kind 3: a frame whose boundary legs are wider than 1. The operations that use the metric or the gauge
-    raise a structural ``ValueError`` naming ``None`` under the default, in safe and unsafe mode, and with the legs
-    open (``None``) they are those of the tensors with their legs open."""
+    """Input kind 3: a frame whose boundary legs are wider than 1. The metric, the gauge and the lift are those of the tensors
+    with their legs."""
     kind = 'tailed_frame'
-    OPEN = dict(legs=_dense_open, left_boundary=None, right_boundary=None)
-
-    def assert_raises_under_the_default(self, operation):
-        for d in DS:
-            X, frame, centers = self.ragged_frame(d)
-            for mode in (safety.safe, safety.unsafe):
-                with mode(), self.subTest(d=d, mode=mode.__name__), \
-                        self.assertRaisesRegex(ValueError, r"boundary='ones'.*boundary=None"):
-                    operation(self.random_tangent(frame), centers)
 
     def test_oblique_projection(self):
-        self.assert_raises_under_the_default(lambda a, c: self.gauged(a))
-
-    def test_oblique_projection_with_the_legs_open(self):
-        super().test_oblique_projection(**self.OPEN)
+        super().test_oblique_projection(legs=_dense_open)
 
     def test_orthogonal_projection(self):
-        self.assert_raises_under_the_default(lambda a, c: self.project(a))
-
-    def test_orthogonal_projection_with_the_legs_open(self):
-        super().test_orthogonal_projection(**self.OPEN)
+        super().test_orthogonal_projection(legs=_dense_open)
 
     def test_inner_product(self):
-        self.assert_raises_under_the_default(lambda a, c: self.geometry.inner(a, a))
-
-    def test_inner_product_with_the_legs_open(self):
-        super().test_inner_product(**self.OPEN)
+        super().test_inner_product(legs=_dense_open)
 
     def test_lift(self):
-        self.assert_raises_under_the_default(lambda a, c: self.lift(a, c))
-
-    def test_lift_with_the_legs_open(self):
-        super().test_lift(**self.OPEN)
+        super().test_lift(legs=_dense_open)
 
 
 class TestRaggedBoundaryOne(_Anchors, unittest.TestCase):

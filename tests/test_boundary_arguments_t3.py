@@ -58,7 +58,7 @@ def _close_dense(X, left, right, stack_ndim):
 
 def _kind(arg):
     """A subTest label for a boundary argument."""
-    return 'open' if arg is None else ('ones' if isinstance(arg, str) else 'vector')
+    return arg if isinstance(arg, str) else 'vector'
 
 
 class _Case(unittest.TestCase):
@@ -66,18 +66,18 @@ class _Case(unittest.TestCase):
         self.rng = np.random.default_rng(0)
 
     def boundary_choices(self, r0, rd, stack_shape):
-        """The three kinds of argument on each side: 'ones', a random vector (per stack element if stacked), None."""
+        """The three kinds of argument on each side: 'ones', a random vector (per stack element if stacked), 'open'."""
         a = self.rng.standard_normal(stack_shape + (r0,))
         b = self.rng.standard_normal(stack_shape + (rd,))
-        for left in ('ones', a, None):
-            for right in ('ones', b, None):
+        for left in ('ones', a, 'open'):
+            for right in ('ones', b, 'open'):
                 yield left, right
 
     @staticmethod
     def as_vector(arg, r, stack_shape):
-        """The vector an argument closes with (None stays None): the reference's own reading of 'ones'."""
+        """The vector an argument closes with, ``None`` for an open leg: the reference's own reading of the two words."""
         if isinstance(arg, str):
-            return np.ones(stack_shape + (r,))
+            return None if arg == 'open' else np.ones(stack_shape + (r,))
         return arg
 
 
@@ -105,10 +105,10 @@ class TestDense(_Case):
         tucker, cores = _cores(self.rng, (5, 6), (3, 4), (2, 5, 3), ())
         x = t3.TuckerTensorTrain(tucker, cores)
         a = self.rng.standard_normal(2)
-        self.assertEqual((2, 5, 6, 3), x.to_dense(None, None).shape)
-        self.assertEqual((5, 6, 3), x.to_dense(a, None).shape)
-        self.assertEqual((2, 5, 6), x.to_dense(None, 'ones').shape)
-        self.assertEqual((2, 5, 6, 3), t3_conversions.t3_to_dense(x.data, None, None).shape)
+        self.assertEqual((2, 5, 6, 3), x.to_dense('open', 'open').shape)
+        self.assertEqual((5, 6, 3), x.to_dense(a, 'open').shape)
+        self.assertEqual((2, 5, 6), x.to_dense('open', 'ones').shape)
+        self.assertEqual((2, 5, 6, 3), t3_conversions.t3_to_dense(x.data, 'open', 'open').shape)
 
 
 class TestSquash(_Case):
@@ -120,13 +120,13 @@ class TestSquash(_Case):
             for left, right in self.boundary_choices(tt[0], tt[-1], C):
                 with self.subTest(shape=shape, C=C, left=_kind(left), right=_kind(right)):
                     y = x.squash_tails(left_boundary=left, right_boundary=right)
-                    self.assertEqual(tt[0] if left is None else 1, y.tt_ranks[0])
-                    self.assertEqual(tt[-1] if right is None else 1, y.tt_ranks[-1])
+                    self.assertEqual(tt[0] if _kind(left) == 'open' else 1, y.tt_ranks[0])
+                    self.assertEqual(tt[-1] if _kind(right) == 'open' else 1, y.tt_ranks[-1])
                     self.assertEqual(x.tucker_ranks, y.tucker_ranks)
                     self.assertEqual(x.tt_ranks[1:-1], y.tt_ranks[1:-1])
                     expected = _close_dense(X, self.as_vector(left, tt[0], C), self.as_vector(right, tt[-1], C), len(C))
-                    result = y.to_dense(left_boundary=None if left is None else 'ones',
-                                        right_boundary=None if right is None else 'ones')
+                    result = y.to_dense(left_boundary='open' if _kind(left) == 'open' else 'ones',
+                                        right_boundary='open' if _kind(right) == 'open' else 'ones')
                     np.testing.assert_allclose(result, expected, rtol=1e-10, atol=1e-10)
 
 
@@ -236,19 +236,19 @@ class TestSum(_Case):
                                                rtol=1e-9, atol=1e-9)
 
     def test_a_partial_sum_contracts_only_an_array(self):
-        """A partial sum is a chain: an array is contracted into its end core; 'ones' and None keep the leg."""
+        """A partial sum is a chain: an array is contracted into its end core; 'ones' and 'open' keep the leg."""
         tucker, cores = _cores(self.rng, (4, 5, 6, 7), (3, 2, 4, 5), (2, 3, 4, 5, 3), ())
         x = t3.TuckerTensorTrain(tucker, cores)
         X = _open_dense(tucker, cores)
         a = self.rng.standard_normal(2)
-        s = x.sum(axis=(1, 3), left_boundary=a, right_boundary=None)
+        s = x.sum(axis=(1, 3), left_boundary=a, right_boundary='open')
         self.assertEqual((1, 3), (s.tt_ranks[0], s.tt_ranks[-1]))
-        np.testing.assert_allclose(s.to_dense(right_boundary=None), np.einsum('a,aijklb->ikb', a, X), rtol=1e-10)
-        for left in ('ones', None):
+        np.testing.assert_allclose(s.to_dense(right_boundary='open'), np.einsum('a,aijklb->ikb', a, X), rtol=1e-10)
+        for left in ('ones', 'open'):
             with self.subTest(left=_kind(left)):
                 s = x.sum(axis=(1, 3), left_boundary=left)
                 self.assertEqual((2, 3), (s.tt_ranks[0], s.tt_ranks[-1]))          # the legs are kept
-                np.testing.assert_allclose(s.to_dense(None, None), X.sum(axis=(2, 4)), rtol=1e-10)
+                np.testing.assert_allclose(s.to_dense('open', 'open'), X.sum(axis=(2, 4)), rtol=1e-10)
 
 
 class TestSumStack(_Case):
@@ -257,18 +257,18 @@ class TestSumStack(_Case):
         for C in ((3,), (3, 2)):
             tucker, cores = _cores(self.rng, (4, 5, 6), (3, 2, 4), (2, 3, 4, 3), C)
             x = t3.TuckerTensorTrain(tucker, cores)
-            X = x.to_dense(None, None)
+            X = x.to_dense('open', 'open')
             s = x.sum_stack(axis=0)
             self.assertEqual((2, 9, 12, 3), s.tt_ranks)
-            np.testing.assert_allclose(s.to_dense(None, None), X.sum(axis=0), rtol=1e-10, atol=1e-10)
+            np.testing.assert_allclose(s.to_dense('open', 'open'), X.sum(axis=0), rtol=1e-10, atol=1e-10)
         x, y = (t3.TuckerTensorTrain(*_cores(self.rng, (4, 5, 6), (3, 2, 4), r, (2,))) for r in ((2, 3, 4, 3), (2, 1, 2, 3)))
-        X, Y = x.to_dense(None, None), y.to_dense(None, None)
+        X, Y = x.to_dense('open', 'open'), y.to_dense('open', 'open')
         for z, Z in ((x + y, X + Y), (x - y, X - Y)):
             self.assertEqual((2, 4, 6, 3), z.tt_ranks)
-            np.testing.assert_allclose(z.to_dense(None, None), Z, atol=1e-10)
+            np.testing.assert_allclose(z.to_dense('open', 'open'), Z, atol=1e-10)
         z = x.direct_sum(y)
         self.assertEqual((4, 4, 6, 6), z.tt_ranks)
-        Z = z.to_dense(None, None).reshape((2, 2, 2, 4, 5, 6, 2, 3))      # C, then the legs (block, a) and (block, b)
+        Z = z.to_dense('open', 'open').reshape((2, 2, 2, 4, 5, 6, 2, 3))      # C, then the legs (block, a) and (block, b)
         for i in range(2):
             for j in range(2):
                 np.testing.assert_allclose(Z[:, i, :, ..., j, :], (X if i == 0 else Y) if i == j else 0 * X, atol=1e-10)
@@ -276,7 +276,7 @@ class TestSumStack(_Case):
     def test_a_number_in_an_environment(self):
         x = t3.TuckerTensorTrain(*_cores(self.rng, (4, 5, 6), (3, 2, 4), (2, 3, 4, 3), (2,)))
         s = np.array([1.5, -2.0])
-        for a, b in (('ones', 'ones'), (self.rng.standard_normal(2), self.rng.standard_normal((2, 3))), (None, 'ones'), (None, None)):
+        for a, b in (('ones', 'ones'), (self.rng.standard_normal(2), self.rng.standard_normal((2, 3))), ('open', 'ones'), ('open', 'open')):
             z = t3.TuckerTensorTrain(*t3_linalg.t3_plus_scalar(x.data, s, a, b))
             D = x.to_dense(a, b)
             self.assertEqual((2, 4, 5, 3), z.tt_ranks)
@@ -291,36 +291,36 @@ class TestTruncation(_Case):
             X = _open_dense(tucker, cores)
             for left, right in self.boundary_choices(tt[0], tt[-1], C):
                 with self.subTest(shape=shape, C=C, left=_kind(left), right=_kind(right)):
-                    y, _, ss_tt = x.t3svd(left_boundary=left, right_boundary=right)
-                    self.assertEqual(tt[0] if left is None else 1, y.tt_ranks[0])
-                    self.assertEqual(tt[-1] if right is None else 1, y.tt_ranks[-1])
+                    y, _, ss_tt = x.squash_tails(left, right).t3svd()
+                    self.assertEqual(tt[0] if _kind(left) == 'open' else 1, y.tt_ranks[0])
+                    self.assertEqual(tt[-1] if _kind(right) == 'open' else 1, y.tt_ranks[-1])
                     expected = _close_dense(X, self.as_vector(left, tt[0], C), self.as_vector(right, tt[-1], C), len(C))
-                    result = y.to_dense(left_boundary=None if left is None else 'ones',
-                                        right_boundary=None if right is None else 'ones')
+                    result = y.to_dense(left_boundary='open' if _kind(left) == 'open' else 'ones',
+                                        right_boundary='open' if _kind(right) == 'open' else 'ones')
                     np.testing.assert_allclose(result, expected, rtol=1e-9, atol=1e-9)
 
     def test_the_end_spectrum_of_an_open_leg_is_its_spectrum(self):
         tucker, cores = _cores(self.rng, (4, 5, 6), (3, 2, 4), (3, 4, 5, 2), ())
         x = t3.TuckerTensorTrain(tucker, cores)
         X = _open_dense(tucker, cores)                       # (3, 4, 5, 6, 2)
-        _, _, ss_tt = x.t3svd(left_boundary=None, right_boundary=None)
+        _, _, ss_tt = x.t3svd()
         np.testing.assert_allclose(ss_tt[0], np.linalg.svd(X.reshape(3, -1), compute_uv=False), rtol=1e-9)
         np.testing.assert_allclose(ss_tt[-1], np.linalg.svd(X.reshape(-1, 2), compute_uv=False), rtol=1e-9)
 
     def test_a_rank_cap_does_not_truncate_an_open_leg(self):
         tucker, cores = _cores(self.rng, (4, 5, 6), (3, 2, 4), (3, 4, 5, 2), ())
         x = t3.TuckerTensorTrain(tucker, cores)
-        y, _, _ = x.t3svd(max_tt_ranks=1, left_boundary=None, right_boundary=None)
+        y, _, _ = x.t3svd(max_tt_ranks=1)
         self.assertEqual((3, 1, 1, 2), y.tt_ranks)
 
     def test_rank_adjustment_sweep_and_share_with_an_open_leg(self):
         tucker, cores = _cores(self.rng, (4, 5, 6), (3, 2, 4), (3, 4, 5, 2), ())
         x = t3.TuckerTensorTrain(tucker, cores)
         X = _open_dense(tucker, cores)
-        y = x.rank_adjustment_sweep('right_to_left', left_boundary=None, right_boundary=None)
-        np.testing.assert_allclose(y.to_dense(None, None), X, rtol=1e-9, atol=1e-9)
-        s = x.share((0, 1, 2), left_boundary=None, right_boundary=None)
-        np.testing.assert_allclose(s.to_dense(None, None), X, rtol=1e-9, atol=1e-9)
+        y = x.rank_adjustment_sweep('right_to_left')
+        np.testing.assert_allclose(y.to_dense('open', 'open'), X, rtol=1e-9, atol=1e-9)
+        s = x.share((0, 1, 2))
+        np.testing.assert_allclose(s.to_dense('open', 'open'), X, rtol=1e-9, atol=1e-9)
 
     def test_sharing_paths_with_a_vector_on_one_side_and_an_open_leg_on_the_other(self):
         """A real sharing group (modes 0, 1, 3 tied): the grouped t3svd, both grouped sweeps and share."""
@@ -331,45 +331,46 @@ class TestTruncation(_Case):
         a = self.rng.standard_normal(3)
         expected = np.einsum('a,aijklb->ijklb', a, _open_dense(tucker, cores))   # left closed with a, right open
 
+        x = x.squash_tails(a, 'open')
+
         def check(y):
             self.assertEqual((1, 2), (y.tt_ranks[0], y.tt_ranks[-1]))
             self.assertTrue(y.data[0][0] is y.data[0][1] and y.data[0][0] is y.data[0][3])
-            np.testing.assert_allclose(y.to_dense(right_boundary=None), expected, rtol=1e-9, atol=1e-9)
+            np.testing.assert_allclose(y.to_dense(right_boundary='open'), expected, rtol=1e-9, atol=1e-9)
 
-        y, _, ss_tt = x.t3svd(sharing=sharing, left_boundary=a, right_boundary=None)
+        y, _, ss_tt = x.t3svd(sharing=sharing)
         check(y)
         np.testing.assert_allclose(ss_tt[-1], np.linalg.svd(expected.reshape(-1, 2), compute_uv=False), rtol=1e-9)
         for direction in ('right_to_left', 'left_to_right'):
             with self.subTest(direction=direction):
-                check(x.rank_adjustment_sweep(direction, sharing=sharing, left_boundary=a, right_boundary=None))
-        check(x.share(sharing, left_boundary=a, right_boundary=None))
+                check(x.rank_adjustment_sweep(direction, sharing=sharing))
+        check(x.share(sharing))
 
-    def test_end_core_svds_take_the_vector(self):
-        tucker, cores = _cores(self.rng, (4, 5, 6), (3, 2, 4), (3, 4, 5, 2), ())
-        x = t3.TuckerTensorTrain(tucker, cores)
-        X = _open_dense(tucker, cores)
-        a, b = self.rng.standard_normal(3), self.rng.standard_normal(2)
-        closed = np.einsum('a,aijkb,b->ijk', a, X, b)
-        y, _ = x.left_svd_tt_core(2, right_boundary=b)
-        np.testing.assert_allclose(y.to_dense(left_boundary=a), closed, rtol=1e-9)
-        y, _ = x.right_svd_tt_core(0, left_boundary=a)
-        np.testing.assert_allclose(y.to_dense(right_boundary=b), closed, rtol=1e-9)
+    def test_truncate_the_closed_tensor_by_closing_it_first(self):
+        """The tensor with its legs, and the closed one, are different tensors to truncate: here the closed one is small."""
+        tucker, cores = _cores(self.rng, (4, 5, 6), (2, 2, 2), (1, 2, 2, 1), ())
+        x = 1e-3 * t3.TuckerTensorTrain(tucker, cores)
+        big = t3.TuckerTensorTrain(*_cores(self.rng, (4, 5, 6), (2, 2, 2), (1, 2, 2, 1), ()))
+        y = x.direct_sum(big).direct_sum(-big)                                     # closed with ones it is x
+        X = x.to_dense()
+        self.assertGreater(np.linalg.norm(y.t3svd(max_tucker_ranks=2, max_tt_ranks=2)[0].to_dense() - X), 0.9 * np.linalg.norm(X))
+        np.testing.assert_allclose(y.squash_tails().t3svd(max_tucker_ranks=2, max_tt_ranks=2)[0].to_dense(), X, atol=1e-10)
 
 
 class TestMinimalRanks(_Case):
-    def test_open_and_closed_ends(self):
+    def test_the_legs_keep_their_sizes(self):
         get = t3.TuckerTensorTrain.get_minimal_ranks
-        shape, tk, tt = (4, 5, 6), (9, 9, 9), (7, 50, 50, 3)
-        self.assertEqual(((4, 5, 6), (1, 4, 6, 1)), get(shape, tk, tt))
-        self.assertEqual(((4, 5, 6), (7, 28, 18, 3)), get(shape, tk, tt, left_boundary=None, right_boundary=None))
-        self.assertEqual(((4, 5, 6), (7, 28, 6, 1)), get(shape, tk, tt, left_boundary=None))
+        shape, tk = (4, 5, 6), (9, 9, 9)
+        for tt, expected in (((1, 50, 50, 1), (1, 4, 6, 1)), ((7, 50, 50, 3), (7, 28, 18, 3)), ((7, 50, 50, 1), (7, 28, 6, 1))):
+            self.assertEqual(((4, 5, 6), expected), get(shape, tk, tt))
+        self.assertEqual(((0, 0, 0), (1, 0, 0, 1)), get(shape, (0, 0, 0), (1, 0, 0, 1)))
 
     def test_minimal_ranks_of_the_open_tensor_are_its_unfolding_ranks(self):
         """Generic cores: the minimal TT ranks with both legs open are the ranks of the open tensor's unfoldings."""
         shape, tk, tt = (3, 4, 2), (3, 3, 2), (2, 7, 7, 3)
         tucker, cores = _cores(self.rng, shape, tk, tt, ())
         X = _open_dense(tucker, cores)                       # (2, 3, 4, 2, 3)
-        _, min_tt = t3.TuckerTensorTrain.get_minimal_ranks(shape, tk, tt, left_boundary=None, right_boundary=None)
+        _, min_tt = t3.TuckerTensorTrain.get_minimal_ranks(shape, tk, tt)
         dims = X.shape
         unfolding_ranks = tuple(np.linalg.matrix_rank(X.reshape(int(np.prod(dims[:k + 1])), -1))
                                 for k in range(len(shape) + 1))
@@ -378,10 +379,9 @@ class TestMinimalRanks(_Case):
     def test_oversampled_and_numerically_minimal_keep_an_open_leg(self):
         tucker, cores = _cores(self.rng, (4, 5, 6), (2, 2, 2), (3, 2, 2, 2), ())
         x = t3.TuckerTensorTrain(tucker, cores)
-        _, tt = x.oversampled_ranks(1, left_boundary=None, right_boundary=None)
+        _, tt = x.oversampled_ranks(1)
         self.assertEqual((3, 2), (tt[0], tt[-1]))
-        self.assertTrue(x.has_numerically_minimal_ranks(left_boundary=None, right_boundary=None))
-        self.assertFalse(x.has_numerically_minimal_ranks())         # closed legs of size 3 and 2 are not minimal
+        self.assertTrue(x.has_numerically_minimal_ranks())
 
 
 class TestSegments(_Case):
@@ -413,15 +413,16 @@ class TestRaises(_Case):
         tucker, cores = _cores(self.rng, (4, 5, 6), (3, 2, 4), (2, 4, 5, 2), ())
         y = t3.TuckerTensorTrain(tucker, cores)
         with self.assertRaises(ValueError):
-            self.x.inner(y, left_boundary=None)
+            self.x.inner(y, left_boundary='open')
         with self.assertRaises(ValueError):
             self.x.inner(y, left_boundary=np.ones(3))                  # y's left leg has size 2
 
-    def test_no_open_leg_where_it_has_no_meaning(self):
-        with self.assertRaises(ValueError):
-            self.x.left_svd_tt_core(2, right_boundary=None)
-        with self.assertRaises(ValueError):
-            self.x.right_svd_tt_core(0, left_boundary=None)
+    def test_the_svd_step_at_an_end_core_has_no_neighbour(self):
+        for x in (self.x, self.x.squash_tails()):
+            with self.assertRaisesRegex(ValueError, 'last TT core'):
+                x.left_svd_tt_core(-1)
+            with self.assertRaisesRegex(ValueError, 'first TT core'):
+                x.right_svd_tt_core(0)
 
 
 if __name__ == '__main__':

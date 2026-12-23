@@ -196,17 +196,6 @@ def fv_coordinates_unit(
     return tuple(tucker), tuple(tt)
 
 
-_CLOSE_THE_POINT_FIRST = ('xc = MANIFOLD.base_point(x.to_t3(), left_boundary=a, right_boundary=b); '
-                         'vc = MANIFOLD.transport(v.squash_tails(left_boundary=a, right_boundary=b), xc.frame)')
-
-# What the metric and the gauge need of a boundary argument, as notes on its refusal and as the reason a closed leg
-# wider than 1 is refused (require_open_or_size_one).
-_METRIC_BOUNDARY_NOTE = ('The coordinate metric and the gauge need each boundary leg open or of size 1; closing a leg '
-                         'with a vector is a change of frame. Close the point first: ' + _CLOSE_THE_POINT_FIRST)
-_METRIC_NEEDS_OPEN_LEG = ("{side}_boundary='ones' closes it with ones, a change of frame, which the coordinate metric and "
-                          "the gauge cannot see through. Pass {side}_boundary=None for the metric of the tensor with that "
-                          "leg open, or close the point first: " + _CLOSE_THE_POINT_FIRST)
-
 
 def fv_frame_reverse(
         frame: Tuple[
@@ -247,8 +236,8 @@ def fv_squash_tails(
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
         ],
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],  # unchanged
     Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(sL[i], nU[i], sR[i+1])')],
@@ -270,8 +259,8 @@ def fv_squash_tails(
     squash = tt_operations.tt_squash_tails
     return (tuple(down_tucker_cores),
             squash(up_tt_cores, left_boundary, right_boundary),
-            squash(left_tt_cores, left_boundary, None),
-            squash(right_tt_cores, None, right_boundary))
+            squash(left_tt_cores, left_boundary, 'open'),
+            squash(right_tt_cores, 'open', right_boundary))
 
 
 def fv_segment(
@@ -1046,8 +1035,6 @@ def fv_lift_factors(
         ],
         curvature_damping:  Union[float, NDArray],   # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0; shape () or C
         rcond:              Optional[float] = None,  # relative clip (linalg.damped_pseudo_inverse)
-        left_boundary:      Optional[Literal['ones']] = 'ones',
-        right_boundary:     Optional[Literal['ones']] = 'ones',
         who:                Optional[str] = None,    # the caller named in an error; None: this function
 ) -> LiftFactors:
     '''The damped pseudo-inverses that lift frame coordinates to raw core variations.
@@ -1086,9 +1073,8 @@ def fv_lift_factors(
 
     Requires an orthogonal frame and its own centers (the identities presume them; check-free, like all
     backend functions). Stack-aware: the factors and ``eps`` carry the frame stack ``C``; they broadcast over a
-    tangent stack ``K`` in the lift. Dispatch is inferred. Each boundary leg must be open (``None``) or of size 1
-    (``'ones'``), as for the metric (``ValueError`` otherwise; a closing vector is refused at any size); with ``None``
-    the lift is that of the tensor with the leg open.
+    tangent stack ``K`` in the lift. Dispatch is inferred. The boundary legs are legs of the
+    tensor, as for the metric (:doc:`/boundary_legs`).
 
     Examples
     --------
@@ -1111,15 +1097,10 @@ def fv_lift_factors(
     ...       np.allclose(lf0.bond_pinvs[0], np.linalg.pinv(bond_factors[0])))
     True True
     '''
-    s = match_types(fv_lift_factors, locals(),
-                    notes={'left_boundary': _METRIC_BOUNDARY_NOTE, 'right_boundary': _METRIC_BOUNDARY_NOTE})
+    s = match_types(fv_lift_factors, locals(), who=who)
     if isinstance(curvature_damping, (int, float)) and curvature_damping < 0:
         raise ValueError('fv_lift_factors: curvature_damping must be >= 0 (it is relative to ||X||_HS); '
                          'got %r' % (curvature_damping,))
-    tt_operations.require_open_or_size_one(who or 'fv_lift_factors', 'left', s['left_open'], s['rL'][0],
-                                           _METRIC_NEEDS_OPEN_LEG.format(side='left'))
-    tt_operations.require_open_or_size_one(who or 'fv_lift_factors', 'right', s['right_open'], s['rR'][s['d']],
-                                           _METRIC_NEEDS_OPEN_LEG.format(side='right'))
     tucker_factors_T, bond_factors = fv_center_factors(frame, centers)
 
     xnp, _, _ = get_backend(False, tree_contains_jax((tucker_factors_T, curvature_damping)))

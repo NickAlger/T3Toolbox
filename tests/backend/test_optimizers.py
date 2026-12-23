@@ -1298,7 +1298,7 @@ class TestProblemContracts(unittest.TestCase):
         for call in (problem.objective, problem.local_model, problem.geom.base_point):
             with self.assertRaisesRegex(ValueError, 'sizes 2 and 3'):
                 call(x.data)
-        dense = x.to_dense(left_boundary=None, right_boundary=None)
+        dense = x.to_dense(left_boundary='open', right_boundary='open')
         self.assertAlmostEqual(float(problem.geom.point_norm_sq(x.data)) / float(np.sum(dense ** 2)), 1.0, delta=1e-12)
 
 

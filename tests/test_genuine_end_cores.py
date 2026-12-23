@@ -124,7 +124,7 @@ def _uniform(x, rng):
 
 def _dense_elements(x):
     """The dense tensors of a (stacked) T3, legs open, one per stack element in row-major order."""
-    X = x.to_dense(left_boundary=None, right_boundary=None)
+    X = x.to_dense(left_boundary='open', right_boundary='open')
     return list(X.reshape((-1,) + X.shape[len(x.stack_shape):]))
 
 
@@ -135,14 +135,19 @@ class _Layers:
         np.random.seed(0)
         self.rng = np.random.default_rng(0)
 
-    def representation(self, x, **boundaries):
+    def representation(self, x, **closing):
+        """``x`` at an orthonormal frame, after closing what ``closing`` closes."""
+        x = x.squash_tails(**{side: 'open' if closing.get(side) is None else closing[side] for side in ('left_boundary', 'right_boundary')})
         if self.uniform:
-            return ubv.ut3_orthogonal_representations(_uniform(x, self.rng), **boundaries)
-        return bvf.t3_orthogonal_representations(x, **boundaries)
+            return ubv.ut3_orthogonal_representations(_uniform(x, self.rng))
+        return bvf.t3_orthogonal_representations(x)
 
 
 # ------------------------------------------------------------------------------------------------ closed legs
 class _Closed(_Layers):
+
+    def representation(self, x):
+        return super().representation(x, left_boundary='ones', right_boundary='ones')
 
     def test_every_core_is_orthonormal_and_every_center_is_the_point(self):
         for case, (shape, tucker, tt) in CLOSED.items():
@@ -262,7 +267,7 @@ def _boundaries(rng, tt):
 
 def _as_frame_closure(boundary):
     """How to read a leg of the frame: open where the tensor's leg is open, else closed by its one slot."""
-    return None if boundary is None else 'ones'
+    return 'open' if boundary is None or isinstance(boundary, str) and boundary == 'open' else 'ones'
 
 
 class _Open(_Layers):
@@ -286,13 +291,13 @@ class _Open(_Layers):
                         T = _close(term, None if lb is None else np.ones(1), None if rb is None else np.ones(1))
                         np.testing.assert_allclose(T, X, atol=1e-10 * np.max(np.abs(X)))
                     stores = ranks.compute_orthogonal_representation_ranks(
-                        shape, tucker, tt, left_boundary=lb, right_boundary=rb)
+                        shape, tucker, (tt[0] if lb is None else 1,) + tuple(tt[1:-1]) + (tt[-1] if rb is None else 1,))
                     self.assertEqual(stores, (q.frame.down_ranks, q.frame.up_ranks, q.frame.left_ranks,
                                               q.frame.right_ranks))
 
     def test_a_far_size_shrinks(self):
         shape, tucker, tt = OPEN['d=3, shrinks']
-        (q,) = _elements(self.representation(_point(shape, tucker, tt), left_boundary=None, right_boundary=None))
+        (q,) = _elements(self.representation(_point(shape, tucker, tt), left_boundary='open', right_boundary='open'))
         self.assertEqual((q.frame.left_ranks, q.frame.right_ranks), ((2, 3, 2, 2), (2, 3, 2, 5)))
 
     def test_tangents_their_metric_and_the_sampling_maps(self):
@@ -304,11 +309,10 @@ class _Open(_Layers):
                 draw = lambda: bvf.T3Tangent(frame, fvo.fv_coordinates_randn(frame.coordinate_shapes, (), False))
                 v, w = draw(), draw()
                 V = sum(_slot_terms(frame.data, v.coordinates))
-                np.testing.assert_allclose(v.to_t3().to_dense(left_boundary=None, right_boundary=None), V,
+                np.testing.assert_allclose(v.to_t3().to_dense(left_boundary='open', right_boundary='open'), V,
                                            atol=1e-10 * np.max(np.abs(V)))
                 np.testing.assert_allclose(v.to_dense(), _ones_closed(V), atol=1e-10 * np.max(np.abs(V)))
-                legs = (_as_frame_closure(lb), _as_frame_closure(rb))   # the metric needs each leg open or of size 1
-                a, b = v.gauged(*legs), w.gauged(*legs)
+                a, b = v.gauged(), w.gauged()
                 A, B = sum(_slot_terms(frame.data, a.coordinates)), sum(_slot_terms(frame.data, b.coordinates))
                 self.assertAlmostEqual(float(a.coordinate_dot(b)), float(np.vdot(A, B)),
                                        delta=1e-10 * float(np.linalg.norm(A) * np.linalg.norm(B)))
@@ -341,10 +345,9 @@ class TestUniformOpen(_Open, unittest.TestCase):
                 continue                         # the uniform doubled-rank tangent does not exist at d = 1 (README row 5)
             with self.subTest(case=label):
                 (q,) = _elements(p)
-                v = t3m.MANIFOLD.randn(p.frame, entrywise=True, left_boundary=_as_frame_closure(lb),
-                                       right_boundary=_as_frame_closure(rb))
+                v = t3m.MANIFOLD.randn(p.frame, entrywise=True)
                 V = sum(_slot_terms(q.frame.data, v.to_t3tangent().coordinates))
-                np.testing.assert_allclose(v.to_ut3().to_dense(left_boundary=None, right_boundary=None), V,
+                np.testing.assert_allclose(v.to_ut3().to_dense(left_boundary='open', right_boundary='open'), V,
                                            atol=1e-10 * np.max(np.abs(V)))
 
     def test_gappy_boundary_masks(self):
@@ -353,13 +356,13 @@ class TestUniformOpen(_Open, unittest.TestCase):
         y = _point((4, 5, 6), (2, 2, 2), (1, 2, 2, 2))
         s = ut3.UniformTuckerTensorTrain.from_t3(x).direct_sum(ut3.UniformTuckerTensorTrain.from_t3(y))
         self.assertFalse(np.array_equal(s.masks.tt_edge_mask[-1], np.sort(s.masks.tt_edge_mask[-1])[::-1]))
-        p = ubv.ut3_orthogonal_representations(s, left_boundary=None, right_boundary=None)
+        p = ubv.ut3_orthogonal_representations(s)
         np.testing.assert_array_equal(p.frame.masks.frame_right_mask[-1], s.masks.tt_edge_mask[-1])
         np.testing.assert_array_equal(p.frame.masks.frame_left_mask[0], s.masks.tt_edge_mask[0])
         (q,) = _elements(p)
         self.assertLess(_orthonormality(q.frame.data), 1e-12)
-        S = (x.direct_sum(y)).to_dense(left_boundary=None, right_boundary=None)
-        np.testing.assert_allclose(p.to_ut3().to_dense(left_boundary=None, right_boundary=None), S, atol=1e-9)
+        S = (x.direct_sum(y)).to_dense(left_boundary='open', right_boundary='open')
+        np.testing.assert_allclose(p.to_ut3().to_dense(left_boundary='open', right_boundary='open'), S, atol=1e-9)
         for term in _slot_terms(q.frame.data, q.centers):
             np.testing.assert_allclose(term, S, atol=1e-9)
 
@@ -384,10 +387,11 @@ class TestOneRealSlotNotFirst(unittest.TestCase):
 
     def test_the_end_cores_are_orthonormal_and_the_point_is_x(self):
         for left, right in ((False, True), (True, False), (True, True)):
-            for boundary in (None, 'ones'):
-                with self.subTest(left=left, right=right, boundary=boundary):
+            for squash in (False, True):
+                with self.subTest(left=left, right=right, squash=squash):
                     x, u = self._gappy(left, right)
-                    p = ubv.ut3_orthogonal_representations(u, left_boundary=boundary, right_boundary=boundary)
+                    u = u.squash_tails() if squash else u
+                    p = ubv.ut3_orthogonal_representations(u)
                     self.assertLess(float(p.frame.orthogonality_residual), 1e-12)
                     self.assertLess(float(p.consistency_residual), 1e-12)
                     (q,) = _elements(p)
@@ -397,9 +401,8 @@ class TestOneRealSlotNotFirst(unittest.TestCase):
 
 
 class TestOpenFramesUnderTheBoundaryRule(unittest.TestCase):
-    """On a frame of an open tensor with a leg wider than 1, ``project_ambient``, ``transport`` and the frame's rank
-    properties raise under the default (the message names ``None``) and work with the legs open;
-    ``random_orthogonal_like`` keeps the legs. The numbers are checked in ``tests/test_boundary_rule_frames.py``."""
+    """On a frame of a tensor with a leg wider than 1, ``project_ambient``, ``transport`` and the frame's rank methods count the
+    leg in; ``random_orthogonal_like`` keeps it. The numbers are checked in ``tests/test_boundary_rule_frames.py``."""
 
     def setUp(self):
         np.random.seed(3)
@@ -409,29 +412,27 @@ class TestOpenFramesUnderTheBoundaryRule(unittest.TestCase):
         x = self.x
         for name, geometry in (('MANIFOLD', t3m.MANIFOLD), ('shared', t3m.shared(t3m.MANIFOLD, (0, 1, 2)))):
             for layer, y in (('ragged', x), ('uniform', ut3.UniformTuckerTensorTrain.from_t3(x))):
-                yield name + ', ' + layer, geometry, y, geometry.base_point(y, left_boundary=None, right_boundary=None)
+                yield name + ', ' + layer, geometry, y, geometry.base_point(y)
 
     def test_project_ambient_and_transport(self):
-        legs = dict(left_boundary=None, right_boundary=None)
         for label, geometry, y, p in self.points():
             with self.subTest(case=label):
-                shared = geometry is not t3m.MANIFOLD
-                at = p if shared else p.frame
-                v = t3m.MANIFOLD.randn(p.frame, **legs)
-                with self.assertRaisesRegex(ValueError, 'boundary=None'):
-                    geometry.project_ambient(at, y)
-                with self.assertRaisesRegex(ValueError, 'boundary=None'):
-                    geometry.transport(v, at)
-                self.assertEqual(type(geometry.project_ambient(at, y, **legs)), type(v))
-                self.assertEqual(type(geometry.transport(v, at, **legs)), type(v))
+                at = p if geometry is not t3m.MANIFOLD else p.frame
+                v = t3m.MANIFOLD.randn(p.frame)
+                for z, call in ((y, geometry.project_ambient), (v, lambda at, z: geometry.transport(z, at))):
+                    self.assertEqual(type(call(at, z)), type(v))
+                    with self.assertRaisesRegex(ValueError, 'size|agree'):
+                        call(at, z.squash_tails())                       # legs of other sizes than the frame's
 
-    def test_the_rank_methods_raise(self):
+    def test_the_rank_methods_count_the_legs(self):
+        """A frame of these ranks is minimal, its far sizes shrunk or not; one with another far size is not."""
         for label, geometry, y, p in self.points():
-            for name in ('minimal_ranks', 'has_minimal_ranks', 'tangent_space_dimension'):
-                with self.subTest(case=label, member=name), self.assertRaisesRegex(ValueError, 'boundary=None'):
-                    getattr(p.frame, name)()
-            with self.subTest(case=label), self.assertRaisesRegex(ValueError, 'boundary=None'):
-                p.frame.has_numerically_minimal_ranks()
+            with self.subTest(case=label):
+                x = self.x
+                self.assertTrue(np.all(p.frame.has_minimal_ranks()) and np.all(p.frame.has_numerically_minimal_ranks()))
+                self.assertEqual(int(p.frame.tangent_space_dimension()), ranks.compute_manifold_dim(x.shape, x.tucker_ranks, x.tt_ranks))
+        f = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 2))).frame
+        self.assertFalse(f.squash_tails().has_minimal_ranks())
 
     def test_the_rank_methods_read_the_tensor_ranks_at_boundary_size_one(self):
         """A rank-0 frame has left rank 0 at bond d; the tensor's right leg is 1."""
@@ -458,21 +459,6 @@ class TestOpenFramesUnderTheBoundaryRule(unittest.TestCase):
                 self.assertEqual(np.asarray(g.left_ranks).tolist(), np.asarray(p.frame.left_ranks).tolist())
                 self.assertEqual(np.asarray(g.right_ranks).tolist(), np.asarray(p.frame.right_ranks).tolist())
                 self.assertTrue(np.all(g.is_orthogonal()))
-
-
-class TestAlreadyLeftOrthogonalWithAClosingArray(unittest.TestCase):
-
-    def test_an_array_raises_and_ones_on_a_leg_of_size_one_does_not(self):
-        np.random.seed(4)
-        x, _, _ = _point((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)).t3svd()
-        for layer, data, convert in (('ragged', x.data, fvc.t3_orthogonal_representations),
-                                     ('uniform', ut3.UniformTuckerTensorTrain.from_t3(x).data,
-                                      ufvc.ut3_orthogonal_representations)):
-            with self.subTest(layer=layer):
-                with self.assertRaisesRegex(ValueError, 'closed with an array'):
-                    convert(data, already_left_orthogonal=True, left_boundary=np.array([2.0]))
-                convert(data, already_left_orthogonal=True)
-                convert(data, already_left_orthogonal=True, left_boundary=None)
 
 
 class TestRankArithmeticOfOpenTensors(unittest.TestCase):
@@ -507,7 +493,7 @@ class TestRankArithmeticOfOpenTensors(unittest.TestCase):
                 unfolding = [np.linalg.matrix_rank(T.reshape(int(np.prod(T.shape[:k + 1])), -1))
                              for k in range(len(shape) + 1)]
                 want = (T.shape[0],) + tuple(unfolding[1:-1]) + (T.shape[-1],)
-                got = ranks.compute_minimal_ranks(shape, tucker, tt, left_boundary=None, right_boundary=None)[1]
+                got = ranks.compute_minimal_ranks(shape, tucker, tt)[1]
                 self.assertEqual(tuple(got), want)
                 self.assertEqual((got[0], got[-1]), (tt[0], tt[-1]))
 
@@ -516,28 +502,26 @@ class TestRankArithmeticOfOpenTensors(unittest.TestCase):
                                           (((5, 6, 7), (3, 4, 1), (2, 3, 2, 5)), 59)):
             with self.subTest(tt=tt):
                 self.assertEqual(self._jacobian_rank(shape, tucker, tt), want)
-                self.assertEqual(ranks.compute_manifold_dim(shape, tucker, tt, left_boundary=None,
-                                                            right_boundary=None), want)
+                self.assertEqual(ranks.compute_manifold_dim(shape, tucker, tt), want)
 
 
 # ------------------------------------------------------------------------------------------------ the T3-SVD variant
 class TestT3svdOrthogonalRepresentations(unittest.TestCase):
-    """``t3svd_orthogonal_representations`` takes the same boundary arguments; its end cores are genuine too."""
+    """``t3svd_orthogonal_representations`` keeps the legs; its end cores are genuine too."""
 
     def test_closed_and_open(self):
         np.random.seed(2)
         for uniform in (False, True):
-            for lb, rb in (('ones', 'ones'), (None, None), (None, 'ones')):
+            for lb, rb in (('ones', 'ones'), ('open', 'open'), ('open', 'ones')):
                 shape, tucker, tt = OPEN['d=4']
-                x = _point(shape, tucker, tt)
+                x = _point(shape, tucker, tt).squash_tails(lb, rb)
                 with self.subTest(uniform=uniform, left=lb, right=rb):
                     if uniform:
-                        p, _, _ = ubv.ut3svd_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x),
-                                                                     left_boundary=lb, right_boundary=rb)
+                        p, _, _ = ubv.ut3svd_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))
                     else:
-                        p, _, _ = bvf.t3svd_orthogonal_representations(x, left_boundary=lb, right_boundary=rb)
+                        p, _, _ = bvf.t3svd_orthogonal_representations(x)
                     (q,), (X,) = _elements(p), _dense_elements(x)
-                    ones = lambda b, n: None if b is None else np.ones(n)
+                    ones = lambda b, n: None if b == 'open' else np.ones(n)
                     X = _close(X, ones(lb, X.shape[0]), ones(rb, X.shape[-1]))
                     self.assertLess(_orthonormality(q.frame.data), 1e-12)
                     closure = dict(left_boundary=_as_frame_closure(lb), right_boundary=_as_frame_closure(rb))
@@ -558,8 +542,8 @@ class TestJit(unittest.TestCase):
         jitted = jax.jit(fvc.t3_orthogonal_representations)(jax.tree_util.tree_map(jax.numpy.asarray, data))
         for a, b in zip(jax.tree_util.tree_leaves(eager), jax.tree_util.tree_leaves(jitted)):
             np.testing.assert_allclose(np.asarray(b), a, atol=1e-12)
-        open_eager = fvc.t3_orthogonal_representations(data, left_boundary=None, right_boundary=None)
-        open_jitted = jax.jit(lambda z: fvc.t3_orthogonal_representations(z, left_boundary=None, right_boundary=None))(
+        open_eager = fvc.t3_orthogonal_representations(data)
+        open_jitted = jax.jit(lambda z: fvc.t3_orthogonal_representations(z))(
             jax.tree_util.tree_map(jax.numpy.asarray, data))
         (D, U, L, R), centers = open_eager
         (Dj, Uj, Lj, Rj), centers_j = jax.tree_util.tree_map(np.asarray, open_jitted)

@@ -286,7 +286,7 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
                 raise LookupError('tied: no argument says which modes share')
             if word == 'tied' and hasattr(x, 'frame') and not hasattr(x, 'centers'):         # a tangent: projecting it changes nothing
                 point = next(v for v in values.values() if hasattr(v, 'centers'))
-                y = values['self'].project_tied(point, x, left_boundary=None, right_boundary=None)
+                y = values['self'].project_tied(point, x)
                 return float(np.max(np.asarray((x - y).coordinate_norm()))) <= tolerance * (
                     1.0 + float(np.max(np.asarray(x.coordinate_norm()))))
             return _properties.holds(word, x, sharing, tolerance * (size if word == 'gauged' else 1.0), values.get('ii'))
@@ -413,7 +413,7 @@ def _before(spec: _Spec, args, kwargs):
                                                              inspect.Parameter.VAR_KEYWORD)}
     for name, end in (('left_boundary', 'left_open'), ('right_boundary', 'right_open')):
         if name in values and name not in used:
-            given[end] = values[name] is None
+            given[end] = (isinstance(values[name], str) and values[name] == 'open')
     kind = values.get('kind') if isinstance(values.get('kind'), str) else None
     kind = kind if kind in _signature_comments.KINDS else None
     used = {n: c for n, c in used.items() if _speaks_of(c, kind)}

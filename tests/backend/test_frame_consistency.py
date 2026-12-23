@@ -32,6 +32,7 @@ import t3toolbox.backend.algebra.t3_constructors as t3_constructors
 import t3toolbox.backend.algebra.t3_conversions as t3_conversions
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.fv_operations as fvo
+import t3toolbox.backend.algebra.t3_operations as t3_operations
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ufv_operations as ufvo
@@ -51,7 +52,7 @@ _STACKS = [(), (3,), (2, 2)]
 
 # ---------------------------------------------------------------------------------- the definitions, densely
 def _dense(tucker_cores, tt_cores):   # C + (r0, N0, ..., N(d-1), rd): the boundary legs open
-    return t3_conversions.t3_to_dense((tuple(tucker_cores), tuple(tt_cores)), left_boundary=None, right_boundary=None)
+    return t3_conversions.t3_to_dense((tuple(tucker_cores), tuple(tt_cores)), left_boundary='open', right_boundary='open')
 
 
 def _norm_over_modes(T, n_stack):     # shape = C
@@ -90,8 +91,8 @@ def library_frame(struct, C=(), closed=True, scale=1.0, dtype=np.float64):
     boundary legs closed with ones, or open."""
     tucker_cores, tt_cores = t3_constructors.t3_corewise_randn(*struct, stack_shape=C)
     tucker_cores = (scale * tucker_cores[0],) + tuple(tucker_cores[1:])
-    frame, centers = fv_conversions.t3_orthogonal_representations(
-        (tucker_cores, tt_cores), **({} if closed else dict(left_boundary=None, right_boundary=None)))
+    x = (tucker_cores, tt_cores)
+    frame, centers = fv_conversions.t3_orthogonal_representations(t3_operations.t3_squash_tails(x) if closed else x)
     cast = lambda families: tuple(tuple(np.asarray(core, dtype=dtype) for core in family) for family in families)
     return cast(frame), cast(centers)
 

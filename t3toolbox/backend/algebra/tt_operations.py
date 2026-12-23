@@ -10,8 +10,7 @@ supercore). Every public function here is polymorphic over the two (the parse of
 which form it was given), following the shared-sweep precedent of ``tt_orthogonalization``; the ragged
 name doubles as the polymorphic name, so there is no separate ``utt_`` twin.
 
-``tt_boundary_is_open``, ``tt_boundary_vector``, ``require_open_or_size_one`` and ``tt_require_open_or_size_one``
-are internal to the library.
+``tt_boundary_is_open`` and ``tt_boundary_vector`` are internal to the library.
 """
 import numpy as np
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
@@ -33,32 +32,30 @@ __all__ = [
 
 
 def tt_boundary_is_open(
-        boundary: Union[NDArray, None, Literal['ones']],  # a boundary argument
+        boundary: Union[NDArray, Literal['open', 'ones']],  # a boundary argument
 ) -> bool:
-    """True if a boundary argument leaves its leg open (``None``); False if it closes it.
+    """True if a boundary argument leaves its leg open (``'open'``); False if it closes it.
 
-    Raises ``ValueError`` for a string other than ``'ones'`` and ``TypeError`` for anything that is not
-    ``None``, ``'ones'`` or an array. See :doc:`/boundary_legs`.
+    Raises ``ValueError`` for another string and ``TypeError`` for anything that is not
+    ``'open'``, ``'ones'`` or an array. See :doc:`/boundary_legs`.
     """
-    if boundary is None:
-        return True
     if isinstance(boundary, str):
-        if boundary != 'ones':
-            raise ValueError("a boundary argument is an array, None or 'ones'; got the string %r" % (boundary,))
-        return False
+        if boundary not in ('open', 'ones'):
+            raise ValueError("a boundary argument is an array, 'open' or 'ones'; got the string %r" % (boundary,))
+        return boundary == 'open'
     if not is_ndarray(boundary):
-        raise TypeError("a boundary argument is an array, None or 'ones'; got %s" % type(boundary).__name__)
+        raise TypeError("a boundary argument is an array, 'open' or 'ones'; got %s" % type(boundary).__name__)
     return False
 
 
 def tt_boundary_vector(
-        boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]],
+        boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]],
         end_core:  Annotated[NDArray, Spec(shape='C+(a, n, b)')],  # the leg r is a on the left, b on the right
         side:      Literal['left', 'right'],                       # which end
 ) -> Optional[Annotated[NDArray, Spec(shape='C+(r,)')]]:  # None at an open end
     """The vector that closes one boundary leg of a chain, or ``None`` if the leg is open.
 
-    ``'ones'`` gives the ones vector, an array is broadcast to the core's stack ``C``, ``None`` gives
+    ``'ones'`` gives the ones vector, an array is broadcast to the core's stack ``C``, ``'open'`` gives
     ``None``. A wrong size or stack raises ``ValueError`` (a structural error, in every mode); a wrong
     type as in :py:func:`tt_boundary_is_open`. numpy or jax is inferred from the core and the array.
     See :doc:`/boundary_legs`.
@@ -78,54 +75,6 @@ def tt_boundary_vector(
     return xnp.broadcast_to(boundary, stack_shape + (size,))
 
 
-def require_open_or_size_one(
-        who:      str,                       # the function that needs the leg open or of size 1
-        side:     Literal['left', 'right'],  # which end
-        is_open:  bool,                      # whether the leg is open: its boundary argument is None
-        size:     int,                       # the leg's size
-        why:      str,                       # why the function needs it, and the ways out: sentences
-) -> None:
-    """Raise ``ValueError`` if a boundary leg is closed and wider than 1.
-
-    Some functions are right only where each leg is open or of size 1: closing a wider leg contracts a vector into
-    the end core, which a metric or a claim of orthogonality cannot see through. The caller's parse supplies the
-    plain values (``s['left_open']``, the leg's size), and ``why`` says what the caller needs and how to get it. A
-    structural check on sizes only, so it runs in every mode and under ``jit``. See :doc:`/boundary_legs`.
-
-    >>> import t3toolbox.backend.algebra.tt_operations as tto
-    >>> tto.require_open_or_size_one('my_function', 'right', False, 1, 'It needs the end core orthogonal.')
-    >>> tto.require_open_or_size_one('my_function', 'right', False, 3, 'It needs the end core orthogonal.')
-    Traceback (most recent call last):
-        ...
-    ValueError: my_function: the right boundary leg is closed and has size 3. It needs the end core orthogonal.
-    """
-    if is_open or size <= 1:
-        return
-    raise ValueError('%s: the %s boundary leg is closed and has size %d. %s' % (who, side, size, why))
-
-
-def tt_require_open_or_size_one(
-        boundary:   Union[NDArray, None, Literal['ones']],  # the boundary argument of that leg
-        size:       int,                                    # the leg's size (uniform: its most real slots)
-        side:       Literal['left', 'right'],               # which end
-        needs:      str,                                    # the call that needs that end core orthogonal
-        open_hint:  Optional[str] = None,                   # how to keep the leg open; default side_boundary=None
-) -> None:
-    """Raise ``ValueError`` if a call that needs the end core at ``side`` orthogonal would close a leg wider than 1.
-
-    Closing a boundary leg contracts its vector into the end core, which voids any orthogonality of that core
-    unless the leg has size 1. A structural check on sizes only, so it runs in every mode and under ``jit``.
-    See :doc:`/boundary_legs`.
-    """
-    if tt_boundary_is_open(boundary) or size <= 1:
-        return
-    raise ValueError(
-        '%s needs the %s end core orthogonal, but the %s boundary leg is closed and has size %d: closing it '
-        'contracts a vector into that core, which voids its orthogonality. Keep the leg open (%s), or squash '
-        'first (squash_tails) and drop the claim of orthogonality.'
-        % (needs, side, side, size, open_hint or '%s_boundary=None' % side))
-
-
 def tt_reverse(
         tt_cores: Annotated[RaggedOrUniform, Spec(len='d', elm_shape='stack+(rL[i], n[i], rR[i+1])')],
 ) -> Annotated[RaggedOrUniform, Spec(len='d', elm_shape='stack+(a[i], m[i], b[i+1])')]:  # reversed
@@ -143,14 +92,14 @@ def tt_reverse(
 
 def tt_squash_tails(
         tt_cores:        Annotated[RaggedOrUniform, Spec(len='d', elm_shape='stack+(rL[i], n[i], rR[i+1])')],
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | stack+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | stack+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | stack+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | stack+(rR[d],)')]] = 'ones',
 ) -> Annotated[RaggedOrUniform, Spec(len='d', elm_shape='stack+(sL[i], n[i], sR[i+1])')]:  # see below
     """Contract the boundary vectors into the end cores, so that each closed end has size 1.
 
     ``G0 <- sum_a b_L[a] G0[a, :, :]`` and ``G(d-1) <- sum_b G(d-1)[:, :, b] b_R[b]``, each keeping its
     contracted leg as an axis of size 1. The tensor closed with ones afterwards is the tensor closed with
-    the given vectors before. An end given ``None`` is left as it is. See :doc:`/boundary_legs`.
+    the given vectors before. An end given ``'open'`` is left as it is. See :doc:`/boundary_legs`.
 
     The result has the sizes of ``tt_cores`` except at a closed end of a ragged chain, where the leg has size 1:
     ``sL[0]`` is 1 or ``rL[0]``, ``sR[d]`` is 1 or ``rR[d]``. The cores need not form a chain: only the two end
@@ -169,8 +118,8 @@ def tt_squash_tails(
 
 def _tt_squash_tails_ragged(
         tt_cores:        Annotated[Sequence[NDArray], Spec(len='d', elm_shape='stack+(rL[i], n[i], rR[i+1])')],
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | stack+(rL[0],)')]],
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | stack+(rR[d],)')]],
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | stack+(rL[0],)')]],
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | stack+(rR[d],)')]],
 ) -> Annotated[
     Tuple[NDArray, ...], Spec(len='d', elm_shape='stack+(sL[i], n[i], sR[i+1])')
 ]:  # sL[0] = 1 at a closed end, else as given
@@ -193,10 +142,10 @@ def _tt_squash_tails_ragged(
 def _tt_squash_tails_uniform(
         tt_supercore: Annotated[NDArray, Spec(shape='(d,)+stack+(rL, n, rR)', real='(mrL[i], mn[i], mrR[i+1])')],
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | stack+(rL[0],)')]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | stack+(rL[0],)')]
         ],  # rL[0] the padded width
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | stack+(rR[d],)')]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | stack+(rR[d],)')]
         ],  # rR[d] the padded width
 ) -> Annotated[NDArray, Spec(shape='(d,)+stack+(rL, n, rR)', real='(mrL[i], mn[i], mrR[i+1])')]:  # a closed leg in slot 0
     """The uniform path of :py:func:`tt_squash_tails`, after its parse. With ``d = 1`` both ends are the one core.
@@ -268,7 +217,7 @@ def _zipper_end_legs(
 def _tt_zipper_start(
         who:       str,                                            # the zipper, for its refusal
         name:      str,                                            # the boundary argument's name
-        boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]],
+        boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]],
         KC:        Annotated[Tuple[int, ...], Spec(value='K+C')],  # the stack of chain A
         rA:        int,                                            # chain A's leg at that end
         rB:        int,                                            # chain B's leg at that end
@@ -279,19 +228,20 @@ def _tt_zipper_start(
         ],  # the end core of each chain at that end
 ) -> Annotated[NDArray, Spec(shape='K+C+(rA, rB)')]:
     """A zipper's first matrix at one end, ``a b^T``, from the boundary argument: ``'ones'`` closes each leg with
-    ones of its own size; a vector closes both legs, so their sizes must be its size; ``None`` contracts the leg of
+    ones of its own size; a vector closes both legs, so their sizes must be its size; ``'open'`` contracts the leg of
     ``A`` with the leg of ``B`` (the identity), so their sizes must agree. ``like`` gives the dtype, and numpy or
     jax. See :doc:`/boundary_legs`."""
     xnp, _, _ = get_backend(False, tree_contains_jax((like, boundary)))
-    if isinstance(boundary, str):
+    is_open = tt_boundary_is_open(boundary)
+    if isinstance(boundary, str) and not is_open:          # 'ones'
         return xnp.ones(KC + (rA, rB), dtype=xnp.result_type(like[0].dtype, like[1].dtype))
-    r = rA if boundary is None else boundary.shape[-1]
+    r = rA if is_open else boundary.shape[-1]
     if (rA, rB) != (r, r):
         raise ValueError(
             '%s: %s %s both legs at that end, so they need one size; coresA has a leg of %d and coresB of %d.'
-            % (who, name, 'is None and contracts' if boundary is None else 'has shape %s and closes' % (boundary.shape,),
+            % (who, name, "is 'open' and contracts" if is_open else 'has shape %s and closes' % (boundary.shape,),
                rA, rB))
-    if boundary is None:
+    if is_open:
         return xnp.broadcast_to(xnp.eye(r, dtype=like[0].dtype), KC + (r, r))
     b_Cr = boundary
     return xnp.broadcast_to(b_Cr[..., :, None] * b_Cr[..., None, :], KC + (r, r))
@@ -301,14 +251,14 @@ def tt_zipper_left_to_right(
         coresA:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='K+C+(rA[i], n[i], rA[i+1])')],
         coresB:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(rB[i], n[i], rB[i+1])')],
 
-        left_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+        left_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
         start:          Optional[Annotated[NDArray, Spec(shape='K+C+(rA[0], rB[0])')]] = None,
 ) -> Annotated[Tuple[NDArray, ...], Spec(len='d+1', elm_shape='K+C+(rA[i], rB[i])')]:
     """Accumulate left-to-right the partial contractions of two TT chains sharing tensor indices.
 
     Returns d+1 matrices Z_i; Z_0 is the left boundary and Z_(i+1) contracts Z_i with cores A_i, B_i.
     ``left_boundary`` sets ``Z_0``: ``'ones'`` closes each chain's left leg with ones of its own size, an
-    array closes both with that vector (``Z_0 = b b^T``, so both legs have its size), ``None`` contracts the leg
+    array closes both with that vector (``Z_0 = b b^T``, so both legs have its size), ``'open'`` contracts the leg
     between the chains (``Z_0 = I``, the sizes must agree). See :doc:`/boundary_legs`. ``start``, when given, is
     ``Z_0`` and ``left_boundary`` is not read (a uniform chain:
     :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_zipper_boundary`; it carries the full stack, which the
@@ -339,7 +289,7 @@ def tt_zipper_right_to_left(
         coresA:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='K+C+(rA[i], n[i], rA[i+1])')],
         coresB:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(rB[i], n[i], rB[i+1])')],
 
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
         start:           Optional[Annotated[NDArray, Spec(shape='K+C+(rA[d], rB[d])')]] = None,
 ) -> Annotated[Tuple[NDArray, ...], Spec(len='d+1', elm_shape='K+C+(rA[i], rB[i])')]:
     """As :py:func:`tt_zipper_left_to_right`, accumulating right-to-left from ``right_boundary`` (or from ``start``):

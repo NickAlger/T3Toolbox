@@ -105,7 +105,7 @@ class TestPushforward(unittest.TestCase):
                 Jv = x.pushforward(v)
                 self.assertEqual(Jv.stack_shape, K + stack)
                 self.assertEqual((Jv.tt_ranks[0], Jv.tt_ranks[-1]), (x.tt_ranks[0], x.tt_ranks[-1]))   # x's legs
-                got = Jv.to_dense(left_boundary=None, right_boundary=None)
+                got = Jv.to_dense(left_boundary='open', right_boundary='open')
                 for kk in stack_indices(K):
                     for cc in stack_indices(stack):
                         B, G = element(x.data, cc)
@@ -125,7 +125,7 @@ class TestPushforward(unittest.TestCase):
                 x = t3.TuckerTensorTrain.randn(*STRUCTS[d], stack_shape=stack)
                 ux = uniform_with_junk(x, d, self.rng)
                 uv = vector_with_junk(C.randn(ux, K), self.rng)
-                got = ux.pushforward(uv).to_dense(left_boundary=None, right_boundary=None)
+                got = ux.pushforward(uv).to_dense(left_boundary='open', right_boundary='open')
                 directions = real_entries(uv, K + stack)
                 for kk in stack_indices(K):
                     for cc in stack_indices(stack):

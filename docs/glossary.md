@@ -20,12 +20,12 @@ different pages are collected at the end, in [Symbols](#symbols).
   [The three batch blocks](batching_and_stacking.md#2-the-three-batch-blocks-c-w-k)
 - **boundary bonds** (also: boundary legs, tails; `r0`, `rd`). The first and last TT ranks. Usually 1. A function
   whose result depends on them takes `left_boundary=` and `right_boundary=`: closed with ones (the default), closed
-  with a given vector, or open (`None`). The metric and the gauge of a frame need each leg open or of size 1.
+  with a given vector, or open (`'open'`). A function that returns a T3 or a frame keeps the legs, and the metric counts them in.
   [Boundary legs](boundary_legs.md)
 - **boundary data** (also: the environment's data; `left_boundary=`, `right_boundary=`). What the
   environment contributes at a boundary bond, given as arguments. The sampling engine takes its plain
   member, a vector on each end bond (`b_left`, `b_right`; one per base point or one per sample), as the start of its
-  plain sweeps; `'ones'` is the chain closed with ones and `None` the leg open. [Sampling](boundary_legs.md#sampling)
+  plain sweeps; `'ones'` is the chain closed with ones and `'open'` the leg open. [Sampling](boundary_legs.md#sampling)
 - **central core** (also: central Tucker core; `C` in the `t3m` page). The `n0 × … × n(d-1)` core tensor of the Tucker
   decomposition, which a T3 stores as a tensor train. Never called a "Tucker core" here.
   [What there is to truncate](t3m_methods.md#what-there-is-to-truncate)
@@ -103,8 +103,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Notation](contributor/t3svd_verification.md#notation)
 - **minimal ranks** (`has_minimal_ranks`, `minimal_ranks`; also: structurally minimal). Ranks with no structural
   redundancy, judged by integer arithmetic: `ni ≤ Ni`, `ni ≤ ri·r(i+1)`, `ri ≤ ni·r(i+1)`, `r(i+1) ≤ ri·ni`. No
-  operation needs them for correctness. The members are methods taking `left_boundary=`, `right_boundary=`, since
-  an open leg counts as a mode. The fitting layer reduces `x0` itself on a manifold geometry, on both layers; a
+  operation needs them for correctness. A boundary leg keeps its size: it counts as a mode. The fitting layer reduces `x0` itself on a manifold geometry, on both layers; a
   corewise geometry keeps the ranks it is given.
   [What minimal ranks means](t3svd_minimal_ranks.md#what-minimal-ranks-means)
 - **mode** (also: index, physical index, leg; `d` = number of modes, the tensor's order). One index of the represented
@@ -804,7 +803,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Polymorphism](naming_conventions.md#polymorphism-two-patterns)
 - **precondition / caveat**. A precondition is needed for a correct result; a caveat only governs what a result
   means and is never checked. A precondition read from the numbers (an orthonormal frame) is checked in safe mode;
-  one read from shapes (a boundary leg open or of size 1) raises in every mode. An object has few properties; a
+  one read from shapes (a tensor's boundary legs of the sizes of the frame's) raises in every mode. An object has few properties; a
   function has preconditions. [The tiers of the library](tiers_and_preconditions.md)
 - **safe mode / unsafe mode** (`t3toolbox.safe()`, `t3toolbox.unsafe()`, `SafetyTolerances`). An ambient setting;
   safe (the default) checks numerical preconditions and raises, unsafe and any jax trace skip them. The numbers are

@@ -110,7 +110,7 @@ def holds(word: str, x, sharing=None, tolerance: float = 1e-8, i_d: typ.Optional
         return not _with_gaps(x) if type(x).__name__[0] == 'U' else True
     if word == 'gauged':
         norm = np.asarray(x.coordinate_norm())
-        gauged = np.asarray(x.is_gauged(tolerance * (1.0 + float(np.max(norm, initial=0.0))), None, None))
+        gauged = np.asarray(x.is_gauged(tolerance * (1.0 + float(np.max(norm, initial=0.0)))))
         return bool(np.all(gauged | (norm <= tolerance)))       # is_gauged is relative to the norm: rounding error for a zero is gauged
     if word == 'tied' and type(x).__name__ in ('T3Tangent', 'UT3Tangent'):
         raise LookupError('a tied tangent is one its shared geometry leaves alone: ask with its base point')
@@ -129,10 +129,10 @@ def holds(word: str, x, sharing=None, tolerance: float = 1e-8, i_d: typ.Optional
             if hasattr(e, 'left_ranks'):             # a frame: the two bases of an edge have one size, and those are minimal
                 n, r = tuple(e.down_ranks), tuple(e.left_ranks[:-1]) + (e.right_ranks[-1],)
                 out.append(n == tuple(e.up_ranks) and r[1:-1] == tuple(e.right_ranks[1:-1]) and compute_minimal_ranks(
-                    e.shape, n, r, sharing=sharing, left_boundary=None, right_boundary=None) == (n, r))
+                    e.shape, n, r, sharing=sharing) == (n, r))
                 continue
             r = (point.tucker_ranks, point.tt_ranks)
-            out.append(compute_minimal_ranks(point.shape, *r, sharing=sharing, left_boundary=None, right_boundary=None) == r)
+            out.append(compute_minimal_ranks(point.shape, *r, sharing=sharing) == r)
         elif word == 'squashed':
             e = getattr(e, 'frame', e)
             r = (e.data[1] if len(e.data) == 2 else e.data[2])[0].shape[0], (e.data[1] if len(e.data) == 2 else e.data[3])[-1].shape[-1]

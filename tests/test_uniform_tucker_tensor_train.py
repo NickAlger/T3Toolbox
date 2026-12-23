@@ -353,17 +353,17 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
             ends = [int(a) for a in rng.integers(1, 4, 2)] if open_legs else [1, 1]
             r = (ends[0],) + tuple(int(a) for a in rng.integers(1, 7, d - 1)) + (ends[1],)
             ss = (2,) if trial % 2 else ()
-            kw = dict(left_boundary=None, right_boundary=None) if open_legs else {}
+            kw = dict(left_boundary='open', right_boundary='open') if open_legs else {}
             x = t3.TuckerTensorTrain.randn(N, n, r, stack_shape=ss)
             if sharing:
                 x = t3.TuckerTensorTrain((x.tucker_cores[0],) * d, x.tt_cores)
             ux = ut3.UniformTuckerTensorTrain.from_t3(x)
             for direction in back:
                 with self.subTest(N=N, n=n, r=r, stack=ss, sharing=sharing, open=open_legs, direction=direction):
-                    y = ux.rank_adjustment_sweep(direction, sharing=sharing, **kw)
-                    z = y.rank_adjustment_sweep(back[direction], sharing=sharing, **kw)
-                    ragged = x.rank_adjustment_sweep(direction, sharing=sharing, **kw)
-                    minimal = t3.TuckerTensorTrain.get_minimal_ranks(N, n, r, sharing=sharing, **kw)
+                    y = ux.rank_adjustment_sweep(direction, sharing=sharing)
+                    z = y.rank_adjustment_sweep(back[direction], sharing=sharing)
+                    ragged = x.rank_adjustment_sweep(direction, sharing=sharing)
+                    minimal = t3.TuckerTensorTrain.get_minimal_ranks(N, n, r, sharing=sharing)
                     for w in (y, z, ragged):
                         self.assertLessEqual(relerr(w.to_dense(**kw), x.to_dense(**kw)), TOL)
                     self.assertEqual(self._first_elem_ranks(y, ss), ragged.ranks)

@@ -60,10 +60,10 @@ def tv_to_dense(
             Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | K+C+(rL[0],)')]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | K+C+(rL[0],)')]
         ] = 'ones',
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | K+C+(rR[d],)')]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | K+C+(rR[d],)')]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')]:
     """Form the dense tensor represented by a frame-coordinates tangent vector.
@@ -98,23 +98,6 @@ def _shared_by_the_tangents(
     return xnp.broadcast_to(boundary, tuple(K) + boundary.shape)
 
 
-# The metric and the gauge need each boundary leg open or of size 1 (docs/boundary_legs.md): the boundary pattern
-# with its note, for a closing vector, and the reason a closed leg wider than 1 is refused.
-_METRIC_NOTES = {'left_boundary': fv_operations._METRIC_BOUNDARY_NOTE,
-                 'right_boundary': fv_operations._METRIC_BOUNDARY_NOTE}
-
-
-def _require_legs_open_or_size_one(
-        who:  str,        # the function that needs it
-        s:    TypeMatch,  # a parse of the frame and of both boundary arguments
-) -> None:
-    """Each boundary leg of the frame open, or of size 1: the precondition of the metric and the gauge."""
-    tt_operations.require_open_or_size_one(who, 'left', s['left_open'], s['rL'][0],
-                                           fv_operations._METRIC_NEEDS_OPEN_LEG.format(side='left'))
-    tt_operations.require_open_or_size_one(who, 'right', s['right_open'], s['rR'][s['d']],
-                                           fv_operations._METRIC_NEEDS_OPEN_LEG.format(side='right'))
-
-
 def tv_orthogonal_gauge_projection(
         frame: Annotated[
             Tuple[
@@ -131,8 +114,6 @@ def tv_orthogonal_gauge_projection(
         ],
         shared_data: Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (fv_shared_frame_data)
 
-        left_boundary:   Union[None, Literal['ones']] = 'ones',  # 'ones' needs rL[0] = 1
-        right_boundary:  Union[None, Literal['ones']] = 'ones',  # 'ones' needs rR[d] = 1
         who:             Optional[str] = None,                   # the caller named in an error; None: this function
 ) -> Annotated[
     Tuple[
@@ -142,9 +123,6 @@ def tv_orthogonal_gauge_projection(
     Spec(properties='gauged, tied if shared_data')
 ]:
     """Project the coordinates onto the gauge-satisfying subspace (orthogonal projection).
-
-    Each boundary leg must be open (``None``) or of size 1 (``'ones'``): a closed leg wider than 1 is a
-    ``ValueError``, a closing vector a ``TypeError`` (:doc:`/boundary_legs`).
 
     Changes the represented tangent vector. The result satisfies, for an orthogonal frame,
     ``D_i V_i^T = 0`` (all i) and ``einsum('...abi,...abj->...ij', L_i, H_i) = 0`` (i = 0..d-2).
@@ -157,9 +135,7 @@ def tv_orthogonal_gauge_projection(
     the orthogonal projection onto the TIED gauged tangent subspace, since the tied subspace is
     contained in the gauged one. Default ``None``: unchanged behavior.
     """
-    s = match_types(tv_orthogonal_gauge_projection, locals(), who=who, notes=_METRIC_NOTES)
-    who = who or 'tv_orthogonal_gauge_projection'
-    _require_legs_open_or_size_one(who, s)
+    s = match_types(tv_orthogonal_gauge_projection, locals(), who=who)
     return _orthogonal_gauge_projection(frame, coordinates, shared_data)
 
 
@@ -225,8 +201,6 @@ def tv_oblique_gauge_projection(
             Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
-        left_boundary:   Union[None, Literal['ones']] = 'ones',  # 'ones' needs rL[0] = 1
-        right_boundary:  Union[None, Literal['ones']] = 'ones',  # 'ones' needs rR[d] = 1
         who:             Optional[str] = None,                   # the caller named in an error; None: this function
 ) -> Annotated[
     Tuple[
@@ -237,9 +211,6 @@ def tv_oblique_gauge_projection(
 ]:
     """Project the coordinates onto the gauge-satisfying subspace while preserving the tangent vector.
 
-    Each boundary leg must be open (``None``) or of size 1 (``'ones'``): a closed leg wider than 1 is a
-    ``ValueError``, a closing vector a ``TypeError`` (:doc:`/boundary_legs`).
-
     Generalizes Holtz, Rohwedder & Schneider (2012), "On manifolds of tensors of fixed TT-rank".
     The Tucker perturbation is made perpendicular to D (compensating through the up cores),
     then the TT coordinates are made left-perpendicular (compensating through the right cores).
@@ -247,9 +218,7 @@ def tv_oblique_gauge_projection(
 
     Enforces the gauge conditions.
     """
-    s = match_types(tv_oblique_gauge_projection, locals(), who=who, notes=_METRIC_NOTES)
-    who = who or 'tv_oblique_gauge_projection'
-    _require_legs_open_or_size_one(who, s)
+    s = match_types(tv_oblique_gauge_projection, locals(), who=who)
     down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
     tucker_coordinates, tt_coordinates = coordinates
 
@@ -433,6 +402,18 @@ def _over_stack(
     return xnp.broadcast_to(core, tuple(stack) + core.shape[-n_core:])
 
 
+def _require_the_frames_legs(
+        who:   str,              # the function that needs it
+        x:     Tuple[int, int],  # the sizes of the tensor's boundary legs, left and right
+        frame: Tuple[int, int],  # of the frame's
+) -> None:
+    """The projection contracts the boundary legs of a tensor with those of the frame."""
+    for side, a, b in zip(('left', 'right'), x, frame):
+        if a != b:
+            raise ValueError('%s: the %s boundary leg of the tensor has size %d and that of the frame %d. The projection contracts the two '
+                             'with each other, so they need one size; to close a leg of the tensor, squash it first (squash_tails).' % (who, side, a, b))
+
+
 def tv_project_t3_onto_tangent_space(
         frame: Annotated[
             Tuple[
@@ -449,8 +430,6 @@ def tv_project_t3_onto_tangent_space(
         ],  # an axis of size 1 in ~C: one tensor for that axis of the frames
         shared_data: Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (fv_shared_frame_data)
 
-        left_boundary:   Union[None, Literal['ones']] = 'ones',  # None needs rZ[0] = rL[0]; 'ones' needs rL[0] = 1
-        right_boundary:  Union[None, Literal['ones']] = 'ones',  # None needs rZ[d] = rR[d]; 'ones' needs rR[d] = 1
         who:             Optional[str] = None,                   # the caller named in an error; None: this function
 ) -> Annotated[
     Tuple[
@@ -461,9 +440,7 @@ def tv_project_t3_onto_tangent_space(
 ]:
     """Orthogonal projection of a Tucker tensor train onto the tangent space at an orthogonal frame.
 
-    Each boundary leg of the frame must be open (``None``) or of size 1 (``'ones'``). With ``'ones'`` the leg of
-    ``x`` is closed with ones, whatever its size; with ``None`` it is contracted with the frame's open leg, and the
-    two sizes must agree (``ValueError`` otherwise).
+    The boundary legs of ``x`` are contracted with the frame's, so their sizes must agree (``ValueError``; :doc:`/boundary_legs`).
 
     Returns gauged coordinates representing the orthogonal projection of ``x`` *directly* onto the
     tangent space (a linear subspace); it does not subtract the base point. The frame must be an
@@ -475,12 +452,32 @@ def tv_project_t3_onto_tangent_space(
     the inner product (``t3_linalg``); at the corewise frame the same kernel is the core gradient
     :py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_inner_product_corewise_transpose`.
     """
-    s = match_types(tv_project_t3_onto_tangent_space, locals(), who=who, notes=_METRIC_NOTES)
-    who = who or 'tv_project_t3_onto_tangent_space'
-    _require_legs_open_or_size_one(who, s)
+    s = match_types(tv_project_t3_onto_tangent_space, locals(), who=who)
+    _require_the_frames_legs(who or 'tv_project_t3_onto_tangent_space', (s['rZ'][0], s['rZ'][s['d']]), (s['rL'][0], s['rR'][s['d']]))
     x = tuple(tuple(_over_stack(c, s['K'] + s['C'], n) for c in cores) for cores, n in zip(x, (2, 3)))
     return _orthogonal_gauge_projection(
-        frame, t3_linalg._inner_product_frame_transpose(frame, x, left_boundary, right_boundary), shared_data)
+        frame, t3_linalg._inner_product_frame_transpose(frame, x, 'open', 'open'), shared_data)
+
+
+def _with_closed_legs(
+        Z:         Annotated[NDArray, Spec(shape='stack+[(r[0],)]+E+[(r[d],)]')],    # the axes of the open legs
+        n_stack:   int,                                                                # the number of axes of the stack
+        sizes:     Tuple[int, int],                                                    # of the two legs, left and right
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]],
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]],
+) -> Annotated[NDArray, Spec(shape='stack+(r[0],)+E+(r[d],)')]:
+    """``Z`` with an axis for each closed leg, holding its closing vector: ``a`` times ``Z`` times ``b``."""
+    xnp, _, _ = get_backend(False, tree_contains_jax((Z, left_boundary, right_boundary)))
+    def placed(boundary, size, n_after):   # the vector, with axes of size 1 for the modes; C lines up from the right
+        v = xnp.ones((size,), dtype=Z.dtype) if isinstance(boundary, str) else boundary
+        return v.reshape(v.shape[:-1] + (1,) * n_after[0] + (size,) + (1,) * n_after[1])
+    if not tt_operations.tt_boundary_is_open(left_boundary):
+        modes = Z.ndim - n_stack
+        Z = Z.reshape(Z.shape[:n_stack] + (1,) + Z.shape[n_stack:]) * placed(left_boundary, sizes[0], (0, modes))
+    if not tt_operations.tt_boundary_is_open(right_boundary):
+        modes = Z.ndim - n_stack
+        Z = Z[..., None] * placed(right_boundary, sizes[1], (modes, 0))
+    return Z
 
 
 def tv_project_dense_onto_tangent_space(
@@ -496,9 +493,9 @@ def tv_project_dense_onto_tangent_space(
         Z:            Annotated[NDArray, Spec(shape='K+~C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
         shared_data:  Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (fv_shared_frame_data)
 
-        left_boundary:   Union[None, Literal['ones']] = 'ones',  # 'ones' needs rL[0] = 1
-        right_boundary:  Union[None, Literal['ones']] = 'ones',  # 'ones' needs rR[d] = 1
-        who:             Optional[str] = None,                   # the caller named in an error; None: this function
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
+        who:             Optional[str] = None,  # the caller named in an error; None: this function
 ) -> Annotated[
     Tuple[
         Annotated[Tuple[NDArray, ...], Spec(name='gauged V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
@@ -519,9 +516,10 @@ def tv_project_dense_onto_tangent_space(
     yields the orthogonal-projection coefficient -- and make the gauged single-core directions mutually
     orthogonal. A *minimal-rank* frame is **not** required.
 
-    Each boundary leg of the frame must be open (``None``) or of size 1 (``'ones'``). An open leg is an axis of
-    ``Z``, of the frame's size: the left leg before the modes, the right leg after them, as ``to_dense`` returns them
-    (``ValueError`` on another size).
+    The boundary arguments say how ``Z`` meets the legs of the frame (:doc:`/boundary_legs`). An open leg (``'open'``) is an axis of ``Z``,
+    the left one before the modes and the right one after them, as ``to_dense`` returns them. A leg closed with a vector
+    ``a`` is not an axis of ``Z``, and ``a`` is put in its place, ``a`` times ``Z``: the result is then the tangent vector that
+    represents ``v -> <v closed with a, Z>``. On legs of size 1 closed with ones that is the projection of ``Z``.
 
     Algorithm. For each mode ``i``, reduce ``Z`` over every *other* mode against the frame chains -- the
     left interface ``(D, L)`` over modes ``< i`` and the right interface ``(D, R)`` over modes ``> i``
@@ -532,22 +530,21 @@ def tv_project_dense_onto_tangent_space(
     Finally :py:func:`tv_orthogonal_gauge_projection` orthogonalizes the ``2d`` directions so the sum of
     their per-direction projections equals the projection onto the tangent space.
     """
-    s = match_types(tv_project_dense_onto_tangent_space, locals(), who=who, notes=_METRIC_NOTES)
-    who = who or 'tv_project_dense_onto_tangent_space'
-    _require_legs_open_or_size_one(who, s)
+    s = match_types(tv_project_dense_onto_tangent_space, locals(), who=who)
     down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
     d, Ns, rL, rR = s['d'], s['N'], s['rL'], s['rR']
 
     use_jax = tree_contains_jax((frame, Z))
     xnp, _, _ = get_backend(False, use_jax)
 
-    r0, rd = rL[0], rR[d]                                   # the leg axes of Z; a closed leg has size 1
+    r0, rd = rL[0], rR[d]                                   # the leg axes of Z
     stack = s['K'] + s['C']
     ns = len(stack)                                         # number of leading stack axes
 
     # Left sweep: EL[i] is Z with modes 0..i-1 absorbed into the left bond r_i (modes i..d-1 still
     # open), shape stack + (r_i, N_i, N_{i+1}, ..., N_{d-1}, rd).
     Z = _over_stack(Z, stack, Z.ndim - ns)
+    Z = _with_closed_legs(Z, ns, (r0, rd), left_boundary, right_boundary)
     EL = [Z.reshape(stack + (r0,) + Ns + (rd,))]
     for ii in range(d - 1):
         cur = EL[ii]
@@ -930,8 +927,6 @@ def tv_gauge_residual(
         ],
         scale:           Union[None, float, NDArray] = None,     # None, a number, or an array that numpy broadcasts
                                                                  #   to the coordinates' stack without growing it
-        left_boundary:   Union[None, Literal['ones']] = 'ones',  # 'ones' needs rL[0] = 1
-        right_boundary:  Union[None, Literal['ones']] = 'ones',  # 'ones' needs rR[d] = 1
         who:             Optional[str] = None,                   # the caller named in an error; None: this function
 ) -> Annotated[NDArray, Spec(shape='K+C')]:
     '''Max violation of the gauge conditions for a tangent vector, **per stack element**.
@@ -980,13 +975,8 @@ def tv_gauge_residual(
     >>> s = np.maximum(cw.corewise_stack_norm(a, 0), cw.corewise_stack_norm(b, 0))
     >>> print(float(tvo.tv_gauge_residual(frame.data, diff, scale=s)) < 1e-14)   # relative to the operands
     True
-
-    Each boundary leg must be open (``None``) or of size 1 (``'ones'``): a closed leg wider than 1 is a
-    ``ValueError``, a closing vector a ``TypeError`` (:doc:`/boundary_legs`).
     '''
-    s = match_types(tv_gauge_residual, locals(), who=who, notes=_METRIC_NOTES)
-    who = who or 'tv_gauge_residual'
-    _require_legs_open_or_size_one(who, s)
+    s = match_types(tv_gauge_residual, locals(), who=who)
     down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
     tucker_coordinates, tt_coordinates = coordinates
     xnp, _, _ = get_backend(False, tree_contains_jax((frame, coordinates, scale)))
@@ -1098,7 +1088,7 @@ def tv_retract(
                       else sharing_module.groups_to_labels(shared_data.groups))
     retracted, _, _ = ragged_t3svd.t3svd(doubled, max_tucker_ranks=s['nD'],      # the point's ranks: rL, then rR at d
                                          max_tt_ranks=s['rL'][:d] + (s['rR'][d],),
-                                         sharing=sharing_labels, left_boundary=None, right_boundary=None)
+                                         sharing=sharing_labels)
     return retracted
 
 
@@ -1131,8 +1121,8 @@ def tv_squash_tails(
             Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='K+C+(nU[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
 ) -> Tuple[
     Tuple[
         Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],

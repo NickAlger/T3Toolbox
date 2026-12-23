@@ -17,7 +17,6 @@ from t3toolbox.backend.base.type_patterns import signature_statements
 
 T3 = t3.TuckerTensorTrain
 SHAPE, SHARING = (6, 6, 5), ('a', 'a', 'b')
-OPEN = dict(left_boundary=None, right_boundary=None)
 RANKS = (((4, 4, 3), (1, 3, 4, 1)), ((4, 4, 7), (2, 3, 4, 3)), ((2, 2, 2), (1, 2, 2, 1)), ((2, 2, 3), (2, 4, 3, 2)))
 
 
@@ -70,15 +69,17 @@ class TestWhatTheReturnsState(unittest.TestCase):
                                  (t3w.t3_absorb_weights, (w,))):
                 ask(method, x, *args)
             for ii in range(3):
-                for method in (T3.down_svd_tucker_core, T3.left_svd_tt_core, T3.right_svd_tt_core, T3.up_svd_tt_core,
+                for method in (T3.down_svd_tucker_core, T3.up_svd_tt_core,
                                T3.orthogonalize_relative_to_tucker_core, T3.orthogonalize_relative_to_tt_core):
                     ask(method, x, ii)
+            for ii in range(2):                                           # each moves a factor to a neighbour
+                ask(T3.left_svd_tt_core, x, ii)
+                ask(T3.right_svd_tt_core, x, ii + 1)
             tied = x.share(SHARING)
-            for ends in ({}, OPEN):
-                for y, sharing in ((x, None), (tied, SHARING)):
-                    ask(T3.t3svd, y, 2, sharing=sharing, **ends)
-                    ask(T3.rank_adjustment_sweep, y, sharing=sharing, **ends)
-                ask(T3.share, x, SHARING, 3, **ends)
+            for y, sharing in ((x, None), (tied, SHARING)):
+                ask(T3.t3svd, y, 2, sharing=sharing)
+                ask(T3.rank_adjustment_sweep, y, sharing=sharing)
+            ask(T3.share, x, SHARING, 3)
             n = tuple(k + 1 for k in tied.tucker_ranks)
             ask(T3.resize, tied, SHAPE, n, tied.tt_ranks, sharing=SHARING)
         ask(T3.ones, SHAPE, (2,))

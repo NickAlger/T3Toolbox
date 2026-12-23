@@ -10,7 +10,6 @@ masks are a deterministic prefix (``docs/contributor/uniform_svd_prefix_orthogon
 import numpy as np
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
-import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.tt_orthogonalization as orth
 import t3toolbox.backend.algebra.ut3_orthogonalization as ut3_orthogonalization
 import t3toolbox.backend.algebra.ut3_operations as ut3_operations
@@ -51,12 +50,6 @@ def _cap_ranks(
     return np.stack(capped)
 
 
-def _leg_size(
-        end_mask: Annotated[NDArray, Spec(tags='HOST bool', shape='C+(r,)')],  # one boundary row of a tt_edge_mask
-) -> int:  # its most real slots over the stack
-    return int(np.asarray(end_mask).sum(axis=-1).max(initial=0))
-
-
 def ut3svd(
         data: Annotated[
             Tuple[
@@ -83,9 +76,6 @@ def ut3svd(
 
         assume_orthogonal:  bool = False,                                         # data is not orthogonalized first
         sharing:            Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode, static
-
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
 ) -> Tuple[
     Annotated[
         Tuple[
@@ -124,19 +114,13 @@ def ut3svd(
     group modes carry the group spectrum ``s_g``, ``sqrt(k)``-inflated -- see
     :py:class:`~t3toolbox.backend.algebra.sharing.SharedFrameData`).
 
-    Boundary legs as in the ragged ``t3svd`` (:doc:`/boundary_legs`): a closed leg is contracted into its end
-    core first, so the result has one real slot there; an open leg (``None``) is kept as an outer leg and
-    never truncated (a cap on it is ignored), its real slots moved to a prefix of the padded leg, in order.
-    With ``assume_orthogonal=True`` a closed right leg wider than one slot raises ``ValueError``: closing it
-    would void the right-orthogonality of the last core.
+    The boundary legs are kept as outer legs and never truncated (a cap on one is ignored), their real slots moved to a prefix
+    of the padded leg, in order; as in the ragged ``t3svd``, close a leg first if it is to be closed (:doc:`/boundary_legs`).
     """
     match_types(ut3svd, locals())
-    if assume_orthogonal and data[0].shape[0] > 1:
-        tt_operations.tt_require_open_or_size_one(right_boundary, _leg_size(data[3][1][-1]), 'right',
-                                                  'ut3svd(assume_orthogonal=True)')
     if sharing is not None:                          # the slots of tied factors correspond place by place
         sharing_module._validate_group_tucker_rank_masks(data[3][0], sharing_module.validate_sharing(sharing, data[2]))
-    data = ut3_masking._real_slots_first(ut3_operations.ut3_squash_tails(data, left_boundary, right_boundary))
+    data = ut3_masking._real_slots_first(data)
     masked_tucker, masked_tt = ut3_masking.ut3_apply_masks(data)   # guards: masks must be host
     shape = data[2]                                                     # static int tuple
     tucker_mask, tt_mask = data[3]                                      # HOST bool rank masks
@@ -156,7 +140,6 @@ def ut3svd(
     capped_tucker = _cap_ranks(tucker_mask.sum(axis=-1), max_tucker_ranks, d)
     capped_tt = _cap_ranks(tt_mask.sum(axis=-1), max_tt_ranks, d + 1)
     capped_tt[0], capped_tt[-1] = tt_mask[0].sum(axis=-1), tt_mask[-1].sum(axis=-1)   # end legs: never capped
-    boundaries = dict(left_boundary=left_boundary, right_boundary=right_boundary)
 
     cap_masks = ut3_masking.ut3_make_masks(capped_tucker, capped_tt, n, r)
     if groups is None:
@@ -165,7 +148,7 @@ def ut3svd(
             skip_orthogonalization=assume_orthogonal, content=(shape, tucker_mask, tt_mask))
         raw_tucker, raw_tt = ranks.compute_raw_sweep_ranks(
             shape, tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1), capped_tucker, capped_tt,
-            assume_orthogonal=assume_orthogonal, **boundaries)
+            assume_orthogonal=assume_orthogonal)
     else:
         (out_tucker, out_tt), ss_tucker, ss_tt = _ut3svd_shared_supercores(
             (masked_tucker, masked_tt), cap_masks, groups, skip_orthogonalization=assume_orthogonal,
@@ -173,7 +156,7 @@ def ut3svd(
         # the grouped recurrence also validates within-group equality of the input ranks AND the caps
         raw_tucker, raw_tt = ranks.compute_raw_sweep_ranks(
             shape, tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1), capped_tucker, capped_tt,
-            sharing=sharing, assume_orthogonal=assume_orthogonal, **boundaries)
+            sharing=sharing, assume_orthogonal=assume_orthogonal)
 
     # Shrink the (left-orthogonal) result to the raw-sweep content ranks -- the actual ranks the SVDs
     # kept (= what the masks would be once the loose padding is removed; possibly non-minimal).
@@ -210,9 +193,6 @@ def ut3_rank_adjustment_sweep(
         ],
         direction:  Literal['right_to_left', 'left_to_right'] = 'right_to_left',
         sharing:    Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode, static
-
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
@@ -242,25 +222,20 @@ def ut3_rank_adjustment_sweep(
     it and untie the group) and the sweep is the grouped two-phase (tied factors stay tied, one array's
     worth of content at every group mode). The partition is remapped through the mode reversal.
 
-    Boundary legs as in :py:func:`ut3svd`: a closed leg is contracted into its end core first; an open one is
-    kept, its real slots moved to a prefix, and bounds the minimal ranks next to it (:doc:`/boundary_legs`).
-    Closing a leg wider than one slot at the end the input is orthogonal at voids that orthogonality, so the
-    result may then not be minimal.
+    The boundary legs are kept, as in :py:func:`ut3svd`, and bound the minimal ranks next to them (:doc:`/boundary_legs`).
     """
     match_types(ut3_rank_adjustment_sweep, locals())
     if sharing is not None:                          # the slots of tied factors correspond place by place
         sharing_module._validate_group_tucker_rank_masks(data[3][0], sharing_module.validate_sharing(sharing, data[2]))
-    data = ut3_masking._real_slots_first(ut3_operations.ut3_squash_tails(data, left_boundary, right_boundary))
+    data = ut3_masking._real_slots_first(data)
     if np.any(np.moveaxis(data[3][0].sum(axis=-1), 0, -1) > np.asarray(data[2])):   # n_i > N_i, which the TT steps cannot see
         data = ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores(data)
     if direction == 'right_to_left':
         rev_sharing = None if sharing is None else tuple(reversed(tuple(sharing)))
         return ut3_operations.ut3_reverse(
-            _reduce_left_to_right(ut3_operations.ut3_reverse(data), sharing=rev_sharing,
-                                  left_boundary=right_boundary, right_boundary=left_boundary))
+            _reduce_left_to_right(ut3_operations.ut3_reverse(data), sharing=rev_sharing))
     elif direction == 'left_to_right':
-        return _reduce_left_to_right(data, sharing=sharing,
-                                     left_boundary=left_boundary, right_boundary=right_boundary)
+        return _reduce_left_to_right(data, sharing=sharing)
     raise ValueError("direction must be 'left_to_right' or 'right_to_left'; got %r" % (direction,))
 
 
@@ -279,11 +254,8 @@ def _reduce_left_to_right(
                 ],
             ],
             Spec(properties='tied if sharing')
-        ],  # closed legs squashed, open legs a prefix
+        ],  # the boundary legs a prefix
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode, static
-
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]] = 'ones',
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
@@ -300,8 +272,7 @@ def _reduce_left_to_right(
     Spec(properties='tied if sharing, squashed if data, prefix masks')
 ]:  # at the ranks of the left-to-right pass
     """Single left-to-right pass with no orthogonalization first and no caps, lossless on any input; the padded
-    supercores and masks shrink to the ranks it reaches (with ``sharing``: those of the grouped two-phase sweep).
-    Only whether a boundary argument is ``None`` is read."""
+    supercores and masks shrink to the ranks it reaches (with ``sharing``: those of the grouped two-phase sweep)."""
     masked_tucker, masked_tt = ut3_masking.ut3_apply_masks(data)   # guards: masks must be host
     shape = data[2]                                                     # static int tuple
     tucker_mask, tt_mask = data[3]                                      # HOST bool rank masks
@@ -316,7 +287,6 @@ def _reduce_left_to_right(
     # ranks/masks on the host (np). See docs/contributor/uniform_pytree_composition.md.
     n_in, r_in = tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1)
     new_tucker, new_tt = ranks.compute_raw_sweep_ranks(shape, n_in, r_in, n_in, r_in, sharing=sharing,
-                                                       left_boundary=left_boundary, right_boundary=right_boundary,
                                                        assume_orthogonal=True)
     no_caps = ut3_masking.ut3_make_masks(n_in, r_in, n, r)
     if groups is None:

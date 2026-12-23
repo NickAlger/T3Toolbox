@@ -186,8 +186,8 @@ class TestManifold(unittest.TestCase):
         self.assertEqual((), v.sum_tangents().tangent_stack_shape)
 
     def test_manifold_dim(self):
-        self.assertEqual(578, t3m.manifold_dim(((15, 16, 13), (9, 10, 8), (2, 7, 6, 3))))
-        self.assertEqual(29, t3m.manifold_dim(((5, 6, 3), (5, 3, 2), (2, 2, 4, 1))))
+        self.assertEqual(759, t3m.manifold_dim(((15, 16, 13), (9, 10, 8), (2, 7, 6, 3))))
+        self.assertEqual(39, t3m.manifold_dim(((5, 6, 3), (5, 3, 2), (2, 2, 4, 1))))
 
     def test_manifold_dim_via_svd(self):
         # The dimension of the tangent space = number of nonzero singular values of a sufficient

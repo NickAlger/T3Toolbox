@@ -22,7 +22,6 @@ import t3toolbox.backend.algebra.ut3_svd as ut3_svd
 from t3toolbox.backend.base.type_patterns import signature_statements
 
 SHAPE, SHARING = (6, 6, 5), ('a', 'a', 'b')
-OPEN = dict(left_boundary=None, right_boundary=None)
 RANKS = (((4, 4, 3), (1, 3, 4, 1)), ((4, 4, 7), (2, 3, 4, 3)), ((2, 2, 2), (1, 2, 2, 1)), ((2, 2, 3), (2, 4, 3, 2)))
 
 
@@ -73,14 +72,13 @@ class TestWhatTheReturnsState(unittest.TestCase):
         for tied in (False, True):
             sharing = dict(sharing=SHARING) if tied else {}
             for x in ragged(tied):
-                for ends in ({}, OPEN):
-                    for svd, sweep, y in ((t3_svd.t3svd, t3_svd.t3_rank_adjustment_sweep, x),
-                                          (ut3_svd.ut3svd, ut3_svd.ut3_rank_adjustment_sweep, ut3_conversions.t3_to_ut3(x))):
-                        self.assertGreater(self.ask(svd, y, **sharing, **ends), 0)
-                        self.ask(svd, y, max_tucker_ranks=2, max_tt_ranks=(1, 2, 3, 1), **sharing, **ends)
-                        for direction in ('left_to_right', 'right_to_left'):
-                            self.ask(sweep, y, direction, **sharing, **ends)
-                    self.ask(t3_svd.t3_share_tucker_factors, x, SHARING, 2, **ends)
+                for svd, sweep, y in ((t3_svd.t3svd, t3_svd.t3_rank_adjustment_sweep, x),
+                                      (ut3_svd.ut3svd, ut3_svd.ut3_rank_adjustment_sweep, ut3_conversions.t3_to_ut3(x))):
+                    self.assertGreater(self.ask(svd, y, **sharing), 0)
+                    self.ask(svd, y, max_tucker_ranks=2, max_tt_ranks=(1, 2, 3, 1), **sharing)
+                    for direction in ('left_to_right', 'right_to_left'):
+                        self.ask(sweep, y, direction, **sharing)
+                self.ask(t3_svd.t3_share_tucker_factors, x, SHARING, 2)
         T = np.random.default_rng(0).standard_normal((2,) + SHAPE)
         self.assertEqual(self.ask(t3_svd.dense_t3svd, T, (2,), 2, 3), 2)
 
@@ -91,8 +89,8 @@ class TestWhatTheReturnsState(unittest.TestCase):
             for ii in range(3):
                 for f in (t3_orth.t3_orthogonalize_relative_to_tucker_core, t3_orth.t3_orthogonalize_relative_to_tt_core):
                     self.assertGreater(self.ask(f, x, ii), 0)
-                for f in (t3_orth.t3_down_svd_tucker_core, t3_orth.t3_left_svd_tt_core, t3_orth.t3_right_svd_tt_core,
-                          t3_orth.t3_down_svd_tt_core, t3_orth.t3_up_svd_tt_core):
+                for f in ((t3_orth.t3_down_svd_tucker_core, t3_orth.t3_down_svd_tt_core, t3_orth.t3_up_svd_tt_core)
+                          + ((t3_orth.t3_left_svd_tt_core,) if ii < 2 else ()) + ((t3_orth.t3_right_svd_tt_core,) if ii > 0 else ())):
                     self.ask(f, x, ii)
             for u in (ut3_conversions.t3_to_ut3(x), with_gaps(x)):
                 for f in (ut3_orth.ut3_down_orthogonalize_tucker_cores, ut3_orth.ut3_up_orthogonalize_tt_cores,
@@ -102,14 +100,13 @@ class TestWhatTheReturnsState(unittest.TestCase):
     def test_the_frames_and_the_conversions(self):
         for x in ragged(False):
             left, right = t3_orth.t3_left_orthogonalize(x), t3_orth.t3_right_orthogonalize(x)
-            for ends in ({}, OPEN):
-                self.assertGreater(self.ask(fv_conversions.t3_orthogonal_representations, x, **ends), 0)
-                for u in (ut3_conversions.t3_to_ut3(x), with_gaps(x)):
-                    self.assertGreater(self.ask(ufv_conversions.ut3_orthogonal_representations, u, **ends), 0)
-                    self.ask(ufv_conversions.ut3_corewise_frame, u)
-            self.ask(fv_conversions.t3_orthogonal_representations, left, already_left_orthogonal=True, **OPEN)
+            self.assertGreater(self.ask(fv_conversions.t3_orthogonal_representations, x), 0)
+            for u in (ut3_conversions.t3_to_ut3(x), with_gaps(x)):
+                self.assertGreater(self.ask(ufv_conversions.ut3_orthogonal_representations, u), 0)
+                self.ask(ufv_conversions.ut3_corewise_frame, u)
+            self.ask(fv_conversions.t3_orthogonal_representations, left, already_left_orthogonal=True)
             self.ask(fv_conversions.t3_corewise_frame, x)
-            frame, centers = fv_conversions.t3_orthogonal_representations(x, **OPEN)
+            frame, centers = fv_conversions.t3_orthogonal_representations(x)
             self.assertGreater(self.ask(ufv_conversions.t3frame_to_ut3frame, frame), 0)
             for index in ((True, 1), (False, 1)):
                 self.ask(fv_conversions.fv_to_t3, index, frame, centers)

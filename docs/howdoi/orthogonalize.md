@@ -295,8 +295,7 @@ print(s.t3svd()[0].ranks, s.t3svd(rtol=1e-10)[0].ranks)
 
 ### Skip the sweep in t3svd
 
-`t3svd` starts by squashing the boundary TT ranks to 1 and bringing its input to the
-right-orthogonal form. If yours is already right-orthogonal with boundary TT ranks 1,
+`t3svd` starts by bringing its input to the right-orthogonal form. If yours is already right-orthogonal,
 `assume_orthogonal=True` skips that sweep. Safe mode checks the claim. Where nothing does (in unsafe
 mode, under `jit`, in the backend), a lossless call on any other input keeps the tensor but returns
 neither the left-orthogonal form nor the tensor's singular values, and a truncating call is no longer
@@ -326,31 +325,9 @@ False
 False False
 ```
 
-`is_right_orthogonal` alone is not enough: the right form of a T3 with wider boundary TT ranks passes
-the check. `t3svd` closes the boundary legs with ones, which contracts a vector into the end core and
-spoils its orthogonality, so with `assume_orthogonal=True` it refuses such a leg. Squash the legs
-first, then orthogonalize:
-
-```python
-s = t3t.TuckerTensorTrain.randn((10, 11, 12), (6, 10, 4), (2, 6, 4, 2))
-b, _, _ = s.t3svd(max_tt_ranks=2)
-sr = s.down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores()
-print(sr.is_right_orthogonal(), sr.tt_ranks)
-try:
-    sr.t3svd(max_tt_ranks=2, assume_orthogonal=True)
-except ValueError as e:
-    print('ValueError:', str(e).split('. ')[0])
-
-sr = s.squash_tails().down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores()
-a, _, _ = sr.t3svd(max_tt_ranks=2, assume_orthogonal=True)
-print(sr.is_right_orthogonal(), sr.tt_ranks, np.allclose(a.to_dense(), b.to_dense()))
-```
-
-```text
-True (2, 6, 4, 2)
-ValueError: t3svd: the right boundary leg is closed and has size 2
-True (1, 6, 4, 1) True
-```
+A T3 with wider boundary TT ranks can be right-orthogonal too, and `t3svd` keeps those ranks. If you want the truncation of
+the tensor that `to_dense()` gives, squash first, and then orthogonalize: squashing contracts a vector into the end core and
+spoils its orthogonality.
 
 ## Stacked Tucker tensor trains
 

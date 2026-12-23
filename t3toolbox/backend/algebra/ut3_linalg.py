@@ -13,6 +13,7 @@ import numpy as np
 from typing import Annotated, Callable, Literal, Optional, Sequence, Tuple, Union
 import math
 
+import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ut3_operations as ut3_operations
 import t3toolbox.backend.algebra.ut3_orthogonalization as ut3_orthogonalization
@@ -193,7 +194,7 @@ def _share_boundary_legs(
         if any(size != sizes[0] for size in sizes) or len(sizes[0]) > 1:
             raise ValueError('%s: a sum shares its boundary legs, so they need one size; the %s legs have sizes %s. A direct sum joins '
                              'the legs; squash_tails closes them.' % (who, side, ', '.join(str(k) for size in sizes for k in size)))
-        columns = np.concatenate([ut3_zipper_boundary(None, m, masks[0], side, np.zeros(())) for m in masks], axis=-2)
+        columns = np.concatenate([ut3_zipper_boundary('open', m, masks[0], side, np.zeros(())) for m in masks], axis=-2)
         others = np.zeros(columns.shape[:-1] + (columns.shape[-2] - columns.shape[-1],))
         return np.concatenate([columns, others], axis=-1).astype(tt.dtype)
 
@@ -359,7 +360,7 @@ def _ut3_inner_product_step(
 
 
 def ut3_zipper_boundary(
-        boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(k,) | C+(k,)')]],  # k = the leg's real length
+        boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(k,) | C+(k,)')]],  # k = the leg's real length
         mask_x:    Annotated[NDArray, Spec(tags='HOST bool', shape='K+C+(rx,)')],                  # x's end mask at this leg
         mask_y:    Annotated[NDArray, Spec(tags='HOST bool', shape='C+(ry,)')],                    # y's end mask at this leg
         side:      Literal['left', 'right'],                                                       # which end
@@ -368,7 +369,7 @@ def ut3_zipper_boundary(
     """The matrix a uniform zipper of ``x`` against ``y`` starts from (left) or ends on (right), at one boundary leg.
 
     For a closed leg ``v_x v_y^T``, each operand's closing vector in its own real slots (``'ones'``: ones on the real
-    slots; an array: the leg's real length). For an open leg (``None``) the 0/1 matrix pairing the ``k``-th real slot
+    slots; an array: the leg's real length). For an open leg (``'open'``) the 0/1 matrix pairing the ``k``-th real slot
     of ``x`` with the ``k``-th real slot of ``y``, whatever the gaps and the padded widths; the real lengths must agree
     (``ValueError`` otherwise). It is the uniform form of the start of
     :py:func:`~t3toolbox.backend.algebra.tt_operations.tt_zipper_left_to_right` (pass it as ``start=``). An open leg
@@ -379,11 +380,11 @@ def ut3_zipper_boundary(
     >>> import numpy as np
     >>> import t3toolbox.backend.algebra.ut3_linalg as ut3la
     >>> mask_x, mask_y = np.array([True, False, True]), np.array([False, True, True, False])
-    >>> ut3la.ut3_zipper_boundary(None, mask_x, mask_y, 'left', np.zeros(1)).tolist()   # slot 0 with 1, slot 2 with 2
+    >>> ut3la.ut3_zipper_boundary('open', mask_x, mask_y, 'left', np.zeros(1)).tolist()   # slot 0 with 1, slot 2 with 2
     [[0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]]
     """
     match_types(ut3_zipper_boundary, locals())
-    if boundary is None:
+    if tt_operations.tt_boundary_is_open(boundary):
         E_x = ut3_masking.ut3_end_slots(mask_x, side)
         E_y = ut3_masking.ut3_end_slots(mask_y, side)
         if E_x.shape[-2] != E_y.shape[-2]:
@@ -427,17 +428,17 @@ def ut3_inner_product(
         ],
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rx[0],) | C+(rx[0],)')]
-        ] = 'ones',  # None or a vector needs ry[0] = rx[0], the real lengths
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx[0],) | C+(rx[0],)')]
+        ] = 'ones',  # 'open' or a vector needs ry[0] = rx[0], the real lengths
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rx[d],) | C+(rx[d],)')]
-        ] = 'ones',  # None or a vector needs ry[d] = rx[d], the real lengths
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx[d],) | C+(rx[d],)')]
+        ] = 'ones',  # 'open' or a vector needs ry[d] = rx[d], the real lengths
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Hilbert-Schmidt inner product of two uniform Tucker tensor trains by the plain zipper (no
     orthogonalization; :py:func:`ut3_inner` is the stable form).
 
     The boundary arguments act as in :py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_inner_product`:
-    ``'ones'`` closes each operand's leg with ones, an array of the leg's real length closes both, ``None``
+    ``'ones'`` closes each operand's leg with ones, an array of the leg's real length closes both, ``'open'``
     contracts the leg between the operands real slot by real slot. See :doc:`/boundary_legs`.
     """
     match_types(ut3_inner_product, locals())
@@ -587,7 +588,7 @@ def _inner_value(
             ],
         ],
 ) -> Annotated[NDArray, Spec(shape='C')]:  # <T(x), T(y)>, legs open, both orthogonalized first
-    return ut3_inner_product(_ut3_left_orthogonalized(x), _ut3_left_orthogonalized(y), None, None)
+    return ut3_inner_product(_ut3_left_orthogonalized(x), _ut3_left_orthogonalized(y), 'open', 'open')
 
 
 def _norm_sq_jax(
@@ -607,7 +608,7 @@ def _norm_sq_jax(
         tk, tt = primals
         dtk, dtt = tangents
         xo = _ut3_left_orthogonalized((tk, tt, shape, masks))                 # primals only: no SVD derivative
-        _, d_inner = jax.jvp(lambda a, b: ut3_inner_product(xo, (a, b, shape, masks), None, None),
+        _, d_inner = jax.jvp(lambda a, b: ut3_inner_product(xo, (a, b, shape, masks), 'open', 'open'),
                              (tk, tt), (dtk, dtt))
         return _norm_sq_value((tk, tt, shape, masks)), 2.0 * d_inner
     return f
@@ -635,11 +636,11 @@ def _inner_jax(
         dtkx, dttx, dtky, dtty = tangents
         xo = _ut3_left_orthogonalized((tkx, ttx, shape_x, masks_x))
         yo = _ut3_left_orthogonalized((tky, tty, shape_y, masks_y))
-        _, d_y = jax.jvp(lambda a, b: ut3_inner_product(xo, (a, b, shape_y, masks_y), None, None),
+        _, d_y = jax.jvp(lambda a, b: ut3_inner_product(xo, (a, b, shape_y, masks_y), 'open', 'open'),
                          (tky, tty), (dtky, dtty))
-        _, d_x = jax.jvp(lambda a, b: ut3_inner_product((a, b, shape_x, masks_x), yo, None, None),
+        _, d_x = jax.jvp(lambda a, b: ut3_inner_product((a, b, shape_x, masks_x), yo, 'open', 'open'),
                          (tkx, ttx), (dtkx, dttx))
-        return ut3_inner_product(xo, yo, None, None), d_x + d_y
+        return ut3_inner_product(xo, yo, 'open', 'open'), d_x + d_y
     return f
 
 
@@ -658,13 +659,13 @@ def ut3_norm(
         ],
         use_orthogonalization: bool = True,  # orthogonalize first, the stable path
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Hilbert-Schmidt norm of a uniform Tucker tensor train -- the twin of the ragged ``t3_norm``.
 
     A closed leg is first contracted with its vector (:py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails`);
-    with an open leg (``None``) it is the norm of the tensor with that leg as an axis. See :doc:`/boundary_legs`.
+    with an open leg (``'open'``) it is the norm of the tensor with that leg as an axis. See :doc:`/boundary_legs`.
     ``use_orthogonalization=True`` (default) then left-orthogonalizes and reads the last core's norm
     (numerically stable; the zipper alternative accumulates roundoff along the chain); its jax derivative is
     the exact multilinear rule above, so ``jax.grad`` through it is finite on any padded train.
@@ -674,7 +675,7 @@ def ut3_norm(
     tk, tt, shape, masks = x
     xnp, _, _ = get_backend(True, tree_contains_jax((tk, tt)))
     if not use_orthogonalization:
-        return xnp.sqrt(xnp.abs(ut3_inner_product(x, x, None, None)))
+        return xnp.sqrt(xnp.abs(ut3_inner_product(x, x, 'open', 'open')))
     if jax_available and tree_contains_jax((tk, tt)):
         return xnp.sqrt(xnp.abs(_norm_sq_jax(shape, masks)(tk, tt)))
     return xnp.sqrt(xnp.abs(_norm_sq_value(x)))
@@ -708,15 +709,15 @@ def ut3_inner(
         use_orthogonalization: bool = True,  # orthogonalize both first, the stable path
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rx[0],) | C+(rx[0],)')]
-        ] = 'ones',  # None or a vector needs ry[0] = rx[0], the real lengths
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx[0],) | C+(rx[0],)')]
+        ] = 'ones',  # 'open' or a vector needs ry[0] = rx[0], the real lengths
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rx[d],) | C+(rx[d],)')]
-        ] = 'ones',  # None or a vector needs ry[d] = rx[d], the real lengths
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rx[d],) | C+(rx[d],)')]
+        ] = 'ones',  # 'open' or a vector needs ry[d] = rx[d], the real lengths
 ) -> Annotated[NDArray, Spec(shape='C')]:
     """Hilbert-Schmidt inner product of two uniform Tucker tensor trains -- the twin of the ragged
     ``t3_inner_product``. ``'ones'`` closes each operand's leg with ones, an array of the leg's real length
-    closes both, ``None`` contracts the leg between the operands, whose real lengths must agree
+    closes both, ``'open'`` contracts the leg between the operands, whose real lengths must agree
     (:doc:`/boundary_legs`). See :py:func:`ut3_norm` for the orthogonalization / autodiff story."""
     match_types(ut3_inner, locals())
     N = max(x[0].shape[-1], y[0].shape[-1])
@@ -725,7 +726,7 @@ def ut3_inner(
     x = ut3_operations.ut3_squash_tails(x, left_boundary, right_boundary)
     y = ut3_operations.ut3_squash_tails(y, left_boundary, right_boundary)
     if not use_orthogonalization:
-        return ut3_inner_product(x, y, None, None)
+        return ut3_inner_product(x, y, 'open', 'open')
     if jax_available and tree_contains_jax((x[:2], y[:2])):
         return _inner_jax(x[2], x[3], y[2], y[3])(x[0], x[1], y[0], y[1])
     return _inner_value(x, y)
@@ -806,8 +807,8 @@ def _corewise_inputs(
             ],
         ],  # the point
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]],
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]],
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]],
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]],
 ) -> Tuple[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nZ, N)',      real='(mnZ[i], N[i])')],
@@ -817,14 +818,14 @@ def _corewise_inputs(
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
         Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(R, n, R)', real='(mR[i], mn[i], mR[i+1])')],
     ],  # theta's masked supercores
-    Optional[str],  # the kernel's boundary argument, both legs: 'ones' or None
+    Literal['open', 'ones'],  # the kernel's boundary argument, both legs: 'ones' or 'open'
 ]:  # R = r and RZ = rZ with 'ones' on both legs; else both are max(r, rZ), the same real slots
     """What the ragged kernels take for the uniform ``<z, Phi(theta)>``. With ``'ones'`` on both legs: the masked
     cores, closed with ones by the kernel. Otherwise both are padded to one width ``r``, each of z's legs is
     contracted with the uniform boundary matrix (:py:func:`ut3_zipper_boundary`), which leaves it in theta's
-    slots, and the kernel contracts the legs slot by slot (``None``); the caller cuts the output back to
+    slots, and the kernel contracts the legs slot by slot (``'open'``); the caller cuts the output back to
     theta's width."""
-    if isinstance(left_boundary, str) and isinstance(right_boundary, str):
+    if all(isinstance(b, str) and b == 'ones' for b in (left_boundary, right_boundary)):
         return _masked_core_pair(z), _masked_core_pair(theta), 'ones'
     xnp, _, _ = get_backend(True, tree_contains_jax((z[:2], theta[:2], left_boundary, right_boundary)))
     r = max(z[1].shape[-1], theta[1].shape[-1])
@@ -837,7 +838,7 @@ def _corewise_inputs(
     z_tt = xnp.concatenate([G0_Caib[None], z_tt[1:]], axis=0)
     Gf_Caib = contractions.contract('Caix,Cxb->Caib', z_tt[-1], Q_R)
     z_tt = xnp.concatenate([z_tt[:-1], Gf_Caib[None]], axis=0)
-    return (z_tk, z_tt), _masked_core_pair(theta), None
+    return (z_tk, z_tt), _masked_core_pair(theta), 'open'
 
 
 def _cut_to(
@@ -893,11 +894,11 @@ def ut3_inner_product_corewise_transpose(
         ],  # the point: its raw cores are the variables
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
-        ] = 'ones',  # None or a vector needs rZ[0] = r[0], the real lengths
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+        ] = 'ones',  # 'open' or a vector needs rZ[0] = r[0], the real lengths
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
-        ] = 'ones',  # None or a vector needs rZ[d] = r[d], the real lengths
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+        ] = 'ones',  # 'open' or a vector needs rZ[d] = r[d], the real lengths
 ) -> Tuple[
     Annotated[NDArray, Spec(name='Tucker gradient', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
     Annotated[NDArray, Spec(name='TT gradient',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
@@ -943,11 +944,11 @@ def ut3_precompute_inner_product_sweep(
         ],  # the point
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
-        ] = 'ones',  # None or a vector needs rZ[0] = r[0], the real lengths
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+        ] = 'ones',  # 'open' or a vector needs rZ[0] = r[0], the real lengths
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
-        ] = 'ones',  # None or a vector needs rZ[d] = r[d], the real lengths
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+        ] = 'ones',  # 'open' or a vector needs rZ[d] = r[d], the real lengths
 ) -> Tuple[
     Annotated[
         Tuple[
@@ -1129,11 +1130,11 @@ def ut3_inner_product_corewise_hessian(
         ],
 
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
-        ] = 'ones',  # None or a vector needs rZ[0] = r[0], the real lengths
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+        ] = 'ones',  # 'open' or a vector needs rZ[0] = r[0], the real lengths
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
-        ] = 'ones',  # None or a vector needs rZ[d] = r[d], the real lengths
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+        ] = 'ones',  # 'open' or a vector needs rZ[d] = r[d], the real lengths
 ) -> Tuple[
     Annotated[NDArray, Spec(shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],            # Tucker block of K_z theta_hat
     Annotated[NDArray, Spec(shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],  # TT block of K_z theta_hat

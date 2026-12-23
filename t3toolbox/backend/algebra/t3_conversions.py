@@ -29,12 +29,12 @@ def t3_to_dense(
             Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
 ) -> Annotated[NDArray, Spec(shape='C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]')]:
     """The dense tensor of a Tucker tensor train, with its boundary legs closed or open as given.
 
-    An open leg (``None``) is an axis of the result: the left leg before the modes, the right leg after.
+    An open leg (``'open'``) is an axis of the result: the left leg before the modes, the right leg after.
     See :doc:`/boundary_legs`.
     """
     match_types(t3_to_dense, locals())
@@ -45,8 +45,8 @@ def t3_to_dense(
 def t3_to_dense_chain(
         tucker_cores:    Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(n[i], N[i])')],
         tt_cores:        Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
 ) -> Annotated[NDArray, Spec(shape='C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]')]:
     """Chain-contract (Tucker-absorbed) TT cores into a dense tensor -- the representation-agnostic core
     of :py:func:`t3_to_dense`, with the same boundary arguments.

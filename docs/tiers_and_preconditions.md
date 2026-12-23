@@ -13,7 +13,7 @@ Each tier adds mathematical structure, and its functions state the preconditions
 |---|---|---|---|
 | 0 | a network of arrays | shapes that fit | `to_dense`, `+`, `*`, `entries`, `apply`, `probe` and their transposes, `segment`, `concatenate` |
 | 1 | linear spaces and their duals | the same frame; a vector or a covector | sums of tangents, a tangent's `to_t3`, the bare `coordinate_dot`, the corewise vectors |
-| 2 | the metric | an orthonormal frame; each boundary leg open or of size 1 | `MANIFOLD.inner`, `riesz`, `gauged`, `pair`, `project_ambient`, `transport` |
+| 2 | the metric | an orthonormal frame | `MANIFOLD.inner`, `riesz`, `gauged`, `pair`, `project_ambient`, `transport` |
 | 3 | the manifold | minimal ranks, as a caveat | `tangent_space_dimension`, a retraction that keeps the ranks, the curvature of the exact Hessian |
 | 4 | optimization | a tied start on a shared geometry, conditioning, tolerances | the optimizers, `fitting` |
 
@@ -34,7 +34,7 @@ mode, or read from the numbers, and then runs in safe mode only ([numerical cont
 | | Checked from shapes: raises in every mode | Checked from numbers: in safe mode only |
 |---|---|---|
 | **Algebraic reason** | shapes fit; stacks are equal; a vector where a vector is needed, a covector where a covector is | two tangents are at the same frame; a vector on a shared geometry is tied |
-| **Analytic reason** | each boundary leg is open or of size 1, for the metric and the gauge ([boundary legs](boundary_legs.md#the-metric-and-the-gauge-need-each-leg-open-or-of-size-1)) | the frame is orthonormal |
+| **Analytic reason** | a tensor projected onto a tangent space has boundary legs of the sizes of the frame's ([boundary legs](boundary_legs.md#the-metric-counts-the-legs-in)) | the frame is orthonormal |
 
 A property that only governs what a result means is a **caveat** and is not checked: gauged coordinates under the
 bare coordinate dot, and minimal ranks everywhere
@@ -44,7 +44,7 @@ bare coordinate dot, and minimal ranks everywhere
 
 A chain is a segment in an environment. A T3, a frame or a tangent may have boundary legs of any size; the caller
 knows the rest of the network and supplies what a function needs of it, with `left_boundary=` and `right_boundary=`.
-With nothing supplied, the chain is closed with ones. Legs of size 1 are the common case, not something the library
+With nothing supplied, a value is that of the chain closed with ones; a function that returns a T3 or a frame keeps the legs. Legs of size 1 are the common case, not something the library
 assumes. [Boundary legs](boundary_legs.md)
 
 ## Limitations

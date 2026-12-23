@@ -155,18 +155,18 @@ decided before any shape is matched.
 
 | Tag | Set by | Read by |
 |---|---|---|
-| `left_open`, `right_open` | an argument named `left_boundary` or `right_boundary`: the end is open if and only if it is `None` (or a boolean of the tag's name in `given`) | a bracketed leg with nothing else written, `[(r[0],)]`, `[(r[d],)]`: present at an open end ([Boundary legs](boundary_legs.md)) |
+| `left_open`, `right_open` | an argument named `left_boundary` or `right_boundary`: the end is open if and only if it is `'open'` (or a boolean of the tag's name in `given`) | a bracketed leg with nothing else written, `[(r[0],)]`, `[(r[d],)]`: present at an open end ([Boundary legs](boundary_legs.md)) |
 | a flag | a boolean in `given`, or the parameter of that name in `match_types(f, locals())` | a term that writes its guard, `[W if not sum_over_samples]` |
 | `form` | the containers of the arguments that say `ragged or uniform` | section 5 |
 
 ```python
 >>> dense = 'shape=C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]'
->>> left = "'ones' | None | (r[0],) | C+(r[0],)"
+>>> left = "'open' | 'ones' | (r[0],) | C+(r[0],)"
 >>> s = match_types('to_dense', cores=(cores, 'len=d, elm_shape=C+(r[i], n[i], r[i+1])'),
-...                 left_boundary=(np.ones((7, 1)), left), right_boundary=(None, "'ones' | None"),
+...                 left_boundary=(np.ones((7, 1)), left), right_boundary=('open', "'open' | 'ones'"),
 ...                 result=(np.zeros((7, 8, 9, 2)), dense))
 >>> dict(s.tags), dict(s.took), s['N']
-({'left_open': False, 'right_open': True}, {'right_boundary': 'None', 'left_boundary': 'shape=C+(r[0],)'}, (8, 9))
+({'left_open': False, 'right_open': True}, {'right_boundary': "'open'", 'left_boundary': 'shape=C+(r[0],)'}, (8, 9))
 
 ```
 
@@ -297,7 +297,7 @@ ValueError: f: w has shape (2, 5): 2 axes, where its pattern needs at least 3: C
 ```
 
 Where an argument's pattern has a bracketed term that is present in this call, the refusal adds a line saying so:
-`left_boundary is None, so c carries the leg (r[0],)`.
+`left_boundary is 'open', so c carries the leg (r[0],)`.
 
 A pattern that cannot be read raises `SyntaxError`, and so does a call whose patterns contradict each other: those
 are mistakes in the calling function, not in its caller. A named pattern is read when its module is imported, a
@@ -349,7 +349,7 @@ module is imported. Words on the letters (`n[i] = nD[i] + nU[i]`) are not a type
 | a class whose fields state their types | an object of it (below) |
 
 `NDArray` and `RaggedOrUniform` are in `t3toolbox.backend.base.common`. A parameter whose annotation states no pattern is not
-read, but for `left_boundary` and `right_boundary`, whose `None` sets a tag (section 4).
+read, but for `left_boundary` and `right_boundary`, whose `'open'` sets a tag (section 4).
 
 ```python
 >>> from t3toolbox.backend.base.common import RaggedOrUniform

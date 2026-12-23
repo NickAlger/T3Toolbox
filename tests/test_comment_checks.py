@@ -146,7 +146,7 @@ class TestSelfConsistency(unittest.TestCase):
     def test_stacks(self):
         self.assertEqual(problems('shape=W+K+C+(n,)'), [])
         self.assertEqual(problems('shape=C+K+(n,)'), ['stacks: C+K, not in the order W, K, C'])
-        self.assertEqual(problems("'ones' | None | (r[0],) | C+(r[0],) | W+C+(r[0],)"), [])   # each member alone
+        self.assertEqual(problems("'open' | 'ones' | (r[0],) | C+(r[0],) | W+C+(r[0],)"), [])   # each member alone
 
 
 SEAM = '''
@@ -404,7 +404,7 @@ def converted(
         *,
         none:    typ.Sequence[int] = None,                                 # None | len=d
         maybe:   typ.Optional[typ.Sequence[int]] = None,                   # None | len=d
-        ones:    typ.Union[NDArray, None] = 'ones',                        # 'ones' | None | shape=C+(r,)
+        ones:    typ.Union[NDArray, None] = 'ones',                        # 'open' | 'ones' | shape=C+(r,)
         lit:     typ.Union[NDArray, typ.Literal['ones']] = 'ones',         # 'ones' | shape=C+(r,)
         word:    typ.Union[NDArray, str] = 'ones',                         # 'ones' | shape=C+(r,)
 ) -> typ.Tuple[
@@ -441,6 +441,7 @@ class TestAnnotationAgainstComment(unittest.TestCase):
             'converted arr: the comment allows array, annotated typ.Sequence[NDArray]',
             'converted missing: the comment allows array, annotated nothing',
             'converted none: the comment allows None, annotated typ.Sequence[int]',
+            "converted ones: the comment allows 'open', annotated NDArray | None",
             "converted ones: the comment allows 'ones', annotated NDArray | None",
             'converted ->[1]: a tuple of 2 parts, annotated typ.Tuple[NDArray, ...]'})
         self.assertEqual(counts['functions examined'], 1)                     # not_converted is not
@@ -464,7 +465,7 @@ def good(
             Annotated[Sequence[NDArray], Spec(name='D', space='X', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='G', space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],   # words beside a pattern
-        left_boundary:  Union[None, Literal['ones']] = 'ones',
+        left_boundary:  Literal['open', 'ones'] = 'ones',
         k:     int = 3,
         who:   str = None,
 ) -> Tuple[
@@ -605,7 +606,7 @@ class TestCallsOnAnnotations(unittest.TestCase):
         self.assertEqual((x.cls, x.readings, x.name, x.space), (
             'read', ((None, '(D, G), each len=d, elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])'),), None, 'X'))
         self.assertEqual((z.readings, z.name, z.space), (((None, 'shape=C'),), 'z', 'Y*'))
-        self.assertEqual(records['good', 'left_boundary'].readings, ((None, "'ones' | None"),))
+        self.assertEqual(records['good', 'left_boundary'].readings, ((None, "'open' | 'ones'"),))
         self.assertEqual(records['good', '->[1]'].cls, 'words')               # a comment, where there is no pattern
         self.assertEqual((records['unreadable', 'x'].cls, records['unreadable', 'y'].readings),
                          ('unreadable', ((None, 'shape=(d,)+C+(n,), real=(mn[i],)'),)))

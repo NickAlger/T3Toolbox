@@ -80,8 +80,8 @@ def ut3_squash_tails(
                 Spec(name='masks')
             ],
         ],
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
@@ -101,7 +101,7 @@ def ut3_squash_tails(
 
     The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_squash_tails`. A closing vector
     has the leg's real length (the number of real slots of its end mask, which may have gaps) and closes the
-    real slots in order. A closed end is left with slot 0 real; an end given ``None`` is left as it is. The
+    real slots in order. A closed end is left with slot 0 real; an end given ``'open'`` is left as it is. The
     supercores are masked first, so junk in the padding never reaches the sum. See :doc:`/boundary_legs`.
     """
     match_types(ut3_squash_tails, locals())
@@ -112,8 +112,8 @@ def ut3_squash_tails(
     new_tt = tt_squash_tails(tt, b_L_Cr, b_R_Cr)
     # np (host): the one-slot boundary masks are static structure, not supercore data.
     one_slot = np.broadcast_to(prefix_mask(1, tt.shape[-1]), ttm.shape[1:])     # [True, False, ...]
-    new_ttm = np.concatenate([(ttm[0] if b_L_Cr is None else one_slot)[None], ttm[1:-1],
-                              (ttm[-1] if b_R_Cr is None else one_slot)[None]], axis=0)
+    new_ttm = np.concatenate([(ttm[0] if isinstance(b_L_Cr, str) else one_slot)[None], ttm[1:-1],
+                              (ttm[-1] if isinstance(b_R_Cr, str) else one_slot)[None]], axis=0)
     return tk, new_tt, shape, (tkm, new_ttm)
 
 

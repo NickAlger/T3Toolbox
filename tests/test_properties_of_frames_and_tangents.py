@@ -16,7 +16,7 @@ from t3toolbox.backend.base.type_patterns import signature_statements
 
 T3, UT3 = t3t.TuckerTensorTrain, t3t.UniformTuckerTensorTrain
 SHAPE = (6, 5, 7)
-OPEN = dict(left_boundary=None, right_boundary=None)
+OPEN = dict(left_boundary='open', right_boundary='open')
 RANKS = [((2, 3, 2), (1, 2, 2, 1)), ((5, 5, 6), (1, 3, 2, 1)), ((2, 3, 2), (2, 3, 2, 3)), ((3, 2, 4), (2, 7, 2, 2))]
 
 
@@ -51,7 +51,7 @@ class TestTheReturns(unittest.TestCase):
         for uniform, x in points():
             Frame, make = (ubv.UT3Frame, ubv.ut3_orthogonal_representations) if uniform else (bvf.T3Frame, bvf.t3_orthogonal_representations)
             for legs in ({}, OPEN):
-                f = make(x, **legs).frame
+                f = make(x).frame
                 asked += self.check(Frame.reverse, f.reverse(), self=f)
                 asked += self.check(Frame.segment, f.segment(1), self=f)
                 asked += self.check(Frame.random_orthogonal_like, Frame.random_orthogonal_like(f))
@@ -69,17 +69,17 @@ class TestTheReturns(unittest.TestCase):
             Point, make, svd = ((ubv.UT3BasePoint, ubv.ut3_orthogonal_representations, ubv.ut3svd_orthogonal_representations) if uniform
                                 else (bvf.T3BasePoint, bvf.t3_orthogonal_representations, bvf.t3svd_orthogonal_representations))
             for legs in ({}, OPEN):
-                p = make(x, **legs)
+                p = make(x)
                 self.check(make, p, x=x)
-                q, *svals = svd(x, max_tt_ranks=2, **legs)
+                q, *svals = svd(x, max_tt_ranks=2)
                 self.check(svd, q, 'return[0]')
                 self.check(Point.reverse, p.reverse(), self=p)
                 self.check(Point.segment, p.segment(0, 2), self=p)
                 self.check(Point.to_ut3 if uniform else Point.to_t3, p.to_ut3() if uniform else p.to_t3(), self=p)
-                self.assertTrue(np.all(p.as_tangent().is_gauged(**legs)))
+                self.assertTrue(np.all(p.as_tangent().is_gauged()))
                 if uniform:
                     self.check(Point.squash_tails, p.squash_tails(), self=p)
-                    sigma = t3w.UT3Weights(*svals, x.t3svd(max_tt_ranks=2, **legs)[0].masks)
+                    sigma = t3w.UT3Weights(*svals, x.t3svd(max_tt_ranks=2)[0].masks)
                     W = t3w.UT3FrameWeights.from_ut3weights(sigma)
                     self.check(t3w.UT3FrameWeights.from_ut3weights, W, weights=sigma)
                     self.check(t3w.UT3FrameWeights.reciprocal, W.reciprocal(), self=W)
@@ -91,8 +91,8 @@ class TestTheReturns(unittest.TestCase):
         for uniform, x in points():
             Tangent = ubv.UT3Tangent if uniform else bvf.T3Tangent
             for legs in ({}, OPEN):
-                v = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x, **legs).frame, (3,), **legs)            # gauged
-                self.assertTrue(np.all(v.normalized(**legs).is_gauged(**legs)))
+                v = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x).frame, (3,))            # gauged
+                self.assertTrue(np.all(v.normalized().is_gauged()))
                 self.check(Tangent.reverse, v.reverse(), self=v)
                 self.check(Tangent.segment, v.segment(1), self=v)
                 if not uniform:

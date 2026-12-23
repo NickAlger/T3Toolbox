@@ -70,7 +70,7 @@ class TestTheRewrites(unittest.TestCase):
         self.assertEqual(c.weak, weak)
 
     def test_as_written(self):
-        c = read("'ones' | None | (r[0],) | C+(r[0],)")
+        c = read("'open' | 'ones' | (r[0],) | C+(r[0],)")
         self.assertEqual((c.cls, c.rewrites), ('read', ()))
         for text in ('None | ragged or uniform, len=d, elm_shape=C+(n[i],)', 'None | HOST bool, shape=(n,)',
                      'None | (V, H), each len=d, elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])'):
@@ -257,9 +257,9 @@ class TestTestMode(unittest.TestCase):
 
     def test_the_boundary_tag_comes_from_the_argument_even_when_its_comment_is_words(self):
         def boundary(a, left_boundary):
-            return a if left_boundary is None else a.sum(-1)     # an open end keeps the leg
+            return a if isinstance(left_boundary, str) else a.sum(-1)     # an open end keeps the leg
         h = _wrapped('tags', 'boundary', boundary)
-        h(np.zeros((2, 3)), None)
+        h(np.zeros((2, 3)), 'open')
         h(np.zeros((2, 3)), np.ones(3))
         h(np.zeros((2, 3)), np.ones(3)).shape
         self.assertEqual(_records('tags', 'boundary'), {'fit': 3})

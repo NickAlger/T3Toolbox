@@ -29,14 +29,21 @@ import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.algebra.algebra_types as A
 import t3toolbox.backend.sampling.sampling_types as S
-from t3toolbox.backend.base.type_patterns import class_pattern, match_types, signature_patterns, TypePattern
+from t3toolbox.backend.base.type_patterns import class_pattern, match_types, signature_patterns, type_pattern, TypePattern
 
 N, n, r, C, K = (10, 11, 12), (3, 4, 5), (2, 7, 6, 3), (8,), (9,)      # every size different
-OPEN = dict(left_boundary=None, right_boundary=None)
+OPEN = dict(left_boundary='open', right_boundary='open')
 
 
 def pads(s):
     return {argument: dict(widths) for argument, widths in s.pads.items()}
+
+
+def is_open(boundary):
+    return isinstance(boundary, str) and boundary == 'open'
+
+
+METRIC_BOUNDARY = type_pattern("'open' | 'ones'")                      # an argument without a vector
 
 
 class _Objects(unittest.TestCase):
@@ -46,12 +53,12 @@ class _Objects(unittest.TestCase):
     def setUpClass(cls):
         np.random.seed(0)
         cls.x = t3.TuckerTensorTrain.randn(N, n, r, stack_shape=C)
-        cls.point = bvf.t3_orthogonal_representations(cls.x, **OPEN)
+        cls.point = bvf.t3_orthogonal_representations(cls.x)
         cls.frame = cls.point.frame
-        cls.tangent = t3m.MANIFOLD.randn(cls.frame, tangent_stack_shape=K, **OPEN)
+        cls.tangent = t3m.MANIFOLD.randn(cls.frame, tangent_stack_shape=K)
         cls.ux = ut3.UniformTuckerTensorTrain.from_t3(cls.x)
-        cls.upoint = ubv.ut3_orthogonal_representations(cls.ux, **OPEN)
-        cls.utangent = t3m.MANIFOLD.randn(cls.upoint.frame, tangent_stack_shape=K, **OPEN)
+        cls.upoint = ubv.ut3_orthogonal_representations(cls.ux)
+        cls.utangent = t3m.MANIFOLD.randn(cls.upoint.frame, tangent_stack_shape=K)
         cls.frame_ranks = dict(nD=cls.frame.down_ranks, nU=cls.frame.up_ranks, rL=cls.frame.left_ranks,
                                rR=cls.frame.right_ranks)
 
@@ -133,7 +140,7 @@ class TestRaggedObjects(_Objects):
         self.refused(ValueError, r'centers.Vc\[0\] and frame.down\[0\] disagree on the number of axes of C',
                      frame=(frame, A.FRAME), centers=(coordinates, A.CENTERS))
         other = t3m.MANIFOLD.randn(bvf.t3_orthogonal_representations(
-            t3.TuckerTensorTrain.randn(N, n, r, stack_shape=(7,)), **OPEN).frame, tangent_stack_shape=K, **OPEN)
+            t3.TuckerTensorTrain.randn(N, n, r, stack_shape=(7,))).frame, tangent_stack_shape=K)
         self.refused(ValueError, r'coordinates.V\[0\] and frame.down\[0\] disagree on C',
                      frame=(frame, A.FRAME), coordinates=(other.coordinates, A.COORDINATES))
         self.refused(ValueError, r'coordinates.H\[0\] has shape \(9, 8, 3, 10\)(.*\n)*.*order \(H, V\)',
@@ -181,14 +188,14 @@ class TestRaggedObjects(_Objects):
     def test_boundaries_of_the_algebra(self):
         x, frame = (self.x.data, A.T3), (self.frame.data, A.FRAME)
         coordinates = (self.tangent.coordinates, A.COORDINATES)
-        for value, took in (('ones', "'ones'"), (None, 'None')):
-            s = match_types('f', frame=frame, left_boundary=(value, A.METRIC_BOUNDARY),
-                            right_boundary=(value, A.METRIC_BOUNDARY))
+        for value, took in (('ones', "'ones'"), ('open', "'open'")):
+            s = match_types('f', frame=frame, left_boundary=(value, METRIC_BOUNDARY),
+                            right_boundary=(value, METRIC_BOUNDARY))
             self.assertEqual((dict(s.took), s['left_open'], s['right_open']),
-                             ({'left_boundary': took, 'right_boundary': took}, value is None, value is None))
+                             ({'left_boundary': took, 'right_boundary': took}, value == 'open', value == 'open'))
         self.refused(TypeError, r'left_boundary must be one of', frame=frame,
-                     left_boundary=(np.ones(2), A.METRIC_BOUNDARY))
-        for left, right, took in (('ones', None, ("'ones'", 'None')), (np.ones(2), np.ones(C + (3,)),
+                     left_boundary=(np.ones(2), METRIC_BOUNDARY))
+        for left, right, took in (('ones', 'open', ("'ones'", "'open'")), (np.ones(2), np.ones(C + (3,)),
                                                                         ('shape=(r[0],)', 'shape=C+(r[d],)'))):
             s = match_types('f', x=x, left_boundary=(left, A.T3_LEFT_BOUNDARY),
                             right_boundary=(right, A.T3_RIGHT_BOUNDARY))
@@ -359,9 +366,9 @@ class TestSamplingObjects(_Objects):
 
     def test_the_value_of_each_kind_with_each_boundary(self):
         x, W, F = self.x, self.W, self.F
-        boundaries = ((('ones', 'ones'), ("'ones'", "'ones'")), ((None, None), ('None', 'None')),
+        boundaries = ((('ones', 'ones'), ("'ones'", "'ones'")), (('open', 'open'), ("'open'", "'open'")),
                       ((np.ones(W + C + (2,)), np.ones(3)), ('shape=W+C+(r[0],)', 'shape=(r[d],)')),
-                      ((np.ones(2), None), ('shape=(r[0],)', 'None')))
+                      ((np.ones(2), 'open'), ('shape=(r[0],)', "'open'")))
         for (left, right), took in boundaries:
             with self.subTest(took=took):
                 sides = dict(left_boundary=(left, S.SAMPLING_LEFT_BOUNDARY),
@@ -374,15 +381,15 @@ class TestSamplingObjects(_Objects):
                                 **sides)
                 self.assertEqual((s['F'], s['W'], s['C'], s['N'], s['r']), (F, W, C, N, r))
                 self.assertEqual((s.took['left_boundary'], s.took['right_boundary']), took)
-                self.assertEqual((s['left_open'], s['right_open']), (left is None, right is None))
-                legs = ((2,) if left is None else ()) + ((3,) if right is None else ())
+                self.assertEqual((s['left_open'], s['right_open']), (is_open(left), is_open(right)))
+                legs = ((2,) if is_open(left) else ()) + ((3,) if is_open(right) else ())
                 self.assertEqual((a.shape, e.shape), (F + W + C + legs, W + C + legs))
         z = x.probe(self.ww, order=self.order)
         closed = dict(left_boundary=('ones', S.SAMPLING_LEFT_BOUNDARY),
                       right_boundary=('ones', S.SAMPLING_RIGHT_BOUNDARY))
         self.refused(ValueError, r'z\[0\] and x.tucker_cores\[0\] disagree on C', x=(x.data, A.T3),
                      z=(z, S.PROBE_VALUE), given=self.given,
-                     left_boundary=(None, S.SAMPLING_LEFT_BOUNDARY), right_boundary=('ones', S.SAMPLING_RIGHT_BOUNDARY))
+                     left_boundary=('open', S.SAMPLING_LEFT_BOUNDARY), right_boundary=('ones', S.SAMPLING_RIGHT_BOUNDARY))
         self.refused(ValueError, r'a and given disagree on F', x=(x.data, A.T3), ww=(self.ww, S.INPUT_JETS),
                      a=(x.apply(self.ww, order=self.order), S.APPLY_VALUE), given={'F': (3, 3)}, **closed)
         self.refused(ValueError, r'e and index\[0\] disagree on W', x=(x.data, A.T3), index=(self.index, S.INDEX),
@@ -461,7 +468,7 @@ class TestWorkedExamples(_Objects):
 
     ZIPPER = dict(A='ragged or uniform, len=d, elm_shape=K+C+(rA[i], n[i], rA[i+1])',
                   B='ragged or uniform, len=d, elm_shape=C+(rB[i], n[i], rB[i+1])',
-                  left="'ones' | None | (r,) | C+(r,)", start='None | shape=K+C+(rA[0], rB[0])')
+                  left="'open' | 'ones' | (r,) | C+(r,)", start='None | shape=K+C+(rA[0], rB[0])')
 
     def parse_zipper(self, coresA, coresB, left_boundary='ones', start=None):
         return match_types('tt_zipper_left_to_right', coresA=(coresA, self.ZIPPER['A']),
@@ -474,7 +481,7 @@ class TestWorkedExamples(_Objects):
         self.assertEqual((s['d'], s['K'], s['C'], s['n'], s['rA'], s['rB'], s['r']), (3, K, C, n, (2, 4, 9, 1), r, 2))
         self.assertEqual((s['form'], s['left_open'], dict(s.took)),
                          ('ragged', False, {'start': 'None', 'left_boundary': 'shape=C+(r,)'}))
-        s = self.parse_zipper(a.tt_cores, self.x.tt_cores, left_boundary=None, start=np.ones(K + C + (2, 2)))
+        s = self.parse_zipper(a.tt_cores, self.x.tt_cores, left_boundary='open', start=np.ones(K + C + (2, 2)))
         self.assertEqual((s['left_open'], s.took['start']), (True, 'shape=K+C+(rA[0], rB[0])'))
         ua = ut3.UniformTuckerTensorTrain.from_t3(a)
         s = self.parse_zipper(ua.tt_supercore, self.ux.tt_supercore)
@@ -496,8 +503,7 @@ class TestWorkedExamples(_Objects):
         point_ranks = s['rL'][:d] + (s['rR'][d],)                           # the point's TT ranks, written out
         self.assertEqual(point_ranks, tuple(G.shape[-3] for G in self.point.to_t3().tt_cores) + (r[3],))
         other = t3.TuckerTensorTrain.randn(N, n, r, stack_shape=(7,))
-        wrong = t3m.MANIFOLD.randn(bvf.t3_orthogonal_representations(other, **OPEN).frame, tangent_stack_shape=K,
-                                   **OPEN)
+        wrong = t3m.MANIFOLD.randn(bvf.t3_orthogonal_representations(other).frame, tangent_stack_shape=K)
         with self.assertRaisesRegex(ValueError, r'^tv_retract: coordinates.V\[0\] and frame.down\[0\] disagree on C'):
             match_types('tv_retract', frame=(frame, A.FRAME), centers=(centers, A.CENTERS),
                         coordinates=(wrong.coordinates, A.COORDINATES))
@@ -509,9 +515,9 @@ class TestWorkedExamples(_Objects):
     def test_06_tv_to_dense(self):
         frame, coordinates = self.frame.data, self.tangent.coordinates
         RETURN = 'shape=K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]'
-        cases = (('ones', 'ones', "'ones'", "'ones'"), (None, None, 'None', 'None'),
+        cases = (('ones', 'ones', "'ones'", "'ones'"), ('open', 'open', "'open'", "'open'"),
                  (np.ones(2), np.ones(C + (3,)), 'shape=(rL[0],)', 'shape=C+(rR[d],)'),
-                 (np.ones(K + C + (2,)), None, 'shape=K+C+(rL[0],)', 'None'))
+                 (np.ones(K + C + (2,)), 'open', 'shape=K+C+(rL[0],)', "'open'"))
         for left, right, took_left, took_right in cases:
             with self.subTest(took=(took_left, took_right)):
                 dense = tv_operations.tv_to_dense(frame, coordinates, left, right)
@@ -519,9 +525,9 @@ class TestWorkedExamples(_Objects):
                                 left_boundary=(left, A.TANGENT_LEFT_BOUNDARY),
                                 right_boundary=(right, A.TANGENT_RIGHT_BOUNDARY), result=(dense, RETURN))
                 self.assertEqual(dict(s.took), {'left_boundary': took_left, 'right_boundary': took_right})
-                self.assertEqual((s['left_open'], s['right_open'], s['K'], s['C']), (left is None, right is None, K, C))
+                self.assertEqual((s['left_open'], s['right_open'], s['K'], s['C']), (is_open(left), is_open(right), K, C))
                 self.assertEqual(dense.shape,
-                                 K + C + ((2,) if left is None else ()) + N + ((3,) if right is None else ()))
+                                 K + C + ((2,) if is_open(left) else ()) + N + ((3,) if is_open(right) else ()))
         common = dict(frame=(frame, A.FRAME), coordinates=(coordinates, A.COORDINATES),
                       right_boundary=('ones', A.TANGENT_RIGHT_BOUNDARY))
         with self.assertRaisesRegex(ValueError, r'^tv_to_dense: left_boundary and frame.up\[0\] disagree on rL\[0\]'):
@@ -530,7 +536,7 @@ class TestWorkedExamples(_Objects):
             match_types('tv_to_dense', **common, left_boundary=(np.ones((4,) + K + C + (2,)), A.TANGENT_LEFT_BOUNDARY))
         with self.assertRaisesRegex(ValueError, r'^tv_to_dense: result '):    # a closed end, and a result with its leg
             match_types('tv_to_dense', **common, left_boundary=('ones', A.TANGENT_LEFT_BOUNDARY),
-                        result=(tv_operations.tv_to_dense(frame, coordinates, None, 'ones'), RETURN))
+                        result=(tv_operations.tv_to_dense(frame, coordinates, 'open', 'ones'), RETURN))
 
     def parse_data_metric(self, order, r_, block_weight, full_weight, minibatch_scale):
         return match_types('probe_data_metric', r=(r_, 'r: Y*, ragged or uniform, len=d, elm_shape=F+W+K+C+(N[i],)'),
@@ -569,7 +575,7 @@ class TestWorkedExamples(_Objects):
 
     def test_08_tv_probe_transpose(self):
         x = t3.TuckerTensorTrain.randn(N, n, (2, 7, 6, 1), stack_shape=C)
-        frame = bvf.t3_orthogonal_representations(x, left_boundary=None).frame
+        frame = bvf.t3_orthogonal_representations(x).frame
         order, F, W, K5 = (1,), (2,), (6,), (5,)
         ww = [np.random.randn(*(F + W + (Ni,))) for Ni in N]
         C_PATTERN = 'c: P*⊗V_i, len=d, elm_shape=F+W+K+C+[(rL[0],)]+(N[i],)+[(rR[d],)]'
@@ -587,7 +593,7 @@ class TestWorkedExamples(_Objects):
                                right_boundary=(right, S.SAMPLING_RIGHT_BOUNDARY.renamed(r='rR')),
                                given={'F': F, 'sum_over_samples': sum_over_samples}, **blocks)
         open_c = [np.random.randn(*(F + W + K5 + C + (2, Ni))) for Ni in N]      # the left leg open: c carries it
-        s = parse(open_c, True, None, 'ones')
+        s = parse(open_c, True, 'open', 'ones')
         self.assertEqual((s['W'], s['K'], s['C'], s['rL'], s['rR']), (W, K5, C, frame.left_ranks, frame.right_ranks))
         self.assertEqual(dict(s.tags),
                          {'sum_over_samples': True, 'left_open': True, 'right_open': False, 'form': 'ragged'})
@@ -595,9 +601,9 @@ class TestWorkedExamples(_Objects):
         s = parse(closed_c, False, np.ones(W + C + (2,)), 'ones')                # W kept on the returned blocks
         self.assertEqual((s['K'], s.took['left_boundary'], s['sum_over_samples']), (K5, 'shape=W+C+(rL[0],)', False))
         with self.assertRaises(ValueError) as raised:                             # refused in the name of c
-            parse(closed_c, True, None, 'ones', returns=False)
+            parse(closed_c, True, 'open', 'ones', returns=False)
         self.assertRegex(str(raised.exception), r'^tv_probe_transpose: c\[0\] ')
-        self.assertIn('\n    left_boundary is None, so c carries the leg (rL[0],)', str(raised.exception))
+        self.assertIn('\n    left_boundary is \'open\', so c carries the leg (rL[0],)', str(raised.exception))
         with self.assertRaisesRegex(ValueError, r'^tv_probe_transpose: c\[2\] and frame.down\[2\] disagree on N\[2\]'):
             parse(closed_c[:2] + [closed_c[2][..., :11]], True, 'ones', 'ones', returns=False)
 
@@ -615,13 +621,13 @@ class TestWorkedExamples(_Objects):
 
     def test_10_the_helper_that_only_validates_is_its_callers_parse(self):
         x = t3.TuckerTensorTrain.randn(N, n, (2, 7, 6, 1))
-        frame = bvf.t3_orthogonal_representations(x, left_boundary=None).frame
+        frame = bvf.t3_orthogonal_representations(x).frame
 
         def parse(left='ones', right='ones'):
-            return match_types('MANIFOLD.inner', frame=(frame.data, A.FRAME), left_boundary=(left, A.METRIC_BOUNDARY),
-                               right_boundary=(right, A.METRIC_BOUNDARY),
+            return match_types('MANIFOLD.inner', frame=(frame.data, A.FRAME), left_boundary=(left, METRIC_BOUNDARY),
+                               right_boundary=(right, METRIC_BOUNDARY),
                                notes={'left_boundary': 'A vector closes the leg: squash it first.'})
-        s = parse(left=None)
+        s = parse(left='open')
         self.assertEqual((s['left_open'], s['rL'][0], s['right_open'], s['rR'][s['d']]), (True, 2, False, 1))
         s = parse()                                                         # closed and wider than 1: a line of Python
         self.assertTrue(not s['left_open'] and s['rL'][0] != 1)

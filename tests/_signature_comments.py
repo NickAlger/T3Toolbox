@@ -202,7 +202,7 @@ def _annotated_elements(node, path: str, namespace=None) -> typ.Iterator[typ.Tup
 def annotated_targets(function, namespace: typ.Optional[typ.Dict[str, typ.Any]] = None) -> typ.Dict[str, ast.AST]:
     """target -> annotation, for each parameter and each element of the return whose annotation states a pattern: a
     ``Spec``, or, given the module's ``namespace``, a class whose fields state their types. As in the library
-    (``signature_patterns``), a boundary argument states one with ``None`` and ``'ones'`` alone; here only where the
+    (``signature_patterns``), a boundary argument states one with ``'open'`` and ``'ones'`` alone; here only where the
     signature writes a ``Spec`` somewhere, since elsewhere a comment states it."""
     parameters = _parameters(function)
     out = {p.arg: p.annotation for p in parameters if _has_spec(p.annotation, namespace)}
@@ -370,7 +370,7 @@ _CLAIM = re.compile(r'''
 
 def claims_shape(text: str) -> bool:
     """Whether a comment claims a shape, a value or a container (and so is not words); also a boundary argument of the
-    metric, ``'ones' | None``, whose alternatives are a quoted string and ``None``."""
+    metric, ``'open' | 'ones'``, whose alternatives are a quoted string and ``None``."""
     head = text.split(';')[0].strip()
     return bool(_CLAIM.search(text)) or head in ('C', 'K', 'W', 'K+C', 'W+K+C', 'stack') or \
         _STRINGS_AND_NONE.fullmatch(head) is not None

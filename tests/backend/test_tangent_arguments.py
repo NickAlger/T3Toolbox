@@ -25,8 +25,8 @@ def _t3(rng, shape, tucker_ranks, tt_ranks, stack=()):
     return tucker, tt
 
 
-def _frame_and_centers(rng, stack=(), tt_ranks=(1, 3, 2, 1), **legs):
-    return fvc.t3_orthogonal_representations(_t3(rng, (5, 6, 7), (2, 3, 2), tt_ranks, stack), **legs)
+def _frame_and_centers(rng, stack=(), tt_ranks=(1, 3, 2, 1)):
+    return fvc.t3_orthogonal_representations(_t3(rng, (5, 6, 7), (2, 3, 2), tt_ranks, stack))
 
 
 def _coordinates(rng, frame, K=(), C=None):
@@ -52,7 +52,7 @@ class TestRefusals(unittest.TestCase):
         lf = fvo.fv_lift_factors(frame, centers, 1e-3)
         y = tuple(tuple(rng.standard_normal((4,) + a.shape) for a in part) for part in fvo.fv_point_cores(frame, centers))
         y_wrong_end = (y[0], y[1][:-1] + (rng.standard_normal((4, 3, 2, 1, 2)),))   # the last bond is not rR[d] = 1
-        wide, wide_centers = _frame_and_centers(rng, stack=(3,), tt_ranks=(2, 3, 2, 1), left_boundary=None)
+        wide, wide_centers = _frame_and_centers(rng, stack=(3,), tt_ranks=(2, 3, 2, 1))
         rows = [
             ('tv_to_dense', 'coordinates', ValueError, lambda: tvo.tv_to_dense(frame, elsewhere)),
             ('tv_to_dense', 'frame', TypeError, lambda: tvo.tv_to_dense(v, frame)),                   # the wrong order
@@ -60,15 +60,15 @@ class TestRefusals(unittest.TestCase):
              lambda: tvo.tv_to_dense(frame, _coordinates(rng, frame, K=(4, 5)), rng.standard_normal((5, 3, 1)))),
             ('tv_orthogonal_gauge_projection', 'coordinates', ValueError,
              lambda: tvo.tv_orthogonal_gauge_projection(frame, elsewhere)),
-            ('tv_orthogonal_gauge_projection', 'left_boundary', TypeError,
-             lambda: tvo.tv_orthogonal_gauge_projection(frame, v, left_boundary=np.ones(1))),
             ('tv_oblique_gauge_projection', 'coordinates', ValueError,
              lambda: tvo.tv_oblique_gauge_projection(frame, _coordinates(rng, frame, C=(1,)))),     # size 1 for 3
-            ('tv_oblique_gauge_projection', 'left boundary leg', ValueError,
-             lambda: tvo.tv_oblique_gauge_projection(wide, _coordinates(rng, wide))),
             ('tv_to_t3', 'coordinates', ValueError, lambda: tvo.tv_to_t3(frame, elsewhere)),
             ('tv_project_t3_onto_tangent_space', 'x', ValueError,
              lambda: tvo.tv_project_t3_onto_tangent_space(frame, _t3(rng, (5, 6, 8), (2, 2, 2), (1, 2, 2, 1), (3,)))),
+            ('tv_project_t3_onto_tangent_space', 'left boundary leg', ValueError,
+             lambda: tvo.tv_project_t3_onto_tangent_space(wide, _t3(rng, (5, 6, 7), (2, 2, 2), (1, 2, 2, 1), (3,)))),
+            ('tv_project_dense_onto_tangent_space', 'left_boundary', ValueError,
+             lambda: tvo.tv_project_dense_onto_tangent_space(wide, rng.standard_normal((3, 5, 6, 7)), None, np.ones(3))),
             ('tv_project_dense_onto_tangent_space', 'Z', ValueError,
              lambda: tvo.tv_project_dense_onto_tangent_space(frame, rng.standard_normal((2, 5, 6, 7)))),
             ('tv_corewise_lift', 'coordinates', ValueError, lambda: tvo.tv_corewise_lift(frame, elsewhere, lf)),
@@ -111,12 +111,11 @@ class TestRefusals(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'^tv_to_dense: coordinates.V\[0\] has shape \(2, 5\)(.|\n)*C has 1 axis'):
             tvo.tv_to_dense(frame, _coordinates(rng, frame, C=()))
 
-    def test_a_closing_vector_is_refused_by_the_caller_named(self):
+    def test_a_refusal_names_the_caller_given(self):
         rng = np.random.default_rng(2)
         frame, _ = _frame_and_centers(rng)
-        with self.assertRaisesRegex(TypeError, r'^ManifoldGeometry.inner: left_boundary'):
-            tvo.tv_oblique_gauge_projection(frame, _coordinates(rng, frame), left_boundary=np.ones(1),
-                                            who='ManifoldGeometry.inner')
+        with self.assertRaisesRegex(ValueError, r'^ManifoldGeometry.inner: coordinates'):
+            tvo.tv_oblique_gauge_projection(frame, _coordinates(rng, frame, C=(2,))[:1] + ((),), who='ManifoldGeometry.inner')
 
 
 class TestAccepted(unittest.TestCase):
@@ -124,7 +123,7 @@ class TestAccepted(unittest.TestCase):
 
     def test_a_closing_vector_per_frame_is_shared_by_the_tangents_at_it(self):
         rng = np.random.default_rng(3)
-        frame, _ = _frame_and_centers(rng, stack=(2,), tt_ranks=(2, 3, 2, 3), left_boundary=None, right_boundary=None)
+        frame, _ = _frame_and_centers(rng, stack=(2,), tt_ranks=(2, 3, 2, 3))
         v = _coordinates(rng, frame, K=(4,))
         a, b = rng.standard_normal((2, 2)), rng.standard_normal((2, 3))       # C + (rL[0],), C + (rR[d],)
         dense = tvo.tv_to_dense(frame, v, a, b)
@@ -139,8 +138,8 @@ class TestAccepted(unittest.TestCase):
     def test_the_lift_transpose_takes_the_point_cores_shapes(self):
         """The last TT direction has the bonds of ``Hc[d-1]``, ``(rL[d-1], rR[d])``, not those of a left core."""
         rng = np.random.default_rng(4)
-        frame, centers = _frame_and_centers(rng, stack=(2,), tt_ranks=(1, 3, 2, 5), right_boundary=None)
-        lf = fvo.fv_lift_factors(frame, centers, 1e-2, right_boundary=None)
+        frame, centers = _frame_and_centers(rng, stack=(2,), tt_ranks=(1, 3, 2, 5))
+        lf = fvo.fv_lift_factors(frame, centers, 1e-2)
         v = _coordinates(rng, frame, K=(3,))
         y = tuple(tuple(rng.standard_normal((3,) + a.shape) for a in part) for part in fvo.fv_point_cores(frame, centers))
         self.assertNotEqual(frame[2][-1].shape[-1], frame[3][-1].shape[-1])  # rL[d] = 4, rR[d] = 5 here
@@ -176,9 +175,9 @@ class TestAccepted(unittest.TestCase):
 
     def test_a_tangents_dense_tensor_is_its_t3s(self):
         rng = np.random.default_rng(6)
-        frame, _ = _frame_and_centers(rng, stack=(2,), tt_ranks=(2, 3, 2, 3), left_boundary=None, right_boundary=None)
+        frame, _ = _frame_and_centers(rng, stack=(2,), tt_ranks=(2, 3, 2, 3))
         v = _coordinates(rng, frame, K=(4,))
-        legs = dict(left_boundary=None, right_boundary=None)
+        legs = dict(left_boundary='open', right_boundary='open')
         np.testing.assert_allclose(t3c.t3_to_dense(tvo.tv_to_t3(frame, v), **legs), tvo.tv_to_dense(frame, v, **legs),
                                    rtol=1e-12, atol=1e-12)
 

@@ -308,7 +308,7 @@ A chain is a segment in an environment: whatever the rest of a network contribut
 environment's data, the arguments `left_boundary=` and `right_boundary=`. The engine takes its plain member, a
 vector on each end bond: `b_left` on bond 0 (size `rL_0`) and `b_right` on bond `d` (size `rR_d`). Each is `'ones'`
 (the default), a vector with no stack, one per sample and base point (`W + C + (r,)`), or
-`None`, the leg open. The engine derives every start from them; no start is set by the caller:
+`'open'`, the leg open. The engine derives every start from them; no start is set by the caller:
 
 | Chain | Closed with ones (the default) | A given vector | The leg open |
 | --- | --- | --- | --- |

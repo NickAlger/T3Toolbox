@@ -17,8 +17,8 @@ behind those tables, the reasons for the less obvious entries, and how a check i
 The question to ask of a property is therefore not "is it usually true here?" but "is the result
 wrong without it?".
 
-Some preconditions are read from shapes and not from the numbers: the metric and the gauge of a frame need
-each boundary leg open or of size 1. Those are checked by the functions that need them, in every mode. The
+Some preconditions are read from shapes and not from the numbers: a tensor projected onto a tangent space
+needs boundary legs of the sizes of the frame's. Those are checked by the functions that need them, in every mode. The
 reason for a precondition (algebraic or analytic) and the way it is checked (from shapes or from numbers)
 are separate matters: [`../tiers_and_preconditions.md`](../tiers_and_preconditions.md).
 

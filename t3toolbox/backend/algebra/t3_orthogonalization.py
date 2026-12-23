@@ -8,11 +8,9 @@
 built from, the relative-orthogonalization helpers, and ``t3_orthogonality_residual`` (the
 non-enforcing checker behind the safe-mode orthogonal-frame precondition).
 """
-from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
+from typing import Annotated, Optional, Sequence, Tuple
 
 import t3toolbox.backend.base.linalg as linalg
-import t3toolbox.backend.base.contractions as contractions
-import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.tt_orthogonalization as orth
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import xcat, xprepend
@@ -279,8 +277,6 @@ def t3_left_svd_tt_core(
         max_rank:  Optional[int] = None,    # a cap on the kept rank k
         rtol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
         atol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
-
-        right_boundary: Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
 ) -> Tuple[
     Annotated[
         Tuple[
@@ -293,37 +289,24 @@ def t3_left_svd_tt_core(
 ]:
     '''Compute SVD of ith TT-core left unfolding and contract non-orthogonal factor into the TT-core to the right.
 
-    At the last core (``ii = d-1``) the factor goes into the right boundary leg: ``S V^T`` is contracted with
-    ``right_boundary`` (:doc:`/boundary_legs`), so the result closed with ones is the input closed with that
-    vector, and its right leg has the size ``k``. ``None`` there raises ``ValueError``: an open leg has nowhere to
-    take the factor. Elsewhere ``right_boundary`` is not read.
+    The last core has no TT-core to its right, so ``ii`` there raises ``ValueError``. To round the boundary leg away, close it first
+    (:py:func:`~t3toolbox.backend.algebra.t3_operations.t3_squash_tails`).
     '''
     s = match_types(t3_left_svd_tt_core, locals())
     d = s['d']
     ii = _mode('t3_left_svd_tt_core', ii, d)
+    if ii == d - 1:
+        raise ValueError('t3_left_svd_tt_core: ii = %d is the last TT core, which has none to its right to take the factor S V^T.' % ii)
     tucker_cores, tt_cores = x
 
     A0_a_i_b = tt_cores[ii]
     new_tt_cores = list(tt_cores)
 
-    if ii < d - 1:
-        A_a_i_x, B_x_j_c, ss_x = linalg.left_svd_pair(
-            A0_a_i_b, tt_cores[ii + 1], min_rank=min_rank, max_rank=max_rank, rtol=rtol, atol=atol,
-        )
-
-        new_tt_cores[ii] = A_a_i_x
-        new_tt_cores[ii + 1] = B_x_j_c
-    else:
-        if s['right_open']:
-            raise ValueError('t3_left_svd_tt_core: right_boundary is None, and at the last core (ii = %d) the factor '
-                             'goes into the right boundary leg; an open leg has nowhere to take it. Close the leg '
-                             "(right_boundary='ones' or a vector)." % ii)
-        b_R_Cb = tt_operations.tt_boundary_vector(right_boundary, A0_a_i_b, 'right')
-        U_i_a_x, ss_x, Vt_x_b = linalg.left_svd(
-            A0_a_i_b, min_rank=min_rank, max_rank=max_rank, rtol=rtol, atol=atol,
-        )
-        A_a_i_x = contractions.contract('Ciax,Cx,Cxb,Cb->Ciax', U_i_a_x, ss_x, Vt_x_b, b_R_Cb)
-        new_tt_cores[ii] = A_a_i_x
+    A_a_i_x, B_x_j_c, ss_x = linalg.left_svd_pair(
+        A0_a_i_b, tt_cores[ii + 1], min_rank=min_rank, max_rank=max_rank, rtol=rtol, atol=atol,
+    )
+    new_tt_cores[ii] = A_a_i_x
+    new_tt_cores[ii + 1] = B_x_j_c
 
     return (tuple(tucker_cores), tuple(new_tt_cores)), ss_x
 
@@ -338,8 +321,6 @@ def t3_right_svd_tt_core(
         max_rank:  Optional[int] = None,    # a cap on the kept rank k
         rtol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
         atol:      Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
-
-        left_boundary: Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
 ) -> Tuple[
     Annotated[
         Tuple[
@@ -352,35 +333,23 @@ def t3_right_svd_tt_core(
 ]:
     '''Compute SVD of ith TT-core right unfolding and contract non-orthogonal factor into the TT-core to the left.
 
-    At the first core (``ii = 0``) the factor goes into the left boundary leg: ``U S`` is contracted with
-    ``left_boundary`` (:doc:`/boundary_legs`), so the result closed with ones is the input closed with that
-    vector, and its left leg has the size ``k``. ``None`` there raises ``ValueError``: an open leg has nowhere to
-    take the factor. Elsewhere ``left_boundary`` is not read.
+    The first core has no TT-core to its left, so ``ii`` there raises ``ValueError``. To round the boundary leg away, close it first
+    (:py:func:`~t3toolbox.backend.algebra.t3_operations.t3_squash_tails`).
     '''
     s = match_types(t3_right_svd_tt_core, locals())
     ii = _mode('t3_right_svd_tt_core', ii, s['d'])
+    if ii == 0:
+        raise ValueError('t3_right_svd_tt_core: ii = 0 is the first TT core, which has none to its left to take the factor U S.')
     tucker_cores, tt_cores = x
 
     B0_b_j_c = tt_cores[ii]
     new_tt_cores = list(tt_cores)
 
-    if ii > 0:
-        A_a_i_x, B_x_j_c, ss_x = linalg.right_svd_pair(
-            tt_cores[ii - 1], B0_b_j_c, min_rank=min_rank, max_rank=max_rank, rtol=rtol, atol=atol,
-        )
-
-        new_tt_cores[ii-1] = A_a_i_x
-        new_tt_cores[ii] = B_x_j_c
-    else:
-        if s['left_open']:
-            raise ValueError('t3_right_svd_tt_core: left_boundary is None, and at the first core (ii = 0) the factor '
-                             'goes into the left boundary leg; an open leg has nowhere to take it. Close the leg '
-                             "(left_boundary='ones' or a vector).")
-        b_L_Ca = tt_operations.tt_boundary_vector(left_boundary, B0_b_j_c, 'left')
-        U_a_x, ss_x, Vt_x_j_c = linalg.right_svd(
-            B0_b_j_c, min_rank=min_rank, max_rank=max_rank, rtol=rtol, atol=atol,
-        )
-        new_tt_cores[ii] = contractions.contract('Ca,Cax,Cx,Cxjc->Cxjc', b_L_Ca, U_a_x, ss_x, Vt_x_j_c)
+    A_a_i_x, B_x_j_c, ss_x = linalg.right_svd_pair(
+        tt_cores[ii - 1], B0_b_j_c, min_rank=min_rank, max_rank=max_rank, rtol=rtol, atol=atol,
+    )
+    new_tt_cores[ii-1] = A_a_i_x
+    new_tt_cores[ii] = B_x_j_c
 
     return (tuple(tucker_cores), tuple(new_tt_cores)), ss_x
 

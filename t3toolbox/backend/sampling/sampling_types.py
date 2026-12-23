@@ -21,9 +21,9 @@ mode sizes; ``r[0]`` and ``r[d]`` the boundary legs, axes of a value where the e
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 5), (2, 2, 6, 1))
     >>> ww = [np.random.randn(7, N) for N in x.shape]                           # 7 samples, no jets
-    >>> z = x.probe(ww, left_boundary=None)                                     # the left leg open: an axis of z
+    >>> z = x.probe(ww, left_boundary='open')                                     # the left leg open: an axis of z
     >>> s = match_types('my_function', x=(x.data, T3), ww=(ww, INPUT_JETS), z=(z, PROBE_VALUE),
-    ...                 left_boundary=(None, "'ones' | None"), right_boundary=('ones', "'ones' | None"),
+    ...                 left_boundary=('open', "'open' | 'ones'"), right_boundary=('ones', "'open' | 'ones'"),
     ...                 given={'F': ()})
     >>> print(s['W'], s['C'], s['left_open'], z[1].shape)
     (7,) () True (7, 2, 11)
@@ -104,5 +104,5 @@ ENTRIES_FULL_WEIGHT = type_pattern('shape=~W+~C')
 # one per stack element, or one per sample (docs/boundary_legs.md, "Sampling").
 ###############################################################################
 
-SAMPLING_LEFT_BOUNDARY = type_pattern("'ones' | None | (r[0],) | W+C+(r[0],)")
-SAMPLING_RIGHT_BOUNDARY = type_pattern("'ones' | None | (r[d],) | W+C+(r[d],)")
+SAMPLING_LEFT_BOUNDARY = type_pattern("'open' | 'ones' | (r[0],) | W+C+(r[0],)")
+SAMPLING_RIGHT_BOUNDARY = type_pattern("'open' | 'ones' | (r[d],) | W+C+(r[d],)")

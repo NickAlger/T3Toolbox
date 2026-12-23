@@ -21,8 +21,9 @@ import t3toolbox.experimental.weights as t3w
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.backend.algebra.t3_linalg as t3_linalg
-import t3toolbox.backend.algebra.fv_conversions as fv_conversions
-import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
+import t3toolbox.safety as safety
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
 import t3toolbox.backend.algebra.ut3_orthogonalization as ut3_orthogonalization
 
@@ -83,12 +84,13 @@ def _uniform_open_dense(u):
 
 
 def _kind(arg):
-    return 'open' if arg is None else ('ones' if isinstance(arg, str) else 'vector')
+    """A subTest label for a boundary argument."""
+    return arg if isinstance(arg, str) else 'vector'
 
 
 def _reading(arg):
     """How a result of a closing step is read back: an open leg stays open, a closed one now has one slot."""
-    return None if arg is None else 'ones'
+    return 'open' if _kind(arg) == 'open' else 'ones'
 
 
 class _Case(unittest.TestCase):
@@ -140,14 +142,14 @@ class _Case(unittest.TestCase):
 
     def boundary_choices(self, s):
         a, b = self.vectors(s)
-        for left in ('ones', a, None):
-            for right in ('ones', b, None):
+        for left in ('ones', a, 'open'):
+            for right in ('ones', b, 'open'):
                 yield left, right
 
     @staticmethod
     def as_vector(arg, k, stack_shape):
         if isinstance(arg, str):
-            return np.ones(stack_shape + (k,))
+            return None if arg == 'open' else np.ones(stack_shape + (k,))
         return arg
 
     def expected(self, s, left, right):
@@ -204,7 +206,7 @@ class TestDenseAndSquash(_Case):
                                                self.expected(s, left, right), atol=1e-10)
                     for arg, end in ((left, 0), (right, -1)):
                         mask = q.masks.tt_edge_mask[end]
-                        if arg is None:
+                        if _kind(arg) == 'open':
                             np.testing.assert_array_equal(mask, s.masks.tt_edge_mask[end])
                         else:
                             self.assertTrue(mask[..., 0].all() and not mask[..., 1:].any())
@@ -216,7 +218,7 @@ class TestDenseAndSquash(_Case):
         self.assertEqual(ux.tt_ranks.tolist(), [2, 3, 3, 3])                      # from_t3 keeps the legs
         self.assertEqual(ux.direct_sum(uy).tt_ranks.tolist(), [5, 5, 5, 4])
         self.assertEqual(UT3.stack([ux, ux]).sum_stack().tt_ranks.tolist(), [2, 6, 6, 3])            # a sum shares the legs
-        np.testing.assert_allclose(ux.direct_sum(uy).to_dense(None, None), x.direct_sum(y).to_dense(None, None), atol=1e-10)
+        np.testing.assert_allclose(ux.direct_sum(uy).to_dense('open', 'open'), x.direct_sum(y).to_dense('open', 'open'), atol=1e-10)
 
 
 class TestInnerAndNorm(_Case):
@@ -239,9 +241,9 @@ class TestInnerAndNorm(_Case):
         y = self.randn_t3((4, 5, 6), (3, 2, 2), (2, 2, 2, 3), ())
         u = UT3.from_t3(x).direct_sum(UT3.from_t3(y))                                       # gaps in one place
         v = UT3.from_t3(y, r=7).direct_sum(UT3.from_t3(x))                                  # in another, at another width
-        expected = np.sum(x.direct_sum(y).to_dense(None, None) * y.direct_sum(x).to_dense(None, None))
+        expected = np.sum(x.direct_sum(y).to_dense('open', 'open') * y.direct_sum(x).to_dense('open', 'open'))
         for orth in (True, False):
-            np.testing.assert_allclose(u.inner(v, orth, None, None), expected, rtol=1e-10)
+            np.testing.assert_allclose(u.inner(v, orth, 'open', 'open'), expected, rtol=1e-10)
 
 
 class TestTruncation(_Case):
@@ -251,29 +253,29 @@ class TestTruncation(_Case):
             for left, right in self.boundary_choices(s):
                 with self.subTest(shape=shape, C=C, left=_kind(left), right=_kind(right)):
                     expected = self.expected(s, left, right)
-                    y, _, ss_tt = s.t3svd(left_boundary=left, right_boundary=right)
+                    y, _, ss_tt = s.squash_tails(left, right).t3svd()
                     np.testing.assert_allclose(y.to_dense(_reading(left), _reading(right)), expected, atol=1e-9)
                     self.assertTrue(np.all(y.is_left_orthogonal()))
                     for arg, end in ((left, 0), (right, -1)):
-                        self.assertTrue(np.all(y.tt_ranks[end] == (s.tt_ranks[end] if arg is None else 1)))
-                    z = y.rank_adjustment_sweep('right_to_left', left_boundary=_reading(left),
-                                                right_boundary=_reading(right))
+                        self.assertTrue(np.all(y.tt_ranks[end] == (s.tt_ranks[end] if _kind(arg) == 'open' else 1)))
+                    z = y.rank_adjustment_sweep('right_to_left')
                     np.testing.assert_allclose(z.to_dense(_reading(left), _reading(right)), expected, atol=1e-9)
 
     def test_ranks_match_the_ragged_layer(self):
         s = self.gappy_sum((4, 5, 6, 7), (3, 2, 4, 3), (2, 3, 4, 3, 3), ())
         r = _ragged(s)
         a, _ = self.vectors(s)
-        for left, right in ((None, None), (a, None), ('ones', None), (None, 'ones')):
+        for left, right in (('open', 'open'), (a, 'open'), ('ones', 'open'), ('open', 'ones')):
             for caps in (None, (9, 2, 3, 2, 9)):
                 with self.subTest(left=_kind(left), right=_kind(right), caps=caps):
-                    y = s.t3svd(max_tt_ranks=caps, left_boundary=left, right_boundary=right)[0]
-                    yr = r.t3svd(max_tt_ranks=caps, left_boundary=left, right_boundary=right)[0]
+                    q, qr = s.squash_tails(left, right), r.squash_tails(left, right)
+                    y = q.t3svd(max_tt_ranks=caps)[0]
+                    yr = qr.t3svd(max_tt_ranks=caps)[0]
                     self.assertEqual(tuple(y.tt_ranks.tolist()), yr.tt_ranks)
                     self.assertEqual(tuple(y.tucker_ranks.tolist()), yr.tucker_ranks)
                     self.assertEqual(
-                        s.oversampled_ranks(1, left_boundary=left, right_boundary=right)[1].tolist(),
-                        list(r.oversampled_ranks(1, left_boundary=left, right_boundary=right)[1]))
+                        q.oversampled_ranks(1)[1].tolist(),
+                        list(qr.oversampled_ranks(1)[1]))
 
     def test_shared_factors_with_different_arguments_on_the_two_sides(self):
         def tied(tt_ranks):
@@ -285,15 +287,16 @@ class TestTruncation(_Case):
         a, _ = self.vectors(s)
         sharing = (0, 0, 1)
         self.assertTrue(bool(s.has_shared_tucker_factors(sharing)))
-        expected = self.expected(s, a, None)
-        y_u, ss_tucker, _ = s.t3svd(sharing=sharing, left_boundary=a, right_boundary=None)
-        y_r, _, _ = x.direct_sum(y).t3svd(sharing=sharing, left_boundary=a, right_boundary=None)
-        np.testing.assert_allclose(y_u.to_dense('ones', None), expected, atol=1e-9)
+        expected = self.expected(s, a, 'open')
+        s = s.squash_tails(a, 'open')
+        y_u, ss_tucker, _ = s.t3svd(sharing=sharing)
+        y_r, _, _ = x.direct_sum(y).squash_tails(a, 'open').t3svd(sharing=sharing)
+        np.testing.assert_allclose(y_u.to_dense('ones', 'open'), expected, atol=1e-9)
         self.assertEqual(tuple(y_u.tt_ranks.tolist()), y_r.tt_ranks)
         self.assertTrue(bool(y_u.has_shared_tucker_factors(sharing)))
-        z = y_u.rank_adjustment_sweep(sharing=sharing, left_boundary='ones', right_boundary=None)
-        np.testing.assert_allclose(z.to_dense('ones', None), expected, atol=1e-9)
-        W = t3w.UT3Weights.from_ut3svd(s, sharing=sharing, left_boundary=a, right_boundary=None)
+        z = y_u.rank_adjustment_sweep(sharing=sharing)
+        np.testing.assert_allclose(z.to_dense('ones', 'open'), expected, atol=1e-9)
+        W = t3w.UT3Weights.from_ut3svd(s, sharing=sharing)
         self.assertEqual(W.tt_ranks.tolist(), y_u.tt_ranks.tolist())
 
 
@@ -311,8 +314,8 @@ class TestCorewiseTransposeAndHessian(_Case):
                     for c in np.ndindex(*C):
                         zc, tc = _ragged(z, c).data, _ragged(theta, c).data
                         dc = _gather(directions[0], directions[1], theta.shape, *theta.masks.data, c=c)
-                        lc = left if isinstance(left, str) or left is None else left[c]
-                        rc = right if isinstance(right, str) or right is None else right[c]
+                        lc = left if isinstance(left, str) else left[c]
+                        rc = right if isinstance(right, str) else right[c]
                         g_ref = t3_linalg.t3_inner_product_corewise_transpose(zc, tc, lc, rc)
                         h_ref = t3_linalg.t3_inner_product_corewise_hessian(zc, tc, dc, lc, rc)
                         for got, ref in ((g, g_ref), (h, h_ref)):
@@ -339,7 +342,7 @@ class TestHandBuiltMasks(_Case):
                     np.testing.assert_allclose(s.inner(w, True, left, right),
                                                np.sum(expected * self.expected(w, left, right), axis=n_axes),
                                                rtol=1e-9, atol=1e-9)
-                    y = s.t3svd(left_boundary=left, right_boundary=right)[0]
+                    y = s.squash_tails(left, right).t3svd()[0]
                     np.testing.assert_allclose(y.to_dense(_reading(left), _reading(right)), expected, atol=1e-9)
 
     def test_corewise_transpose_against_the_ragged_layer(self):
@@ -354,42 +357,41 @@ class TestHandBuiltMasks(_Case):
 
 
 class TestOrthogonalityClaims(_Case):
-    """Closing a leg wider than 1 contracts into the end core and voids an orthogonality claimed for it."""
+    """A wide leg is part of the end core: a claim of orthogonality holds with it, and not for the closed tensor."""
 
     def right_orthogonal(self):
         x = self.randn_t3((4, 5, 6), (3, 4, 3), (1, 4, 4, 3), ())
         return x, UT3.from_t3(x).down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores()
 
-    def test_t3svd_assume_orthogonal_with_a_wide_closed_right_leg_raises(self):
+    def test_t3svd_assume_orthogonal_with_a_wide_right_leg(self):
         x, u = self.right_orthogonal()
         for name, t in (('uniform', u), ('ragged', _ragged(u))):
             with self.subTest(layer=name):
-                with self.assertRaisesRegex(ValueError, 'right_boundary=None'):
-                    t.t3svd(max_tt_ranks=2, assume_orthogonal=True)
-                y = t.t3svd(max_tt_ranks=2, assume_orthogonal=True, right_boundary=None)[0]
-                y0 = t.t3svd(max_tt_ranks=2, right_boundary=None)[0]
-                np.testing.assert_allclose(y.to_dense(right_boundary=None), y0.to_dense(right_boundary=None),
+                with safety.safe(), self.assertRaisesRegex(ValueError, 'orthogonal'):
+                    t.squash_tails().t3svd(max_tt_ranks=2, assume_orthogonal=True)
+                y = t.t3svd(max_tt_ranks=2, assume_orthogonal=True)[0]
+                y0 = t.t3svd(max_tt_ranks=2)[0]
+                np.testing.assert_allclose(y.to_dense(right_boundary='open'), y0.to_dense(right_boundary='open'),
                                            atol=1e-10)
 
-    def test_uniform_rank_adjustment_with_a_wide_closed_leg_keeps_the_tensor(self):
-        # Closing the leg voids the orthogonality at that end; the sweep is lossless without it.
+    def test_uniform_rank_adjustment_with_a_wide_leg_keeps_the_tensor(self):
         x = self.randn_t3((4, 5, 6), (3, 4, 3), (3, 4, 4, 1), ())
-        u = UT3.from_t3(x).t3svd(left_boundary=None)[0]                         # left-orthogonal, left leg 3
+        u = UT3.from_t3(x).t3svd()[0]                         # left-orthogonal, left leg 3
         for direction in ('right_to_left', 'left_to_right'):
             y, ref = u.rank_adjustment_sweep(direction), _ragged(u).rank_adjustment_sweep(direction)
             np.testing.assert_allclose(y.to_dense(), x.to_dense(), atol=1e-10)
             self.assertEqual((tuple(y.tucker_ranks), tuple(y.tt_ranks)), ref.ranks)
-        v = u.rank_adjustment_sweep('right_to_left', left_boundary=None)
-        np.testing.assert_allclose(v.to_dense(left_boundary=None), x.to_dense(left_boundary=None), atol=1e-10)
+        v = u.rank_adjustment_sweep('right_to_left')
+        np.testing.assert_allclose(v.to_dense(left_boundary='open'), x.to_dense(left_boundary='open'), atol=1e-10)
 
-    def test_orthogonal_representations_already_left_orthogonal_with_a_wide_left_leg_raises(self):
+    def test_orthogonal_representations_already_left_orthogonal_with_a_wide_left_leg(self):
         x = self.randn_t3((4, 5, 6), (3, 4, 3), (3, 4, 4, 1), ())
         u = UT3.from_t3(x).down_orthogonalize_tucker_cores().left_orthogonalize_tt_cores()
-        with self.assertRaisesRegex(ValueError, 'left_boundary=None'):
-            ufv_conversions.ut3_orthogonal_representations(u.data, already_left_orthogonal=True)
-        with self.assertRaisesRegex(ValueError, 'left_boundary=None'):
-            fv_conversions.t3_orthogonal_representations(_ragged(u).data, already_left_orthogonal=True)
-        ufv_conversions.ut3_orthogonal_representations(u.data)                 # without the claim: fine
+        for make, y in ((ubv.ut3_orthogonal_representations, u), (bvf.t3_orthogonal_representations, _ragged(u))):
+            p = make(y, already_left_orthogonal=True)
+            self.assertTrue(np.all(p.frame.is_orthogonal()))
+            point = p.to_ut3() if y is u else p.to_t3()
+            np.testing.assert_allclose(point.to_dense('open', 'open'), x.to_dense('open', 'open'), atol=1e-10)
 
 
 class TestSweepCarriesItsBoundary(_Case):
@@ -418,20 +420,20 @@ class TestSegments(_Case):
     def test_segment_then_concatenate_is_the_identity(self):
         for shape, tk, tt, C in STRUCTURES:
             s = self.gappy_sum(shape, tk, tt, C)
-            X = s.to_dense(None, None)
+            X = s.to_dense('open', 'open')
             d = len(shape)
             for cut in range(1, d):
                 with self.subTest(shape=shape, C=C, cut=cut):
                     pieces = [s.segment(0, cut), s.segment(cut, d)]
                     self.assertEqual(pieces[0].shape + pieces[1].shape, s.shape)
                     j = UT3.concatenate(pieces)
-                    np.testing.assert_allclose(j.to_dense(None, None), X, atol=1e-10)
+                    np.testing.assert_allclose(j.to_dense('open', 'open'), X, atol=1e-10)
                     self.assertTrue(j.corewise_equal(s))
 
     def test_a_segment_is_the_ragged_segment(self):
         s = self.gappy_sum((4, 5, 6, 7), (3, 2, 4, 3), (2, 3, 4, 3, 3), ())
         r = _ragged(s)
-        np.testing.assert_allclose(s.segment(1, 3).to_dense(None, None), r.segment(1, 3).to_dense(None, None),
+        np.testing.assert_allclose(s.segment(1, 3).to_dense('open', 'open'), r.segment(1, 3).to_dense('open', 'open'),
                                    atol=1e-10)
 
     def test_a_join_of_pieces_of_different_padded_widths(self):
@@ -476,11 +478,11 @@ class TestRaises(_Case):
             s.to_dense(left_boundary='zeros')
         other = UT3.from_t3(self.randn_t3((5, 6), (3, 4), (2, 3, 2), ()))
         with self.assertRaisesRegex(ValueError, 'real lengths must agree'):
-            s.inner(other, left_boundary=None)
+            s.inner(other, left_boundary='open')
         x = UT3.stack([UT3.from_t3(self.randn_t3((5, 6), (3, 4), (2, 3, 2), ()), r=3),
                        UT3.from_t3(self.randn_t3((5, 6), (3, 4), (3, 3, 2), ()))])
         with self.assertRaisesRegex(ValueError, 'different real lengths across the stack'):
-            x.to_dense(left_boundary=None)
+            x.to_dense(left_boundary='open')
         np.testing.assert_allclose(x.to_dense(), np.stack([u.to_dense() for u in x.unstack()]), atol=1e-10)
 
 

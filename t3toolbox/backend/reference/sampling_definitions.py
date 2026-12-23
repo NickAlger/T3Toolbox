@@ -132,7 +132,7 @@ The two weights multiply: the misfit is ``1/2 sum b**2 f**2 r**2``.
 - ``w_tilde``: a seed, of the type of ``z``, stored flipped.
 - ``left_boundary``, ``right_boundary``: what closes bond 0 (the leg ``rL[0]``) and bond ``d`` (``rR[d]``):
   ``'ones'`` (the default), a vector of the leg's size, one for all ``(r,)`` or one per sample ``W + (r,)``, or
-  ``None``, the leg open. A subnetwork that reaches an end bond has that end's vector in it; an open leg is an axis of
+  ``'open'``, the leg open. A subnetwork that reaches an end bond has that end's vector in it; an open leg is an axis of
   every variable whose subnetwork, with the seed's legs, carries it once: a plain or dot variable the ends it reaches,
   a value both, a tilde variable those its seed's legs do not meet, the left leg before the variable's own axes and
   the right one after. A seed of a call with an open leg carries it, as the value does.
@@ -360,8 +360,8 @@ def _setting(
             Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ]],
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> _Setting:
     '''Read the common arguments. Raises only on what cannot be run: a jet shape that is not one, an unknown kind,
     an entries call with jets, a frame that is not four stores or that is stacked, more sites than the einsum letters
@@ -438,11 +438,11 @@ def _setting(
     W = tuple(inputs[0].shape[m:-1])
     ends = []
     for side, boundary, size in (('left', left_boundary, L[0].shape[0]), ('right', right_boundary, R[-1].shape[2])):
-        if boundary is None:                            # open
+        if isinstance(boundary, str) and boundary == 'open':
             ends.append(None)
         elif isinstance(boundary, str):
             if boundary != 'ones':
-                raise ValueError("a boundary argument is 'ones', None or an array; got the string %r" % (boundary,))
+                raise ValueError("a boundary argument is 'ones', 'open' or an array; got the string %r" % (boundary,))
             ends.append(xnp.ones((size,), dtype=D[0].dtype))
         elif hasattr(boundary, 'shape'):
             if tuple(boundary.shape) not in ((size,), W + (size,)):
@@ -450,7 +450,7 @@ def _setting(
                                  % (side, tuple(boundary.shape), size, size, size, W + (size,)))
             ends.append(boundary)
         else:
-            raise TypeError("a boundary argument is 'ones', None or an array; got a %s" % type(boundary).__name__)
+            raise TypeError("a boundary argument is 'ones', 'open' or an array; got a %s" % type(boundary).__name__)
     return _Setting(kind, d, order, box, D, U, L, R, ww, leaf_sizes, nodes, inputs, tuple(inputs[0].shape[:-1]), Vc, G,
                     ends[0], ends[1])
 
@@ -1377,8 +1377,8 @@ def w(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='w', space='P⊗V_i', shape='F_in_i+W+(N_i,)')],
     Annotated[Tuple[NDArray, ...], Spec(name='w', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
@@ -1485,8 +1485,8 @@ def w_tilde(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[
         Tuple[NDArray, ...], Spec(name='w_tilde', space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')
@@ -1620,8 +1620,8 @@ def xi(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='xi', space='P', shape='F_leaf_i+W+(nD_i,)')],
     Annotated[Tuple[NDArray, ...], Spec(name='xi', space='P', len='d', elm_shape='F_leaf[i]+W+(nD[i],)')],
@@ -1705,8 +1705,8 @@ def mu(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='mu', space='P', shape='F+W+[(rL[0],)]+(rL_i,)')],
     Annotated[Tuple[NDArray, ...], Spec(name='mu', space='P', len='d+1', elm_shape='F+W+[(rL[0],)]+(rL[i],)')],
@@ -1829,8 +1829,8 @@ def nu(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='nu', space='P', shape='F+W+(rR_i,)+[(rR[d],)]')],
     Annotated[Tuple[NDArray, ...], Spec(name='nu', space='P', len='d+1', elm_shape='F+W+(rR[i],)+[(rR[d],)]')],
@@ -1916,8 +1916,8 @@ def eta(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='eta', space='P', shape='F+W+[(rL[0],)]+(nU_i,)+[(rR[d],)]')],
     Annotated[Tuple[NDArray, ...], Spec(name='eta', space='P', len='d', elm_shape='F+W+[(rL[0],)]+(nU[i],)+[(rR[d],)]')],
@@ -2005,8 +2005,8 @@ def nu_L(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='nu_L', space='P', shape='F+W+(rG_i,)+[(rR[d],)]')],
     Annotated[Tuple[NDArray, ...], Spec(name='nu_L', space='P', len='d+1', elm_shape='F+W+(rG[i],)+[(rR[d],)]')],
@@ -2097,8 +2097,8 @@ def eta_D(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='eta_D', space='P', shape='F+W+[(rL[0],)]+(nD_i,)+[(rR[d],)]')],
     Annotated[Tuple[NDArray, ...], Spec(name='eta_D', space='P', len='d', elm_shape='F+W+[(rL[0],)]+(nD[i],)+[(rR[d],)]')],
@@ -2195,8 +2195,8 @@ def xi_U_dot(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='xi_U_dot', space='P', shape='F_leaf_i+W+(nU_i,)')],
     Annotated[Tuple[NDArray, ...], Spec(name='xi_U_dot', space='P', len='d', elm_shape='F_leaf[i]+W+(nU[i],)')],
@@ -2283,8 +2283,8 @@ def mu_R_dot(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='mu_R_dot', space='P', shape='F+W+[(rL[0],)]+(rR_i,)')],
     Annotated[Tuple[NDArray, ...], Spec(name='mu_R_dot', space='P', len='d+1', elm_shape='F+W+[(rL[0],)]+(rR[i],)')],
@@ -2384,8 +2384,8 @@ def nu_L_dot(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='nu_L_dot', space='P', shape='F+W+(q_i,)+[(rR[d],)]')],
     Annotated[Tuple[NDArray, ...], Spec(name='nu_L_dot', space='P', len='d+1', elm_shape='F+W+(q[i],)+[(rR[d],)]')],
@@ -2536,8 +2536,8 @@ def eta_D_dot(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='eta_D_dot', space='P', shape='F+W+[(rL[0],)]+(nD_i,)+[(rR[d],)]')],
     Annotated[
@@ -2653,8 +2653,8 @@ def xi_dot(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='xi_dot', space='P', shape='F_leaf_i+W+(nD_i,)')],
     Annotated[Tuple[NDArray, ...], Spec(name='xi_dot', space='P', len='d', elm_shape='F_leaf[i]+W+(nD[i],)')],
@@ -2741,8 +2741,8 @@ def mu_dot(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='mu_dot', space='P', shape='F+W+[(rL[0],)]+(rG_i,)')],
     Annotated[Tuple[NDArray, ...], Spec(name='mu_dot', space='P', len='d+1', elm_shape='F+W+[(rL[0],)]+(rG[i],)')],
@@ -2857,8 +2857,8 @@ def xi_tilde(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='xi_tilde', space='P* flipped', shape='F+W+[(rL[0],)]+(nD_i,)+[(rR[d],)]')],
     Annotated[
@@ -2963,8 +2963,8 @@ def mu_tilde(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='mu_tilde', space='P* flipped', shape='F+W+(rL_i,)+[(rR[d],)]')],
     Annotated[Tuple[NDArray, ...], Spec(name='mu_tilde', space='P* flipped', len='d+1', elm_shape='F+W+(rL[i],)+[(rR[d],)]')],
@@ -3073,8 +3073,8 @@ def nu_tilde(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='nu_tilde', space='P* flipped', shape='F+W+[(rL[0],)]+(rR_i,)')],
     Annotated[Tuple[NDArray, ...], Spec(name='nu_tilde', space='P* flipped', len='d+1', elm_shape='F+W+[(rL[0],)]+(rR[i],)')],
@@ -3200,8 +3200,8 @@ def eta_tilde(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='eta_tilde', space='P* flipped', shape='F+W+(nU_i,)')],
     Annotated[Tuple[NDArray, ...], Spec(name='eta_tilde', space='P* flipped', len='d', elm_shape='F+W+(nU[i],)')],
@@ -3307,8 +3307,8 @@ def nu_L_tilde(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='nu_L_tilde', space='P* flipped', shape='F+W+[(rL[0],)]+(rG_i,)')],
     Annotated[
@@ -3417,8 +3417,8 @@ def eta_D_tilde(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='eta_D_tilde', space='P* flipped', shape='F+W+(nD_i,)')],
     Annotated[Tuple[NDArray, ...], Spec(name='eta_D_tilde', space='P* flipped', len='d', elm_shape='F+W+(nD[i],)')],
@@ -3534,8 +3534,8 @@ def xi_tilde_dot(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='xi_tilde_dot', space='P* flipped', shape='F+W+[(rL[0],)]+(nD_i,)+[(rR[d],)]')],
     Annotated[
@@ -3638,8 +3638,8 @@ def mu_tilde_dot(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='mu_tilde_dot', space='P* flipped', shape='F+W+(rG_i,)+[(rR[d],)]')],
     Annotated[
@@ -3757,8 +3757,8 @@ def nu_L_tilde_dot(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='nu_L_tilde_dot', space='P* flipped', shape='F+W+[(rL[0],)]+(rG_i,)')],
     Annotated[
@@ -3876,8 +3876,8 @@ def eta_D_tilde_dot(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='eta_D_tilde_dot', space='P* flipped', shape='F+W+(nD_i,)')],
     Annotated[Tuple[NDArray, ...], Spec(name='eta_D_tilde_dot', space='P* flipped', len='d', elm_shape='F+W+(nD[i],)')],
@@ -4000,8 +4000,8 @@ def z(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[Tuple[NDArray, ...], Spec(name='z', space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
     Annotated[NDArray, Spec(name='z', space='Y*', shape='F+W+[(rL[0],)]+edge+[(rR[d],)]')],
@@ -4144,8 +4144,8 @@ def r(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[Tuple[NDArray, ...], Spec(name='r', space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
     Annotated[NDArray, Spec(name='r', space='Y*', shape='F+W+[(rL[0],)]+edge+[(rR[d],)]')],
@@ -4231,8 +4231,8 @@ def Jp(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[Tuple[NDArray, ...], Spec(name='Jp', space='Y*', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
     Annotated[NDArray, Spec(name='Jp', space='Y*', shape='F+W+[(rL[0],)]+edge+[(rR[d],)]')],
@@ -4331,8 +4331,8 @@ def g(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='V_tilde', space='X*', len='d', elm_shape='(nU[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='H_tilde', space='X*', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
@@ -4433,8 +4433,8 @@ def JtJp_seed(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[
         Tuple[NDArray, ...], Spec(name='JtJp_seed', space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')
@@ -4527,8 +4527,8 @@ def JtJp(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='V_tilde', space='X*', len='d', elm_shape='(nU[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='H_tilde', space='X*', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
@@ -4619,8 +4619,8 @@ def Kp(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='V_tilde_dot', space='X*', len='d', elm_shape='(nD[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='H_tilde_dot', space='X*', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
@@ -4727,8 +4727,8 @@ def V_tilde(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='V_tilde', space='X*', shape='(nU_i, N_i)')],
     Annotated[Tuple[NDArray, ...], Spec(name='V_tilde', space='X*', len='d', elm_shape='(nU[i], N[i])')],
@@ -4823,8 +4823,8 @@ def H_tilde(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='H_tilde', space='X*', shape='(rL_i, nD_i, rR_i1)')],
     Annotated[Tuple[NDArray, ...], Spec(name='H_tilde', space='X*', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
@@ -4923,8 +4923,8 @@ def V_tilde_dot(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='V_tilde_dot', space='X*', shape='(nD_i, N_i)')],
     Annotated[Tuple[NDArray, ...], Spec(name='V_tilde_dot', space='X*', len='d', elm_shape='(nD[i], N[i])')],
@@ -5024,8 +5024,8 @@ def H_tilde_dot(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
     Annotated[NDArray, Spec(name='H_tilde_dot', space='X*', shape='(rG_i, nD_i, rG_i1)')],
     Annotated[Tuple[NDArray, ...], Spec(name='H_tilde_dot', space='X*', len='d', elm_shape='(rG[i], nD[i], rG[i+1])')],
@@ -5141,8 +5141,8 @@ def f(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Annotated[NDArray, Spec(name='f', space='ℝ', shape='()')]:
     """``f``: the misfit, ``1/2 <r, M r>`` with ``M = b**2 f**2``: half the sum, over the modes, the orders, the
     samples and the mode edge, of the squared weighted residual, slot by slot. Needs ``y``.
@@ -5242,8 +5242,8 @@ def r_block_norm_sq(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Annotated[NDArray, Spec(name='r_block_norm_sq', shape='D+F')]:  # one number per block; D: probe (d,), else ()
     """``r_block_norm_sq``: ``<r, M r>`` in each block, ``M = b**2 f**2``, the weighted sum of squares of the residual
     (the sum of squares with no weight). A block is one mode at one slot of the box ``F`` (probe) or one slot (apply;
@@ -5356,8 +5356,8 @@ def y_norm_sq(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Annotated[NDArray, Spec(name='y_norm_sq', space='ℝ', shape='()')]:  # <y, M y>
     """``y_norm_sq``: ``<y, M y>``, ``M = b**2 f**2``, the weighted sum of squares of the data over every block, the
     samples and the mode edge (the sum of squares with no weight): ``2 f`` at the zero tensor. Needs ``y``; the rest
@@ -5440,8 +5440,8 @@ def y_block_norm_sq(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Annotated[NDArray, Spec(name='y_block_norm_sq', shape='D+F')]:  # one number per block; D: probe (d,), else ()
     """``y_block_norm_sq``: ``<y, M y>`` in each block, ``M = b**2 f**2``, the weighted sum of squares of the data
     (the sum of squares with no weight), in the block shape: ``r_block_norm_sq`` at the zero tensor. Needs ``y``.
@@ -5527,8 +5527,8 @@ def Jp_norm_sq(
             Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
         ] = None,  # a seed, of the shape of z
 
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Annotated[NDArray, Spec(name='Jp_norm_sq', space='ℝ', shape='()')]:
     """``Jp_norm_sq``: ``<Jp, M Jp>`` with ``M = b**2 f**2``, the squared weighted norm of the direction's output,
     summed as ``f`` is (without the half). Needs ``coordinates``.

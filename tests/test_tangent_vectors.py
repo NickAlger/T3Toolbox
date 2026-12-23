@@ -467,7 +467,7 @@ class TestTangentVectors(unittest.TestCase):
                     expected = max(np.linalg.norm(T - P) for T in terms) / max(1.0, np.linalg.norm(P))
                     self.assertGreater(expected, 1e-3)
                     self.assertLess(abs(float(residual[idx]) - expected) / expected, 1e-12)
-                    np.testing.assert_allclose(np.asarray(p.to_t3().to_dense(left_boundary=None, right_boundary=None))[idx], P,
+                    np.testing.assert_allclose(np.asarray(p.to_t3().to_dense(left_boundary='open', right_boundary='open'))[idx], P,
                                                atol=1e-12 * np.linalg.norm(P))
                 self.assertFalse(p.is_consistent().any())
 
@@ -596,21 +596,10 @@ class TestTangentVectors(unittest.TestCase):
                     for ii in range(1, d):
                         self._assert_orthonormal(np.einsum('...iaj,...kaj->...ik', R[ii], R[ii]), R[ii].shape[-3])
 
-    def test_orthogonal_representations_boundary_arguments(self):
-        # On an input with boundary legs of size 1, closing them with ones and keeping them open agree exactly; on
-        # wider legs (a sum) a closed leg has size 1 in the frame and an open one keeps its size.
-        x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-        frame_t, var_t = fvc.t3_orthogonal_representations(x.data)
-        frame_f, var_f = fvc.t3_orthogonal_representations(x.data, left_boundary=None, right_boundary=None)
-        for fam_t, fam_f in zip(frame_t + var_t, frame_f + var_f):
-            self._equal_cores(fam_t, fam_f)
-
-        y = x.direct_sum(x).data                                     # boundary bonds become 2
-        self.assertEqual(np.asarray(y[1][0]).shape[-3], 2)
-        frame_t2 = fvc.t3_orthogonal_representations(y)[0]
-        self.assertEqual(np.asarray(frame_t2[2][0]).shape[-3], 1)    # left-chain boundary squashed
-        frame_f2 = fvc.t3_orthogonal_representations(y, left_boundary=None, right_boundary=None)[0]
-        self.assertEqual(np.asarray(frame_f2[2][0]).shape[-3], 2)    # ...preserved when open
+    def test_orthogonal_representations_keep_the_legs(self):
+        x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (2, 4, 4, 3))
+        frame, _ = fvc.t3_orthogonal_representations(x.data)
+        self.assertEqual((frame[2][0].shape[-3], frame[3][-1].shape[-1]), (2, 3))
 
     def test_t3frame_is_orthogonal(self):
         # bases from t3_orthogonal_representations are orthogonal

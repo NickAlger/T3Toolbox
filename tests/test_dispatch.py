@@ -313,12 +313,12 @@ class TestDispatch(unittest.TestCase):
         y = t3.TuckerTensorTrain.randn((4, 5, 6), (3, 2, 2), (2, 2, 2, 3)).to_jax()
         a, b = jnp.array(np.random.randn(2)), jnp.array(np.random.randn(3))
         self.assert_jit_jax(lambda u, va, vb: u.to_dense(va, vb), x, a, b)
-        self.assert_jit_jax(lambda u, va: u.to_dense(left_boundary=va, right_boundary=None), x, a)
+        self.assert_jit_jax(lambda u, va: u.to_dense(left_boundary=va, right_boundary='open'), x, a)
         self.assert_jit_jax(lambda u, va, vb: u.squash_tails(va, vb), x, a, b)
-        self.assert_jit_jax(lambda u, v: u.inner(v, left_boundary=None, right_boundary=None), x, y)
-        self.assert_jit_jax(lambda u, vb: u.norm(left_boundary=None, right_boundary=vb), x, b)
+        self.assert_jit_jax(lambda u, v: u.inner(v, left_boundary='open', right_boundary='open'), x, y)
+        self.assert_jit_jax(lambda u, vb: u.norm(left_boundary='open', right_boundary=vb), x, b)
         self.assert_jit_jax(  # an open leg is kept, never truncated: static shapes -> jit-able
-            lambda u: u.t3svd(max_tucker_ranks=2, max_tt_ranks=2, left_boundary=None), x)
+            lambda u: u.t3svd(max_tucker_ranks=2, max_tt_ranks=2), x)
         # a numpy T3 with a jax closing vector: the vector alone selects jax (here traced by grad)
         x_np, y_np = x.to_numpy(), y.to_numpy()
         self._leaves_all_jax(jax.grad(lambda va: x_np.norm(left_boundary=va))(a))
@@ -382,20 +382,20 @@ class TestDispatch(unittest.TestCase):
         """The members under the rule, with the legs open (``None``) on a frame of an open tensor and with the default
         at boundary size 1, and the squash, cut and join, on both layers: jax in, jax out under ``jit`` (the boundary
         arguments are static, closed over)."""
-        legs = dict(left_boundary=None, right_boundary=None)
+        legs = dict(left_boundary='open', right_boundary='open')
         x_open = t3.TuckerTensorTrain.randn((4, 5, 6), (3, 3, 3), (2, 2, 2, 3)).to_jax()
         for layer, x in (('ragged', x_open), ('uniform', ut3.UniformTuckerTensorTrain.from_t3(x_open))):
             with self.subTest(layer=layer):
-                p = t3m.MANIFOLD.base_point(x, **legs)
-                v = t3m.MANIFOLD.randn(p.frame, entrywise=True, **legs)
+                p = t3m.MANIFOLD.base_point(x)
+                v = t3m.MANIFOLD.randn(p.frame, entrywise=True)
                 g = (ubv.UT3Cotangent if layer == 'uniform' else bvf.T3Cotangent)(p.frame, v.coordinates)
-                self.assert_jit_jax(lambda a, b: t3m.MANIFOLD.inner(a, b, **legs), v, v)
-                self.assert_jit_jax(lambda a: a.gauged(**legs), v)
-                self.assert_jit_jax(lambda a: a.gauge_residual(**legs), v)
-                self.assert_jit_jax(lambda c: t3m.MANIFOLD.riesz(c, **legs), g)
-                self.assert_jit_jax(lambda c, a: c.pair(a, **legs), g, v)
-                self.assert_jit_jax(lambda y: t3m.MANIFOLD.project_ambient(p.frame, y, **legs), x)
-                self.assert_jit_jax(lambda a: t3m.MANIFOLD.transport(a, p.frame, **legs), v)
+                self.assert_jit_jax(lambda a, b: t3m.MANIFOLD.inner(a, b), v, v)
+                self.assert_jit_jax(lambda a: a.gauged(), v)
+                self.assert_jit_jax(lambda a: a.gauge_residual(), v)
+                self.assert_jit_jax(lambda c: t3m.MANIFOLD.riesz(c), g)
+                self.assert_jit_jax(lambda c, a: c.pair(a), g, v)
+                self.assert_jit_jax(lambda y: t3m.MANIFOLD.project_ambient(p.frame, y), x)
+                self.assert_jit_jax(lambda a: t3m.MANIFOLD.transport(a, p.frame), v)
                 self.assert_jit_jax(lambda a: a.to_dense(**legs), v)
                 self.assert_jit_jax(lambda a: a.squash_tails(jnp.ones(2), jnp.ones(3)), v)
                 self.assert_jit_jax(lambda q: q.squash_tails(), p)
@@ -1443,18 +1443,18 @@ class TestDispatch(unittest.TestCase):
         pw = ut3.PackedVectors.pack(ww, N=u.N)
         a_np, b_np = np.random.randn(2, 2), np.random.randn(3)          # a: one per sample, W + (r0,)
         a, b = jnp.asarray(a_np), jnp.asarray(b_np)
-        legs = dict(left_boundary=None, right_boundary=None)
+        legs = dict(left_boundary='open', right_boundary='open')
         for y, w in ((x, ww), (u, pw)):
             with self.subTest(layer=type(y).__name__):
                 self.assert_jit_jax(lambda y, w, va, vb: y.apply(w, left_boundary=va, right_boundary=vb), y, w, a, b)
                 self.assert_jit_jax(lambda y, w, va: y.probe(w, left_boundary=va, right_boundary='ones'), y, w, a)
                 self.assert_jit_jax(lambda y, w: y.apply(w, **legs), y, w)
-                self.assert_jit_jax(lambda y, w: y.probe(w, left_boundary=None), y, w)
+                self.assert_jit_jax(lambda y, w: y.probe(w, left_boundary='open'), y, w)
                 z = y.apply(w, **legs)
                 self.assert_jit_jax(lambda y, w, c: y.apply_corewise_transpose(w, c, **legs).data[:2], y, w, z)
                 self.assertLess(np.max(np.abs(np.asarray(jax.jit(lambda y, w, va: y.apply(
-                    w, left_boundary=va, right_boundary=None))(y, w, a)) - x_np.apply(ww_np, left_boundary=a_np,
-                                                                                    right_boundary=None))), 1e-10)
+                    w, left_boundary=va, right_boundary='open'))(y, w, a)) - x_np.apply(ww_np, left_boundary=a_np,
+                                                                                    right_boundary='open'))), 1e-10)
         T = x_np.apply(ww_np, **legs)                                   # d/da sum_w a[w] T(w) b = T(w) b
         for y, w in ((x_np, ww_np), (ut3.UniformTuckerTensorTrain.from_t3(x_np), ut3.PackedVectors.pack(ww_np, N=u.N))):
             with self.subTest(layer=type(y).__name__, grad=True):
@@ -2803,14 +2803,14 @@ class TestDispatch(unittest.TestCase):
         s = ux.direct_sum(uy).to_jax()                                   # legs 4 and 6, both end masks with gaps
         a, b = jnp.array(np.random.randn(4)), jnp.array(np.random.randn(6))
         self.assert_jit_uniform(lambda u, va, vb: u.to_dense(va, vb), s, a, b)
-        self.assert_jit_uniform(lambda u, va: u.to_dense(left_boundary=va, right_boundary=None), s, a)
+        self.assert_jit_uniform(lambda u, va: u.to_dense(left_boundary=va, right_boundary='open'), s, a)
         self.assert_jit_uniform(lambda u, va, vb: u.squash_tails(va, vb), s, a, b, returns_ut3=True)
-        self.assert_jit_uniform(lambda u, v: u.inner(v, left_boundary=None, right_boundary=None), s, s)
-        self.assert_jit_uniform(lambda u, vb: u.norm(left_boundary=None, right_boundary=vb), s, b)
+        self.assert_jit_uniform(lambda u, v: u.inner(v, left_boundary='open', right_boundary='open'), s, s)
+        self.assert_jit_uniform(lambda u, vb: u.norm(left_boundary='open', right_boundary=vb), s, b)
         self.assert_jit_uniform(  # an open leg is kept, never truncated: static shapes -> jit-able
-            lambda u: u.t3svd(max_tucker_ranks=2, max_tt_ranks=2, left_boundary=None)[0], s, returns_ut3=True)
+            lambda u: u.t3svd(max_tucker_ranks=2, max_tt_ranks=2)[0], s, returns_ut3=True)
         self.assert_jit_uniform(lambda u, v, va: ut3_linalg.ut3_inner_product_corewise_transpose(
-            u.data, v.data, va, None), s, s, a)
+            u.data, v.data, va, 'open'), s, s, a)
         self.assert_jit_uniform(lambda u: ut3.UniformTuckerTensorTrain.concatenate(
             [u.segment(0, 1), u.segment(1, 3)]), s, returns_ut3=True)
         # a numpy uniform T3 with a jax closing vector: the vector alone selects jax (here traced by grad)
@@ -4600,7 +4600,7 @@ class TestMatchTypes(unittest.TestCase):
 
     def test_jit_and_vmap(self):
         from t3toolbox.backend.base.type_patterns import match_types
-        chain, left = 'len=d, elm_shape=C+(r[i], n[i], r[i+1])', "'ones' | None | (r[0],) | C+(r[0],)"
+        chain, left = 'len=d, elm_shape=C+(r[i], n[i], r[i+1])', "'open' | 'ones' | (r[0],) | C+(r[0],)"
         cores = (jnp.zeros((7, 2, 4, 3)), jnp.zeros((7, 3, 5, 6)))          # C = (7,)
         b = jnp.ones((7, 2))
         seen = []

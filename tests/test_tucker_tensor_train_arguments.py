@@ -71,13 +71,7 @@ class TestTheMethodsRefuseFirst(unittest.TestCase):
         rows = [
             ('TuckerTensorTrain.get_core_shapes', 'tt_ranks', lambda: TTT.get_core_shapes(shape, n, r[:3])),
             ('TuckerTensorTrain.get_minimal_ranks', 'tucker_ranks', lambda: TTT.get_minimal_ranks(shape, n[:2], r)),
-            ('TuckerTensorTrain.get_minimal_ranks', 'left_boundary',
-             lambda: TTT.get_minimal_ranks(shape, n, r, left_boundary=wrong)),
-            ('TuckerTensorTrain.minimal_ranks', 'right_boundary', lambda: x.minimal_ranks(right_boundary=wrong)),
             ('TuckerTensorTrain.oversampled_ranks', 'sharing', lambda: x.oversampled_ranks(1, sharing=(0, 1))),
-            ('TuckerTensorTrain.has_minimal_ranks', 'left_boundary', lambda: x.has_minimal_ranks(left_boundary=wrong)),
-            ('TuckerTensorTrain.has_numerically_minimal_ranks', 'left_boundary',
-             lambda: x.has_numerically_minimal_ranks(left_boundary=wrong)),
             ('TuckerTensorTrain.has_shared_tucker_factors', 'sharing', lambda: x.has_shared_tucker_factors((0, 0))),
             ('TuckerTensorTrain.to_dense', 'left_boundary', lambda: x.to_dense(left_boundary=wrong)),
             ('TuckerTensorTrain.squash_tails', 'right_boundary', lambda: x.squash_tails(right_boundary=wrong)),
@@ -108,12 +102,7 @@ class TestTheMethodsRefuseFirst(unittest.TestCase):
             ('TuckerTensorTrain.inner', 'other', lambda: x.inner(np.ones((3,) + shape[::-1]))),
             ('TuckerTensorTrain.norm', 'left_boundary', lambda: x.norm(left_boundary=wrong)),
             ('TuckerTensorTrain.sum', 'right_boundary', lambda: x.sum(right_boundary=wrong)),
-            ('TuckerTensorTrain.left_svd_tt_core', 'right_boundary', lambda: x.left_svd_tt_core(2, right_boundary=wrong)),
-            ('TuckerTensorTrain.right_svd_tt_core', 'left_boundary', lambda: x.right_svd_tt_core(0, left_boundary=wrong)),
             ('TuckerTensorTrain.t3svd', 'sharing', lambda: x.t3svd(sharing=(0, 0))),
-            ('TuckerTensorTrain.t3svd', 'left_boundary', lambda: x.t3svd(left_boundary=wrong)),
-            ('TuckerTensorTrain.share', 'right_boundary', lambda: x.share((0, 1, 2), right_boundary=wrong)),
-            ('TuckerTensorTrain.continuation_ranks', 'left_boundary', lambda: u.continuation_ranks(left_boundary=wrong)),
             ('TuckerTensorTrain.rank_adjustment_sweep', 'sharing', lambda: x.rank_adjustment_sweep(sharing=(0, 1))),
             ('TuckerTensorTrain.t3svd_dense', 'stack_shape', lambda: TTT.t3svd_dense(np.ones(shape), stack_shape=(4,))),
             ('T3Weights.has_shared_tucker_weights', 'sharing', lambda: w.has_shared_tucker_weights((0, 1))),
@@ -136,16 +125,6 @@ class TestTheMethodsRefuseFirst(unittest.TestCase):
 
 class TestNewlyRefused(unittest.TestCase):
     """Inputs the old code took and the parse now refuses, because the function's meaning excludes them."""
-
-    def test_a_closing_vector_that_cannot_close_the_leg(self):
-        """The rank methods read only whether a boundary is None, and took any vector; a vector of another size than
-        the leg is a mistake there as everywhere else."""
-        x = _t3(np.random.default_rng(2), (5, 6, 7), (2, 3, 4), (2, 3, 4, 5))
-        for method in ('minimal_ranks', 'has_minimal_ranks'):
-            with self.subTest(method=method):
-                getattr(x, method)(left_boundary=np.ones(2))                      # the leg's size: accepted
-                with self.assertRaisesRegex(ValueError, r'^TuckerTensorTrain\.%s: left_boundary' % method):
-                    getattr(x, method)(left_boundary=np.ones(3))
 
     def test_a_t3_of_the_other_layer(self):
         """x + ux, x - ux and x * ux took a uniform T3 for a number and built a T3 that failed later. Ragged works with

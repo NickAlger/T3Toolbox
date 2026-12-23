@@ -343,8 +343,8 @@ def ufv_squash_tails(
                 Spec(name='masks')
             ],
         ],
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
@@ -377,11 +377,11 @@ def ufv_squash_tails(
     b_L_Cr = ut3_masking.ut3_boundary_vector(left_boundary, lm[0], 'left', L)
     b_R_Cr = ut3_masking.ut3_boundary_vector(right_boundary, rm[-1], 'right', R)
     squash = tt_operations.tt_squash_tails
-    U, L, R = squash(U, b_L_Cr, b_R_Cr), squash(L, b_L_Cr, None), squash(R, None, b_R_Cr)
+    U, L, R = squash(U, b_L_Cr, b_R_Cr), squash(L, b_L_Cr, 'open'), squash(R, 'open', b_R_Cr)
     # np (host): the one-slot boundary masks are static structure.
     one_slot = lambda m: np.broadcast_to(prefix_mask(1, m.shape[-1]), m.shape[1:])[None]
-    lm = lm if b_L_Cr is None else np.concatenate([one_slot(lm), lm[1:]], axis=0)
-    rm = rm if b_R_Cr is None else np.concatenate([rm[:-1], one_slot(rm)], axis=0)
+    lm = lm if isinstance(b_L_Cr, str) else np.concatenate([one_slot(lm), lm[1:]], axis=0)
+    rm = rm if isinstance(b_R_Cr, str) else np.concatenate([rm[:-1], one_slot(rm)], axis=0)
     return D, U, L, R, tuple(shape), (dm, um, lm, rm)
 
 
@@ -923,8 +923,6 @@ def ufv_lift_factors(
         ],
         curvature_damping:  Union[float, NDArray],   # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0; shape () or C
         rcond:              Optional[float] = None,  # relative clip; None -> the ragged default per REAL block
-        left_boundary:      Optional[Literal['ones']] = 'ones',
-        right_boundary:     Optional[Literal['ones']] = 'ones',
         who:                Optional[str] = None,    # the caller named in an error; None: this function
 ) -> fv_operations.LiftFactors:  # supercore-valued, stack C (the field shapes below)
     '''The uniform twin of :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_lift_factors`: the damped
@@ -955,7 +953,7 @@ def ufv_lift_factors(
     does, from the same masks).
 
     Requires an orthogonal frame (check-free, like all backend functions). Dispatch is inferred; the masks
-    stay host numpy. The boundary arguments are those of the ragged twin: each leg open or of size 1.
+    stay host numpy.
 
     Examples
     --------
@@ -985,16 +983,11 @@ def ufv_lift_factors(
     >>> bool(np.isclose(ulf.eps, lf.eps))
     True
     '''
-    s = match_types(ufv_lift_factors, locals(), notes={'left_boundary': fv_operations._METRIC_BOUNDARY_NOTE,
-                                                       'right_boundary': fv_operations._METRIC_BOUNDARY_NOTE})
+    s = match_types(ufv_lift_factors, locals(), who=who)
     if isinstance(curvature_damping, (int, float)) and curvature_damping < 0:
         raise ValueError('ufv_lift_factors: curvature_damping must be >= 0 (it is relative to ||X||_HS); '
                          'got %r' % (curvature_damping,))
     down_mask, up_mask, left_mask, right_mask = frame_data[5]
-    for side, is_open, end_mask in (('left', s['left_open'], left_mask[0]), ('right', s['right_open'], right_mask[-1])):
-        tt_operations.require_open_or_size_one(                    # a leg's size: its most real slots over the stack
-            who or 'ufv_lift_factors', side, is_open, int(np.max(end_mask.sum(axis=-1), initial=0)),
-            fv_operations._METRIC_NEEDS_OPEN_LEG.format(side=side))
     shape = frame_data[4]
     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame_data)   # guards: host masks
     _Vc_sc, Hc_sc = ufv_masking.ufv_apply_coordinates_masks(centers, shape,

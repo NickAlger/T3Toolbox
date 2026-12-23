@@ -51,8 +51,8 @@ The point itself is not in the frame: a `T3BasePoint` holds it beside the frame 
 
 **Takeaway for reading the code:** `left_ranks` / `right_ranks` have length `d+1`. The tensor's own boundary
 legs are `rL0` and `rRd`; `rLd` and `rR0` are the outer legs of the two end cores. At boundary size 1 all four
-are 1 (0 at rank 0). With an open boundary leg wider than the rest of the network can fill, the two bases at
-that end differ in size ([Boundary legs](boundary_legs.md#frames-of-open-tensors)).
+are 1 (0 at rank 0). With a boundary leg wider than the rest of the network can fill, the two bases at
+that end differ in size ([Boundary legs](boundary_legs.md#frames-of-tensors-with-wide-legs)).
 
 ## Gauge conditions make the coordinates *orthonormal*
 

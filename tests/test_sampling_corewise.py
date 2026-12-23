@@ -128,7 +128,7 @@ class TestAgainstTheManifoldCall(unittest.TestCase):
             np.random.seed(3)
             ranks = tuple(A.shape[0] for A in problem.L) + (problem.L[-1].shape[-1],)
             x = t3.TuckerTensorTrain.randn(problem.shape, tuple(B.shape[0] for B in problem.D), ranks) * 7.0
-            frame, centers = fvc.t3_orthogonal_representations(x.data, left_boundary=None, right_boundary=None)
+            frame, centers = fvc.t3_orthogonal_representations(x.data)
             point = fvo.fv_point_cores(frame, centers)
             directions = tuple(tuple(rng.standard_normal(A.shape) for A in cores) for cores in point)
             for case in defs.JET_CASES:
@@ -165,7 +165,7 @@ class TestAgainstTheManifoldCall(unittest.TestCase):
             with self.subTest(name=name):
                 for x_, y_ in zip(tsv.arrays_of(a), tsv.arrays_of(b)):
                     self.assertLessEqual(defs.relative_error(x_, y_), 1e-13)
-        legs = dict(left_boundary=None, right_boundary=None)
+        legs = dict(left_boundary='open', right_boundary='open')
         (z,) = sv.sampling_variables('probe', (B, G), ww, ('z',), **legs)
         (z_frame,) = sv.sampling_variables('probe', (B, G, G, G), ww, ('z',), centers=(B, G), **legs)
         for a, b in zip(z, z_frame):

@@ -10,7 +10,7 @@ Create and manipulate
 
 A :py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain` is defined by its tensor shape,
 Tucker ranks, and TT ranks. Arithmetic is defined with respect to the **represented dense tensor**
-(adding two T3s concatenates ranks; it does not add cores), and ``t3svd`` reduces a representation
+(adding two T3s adds their ranks; it does not add cores), and ``t3svd`` reduces a representation
 back to minimal ranks::
 
 	>>> import numpy as np
@@ -22,9 +22,9 @@ back to minimal ranks::
 	>>> y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 2, 2), (1, 2, 2, 1))
 	>>> z = x + y
 	>>> print(z.tucker_ranks, z.tt_ranks)                    # ranks add ...
-	(5, 6, 5) (2, 4, 4, 2)
-	>>> print(float(np.linalg.norm(z.to_dense() - (x.to_dense() + y.to_dense()))))  # ... tensors add
-	0.0
+	(5, 6, 5) (1, 4, 4, 1)
+	>>> print(np.allclose(z.to_dense(), x.to_dense() + y.to_dense()))  # ... tensors add
+	True
 	>>> z2, ss_tucker, ss_tt = z.t3svd()                     # reduce to minimal ranks (lossless)
 	>>> print(z2.tucker_ranks, z2.tt_ranks)
 	(4, 6, 4) (1, 4, 4, 1)

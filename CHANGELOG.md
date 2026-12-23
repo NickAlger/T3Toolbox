@@ -11,12 +11,22 @@ All notable changes to T3Toolbox are documented here. The format follows
   the inner ranks add as before. Legs of size 1 stay 1, where they became 2 and had to be squashed. The sum that joins the legs, for adding a
   chain piece by piece, is `direct_sum` (`t3_direct_sum`, `ut3_direct_sum`). `from_canonical` returns legs of size 1.
 - **`x + 1.5` refuses boundary legs wider than 1**, where the number depends on what stands beyond them. `t3_plus_scalar` takes `left_boundary` and `right_boundary`.
+- **A function that returns a T3 or a frame keeps the boundary legs, and has no `left_boundary` or `right_boundary`.** `t3svd`, `rank_adjustment_sweep`, `share`,
+  `t3_orthogonal_representations`, `t3svd_orthogonal_representations` and `base_point` closed a wide leg with ones by default. Only `squash_tails` closes a leg:
+  `x.t3svd(left_boundary=a, right_boundary=b)` is `x.squash_tails(a, b).t3svd()`. Nothing changes where both legs have size 1. The same holds of the backend.
+- **The geometry has no boundary arguments**: `inner`, `norm`, `riesz`, `transport`, `randn`, `project_tied`, a tangent's `gauged`, `is_gauged`, `gauge_residual`, `normalized`
+  and `allclose`, a cotangent's `pair` and `allclose`. The metric is that of the tensors with their legs, on legs of any size, where the default raised. A T3 projected with
+  `project_ambient`, or a tangent moved with `transport`, needs legs of the sizes of the frame's; a wide one was closed with ones. `project_ambient` of a *dense* tensor
+  keeps the arguments, and takes a closing vector: the result represents `v -> <v closed, z>`.
+- **The ranks count the legs**: `minimal_ranks`, `has_minimal_ranks`, `oversampled_ranks`, `continuation_ranks`, `manifold_dim` and the frame's methods have no boundary arguments.
+  A boundary leg keeps its size, also where a rank inside is 0: `(1, 0, 0, 1)`, which was `(1, 0, 0, 0)`.
+- **`left_svd_tt_core` at the last core and `right_svd_tt_core` at the first raise `ValueError`.** They truncated the core before closing it.
+- **An open leg is written `'open'`**, not `None`: `x.to_dense('open', 'open')`, `x.apply(ww, left_boundary='open')`. `None` is refused.
 - **`x - y` evens out the scale of its operands' cores first**, by powers of 2, so that `(x - y).norm()` is accurate for two forms of nearly
   one tensor; in single precision it could be wrong by a tenth of the norm at 7 modes.
 - **A boundary vector in sampling is one vector or has every stack axis**, `(r,)` or `W + C + (r,)`. `C + (r,)`, one for each
   stack element, is refused: one vector per sample was read as that, without a word, when there were as many samples as elements. Repeat it over the samples:
   `np.broadcast_to(a, W + a.shape)`.
-- **`continuation_ranks` refuses a closed boundary leg wider than 1.** The ranks were those of the squashed T3, and `resize` to them changed the tensor.
 - **Edge weights are experimental, and have moved** to `t3toolbox.experimental.weights`: `T3Weights`, `T3FrameWeights`, their uniform twins, and
   `t3_absorb_weights`, `t3_weighted_norm`, `t3_weighted_inner` with theirs. They are no longer at the top level. The raw functions are in
   `t3toolbox.experimental.weights_backend`. On tangents, `v.weighted_norm(W)`, `v.weighted_inner(w, W)` and `v.absorb_weights(W)` are the functions `weighted_norm(v, W)`,

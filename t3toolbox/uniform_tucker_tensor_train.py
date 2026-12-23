@@ -24,6 +24,7 @@ from functools import cached_property
 from typing import Annotated, BinaryIO, Dict, Literal, Optional, Sequence, Tuple, Union
 
 import t3toolbox.tucker_tensor_train as t3
+import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
@@ -324,12 +325,12 @@ _NO_OPEN_RIGHT_LEG = ('A PackedVectors keeps the mode edge last, and an open rig
 
 
 def _require_right_leg_closed(
-        right_boundary:  Union[NDArray, None, Literal['ones']],  # the argument as given
+        right_boundary:  Union[NDArray, Literal['open', 'ones']],  # the argument as given
         who:             str,                                    # the method, for the message
 ) -> None:
     """A probe-kind object of the uniform frontend is a :py:class:`PackedVectors`, which keeps the mode edge last, so it
     has no place for an open right leg, which follows the edge. Structural: a ``ValueError`` in every mode."""
-    if right_boundary is None:
+    if tt_operations.tt_boundary_is_open(right_boundary):
         raise ValueError('%s: %s' % (who, _NO_OPEN_RIGHT_LEG))
 
 
@@ -591,12 +592,12 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def to_dense(
             self,
-            left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-            right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Annotated[NDArray, Spec(shape='C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]')]:
         """The dense tensor of this uniform Tucker tensor train (for inspection and tests: it is the full array).
 
-        Each boundary leg is closed with ones (the default), closed with a given vector, or left open (``None``),
+        Each boundary leg is closed with ones (the default), closed with a given vector, or left open (``'open'``),
         as on the ragged :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense`. A leg's length
         here is its number of real slots, ``k0 = tt_ranks[0]`` and ``kd = tt_ranks[-1]``; the end mask may
         have gaps, and an open leg lists the real slots in order. See :doc:`/boundary_legs`.
@@ -609,7 +610,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 3, 3, 1))
         >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        >>> ux.to_dense(left_boundary=None).shape          # the left leg, of length 2, is an axis
+        >>> ux.to_dense(left_boundary='open').shape          # the left leg, of length 2, is an axis
         (2, 4, 5, 6)
         >>> a = np.random.randn(2)
         >>> print(np.allclose(ux.to_dense(left_boundary=a), x.to_dense(left_boundary=a)))
@@ -704,7 +705,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> piece = ux.segment(1, 3)
         >>> piece.shape, piece.tt_ranks.tolist()
         ((5, 6), [3, 2, 3])
-        >>> print(np.allclose(piece.to_dense(None, None), x.segment(1, 3).to_dense(None, None)))
+        >>> print(np.allclose(piece.to_dense('open', 'open'), x.segment(1, 3).to_dense('open', 'open')))
         True
         """
         return _from_data(ut3_operations.ut3_segment(self.data, start, stop))
@@ -735,8 +736,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def squash_tails(
             self,
-            left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-            right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Annotated[
         'UniformTuckerTensorTrain',
         Spec(properties='prefix masks if self'),
@@ -750,7 +751,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         closed tensor is unchanged, ``x.squash_tails(a, b).to_dense() == x.to_dense(a, b)``.
 
         As on the ragged :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails`, with a closing
-        vector of the leg's real length (``tt_ranks[0]``, ``tt_ranks[-1]``); an end given ``None`` is left as it
+        vector of the leg's real length (``tt_ranks[0]``, ``tt_ranks[-1]``); an end given ``'open'`` is left as it
         is. See :doc:`/boundary_legs`.
 
         Examples
@@ -764,7 +765,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> s.tt_ranks.tolist(), s.squash_tails().tt_ranks.tolist()
         ([2, 4, 4, 2], [1, 4, 4, 1])
         >>> a = np.random.randn(2)
-        >>> print(np.allclose(s.squash_tails(a, None).to_dense(right_boundary=None), s.to_dense(a, None)))
+        >>> print(np.allclose(s.squash_tails(a, 'open').to_dense(right_boundary='open'), s.to_dense(a, 'open')))
         True
         """
         match_types(UniformTuckerTensorTrain.squash_tails, locals())
@@ -889,8 +890,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  Optional[float] = None,  # None: 0.0
 
-            left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-            right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
         """True where the REPRESENTED tensors are numerically equal, per stack element:
         ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` (the uniform twin of
@@ -907,7 +908,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         atol = 0.0 if atol is None else atol
         x, y = (z.squash_tails(left_boundary, right_boundary) for z in (self, other))
         xnp, _, _ = common.get_backend(False, common.tree_contains_jax(x.supercores + y.supercores))
-        diff, x_norm, y_norm = (z.norm(left_boundary=None, right_boundary=None) for z in (x - y, x, y))
+        diff, x_norm, y_norm = (z.norm(left_boundary='open', right_boundary='open') for z in (x - y, x, y))
         ref = xnp.maximum(x_norm, y_norm)
         return diff <= atol + rtol * ref
 
@@ -1047,17 +1048,17 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             use_orthogonalization: bool = True,  # for numerical stability
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
-            ] = 'ones',  # None or a vector needs other's leg of real length r[0]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',  # 'open' or a vector needs other's leg of real length r[0]
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
-            ] = 'ones',  # None or a vector needs other's leg of real length r[d]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',  # 'open' or a vector needs other's leg of real length r[d]
     ) -> Annotated[NDArray, Spec(shape='C')]:
         """Hilbert-Schmidt inner product with another uniform Tucker tensor train.
 
         Boundary legs as on the ragged :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner`:
         ``'ones'`` closes each operand's leg with ones, an array closes both (its length is the leg's real
-        length in each), ``None`` contracts the leg between the operands real slot by real slot (their real
+        length in each), ``'open'`` contracts the leg between the operands real slot by real slot (their real
         lengths must agree). See :doc:`/boundary_legs`. ``use_orthogonalization=True`` orthogonalizes both
         operands first, for numerical stability; ``False`` is the plain zipper.
 
@@ -1072,7 +1073,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x), ut3.UniformTuckerTensorTrain.from_t3(y)
         >>> print(np.allclose(ux.inner(uy), np.sum(x.to_dense() * y.to_dense())))
         True
-        >>> print(np.allclose(ux.inner(uy, left_boundary=None), x.inner(y, left_boundary=None)))
+        >>> print(np.allclose(ux.inner(uy, left_boundary='open'), x.inner(y, left_boundary='open')))
         True
         """
         t3._refuse_other_layer('UniformTuckerTensorTrain.inner', self, other)
@@ -1083,11 +1084,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             use_orthogonalization: bool = True,  # for numerical stability
 
-            left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-            right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Annotated[NDArray, Spec(shape='C')]:
         """Hilbert-Schmidt (Frobenius) norm of the represented tensor, ``np.linalg.norm(x.to_dense(a, b))`` over
-        the non-stack axes: a closed leg is contracted with its vector, an open leg (``None``) is an axis
+        the non-stack axes: a closed leg is contracted with its vector, an open leg (``'open'``) is an axis
         (:doc:`/boundary_legs`). Orthogonalizes first by default (stable); ``jax.grad`` through it is finite on
         any padded train (the derivative never goes through the SVD --
         :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_norm`).
@@ -1102,7 +1103,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         >>> print(np.allclose(ux.norm(), np.linalg.norm(x.to_dense())))
         True
-        >>> print(np.allclose(ux.norm(left_boundary=None), np.linalg.norm(x.to_dense(left_boundary=None))))
+        >>> print(np.allclose(ux.norm(left_boundary='open'), np.linalg.norm(x.to_dense(left_boundary='open'))))
         True
         """
         match_types(UniformTuckerTensorTrain.norm, locals())
@@ -1114,10 +1115,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             index: Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # one array, not bool
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+C+[(r[0],)]+[(r[d],)]')]:
         """Entry/entries of the represented dense tensor at ``index``, evaluated without forming it: the uniform twin of
@@ -1125,7 +1126,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         :py:func:`~t3toolbox.backend.sampling.ut3_sampling.ut3_entries`).
 
         The boundary legs are closed with ones (the default), with a given vector (one per stack element, or one per
-        sample), or left open (``None``): an open leg is an axis of the result, the left one before the value's own axes
+        sample), or left open (``'open'``): an open leg is an axis of the result, the left one before the value's own axes
         and the right one after. See :doc:`/boundary_legs`.
 
         ``index`` is one integer array of shape ``(d,) + W``, row ``m`` the coordinates in mode ``m``: numpy's
@@ -1178,10 +1179,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r[0],)]+[(r[d],)]')]:
         """Contract the represented tensor with vectors in **all** modes, without forming it: the uniform twin of
@@ -1189,7 +1190,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         :py:func:`~t3toolbox.backend.sampling.ut3_sampling.ut3_apply` on ``ww.array``; a scalar per sample and stack element).
 
         The boundary legs are closed with ones (the default), with a given vector (one per stack element, or one per
-        sample), or left open (``None``): an open leg is an axis of the result, the left one before the value's own axes
+        sample), or left open (``'open'``): an open leg is an axis of the result, the left one before the value's own axes
         and the right one after. See :doc:`/boundary_legs`.
 
         ``ww`` is a :py:class:`~.PackedVectors` of this tensor's mode sizes and width ``N``: ``PackedVectors.pack(ww,
@@ -1235,10 +1236,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[
         'PackedVectors',
@@ -1250,7 +1251,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         :py:func:`~t3toolbox.backend.sampling.ut3_sampling.ut3_probe` on ``ww.array``).
 
         The boundary legs are closed with ones (the default), with a given vector (one per stack element, or one per
-        sample), or left open (``None``): an open left leg is an axis of the result before the mode edge. The right
+        sample), or left open (``'open'``): an open left leg is an axis of the result before the mode edge. The right
         leg cannot be open here (a ``ValueError``): a :py:class:`~.PackedVectors` keeps the edge last, and the leg
         would follow it; the backend's :py:func:`~t3toolbox.backend.sampling.ut3_sampling.ut3_probe` returns it. See
         :doc:`/boundary_legs`.
@@ -1310,10 +1311,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,           # False: W joins the stack
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
@@ -1377,10 +1378,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples: bool = True,  # False: W joins the stack
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
@@ -1418,10 +1419,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,           # False: W joins the stack
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
@@ -1526,10 +1527,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[
         'PackedVectors',
@@ -1540,7 +1541,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         ``core_directions``.
 
         The boundary legs are closed with ones (the default), with a given vector (one per stack element, or one per
-        sample), or left open (``None``): an open left leg is an axis of the result before the mode edge. The right
+        sample), or left open (``'open'``): an open left leg is an axis of the result before the mode edge. The right
         leg cannot be open here (a ``ValueError``): a :py:class:`~.PackedVectors` keeps the edge last, and the leg
         would follow it; the backend's :py:func:`~t3toolbox.backend.sampling.ut3_sampling.ut3_probe` returns it. See
         :doc:`/boundary_legs`.
@@ -1584,10 +1585,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,           # False: W joins the stack
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
@@ -1636,10 +1637,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(name='J v', space='P', shape='F+W+K+C+[(r[0],)]+[(r[d],)]')]:
         """The corewise forward derivative of :py:meth:`apply` on supercores, as :py:meth:`probe_corewise_tangent`. The
@@ -1674,10 +1675,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,           # False: W joins the stack
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
@@ -1714,10 +1715,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(name='J v', space='Y*', shape='W+K+C+[(r[0],)]+[(r[d],)]')]:
         """The corewise forward derivative of :py:meth:`entries` on supercores, as :py:meth:`probe_corewise_tangent`.
@@ -1745,10 +1746,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples: bool = True,  # False: W joins the stack
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
@@ -1866,43 +1867,28 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def minimal_ranks(
             self,
-            left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
-            ] = 'ones',  # only whether it is None is read
-            right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
-            ] = 'ones',  # only whether it is None is read
     ) -> Tuple[
         Annotated[NDArray, Spec(name='tucker ranks', tags='HOST int', shape='(d,)+C')],
         Annotated[NDArray, Spec(name='tt ranks',     tags='HOST int', shape='(d+1,)+C')],
     ]:
         """Structural minimal ranks ``(min_tucker_ranks, min_tt_ranks)`` for this UT3's shape/ranks.
         HOST numpy always, like all uniform rank metadata (masks/ranks are static structure; a jax rank
-        array would leak tracers into ``aux_data``). An open boundary leg (``None``) keeps its size; only whether an
-        argument is ``None`` is read (:doc:`/boundary_legs`)."""
+        array would leak tracers into ``aux_data``). The boundary legs keep their sizes
+        (:doc:`/boundary_legs`)."""
         match_types(UniformTuckerTensorTrain.minimal_ranks, locals())
-        return ranks.compute_minimal_ranks(self.shape, self.tucker_ranks, self.tt_ranks, use_jax=False,
-                                           left_boundary=left_boundary, right_boundary=right_boundary)
+        return ranks.compute_minimal_ranks(self.shape, self.tucker_ranks, self.tt_ranks, use_jax=False)
 
     def oversampled_ranks(
             self,
             p:        int,                                                  # the rank increment, p >= 0
             sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
-
-            left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
-            ] = 'ones',  # only whether it is None is read
-            right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
-            ] = 'ones',  # only whether it is None is read
     ) -> Tuple[
         Annotated[NDArray, Spec(name='tucker ranks', tags='HOST int', shape='(d,)+C')],
         Annotated[NDArray, Spec(name='tt ranks',     tags='HOST int', shape='(d+1,)+C')],
     ]:
         """This point's ranks plus ``p`` per stack element: the uniform twin of
-        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.oversampled_ranks`. An open boundary leg
-        (``None``) keeps its size and bounds the bonds next to it; only whether an argument is ``None`` is read
-        (:doc:`/boundary_legs`).
+        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.oversampled_ranks`. The boundary legs
+        keep their sizes and bound the bonds next to them (:doc:`/boundary_legs`).
 
         Examples
         --------
@@ -1913,23 +1899,15 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         [[4, 5, 4], [1, 4, 4, 1]]
         """
         match_types(UniformTuckerTensorTrain.oversampled_ranks, locals())
-        return ranks.oversampled_ranks(self.shape, np.asarray(self.tucker_ranks), np.asarray(self.tt_ranks), p, sharing,
-                                       left_boundary=left_boundary, right_boundary=right_boundary)
+        return ranks.oversampled_ranks(self.shape, np.asarray(self.tucker_ranks), np.asarray(self.tt_ranks), p, sharing)
 
     def has_minimal_ranks(
             self,
-            left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
-            ] = 'ones',  # only whether it is None is read
-            right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
-            ] = 'ones',  # only whether it is None is read
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True (per stack element) if this UT3's ranks are structurally minimal. Per-element (uniform ranks
-        vary across the stack), reduced over the mode axes; reduce with ``.all()`` for a single verdict. The boundary
-        arguments are those of :py:meth:`minimal_ranks`."""
+        vary across the stack), reduced over the mode axes; reduce with ``.all()`` for a single verdict."""
         match_types(UniformTuckerTensorTrain.has_minimal_ranks, locals())
-        mn = self.minimal_ranks(left_boundary, right_boundary)
+        mn = self.minimal_ranks()
         return (np.all(np.asarray(self.tucker_ranks) == np.asarray(mn[0]), axis=0)
                 & np.all(np.asarray(self.tt_ranks) == np.asarray(mn[1]), axis=0))
 
@@ -1946,9 +1924,6 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
             assume_orthogonal:  bool = False,
             sharing:            Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
-
-            left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-            right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Tuple[
         Annotated[
             'UniformTuckerTensorTrain',
@@ -1958,7 +1933,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
             Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
             Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
-        ],  # left-orthogonal; q[0] = 1 at a closed end, its one real slot slot 0, else r[0]; q[d] likewise
+        ],  # left-orthogonal; q[0] = r[0], q[d] = r[d]
         Annotated[NDArray, Spec(name='Tucker singular values', shape='(d,)+C+(m,)',   real='(mm[i],)')],
         Annotated[NDArray, Spec(name='TT singular values',     shape='(d+1,)+C+(q,)', real='(mq[i],)')],
     ]:
@@ -1976,17 +1951,13 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         group mode), the group spectrum ``s_g`` reported at every group mode. The factors must already
         be tied within groups (safe mode checks; see :py:meth:`has_shared_tucker_factors`).
 
-        Boundary legs as on the ragged :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd`: a closed
-        leg is contracted into its end core first, so the result has one real slot there; an open leg (``None``)
-        is kept as an outer leg and never truncated, its real slots moved to the front of the padded leg
-        (:doc:`/boundary_legs`). With ``assume_orthogonal=True``, a closed right leg of more than one real slot
-        raises ``ValueError``: closing it would void the right-orthogonality of the last core."""
+        The boundary legs are kept as outer legs and never truncated, as on the ragged layer, their real slots moved to the front
+        of the padded leg (:doc:`/boundary_legs`)."""
         match_types(UniformTuckerTensorTrain.t3svd, locals())
         safety.check_numerical_properties(UniformTuckerTensorTrain.t3svd, locals())
         new_data, ss_tucker, ss_tt = ut3_svd.ut3svd(
             self.data, max_tucker_ranks=max_tucker_ranks, max_tt_ranks=max_tt_ranks,
-            assume_orthogonal=assume_orthogonal, sharing=sharing,
-            left_boundary=left_boundary, right_boundary=right_boundary)
+            assume_orthogonal=assume_orthogonal, sharing=sharing)
         return _from_data(new_data), ss_tucker, ss_tt
 
     def has_shared_tucker_factors(
@@ -2025,9 +1996,6 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self: Annotated['UniformTuckerTensorTrain', Spec(properties='tied if sharing')],
             direction:  Literal['right_to_left', 'left_to_right'] = 'right_to_left',
             sharing:    Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
-
-            left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-            right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Annotated[
         'UniformTuckerTensorTrain',
         Spec(properties='tied if sharing, squashed if self, prefix masks'),
@@ -2036,7 +2004,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
         Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
         Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
-    ]:  # q[0] = 1 at a closed end, its one real slot slot 0, else r[0]; q[d] likewise
+    ]:  # q[0] = r[0], q[d] = r[d]
         """A single directional sweep that drops structurally-redundant ranks (the separate
         rank-minimization step; :py:meth:`t3svd` does not minimize). ``'right_to_left'`` returns a
         right-orthogonal UT3, ``'left_to_right'`` a left-orthogonal one (fully so when the input's Tucker
@@ -2070,15 +2038,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         the per-mode reduction would clip a group rank the ceiling admits and untie the group). The
         factors must already be tied within groups (safe mode checks).
 
-        Boundary legs as in :py:meth:`t3svd`: a closed leg is contracted into its end core first; an open one is
-        kept and bounds the minimal ranks next to it (:doc:`/boundary_legs`). Closing a leg of more than one real
-        slot at the end the input is orthogonal at voids that orthogonality, so the result may not be minimal.
+        The boundary legs are kept, and bound the minimal ranks next to them (:doc:`/boundary_legs`).
         """
         match_types(UniformTuckerTensorTrain.rank_adjustment_sweep, locals())
         safety.check_numerical_properties(UniformTuckerTensorTrain.rank_adjustment_sweep, locals())
-        return _from_data(ut3_svd.ut3_rank_adjustment_sweep(self.data, direction, sharing=sharing,
-                                                            left_boundary=left_boundary,
-                                                            right_boundary=right_boundary))
+        return _from_data(ut3_svd.ut3_rank_adjustment_sweep(self.data, direction, sharing=sharing))
 
     # ----------------------------------------------------------------- stacking
     def unstack(self):  # an array-like tree (shaped like C) of unstacked UT3s

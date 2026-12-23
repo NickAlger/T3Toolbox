@@ -13,7 +13,7 @@ import t3toolbox.uniform_tangent_vectors as ubv
 
 T3, UT3 = t3t.TuckerTensorTrain, t3t.UniformTuckerTensorTrain
 SHAPE, SHARING = (6, 6, 7), ('a', 'a', 'b')
-OPEN = dict(left_boundary=None, right_boundary=None)
+OPEN = dict(left_boundary='open', right_boundary='open')
 
 
 class TestTheDefinitions(unittest.TestCase):
@@ -55,7 +55,7 @@ class TestTheReturns(unittest.TestCase):
             prefix, prefix_if = (['prefix masks'], ['prefix masks if x']) if uniform else ([], [])
             for x in self.points(uniform):
                 self.check('t3svd', x.t3svd()[0], ['orthogonal(tt[d-1])', 'minimal ranks'] + prefix)
-                self.check('t3svd, open', x.t3svd(**OPEN)[0], ['orthogonal(tt[d-1])', 'minimal ranks'] + prefix)
+                self.check('t3svd, open', x.t3svd()[0], ['orthogonal(tt[d-1])', 'minimal ranks'] + prefix)
                 self.check('t3svd, capped', x.t3svd(max_tt_ranks=2)[0], ['orthogonal(tt[d-1])'] + prefix)
                 self.check('rank_adjustment_sweep', x.squash_tails().rank_adjustment_sweep(), ['minimal ranks if x'] + prefix,
                            x.squash_tails())

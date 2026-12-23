@@ -13,7 +13,7 @@ operations -- plus edge condition-number diagnostics.
 import warnings
 
 import numpy as np
-from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
+from typing import Annotated, Optional, Sequence, Tuple, Union
 
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.sharing as sharing_module
@@ -91,13 +91,6 @@ def compute_minimal_ranks(
         ],
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
         use_jax:  bool = False,                                         # jax arrays for array ranks
-
-        left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(a,)')]
-        ] = 'ones',  # only whether it is None is read
-        right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(b,)')]
-        ] = 'ones',  # only whether it is None is read
 ) -> Tuple[
     Union[
         Annotated[Tuple[int, ...], Spec(name='tucker ranks', value='(m[0],...,m[d-1])')],
@@ -110,9 +103,8 @@ def compute_minimal_ranks(
 ]:
     '''Find minimal ranks for a generic Tucker tensor train with a given structure.
 
-    A closed boundary leg (an array or ``'ones'``; only whether it is ``None`` is read) has minimal size 1. An
-    open leg (``None``) is a leg of the tensor: it keeps its size, and the bonds next to it are bounded by it.
-    See :doc:`/boundary_legs`.
+    The boundary legs are legs of the tensor: they keep their sizes, and the bonds next to them are bounded by them
+    (:doc:`/boundary_legs`).
 
     With ``sharing`` (one hashable group label per mode --
     :py:func:`~t3toolbox.backend.algebra.sharing.validate_sharing`),
@@ -168,10 +160,6 @@ def compute_minimal_ranks(
     for ii in range(d):
         new_tucker_ranks[ii] = xnp.minimum(new_tucker_ranks[ii], shape[ii])
 
-    left_open, right_open = s['left_open'], s['right_open']
-
-    if not right_open:
-        new_tt_ranks[-1] = xnp.ones(tt_ranks.shape[1:], dtype=int)
     for ii in range(d-1, 0, -1):
         n   = new_tucker_ranks[ii]
         rL  = new_tt_ranks[ii]
@@ -179,8 +167,6 @@ def compute_minimal_ranks(
 
         new_tt_ranks[ii] = xnp.minimum(rL, n*rR)
 
-    if not left_open:
-        new_tt_ranks[0] = xnp.ones(tt_ranks.shape[1:], dtype=int)
     if groups is None:
         for ii in range(d):
             n   = new_tucker_ranks[ii]
@@ -188,7 +174,7 @@ def compute_minimal_ranks(
             rR  = new_tt_ranks[ii+1]
 
             n = xnp.minimum(n, rL*rR)
-            if ii < d - 1 or not right_open:     # an open leg keeps its size: it bounds its bond, not the reverse
+            if ii < d - 1:     # the boundary leg keeps its size: it bounds its bond, not the reverse
                 rR = xnp.minimum(rR, rL*n)
             new_tucker_ranks[ii] = n
             new_tt_ranks[ii+1] = rR
@@ -206,7 +192,7 @@ def compute_minimal_ranks(
             n_g = xnp.minimum(new_tucker_ranks[ii], xnp.minimum(N_g, ceiling))
             for jj in group:
                 new_tucker_ranks[jj] = n_g
-            if ii < d - 1 or not right_open:     # an open leg keeps its size
+            if ii < d - 1:     # the boundary leg keeps its size
                 new_tt_ranks[ii+1] = xnp.minimum(new_tt_ranks[ii+1], new_tt_ranks[ii] * n_g)
 
     if is_sequence:
@@ -259,7 +245,7 @@ def manifold_ranks(
     manifold_ranks: no manifold of tensors of shape (3, 6, 7) has the Tucker ranks (5, 5, 5) and TT ranks (1, 5, 5, 1); using (3, 5, 5) and (1, 3, 5, 1), the largest within them.
     '''
     match_types(manifold_ranks, locals())
-    tucker, tt = compute_minimal_ranks(shape, tucker_ranks, tt_ranks, sharing=sharing, left_boundary=None, right_boundary=None)
+    tucker, tt = compute_minimal_ranks(shape, tucker_ranks, tt_ranks, sharing=sharing)
     if np.array_equal(np.asarray(tucker), np.asarray(tucker_ranks)) and np.array_equal(np.asarray(tt), np.asarray(tt_ranks)):
         return tucker_ranks, tt_ranks
     show = lambda r: np.asarray(r).tolist() if np.ndim(r) > 1 else tuple(int(k) for k in r)
@@ -281,13 +267,6 @@ def oversampled_ranks(
         ],
         p:        int,                                                  # the rank increment, p >= 0
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
-
-        left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(a,)')]
-        ] = 'ones',  # only whether it is None is read
-        right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(b,)')]
-        ] = 'ones',  # only whether it is None is read
 ) -> Tuple[
     Union[
         Annotated[Tuple[int, ...], Spec(name='Tucker ranks', value='(m[0],...,m[d-1])')],
@@ -315,9 +294,7 @@ def oversampled_ranks(
     This is the one home of the working-rank rule of the augmented start (iterate at the oversampled ranks,
     then truncate to the target). Integer sequences give Python-int tuples. HOST integer arrays ``(d,)+C`` /
     ``(d+1,)+C`` -- ranks per stack element, as :py:func:`compute_minimal_ranks` takes them -- give HOST integer
-    arrays of the same shapes, every element its own sequence call. A closed boundary bond above 1 (an unsquashed
-    T3 sum) is kept as given, but the interior caps are computed as for boundary bonds 1 -- conservative; an open
-    boundary leg (``None``, see :doc:`/boundary_legs`) is kept and bounds the bonds next to it. A
+    arrays of the same shapes, every element its own sequence call. The boundary legs keep their sizes, and bound the bonds next to them. A
     negative or non-integer ``p`` is a ``ValueError``, as are wrong lengths and arrays of different stacks;
     non-integer ranks are a ``TypeError``.
 
@@ -364,15 +341,12 @@ def oversampled_ranks(
     if isinstance(p, bool) or not isinstance(p, (int, np.integer)) or p < 0:
         raise ValueError('oversampled_ranks: p must be a non-negative int, got %r' % (p,))
     p = int(p)
-    left_open, right_open = s['left_open'], s['right_open']
     if isinstance(tucker_ranks, Sequence) and isinstance(tt_ranks, Sequence):
         tucker_ranks, tt_ranks = s['n'], s['r']
 
         plus_tucker = tuple(n + p for n in tucker_ranks)
-        plus_tt = ((tt_ranks[0] if left_open else 1,) + tuple(r + p for r in tt_ranks[1:-1])
-                   + (tt_ranks[-1] if right_open else 1,))
-        min_tucker, min_tt = compute_minimal_ranks(shape, plus_tucker, plus_tt, sharing=sharing,
-                                                   left_boundary=left_boundary, right_boundary=right_boundary)
+        plus_tt = tt_ranks[:1] + tuple(r + p for r in tt_ranks[1:-1]) + tt_ranks[-1:]
+        min_tucker, min_tt = compute_minimal_ranks(shape, plus_tucker, plus_tt, sharing=sharing)
         return (tuple(max(a, b) for a, b in zip(tucker_ranks, min_tucker)),
                 tuple(max(a, b) for a, b in zip(tt_ranks, min_tt)))
 
@@ -383,10 +357,8 @@ def oversampled_ranks(
                          'stack C, (d,)+C and (d+1,)+C.' % (tucker_ranks.shape, tt_ranks.shape))
 
     plus_tucker = tucker_ranks + p
-    plus_tt = np.concatenate([tt_ranks[:1] if left_open else np.ones_like(tt_ranks[:1]), tt_ranks[1:-1] + p,
-                              tt_ranks[-1:] if right_open else np.ones_like(tt_ranks[-1:])], axis=0)
-    min_tucker, min_tt = compute_minimal_ranks(shape, plus_tucker, plus_tt, sharing=sharing,
-                                               left_boundary=left_boundary, right_boundary=right_boundary)
+    plus_tt = np.concatenate([tt_ranks[:1], tt_ranks[1:-1] + p, tt_ranks[-1:]], axis=0)
+    min_tucker, min_tt = compute_minimal_ranks(shape, plus_tucker, plus_tt, sharing=sharing)
     return np.maximum(tucker_ranks, min_tucker), np.maximum(tt_ranks, min_tt)
 
 
@@ -437,13 +409,6 @@ def _grow_capped_edges(
         n_chunk:   int,                                                  # the increment of a grown edge
         max_grow:  int,                                                  # >= 1; the most edges grown
         sharing:   Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a kind-0 candidate is a whole group
-
-        left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(a,)')]
-        ] = 'ones',  # only whether it is None is read
-        right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(b,)')]
-        ] = 'ones',  # only whether it is None is read
 ) -> Tuple[
     Annotated[Tuple[int, ...], Spec(value='(m[0],...,m[d-1])')],  # the new Tucker ranks
     Annotated[Tuple[int, ...], Spec(value='(q[0],...,q[d])')],    # the new TT ranks
@@ -473,8 +438,7 @@ def _grow_capped_edges(
         else:
             trial_tt[index] += n_chunk
         clean_tucker, clean_tt = compute_minimal_ranks(shape, tuple(trial_tucker), tuple(trial_tt),
-                                                       sharing=sharing, left_boundary=left_boundary,
-                                                       right_boundary=right_boundary)
+                                                       sharing=sharing)
         if (tuple(clean_tucker), tuple(clean_tt)) != (tuple(tucker), tuple(tt)):
             tucker, tt = list(clean_tucker), list(clean_tt)   # this edge actually grew -> keep it
             grown += 1
@@ -492,13 +456,6 @@ def compute_continuation_ranks(
         max_grow:     Optional[int] = None,  # cap on #edges grown per call (None = all eligible)
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
-
-        left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(a,)')]
-        ] = 'ones',  # only whether it is None is read
-        right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(b,)')]
-        ] = 'ones',  # only whether it is None is read
 ) -> Tuple[
     Annotated[Tuple[int, ...], Spec(value='(m[0],...,m[d-1])')],  # the new Tucker ranks
     Annotated[Tuple[int, ...], Spec(value='(q[0],...,q[d])')],    # the new TT ranks
@@ -515,8 +472,7 @@ def compute_continuation_ranks(
     The current ranks ``n_i = len(tucker_singular_values[i])`` and ``r_i = len(tt_singular_values[i])``
     are read off the provided singular values, so pass the structural-rank T3-SVD output (``t3svd()``
     with no truncation); a truncated SVD instead grows from the numerical rank. The boundary TT bonds
-    ``r_0, r_d`` are never grown; the boundary arguments say whether each is open (``None``) or closed, as in
-    :py:func:`compute_minimal_ranks`.
+    ``r_0, r_d`` are never grown.
 
     .. warning::
         **Do not pass uniform (``ut3svd``) singular values here.** This is a ragged, host-side function
@@ -621,7 +577,7 @@ def compute_continuation_ranks(
         proposed_tt     = tuple(r + n_chunk if grow_tt[i]     else r for i, r in enumerate(tt_ranks))
         new_tucker, new_tt = compute_minimal_ranks(shape, proposed_tucker, proposed_tt,
                                                    sharing=sharing,  # useless-rank removal
-                                                   left_boundary=left_boundary, right_boundary=right_boundary)
+                                                   )
     else:
         if groups is None:
             eligible_tucker = [(kappa_tucker[i], 0, i) for i in range(d) if grow_tucker[i]]
@@ -631,8 +587,7 @@ def compute_continuation_ranks(
             eligible_tucker = [(kappa_tucker[g[0]], 0, g[0]) for g in groups if grow_tucker[g[0]]]
         eligible = eligible_tucker + [(kappa_tt[i], 1, i) for i in range(d + 1) if grow_tt[i]]
         new_tucker, new_tt = _grow_capped_edges(shape, tucker_ranks, tt_ranks, eligible, n_chunk,
-                                                max_grow, sharing=sharing, left_boundary=left_boundary,
-                                                right_boundary=right_boundary)
+                                                max_grow, sharing=sharing)
 
     if tuple(new_tucker) == tucker_ranks and tuple(new_tt) == tt_ranks:
         # Nothing grew by the rule -> uniform-bump fallback over every below-guard edge (NOT capped by
@@ -643,8 +598,7 @@ def compute_continuation_ranks(
                             for i, n in enumerate(tucker_ranks))   # group modes bump together (equal kappa)
         bump_tt = tuple(r + n_chunk if (0 < i < d and kappa_tt[i] < kappa_guard) else r
                         for i, r in enumerate(tt_ranks))
-        new_tucker, new_tt = compute_minimal_ranks(shape, bump_tucker, bump_tt, sharing=sharing,
-                                                   left_boundary=left_boundary, right_boundary=right_boundary)
+        new_tucker, new_tt = compute_minimal_ranks(shape, bump_tucker, bump_tt, sharing=sharing)
 
     return new_tucker, new_tt
 
@@ -670,12 +624,6 @@ def compute_raw_sweep_ranks(
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
         use_jax:  bool = False,                                         # jax arrays for array ranks
 
-        left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(a,)')]
-        ] = 'ones',  # only whether it is None is read
-        right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(b,)')]
-        ] = 'ones',  # only whether it is None is read
 
         assume_orthogonal: bool = False,  # no orthogonalization before the pass, as in t3svd
 ) -> Tuple[
@@ -707,8 +655,7 @@ def compute_raw_sweep_ranks(
     (structural error otherwise). ``sharing=None`` or an all-singleton partition is the unshared
     recurrence above.
 
-    A closed boundary leg is squashed to 1 before the sweep; an open one (``None``, :doc:`/boundary_legs`)
-    keeps its size and is never truncated, as in ``t3svd``. Only whether a boundary argument is ``None`` is read.
+    A boundary leg keeps its size and is never truncated, as in ``t3svd`` (:doc:`/boundary_legs`).
     '''
     s = match_types(compute_raw_sweep_ranks, locals())
     sharing = None if sharing is None else tuple(sharing)
@@ -743,11 +690,7 @@ def compute_raw_sweep_ranks(
         for ii in range(d):
             n[ii] = xnp.minimum(n[ii], shape[ii])          # down-orthogonalize: n_i <= N_i
 
-    if not s['left_open']:
-        r[0] = xnp.ones(tt_ranks.shape[1:], dtype=int)
-    if not s['right_open']:
-        r[-1] = xnp.ones(tt_ranks.shape[1:], dtype=int)
-    rd = r[-1]                                              # an open right leg is never truncated
+    rd = r[-1]                                              # the right boundary leg is never truncated
     if not assume_orthogonal:
         for ii in range(d - 1, 0, -1):                      # right-orthogonalize: r_i <- min(r_i, n_i*r_{i+1})
             r[ii] = xnp.minimum(r[ii], n[ii] * r[ii + 1])
@@ -770,8 +713,7 @@ def compute_raw_sweep_ranks(
                 n[jj] = n_g
         for ii in range(d - 1):                             # phase 4: lossless left re-orthogonalization
             r[ii + 1] = xnp.minimum(r[ii + 1], r[ii] * n[ii])
-    if s['right_open']:
-        r[-1] = rd
+    r[-1] = rd
 
     if is_sequence:
         return tuple(int(v) for v in n), tuple(int(v) for v in r)
@@ -789,13 +731,6 @@ def compute_orthogonal_representation_ranks(
             Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
         ],
         use_jax: bool = False,  # not read
-
-        left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(a,)')]
-        ] = 'ones',  # only whether it is None is read
-        right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(b,)')]
-        ] = 'ones',  # only whether it is None is read
 ) -> Tuple[
     Union[
         Annotated[Tuple[int, ...], Spec(name='down_ranks', value='(nD[0],...,nD[d-1])')],
@@ -826,10 +761,9 @@ def compute_orthogonal_representation_ranks(
        ``rR[0] = min(rL[0], nD[0] * rR[1])``;
     5. the up cores: ``nU[i] = min(nD[i], rL[i] * rR[i+1])``.
 
-    The tensor's own boundary legs are ``rL[0]`` and ``rR[d]``. A closed leg (``'ones'`` or an array; only whether
-    the argument is ``None`` is read) has size 1, an open leg (``None``) keeps its size ``r[0]`` or ``r[d]``. Each end
-    has a second size, ``rR[0]`` and ``rL[d]``, which is smaller than the first only when an open leg is wider than
-    the rest of the network can fill (:doc:`/boundary_legs`). Host integers; ``use_jax`` is ignored.
+    The tensor's own boundary legs are ``rL[0] = r[0]`` and ``rR[d] = r[d]``. Each end has a second size, ``rR[0]`` and
+    ``rL[d]``, which is smaller than the first only when a leg is wider than the rest of the network can fill
+    (:doc:`/boundary_legs`). Host integers; ``use_jax`` is ignored.
 
     Examples
     --------
@@ -837,11 +771,10 @@ def compute_orthogonal_representation_ranks(
     >>> ranks.compute_orthogonal_representation_ranks((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
     ((2, 3, 2), (2, 3, 2), (1, 2, 2, 1), (1, 2, 2, 1))
 
-    With both legs open, the last mode's Tucker rank 1 leaves room for only ``2 * 1 = 2`` of the right leg's 5 in
+    With wide boundary legs, the last mode's Tucker rank 1 leaves room for only ``2 * 1 = 2`` of the right leg's 5 in
     the left basis at bond ``d``:
 
-    >>> ranks.compute_orthogonal_representation_ranks((5, 6, 7), (3, 4, 1), (2, 3, 2, 5), left_boundary=None,
-    ...                                               right_boundary=None)
+    >>> ranks.compute_orthogonal_representation_ranks((5, 6, 7), (3, 4, 1), (2, 3, 2, 5))
     ((3, 4, 1), (3, 4, 1), (2, 3, 2, 2), (2, 3, 2, 5))
     '''
     s = match_types(compute_orthogonal_representation_ranks, locals())
@@ -852,9 +785,7 @@ def compute_orthogonal_representation_ranks(
     one = np.ones(stack_shape, dtype=int)
     down = [np.minimum(tucker_ranks_arr[i], shape[i]) * one for i in range(d)]
     left = [tt_ranks_arr[i] * one for i in range(d + 1)]
-    if not s['left_open']:
-        left[0] = one
-    right_leg = tt_ranks_arr[d] * one if s['right_open'] else one
+    right_leg = tt_ranks_arr[d] * one
     for i in range(d - 1):                                   # the left sweep, on the T3's own bonds
         left[i + 1] = np.minimum(left[i] * down[i], tt_ranks_arr[i + 1])
     left[d] = np.minimum(left[d - 1] * down[d - 1], right_leg)
@@ -875,13 +806,6 @@ def compute_manifold_dim(
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
-
-        left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(a,)')]
-        ] = 'ones',  # only whether it is None is read
-        right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(b,)')]
-        ] = 'ones',  # only whether it is None is read
 ) -> int:
     '''Dimension of the fixed-rank Tucker tensor train manifold for the given structure.
 
@@ -899,13 +823,11 @@ def compute_manifold_dim(
     over-subtracts by one: the boundary bond ``r_d = 1`` carries no gauge); arbitrary partitions
     are our extension, validated empirically against dense tied-tangent ranks.
 
-    An open boundary leg (``None``) is a leg of the tensor, and the manifold is that of the tensors with the leg
-    open; a closed leg has size 1 (:doc:`/boundary_legs`).
+    The boundary legs are legs of the tensor: the manifold is that of the tensors with their legs (:doc:`/boundary_legs`).
     '''
     s = match_types(compute_manifold_dim, locals())
     sharing = None if sharing is None else tuple(sharing)
-    min_tucker_ranks, min_tt_ranks = compute_minimal_ranks(shape, tucker_ranks, tt_ranks, sharing=sharing,
-                                                           left_boundary=left_boundary, right_boundary=right_boundary)
+    min_tucker_ranks, min_tt_ranks = compute_minimal_ranks(shape, tucker_ranks, tt_ranks, sharing=sharing)
 
     num_cores = s['d']
     manifold_dim: int = 0
@@ -938,20 +860,13 @@ def frame_has_minimal_ranks(
         right_ranks:  Annotated[Sequence[int], Spec(value='(rR[0],...,rR[d])')],
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
-
-        left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_left+(a,)')]
-        ] = 'ones',  # only whether it is None is read
-        right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='stack_right+(b,)')]
-        ] = 'ones',  # only whether it is None is read
 ) -> bool:
     '''True if a T3Frame with these (redundant) ranks is structurally minimal.
 
     Requires the left/right and down/up rank stores to agree, and the down ranks and the tensors' TT ranks (the left
-    ranks at bonds ``0 .. d-1``, the right rank at bond ``d``) to equal the minimal ranks for the shape. At an open
-    boundary bond (``None``) the two sizes are not compared: there the end core's outer leg may be smaller than the
-    open leg, and the open leg keeps its size (:py:func:`compute_minimal_ranks`). With ``sharing``, minimality is the SHARED notion
+    ranks at bonds ``0 .. d-1``, the right rank at bond ``d``) to equal the minimal ranks for the shape. At a boundary
+    bond the second size, that of the end core's outer leg, is the one the frame of a T3 with these ranks has
+    (:py:func:`compute_orthogonal_representation_ranks`): smaller than the leg where the network cannot fill it. With ``sharing``, minimality is the SHARED notion
     (:py:func:`compute_minimal_ranks` with ``sharing``): down ranks must additionally be equal within
     each group (False otherwise -- untied ranks cannot carry tied factors), and the group ceiling
     can keep a rank the per-mode reduction would clip. A diagnostic, never a precondition (minimal
@@ -961,9 +876,7 @@ def frame_has_minimal_ranks(
     s = match_types(frame_has_minimal_ranks, locals())
     sharing = None if sharing is None else tuple(sharing)
     d = s['d']
-    first = 1 if s['left_open'] else 0          # the bonds whose two sizes must agree
-    last = d if s['right_open'] else d + 1
-    if tuple(left_ranks[first:last]) != tuple(right_ranks[first:last]):
+    if tuple(left_ranks[1:d]) != tuple(right_ranks[1:d]):
         return False
     if tuple(down_ranks) != tuple(up_ranks):
         return False
@@ -972,7 +885,8 @@ def frame_has_minimal_ranks(
             if len(set(int(down_ranks[jj]) for jj in group)) > 1:   # untied ranks: not shared-minimal
                 return False
     tt_ranks = tuple(left_ranks[:-1]) + tuple(right_ranks[-1:])            # the tensors' TT ranks
-    min_tucker_ranks, min_tt_ranks = compute_minimal_ranks(shape, down_ranks, tt_ranks, sharing=sharing,
-                                                           left_boundary=left_boundary, right_boundary=right_boundary)
+    min_tucker_ranks, min_tt_ranks = compute_minimal_ranks(shape, down_ranks, tt_ranks, sharing=sharing)
     return (tuple(int(n) for n in min_tucker_ranks) == tuple(int(n) for n in down_ranks)
-            and tuple(int(r) for r in min_tt_ranks) == tuple(int(r) for r in tt_ranks))
+            and tuple(int(r) for r in min_tt_ranks) == tuple(int(r) for r in tt_ranks)
+            and int(right_ranks[0]) == min(int(left_ranks[0]), int(down_ranks[0]) * int(right_ranks[1]))
+            and int(left_ranks[d]) == min(int(left_ranks[d - 1]) * int(down_ranks[d - 1]), int(right_ranks[d])))

@@ -107,16 +107,3 @@ with t3t.unsafe():
     print(np.allclose(c.to_dense(), b.to_dense()))
     c, _, _ = x.t3svd(assume_orthogonal=True)
 print(np.allclose(c.to_dense(), X), c.is_left_orthogonal())
-
-s = t3t.TuckerTensorTrain.randn((10, 11, 12), (6, 10, 4), (2, 6, 4, 2))
-b, _, _ = s.t3svd(max_tt_ranks=2)
-sr = s.down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores()
-print(sr.is_right_orthogonal(), sr.tt_ranks)
-try:
-    sr.t3svd(max_tt_ranks=2, assume_orthogonal=True)
-except ValueError as e:
-    print('ValueError:', str(e).split('. ')[0])
-
-sr = s.squash_tails().down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores()
-a, _, _ = sr.t3svd(max_tt_ranks=2, assume_orthogonal=True)
-print(sr.is_right_orthogonal(), sr.tt_ranks, np.allclose(a.to_dense(), b.to_dense()))

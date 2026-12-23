@@ -59,7 +59,6 @@ __all__ = [
     'TUCKER_RANKS',
     'TT_RANKS',
     #
-    'METRIC_BOUNDARY',
     'T3_LEFT_BOUNDARY',
     'T3_RIGHT_BOUNDARY',
     'TANGENT_LEFT_BOUNDARY',
@@ -124,16 +123,13 @@ TT_RANKS = type_pattern('value=(r[0],...,r[d])')
 # The boundary arguments, by family of function (docs/boundary_legs.md).
 ###############################################################################
 
-# The metric and the gauge of a frame: each end closed with ones, or open.
-METRIC_BOUNDARY = type_pattern("'ones' | None")
-
 # T3 and chain algebra: also a closing vector, one for all or one per stack element.
-T3_LEFT_BOUNDARY = type_pattern("'ones' | None | (r[0],) | C+(r[0],)")
-T3_RIGHT_BOUNDARY = type_pattern("'ones' | None | (r[d],) | C+(r[d],)")
+T3_LEFT_BOUNDARY = type_pattern("'open' | 'ones' | (r[0],) | C+(r[0],)")
+T3_RIGHT_BOUNDARY = type_pattern("'open' | 'ones' | (r[d],) | C+(r[d],)")
 
 # A tangent's to_dense: also one vector per tangent. A tangent's legs are its frame's rL[0] and rR[d].
-TANGENT_LEFT_BOUNDARY = type_pattern("'ones' | None | (rL[0],) | C+(rL[0],) | K+C+(rL[0],)")
-TANGENT_RIGHT_BOUNDARY = type_pattern("'ones' | None | (rR[d],) | C+(rR[d],) | K+C+(rR[d],)")
+TANGENT_LEFT_BOUNDARY = type_pattern("'open' | 'ones' | (rL[0],) | C+(rL[0],) | K+C+(rL[0],)")
+TANGENT_RIGHT_BOUNDARY = type_pattern("'open' | 'ones' | (rR[d],) | C+(rR[d],) | K+C+(rR[d],)")
 
 
 ###############################################################################

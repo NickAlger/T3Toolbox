@@ -1,12 +1,12 @@
-"""The rule "each boundary leg open or of size 1" on the metric and the gauge, the squash of a frame, a base point and a
-tangent, and cut and join, against dense ground truth (``docs/boundary_legs.md``).
+"""The metric and the gauge count the boundary legs in: against dense on legs of any size. The squash of a frame, a base point and a
+tangent, and cut and join. All against dense ground truth (``docs/boundary_legs.md``).
 
 The ground truth is written here with ``np.einsum`` on ragged, unstacked data and shares nothing with the library: the
 tensor of a frame's network with its boundary legs as axes (:func:`_open_dense`), the frame map ``Phi`` from flat
 coordinates to those tensors, the gauge conditions as a matrix ``A``, and from them the gauged representative (the
 solution of ``Phi c' = Phi c, A c' = 0``), the orthogonal projection onto the gauged coordinates (``I - A^+ A``) and
 the orthogonal projector onto the tangent space (the range of ``Phi``). Both layers; frames of open tensors with legs
-above 1 and different at the two ends, a far size that shrinks, a leg open on one side only; stacks ``C`` and ``K``;
+above 1 and different at the two ends, a far size that shrinks, a leg squashed on one side; stacks ``C`` and ``K``;
 points of norm far from 1; on the uniform layer padded widths above the ranks, junk in the padding and boundary masks
 whose real slots are not a prefix.
 """
@@ -22,14 +22,14 @@ import t3toolbox.manifold as t3m
 import t3toolbox.safety as safety
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 
-OPEN = dict(left_boundary=None, right_boundary=None)
+OPEN = dict(left_boundary='open', right_boundary='open')
 SCALE = 23.0                                                # the points' norms are far from 1
-#     name                  shape        Tucker ranks  TT ranks      left open  right open
-CASES = {'both open':     ((4, 5, 6),   (2, 3, 2),    (2, 3, 2, 3),  True,      True),
+#     name                  shape        Tucker ranks  TT ranks      left kept  right kept (or squashed)
+CASES = {'both kept':     ((4, 5, 6),   (2, 3, 2),    (2, 3, 2, 3),  True,      True),
          'a far size shrinks': ((5, 6, 7), (3, 4, 1), (2, 3, 2, 5),  True,      True),    # rL[3] = 2 * 1 < rR[3] = 5
-         'left open only': ((4, 5, 6),  (2, 3, 2),    (3, 3, 2, 2),  True,      False),
-         'right open only': ((4, 5, 6), (2, 3, 2),    (2, 3, 2, 4),  False,     True),
-         'a leg of size 2': ((4, 5, 6), (2, 3, 2),    (2, 3, 2, 1),  True,      False),   # the default fails on 2 alone
+         'left kept only': ((4, 5, 6),  (2, 3, 2),    (3, 3, 2, 2),  True,      False),
+         'right kept only': ((4, 5, 6), (2, 3, 2),    (2, 3, 2, 4),  False,     True),
+         'a leg of size 2': ((4, 5, 6), (2, 3, 2),    (2, 3, 2, 1),  True,      False),   
          'the mirror shrink': ((4, 5, 6), (1, 3, 2),  (5, 2, 3, 2),  True,      True)}    # rR[0] = 1 * 2 < rL[0] = 5
 
 
@@ -47,6 +47,11 @@ def _close(T, a, b):
     """``T`` (legs first and last) with each leg closed by its vector; ``None`` keeps a leg."""
     T = T if a is None else np.tensordot(a, T, axes=([0], [0]))
     return T if b is None else np.tensordot(T, b, axes=([-1], [0]))
+
+
+def _words(a, b):
+    """The boundary arguments of two vectors, ``None`` for a leg that stays open."""
+    return tuple('open' if v is None else v for v in (a, b))
 
 
 def _shapes(frame):
@@ -132,8 +137,9 @@ def _point(shape, tucker, tt, stack=()):
     return SCALE * t3.TuckerTensorTrain.randn(shape, tucker, tt, stack_shape=stack)
 
 
-def _boundaries(left_open, right_open):
-    return dict(left_boundary=None if left_open else 'ones', right_boundary=None if right_open else 'ones')
+def _boundaries(left_kept, right_kept):
+    """How the legs are read: open where kept, closed with ones where squashed (to size 1)."""
+    return dict(left_boundary='open' if left_kept else 'ones', right_boundary='open' if right_kept else 'ones')
 
 
 def _gappy_uniform(x, rng):
@@ -167,18 +173,17 @@ def _junk_frame(frame, rng):
 
 class _Layer:
     """One layer of the checks. ``frames()`` yields, per case, the frame in the layer, its ragged image (for the ground
-    truth, unstacked) and the boundary arguments that open its open legs."""
+    truth, unstacked) and how its legs are read."""
     uniform = False
 
     def setUp(self):
         np.random.seed(0)
         self.rng = np.random.default_rng(0)
 
-    def base_point(self, x, boundaries):
+    def base_point(self, x):
         if not self.uniform:
-            return t3m.MANIFOLD.base_point(x, **boundaries)
-        u = _gappy_uniform(x, self.rng)
-        p = t3m.MANIFOLD.base_point(u, **boundaries)
+            return t3m.MANIFOLD.base_point(x)
+        p = t3m.MANIFOLD.base_point(_gappy_uniform(x, self.rng))
         return ubv.UT3BasePoint(_junk_frame(p.frame, self.rng), p.centers)
 
     def ragged(self, obj):
@@ -194,10 +199,10 @@ class _Layer:
         return obj
 
     def frames(self):
-        for name, (shape, tucker, tt, left_open, right_open) in CASES.items():
-            boundaries = _boundaries(left_open, right_open)
-            x = _point(shape, tucker, tt)
-            p = self.base_point(x, boundaries)
+        for name, (shape, tucker, tt, left_kept, right_kept) in CASES.items():
+            boundaries = _boundaries(left_kept, right_kept)
+            x = _point(shape, tucker, tt).squash_tails(**boundaries)
+            p = self.base_point(x)
             yield name, x, p, self.ragged(p.frame).data, boundaries
 
     def coordinates(self, frame, K=()):
@@ -235,61 +240,64 @@ class _Rule(_Layer):
                 cu, cv, cg = self.flat(u), self.flat(v), self.flat(g)
                 Pu, Pv = _phi(F, cu), _phi(F, cv)
                 scale = np.linalg.norm(Pu) * np.linalg.norm(Pv)
-                self.assertAlmostEqual(float(geom.inner(u, v, **b)), float(np.vdot(Pu, Pv)), delta=1e-10 * scale)
-                self.assertAlmostEqual(float(geom.norm(u, **b)), float(np.linalg.norm(Pu)),
+                self.assertAlmostEqual(float(geom.inner(u, v)), float(np.vdot(Pu, Pv)), delta=1e-10 * scale)
+                self.assertAlmostEqual(float(geom.norm(u)), float(np.linalg.norm(Pu)),
                                        delta=1e-10 * np.linalg.norm(Pu))
-                np.testing.assert_allclose(self.flat(u.gauged(**b)), _gauged(F, cu), atol=1e-9 * np.linalg.norm(cu))
-                np.testing.assert_allclose(self.flat(geom.riesz(g, **b)), _riesz(F, cg), atol=1e-9 * np.linalg.norm(cg))
-                self.assertAlmostEqual(float(g.pair(u, **b)), float(cg @ _gauged(F, cu)),
+                np.testing.assert_allclose(self.flat(u.gauged()), _gauged(F, cu), atol=1e-9 * np.linalg.norm(cu))
+                np.testing.assert_allclose(self.flat(geom.riesz(g)), _riesz(F, cg), atol=1e-9 * np.linalg.norm(cg))
+                self.assertAlmostEqual(float(g.pair(u)), float(cg @ _gauged(F, cu)),
                                        delta=1e-9 * np.linalg.norm(cg) * np.linalg.norm(cu))
                 # allclose: a gauge direction changes the coordinates, not the vector
                 n = np.linalg.svd(_phi_matrix(F))[2][-1]                            # a null vector of Phi
                 self.assertLess(np.linalg.norm(_phi(F, n)), 1e-10)
                 moved = bvf.T3Tangent(self.ragged(u).frame, _unflatten(F, cu + 0.3 * np.linalg.norm(cu) * n))
                 if not self.uniform:
-                    self.assertTrue(bool(u.allclose(moved, **b)))
-                    self.assertFalse(bool(u.allclose(u + 1e-3 * u.gauged(**b), **b)))
+                    self.assertTrue(bool(u.allclose(moved)))
+                    self.assertFalse(bool(u.allclose(u + 1e-3 * u.gauged())))
                 else:
-                    self.assertTrue(bool(u.allclose(u.gauged(**b), **b)))
-                    self.assertFalse(bool(u.allclose(1.01 * u, **b)))
-                self.assertTrue(bool(g.allclose(g, **b)))
+                    self.assertTrue(bool(u.allclose(u.gauged())))
+                    self.assertFalse(bool(u.allclose(1.01 * u)))
+                self.assertTrue(bool(g.allclose(g)))
                 # the projection of a T3 and of its dense tensor (the legs as the first and last axes)
                 shape, tucker, tt = x.shape, x.tucker_ranks, x.tt_ranks
                 y = _point(shape, tucker, tuple(tt))
-                Y = _close(_open_dense(*y.data), None if b['left_boundary'] is None else np.ones(tt[0]),
-                           None if b['right_boundary'] is None else np.ones(tt[-1]))      # a closed leg: with ones
-                if b['left_boundary'] == 'ones':
-                    Y = Y[None]
-                if b['right_boundary'] == 'ones':
-                    Y = Y[..., None]
+                Y = _open_dense(*y.data)
                 Pr = _projector(_phi_matrix(F))
                 expected = (Pr @ Y.ravel()).reshape(Y.shape)
-                py = geom.project_ambient(frame, self.T3(y, frame), **b)
+                py = geom.project_ambient(frame, self.T3(y, frame))
                 np.testing.assert_allclose(_phi(F, self.flat(py)), expected, atol=1e-9 * np.max(np.abs(Y)))
                 self.assertLess(np.linalg.norm(_gauge_matrix(F) @ self.flat(py)), 1e-9 * np.linalg.norm(Y))
                 if not self.uniform:
-                    Z = np.squeeze(Y, axis=tuple(k for k, side in ((0, 'left_boundary'), (Y.ndim - 1, 'right_boundary'))
-                                                 if b[side] == 'ones'))
-                    pz = geom.project_ambient(frame, Z, **b)
+                    pz = geom.project_ambient(frame, Y, **OPEN)
                     np.testing.assert_allclose(_phi(F, self.flat(pz)), expected, atol=1e-9 * np.max(np.abs(Y)))
+                    # a dense tensor without legs, in an environment: <pz, v> = <Z, v closed>, by both methods
+                    Z = self.rng.standard_normal(shape)
+                    a, c = self.rng.standard_normal(tt[0]), self.rng.standard_normal(tt[-1])
+                    for left, right in (('ones', 'ones'), (a, c), (a, 'ones')):
+                        ends = [np.ones(n) if isinstance(e, str) else e for e, n in ((left, tt[0]), (right, tt[-1]))]
+                        for method in ('contraction', 't3svd'):
+                            pz = geom.project_ambient(frame, Z, method=method, left_boundary=left, right_boundary=right)
+                            self.assertAlmostEqual(float(geom.inner(pz, v)), float(np.vdot(Z, _close(Pv, *ends))), delta=1e-8 * np.linalg.norm(Pv))
+                    mixed = geom.project_ambient(frame, np.einsum('a,...->a...', a, Z), left_boundary='open', right_boundary=c)
+                    np.testing.assert_allclose(self.flat(mixed), self.flat(geom.project_ambient(frame, Z, None, a, c)), atol=1e-9)
                 # transport: v's tensor projected onto another frame's tangent space, legs of the same sizes
-                q = self.base_point(_point(shape, tucker, tuple(tt)), b)
+                q = self.base_point(_point(shape, tucker, tuple(tt)))
                 G = self.ragged(q.frame).data
-                moved = geom.transport(v, q.frame, **b)
+                moved = geom.transport(v, q.frame)
                 Pq = _projector(_phi_matrix(G))
                 np.testing.assert_allclose(_phi(G, self.flat(moved)), (Pq @ Pv.ravel()).reshape(Pv.shape),
                                            atol=1e-9 * np.max(np.abs(Pv)))
                 # randn is gauged; normalized has norm 1
-                r = geom.randn(frame, (2,), **b)
-                self.assertTrue(np.all(r.is_gauged(**b)))
-                self.assertAlmostEqual(float(geom.norm(u.normalized(**b), **b)), 1.0, places=10)
+                r = geom.randn(frame, (2,))
+                self.assertTrue(np.all(r.is_gauged()))
+                self.assertAlmostEqual(float(geom.norm(u.normalized())), 1.0, places=10)
 
     def test_project_tied_with_the_legs_open_against_dense(self):
         """The tied tangent space: ``V_i = S_i^T Ddot_g``, ``S_i^T = <U_i, Hc_i>``, one ``Ddot_g`` per group, ``H``
         free; ``project_tied`` is the orthogonal projection onto it."""
         geom = t3m.shared(t3m.MANIFOLD, (0, 0, 1))
         x = _point((5, 5, 6), (2, 2, 2), (2, 3, 2, 3))
-        p = geom.base_point(self.T3(x), **OPEN)
+        p = geom.base_point(self.T3(x))
         if self.uniform:
             p = ubv.UT3BasePoint(_junk_frame(p.frame, self.rng), p.centers)
         q = self.ragged(p)
@@ -312,106 +320,42 @@ class _Rule(_Layer):
         P_tied = _projector(np.stack(columns, axis=1))
         v = self.tangent(p.frame)
         T = _phi(F, self.flat(v))
-        w = geom.project_tied(p, v, **OPEN)
+        w = geom.project_tied(p, v)
         np.testing.assert_allclose(_phi(F, self.flat(w)), (P_tied @ T.ravel()).reshape(T.shape),
                                    atol=1e-9 * np.max(np.abs(T)))
-        r = geom.randn(p, **OPEN)
+        r = geom.randn(p)
         R_ = _phi(F, self.flat(r))
         np.testing.assert_allclose((P_tied @ R_.ravel()).reshape(R_.shape), R_, atol=1e-9 * np.max(np.abs(R_)))
-        with self.assertRaisesRegex(ValueError, 'boundary=None'):
-            geom.project_tied(p, v)
 
-    def members(self, p, b):
-        """Every member under the rule, as a call with the boundary arguments ``b``, at ``p``'s frame."""
-        geom, frame = t3m.MANIFOLD, p.frame
-        u, g = self.tangent(frame), self.cotangent(frame)
-        y = self.T3(_point(p.shape, tuple(np.asarray(frame.down_ranks).reshape(-1)[:p.d]),
-                           tuple(int(r) for r in np.asarray(bvf._tensor_tt_ranks(frame)).reshape(p.d + 1, -1)[:, 0])),
-                    frame)
-        calls = {
-            'inner': lambda: geom.inner(u, u, **b), 'norm': lambda: geom.norm(u, **b),
-            'riesz': lambda: geom.riesz(g, **b), 'pair': lambda: g.pair(u, **b),
-            'gauged': lambda: u.gauged(**b), 'gauge_residual': lambda: u.gauge_residual(**b),
-            'is_gauged': lambda: u.is_gauged(**b), 'normalized': lambda: u.normalized(**b),
-            'allclose': lambda: u.allclose(u, **b), 'cotangent allclose': lambda: g.allclose(g, **b),
-            'project_ambient': lambda: geom.project_ambient(frame, y, **b),
-            'transport': lambda: geom.transport(u, frame, **b),
-            'randn': lambda: geom.randn(frame, **b),
-            'minimal_ranks': lambda: frame.minimal_ranks(**b),
-            'tangent_space_dimension': lambda: frame.tangent_space_dimension(**b),
-            'has_minimal_ranks': lambda: frame.has_minimal_ranks(**b),
-            'has_numerically_minimal_ranks': lambda: frame.has_numerically_minimal_ranks(**b),
-        }
-        shared = t3m.shared(t3m.MANIFOLD, (0, 1, 2))
-        calls.update({
-            'shared riesz': lambda: shared.riesz(p, g, **b), 'shared project_ambient':
-                lambda: shared.project_ambient(p, y, **b), 'shared transport': lambda: shared.transport(u, p, **b),
-            'shared randn': lambda: shared.randn(p, **b), 'shared project_tied': lambda: shared.project_tied(p, u, **b),
-            'shared inner': lambda: shared.inner(u, u, **b)})
-        return calls
-
-    def test_the_default_on_a_wide_leg_raises_and_names_none(self):
-        for name, x, p, F, b in self.frames():
-            for member, call in self.members(p, {}).items():
-                for mode in (safety.safe, safety.unsafe):
-                    with self.subTest(case=name, member=member, mode=mode.__name__), mode(), \
-                            self.assertRaisesRegex(ValueError, r"boundary='ones'.*boundary=None"):
-                        call()
-            geom = t3m.MANIFOLD                    # white noise read as a tangent does not depend on the legs
-            self.assertEqual(type(geom.randn(p.frame, entrywise=True)).__name__, type(self.tangent(p.frame)).__name__)
-
-    def test_a_closing_array_raises(self):
-        for name, x, p, F, b in self.frames():
-            array = dict(b, left_boundary=np.ones(np.asarray(p.frame.left_ranks).reshape(p.d + 1, -1)[0, 0]))
-            refusal = (TypeError, 'left_boundary')   # the parse, on both layers
-            for member, call in self.members(p, array).items():
-                with self.subTest(case=name, member=member), self.assertRaisesRegex(*refusal):
-                    call()
-
-    def test_at_boundary_size_one_the_default_and_none_agree(self):
-        p = self.base_point(_point((4, 5, 6), (2, 3, 2), (1, 3, 2, 1)), {})
-        self.assertEqual(int(np.max(p.frame.left_ranks[0])), 1)
-        calls_default = self.members_with_seed(p, {})
-        calls_open = self.members_with_seed(p, OPEN)
-        for member in calls_default:
-            if 'randn' in member:
-                continue
-            with self.subTest(member=member):
-                a, c = calls_default[member](), calls_open[member]()
-                if hasattr(a, 'coordinates'):
-                    a, c = self.flat(a), self.flat(c)
-                np.testing.assert_allclose(np.asarray(a, dtype=float) if not isinstance(a, tuple) else
-                                           np.concatenate([np.ravel(np.asarray(z, dtype=float)) for z in a]),
-                                           np.asarray(c, dtype=float) if not isinstance(c, tuple) else
-                                           np.concatenate([np.ravel(np.asarray(z, dtype=float)) for z in c]),
-                                           atol=1e-12)
-
-    def members_with_seed(self, p, b):
-        self.rng = np.random.default_rng(2)
-        np.random.seed(2)
-        return self.members(p, b)
+    def test_the_boundary_arguments_of_a_projection_are_for_a_dense_tensor(self):
+        p = self.base_point(_point((4, 5, 6), (2, 3, 2), (2, 3, 2, 3)))
+        y = self.T3(_point((4, 5, 6), (2, 3, 2), (2, 3, 2, 3)), p.frame)
+        for geom, at in ((t3m.MANIFOLD, p.frame), (t3m.shared(t3m.MANIFOLD, (0, 1, 2)), p)):
+            for boundary in ('open', np.ones(2)):
+                with self.assertRaisesRegex(ValueError, 'project_ambient: the boundary arguments are for a dense z.*squash_tails'):
+                    geom.project_ambient(at, y, left_boundary=boundary)
 
     def test_two_operands_need_legs_of_the_same_size(self):
-        p = self.base_point(_point((4, 5, 6), (2, 3, 2), (2, 3, 2, 3)), OPEN)
-        q = self.base_point(_point((4, 5, 6), (2, 3, 2), (3, 3, 2, 3)), OPEN)      # a left leg of another size
+        p = self.base_point(_point((4, 5, 6), (2, 3, 2), (2, 3, 2, 3)))
+        q = self.base_point(_point((4, 5, 6), (2, 3, 2), (3, 3, 2, 3)))            # a left leg of another size
         v = self.tangent(q.frame)
-        refused = 'agree' if self.uniform else r'^tt_zipper_left_to_right: left_boundary'
+        refused = 'agree' if self.uniform else 'left boundary leg of the tensor has size 3 and that of the frame 2.*squash'
         with self.assertRaisesRegex(ValueError, refused):
-            t3m.MANIFOLD.transport(v, p.frame, **OPEN)
+            t3m.MANIFOLD.transport(v, p.frame)
         with self.assertRaisesRegex(ValueError, refused):
-            t3m.MANIFOLD.project_ambient(p.frame, self.T3(_point((4, 5, 6), (2, 3, 2), (3, 3, 2, 3)), p.frame), **OPEN)
+            t3m.MANIFOLD.project_ambient(p.frame, self.T3(_point((4, 5, 6), (2, 3, 2), (3, 3, 2, 3)), p.frame))
         if not self.uniform:
             with self.assertRaisesRegex(ValueError, r'^ManifoldGeometry.project_ambient: z'):
-                t3m.MANIFOLD.project_ambient(p.frame, np.zeros((3, 4, 5, 6, 3)), **OPEN)
+                t3m.MANIFOLD.project_ambient(p.frame, np.zeros((3, 4, 5, 6, 3)))
 
     def test_stacks_C_and_K(self):
         """The members with the legs open on a stack ``C = (2,)`` of frames and ``K = (3,)`` vectors at each, element
         by element against the ground truth."""
         x = _point((4, 5, 6), (2, 3, 2), (2, 3, 2, 3), stack=(2,))
-        p = t3m.MANIFOLD.base_point(self.T3(x), **OPEN)
+        p = t3m.MANIFOLD.base_point(self.T3(x))
         u, g = self.tangent(p.frame, (3,)), self.cotangent(p.frame, (3,))
-        inner = t3m.MANIFOLD.inner(u, u, **OPEN)
-        riesz = t3m.MANIFOLD.riesz(g, **OPEN)
+        inner = t3m.MANIFOLD.inner(u, u)
+        riesz = t3m.MANIFOLD.riesz(g)
         self.assertEqual(np.shape(inner), (3, 2))
         for c in range(2):
             for k in range(3):
@@ -432,10 +376,7 @@ class TestRaggedRule(_Rule, unittest.TestCase):
         rank of the frame map ``Phi``."""
         for name, (shape, tucker, tt, left_open, right_open) in CASES.items():
             with self.subTest(case=name):
-                b = _boundaries(left_open, right_open)
-                x = _point(shape, tucker, tt)
-                ones = lambda size, is_open: None if is_open else np.ones(size)
-                close = lambda T: _close(T, ones(tt[0], left_open), ones(tt[-1], right_open))
+                x = _point(shape, tucker, tt).squash_tails(**_boundaries(left_open, right_open))
                 cores = list(x.data[0]) + list(x.data[1])
                 d = len(shape)
                 columns = []
@@ -443,13 +384,13 @@ class TestRaggedRule(_Rule, unittest.TestCase):
                     for k in range(core.size):
                         unit = list(cores)
                         unit[j] = np.eye(core.size)[k].reshape(core.shape)
-                        columns.append(close(_open_dense(unit[:d], unit[d:])).ravel())
+                        columns.append(_open_dense(unit[:d], unit[d:]).ravel())
                 jacobian_rank = np.linalg.matrix_rank(np.stack(columns, axis=1), tol=1e-8)
-                frame = t3m.MANIFOLD.base_point(x, **b).frame
-                self.assertEqual(frame.tangent_space_dimension(**b), jacobian_rank)
+                frame = t3m.MANIFOLD.base_point(x).frame
+                self.assertEqual(frame.tangent_space_dimension(), jacobian_rank)
                 self.assertEqual(np.linalg.matrix_rank(_phi_matrix(frame.data), tol=1e-8), jacobian_rank)
-                self.assertTrue(bool(frame.has_numerically_minimal_ranks(**b)))
-                self.assertEqual(frame.minimal_ranks(**b)[1][0], frame.left_ranks[0])
+                self.assertTrue(bool(frame.has_numerically_minimal_ranks()))
+                self.assertEqual(frame.minimal_ranks()[1][0], frame.left_ranks[0])
 
 
 class TestUniformRule(_Rule, unittest.TestCase):
@@ -459,9 +400,9 @@ class TestUniformRule(_Rule, unittest.TestCase):
         for name, x, p, F, b in self.frames():
             with self.subTest(case=name):
                 ragged = bvf.T3Frame(*F)
-                self.assertEqual(int(p.frame.tangent_space_dimension(**b)), ragged.tangent_space_dimension(**b))
-                self.assertEqual(bool(p.frame.has_minimal_ranks(**b)),
-                                 bool(ragged.has_minimal_ranks(**b)))
+                self.assertEqual(int(p.frame.tangent_space_dimension()), ragged.tangent_space_dimension())
+                self.assertEqual(bool(p.frame.has_minimal_ranks()),
+                                 bool(ragged.has_minimal_ranks()))
 
 
 class TestTheOptimizersRefuseWideLegs(unittest.TestCase):
@@ -494,7 +435,7 @@ class TestTheOptimizersRefuseWideLegs(unittest.TestCase):
         for layer, x, batch in self.layers:
             with self.subTest(layer=layer), self.assertRaisesRegex(ValueError, 'boundary size 1.*squash_tails'):
                 fitting.local_model(t3m.MANIFOLD, batch, x,
-                                    base_point=t3m.MANIFOLD.base_point(x, **OPEN))
+                                    base_point=t3m.MANIFOLD.base_point(x))
 
 
 class TestJoinTakesOneLayer(unittest.TestCase):
@@ -526,27 +467,27 @@ class _Squash(_Layer):
         return a, c
 
     def test_the_closed_tensors_do_not_change(self):
-        """``v.squash_tails(a, c).to_dense() == v.to_dense(a, c)`` for a tangent; for the frame alone, the Tucker slot
+        """``v.squash_tails(*_words(a, c)).to_dense() == v.to_dense(a, c)`` for a tangent; for the frame alone, the Tucker slot
         terms; ``None`` keeps a leg; the far legs are untouched."""
         for name, x, p, F, b in self.frames():
             for left, right in ((True, True), (True, False), (False, True)):
                 a, c = self.vectors(F, b)
                 a, c = (a if left else None), (c if right else None)
                 # how the legs are read before and after: a vector, open, or of size 1 (closed with ones)
-                before = [z if z is not None else (None if b[s] is None else 'ones')
+                before = [z if z is not None else b[s]
                           for z, s in ((a, 'left_boundary'), (c, 'right_boundary'))]
-                after = ['ones' if z is not None or b[s] == 'ones' else None
+                after = ['ones' if z is not None or b[s] == 'ones' else 'open'
                          for z, s in ((a, 'left_boundary'), (c, 'right_boundary'))]
-                dense = [z if z is not None else (None if b[s] is None else np.ones(1))
+                dense = [z if z is not None else (None if b[s] == 'open' else np.ones(1))
                          for z, s in ((a, 'left_boundary'), (c, 'right_boundary'))]
                 with self.subTest(case=name, left=left, right=right):
                     v = self.tangent(p.frame)
                     T = _phi(F, self.flat(v))
                     expected = _close(T, *dense)
-                    w = v.squash_tails(a, c)
+                    w = v.squash_tails(*_words(a, c))
                     np.testing.assert_allclose(w.to_dense(*after), expected, atol=1e-10 * np.max(np.abs(T)))
                     np.testing.assert_allclose(v.to_dense(*before), expected, atol=1e-10 * np.max(np.abs(T)))
-                    frame = p.frame.squash_tails(a, c)                      # the frame alone: the Tucker slots
+                    frame = p.frame.squash_tails(*_words(a, c))                      # the frame alone: the Tucker slots
                     G = self.ragged(frame).data
                     V = [np.ravel(z) for z in self.ragged(v).coordinates[0]]
                     tucker_only = lambda frame_data: np.concatenate(V + [np.zeros(sum(
@@ -563,7 +504,7 @@ class _Squash(_Layer):
         for name, x, p, F, b in self.frames():
             a, c = self.vectors(F, b)
             with self.subTest(case=name):
-                q = p.squash_tails(a, c)
+                q = p.squash_tails(*_words(a, c))
                 self.assertTrue(np.all(q.is_consistent()))
                 closed = _close(_open_dense(*x.data), a if a is not None else np.ones(x.tt_ranks[0]),
                                 c if c is not None else np.ones(x.tt_ranks[-1]))
@@ -576,10 +517,8 @@ class _Squash(_Layer):
         for name, x, p, F, b in self.frames():
             a, c = self.vectors(F, b)
             with self.subTest(case=name):
-                xc = t3m.MANIFOLD.base_point(p.to_ut3() if self.uniform else p.to_t3(),
-                                             left_boundary='ones' if a is None else a,
-                                             right_boundary='ones' if c is None else c)
-                close = lambda v: t3m.MANIFOLD.transport(v.squash_tails(a, c), xc.frame)
+                xc = t3m.MANIFOLD.base_point((p.to_ut3() if self.uniform else p.to_t3()).squash_tails('ones' if a is None else a, 'ones' if c is None else c))
+                close = lambda v: t3m.MANIFOLD.transport(v.squash_tails(*_words(a, c)), xc.frame)
                 u, v = self.tangent(p.frame), self.tangent(p.frame)
                 ends = (np.ones(1) if a is None else a, np.ones(1) if c is None else c)
                 U, V = _close(_phi(F, self.flat(u)), *ends), _close(_phi(F, self.flat(v)), *ends)
@@ -594,7 +533,7 @@ class _Squash(_Layer):
         """With stacks ``C = (2,)`` and ``K = (3,)``: ``v.squash_tails(a, b).to_dense() == v.to_dense(a, b)`` for
         vectors ``a``, ``b`` of shape ``C + (r,)``, and against dense element by element."""
         x = _point((4, 5, 6), (2, 3, 2), (2, 3, 2, 3), stack=(2,))
-        p = t3m.MANIFOLD.base_point(self.T3(x), **OPEN)
+        p = t3m.MANIFOLD.base_point(self.T3(x))
         v = self.tangent(p.frame, (3,))
         a, b = self.rng.standard_normal((2, 2)), self.rng.standard_normal((2, 3))
         V = v.to_dense(a, b)
@@ -654,14 +593,14 @@ class _CutJoin(_Layer):
         for name, x, p, F, b in self.frames():
             v = self.tangent(p.frame)
             with self.subTest(case=name):
-                joined = type(v).concatenate([v.segment(0, 1).gauged(**OPEN), v.segment(1).gauged(**OPEN)])
-                self.assertFalse(bool(joined.is_gauged(**b)))
-                self.assertTrue(bool(joined.gauged(**b).is_gauged(**b)))
+                joined = type(v).concatenate([v.segment(0, 1).gauged(), v.segment(1).gauged()])
+                self.assertFalse(bool(joined.is_gauged()))
+                self.assertTrue(bool(joined.gauged().is_gauged()))
 
     def test_base_points_made_separately_join_into_centers_of_no_point(self):
         x = _point((4, 5, 6), (2, 3, 2), (1, 3, 2, 1))
         y = _point((4, 5, 6), (2, 3, 2), (1, 3, 2, 1))
-        p, q = (self.base_point(z, {}) for z in (x, y))
+        p, q = (self.base_point(z) for z in (x, y))
         self.assertTrue(np.all(p.is_consistent()))
         joined = type(p).concatenate([p.segment(0, 1), q.segment(1)])
         self.assertFalse(np.all(joined.is_consistent()))

@@ -41,7 +41,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
             for C in stacks:
                 x = t3.TuckerTensorTrain.randn((5, 6, 7, 4), (4, 3, 5, 2), (legs[0], 3, 6, 2, legs[1]), stack_shape=C)
                 with self.subTest(legs=legs, C=C):
-                    yield fvc.t3_orthogonal_representations(x.data, left_boundary=None, right_boundary=None)
+                    yield fvc.t3_orthogonal_representations(x.data)
 
     def _check(self, function, x):
         for word in _stated(function):

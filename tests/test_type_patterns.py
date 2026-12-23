@@ -39,8 +39,8 @@ def chain(stack, ranks, sizes):
 
 
 CHAIN = 'len=d, elm_shape=C+(r[i], n[i], r[i+1])'
-LEFT = "'ones' | None | (r[0],) | C+(r[0],)"
-RIGHT = "'ones' | None | (r[d],) | C+(r[d],)"
+LEFT = "'open' | 'ones' | (r[0],) | C+(r[0],)"
+RIGHT = "'open' | 'ones' | (r[d],) | C+(r[d],)"
 DENSE = 'shape=C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]'
 
 
@@ -93,10 +93,10 @@ class TestReading(unittest.TestCase):
                 self.assertEqual(type_pattern(text).body, body)
 
     def test_alternatives_and_parts(self):
-        p = type_pattern("'ones' | None | (r[0],) | C+(r[0],)")
+        p = type_pattern("'open' | 'ones' | (r[0],) | C+(r[0],)")
         leg = tp.Axes((tp.Axis('r', ('', 0)),))
         self.assertEqual([member.body for member in p.body.members], [
-            tp.Constant('ones'), tp.Constant(None), tp.Leaf('shape', None, (leg,)),
+            tp.Constant('open'), tp.Constant('ones'), tp.Leaf('shape', None, (leg,)),
             tp.Leaf('shape', None, (tp.Group('C'), leg))])
         self.assertIs(p.body.members[3], type_pattern('C+(r[0],)'))          # a member is a pattern of its own
         p = type_pattern('X, (V, H), each len=d, elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])')
@@ -109,15 +109,15 @@ class TestReading(unittest.TestCase):
 
     def test_the_canonical_text_reads_back(self):
         for text in ('z: P⊗V_i*, len=d, elm_shape=F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]; a note',
-                     "'ones'|None|(r[0],)|C+(r[0],)", 'HOST  bool, shape = (d+1,) + C + ( r , ), value = mr',
+                     "'open'|'ones'|(r[0],)|C+(r[0],)", 'HOST  bool, shape = (d+1,) + C + ( r , ), value = mr',
                      '(V,H),each len=d,elm_shapes K+C+(nU[i],N[i]),K+C+(rL[i],nD[i],rR[i+1])',
                      'value=(N[0], ..., N[d-1])', 'None | ragged or uniform, len=d, elm_shape=F+~W+(N[i],)',
                      'shape=[W if not flag]+()+(3, a)', 'len=d, elm_value=(r[i], r[i+1])', 'F = order+1'):
             with self.subTest(text=text):
                 p = type_pattern(text)
                 self.assertIs(type_pattern(p.text), p)                # one object per canonical text
-        self.assertEqual(type_pattern("'ones'|None|(r[0],)|C+(r[0],)").text,
-                         "'ones' | None | shape=(r[0],) | shape=C+(r[0],)")
+        self.assertEqual(type_pattern("'open'|'ones'|(r[0],)|C+(r[0],)").text,
+                         "'open' | 'ones' | shape=(r[0],) | shape=C+(r[0],)")
 
     def test_a_tag_sits_in_the_alternative_it_describes(self):
         p = type_pattern("w: Y, None | float,len=d, elm_shape=F+~W+(N[i],) | HOST bool, shape=(n,); a note")
@@ -415,33 +415,33 @@ class TestTagsAndGuards(unittest.TestCase):
 
     def test_a_leg_on_an_input_for_each_state_of_the_two_ends(self):
         cores = chain((7,), (2, 3, 4, 5), (8, 9, 10))
-        for left, right, dense in ((None, None, (7, 2, 20, 21, 22, 5)), (None, 'ones', (7, 2, 20, 21, 22)),
-                                   ('ones', None, (7, 20, 21, 22, 5)), ('ones', 'ones', (7, 20, 21, 22))):
+        for left, right, dense in (('open', 'open', (7, 2, 20, 21, 22, 5)), ('open', 'ones', (7, 2, 20, 21, 22)),
+                                   ('ones', 'open', (7, 20, 21, 22, 5)), ('ones', 'ones', (7, 20, 21, 22))):
             with self.subTest(left=left, right=right):
                 s = match_types('f', cores=(cores, CHAIN), left_boundary=(left, LEFT), right_boundary=(right, RIGHT),
                                 c=(zeros(*dense), DENSE))
-                self.assertEqual(dict(s.tags), {'left_open': left is None, 'right_open': right is None})
+                self.assertEqual(dict(s.tags), {'left_open': left == 'open', 'right_open': right == 'open'})
                 self.assertEqual((s['N'], s['r']), ((20, 21, 22), (2, 3, 4, 5)))
         with self.assertRaisesRegex(ValueError, r'^f: c '):                 # an open end, and c without its leg
-            match_types('f', cores=(cores, CHAIN), left_boundary=(None, LEFT), right_boundary=('ones', RIGHT),
+            match_types('f', cores=(cores, CHAIN), left_boundary=('open', LEFT), right_boundary=('ones', RIGHT),
                         c=(zeros(7, 20, 21, 22), DENSE))
         with self.assertRaisesRegex(ValueError, r'^f: c and cores\[0\] disagree on r\[0\]'):
-            match_types('f', cores=(cores, CHAIN), left_boundary=(None, LEFT), right_boundary=('ones', RIGHT),
+            match_types('f', cores=(cores, CHAIN), left_boundary=('open', LEFT), right_boundary=('ones', RIGHT),
                         c=(zeros(7, 3, 20, 21, 22), DENSE))
 
     def test_a_bracketed_leg_is_present_exactly_where_its_end_is_open(self):
         """Whatever its family: no family's legs are treated apart, and a renamed family reads the same."""
         pattern = type_pattern('shape=C+[(rL[0],)]+[(rR[0],)]+(a,)+[(rL[d],)]+[(rR[d],)]')
         cases = (                                    # left, right, the shape, then rL and rR as deduced
-            (None, None, (7, 2, 3, 9, 4, 5), (2, None, None, 4), (3, None, None, 5)),
-            (None, 'ones', (7, 2, 3, 9), (2, None, None, None), (3, None, None, None)),
-            ('ones', None, (7, 9, 4, 5), (None, None, None, 4), (None, None, None, 5)),
+            ('open', 'open', (7, 2, 3, 9, 4, 5), (2, None, None, 4), (3, None, None, 5)),
+            ('open', 'ones', (7, 2, 3, 9), (2, None, None, None), (3, None, None, None)),
+            ('ones', 'open', (7, 9, 4, 5), (None, None, None, 4), (None, None, None, 5)),
             ('ones', 'ones', (7, 9), None, None))
         for left, right, shape, rL, rR in cases:
             for p, R in ((pattern, 'rR'), (pattern.renamed(rR='q'), 'q')):
                 with self.subTest(left=left, right=right, pattern=p.text):
-                    s = match_types('f', x=(zeros(*shape), p), left_boundary=(left, "'ones' | None"),
-                                    right_boundary=(right, "'ones' | None"), given={'d': 3, 'C': (7,)})
+                    s = match_types('f', x=(zeros(*shape), p), left_boundary=(left, "'open' | 'ones'"),
+                                    right_boundary=(right, "'open' | 'ones'"), given={'d': 3, 'C': (7,)})
                     self.assertEqual((s.sizes.get('rL'), s.sizes.get(R)), (rL, rR))
         self.assertFalse(hasattr(tp, 'FAR_LEGS') or hasattr(tp, 'LEG_TABLE'))
 
@@ -449,7 +449,7 @@ class TestTagsAndGuards(unittest.TestCase):
         s = match_types('f', c=(zeros(7, 2, 20, 21), DENSE), given={'left_open': True, 'right_open': False, 'd': 2})
         self.assertEqual((s['C'], s['r'], s['left_open']), ((7,), (2, None, None), True))
         with self.assertRaisesRegex(SyntaxError, r'^f: .*left_open is set twice'):
-            match_types('f', left_boundary=(None, "'ones' | None"), given={'left_open': True})
+            match_types('f', left_boundary=('open', "'open' | 'ones'"), given={'left_open': True})
 
     def test_a_flag_guard_both_ways(self):
         V = 'len=d, elm_shape=[W if not sum_over_samples]+K+(n[i],)'
@@ -474,9 +474,9 @@ class TestTagsAndGuards(unittest.TestCase):
     def test_a_refusal_says_which_bracketed_terms_its_arguments_carry(self):
         cores = chain((7,), (2, 3, 4, 5), (8, 9, 10))
         with self.assertRaises(ValueError) as raised:                        # an open left end, and c without its leg
-            match_types('f', cores=(cores, CHAIN), left_boundary=(None, LEFT), right_boundary=('ones', RIGHT),
+            match_types('f', cores=(cores, CHAIN), left_boundary=('open', LEFT), right_boundary=('ones', RIGHT),
                         c=(zeros(7, 20, 21, 22), DENSE))
-        self.assertIn('\n    left_boundary is None, so c carries the leg (r[0],)', str(raised.exception))
+        self.assertIn('\n    left_boundary is \'open\', so c carries the leg (r[0],)', str(raised.exception))
         self.assertNotIn('carries the leg (r[d],)', str(raised.exception))   # the right end is closed
         with self.assertRaises(ValueError) as raised:
             match_types('f', ww=([zeros(9, 20)], 'len=d, elm_shape=W+(N[i],)'),
@@ -500,13 +500,13 @@ class TestAlternatives(unittest.TestCase):
         cores, K = chain((7,), (2, 3, 4), (8, 9)), 'len=d, elm_shape=K+C+(n[i],)'
         coordinates, ww = [zeros(5, 7, 8), zeros(5, 7, 9)], [zeros(6, 8), zeros(6, 9)]
         families = {
-            'metric':   ("'ones' | None", {'ones': "'ones'", None: 'None'}),
-            'algebra':  (LEFT, {'ones': "'ones'", None: 'None', (2,): 'shape=(r[0],)', (7, 2): 'shape=C+(r[0],)'}),
-            'tangent':  ("'ones' | None | (r[0],) | C+(r[0],) | K+C+(r[0],)",
-                         {'ones': "'ones'", None: 'None', (2,): 'shape=(r[0],)', (7, 2): 'shape=C+(r[0],)',
+            'metric':   ("'open' | 'ones'", {'ones': "'ones'", 'open': "'open'"}),
+            'algebra':  (LEFT, {'ones': "'ones'", 'open': "'open'", (2,): 'shape=(r[0],)', (7, 2): 'shape=C+(r[0],)'}),
+            'tangent':  ("'open' | 'ones' | (r[0],) | C+(r[0],) | K+C+(r[0],)",
+                         {'ones': "'ones'", 'open': "'open'", (2,): 'shape=(r[0],)', (7, 2): 'shape=C+(r[0],)',
                           (5, 7, 2): 'shape=K+C+(r[0],)'}),
-            'sampling': ("'ones' | None | (r[0],) | C+(r[0],) | W+C+(r[0],)",
-                         {'ones': "'ones'", None: 'None', (2,): 'shape=(r[0],)', (7, 2): 'shape=C+(r[0],)',
+            'sampling': ("'open' | 'ones' | (r[0],) | C+(r[0],) | W+C+(r[0],)",
+                         {'ones': "'ones'", 'open': "'open'", (2,): 'shape=(r[0],)', (7, 2): 'shape=C+(r[0],)',
                           (6, 7, 2): 'shape=W+C+(r[0],)'}),
         }
         for family, (pattern, members) in families.items():
@@ -516,7 +516,7 @@ class TestAlternatives(unittest.TestCase):
                     s = match_types('f', cores=(cores, CHAIN), coordinates=(coordinates, K),
                                     ww=(ww, 'len=d, elm_shape=W+(n[i],)'), left_boundary=(boundary, pattern))
                     self.assertEqual(s.took, {'left_boundary': took})
-                    self.assertEqual(s['left_open'], value is None)
+                    self.assertEqual(s['left_open'], value == 'open')
             with self.subTest(family=family, refused='a list'):
                 with self.assertRaisesRegex(TypeError, r'^f: left_boundary must be one of'):
                     match_types('f', cores=(cores, CHAIN), left_boundary=([1.0, 1.0], pattern))
@@ -915,7 +915,7 @@ class TestUniform(unittest.TestCase):
 class TestTheRecord(unittest.TestCase):
 
     def test_it_is_read_only_plain_and_repeatable(self):
-        arguments = dict(cores=(chain((7,), (2, 3, 4), (8, 9)), CHAIN), left_boundary=(None, LEFT),
+        arguments = dict(cores=(chain((7,), (2, 3, 4), (8, 9)), CHAIN), left_boundary=('open', LEFT),
                          w=(zeros(2, 7, 9), 'shape=(d,)+C+(n,), real=(mn[i],)'))
         s = match_types('f', **arguments)
         for mapping in (s.sizes, s.tags, s.pads, s.took, s.pads['w']):
@@ -938,7 +938,7 @@ class TestTheRecord(unittest.TestCase):
         self.assertEqual(sorted(vars(s)), ['pads', 'sizes', 'tags', 'took'])
 
     def test_reading_by_name(self):
-        s = match_types('f', x=(zeros(7, 3), 'shape=C+(a,)'), left_boundary=('ones', "'ones' | None"),
+        s = match_types('f', x=(zeros(7, 3), 'shape=C+(a,)'), left_boundary=('ones', "'open' | 'ones'"),
                         given={'flag': True})
         self.assertEqual((s['C'], s['a'], s['left_open'], s['flag']), ((7,), 3, False, True))
         self.assertEqual((dict(s.sizes), dict(s.tags)), ({'C': (7,), 'a': 3}, {'flag': True, 'left_open': False}))
@@ -1012,16 +1012,16 @@ class TestTheCache(unittest.TestCase):
         match_types('f', x=(2, 'int, shape=()'))
         with self.assertRaises(ValueError):
             match_types('f', x=(2.0, 'int, shape=()'))                                   # and a number's type
-        match_types('f', x=(None, "'ones' | None"))
+        match_types('f', x=('open', "'open' | 'ones'"))
         with self.assertRaises(TypeError):
-            match_types('f', x=('twos', "'ones' | None"))
+            match_types('f', x=('twos', "'open' | 'ones'"))
         guarded = 'shape=[W if flag]+(a,)'                                               # numpy scalars: type and value
         self.assertEqual(match_types('f', x=(zeros(3, 4), guarded), given={'flag': np.True_})['W'], (3,))
         with self.assertRaises(ValueError):
             match_types('f', x=(zeros(3, 4), guarded), given={'flag': np.False_})
-        self.assertEqual(match_types('f', x=(np.str_('ones'), "'ones' | None")).took, {'x': "'ones'"})
+        self.assertEqual(match_types('f', x=(np.str_('ones'), "'open' | 'ones'")).took, {'x': "'ones'"})
         with self.assertRaises(TypeError):
-            match_types('f', x=(np.str_('zeros'), "'ones' | None"))
+            match_types('f', x=(np.str_('zeros'), "'open' | 'ones'"))
         match_types('f', x=(np.int64(2), 'int, shape=()'))
         with self.assertRaises(ValueError):
             match_types('f', x=(np.float64(2.0), 'int, shape=()'))
@@ -1135,9 +1135,9 @@ class TestSignaturePatterns(unittest.TestCase):
 
     def test_the_alternatives_are_in_one_order(self):
         legs = Annotated[Array, Spec(shape='(r[0],) | C+(r[0],)')]
-        text = "'ones' | None | (r[0],) | C+(r[0],)"
-        self.check(typ.Union[legs, None, typ.Literal['ones']], text)
-        self.check(typ.Union[typ.Literal['ones'], legs, None], text)
+        text = "'open' | 'ones' | (r[0],) | C+(r[0],)"
+        self.check(typ.Union[legs, typ.Literal['open', 'ones']], text)
+        self.check(typ.Union[typ.Literal['open'], legs, typ.Literal['ones']], text)
         self.check(typ.Optional[Annotated[typ.Sequence[Array], Spec(len='d', elm_shape='C')]], 'None | len=d, elm_shape=C')
         self.check(typ.Union[Annotated[Array, Spec(shape='C')], Annotated[typ.Sequence[Array], Spec(len='d')]],
                    'shape=C | len=d')
@@ -1173,11 +1173,11 @@ class TestSignaturePatterns(unittest.TestCase):
     def test_parameters_without_a_pattern_are_left_out(self):
         def f(a, b: int, c: typ.Optional[str] = None, d: typ.Literal['left', 'right'] = 'left',
               e: 'a name that nothing defines' = None, g: Annotated[int, 'of another library'] = 0,         # noqa: F722
-              x: Annotated[Array, Spec(shape='C')] = None, left_boundary: typ.Union[None, typ.Literal['ones']] = None,
+              x: Annotated[Array, Spec(shape='C')] = None, left_boundary: typ.Literal['open', 'ones'] = None,
               *args: int, **kwargs) -> Annotated[Array, Spec(shape='K')]: pass
         found = signature_patterns(f)
         self.assertEqual({name: p.text for name, p in found.items()},
-                         {'x': 'shape=C', 'left_boundary': "'ones' | None"})       # no None for a default of None
+                         {'x': 'shape=C', 'left_boundary': "'open' | 'ones'"})       # no None for a default of None
         with self.assertRaises(TypeError):
             found['x'] = None
 
@@ -1235,7 +1235,7 @@ class TestSignaturePatterns(unittest.TestCase):
 def apply_like(
         x:                 Annotated[Array, Spec(shape='C+(a,)')],
         c:                 Annotated[Array, Spec(shape='[W if not sum_over_samples]+C')],
-        left_boundary:     typ.Union[None, typ.Literal['ones'], Annotated[Array, Spec(shape='(b,)')]] = 'ones',
+        left_boundary:     typ.Union[typ.Literal['open', 'ones'], Annotated[Array, Spec(shape='(b,)')]] = 'ones',
         sum_over_samples:  bool = False,
         who:               typ.Optional[str] = None,
         **more,
@@ -1252,8 +1252,8 @@ class TestACallOnTheAnnotations(unittest.TestCase):
         x, c = zeros(3, 5), zeros(7, 3)
         stated = match_types('g', given={'sum_over_samples': False}, x=(x, 'shape=C+(a,)'),
                              c=(c, 'shape=[W if not sum_over_samples]+C'),
-                             left_boundary=(None, "'ones' | None | (b,)"))
-        self.assertIs(apply_like(x, c, None), stated)                                # the same entry of the cache
+                             left_boundary=('open', "'open' | 'ones' | (b,)"))
+        self.assertIs(apply_like(x, c, 'open'), stated)                                # the same entry of the cache
         self.assertEqual((stated['W'], stated['left_open']), ((7,), True))
 
     def test_a_flag_is_found_among_the_arguments(self):

@@ -32,8 +32,8 @@ def _t3(rng, shape, tucker_ranks, tt_ranks, stack=()):
     return tucker, tt
 
 
-def _frame_and_centers(rng, stack=(), tt_ranks=(1, 3, 2, 1), tucker_ranks=(2, 3, 2), **legs):
-    return fvc.t3_orthogonal_representations(_t3(rng, (5, 6, 7), tucker_ranks, tt_ranks, stack), **legs)
+def _frame_and_centers(rng, stack=(), tt_ranks=(1, 3, 2, 1), tucker_ranks=(2, 3, 2)):
+    return fvc.t3_orthogonal_representations(_t3(rng, (5, 6, 7), tucker_ranks, tt_ranks, stack))
 
 
 def _coordinates(rng, frame, K=()):
@@ -64,7 +64,7 @@ class TestRefusals(unittest.TestCase):
         flat = np.concatenate([c.reshape(-1) for c in v[0] + v[1]])
         w = _frame_weights(rng, frame, (3,))
         x = _t3(rng, (5, 6, 7), (2, 3, 2), (1, 3, 2, 1), (3,))
-        wide, wide_centers = _frame_and_centers(rng, stack=(3,), tt_ranks=(2, 3, 2, 1), left_boundary=None)
+        wide, wide_centers = _frame_and_centers(rng, stack=(3,), tt_ranks=(2, 3, 2, 1))
         tied = t3.TuckerTensorTrain(*_tied(_t3(rng, (6, 6, 7), (2, 2, 2), (1, 3, 2, 1)), (0, 0, 1)))
         tied_frame, tied_centers = fvc.t3_orthogonal_representations(tied.data)
         companion = sharing.fv_shared_frame_data(tied_frame, tied_centers, sharing.validate_sharing((0, 0, 1), (6, 6, 7)))
@@ -101,8 +101,6 @@ class TestRefusals(unittest.TestCase):
             ('fv_zero_point_frame', 'frame', ValueError, lambda: fvo.fv_zero_point_frame(broken)),
             ('fv_center_factors', 'centers', ValueError, lambda: fvo.fv_center_factors(frame, other_centers)),
             ('fv_lift_factors', 'centers', ValueError, lambda: fvo.fv_lift_factors(frame, other_centers, 0.0)),
-            ('fv_lift_factors', 'left_boundary', TypeError, lambda: fvo.fv_lift_factors(frame, centers, 0.0, None, np.ones(1))),
-            ('fv_lift_factors', 'left boundary leg', ValueError, lambda: fvo.fv_lift_factors(wide, wide_centers, 0.0)),
             ('fv_absorb_weights', 'weights', ValueError, lambda: t3w_backend.fv_absorb_weights(v, _frame_weights(rng, frame, (1,)))),
             ('fv_concatenate_weights', 'weights_B', ValueError,
              lambda: t3w_backend.fv_concatenate_weights(w, tuple(f[:2] for f in w))),
@@ -119,8 +117,6 @@ class TestRefusals(unittest.TestCase):
             ('fv_to_t3', 'frame', TypeError, lambda: fvc.fv_to_t3((True, 0), v, frame)),        # the wrong order
             ('fv_to_t3', 'index', ValueError, lambda: fvc.fv_to_t3((True, 3), frame, v)),
             ('t3_orthogonal_representations', 'x', ValueError, lambda: fvc.t3_orthogonal_representations((x[0][:2], x[1]))),
-            ('t3_orthogonal_representations', 'left_boundary', ValueError,
-             lambda: fvc.t3_orthogonal_representations(x, left_boundary=np.ones(2))),
             ('t3_to_dense', 'x', ValueError, lambda: t3c.t3_to_dense(((x[0][0][0],) + x[0][1:], x[1]))),   # a core unstacked
             ('fv_shared_frame_data', 'centers', ValueError,
              lambda: sharing.fv_shared_frame_data(tied_frame, centers, companion.groups)),
@@ -212,17 +208,17 @@ class TestAccepted(unittest.TestCase):
     def test_a_tangents_dense_tensor_is_the_sum_of_its_terms(self):
         """``tv_to_dense`` over a stack of tangents, each boundary form, against one tangent at a time."""
         rng = np.random.default_rng(8)
-        frame, _ = _frame_and_centers(rng, stack=(2,), tt_ranks=(2, 3, 2, 3), left_boundary=None, right_boundary=None)
+        frame, _ = _frame_and_centers(rng, stack=(2,), tt_ranks=(2, 3, 2, 3))
         v = _coordinates(rng, frame, K=(4,))
-        b_left = {'ones': 'ones', 'open': None, 'one': rng.standard_normal(2), 'C': rng.standard_normal((2, 2)),
+        b_left = {'ones': 'ones', 'open': 'open', 'one': rng.standard_normal(2), 'C': rng.standard_normal((2, 2)),
                   'K+C': rng.standard_normal((4, 2, 2))}
         for form, left in b_left.items():
             with self.subTest(left_boundary=form):
-                got = tvo.tv_to_dense(frame, v, left, None)
+                got = tvo.tv_to_dense(frame, v, left, 'open')
                 for k in range(4):
                     one = tuple(tuple(c[k] for c in part) for part in v)
                     left_k = left[k] if form == 'K+C' else left
-                    expected = sum(t3c.t3_to_dense(fvc.fv_to_t3(index, frame, one), left_k, None)
+                    expected = sum(t3c.t3_to_dense(fvc.fv_to_t3(index, frame, one), left_k, 'open')
                                    for index in [(False, i) for i in range(3)] + [(True, i) for i in range(3)])
                     np.testing.assert_allclose(got[k], expected, rtol=1e-12, atol=1e-12)
 

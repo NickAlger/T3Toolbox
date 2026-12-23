@@ -91,7 +91,7 @@ class TestRefusals(unittest.TestCase):
             ('tt_zipper_left_to_right', 'coresB', ValueError,
              lambda: tto.tt_zipper_left_to_right(tt, [G[..., :1, :] for G in tt])),
             ('tt_zipper_left_to_right', 'left_boundary', ValueError,                # left legs of 2 and 3
-             lambda: tto.tt_zipper_left_to_right(tt, _t3(rng, shape, n, (3, 3, 4, 1), (3,))[1], left_boundary=None)),
+             lambda: tto.tt_zipper_left_to_right(tt, _t3(rng, shape, n, (3, 3, 4, 1), (3,))[1], left_boundary='open')),
             ('tt_zipper_right_to_left', 'start', ValueError,
              lambda: tto.tt_zipper_right_to_left(tt, tt, start=np.ones((3, 1, 2)))),
             ('tt_zipper_tangent_left_to_right', 'coresB_dot', ValueError,

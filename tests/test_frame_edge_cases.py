@@ -15,7 +15,7 @@ from t3toolbox.backend.algebra.ranks import compute_minimal_ranks
 from t3toolbox.backend.algebra import fv_operations as fvo, ufv_operations as ufvo
 
 T3, UT3, M = t3t.TuckerTensorTrain, t3t.UniformTuckerTensorTrain, t3m.MANIFOLD
-OPEN = dict(left_boundary=None, right_boundary=None)
+OPEN = dict(left_boundary='open', right_boundary='open')
 SHAPE = (5, 6, 7)
 
 
@@ -27,7 +27,7 @@ class TestOpenLegs(unittest.TestCase):
         """A center changed by something that sums to zero over the leg: the closed tensors agree, the open ones do not. The residual
         is the largest difference of the open tensors, relative to the point."""
         x = T3.randn(SHAPE, (2, 3, 2), (2, 2, 2, 3))
-        p = M.base_point(x, **OPEN)
+        p = M.base_point(x)
         D, _, L, R = p.frame.data
         Vc, Hc = p.centers
         dense = x.to_dense(**OPEN)

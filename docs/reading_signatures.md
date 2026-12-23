@@ -18,10 +18,10 @@ def tv_to_dense(
             Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
         left_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | K+C+(rL[0],)')]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | K+C+(rL[0],)')]
         ] = 'ones',
         right_boundary: Union[
-            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | K+C+(rR[d],)')]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | K+C+(rR[d],)')]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')]:
     """Form the dense tensor represented by a frame-coordinates tangent vector. (...)"""
@@ -30,9 +30,9 @@ def tv_to_dense(
 
 `frame` is a tuple of four parts, `down`, `up`, `left` and `right`, each a sequence of `d` arrays; array `i` of
 `down` has the frame's stack `C` and then two axes, of sizes `nD[i]` and `N[i]`. `coordinates` has the tangent
-stack `K` in front of `C`. Each boundary is `None`, `'ones'`, or a vector of the bond size, with or without stacks.
-The result is one array: `K+C`, then the left leg if `left_boundary` is `None`, the `d` modes, and the right leg
-if `right_boundary` is `None`.
+stack `K` in front of `C`. Each boundary is `'open'`, `'ones'`, or a vector of the bond size, with or without stacks.
+The result is one array: `K+C`, then the left leg if `left_boundary` is `'open'`, the `d` modes, and the right leg
+if `right_boundary` is `'open'`.
 
 **The same letter is the same size**, across all the arguments of a call: `N[i]` of `down` is `N[i]` of `V`. The
 first statement, `match_types(tv_to_dense, locals())`, checks every call against the annotations and refuses one
@@ -54,7 +54,7 @@ written as `name: space, tags, body`: for `frame`, the four lines `down: len=d, 
 | `Spec(len='d+1')` | a collection of `d+1` things, of which only the length is stated |
 | `C`, `W`, `K`, `F` | **blocks** of zero or more axes: the frame stack, the probe stack, the tangent stack, the jet axes. The same letters as the suffixes of local variables (`mu_WCa`) and the strings of [`contract`](grouped_contractions.md). Legend: [Batching and stacking](batching_and_stacking.md) |
 | `n[i]`, `r[i+1]`, `N[0]` | single axes, members of a family of sizes |
-| `[(rL[0],)]` | an axis present only in some calls: here, where `left_boundary` is `None` ([Boundary legs](boundary_legs.md)) |
+| `[(rL[0],)]` | an axis present only in some calls: here, where `left_boundary` is `'open'` ([Boundary legs](boundary_legs.md)) |
 | `~W` | each axis of `W` has the block's size or 1 |
 | `space='X'`, `space='P⊗V_i*'` | the space the thing lives in; `*` marks the dual, a covector |
 | `tags='HOST bool'` | a host numpy array of booleans, never jax or traced: static structure, such as the masks of the uniform layer. No tag: any dtype, numpy or jax |

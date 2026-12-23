@@ -64,11 +64,12 @@ class TestRefusals(unittest.TestCase):
             ('t3_add', 'y', ValueError, lambda: t3la.t3_add(x, other_stack)),
             ('t3_sum_stack', 'x', ValueError, lambda: t3la.t3_sum_stack(short)),
             ('t3_sum_stack', 'axis', ValueError, lambda: t3la.t3_sum_stack(x, axis=1)),
+            ('t3_add', 'left leg', ValueError, lambda: t3la.t3_add(open_x, open_y)),
             ('t3_scale', 'x', ValueError, lambda: t3la.t3_scale(short, 2.0)),
             ('t3_plus_scalar', 'x', ValueError, lambda: t3la.t3_plus_scalar(short, 2.0)),
             ('t3_inner_product', 'y', ValueError, lambda: t3la.t3_inner_product(x, other_shape)),
             ('t3_inner_product', 'left_boundary', ValueError,
-             lambda: t3la.t3_inner_product(open_x, open_y, left_boundary=None)),
+             lambda: t3la.t3_inner_product(open_x, open_y, left_boundary='open')),
             ('t3_inner_product', 'right_boundary', ValueError,
              lambda: t3la.t3_inner_product(x, y, right_boundary=np.ones(2))),
             ('t3_norm', 'left_boundary', ValueError, lambda: t3la.t3_norm(x, left_boundary=np.ones(5))),
@@ -85,7 +86,7 @@ class TestRefusals(unittest.TestCase):
              lambda: t3la.t3_inner_product_corewise_transpose(z, _t3(rng, (4, 5, 7), n, r))),
             ('t3_precompute_inner_product_sweep', 'left_boundary', ValueError,
              lambda: t3la.t3_precompute_inner_product_sweep(_t3(rng, shape, (3, 3, 3), (2, 3, 3, 1)), theta,
-                                                            left_boundary=None)),
+                                                            left_boundary='open')),
             ('t3_inner_product_corewise_hessian', 'core_directions', ValueError,
              lambda: t3la.t3_inner_product_corewise_hessian(z, theta, z)),
             ('t3_inner_product_corewise_hessian_from_sweep', 'sweep', ValueError,
@@ -99,10 +100,10 @@ class TestRefusals(unittest.TestCase):
              lambda: t3orth.t3_down_orthogonalize_tucker_cores(short)),
             ('t3_down_svd_tucker_core', 'ii', ValueError, lambda: t3orth.t3_down_svd_tucker_core(x, 3)),
             ('t3_left_svd_tt_core', 'ii', ValueError, lambda: t3orth.t3_left_svd_tt_core(x, -4)),
-            ('t3_left_svd_tt_core', 'right_boundary', ValueError,
-             lambda: t3orth.t3_left_svd_tt_core(x, 2, right_boundary=None)),
-            ('t3_right_svd_tt_core', 'left_boundary', ValueError,
-             lambda: t3orth.t3_right_svd_tt_core(x, 0, left_boundary=np.ones(2))),
+            ('t3_left_svd_tt_core', 'last TT core', ValueError,
+             lambda: t3orth.t3_left_svd_tt_core(x, 2)),
+            ('t3_right_svd_tt_core', 'first TT core', ValueError,
+             lambda: t3orth.t3_right_svd_tt_core(x, 0)),
             ('t3_down_svd_tt_core', 'x', ValueError, lambda: t3orth.t3_down_svd_tt_core(short, 0)),
             ('t3_up_svd_tt_core', 'ii', ValueError, lambda: t3orth.t3_up_svd_tt_core(x, 7)),
             ('t3_orthogonalize_relative_to_tucker_core', 'ii', ValueError,
@@ -110,7 +111,6 @@ class TestRefusals(unittest.TestCase):
             ('t3_orthogonalize_relative_to_tt_core', 'x', ValueError,
              lambda: t3orth.t3_orthogonalize_relative_to_tt_core(short, 1)),
             ('t3svd', 'sharing', ValueError, lambda: t3svd.t3svd(x, sharing=(0, 0))),
-            ('t3svd', 'right_boundary', ValueError, lambda: t3svd.t3svd(open_x, assume_orthogonal=True)),
             ('t3_rank_adjustment_sweep', 'direction', ValueError, lambda: t3svd.t3_rank_adjustment_sweep(x, 'up')),
             ('t3_rank_adjustment_sweep', 'x', ValueError, lambda: t3svd.t3_rank_adjustment_sweep(short)),
             ('t3_share_tucker_factors', 'sharing', ValueError,
@@ -157,14 +157,14 @@ class TestAccepted(unittest.TestCase):
     """Inputs the mathematics has, written into the patterns, give what a computation without them gives."""
 
     def test_a_negative_mode_counts_from_the_end(self):
-        """At the last TT core, ii = -1 is ii = d-1: the factor goes into the right boundary leg, not into core 0."""
+        """At d = 3, ii = -2 is ii = 1."""
         rng = np.random.default_rng(1)
         x = _t3(rng, (4, 5, 6), (2, 3, 2), (1, 3, 4, 1))
         for f in (t3orth.t3_left_svd_tt_core, t3orth.t3_right_svd_tt_core, t3orth.t3_down_svd_tt_core,
                   t3orth.t3_up_svd_tt_core, t3orth.t3_down_svd_tucker_core,
                   t3orth.t3_orthogonalize_relative_to_tucker_core, t3orth.t3_orthogonalize_relative_to_tt_core):
             with self.subTest(function=f.__name__):
-                a, b = _leaves(f(x, -1)), _leaves(f(x, 2))
+                a, b = _leaves(f(x, -2)), _leaves(f(x, 1))
                 self.assertEqual(len(a), len(b))
                 for p, q in zip(a, b):
                     np.testing.assert_array_equal(p, q)

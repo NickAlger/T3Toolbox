@@ -78,7 +78,7 @@ class TestWideLegs(unittest.TestCase):
         np.random.seed(0)
         geom = bgeo.ManifoldGeometryOps()
         x = t3.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (2, 3, 2, 3)).data
-        frame, centers = t3_orthogonal_representations(x, left_boundary=None, right_boundary=None)
+        frame, centers = t3_orthogonal_representations(x)
         with self.assertRaisesRegex(ValueError, 'squashed, a limitation.*sizes 2 and 3'):
             geom.riesz(frame, centers)
         with self.assertRaisesRegex(ValueError, 'curvature_precompute.*squashed, a limitation.*sizes 2 and 3'):

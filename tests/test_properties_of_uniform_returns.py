@@ -16,7 +16,7 @@ from t3toolbox.backend.base.type_patterns import signature_statements
 
 T3, UT3 = t3t.TuckerTensorTrain, t3t.UniformTuckerTensorTrain
 SHAPE, SHARING = (6, 6, 7), ('a', 'a', 'b')
-OPEN = dict(left_boundary=None, right_boundary=None)
+OPEN = dict(left_boundary='open', right_boundary='open')
 
 
 def scattered(x, rng):
@@ -83,9 +83,9 @@ class TestTheReturns(unittest.TestCase):
                                 ('pushforward', (t3m.COREWISE.randn(x, (2,)),))):
                 self.ask(getattr(UT3, name), getattr(UT3, name)(x, *given), {'self': x})
             for legs in ({}, OPEN):
-                self.ask(UT3.t3svd, x.t3svd(max_tt_ranks=2, **legs), {'self': x})
+                self.ask(UT3.t3svd, x.t3svd(max_tt_ranks=2), {'self': x})
                 for direction in ('right_to_left', 'left_to_right'):
-                    self.ask(UT3.rank_adjustment_sweep, x.rank_adjustment_sweep(direction, **legs), {'self': x})
+                    self.ask(UT3.rank_adjustment_sweep, x.rank_adjustment_sweep(direction), {'self': x})
             w = t3w.UT3Weights(np.ones(x.tucker_supercore.shape[:-1]), np.ones(x.masks.tt_edge_mask.shape), x.masks)
             self.ask(t3w.ut3_absorb_weights, t3w.ut3_absorb_weights(x, w), {'x': x})
             for name in ('reciprocal', 'sqrt'):
@@ -103,13 +103,13 @@ class TestTheReturns(unittest.TestCase):
         for x in points():
             for y in (x, _properties.elements(x)[0]):
                 for legs in ({}, OPEN):
-                    p = M.base_point(y, **legs)
+                    p = M.base_point(y)
                     self.ask(type(M).base_point, p, {'x': y})
-                    self.ask(type(M).retract, M.retract(p, M.randn(p.frame, (2,), **legs)), {'x': p})
+                    self.ask(type(M).retract, M.retract(p, M.randn(p.frame, (2,))), {'x': p})
                     if len(set(map(tuple, np.asarray(y.tucker_ranks).reshape(3, -1)[:2]))) == 1:
-                        p = S.base_point(y, **legs)
+                        p = S.base_point(y)
                         self.ask(type(S).base_point, p, {'x': y}, sharing=SHARING)
-                        self.ask(type(S).retract, S.retract(p, S.randn(p, (2,), **legs)), {'x': p}, sharing=SHARING)
+                        self.ask(type(S).retract, S.retract(p, S.randn(p, (2,))), {'x': p}, sharing=SHARING)
                 for G, sharing in ((t3m.COREWISE, None), (t3m.shared(t3m.COREWISE, SHARING), SHARING)):
                     if sharing and len(set(map(tuple, np.asarray(y.tucker_ranks).reshape(3, -1)[:2]))) != 1:
                         continue

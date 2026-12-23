@@ -123,7 +123,7 @@ def tt_zipper_left_to_right(
         coresA:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='K+C+(rA[i], n[i], rA[i+1])')],
         coresB:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(rB[i], n[i], rB[i+1])')],
 
-        left_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+        left_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
         start:          Optional[Annotated[NDArray, Spec(shape='K+C+(rA[0], rB[0])')]] = None,
 ) -> Annotated[Tuple[NDArray, ...], Spec(len='d+1', elm_shape='K+C+(rA[i], rB[i])')]:
 ```
@@ -162,11 +162,11 @@ its own, or a dense array; a condition that ties the boundaries to `other` is a 
             use_orthogonalization: bool = True,  # for numerical stability
 
             left_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
-            ] = 'ones',  # None or a vector needs other's leg of size r[0]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',  # 'open' or a vector needs other's leg of size r[0]
             right_boundary: Union[
-                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
-            ] = 'ones',  # None or a vector needs other's leg of size r[d]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',  # 'open' or a vector needs other's leg of size r[d]
     ) -> Annotated[NDArray, Spec(shape='C')]:
 ```
 

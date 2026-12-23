@@ -207,16 +207,16 @@ class TestWhatShapesAndMasksDecide(unittest.TestCase):
         return match_types(TestWhatShapesAndMasksDecide.prefix, locals())
 
     def test_minimal_ranks_are_those_of_the_rank_functions(self):
-        """Ragged, uniform, and a uniform stack of the structures together; a boundary leg counts as open."""
+        """Ragged, uniform, and a uniform stack of the structures together; the boundary legs count."""
         rng, seen = np.random.default_rng(0), set()
         N = (4, 3, 5)
         xs = []
         for _ in range(60):
             n, r = tuple(rng.integers(1, 4, 3)), tuple(rng.integers(1, 5, 4))
             if rng.random() < 0.6:
-                n, r = compute_minimal_ranks(N, n, r, left_boundary=None, right_boundary=None)
+                n, r = compute_minimal_ranks(N, n, r)
             x = t3.TuckerTensorTrain.randn(N, tuple(map(int, n)), tuple(map(int, r)))
-            xs.append((x, x.has_minimal_ranks(None, None)))
+            xs.append((x, x.has_minimal_ranks()))
             seen.add(xs[-1][1])
         self.assertEqual(seen, {True, False})
         uniform = [ut3.UniformTuckerTensorTrain.from_t3(x, n=4, r=16) for x, _ in xs]
@@ -261,7 +261,7 @@ class TestWhatShapesAndMasksDecide(unittest.TestCase):
         for legs in ((1, 1), (3, 1), (1, 2)):
             for stack in ((), (2,)):
                 x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (legs[0], 2, 2, legs[1]), stack_shape=stack)
-                p = t3m.MANIFOLD.base_point(x, left_boundary=None, right_boundary=None)
+                p = t3m.MANIFOLD.base_point(x)
                 ux, up = ut3.UniformTuckerTensorTrain.from_t3(x), ubv.UT3BasePoint.from_t3basepoint(p)
                 for call in (lambda: f(x), lambda: f(p), lambda: f(p.frame), lambda: f(ux), lambda: f(up), lambda: f(up.frame),
                              lambda: raw(x.data), lambda: raw(tuple(map(list, x.data)))):

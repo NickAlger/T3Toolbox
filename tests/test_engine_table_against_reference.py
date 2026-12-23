@@ -102,8 +102,8 @@ class TestTheTableAgainstTheReference(unittest.TestCase):
                         'the table against sampling_definitions.%s' % name, given=given,
                         frame=(self.frame, parameters['frame']),
                         core_directions=(self.core_directions, parameters['core_directions']),
-                        left_boundary=(None if 'L' in dict(legs) else 'ones', parameters['left_boundary']),
-                        right_boundary=(None if 'R' in dict(legs) else 'ones', parameters['right_boundary']),
+                        left_boundary=('open' if 'L' in dict(legs) else 'ones', parameters['left_boundary']),
+                        right_boundary=('open' if 'R' in dict(legs) else 'ones', parameters['right_boundary']),
                         table=(_zeros(sv._expected(name, setting)), _annotation_pattern(returned, vars(sdef))))
                     if name in TYPE_OF_Z:               # the reference's note: probe d arrays, apply and entries one
                         self.assertEqual(s.took['table'].startswith('len=d,'), kind == 'probe', s.took['table'])

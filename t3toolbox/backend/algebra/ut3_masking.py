@@ -17,6 +17,7 @@ static structure, and ALWAYS host numpy (``np``, never ``xnp``) -- do not "fix" 
 import numpy as np
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
+import t3toolbox.backend.algebra.tt_operations as tt_operations
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import require_pads_cover
 import t3toolbox.backend.base.contractions as contractions
@@ -127,20 +128,21 @@ def ut3_end_slots(
 
 
 def ut3_boundary_vector(
-        boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(k,) | C+(k,)')]],  # k = the leg's real length
+        boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(k,) | C+(k,)')]],  # k = the leg's real length
         end_mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='C+(r,)')],                     # the leg's end mask
         side:      Literal['left', 'right'],                                                       # which end
         like:      NDArray,                                                                        # its dtype; numpy or jax
-) -> Optional[Annotated[NDArray, Spec(shape='C+(r,)')]]:  # zero off the real slots; None if open
-    """A uniform leg's closing vector, scattered into its padded slots; ``None`` if the leg is open.
+) -> Union[Literal['open'], Annotated[NDArray, Spec(shape='C+(r,)')]]:  # zero off the real slots
+    """A uniform leg's closing vector, scattered into its padded slots: the boundary argument of the padded
+    chain. An open leg stays ``'open'``.
 
     ``'ones'`` gives the mask itself (ones on the real slots). An array has the leg's real length ``k`` (the
     number of real slots of the end mask) and is placed in the real slots in order. A wrong length raises
     ``ValueError``; numpy or jax is inferred from ``like`` and the array. See :doc:`/boundary_legs`.
     """
     s = match_types(ut3_boundary_vector, locals())
-    if boundary is None:
-        return None
+    if tt_operations.tt_boundary_is_open(boundary):
+        return boundary
     if isinstance(boundary, str):
         return np.asarray(end_mask).astype(like.dtype)
     E_Ckr = ut3_end_slots(end_mask, side)

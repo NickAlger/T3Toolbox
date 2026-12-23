@@ -38,7 +38,7 @@ import t3toolbox.backend.base.linalg as linalg
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import _supercore_real_slots, _select_real_slots
 from t3toolbox.backend.algebra.algebra_types import UNIFORM_COORDINATES, UNIFORM_FRAME
-from t3toolbox.backend.base.type_patterns import Spec, TypeMatch, match_types
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     'utv_to_ut3',
@@ -515,7 +515,7 @@ def utv_retract(
                       else sharing_module.groups_to_labels(shared_data.groups))
     new_data, _ss_tucker, _ss_tt = ut3_svd.ut3svd(
         doubled, max_tucker_ranks=bcast_over_K(down_ranks), max_tt_ranks=bcast_over_K(tt_ranks),
-        sharing=sharing_labels, left_boundary=None, right_boundary=None)
+        sharing=sharing_labels)
     # ut3svd slices its output to the max rank it kept; the retracted point must live at the FRAME's padded
     # dims (the docstring's promise, and what the optimizers' loop-invariant masks need) -- a slack-padded
     # x0 (from_t3(x, n=, r=) above the real ranks) used to crash every uniform manifold optimizer at step 2.
@@ -589,27 +589,6 @@ def utv_corewise_inner(
     return V_part + H_part
 
 
-def _require_legs_open_or_size_one(
-        who:  str,        # the function that needs it
-        s:    TypeMatch,  # a parse of both boundary arguments
-
-        frame_masks: Tuple[
-            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-        ],
-) -> None:
-    """Each boundary leg of the frame open, or of size 1: the precondition of the metric and the gauge. A leg's size
-    is its largest number of real slots over the stack."""
-    left_size = int(np.max(frame_masks[2][0].sum(axis=-1), initial=0))
-    right_size = int(np.max(frame_masks[3][-1].sum(axis=-1), initial=0))
-    tt_operations.require_open_or_size_one(who, 'left', s['left_open'], left_size,
-                                           fv_operations._METRIC_NEEDS_OPEN_LEG.format(side='left'))
-    tt_operations.require_open_or_size_one(who, 'right', s['right_open'], right_size,
-                                           fv_operations._METRIC_NEEDS_OPEN_LEG.format(side='right'))
-
-
 def utv_orthogonal_gauge_projection(
         frame_data: Annotated[
             Tuple[
@@ -636,8 +615,6 @@ def utv_orthogonal_gauge_projection(
         ],
         shared_data: Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (ufv_shared_frame_data)
 
-        left_boundary:   Union[None, Literal['ones']] = 'ones',  # 'ones' needs at most one real slot in mrL[0]
-        right_boundary:  Union[None, Literal['ones']] = 'ones',  # 'ones' needs at most one real slot in mrR[d]
         who:             Optional[str] = None,                   # the caller named in an error; None: this function
 ) -> Annotated[
     Tuple[
@@ -658,11 +635,8 @@ def utv_orthogonal_gauge_projection(
 
     With ``shared_data`` (the frame's uniform SF-T3 companion,
     :py:func:`~t3toolbox.backend.algebra.sharing.ufv_shared_frame_data`), the tied post-pass fires after the
-    gauge loops (``P_tied = P_tied o P_gauge``, tied within gauged), mirroring the ragged threading. Each boundary
-    leg must be open or of size 1, as for the ragged twin (a leg's size is its largest number of real slots over the
-    stack)."""
-    s = match_types(utv_orthogonal_gauge_projection, locals(), who=who, notes=tv_operations._METRIC_NOTES)
-    _require_legs_open_or_size_one(who or 'utv_orthogonal_gauge_projection', s, frame_data[5])
+    gauge loops (``P_tied = P_tied o P_gauge``, tied within gauged), mirroring the ragged threading."""
+    s = match_types(utv_orthogonal_gauge_projection, locals(), who=who)
     return _orthogonal_gauge_projection(frame_data, coordinates, shared_data)
 
 
@@ -729,7 +703,7 @@ def _orthogonal_gauge_projection(
     ],
     Spec(properties='gauged, tied if shared_data')
 ]:
-    """:py:func:`utv_orthogonal_gauge_projection` after its check of the boundary legs."""
+    """:py:func:`utv_orthogonal_gauge_projection` after its parse of the arguments."""
     down_sc, _up, left_sc, _right = ufv_masking.ufv_apply_frame_masks(frame_data)
     shape, masks = frame_data[4], _coordinate_masks_at(frame_data, coordinates)
     tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape, masks)
@@ -797,8 +771,6 @@ def utv_oblique_gauge_projection(
             Annotated[NDArray, Spec(name='V', space='X', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
             Annotated[NDArray, Spec(name='H', space='X', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
         ],
-        left_boundary:   Union[None, Literal['ones']] = 'ones',  # 'ones' needs at most one real slot in mrL[0]
-        right_boundary:  Union[None, Literal['ones']] = 'ones',  # 'ones' needs at most one real slot in mrR[d]
         who:             Optional[str] = None,                   # the caller named in an error; None: this function
 ) -> Annotated[
     Tuple[
@@ -816,9 +788,8 @@ def utv_oblique_gauge_projection(
     forward to the next core (a left-to-right sweep), implemented as an ``xscan`` over ``d`` -- NOT a Python
     loop: an unrolled loop bakes ``d`` copies of the step into the jit graph (compile time superlinear in
     the tensor order ``d``), while a scan compiles the body once. Mask-once up front. Enforces the gauge
-    conditions. Each boundary leg must be open or of size 1, as for the ragged twin."""
-    s = match_types(utv_oblique_gauge_projection, locals(), who=who, notes=tv_operations._METRIC_NOTES)
-    _require_legs_open_or_size_one(who or 'utv_oblique_gauge_projection', s, frame_data[5])
+    conditions."""
+    s = match_types(utv_oblique_gauge_projection, locals(), who=who)
     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame_data)
     tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, frame_data[4],
                                                        _coordinate_masks_at(frame_data, coordinates))
@@ -866,8 +837,6 @@ def utv_gauge_residual(
         ],
         scale:           Union[None, float, NDArray] = None,     # None, a number, or an array that numpy broadcasts
                                                                  #   to the coordinates' stack without growing it
-        left_boundary:   Union[None, Literal['ones']] = 'ones',  # 'ones' needs at most one real slot in mrL[0]
-        right_boundary:  Union[None, Literal['ones']] = 'ones',  # 'ones' needs at most one real slot in mrR[d]
         who:             Optional[str] = None,                   # the caller named in an error; None: this function
 ) -> Annotated[NDArray, Spec(shape='K+C')]:
     """Max violation of the gauge conditions for a uniform tangent vector, **per stack element** (the
@@ -885,10 +854,8 @@ def utv_gauge_residual(
     ``max(||v||, scale)``, a floor that never makes the check stricter; ``None`` (the default) is the
     self-relative residual, unchanged. Per stack element, broadcast against ``K+C`` by the trailing-axis rule
     (a scalar, ``C`` or ``K+C``; any other shape raises); the norms are the MASKED coordinate norms
-    (:py:func:`utv_corewise_inner`), padding don't-care. See :py:func:`tv_operations.tv_gauge_residual`. Each boundary
-    leg must be open or of size 1, as for the ragged twin."""
-    s = match_types(utv_gauge_residual, locals(), who=who, notes=tv_operations._METRIC_NOTES)
-    _require_legs_open_or_size_one(who or 'utv_gauge_residual', s, frame_data[5])
+    (:py:func:`utv_corewise_inner`), padding don't-care. See :py:func:`tv_operations.tv_gauge_residual`."""
+    s = match_types(utv_gauge_residual, locals(), who=who)
     down_sc, _up, left_sc, _right = ufv_masking.ufv_apply_frame_masks(frame_data)
     tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, frame_data[4],
                                                        _coordinate_masks_at(frame_data, coordinates))
@@ -945,8 +912,6 @@ def utv_project_ut3_onto_tangent_space(
         ],
         shared_data: Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (ufv_shared_frame_data)
 
-        left_boundary:   Union[None, Literal['ones']] = 'ones',  # None needs rZ[0] = rL[0]; 'ones' at most one real slot in mrL[0]
-        right_boundary:  Union[None, Literal['ones']] = 'ones',  # None needs rZ[d] = rR[d]; 'ones' at most one real slot in mrR[d]
         who:             Optional[str] = None,                   # the caller named in an error; None: this function
 ) -> Annotated[
     Tuple[
@@ -967,14 +932,12 @@ def utv_project_ut3_onto_tangent_space(
     :py:func:`tv_operations.tt_zipper_*` (uniform ``xscan``, mask-free since the operands are masked);
     contract each environment into the ungauged Tucker/TT coordinates (a ``d``-axis map); then gauge.
 
-    Each boundary leg of the frame must be open or of size 1. With ``'ones'`` the leg of ``x`` is closed with ones;
-    with ``None`` it is contracted with the frame's open leg real slot by real slot, and their real lengths must
+    The boundary legs of ``x`` are contracted with the frame's real slot by real slot, so their real lengths must
     agree (``ValueError`` otherwise), as in :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner_product`.
 
     ``x`` has the frame's mode sizes ``N[i]``; its padded widths, the mode axis included, may be other than the
     frame's."""
-    s = match_types(utv_project_ut3_onto_tangent_space, locals(), who=who, notes=tv_operations._METRIC_NOTES)
-    _require_legs_open_or_size_one(who or 'utv_project_ut3_onto_tangent_space', s, frame_data[5])
+    s = match_types(utv_project_ut3_onto_tangent_space, locals(), who=who)
     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame_data)
     # an axis of size 1 in x's stack: one tensor for that axis of the frames
     over = lambda a, n: tv_operations._over_stack(a, a.shape[:1] + s['K'] + s['C'], n)
@@ -993,13 +956,13 @@ def utv_project_ut3_onto_tangent_space(
     other_tt2 = xnp.einsum('d...aib,d...ix->d...axb', other_tt, BD1)           # (d,)+stack+(rA, nD, rB)
 
     # Accumulate the left/right TT environments, each from its boundary matrix: x's leg against the frame's
-    # (ut3_inner_product's boundary, so an open leg pairs real slots in order; masks may have gaps).
+    # (ut3_inner_product's boundary: the real slots paired in order; masks may have gaps).
     stack = other_tt2.shape[1:-3]                                              # K + C: the scan's carry keeps it
-    def start(boundary, side, end):   # the boundary matrix at one end, (K+C)+(rA, r_frame)
+    def start(side, end):   # the boundary matrix at one end, (K+C)+(rA, r_frame)
         mask = frame_left_mask[0] if side == 'left' else frame_right_mask[-1]
-        M = ut3_linalg.ut3_zipper_boundary(boundary, x_data[3][1][end], mask, side, other_tt2)
+        M = ut3_linalg.ut3_zipper_boundary('open', x_data[3][1][end], mask, side, other_tt2)
         return xnp.asarray(xnp.broadcast_to(M, stack + M.shape[-2:]), dtype=other_tt2.dtype)
-    first, last = start(left_boundary, 'left', 0), start(right_boundary, 'right', -1)
+    first, last = start('left', 0), start('right', -1)
     if len(other_tt2) == 1:                                                    # no bond between modes: the ends alone
         zl, zr = first[None], last[None]
     else:
@@ -1266,8 +1229,8 @@ def utv_squash_tails(
             Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
             Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
         ],
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
 ) -> Tuple[
     Annotated[
         Tuple[
@@ -1307,7 +1270,7 @@ def utv_squash_tails(
 
     def over_K(boundary, mask, side):   # the vector at the padded slots, broadcast from C to K + C
         b = ut3_masking.ut3_boundary_vector(boundary, mask, side, H)
-        return None if b is None else xnp.broadcast_to(b, stack + b.shape[-1:])
+        return b if isinstance(b, str) else xnp.broadcast_to(b, stack + b.shape[-1:])
 
     H = tt_operations.tt_squash_tails(H, over_K(left_boundary, masks[2][0], 'left'),
                                       over_K(right_boundary, masks[3][-1], 'right'))

@@ -105,6 +105,8 @@ class TestSingleCoreSvdSteps(unittest.TestCase):
                 X = _dense(x)
                 for ii in range(len(shape)):
                     for name, f in steps:
+                        if (name, ii) in (('left_svd_tt', len(shape) - 1), ('right_svd_tt', 0)):
+                            continue                                      # no neighbour to take the factor: refused
                         with self.subTest(shape=shape, stack=ss, ii=ii, step=name):
                             nx, _sv = f(x, ii)
                             self.assertLess(_relerr(_dense(nx), X), 1e-12)

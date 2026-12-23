@@ -241,7 +241,7 @@ def ufv_augmented_frame(
     dtype = D0.dtype
 
     old = (mD0.sum(axis=-1), mU0.sum(axis=-1), mL0.sum(axis=-1), mR0.sum(axis=-1))   # per element, HOST int
-    layout = ranks.compute_orthogonal_representation_ranks(shape, old[0], old[2])
+    layout = ranks.compute_orthogonal_representation_ranks(shape, old[0], np.concatenate([old[2][:-1], old[3][-1:]]))
     for name, have, want in zip(('down', 'up', 'left', 'right'), old, layout):
         if not np.array_equal(have, want):
             raise ValueError('old_frame_data: the %s masks count %s; an orthogonal representation with these down and '
@@ -901,7 +901,7 @@ def utv_align_augmented_frame(
     old = (mD[..., :Na].sum(-1), mU[..., :Na].sum(-1), mL[..., :Rb].sum(-1), mR[..., :Rb].sum(-1))   # HOST int
     own = (mD.sum(-1), mU.sum(-1), mL.sum(-1), mR.sum(-1))
     for which, counts in (('old-block', old), ('frame', own)):
-        layout = ranks.compute_orthogonal_representation_ranks(shape, counts[0], counts[2])
+        layout = ranks.compute_orthogonal_representation_ranks(shape, counts[0], np.concatenate([counts[2][:-1], counts[3][-1:]]))
         bounds = (counts[2][0], counts[3][-1])                                    # the tensor's boundary legs
         if any(not np.array_equal(c, w) for c, w in zip(counts, layout)) or any(np.any(b != 1) for b in bounds):
             raise ValueError('the %s masks do not count an orthogonal representation (stores %r, which its down and left '

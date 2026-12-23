@@ -90,7 +90,7 @@ class TestRefusals(unittest.TestCase):
         ranks with a boundary TT rank other than 1."""
         np.random.seed(1)
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 3))
-        open_right = fvc.t3_orthogonal_representations(x.data, right_boundary=None)[0]
+        open_right = fvc.t3_orthogonal_representations(x.data)[0]
         self.assertEqual(open_right[3][-1].shape[-1], 3)
         old, _ = _old()
         calls = {

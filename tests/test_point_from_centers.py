@@ -25,7 +25,7 @@ import t3toolbox.backend.algebra.ufv_operations as ufo
 import t3toolbox.backend.algebra.utv_operations as utvo
 import t3toolbox.backend.algebra.ut3_conversions as ut3c
 
-OPEN = dict(left_boundary=None, right_boundary=None)   # the lift's legs: open (a leg of size 1 reads the same)
+OPEN = dict(left_boundary='open', right_boundary='open')   
 
 
 def _tied(x, labels):   # a T3's cores (tucker_cores, tt_cores), its Tucker factors tied by the mean
@@ -40,16 +40,15 @@ CASES = {'d=1':           ((7,),            (3,),            (1, 1),          ()
          'd=4, stacked':  ((5, 6, 7, 8),    (3, 4, 2, 5),    (1, 3, 4, 5, 1), (2,)),
          'd=4, tails':    ((5, 6, 7, 8),    (3, 4, 2, 5),    (2, 3, 4, 5, 3), ())}
 SCALE = 37.0          # the point's norm is far from 1
-_OPEN = dict(left_boundary=None, right_boundary=None)
 
 
 def _point(case, rng):
     """``(x, frame, centers)``: a random T3 of norm far from 1 and its orthogonal representation. The tails case
-    keeps its boundary legs open (``left_boundary=None, right_boundary=None``)."""
+    keeps its boundary legs."""
     shape, tucker, tt, C = CASES[case]
     np.random.seed(int(rng.integers(1 << 30)))
     x = t3.TuckerTensorTrain.randn(shape, tucker, tt, stack_shape=C) * SCALE
-    frame, centers = fvc.t3_orthogonal_representations(x.data, **({} if 'tails' not in case else _OPEN))
+    frame, centers = fvc.t3_orthogonal_representations(x.data)
     return x, frame, centers
 
 
@@ -158,7 +157,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
             functions = {
                 'fv_point_cores':                   lambda f: fvo.fv_point_cores(f, centers),
                 'fv_center_factors':                lambda f: fvo.fv_center_factors(f, centers),
-                'fv_lift_factors':                  lambda f: fvo.fv_lift_factors(f, centers, 1e-3, **OPEN),
+                'fv_lift_factors':                  lambda f: fvo.fv_lift_factors(f, centers, 1e-3),
                 'fv_centers_consistency_residual':  lambda f: fvo.fv_centers_consistency_residual(f, centers),
                 'tv_retract':                       lambda f: tvo.tv_retract(f, centers, v),
                 'tv_to_t3':                         lambda f: tvo.tv_to_t3(f, v),
@@ -196,7 +195,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
                   uframe[3].shape[-1]))
             functions = {
                 'ufv_point_cores':                   lambda f: ufo.ufv_point_cores(f, ucenters)[:2],
-                'ufv_lift_factors':                  lambda f: ufo.ufv_lift_factors(f, ucenters, 1e-3, **OPEN),
+                'ufv_lift_factors':                  lambda f: ufo.ufv_lift_factors(f, ucenters, 1e-3),
                 'ufv_centers_consistency_residual':  lambda f: ufo.ufv_centers_consistency_residual(f, ucenters),
             }
             if len(CASES[case][0]) > 1:          # the uniform doubled-rank tangent does not exist at d = 1
@@ -221,7 +220,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
             functions = {
                 'ufv_point_cores':                   lambda f: ufo.ufv_point_cores(f, ucenters)[:2],
                 'ufv_centers_consistency_residual':  lambda f: ufo.ufv_centers_consistency_residual(f, ucenters),
-                'ufv_lift_factors':                  lambda f: ufo.ufv_lift_factors(f, ucenters, 1e-3, **OPEN),
+                'ufv_lift_factors':                  lambda f: ufo.ufv_lift_factors(f, ucenters, 1e-3),
             }
             if len(CASES[case][0]) > 1:
                 functions['utv_retract'] = lambda f: utvo.utv_retract(f, ucenters, uv)[:2]
@@ -336,7 +335,7 @@ class TestTheRetractionKeepsTheLegs(unittest.TestCase):
         zero = tuple(tuple(0.0 * a for a in family) for family in v)
         uframe, ucenters = _uniform(frame, centers)
         widths = _widths(frame)
-        open_dense = dict(left_boundary=None, right_boundary=None)
+        open_dense = dict(left_boundary='open', right_boundary='open')
         layers = {'ragged': lambda w: t3c.t3_to_dense(tvo.tv_retract(frame, centers, w), **open_dense),
                   'uniform': lambda w: ut3c.ut3_to_dense(
                       utvo.utv_retract(uframe, ucenters, ufc.t3coordinates_to_ut3coordinates(w, **widths)),
@@ -414,12 +413,12 @@ class TestTheFactorsAndTheLift(unittest.TestCase):
 
     def lifts(self, frame, centers, v):
         """The ragged and the uniform lift of ``v`` (``eps = 0``), the uniform one cut to the ragged shapes."""
-        theta_hat = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 0.0, **OPEN))
+        theta_hat = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 0.0))
         uframe, ucenters = _uniform(frame, centers)
         widths = (uframe[0].shape[-1], uframe[0].shape[-2], uframe[1].shape[-2], uframe[2].shape[-1],
                   uframe[3].shape[-1])
         dB, dG = utvo.utv_corewise_lift(uframe, ufc.t3coordinates_to_ut3coordinates(v, *widths),
-                                              ufo.ufv_lift_factors(uframe, ucenters, 0.0, **OPEN))
+                                              ufo.ufv_lift_factors(uframe, ucenters, 0.0))
         cut = lambda A, ref: A[tuple(slice(0, n) for n in ref.shape)]
         return theta_hat, (tuple(cut(dB[i], B) for i, B in enumerate(theta_hat[0])),
                            tuple(cut(dG[i], G) for i, G in enumerate(theta_hat[1])))
@@ -442,9 +441,9 @@ class TestTheFactorsAndTheLift(unittest.TestCase):
         x, frame, centers = _point('d=4', self.rng)
         uframe, ucenters = _uniform(frame, centers)
         norm = np.linalg.norm(x.to_dense())
-        self.assertAlmostEqual(float(fvo.fv_lift_factors(frame, centers, 1e-3, **OPEN).eps), 1e-3 * norm,
+        self.assertAlmostEqual(float(fvo.fv_lift_factors(frame, centers, 1e-3).eps), 1e-3 * norm,
                                delta=1e-12 * norm)
-        self.assertAlmostEqual(float(ufo.ufv_lift_factors(uframe, ucenters, 1e-3, **OPEN).eps), 1e-3 * norm,
+        self.assertAlmostEqual(float(ufo.ufv_lift_factors(uframe, ucenters, 1e-3).eps), 1e-3 * norm,
                                delta=1e-12 * norm)
 
     def test_the_shared_companion(self):

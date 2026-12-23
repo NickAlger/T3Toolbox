@@ -9,13 +9,12 @@ Data-level ``ut3_orthogonal_representations`` plus the cross-layer converters
 frame/coordinates representations.
 """
 import numpy as np
-from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
+from typing import Annotated, Optional, Sequence, Tuple, Union
 
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
-import t3toolbox.backend.algebra.ut3_operations as ut3_operations
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import require_pads_cover
 from t3toolbox.backend.base.type_patterns import Spec, match_types
@@ -77,9 +76,6 @@ def ut3_orthogonal_representations(
             Spec(properties='orthogonal(tt[d-1]) if already_left_orthogonal')
         ],
         already_left_orthogonal: bool = False,
-
-        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
 ) -> Tuple[
     Annotated[
         Tuple[
@@ -105,16 +101,14 @@ def ut3_orthogonal_representations(
         Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(r, nD, r)', real='(mrL[i], mnD[i], mrR[i+1])')],
     ],
 ]:  # returned at the padding nD = min(n, N), nU = min(nD, r r) (a frame may be padded wider); each mask has its real slots
-    #   first, but at an open leg mrL[0] = mr[0], mrR[d] = mr[d]
+    #   first, but mrL[0] = mr[0], mrR[d] = mr[d]
     '''Orthogonal (frame, centers) representation of a uniform Tucker tensor train, on raw ``.data``.
 
     Backend twin of the frontend ``ut3_orthogonal_representations`` (which wraps this into the OO
     ``UT3BasePoint``). Takes a plain ``UniformTuckerTensorTrain.data`` and returns the **frame** ``.data``
     (supercores + ``shape`` + the rank masks) and the **centers**, two bare coordinate supercores.
 
-    A closed boundary leg is contracted with its vector first
-    (:py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails`; the vector has the leg's real length);
-    an open leg (``None``) is kept, with its mask, gaps included (:doc:`/boundary_legs`).
+    The boundary legs are kept, with their masks, gaps included (:doc:`/boundary_legs`).
 
     WHY THIS IS A BACKEND FUNCTION (and not something to open-code): the output frame masks are **prefix**
     masks built from the orthogonal-representation *ranks* (``ufv_make_frame_masks`` = ``arange < rank``) --
@@ -132,10 +126,6 @@ def ut3_orthogonal_representations(
     :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks`).
     '''
     s = match_types(ut3_orthogonal_representations, locals())
-    if already_left_orthogonal and s['d'] > 1:   # before the leg is closed: the claim is about the input
-        fv_conversions.require_left_orthogonality_kept(
-            left_boundary, int(np.asarray(data[3][1][0]).sum(axis=-1).max(initial=0)))
-    data = ut3_operations.ut3_squash_tails(data, left_boundary, right_boundary)
     if already_left_orthogonal:                      # no sweep re-bases the bonds first, and the next one reads prefixes
         data = ut3_masking._real_slots_first(data, ends=False)
     tk_sc, tt_sc, shape, (tkm, ttm) = data
@@ -146,11 +136,11 @@ def ut3_orthogonal_representations(
     # rank-deficient point a black-box SVD may put sigma~0 completion columns in padded slots, which
     # the masks then erase -- a lost tangent direction).
     (c_down, c_up, lc, rc), (tkv, ttv) = fv_conversions.t3_orthogonal_representations(
-        (masked_tk, masked_tt), already_left_orthogonal=already_left_orthogonal, left_boundary=None,
-        right_boundary=None, uniform_masks=(shape, tkm, ttm))
+        (masked_tk, masked_tt), already_left_orthogonal=already_left_orthogonal,
+        uniform_masks=(shape, tkm, ttm))
 
     down_ranks, up_ranks, left_ranks, right_ranks = ranks.compute_orthogonal_representation_ranks(
-        shape, tkm.sum(axis=-1), ttm.sum(axis=-1), left_boundary=None, right_boundary=None)
+        shape, tkm.sum(axis=-1), ttm.sum(axis=-1))
 
     nD, nU, rL, rR = c_down.shape[-2], c_up.shape[-2], lc.shape[-1], rc.shape[-1]
     dm, um, lm, rm = ufv_masking.ufv_make_frame_masks(down_ranks, up_ranks, left_ranks, right_ranks, nD, nU, rL, rR)

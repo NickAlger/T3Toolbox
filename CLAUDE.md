@@ -76,27 +76,28 @@ preconditions that structure needs:
 |---|---|---|---|
 | 0 | a network of arrays | shapes that fit | `to_dense`, `+`, `*`, sampling and its transposes, cut and join |
 | 1 | linear spaces and their duals | the same frame; a vector or a covector | sums of tangents, the tensor of a tangent, the bare coordinate dot, corewise vectors |
-| 2 | the metric | an orthonormal frame; each boundary leg open or of size 1 | `inner`, `riesz`, `gauged`, `pair`, the projections |
+| 2 | the metric | an orthonormal frame | `inner`, `riesz`, `gauged`, `pair`, the projections |
 | 3 | the manifold | minimal ranks, as a caveat | the tangent space's dimension, a retraction that keeps the ranks, curvature |
 | 4 | optimization | a tied start, conditioning, tolerances | the optimizers, fitting |
 
 Tiers 0 and 1 are algebraic: what they do would make sense over any field. From tier 2 outward the
 reasons are analytic: an inner product, then smoothness, then convergence. This sorts preconditions
 by why a function needs them. How one is checked is a separate question ("Errors and checks"): the
-precondition on boundary legs has an analytic reason and is checked from shapes; "the same frame"
+precondition on boundary legs of the projections has an analytic reason and is checked from shapes; "the same frame"
 has an algebraic reason and is checked from numbers. When placing new code, it helps to ask which
 tier it belongs to, and to let it ask for no more than that tier needs.
 (`docs/tiers_and_preconditions.md`)
 
 **A chain is a segment in an environment.** A T3, a frame or a tangent may have boundary legs of any
 size. The caller knows the rest of the network and supplies what a function needs of it
-(`left_boundary=`, `right_boundary=`); with nothing supplied the chain is closed with ones. Legs of
+(`left_boundary=`, `right_boundary=`); with nothing supplied a value is that of the chain closed with ones, and a function
+that returns a T3 or a frame keeps the legs and takes no environment. Only `squash_tails` closes a leg. Legs of
 size 1 are the common case, not something the library assumes (`docs/boundary_legs.md`).
 
 **What a function does with an input that does not meet a precondition is a judgement.** Sometimes
 it does the work itself: the manifold's `inner` gauges its operands, and a T3's `norm`
-orthogonalizes a copy. Sometimes it raises: the same `inner` on a non-orthonormal frame, on tangents
-at two frames, or on a wide leg closed by default. We have not found a rule that separates the two,
+orthogonalizes a copy. Sometimes it raises: the same `inner` on a non-orthonormal frame, or on
+tangents at two frames. We have not found a rule that separates the two,
 so none is given here. What has been worth weighing:
 
 - whether the input has one meaning as an argument of this function, or a choice would be made on
@@ -256,8 +257,8 @@ A backend function takes raw data, and spells it out:
                 Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
                 Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
             ],
-            left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-            right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Tuple[
         Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
         Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], n[i], q[i+1])')],
@@ -337,7 +338,7 @@ Each kind has its own page: `docs/contributor/docstring_guidelines.md`, `doctest
 Problems come in two kinds by how they are detected, and are treated differently.
 
 - **Structural**, read from shapes: a wrong shape, inconsistent ranks or lengths, mismatched stacks,
-  a boundary leg that a function needs open or of size 1. These raise, in every mode. A frontend
+  boundary legs that must have one size. These raise, in every mode. A frontend
   class checks that its arrays fit together when it is built; a structural precondition of
   particular functions is checked by those functions.
 - **Numerical**, read from the numbers: a frame that is not orthonormal, coordinates that are not
@@ -350,8 +351,8 @@ A property that only governs what a result means is a **caveat**: it is document
 because checking it would reject legitimate use. Minimal rank is treated this way: outside fitting and
 optimization, no function needs it.
 
-A default that would give a wrong answer raises and names the choices, as the manifold's metric does
-on a wide boundary leg.
+A default that would give a wrong answer raises and names the choices, as `x + 1.5` does on a wide
+boundary leg.
 
 The backend offers the checkers (`is_orthogonal`, `is_gauged`, the residual functions) and runs
 none of them itself; it does not import `safety`.
