@@ -51,7 +51,6 @@ import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.algebra.t3_svd as t3_svd
 import t3toolbox.backend.algebra.ut3_svd as ut3_svd
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
-import t3toolbox.backend.base.linalg as linalg
 from t3toolbox.backend.optimization.regularization import Regularizer, require_regularizer
 
 if jax_available:
@@ -799,10 +798,6 @@ class LocalModel:
     ]:  # gamma Lᵀ (K_{Aᵀ M r} − K_{grad f}) θ̂
         geom, data = self.geom, self.curvature.geometry_data
         K_grad = geom.tangential_curvature(self.frame, theta_hat, data)           # K_{grad f} θ̂, or None
-        if K_grad is not None and is_ndarray(Kp[1]) and Kp[1].shape != K_grad[1].shape:
-            # uniform: the engine reads G_dot in the left basis's padded width, the geometry in max(rL, rR)
-            r = np.shape(K_grad[1])[-1] - np.shape(Kp[1])[-1]
-            Kp = Kp[0], linalg.pad_or_truncate(Kp[1], [(0, 0)] * (np.ndim(Kp[1]) - 3) + [(0, r), (0, 0), (0, r)])
         K = Kp if K_grad is None else cw.corewise_sub(Kp, K_grad)
         return self._scaled(geom.lift_transpose(self.frame, K, data))
 

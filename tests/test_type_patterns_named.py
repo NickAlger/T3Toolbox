@@ -373,8 +373,8 @@ class TestSamplingObjects(_Objects):
                       ((np.ones(2), 'open'), ('shape=(r[0],)', "'open'")))
         for (left, right), took in boundaries:
             with self.subTest(took=took):
-                sides = dict(left_boundary=(left, S.SAMPLING_LEFT_BOUNDARY),
-                             right_boundary=(right, S.SAMPLING_RIGHT_BOUNDARY))
+                sides = dict(left_boundary=(left, S.SAMPLING_INCOMING_LEFT),
+                             right_boundary=(right, S.SAMPLING_INCOMING_RIGHT))
                 z = x.probe(self.ww, order=self.order, incoming_left=left, incoming_right=right)
                 a = x.apply(self.ww, order=self.order, incoming_left=left, incoming_right=right)
                 e = x.entries(self.index, incoming_left=left, incoming_right=right)
@@ -387,11 +387,11 @@ class TestSamplingObjects(_Objects):
                 legs = ((2,) if is_open(left) else ()) + ((3,) if is_open(right) else ())
                 self.assertEqual((a.shape, e.shape), (F + W + C + legs, W + C + legs))
         z = x.probe(self.ww, order=self.order)
-        closed = dict(left_boundary=('ones', S.SAMPLING_LEFT_BOUNDARY),
-                      right_boundary=('ones', S.SAMPLING_RIGHT_BOUNDARY))
+        closed = dict(left_boundary=('ones', S.SAMPLING_INCOMING_LEFT),
+                      right_boundary=('ones', S.SAMPLING_INCOMING_RIGHT))
         self.refused(ValueError, r'z\[0\] and x.tucker_cores\[0\] disagree on C', x=(x.data, A.T3),
                      z=(z, S.PROBE_VALUE), given=self.given,
-                     left_boundary=('open', S.SAMPLING_LEFT_BOUNDARY), right_boundary=('ones', S.SAMPLING_RIGHT_BOUNDARY))
+                     left_boundary=('open', S.SAMPLING_INCOMING_LEFT), right_boundary=('ones', S.SAMPLING_INCOMING_RIGHT))
         self.refused(ValueError, r'a and given disagree on F', x=(x.data, A.T3), ww=(self.ww, S.INPUT_JETS),
                      a=(x.apply(self.ww, order=self.order), S.APPLY_VALUE), given={'F': (3, 3)}, **closed)
         self.refused(ValueError, r'e and index\[0\] disagree on W', x=(x.data, A.T3), index=(self.index, S.INDEX),
@@ -591,8 +591,8 @@ class TestWorkedExamples(_Objects):
                 blocks = {'V': (V, V_BLOCKS), 'H': (H, H_BLOCKS)}
             return match_types('tv_probe_transpose', frame=(frame.data, A.FRAME), ww=(ww, S.INPUT_JETS),
                                c=(c, C_PATTERN),
-                               left_boundary=(left, S.SAMPLING_LEFT_BOUNDARY.renamed(r='rL')),
-                               right_boundary=(right, S.SAMPLING_RIGHT_BOUNDARY.renamed(r='rR')),
+                               left_boundary=(left, S.SAMPLING_INCOMING_LEFT.renamed(r='rL')),
+                               right_boundary=(right, S.SAMPLING_INCOMING_RIGHT.renamed(r='rR')),
                                given={'F': F, 'sum_over_samples': sum_over_samples}, **blocks)
         open_c = [np.random.randn(*(F + W + K5 + C + (2, Ni))) for Ni in N]      # the left leg open: c carries it
         s = parse(open_c, True, 'open', 'ones')

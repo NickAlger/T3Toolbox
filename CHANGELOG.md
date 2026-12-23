@@ -244,8 +244,9 @@ All notable changes to T3Toolbox are documented here. The format follows
   core, a center or a direction's core given as a nested list where an array is due; on a ragged frame, a
   direction's or the centers' part given as one stacked array (pass `tuple(...)`). Exception types that changed: a
   boundary argument that is another string than `'ones'` is a `TypeError` (as in the typed functions; it was a
-  `ValueError`), and so is a 0-d array given as a packed sample or index. At a uniform frame a `G_dot` whose two
-  bond axes have different widths is refused (it has `L`'s width on both, or the lift's wider one on both). The
+  `ValueError`), and so is a 0-d array given as a packed sample or index. At a uniform frame `G_dot` is
+  padded as the point's cores are (`ufv_point_cores`), to `max(rL, rR)` on both bond axes, and any other width is refused;
+  `Kp` comes back in the same layout. The
   steps of the engine
   (`sampling_steps.py`) and its private helpers state their types in annotations, and a test holds the engine's
   table of shapes to the dense reference's return annotations (`tests/test_engine_table_against_reference.py`); it

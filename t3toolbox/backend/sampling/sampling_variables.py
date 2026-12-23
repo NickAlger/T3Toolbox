@@ -53,7 +53,7 @@ not depend on the centers. ``G``'s bonds are those of ``L`` but at bond ``d``, w
 the shape table. On the uniform layout ``G`` is the supercore of
 :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores` (the last core's right leg in the right basis,
 ``L``'s masks at bonds ``0 .. d-1`` and ``R``'s at bond ``d``), read in ``L``'s padded width, where ``mu`` meets it;
-``G_dot`` is given in the same layout (that of the uniform lift), or already ``L``'s width.
+``G_dot`` and ``Kp``'s second part are in the point's layout, that of the uniform lift.
 
 The graph of the probe kind on a manifold frame (the graph of a corewise point is derived from it, below):
 
@@ -1397,18 +1397,16 @@ def _check_padded_widths(
         core_directions: Optional[Tuple[
             Annotated[NDArray, Spec(name='D_dot', space='X', shape='(d,)+K+C+(nD, N)')],
             Annotated[NDArray, Spec(name='G_dot', space='X', shape='(d,)+K+C+(rG, nD, rG)')],
-        ]] = None,  # rG = rL, or wider in the lift's layout
-
-        lifted: bool = False,  # a frame's G_dot may be in the lift's layout
+        ]] = None,  # rG = max(rL, rR), the padded width of the point's cores
 ) -> None:
     '''On the uniform layout every argument is padded to the frame's widths: the packed input jets to its ``N``, and
     the core axes of every center and direction to those of the stores. The language compares an argument's padded
     width with the true sizes only, never the padded widths of two arguments (``docs/type_patterns.md``, section 5),
-    so the parse leaves this rule to be checked here. At a frame (``lifted``) ``G_dot`` may instead be in the layout
-    of the uniform lift (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`): both its bond axes
-    one width, wider than ``L``'s, which :py:func:`_in_the_left_width` then cuts. Structural: a ``ValueError`` naming
-    the argument and the frame's widths.'''
+    so the parse leaves this rule to be checked here. ``G_dot`` is in the layout of the point's cores
+    (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`): both its bond axes ``max(rL, rR)`` wide,
+    which :py:func:`_in_the_left_width` then cuts. Structural: a ``ValueError`` naming the argument and the widths.'''
     width = {name: sizes[0] for name, sizes in setting.sizes.items()}
+    width['rG'] = max(width['rL'], width['rR'])
     expected = {'Vc': ('nU', 'N'), 'Hc': ('rL', 'nD', 'rR'), 'V': ('nU', 'N'), 'H': ('rL', 'nD', 'rR'),
                 'D_dot': ('nD', 'N'), 'G_dot': ('rG', 'nD', 'rG')}
     operands = [] if setting.kind == 'entries' else [('sample', sample, ('N',))]
@@ -1418,10 +1416,9 @@ def _check_padded_widths(
             operands += [('%s.%s' % (argument, name), part, expected[name]) for name, part in zip(names, given)]
     for where, array, letters in operands:
         widths, got = tuple(width[letter] for letter in letters), tuple(np.shape(array)[-len(letters):])
-        wider = lifted and where.endswith('G_dot') and got[0] == got[2] > widths[0] and got[1] == widths[1]
-        if got != widths and not wider:
+        if got != widths:
             fix = ('; pack the sample with packing.pack_vectors(ww, N=%d)' % width['N']) if where == 'sample' else (
-                ", or both bond axes wider, the layout of ufv_point_cores" if lifted and where.endswith('G_dot') else '')
+                '; rG = max(rL, rR), the layout of ufv_point_cores' if where.endswith('G_dot') else '')
             raise ValueError("sampling_variables: on a uniform frame every argument is padded to the frame's widths: "
                              '%s has shape %s, where the frame gives the last %s (%s) = %s%s'
                              % (where, tuple(np.shape(array)), 'axis' if len(widths) == 1 else 'axes',
@@ -2946,14 +2943,14 @@ def sampling_variables(
                             keep_W=not sum_over_samples, masks=masks, legs=legs,
                             held_seed=None if seed_name is None else held[seed_name], held_seed_name=seed_name)
     if uniform:                                         # what the parse does not compare on the uniform layout
-        _check_padded_widths(setting, sample, centers, coordinates, core_directions, lifted=call == '_manifold')
+        _check_padded_widths(setting, sample, centers, coordinates, core_directions)
         for side, size, boundary in zip(('left', 'right'), sizes, boundaries):
             if is_ndarray(boundary) and np.shape(boundary)[-1] != size:
-                raise ValueError('sampling_variables: %s_boundary has shape %s, where the leg has %d real %s (the end '
+                raise ValueError('sampling_variables: incoming_%s has shape %s, where the leg has %d real %s (the end '
                                  "mask's): on the uniform layout a boundary vector has the leg's real length, not its "
                                  'padded width' % (side, tuple(np.shape(boundary)), size,
                                                    'slot' if size == 1 else 'slots'))
-        if call == '_manifold' and core_directions is not None:     # G_dot in ufv_point_cores' layout, or rL wide
+        if call == '_manifold' and core_directions is not None:     # from ufv_point_cores' layout
             core_directions = (core_directions[0], _in_the_left_width(core_directions[1], frame, 'G_dot'))
         if kind == 'entries':                           # its range, by the real mode sizes
             sample = _uniform_index(sample, frame[-2])
@@ -3048,5 +3045,9 @@ def sampling_variables(
                 for node in messages[name]))
         if name == 'w' and w_given:
             return _mask_variable(name, given_sample, inner) if uniform else given_sample
+        if name == 'Kp' and uniform and call == '_manifold':    # in G_dot's layout, ufv_point_cores'
+            dD, dG = _mask_variable(name, values[name], inner)
+            wider = max(np.shape(frame[2])[-1], np.shape(frame[3])[-1]) - np.shape(dG)[-1]
+            return dD, xnp.pad(dG, [(0, 0)] * (np.ndim(dG) - 3) + [(0, wider), (0, 0), (0, wider)])
         return _legs_out(name, _mask_variable(name, values[name], inner) if uniform else values[name], setting)
     return tuple(output(name) for name in want)

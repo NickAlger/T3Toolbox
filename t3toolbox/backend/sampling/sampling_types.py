@@ -29,7 +29,7 @@ mode sizes; ``r[0]`` and ``r[d]`` the boundary legs, axes of a value where the e
     (7,) () True (7, 2, 11)
 
 For a tangent, whose legs are its frame's ``rL[0]`` and ``rR[d]``, rename:
-``SAMPLING_LEFT_BOUNDARY.renamed(r='rL')``.
+``SAMPLING_INCOMING_LEFT.renamed(r='rL')``.
 """
 from t3toolbox.backend.base.type_patterns import type_pattern
 
@@ -51,8 +51,8 @@ __all__ = [
     'APPLY_FULL_WEIGHT',
     'ENTRIES_FULL_WEIGHT',
     #
-    'SAMPLING_LEFT_BOUNDARY',
-    'SAMPLING_RIGHT_BOUNDARY',
+    'SAMPLING_INCOMING_LEFT',
+    'SAMPLING_INCOMING_RIGHT',
 ]
 
 
@@ -104,5 +104,5 @@ ENTRIES_FULL_WEIGHT = type_pattern('shape=~W+~C')
 # one per stack element, or one per sample (docs/boundary_legs.md, "Sampling").
 ###############################################################################
 
-SAMPLING_LEFT_BOUNDARY = type_pattern("'open' | 'ones' | (r[0],) | W+C+(r[0],)")
-SAMPLING_RIGHT_BOUNDARY = type_pattern("'open' | 'ones' | (r[d],) | W+C+(r[d],)")
+SAMPLING_INCOMING_LEFT = type_pattern("'open' | 'ones' | (r[0],) | W+C+(r[0],)")
+SAMPLING_INCOMING_RIGHT = type_pattern("'open' | 'ones' | (r[d],) | W+C+(r[d],)")

@@ -614,22 +614,30 @@ class TestTheUniformStackCheck(unittest.TestCase):
                                                 r'packing\.pack_vectors\(ww, N=%d\)' % ((sample.shape[-1],) * 2)):
             sv.sampling_variables('probe', self.case.frame, wider, ('xi',))
 
-    def test_G_dot_at_the_frame_s_width_or_in_the_lift_s_layout(self):
-        """At a uniform frame ``G_dot`` has ``L``'s padded width on both bond axes, or is in the layout of the uniform
-        lift, both bond axes one wider width (then cut to ``L``'s: the same values). Bond axes of two widths are no
-        supercore of bonds: refused, naming the frame's widths."""
+    def test_G_dot_and_Kp_are_in_the_layout_of_the_point_s_cores(self):
+        """At a uniform frame ``G_dot`` is as wide as the point's cores (``ufv_point_cores``), ``max(rL, rR)`` on both
+        bond axes, whichever of the two is larger; any other width is refused, naming that rule. ``Kp`` comes back in
+        the same layout, a linear map from the direction."""
         s = self.case.supercores
-        D_dot, G_dot, rL = s['D_dot'], s['G_dot'], self.case.frame[2].shape[-1]
-        G_dot = G_dot[..., :rL, :, :rL]                                         # at L's width
-        pad = lambda G, a, b: np.pad(G, [(0, 0)] * (G.ndim - 3) + [(0, a), (0, 0), (0, b)])
-        call = lambda G: sv.sampling_variables('probe', self.case.frame, self.case.sample, ('Jp',),
-                                               core_directions=(D_dot, G), centers=(s['Vc'], s['Hc']))[0]
-        np.testing.assert_array_equal(call(pad(G_dot, 2, 2)), call(G_dot))
-        for a, b in ((0, 2), (2, 0), (1, 2)):
-            with self.subTest(wider=(a, b)):
-                with self.assertRaisesRegex(ValueError, r"padded to the frame's widths: core_directions\.G_dot has "
-                                                        r'shape .*or both bond axes wider'):
-                    call(pad(G_dot, a, b))
+        D, U, L, R, shape, (down, up, left, right) = self.case.frame
+        widen = lambda A, *axes: np.pad(A, [(0, 2 if k - A.ndim in axes else 0) for k in range(A.ndim)])
+        frames = {'left': (D, widen(U, -3), widen(L, -3, -1), R, shape, (down, up, widen(left, -1), right)),
+                  'right': (D, widen(U, -1), L, widen(R, -3, -1), shape, (down, up, left, widen(right, -1)))}
+        G_real = s['G_dot']
+        for which, frame in frames.items():
+            Hc = widen(s['Hc'], -3 if which == 'left' else -1)
+            r = max(frame[2].shape[-1], frame[3].shape[-1])
+            to = lambda G, a, b: np.pad(G, [(0, 0)] * (G.ndim - 3) + [(0, a - G.shape[-3]), (0, 0), (0, b - G.shape[-1])])
+            call = lambda G, want: sv.sampling_variables('probe', frame, self.case.sample, want, centers=(s['Vc'], Hc),
+                                                         core_directions=(s['D_dot'], G), y=self.case.y)
+            with self.subTest(wider=which):
+                self.assertGreater(r, G_real.shape[-1])
+                (dD, dG), = call(to(G_real, r, r), ('Kp',))
+                self.assertEqual((dD.shape, dG.shape), (s['D_dot'].shape, to(G_real, r, r).shape))
+                for a, b in ((r, r + 2), (r + 2, r + 2), (r, r - 1)):
+                    with self.assertRaisesRegex(ValueError, r"padded to the frame's widths: core_directions\.G_dot has "
+                                                            r'shape .*rG = max\(rL, rR\)'):
+                        call(to(G_real[..., :a, :, :b], a, b), ('Jp',))
 
     def test_a_size_1_C_on_one_supercore(self):
         D, U, L, R, shape, masks = self.case.frame
