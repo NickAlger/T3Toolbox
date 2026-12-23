@@ -528,6 +528,9 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Added
 
+- **`sharing=`** on `minimal_ranks`, `has_minimal_ranks` and a frame's `tangent_space_dimension`, on both layers: the ranks and the dimension for Tucker factors tied
+  within each group. In the backend, `ranks.has_minimal_ranks`. `frame_has_minimal_ranks` called the frame of a minimal shared T3 non-minimal where one mode alone cannot fill the
+  shared rank.
 - **`allclose` of T3s takes `left_boundary` and `right_boundary`**, for both operands, as `to_dense` does.
 - **A dense tensor or a number on the left of a T3**: `X + x`, `X - x`, `1.5 + x`, `1.5 - x`. Python's `sum(xx)` now runs and starts from
   the number 0, which adds 1 to every rank; `sum(xx[1:], xx[0])` does not.
@@ -551,6 +554,8 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **Arithmetic keeps shared Tucker factors tied.** `s * x`, `-x`, `x / s` and `x - y` multiplied one Tucker factor of the group, and `shared(...).base_point`, which averages untied
+  factors, then gave another tensor (off by a fifth for `2 * x`). The number goes into the last TT core, on both layers.
 - **Degenerate points on the uniform layer.** A tensor whose every Tucker rank, or every TT rank, is 0 is padded to width 1 by default; a width of 0
   made `t3svd`, `base_point` and `retract` fail inside numpy. A tangent of one mode (`d = 1`) has its `to_ut3`, `to_dense`, `retract` and `transport`,
   which raised a `NotImplementedError`.

@@ -283,6 +283,7 @@ class T3Frame(common.ExplicitEquality):
 
     def minimal_ranks(
             self,
+            sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> Tuple[
         Annotated[Tuple[int, ...], Spec(name='tucker ranks', value='(m[0],...,m[d-1])')],
         Annotated[Tuple[int, ...], Spec(name='tt ranks',     value='(q[0],...,q[d])')],
@@ -290,17 +291,21 @@ class T3Frame(common.ExplicitEquality):
         """Structural minimal ranks ``(min_tucker_ranks, min_tt_ranks)`` for this frame's shape and ranks.
 
         Computed from the rank tuples and the shape, not the core values
-        (:py:meth:`TuckerTensorTrain.get_minimal_ranks`). The boundary legs keep their sizes (:doc:`/boundary_legs`)."""
+        (:py:meth:`TuckerTensorTrain.get_minimal_ranks`). The boundary legs keep their sizes (:doc:`/boundary_legs`).
+        With ``sharing``, for Tucker factors tied within each group (:doc:`/sharing`)."""
         match_types(T3Frame.minimal_ranks, locals())
-        return t3.TuckerTensorTrain.get_minimal_ranks(self.shape, self.down_ranks, _tensor_tt_ranks(self))
+        return t3.TuckerTensorTrain.get_minimal_ranks(self.shape, self.down_ranks, _tensor_tt_ranks(self), sharing)
 
     def tangent_space_dimension(
             self,
+            sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> int:
         """The dimension of the tangent space at this frame: the dimension of the manifold of Tucker tensor trains
         of the frame's shape and ranks, after their reduction to minimal ranks
         (:py:func:`~t3toolbox.backend.algebra.ranks.compute_manifold_dim`). Rank beyond minimal adds no
         direction. The tensors are those with their boundary legs (:doc:`/boundary_legs`).
+        With ``sharing``, for Tucker factors tied within each group (:doc:`/sharing`): the tangent space
+        of ``shared(MANIFOLD, sharing)``, whose vectors are tied.
 
         Examples
         --------
@@ -314,16 +319,18 @@ class T3Frame(common.ExplicitEquality):
         37
         """
         match_types(T3Frame.tangent_space_dimension, locals())
-        return ranks.compute_manifold_dim(self.shape, self.down_ranks, _tensor_tt_ranks(self))
+        return ranks.compute_manifold_dim(self.shape, self.down_ranks, _tensor_tt_ranks(self), sharing=sharing)
 
     def has_minimal_ranks(
             self,
+            sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> bool:
         '''True if the frame's ranks are structurally minimal.
 
         That is: ``left_ranks == right_ranks`` (at a boundary bond, where the two sizes may differ: as in the frame of a T3 of these ranks),
         ``down_ranks == up_ranks``, and those ranks are minimal for a Tucker tensor train of this shape
-        (:py:meth:`minimal_ranks`). Integer arithmetic on the ranks; :py:meth:`has_numerically_minimal_ranks` also
+        (:py:meth:`minimal_ranks`). With ``sharing``, minimal for Tucker factors tied within each group (:doc:`/sharing`), where an up rank may be
+        smaller than the shared down rank: what the one mode can fill. Integer arithmetic on the ranks; :py:meth:`has_numerically_minimal_ranks` also
         asks that the cores be orthonormal. Minimal rank is a precondition of no operation
         (``docs/numerical_contracts.md``). See :doc:`/t3svd_minimal_ranks`.
 
@@ -342,7 +349,7 @@ class T3Frame(common.ExplicitEquality):
         '''
         match_types(T3Frame.has_minimal_ranks, locals())
         return ranks.frame_has_minimal_ranks(
-            self.shape, self.down_ranks, self.up_ranks, self.left_ranks, self.right_ranks)
+            self.shape, self.down_ranks, self.up_ranks, self.left_ranks, self.right_ranks, sharing=sharing)
 
     def has_numerically_minimal_ranks(
             self,

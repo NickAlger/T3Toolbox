@@ -25,7 +25,7 @@ for ragged and uniform objects except where marked. Backend: they are the raw da
 | Are the factors tied? | [`x.has_shared_tucker_factors(sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_shared_tucker_factors) | [`tucker_factors_shared(tucker_cores, sharing)`](#t3toolbox.backend.algebra.sharing.tucker_factors_shared), [`tucker_sharing_residual(tucker_cores, sharing)`](#t3toolbox.backend.algebra.sharing.tucker_sharing_residual) | [`ut3_tucker_factors_shared(x, sharing)`](#t3toolbox.backend.algebra.sharing.ut3_tucker_factors_shared), [`ut3_sharing_residual(x, sharing)`](#t3toolbox.backend.algebra.sharing.ut3_sharing_residual) |
 | Tie nearly-tied factors by averaging | [`shared(COREWISE, sharing).base_point(x)`](#t3toolbox.manifold.CorewiseGeometry.base_point) | [`tucker_tie_factors(tucker_cores, sharing)`](#t3toolbox.backend.algebra.sharing.tucker_tie_factors) | [`ut3_tie_tucker_factors(x, sharing)`](#t3toolbox.backend.algebra.sharing.ut3_tie_tucker_factors) |
 | Round, and get the group spectrum | [`x.t3svd(sharing=sharing, ...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, sharing=sharing, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, sharing=sharing, ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
-| Minimal ranks | [`TuckerTensorTrain.get_minimal_ranks(shape, n, r, sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.get_minimal_ranks) | [`compute_minimal_ranks(shape, n, r, sharing=sharing)`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks) | the same, rank arrays |
+| Minimal ranks | [`x.minimal_ranks(sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks) | [`compute_minimal_ranks(shape, n, r, sharing=sharing)`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks) | the same, rank arrays |
 | Remove wasted rank | [`x.rank_adjustment_sweep('right_to_left', sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left', sharing=sharing)`](#t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep) | [`ut3_rank_adjustment_sweep(x, 'right_to_left', sharing=sharing)`](#t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep) |
 | Raise the ranks, same tensor | [`x.resize(x.shape, n, r, sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize), ragged only | [`tucker_change_core_shapes`](#t3toolbox.backend.algebra.t3_operations.tucker_change_core_shapes) and [`tt_change_core_shapes`](#t3toolbox.backend.algebra.tt_operations.tt_change_core_shapes), then `tucker_tie_factors` | none; convert to ragged |
 | Which ranks to raise next | [`x.continuation_ranks(sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks), ragged and unstacked only | [`compute_continuation_ranks(shape, ss_tucker, ss_tt, sharing=sharing)`](#t3toolbox.backend.algebra.ranks.compute_continuation_ranks) | none; convert to ragged |
@@ -193,19 +193,18 @@ untied factors: t3svd(sharing=...) raises ValueError
 
 Without sharing, a Tucker rank can be at most `r[i] * r[i+1]`. A shared basis vector is useless
 only if it is useless for every mode of its group, so for a group these limits add up. Here
-`r[0] * r[1] = 2` at mode 0, but the group can use rank 3. The property
-[`minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks) knows nothing of
-sharing; pass `sharing=` to
-[`get_minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.get_minimal_ranks):
+`r[0] * r[1] = 2` at mode 0, but the group can use rank 3. So pass `sharing=` to
+[`minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks) and
+[`has_minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks), here and on a frame:
 
 ```python
 print(xs.minimal_ranks(), xs.has_minimal_ranks())  # per-mode limits: not what you want here
-print(t3t.TuckerTensorTrain.get_minimal_ranks(xs.shape, *xs.ranks, sharing=sharing))
+print(xs.minimal_ranks(sharing=sharing), xs.has_minimal_ranks(sharing=sharing))
 ```
 
 ```text
 ((2, 3, 2), (1, 2, 2, 1)) False
-((3, 3, 2), (1, 2, 2, 1))
+((3, 3, 2), (1, 2, 2, 1)) True
 ```
 
 The same holds for
@@ -281,7 +280,7 @@ def error(y, T):  # relative error of a T3 y against a dense T
 x, ss_tucker, _ = t3t.TuckerTensorTrain.t3svd_dense(T, rtol=1e-4)
 xs = x.share(sharing, rtol=1e-4)
 print(x.ranks, xs.ranks)
-print(x.has_minimal_ranks(), t3t.TuckerTensorTrain.get_minimal_ranks(xs.shape, *xs.ranks, sharing=sharing) == xs.ranks)
+print(x.has_minimal_ranks(), xs.has_minimal_ranks(sharing=sharing))
 print(t3m.manifold_dim(x.structure), t3m.manifold_dim(xs.structure, sharing=sharing))
 print(np.isclose(error(xs, T), error(x, T), rtol=1e-3))  # the same accuracy
 ```
@@ -447,7 +446,8 @@ True
 ### Count the dimensions
 
 [`manifold_dim(..., sharing=...)`](#t3toolbox.manifold.manifold_dim) is the dimension of the
-shared tangent space; without `sharing=` it counts the unshared one, which is larger. Random tied
+shared tangent space, and so is `frame.tangent_space_dimension(sharing=...)`; without `sharing=` both count the
+unshared one, which is larger. Random tied
 vectors span exactly the shared dimension:
 
 ```python

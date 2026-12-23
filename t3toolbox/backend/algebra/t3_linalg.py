@@ -219,18 +219,24 @@ def t3_sum_stack(
 
 
 def _evening_factors(
-        norms: Annotated[NDArray, Spec(shape='(m,)+C')],  # the norms of the m cores of a chain
+        norms: Annotated[NDArray, Spec(shape='(m,)+C')],  # m = 2d: the norms of the d Tucker cores, then of the d TT cores
 ) -> Annotated[NDArray, Spec(shape='(m,)+C')]:  # powers of 2 with product 1 over the cores; all ones where a core is zero
-    """Numbers that bring the norms within a factor of 2 of one another. Powers of 2, so that multiplying by them rounds
-    nothing. The tensor does not depend on them, so jax does not differentiate them (the norm of a zero core has no gradient)."""
+    """Numbers that bring the norms near one another. Powers of 2, so that multiplying by them rounds
+    nothing. A Tucker core's number depends on its own norm and the mean, so tied factors get one number and stay tied; the TT cores
+    take up what the rounding leaves. The tensor does not depend on them, so jax does not differentiate them (the norm of a zero
+    core has no gradient)."""
     match_types(_evening_factors, locals())
     xnp, _, _ = get_backend(False, tree_contains_jax(norms))
     if is_jax_ndarray(norms):
         norms = jax.lax.stop_gradient(norms)
     is_zero = norms == 0
     logs = xnp.log2(xnp.where(is_zero, 1.0, norms))
-    running = xnp.round(xnp.cumsum(xnp.mean(logs, axis=0) - logs, axis=0))           # rounded so, the exponents still
-    exponents = xnp.concatenate([running[:1], running[1:] - running[:-1]], axis=0)   #   sum to 0
+    wanted = xnp.mean(logs, axis=0) - logs
+    d = norms.shape[0] // 2
+    tucker = xnp.round(wanted[:d])
+    left_over = (xnp.sum(wanted[:d], axis=0) - xnp.sum(tucker, axis=0)) / d                # spread over the TT cores
+    running = xnp.round(xnp.cumsum(wanted[d:] + left_over, axis=0))                        # rounded so, all exponents
+    exponents = xnp.concatenate([tucker, running[:1], running[1:] - running[:-1]], axis=0)  #   still sum to 0
     factors = xnp.ldexp(xnp.ones((), dtype=norms.dtype), exponents.astype(int))
     return xnp.where(xnp.any(is_zero, axis=0), xnp.ones((), dtype=norms.dtype), factors)
 
@@ -245,7 +251,7 @@ def t3_even_out(
     Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
 ]:
     """The same tensor with the scale spread evenly: every core multiplied by a power of 2, so that their norms agree
-    within a factor of 2 or so. An element of the stack with a zero core is left as it is.
+    within a factor of 2 or so. Tucker factors tied between modes stay tied. An element of the stack with a zero core is left as it is.
 
     For the difference of two T3s of nearly the same tensor; ``x - y`` of the frontend does it. A left-orthogonal T3 holds its scale in the last core and
     a right-orthogonal one in the first, and in the difference of the two the rounding errors grow like
@@ -287,25 +293,21 @@ def t3_scale(
         Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
         Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
     ],
-    Spec(properties='squashed if x, minimal ranks if x, orthogonal(tucker[d-1]) if x')
-]:  # the last Tucker core times s; the TT cores copies
+    Spec(properties='squashed if x, minimal ranks if x, orthogonal(tt[d-1]) if x')
+]:  # the last TT core times s; the Tucker cores copies
     """Multiply a Tucker tensor train by a number, or each tensor of a stack by its own number.
 
     A number ``s`` (shape ``()``) scales every tensor of the stack. A stack of numbers (shape ``C``) lines up with
     the stack axes: tensor ``c`` is scaled by ``s[c]``. For one stack axis and three modes,
     ``t3_to_dense(t3_scale(x, s))`` is ``s[:, None, None, None] * t3_to_dense(x)``, which is not numpy's alignment
     of ``t3_to_dense(x) * s``.
+
+    The number goes into the last TT core, so Tucker factors tied between modes stay tied (:doc:`/sharing`).
     """
     p = match_types(t3_scale, locals())
-    s_C11 = s if p.took['s'] == 'shape=()' else s[..., None, None]  # a stack of numbers, against a core's two axes
+    s_C111 = s if p.took['s'] == 'shape=()' else s[..., None, None, None]  # a stack of numbers, against a core's three axes
     tucker_cores, tt_cores = x
-
-    scaled_tucker_cores = [B.copy() for B in tucker_cores]
-    scaled_tucker_cores[-1] = scaled_tucker_cores[-1] * s_C11
-
-    copied_tt_cores = [G.copy() for G in tt_cores]
-
-    return tuple(scaled_tucker_cores), tuple(copied_tt_cores)
+    return tuple(B.copy() for B in tucker_cores), tuple(G.copy() for G in tt_cores[:-1]) + (tt_cores[-1] * s_C111,)
 
 
 def _require_legs_agree(

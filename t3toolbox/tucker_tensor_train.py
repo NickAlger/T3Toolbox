@@ -707,6 +707,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def minimal_ranks(
             self,
+            sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> Tuple[
         Annotated[Tuple[int, ...], Spec(name='tucker ranks', value='(m[0],...,m[d-1])')],
         Annotated[Tuple[int, ...], Spec(name='tt ranks',     value='(q[0],...,q[d])')],
@@ -716,6 +717,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         TuckerTensorTrains ranks may be made minimal using T3-SVD.
 
         The boundary legs keep their sizes (:doc:`/boundary_legs`).
+        With ``sharing``, for Tucker factors tied within each group (:doc:`/sharing`): a group's rank
+        is bounded by what all its modes can fill together, so it may exceed what one can.
 
         - ``minimal_ranks = (minimal_tucker_ranks, minimal_tt_ranks)``
         - ``len(minimal_tucker_ranks) = d``
@@ -746,7 +749,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """
         match_types(TuckerTensorTrain.minimal_ranks, locals())
         minimal_tucker_ranks, minimal_tt_ranks = TuckerTensorTrain.get_minimal_ranks(
-            self.shape, self.tucker_ranks, self.tt_ranks,
+            self.shape, self.tucker_ranks, self.tt_ranks, sharing,
         )
         return minimal_tucker_ranks, minimal_tt_ranks
 
@@ -775,8 +778,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def has_minimal_ranks(
             self,
+            sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> bool:
         """True if this Tucker tensor train's ranks are minimal, False otherwise.
+        With ``sharing``, for Tucker factors tied within each group (:doc:`/sharing`), as :py:meth:`minimal_ranks`;
+        ``False`` if the Tucker ranks of a group differ.
 
         Examples
         --------
@@ -806,7 +812,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True
         """
         match_types(TuckerTensorTrain.has_minimal_ranks, locals())
-        return (self.tucker_ranks, self.tt_ranks) == self.minimal_ranks()
+        return bool(ranks.has_minimal_ranks(self.shape, self.tucker_ranks, self.tt_ranks, sharing=sharing))
 
     def has_numerically_minimal_ranks(
             self,

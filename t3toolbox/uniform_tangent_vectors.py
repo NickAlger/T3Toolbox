@@ -313,32 +313,33 @@ class UT3Frame(common.ExplicitEquality):
 
     def minimal_ranks(
             self,
+            sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> Tuple[
         Annotated[NDArray, Spec(name='tucker ranks', tags='HOST int', shape='(d,)+C')],
         Annotated[NDArray, Spec(name='tt ranks',     tags='HOST int', shape='(d+1,)+C')],
     ]:
         """Structural minimal ranks ``(min_tucker_ranks, min_tt_ranks)`` for this frame's shape and ranks, per stack
-        element (the ranks may vary across the stack). Host integers.
+        element (the ranks may vary across the stack). Host integers. ``sharing`` as there.
         The twin of :py:meth:`T3Frame.minimal_ranks <t3toolbox.tangent_vectors.T3Frame.minimal_ranks>`."""
         match_types(UT3Frame.minimal_ranks, locals())
-        return ranks.compute_minimal_ranks(self.shape, self.down_ranks, bvf._tensor_tt_ranks(self))
+        return ranks.compute_minimal_ranks(self.shape, self.down_ranks, bvf._tensor_tt_ranks(self), sharing=sharing)
 
     def has_minimal_ranks(
             self,
+            sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True, per stack element, if the frame's ranks are structurally minimal: ``left == right`` (at a boundary
         bond, where the two sizes may differ: as in the frame of a T3 of these ranks), ``down == up``, and those ranks minimal for
         the shape (:py:meth:`minimal_ranks`). Integer arithmetic on the masks; minimal rank is a precondition of no
-        operation."""
+        operation. ``sharing`` as on :py:meth:`T3Frame.has_minimal_ranks <t3toolbox.tangent_vectors.T3Frame.has_minimal_ranks>`."""
         match_types(UT3Frame.has_minimal_ranks, locals())
         down, up = np.asarray(self.down_ranks), np.asarray(self.up_ranks)        # (d,)+stack
         left, right = np.asarray(self.left_ranks), np.asarray(self.right_ranks)  # (d+1,)+stack
-        mn_tk, mn_tt = self.minimal_ranks()
         far_ends = ((right[0] == np.minimum(left[0], down[0] * right[1]))        # the end cores' outer legs
                     & (left[-1] == np.minimum(left[-2] * down[-1], right[-1])))
-        return (np.all(left[1:-1] == right[1:-1], axis=0) & far_ends & np.all(down == up, axis=0)
-                & np.all(down == np.asarray(mn_tk), axis=0)
-                & np.all(bvf._tensor_tt_ranks(self) == np.asarray(mn_tt), axis=0))
+        filled = np.all(up == np.minimum(down, left[:-1] * right[1:]), axis=0)   # what each mode's TT core can fill
+        return (np.all(left[1:-1] == right[1:-1], axis=0) & far_ends & filled
+                & ranks.has_minimal_ranks(self.shape, down, bvf._tensor_tt_ranks(self), sharing=sharing))
 
     def has_numerically_minimal_ranks(
             self,
@@ -356,10 +357,11 @@ class UT3Frame(common.ExplicitEquality):
 
     def tangent_space_dimension(
             self,
+            sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> Union[int, Annotated[NDArray, Spec(tags='HOST int', shape='C')]]:  # an int where C = ()
         """The dimension of the tangent space at this frame, per stack element: that of the manifold of Tucker
         tensor trains of the frame's shape and ranks, after their reduction to minimal ranks
-        (:py:func:`~t3toolbox.backend.algebra.ranks.compute_manifold_dim`). Host integers."""
+        (:py:func:`~t3toolbox.backend.algebra.ranks.compute_manifold_dim`). Host integers. With ``sharing``, that of the tied vectors."""
         match_types(UT3Frame.tangent_space_dimension, locals())
         down = np.asarray(self.down_ranks)    # (d,)   + C
         left = bvf._tensor_tt_ranks(self)     # (d+1,) + C: the tensors' TT ranks
@@ -367,7 +369,7 @@ class UT3Frame(common.ExplicitEquality):
         def dim_at(idx):  # idx: an index tuple into C
             sel = (slice(None),) + idx
             return ranks.compute_manifold_dim(self.shape, tuple(int(n) for n in down[sel]),
-                                              tuple(int(r) for r in left[sel]))
+                                              tuple(int(r) for r in left[sel]), sharing=sharing)
 
         if self.stack_shape == ():
             return dim_at(())

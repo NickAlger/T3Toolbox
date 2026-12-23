@@ -421,7 +421,9 @@ class TestSharedManifoldDim(unittest.TestCase):
 class TestSharedFrameHasMinimalRanks(unittest.TestCase):
     def test_shared_vs_unshared_verdicts(self):
         # (4,4,2)/(1,2,2,1) on (6,6,4): shared-minimal for the group {0,1} but NOT unshared-minimal
-        args = ((6, 6, 4), (4, 4, 2), (4, 4, 2), (1, 2, 2, 1), (1, 2, 2, 1))
+        shape, n, r = (6, 6, 4), (4, 4, 2), (1, 2, 2, 1)
+        args = (shape,) + tuple(ranks.compute_orthogonal_representation_ranks(shape, n, r))      # those of a real frame
+        self.assertEqual(args[2], (2, 4, 2))                      # mode 0 alone fills 1 * 2 of the shared rank 4
         self.assertFalse(ranks.frame_has_minimal_ranks(*args))
         self.assertTrue(ranks.frame_has_minimal_ranks(*args, sharing=(0, 0, 1)))
 

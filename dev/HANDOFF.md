@@ -14,7 +14,7 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
 - **Before that:** U18, the mechanical part of U17, U13 and U16 (2026-12-22, archived); U2, the annotations and the type language
   (`dev/archive/annotations_2026-12-22/`); U3, U4 and U20, the small lists (`dev/archive/docs_bugs_ci_2026-12-21/`); U1, the fitting mini-arc
   (`dev/archive/fitting_layers_2026-12-21/`); the matcher arc and the reorganisation of `dev/` (2026-12-20).
-- **Next: the maintainer's to choose.** Ready to start: the performance group U5, U6 and U10, U17's rewrites, U15.
+- **Next: the maintainer's to choose.** Ready to start: the performance group U5, U6 and U10, U17's rewrites, U12.
 
 ## The units of work
 
@@ -42,7 +42,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 | Done | U9 The engine at its boundaries (messages; `inner` with a matrix) | built, archived 2026-12-23; open legs went to U10 | — | — | `archive/engine_boundaries_2026-12-23/` |
 | After U10's open legs | U11 Per-site data: the packed layout | not planned | U10, item 11 | with him, then build | `units/packed_layout/` |
 | Done | U7 What padding may hold | ruled (nothing is promised), archived 2026-12-23 | — | — | `archive/padding_2026-12-23/` |
-| When he chooses | U15 Shared factors: what "tied" promises | not planned | nothing | plan, then build | `units/shared_factors/` |
+| After the straightforward units | U15 Shared factors: what "tied" promises | arithmetic and counts fixed 2026-12-23; the rest waits, starting from sharing as a property of the object | nothing | plan, then build | `units/shared_factors/` |
 | Late | U19 The API surface and names | not started | U2, most building | with him | `units/api_surface/` |
 | Late, by page | U21 How-do-I pages | the sampling pages can be written now | the unit each page names | writer and critic, then him | `units/howdoi/` |
 | Late | U22 Release documentation (P19) | not started | every interface-changing unit | with him | `units/release_docs/` |

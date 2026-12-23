@@ -23,7 +23,7 @@ def error(y, T):  # relative error of a T3 y against a dense T
 x, ss_tucker, _ = t3t.TuckerTensorTrain.t3svd_dense(T, rtol=1e-4)
 xs = x.share(sharing, rtol=1e-4)
 print(x.ranks, xs.ranks)
-print(x.has_minimal_ranks(), t3t.TuckerTensorTrain.get_minimal_ranks(xs.shape, *xs.ranks, sharing=sharing) == xs.ranks)
+print(x.has_minimal_ranks(), xs.has_minimal_ranks(sharing=sharing))
 print(t3m.manifold_dim(x.structure), t3m.manifold_dim(xs.structure, sharing=sharing))
 print(np.isclose(error(xs, T), error(x, T), rtol=1e-3))  # the same accuracy
 

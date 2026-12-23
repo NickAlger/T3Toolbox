@@ -95,7 +95,7 @@ class TestT3s(unittest.TestCase):
         for y in (x, UT3.from_t3(x)):
             got = jax.jit(lambda s: (y * s).to_dense())(jax.numpy.array(2.0))
             np.testing.assert_allclose(got, 2.0 * np.asarray(x.to_dense()), rtol=1e-4)
-        self.assertTrue(common.tree_contains_jax(ut3_linalg.ut3_scale(UT3.from_t3(x).data, jax.numpy.array(2.0))[0]))
+        self.assertTrue(common.tree_contains_jax(ut3_linalg.ut3_scale(UT3.from_t3(x).data, jax.numpy.array(2.0))[:2]))
 
 
 class TestRanksAndLegs(unittest.TestCase):

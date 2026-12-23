@@ -14,6 +14,7 @@ import t3toolbox.fitting as fitting
 import t3toolbox.optimizers as optimizers
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.backend.algebra.sharing as sharing
 import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.algebra.ufv_operations as ufvo
@@ -1791,6 +1792,80 @@ class TestCompanionAcrossLayers(unittest.TestCase):
         via_packed = np.asarray(G.project_ambient(
             packed, ut3.UniformTuckerTensorTrain.from_t3(z, N=packed.frame.N)).to_dense())
         self.assertLess(np.linalg.norm(via_packed - truth) / scale, 1e-9)
+
+
+class TestTiedArithmeticAndCounts(unittest.TestCase):
+    """What keeps the factors of a tied T3 tied, and what counts the tied vectors, on both layers."""
+
+    SHARING = (0, 0, 1)
+
+    def tied(self, n, r, shape=(6, 6, 5)):
+        x = t3.TuckerTensorTrain.randn(shape, n, r)
+        return t3.TuckerTensorTrain((x.tucker_cores[0],) * 2 + x.tucker_cores[2:], x.tt_cores)
+
+    def setUp(self):
+        np.random.seed(0)
+        self.x, self.y = self.tied((3, 3, 2), (1, 3, 2, 1)), self.tied((2, 2, 3), (1, 2, 3, 1))
+
+    def test_linear_combinations_stay_tied(self):
+        X, Y = self.x.to_dense(), self.y.to_dense()
+        for layer in ('ragged', 'uniform'):
+            x, y = (z if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(z) for z in (self.x, self.y))
+            big = 1e5 * x                             # held in one core: the cores of the two have other norms
+            for name, z, Z in (('-3x', -3.0 * x, -3.0 * X), ('-x', -x, -X), ('x+y', x + y, X + Y), ('x-y', x - y, X - Y),
+                               ('big-y', big - y, 1e5 * X - Y), ('y-big', y - big, Y - 1e5 * X), ('x/7', x / 7.0, X / 7.0)):
+                with self.subTest(layer=layer, z=name):
+                    self.assertTrue(np.all(z.has_shared_tucker_factors(self.SHARING, rtol=0.0)))
+                    np.testing.assert_allclose(z.to_dense(), Z, atol=1e-12 * np.max(np.abs(Z)))
+                    point = t3m.shared(t3m.MANIFOLD, self.SHARING).base_point(z)       # so the geometry has the same tensor
+                    point = point.to_t3() if layer == 'ragged' else point.to_ut3()
+                    np.testing.assert_allclose(point.to_dense(), Z, atol=1e-10 * np.max(np.abs(Z)))
+
+    def test_a_stack_scaled_by_its_own_numbers(self):
+        x = t3.TuckerTensorTrain.stack([self.x, self.x])
+        s = np.array([2.0, -5.0])
+        for z in (x * s, ut3.UniformTuckerTensorTrain.from_t3(x) * s):
+            np.testing.assert_allclose(z.to_dense(), s[:, None, None, None] * x.to_dense(), rtol=1e-13)
+            self.assertTrue(np.all(z.has_shared_tucker_factors(self.SHARING, rtol=0.0)))
+
+    def test_the_dimension_is_that_of_the_tied_vectors(self):
+        """Counted as the rank of many random tied vectors, written out."""
+        for n, r in (((3, 3, 2), (1, 3, 2, 1)), ((4, 4, 2), (1, 2, 2, 1))):        # the second: one mode fills 2 of the shared 4
+            with self.subTest(n=n, r=r):
+                x = self.tied(n, r)
+                geometry = t3m.shared(t3m.MANIFOLD, self.SHARING)
+                p = geometry.base_point(x)
+                many = geometry.randn(p, tangent_stack_shape=(120,)).to_dense().reshape(120, -1)
+                dimension = np.linalg.matrix_rank(many, tol=1e-9)
+                up = ubv.UT3Frame.from_t3frame(p.frame)
+                self.assertEqual(p.frame.tangent_space_dimension(sharing=self.SHARING), dimension)
+                self.assertEqual(up.tangent_space_dimension(sharing=self.SHARING), dimension)
+                self.assertGreater(p.frame.tangent_space_dimension(), dimension)
+
+    def test_minimal_ranks_of_a_tied_t3(self):
+        """The shared Tucker rank is that of the group's matricizations side by side, and may exceed what one mode fills."""
+        x = self.tied((4, 4, 2), (1, 2, 2, 1))
+        X = x.to_dense()
+        beside = np.concatenate([X.reshape(6, -1), np.moveaxis(X, 1, 0).reshape(6, -1)], axis=1)
+        self.assertEqual((np.linalg.matrix_rank(X.reshape(6, -1)), np.linalg.matrix_rank(beside)), (2, 4))
+        ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+        frame, uframe = (t3m.MANIFOLD.base_point(z).frame for z in (x, ux))
+        for z in (x, ux, frame, uframe):
+            with self.subTest(of=type(z).__name__):
+                n, r = z.minimal_ranks(sharing=self.SHARING)
+                self.assertEqual((tuple(int(k) for k in n), tuple(int(k) for k in r)), ((4, 4, 2), (1, 2, 2, 1)))
+                self.assertTrue(z.has_minimal_ranks(sharing=self.SHARING))
+                self.assertFalse(z.has_minimal_ranks())
+        for z in (self.tied((4, 4, 3), (1, 2, 2, 1)), t3.TuckerTensorTrain.randn((6, 6, 5), (2, 4, 2), (1, 2, 2, 1))):
+            for w in (z, ut3.UniformTuckerTensorTrain.from_t3(z)):                      # a rank too many; unequal ranks in the group
+                self.assertFalse(w.has_minimal_ranks(sharing=self.SHARING))
+
+    def test_per_element_of_a_uniform_stack(self):
+        zs = [self.tied((4, 4, 2), (1, 2, 2, 1)), t3.TuckerTensorTrain.randn((6, 6, 5), (2, 4, 2), (1, 2, 2, 1)), self.tied((4, 4, 3), (1, 2, 2, 1))]
+        x = ut3.UniformTuckerTensorTrain.stack([ut3.UniformTuckerTensorTrain.from_t3(z, n=5, r=2) for z in zs])
+        np.testing.assert_array_equal(x.has_minimal_ranks(sharing=self.SHARING), [True, False, False])
+        np.testing.assert_array_equal(t3m.MANIFOLD.base_point(x).frame.has_minimal_ranks(sharing=self.SHARING), [True, False, False])
+
 
 if __name__ == '__main__':
     unittest.main()

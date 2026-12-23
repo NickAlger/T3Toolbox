@@ -108,21 +108,20 @@ def ut3_scale(
             Spec(name='masks')
         ],
     ],
-    Spec(properties='squashed if x, minimal ranks if x, prefix masks if x, orthogonal(tucker[d-1]) if x')
+    Spec(properties='squashed if x, minimal ranks if x, prefix masks if x, orthogonal(tt[d-1]) if x')
 ]:  # s * x, with x's shape and masks
     """Scale a uniform Tucker tensor train by a number, or each tensor of a stack by its own number (scales the
-    last Tucker supercore slice; shape and masks unchanged).
+    last TT supercore slice, so tied Tucker factors stay tied; shape and masks unchanged).
 
     A stack of numbers (shape ``C``) lines up with the stack axes, as in
     :py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_scale`: tensor ``c`` is scaled by ``s[c]``.
     """
     p = match_types(ut3_scale, locals())
     tk, tt, shape, masks = x
-    s_C11 = s if p.took['s'] == 'shape=()' else s[..., None, None]  # a stack of numbers, against a core's two axes
+    s_C111 = s if p.took['s'] == 'shape=()' else s[..., None, None, None]  # a stack of numbers, against a core's three axes
     use_jax = tree_contains_jax((x[:2], s))
     xnp, _, _ = get_backend(True, use_jax)
-    scaled = xnp.concatenate([tk[:-1], s_C11 * tk[-1:]], axis=0)
-    return scaled, tt, shape, masks
+    return tk, xnp.concatenate([tt[:-1], s_C111 * tt[-1:]], axis=0), shape, masks
 
 
 def ut3_add(

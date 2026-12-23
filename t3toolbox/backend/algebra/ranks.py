@@ -30,6 +30,7 @@ __all__ = [
     'compute_raw_sweep_ranks',
     'compute_orthogonal_representation_ranks',
     'compute_manifold_dim',
+    'has_minimal_ranks',
     'frame_has_minimal_ranks',
 ]
 
@@ -852,6 +853,42 @@ def compute_manifold_dim(
     return int(manifold_dim)
 
 
+def has_minimal_ranks(
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d,)+C')]
+        ],
+        tt_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
+            Annotated[NDArray, Spec(tags='int', shape='(d+1,)+C')]
+        ],
+
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+) -> Annotated[NDArray, Spec(tags='HOST bool', shape='C')]:
+    '''True, per stack element, if the ranks are the minimal ones of :py:func:`compute_minimal_ranks`. With ``sharing``,
+    those of a T3 whose factors are tied within each group; ``False`` where the Tucker ranks of a group differ.
+
+    Examples
+    --------
+    >>> import t3toolbox.backend.algebra.ranks as ranks
+    >>> n, r = (4, 4, 3), (1, 2, 2, 1)
+    >>> bool(ranks.has_minimal_ranks((6, 6, 4), n, r)), bool(ranks.has_minimal_ranks((6, 6, 4), n, r, sharing=(0, 0, 1)))
+    (False, False)
+    >>> n = (4, 4, 2)
+    >>> bool(ranks.has_minimal_ranks((6, 6, 4), n, r)), bool(ranks.has_minimal_ranks((6, 6, 4), n, r, sharing=(0, 0, 1)))
+    (False, True)
+    '''
+    match_types(has_minimal_ranks, locals())
+    tucker, tt = np.array(tucker_ranks), np.asarray(tt_ranks)
+    tied = tucker.copy()
+    if sharing is not None:                 # the largest in each group: where they differ, one of them is not the minimal one
+        for group in sharing_module.validate_sharing(tuple(sharing), shape):
+            tied[list(group)] = tucker[list(group)].max(axis=0)
+    min_tucker, min_tt = compute_minimal_ranks(shape, tied, tt, sharing=sharing)
+    return np.all(tucker == min_tucker, axis=0) & np.all(tt == min_tt, axis=0)
+
+
 def frame_has_minimal_ranks(
         shape:        Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
         down_ranks:   Annotated[Sequence[int], Spec(value='(nD[0],...,nD[d-1])')],
@@ -863,7 +900,8 @@ def frame_has_minimal_ranks(
 ) -> bool:
     '''True if a T3Frame with these (redundant) ranks is structurally minimal.
 
-    Requires the left/right and down/up rank stores to agree, and the down ranks and the tensors' TT ranks (the left
+    Requires the left and right rank stores to agree, each up rank to be ``min(nD, rL*rR)``, the rank that the mode's TT core
+    can fill (the down rank itself, but where a group shares a larger one), and the down ranks and the tensors' TT ranks (the left
     ranks at bonds ``0 .. d-1``, the right rank at bond ``d``) to equal the minimal ranks for the shape. At a boundary
     bond the second size, that of the end core's outer leg, is the one the frame of a T3 with these ranks has
     (:py:func:`compute_orthogonal_representation_ranks`): smaller than the leg where the network cannot fill it. With ``sharing``, minimality is the SHARED notion
@@ -878,7 +916,7 @@ def frame_has_minimal_ranks(
     d = s['d']
     if tuple(left_ranks[1:d]) != tuple(right_ranks[1:d]):
         return False
-    if tuple(down_ranks) != tuple(up_ranks):
+    if any(int(up_ranks[ii]) != min(int(down_ranks[ii]), int(left_ranks[ii]) * int(right_ranks[ii + 1])) for ii in range(d)):
         return False
     if sharing is not None:
         for group in sharing_module.validate_sharing(sharing, shape):

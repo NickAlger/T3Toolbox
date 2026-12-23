@@ -6,6 +6,17 @@ silent untying and the silent acceptance of a companion made elsewhere, and rewr
 **Kind of session.** A planning session with the maintainer, then independent work. **Size:** medium. **Depends on:**
 nothing.
 
+## Where the trouble comes from (the maintainer, 2026-12-23)
+
+"This is a mess. In my thinking the issue derives from the current architecture which views sharing as an option of functions rather than a property of objects." **Start there when the unit is taken up**: with sharing on
+the object, a function could not forget it, and most items below would not arise. To weigh against the guide's "an object has few properties; a function has preconditions", which this may be an exception to.
+"For the rest let's leave it for now and come back to it after we work on other more straightforward units."
+
+**Done that day, by his word:** scaling, negation and subtraction keep tied factors tied (the number goes into the last TT core; `t3_even_out` gives factors of one norm one power of 2); `sharing=` on `minimal_ranks`,
+`has_minimal_ranks` and `tangent_space_dimension` of T3s and frames, both layers (item 2, and the second half of 9). **Found and left:** `shared(...).base_point(x)` averages the factors of an untied `x`, which can be another tensor without
+a word (one factor doubled: off by a fifth). `docs/numerical_contracts.md` says it ties "quasi-optimally on the manifold", which the code does not. Proposed: refuse, and name `x.share(...)`. Item 6 measured again: the layers
+differ by 1e-4 at most in projecting onto the tangent space at a point with a singular value of 1e-13; the 17 % was not reproduced. Item 7: 10 of 10 such points refuse. `has_numerically_minimal_ranks` has no `sharing=`.
+
 ## Items
 
 Sources: `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`; `SR` =

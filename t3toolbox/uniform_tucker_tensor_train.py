@@ -1870,6 +1870,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def minimal_ranks(
             self,
+            sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> Tuple[
         Annotated[NDArray, Spec(name='tucker ranks', tags='HOST int', shape='(d,)+C')],
         Annotated[NDArray, Spec(name='tt ranks',     tags='HOST int', shape='(d+1,)+C')],
@@ -1877,9 +1878,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """Structural minimal ranks ``(min_tucker_ranks, min_tt_ranks)`` for this UT3's shape/ranks.
         HOST numpy always, like all uniform rank metadata (masks/ranks are static structure; a jax rank
         array would leak tracers into ``aux_data``). The boundary legs keep their sizes
-        (:doc:`/boundary_legs`)."""
+        (:doc:`/boundary_legs`).
+        With ``sharing``, for Tucker factors tied within each group (:doc:`/sharing`)."""
         match_types(UniformTuckerTensorTrain.minimal_ranks, locals())
-        return ranks.compute_minimal_ranks(self.shape, self.tucker_ranks, self.tt_ranks, use_jax=False)
+        return ranks.compute_minimal_ranks(self.shape, self.tucker_ranks, self.tt_ranks, sharing=sharing, use_jax=False)
 
     def oversampled_ranks(
             self,
@@ -1906,13 +1908,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def has_minimal_ranks(
             self,
+            sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True (per stack element) if this UT3's ranks are structurally minimal. Per-element (uniform ranks
-        vary across the stack), reduced over the mode axes; reduce with ``.all()`` for a single verdict."""
+        vary across the stack), reduced over the mode axes; reduce with ``.all()`` for a single verdict.
+        With ``sharing``, for Tucker factors tied within each group (:doc:`/sharing`);
+        ``False`` where the Tucker ranks of a group differ."""
         match_types(UniformTuckerTensorTrain.has_minimal_ranks, locals())
-        mn = self.minimal_ranks()
-        return (np.all(np.asarray(self.tucker_ranks) == np.asarray(mn[0]), axis=0)
-                & np.all(np.asarray(self.tt_ranks) == np.asarray(mn[1]), axis=0))
+        return ranks.has_minimal_ranks(self.shape, self.tucker_ranks, self.tt_ranks, sharing=sharing)
 
     # ----------------------------------------------------------------- T3-SVD
     def t3svd(
