@@ -21,6 +21,13 @@ biggest. **Depends on:** U8 (the conventions it must be given), U6 (measurements
 T2 and T6 of the simplification candidates were closed as settled on 2026-12-20, "but these are subject to
 re-consideration in graded boundary messages units" (the maintainer).
 
+## The basis of the design: a message is one polynomial (agreed in U8)
+
+**Read `../boundary_conventions/framework_2026-12-22.html`, parts 2 and 3, first**, and run `../boundary_conventions/checks/polynomial_message.py`. The maintainer on it: "quite elegant". With `e1` moving the cores along a
+tangent and `e2` moving the inputs along the seed `c`, `e1^2 = e2^2 = 0`, a message is `mu + e1 mu_dot + e2 mu_tilde + e1 e2 mu_tilde_dot`; the jets are further variables of the same kind, and every rule of a sweep is the
+product rule. So the environment is **one object**, not four settings, and any value of it comes from some environment. Vectors that do not move are the constant polynomial. At a frame the coefficients of `1` and `e1`
+stand on the two legs (L and R). Not covered: the exact Hessian on the manifold (an inner product of two chains) and shared Tucker factors.
+
 ## Found 2026-12-22, at the start of the design (`checks/starts_only.py`)
 
 - **Graded messages do not touch the step strings.** The engine run as it is on two pieces, ragged, with only the starts of its sweeps replaced by the end values of the same variables on the other piece, gives the
