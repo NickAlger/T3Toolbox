@@ -4,7 +4,13 @@
 correctly (numerical rank below structural rank, non-minimal structural rank, boundary bonds not 1; rank continuation warm-starts at the
 degenerate point with no jitter).
 
-**State, 2026-12-23.** It was to go with U8, but what is left is not about boundaries. The maintainer: "keep U14 open and we will deal with it later". Every case was run again
+**Built with the maintainer, 2026-12-23:** items 1 to 5. A padded rank width is at least 1 by default; a cap of 0 gives rank 0, and a tolerance alone keeps at least 1; the uniform
+tangent has a doubled-rank form at `d = 1`, its one core padded, so `retract`, `transport` and fits work there; item 4 was bookkeeping (the tensor is right, the ranks redundant, one more
+`t3svd` removes them), and is said in `retract`'s docstring; item 5: `ut3_zipper_boundary` pairs the legs element by element. **Closed without a change:** 6 (the branches say that there is no bond
+to sweep over), 7 (not reproduced, and not a fault: the maintainer, "what is important is that the frame defines a valid tangent space at the point"; frames of one point are not unique, and
+making them equal between layers "is a fool's errand"). That `d = 1` was left out by his ruling, as older notes say, is in no record of his words: the refusal was an agent's, of 2026-06-30.
+
+**The list as it stood, 2026-12-23.** It was to go with U8, but what is left is not about boundaries. The maintainer: "keep U14 open and we will deal with it later". Every case was run again
 that day. The ragged layer handles all of them; nothing below gives a wrong answer without a word.
 
 **Kind of session.** A short ruling with the maintainer, then independent work. **Size:** small. **Depends on:** nothing; item 1 is near U7 (padding).

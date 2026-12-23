@@ -551,6 +551,8 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **Degenerate points on the uniform layer.** A tensor whose every Tucker rank, or every TT rank, is 0 is padded to width 1 by default; a width of 0
   made `t3svd`, `base_point` and `retract` fail inside numpy. A tangent of one mode (`d = 1`) has its `to_ut3`, `to_dense`, `retract` and `transport`,
   which raised a `NotImplementedError`.
+- **A uniform stack may have boundary legs of different sizes in `x + y`, `x - y`, `sum_stack`, `transport`, `project_ambient`, and in inner products with the
+  legs open**: the legs are matched element by element, where a stack of this kind was refused.
 - **A rank cap of 0 gives rank 0**, the zero tensor, on both layers and in the dense decompositions; it kept rank 1. A tolerance alone still keeps
   at least rank 1.
 - **`allclose` of two forms of one large tensor** was `False` when they hold their scale in different cores (a left- and a right-orthogonal T3 of norm `1e8`).

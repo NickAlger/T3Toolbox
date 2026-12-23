@@ -190,10 +190,10 @@ def _share_boundary_legs(
     xnp, _, _ = get_backend(True, is_jax_ndarray(tt))
 
     def onto_the_first(masks, side):   # HOST, S+(q, q): entry (x, a) is 1 where the leg's slot x goes to slot a
-        sizes = [sorted(set(np.asarray(m).sum(axis=-1).ravel().tolist())) for m in masks]
-        if any(size != sizes[0] for size in sizes) or len(sizes[0]) > 1:
+        sizes = [np.asarray(m).sum(axis=-1) for m in masks]         # per element of the stack: they may vary over it
+        if any(np.any(size != sizes[0]) for size in sizes):
             raise ValueError('%s: a sum shares its boundary legs, so they need one size; the %s legs have sizes %s. A direct sum joins '
-                             'the legs; squash_tails closes them.' % (who, side, ', '.join(str(k) for size in sizes for k in size)))
+                             'the legs; squash_tails closes them.' % (who, side, ', '.join(str(size.tolist()) for size in sizes)))
         columns = np.concatenate([ut3_zipper_boundary('open', m, masks[0], side, np.zeros(())) for m in masks], axis=-2)
         others = np.zeros(columns.shape[:-1] + (columns.shape[-2] - columns.shape[-1],))
         return np.concatenate([columns, others], axis=-1).astype(tt.dtype)
@@ -371,7 +371,7 @@ def ut3_zipper_boundary(
     A matrix, one row for each real slot of ``x``'s leg and one column for each of ``y``'s, is laid out on the padded
     slots. ``'ones'`` is ones on the real slots of both. For an open leg (``'open'``) the 0/1 matrix pairing the ``k``-th real slot
     of ``x`` with the ``k``-th real slot of ``y``, whatever the gaps and the padded widths; the real lengths must agree
-    (``ValueError`` otherwise). It is the uniform form of the start of
+    (``ValueError`` otherwise), and may differ from one element of the stack to another. It is the uniform form of the start of
     :py:func:`~t3toolbox.backend.algebra.tt_operations.tt_zipper_left_to_right` (pass it as ``start=``). An open leg
     gives a host array (static structure). See :doc:`/boundary_legs`.
 
@@ -385,12 +385,13 @@ def ut3_zipper_boundary(
     """
     match_types(ut3_zipper_boundary, locals())
     if tt_operations.tt_boundary_is_open(boundary):
-        E_x = ut3_masking.ut3_end_slots(mask_x, side)
-        E_y = ut3_masking.ut3_end_slots(mask_y, side)
-        if E_x.shape[-2] != E_y.shape[-2]:
-            raise ValueError('an open %s boundary leg is contracted between the operands, so its real lengths '
-                             'must agree; got %d and %d' % (side, E_x.shape[-2], E_y.shape[-2]))
-        return np.einsum('...ka,...kb->...ab', E_x, E_y).astype(like.dtype)    # HOST: static structure
+        kx, ky = (np.asarray(mask).sum(axis=-1) for mask in (mask_x, mask_y))  # per stack element: the sizes may vary over it
+        if np.any(kx != ky):
+            raise ValueError('an open %s boundary leg is contracted between the operands, so its real lengths must agree, for each '
+                             'element of the stack; got %s and %s' % (side, kx.tolist(), ky.tolist()))
+        at_x, at_y = (np.cumsum(mask, axis=-1)[..., None] for mask in (mask_x, mask_y))      # the k-th real slot holds k
+        pairs = (at_x == np.swapaxes(at_y, -1, -2)) & mask_x[..., :, None] & mask_y[..., None, :]
+        return pairs.astype(like.dtype)                                        # HOST: static structure
     if not isinstance(boundary, str):
         E_x, E_y = ut3_masking.ut3_end_slots(mask_x, side), ut3_masking.ut3_end_slots(mask_y, side)
         real = (E_x.shape[-2], E_y.shape[-2])

@@ -20,6 +20,7 @@ import numpy as np
 import t3toolbox.experimental.weights as t3w
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
+import t3toolbox.manifold as t3m
 import t3toolbox.backend.algebra.t3_linalg as t3_linalg
 import t3toolbox.safety as safety
 import t3toolbox.tangent_vectors as bvf
@@ -489,6 +490,34 @@ class TestRaises(_Case):
         with self.assertRaisesRegex(ValueError, 'different real lengths across the stack'):
             x.to_dense(left_boundary='open')
         np.testing.assert_allclose(x.to_dense(), np.stack([u.to_dense() for u in x.unstack()]), atol=1e-10)
+
+    def test_legs_of_different_sizes_across_a_stack(self):
+        """A uniform stack may vary its boundary legs, as its other ranks. What asks nothing of an axis for a leg is done
+        element by element: sums, inner products with the legs open, the projections. The legs of two operands must still
+        agree, element by element."""
+        M, OPEN = t3m.MANIFOLD, ('open', 'open')
+        legs = ((2, 3, 1), (3, 3, 2))
+        xs, ys = ([self.randn_t3((5, 6), (3, 4), r, ()) for r in legs] for _ in range(2))
+        x, y = (UT3.stack([UT3.from_t3(z, r=4, n=4) for z in zs]) for zs in (xs, ys))
+        each = lambda f: [f(a, b) for a, b in zip(xs, ys)]
+        dense = lambda z, i: z.unstack()[i].to_dense(*OPEN)
+        for got, expected in ((x + y, each(lambda a, b: a.to_dense(*OPEN) + b.to_dense(*OPEN))),
+                              (x - y, each(lambda a, b: a.to_dense(*OPEN) - b.to_dense(*OPEN)))):
+            for i in range(2):
+                np.testing.assert_allclose(dense(got, i), expected[i], atol=1e-10)
+        np.testing.assert_allclose(x.inner(y, left_boundary='open', right_boundary='open'), each(lambda a, b: np.sum(a.to_dense(*OPEN) * b.to_dense(*OPEN))), rtol=1e-10)
+        frame = M.base_point(x).frame
+        projected = M.project_ambient(frame, y)
+        moved = M.transport(projected, M.base_point(y).frame)
+        for i, (a, b) in enumerate(zip(xs, ys)):
+            v = M.project_ambient(M.base_point(a).frame, b)
+            w = M.transport(v, M.base_point(b).frame)
+            np.testing.assert_allclose(projected.unstack_frame()[i].to_dense(*OPEN), v.to_dense(*OPEN), atol=1e-10)
+            np.testing.assert_allclose(moved.unstack_frame()[i].to_dense(*OPEN), w.to_dense(*OPEN), atol=1e-10)
+        exchanged = UT3.stack([UT3.from_t3(z, r=4, n=4) for z in ys[::-1]])
+        for f in (lambda: x + exchanged, lambda: x.inner(exchanged, left_boundary='open'), lambda: M.project_ambient(frame, exchanged)):
+            with self.assertRaisesRegex(ValueError, 'one size|must agree'):
+                f()
 
 
 class TestSamplingOnGappyLegs(_Case):

@@ -780,7 +780,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **jax-absent policy** (`common.jax_or_warn`). A request for jax (`use_jax=True`, `to_jax`, `use_jit=True`) without
   jax installed runs on numpy and warns; it never raises. [jit composes](fitting_and_optimization.md#45-jit-composes-for-free-the-draw-stays-outside-the-compiled-kernel)
 - **limitation**. A restriction that comes from the implementation and not from the mathematics (fitting at boundary
-  size 1; no uniform tangent at `d = 1`). Not a **precondition**. [Limitations](tiers_and_preconditions.md#limitations)
+  size 1; no open right leg in the uniform `probe`). Not a **precondition**. [Limitations](tiers_and_preconditions.md#limitations)
 - **mask-once** (also: mask on entry; re-mask on exit). Zero the padding once on entry, then run mask-free, since
   `0 × finite junk = 0`; re-mask after a step that writes into padding.
   [The mask-once mechanism](contributor/uniform_polymorphism.md#the-mask-once-mechanism-and-why-it-works)

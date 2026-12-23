@@ -931,7 +931,7 @@ def utv_project_ut3_onto_tangent_space(
     contract each environment into the ungauged Tucker/TT coordinates (a ``d``-axis map); then gauge.
 
     The boundary legs of ``x`` are contracted with the frame's real slot by real slot, so their real lengths must
-    agree (``ValueError`` otherwise), as in :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner_product`.
+    agree (``ValueError`` otherwise), for each element of the stack, as in :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner_product`.
 
     ``x`` has the frame's mode sizes ``N[i]``; its padded widths, the mode axis included, may be other than the
     frame's."""
