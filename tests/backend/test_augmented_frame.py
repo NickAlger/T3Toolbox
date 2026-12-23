@@ -756,32 +756,14 @@ class TestStepDegenerateAndStructural(StepAsserts):
                 self.step(out=self.target, update=update)
 
     def test_bad_update(self):
-        """Not a non-empty collection of distinct store letters: the message names the letters. Every str (the 2026.4.0
-        annotated type, refused whatever it holds) and a collection holding the 2026.4.0 letter 'O' add the 2026.4.0
-        sentence."""
-        for update in ((), ('D', 'D'), ('X',), ('D', 'U', 'L', 'R', 'X'), ('d', 'u', 'l', 'r')):
-            with self.subTest(update=update):
-                with self.assertRaisesRegex(ValueError, 'without repeats') as raised:
-                    self.step(update=update)
-                self.assertNotIn('2026.4.0', str(raised.exception))
-        for update in ('DL', 'ULRO', 'D', ('U', 'O'), ['L', 'O']):
-            with self.subTest(update=update):
-                with self.assertRaisesRegex(ValueError, "without repeats .*; that is the 2026.4.0 form, whose 'U' was "
-                                                        r"the Tucker store \(now 'D'\)"):
-                    self.step(update=update)
-        with self.assertRaises(ValueError) as raised:
-            self.step(update='ULRO')
-        self.assertEqual(str(raised.exception),
-                         "update must be a non-empty tuple of the store letters 'D', 'U', 'L', 'R' without repeats "
-                         "(D down, U up, L left, R right), e.g. ('D', 'L'); got 'ULRO'; that is the 2026.4.0 form, "
-                         "whose 'U' was the Tucker store (now 'D') and 'O' the TT-shaped store (now 'U'): swap each "
-                         "letter and pass a tuple, e.g. 'UL' -> ('D', 'L'), not ('U', 'L'), which now means up and "
-                         "left")
+        """Not a non-empty collection of distinct store letters, or a string: the message names the letters."""
+        for update in ((), ('D', 'D'), ('X',), ('D', 'U', 'L', 'R', 'X'), ('d', 'u', 'l', 'r'), 'DL', 'D', ['L', 'O']):
+            with self.subTest(update=update), self.assertRaisesRegex(ValueError, 'store letters .* without repeats'):
+                self.step(update=update)
 
-    def test_update_letters_in_any_order_with_the_new_meaning(self):
+    def test_update_letters_in_any_order(self):
         """Any collection of the letters, in any order, is one canonical set (``_STORE_LETTERS`` order), so the frames
-        agree bitwise. A 2026.4.0 tuple without 'O' runs in the new meaning: ('U', 'L') updates the up and the left
-        stores and transports the down store, whose completion keeps its span; ('D', 'L') moves it."""
+        agree bitwise. ('U', 'L') updates the up and the left stores and transports the down store, whose completion keeps its span; ('D', 'L') moves it."""
         self.assertEqual(augmented_frames._update_stores(('R', 'U', 'D')), ('D', 'U', 'R'))
         F, movement = self.step(update=('U', 'L'))
         for update in (('L', 'U'), ['U', 'L'], {'U', 'L'}, frozenset(('U', 'L'))):

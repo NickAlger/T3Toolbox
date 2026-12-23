@@ -516,13 +516,9 @@ class TestStepStructuralErrors(unittest.TestCase):
         self.call(update=('D', 'L'), out=(None, None))
 
     def test_update(self):
-        """The ragged step's validation (``augmented_frames._update_stores``): bad letters name the letters; every str
-        and a collection holding the 2026.4.0 letter 'O' add the 2026.4.0 sentence."""
-        for update in ((), ('D', 'D'), ('D', 'L', 'X')):
+        """The ragged step's validation (``augmented_frames._update_stores``): the message names the letters."""
+        for update in ((), ('D', 'D'), ('D', 'L', 'X'), 'DL', ('U', 'O')):
             with self.subTest(update=update), self.assertRaisesRegex(ValueError, 'update must be'):
-                self.call(update=update)
-        for update in ('DL', 'ULRO', ('U', 'O')):
-            with self.subTest(update=update), self.assertRaisesRegex(ValueError, 'update must be .*2026.4.0 form'):
                 self.call(update=update)
 
     def test_update_reaches_the_kernel_canonical(self):

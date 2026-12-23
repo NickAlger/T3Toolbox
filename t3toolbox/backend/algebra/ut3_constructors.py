@@ -21,7 +21,7 @@ supercores but always returns numpy (host) bool masks.
 """
 import os
 import numpy as np
-from typing import Annotated, BinaryIO, Literal, Optional, Sequence, Tuple, Union
+from typing import Annotated, BinaryIO, Literal, Sequence, Tuple, Union
 
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 from t3toolbox.backend.base.common import *

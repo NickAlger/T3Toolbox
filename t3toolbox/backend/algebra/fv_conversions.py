@@ -23,7 +23,7 @@ import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.base.linalg as linalg
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
-from t3toolbox.backend.base.common import NDArray, is_ndarray, get_backend
+from t3toolbox.backend.base.common import NDArray, get_backend
 
 __all__ = [
     'fv_to_t3',

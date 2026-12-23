@@ -9,14 +9,13 @@ Squash tails, segment/concatenate, stack/unstack, core-shape utilities, and the 
 """
 from typing import Annotated, Any, List, Literal, Optional, Sequence, Tuple, Union
 import numpy as np
-import math
 
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.stacking as stacking
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.algebra.algebra_types import T3
-from t3toolbox.backend.algebra.tt_operations import tt_reverse, tt_squash_tails, tt_change_core_shapes
+from t3toolbox.backend.algebra.tt_operations import tt_squash_tails
 
 __all__ = [
     't3_absorb_tucker_into_tt',
@@ -260,16 +259,6 @@ def t3_unstack(
     s = match_types(t3_unstack, locals())
     x_unstacked = stacking.unstack(x, tuple(range(len(s['C']))))
     return x_unstacked
-
-
-# def t3_sum_stack(
-#         x: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores)
-# ) -> typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]]:  # (summed_tucker_cores, summed_tt_cores)
-#     """If this object contains multiple stacked T3s, this sums them.
-#     """
-#     num_stacking_axes = len(x[0][0].shape) - 2
-#     axes = tuple(range(num_stacking_axes))
-#     return stacking.sum_leafs_along_axes(x, axes=axes)
 
 
 def t3_core_shapes(

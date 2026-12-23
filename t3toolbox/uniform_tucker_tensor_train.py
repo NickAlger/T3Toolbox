@@ -21,7 +21,7 @@ import os
 import numpy as np
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Annotated, Any, BinaryIO, Dict, Literal, Optional, Sequence, Tuple, Union
+from typing import Annotated, BinaryIO, Dict, Literal, Optional, Sequence, Tuple, Union
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.backend.algebra.ranks as ranks

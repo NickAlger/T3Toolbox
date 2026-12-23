@@ -37,7 +37,7 @@ import math
 import numbers
 import time
 import warnings
-from typing import Annotated, Any, Callable, ClassVar, Dict, Iterator, List, Literal, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, Callable, Dict, Iterator, List, Literal, Optional, Sequence, Tuple, Union
 
 import numpy as np
 

@@ -21,7 +21,6 @@ the identity, or the per-group mean of tied factors), which turns a covector int
 import math
 import numbers
 from dataclasses import dataclass
-from types import ModuleType
 from typing import Annotated, Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import dataclasses as dc

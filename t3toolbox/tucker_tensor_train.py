@@ -9,7 +9,6 @@ import math
 import os
 import numpy as np
 import numbers
-import functools as ft
 from dataclasses import dataclass
 from functools import cached_property
 

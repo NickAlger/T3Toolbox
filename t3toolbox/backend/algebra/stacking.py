@@ -14,7 +14,6 @@ supercore representation (``docs/batching_and_stacking.md``).
 import numpy as np
 from typing import Any, Callable, List, Sequence, Tuple, Union
 # from dataclasses import dataclass
-# import functools as ft
 
 from t3toolbox.backend.base.common import *
 

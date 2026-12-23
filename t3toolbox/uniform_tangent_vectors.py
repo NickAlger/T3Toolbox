@@ -10,7 +10,6 @@ coordinates and centers are bare supercores read through the frame's masks. The 
 are those of :py:mod:`t3toolbox.manifold`, which serve both layers.
 """
 import math
-import numbers
 import numpy as np
 from typing import Annotated, Any, Callable, Collection, Dict, List, Literal, Optional, Sequence, Tuple, Union
 import t3toolbox.safety as safety_mod

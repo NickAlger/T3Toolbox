@@ -22,13 +22,13 @@ the same magnitude, and the regularizer is a term of the full objective, not a s
 ``require_regularizer`` is internal to the library.
 """
 import dataclasses as dc
-from typing import Annotated, Optional, Sequence, Tuple
+from typing import Annotated, Optional, Tuple
 
 import t3toolbox.backend.base.corewise as cw
 from t3toolbox.backend.algebra.sharing import SharedFrameData
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.optimization.geometry import GeometryOps
-from t3toolbox.backend.base.type_patterns import Spec, match_types
+from t3toolbox.backend.base.type_patterns import Spec
 
 
 __all__ = [

@@ -20,7 +20,6 @@ from t3toolbox.backend.optimization import fitting as bfit
 from t3toolbox.backend.sampling import packing
 from t3toolbox.backend.algebra import ranks
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     'pack_batch',

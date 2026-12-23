@@ -81,7 +81,6 @@ from t3toolbox.backend.algebra import t3_linalg
 from t3toolbox.backend.algebra import ut3_linalg
 from t3toolbox.backend.algebra import ut3_masking
 from t3toolbox.backend.algebra import t3_orthogonalization as ragged_orth
-from t3toolbox.backend.algebra import tt_operations
 from t3toolbox.backend.algebra import ranks
 from t3toolbox.backend.algebra import augmented_frames
 from t3toolbox.backend.algebra import uniform_augmented_frames

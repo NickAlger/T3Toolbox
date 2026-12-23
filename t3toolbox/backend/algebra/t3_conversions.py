@@ -5,7 +5,6 @@
 """Conversions between a (ragged) Tucker tensor train and other representations
 (dense tensor, flat vector, plain tensor train, canonical/CP factors)."""
 import math
-import numpy as np
 from typing import Annotated, Literal, Sequence, Tuple, Union
 
 import t3toolbox.backend.base.contractions as contractions

@@ -20,7 +20,7 @@ It also holds the uniform twins of the frame-level constructions of
 import dataclasses as dc
 import os
 import numpy as np
-from typing import Annotated, Any, BinaryIO, Callable, Literal, Optional, Sequence, Tuple, Union
+from typing import Annotated, BinaryIO, Callable, Literal, Optional, Sequence, Tuple, Union
 
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.stacking as stacking

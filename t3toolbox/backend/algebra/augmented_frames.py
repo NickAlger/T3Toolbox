@@ -68,13 +68,8 @@ def _update_stores(
     """``update`` validated and canonicalized; ``ValueError`` otherwise, naming the letters."""
     if (isinstance(update, str) or not update or len(set(update)) != len(update)
             or not set(update) <= set(_STORE_LETTERS)):
-        message = ("update must be a non-empty tuple of the store letters 'D', 'U', 'L', 'R' without repeats "
-                   "(D down, U up, L left, R right), e.g. ('D', 'L'); got %r" % (update,))
-        if isinstance(update, str) or 'O' in update:      # every str is a 2026.4.0 call
-            message += ("; that is the 2026.4.0 form, whose 'U' was the Tucker store (now 'D') and 'O' the "
-                        "TT-shaped store (now 'U'): swap each letter and pass a tuple, e.g. 'UL' -> ('D', 'L'), "
-                        "not ('U', 'L'), which now means up and left")
-        raise ValueError(message)
+        raise ValueError("update must be a non-empty tuple of the store letters 'D', 'U', 'L', 'R' without repeats "
+                         "(D down, U up, L left, R right), e.g. ('D', 'L'); got %r" % (update,))
     return tuple(c for c in _STORE_LETTERS if c in update)
 
 

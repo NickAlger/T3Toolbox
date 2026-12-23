@@ -13,7 +13,6 @@ import numpy as np
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
 import t3toolbox.backend.algebra.tt_operations as tt_operations
-import t3toolbox.backend.algebra.t3_operations as ragged_ops
 import t3toolbox.backend.algebra.t3_orthogonalization as ragged_orth
 import t3toolbox.backend.algebra.tt_orthogonalization as orth
 import t3toolbox.backend.base.linalg as linalg

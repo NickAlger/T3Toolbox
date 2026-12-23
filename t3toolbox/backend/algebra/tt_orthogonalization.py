@@ -7,13 +7,10 @@
 The ragged name is the polymorphic name (no ``utt_`` twins); dispatch is inferred from the input
 arrays.
 """
-import numpy as np
 from typing import Annotated, Optional, Tuple, Union
 
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.base.linalg as linalg
-import t3toolbox.backend.algebra.t3_operations as ragged_operations
-import t3toolbox.backend.algebra.ut3_operations as uniform_operations
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 

@@ -8,7 +8,6 @@
 built from, the relative-orthogonalization helpers, and ``t3_orthogonality_residual`` (the
 non-enforcing checker behind the safe-mode orthogonal-frame precondition).
 """
-import numpy as np
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
 import t3toolbox.backend.base.linalg as linalg

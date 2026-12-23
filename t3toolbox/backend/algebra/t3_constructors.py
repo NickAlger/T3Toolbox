@@ -4,8 +4,6 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """Constructors for (ragged) Tucker tensor trains from a structure spec (zeros, ones,
 corewise-iid Gaussian). Mirrors ``ut3_constructors``."""
-import math
-import numpy as np
 from typing import Annotated, Sequence, Tuple
 
 from t3toolbox.backend.base.common import *

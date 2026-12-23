@@ -14,7 +14,6 @@ identity (on tied factors, the group mean), its retraction the addition of cores
 The tensor of a vector at ``x`` is ``x.pushforward(v)``; the corewise sampling methods of the tensor classes take a
 vector as a direction and return a covector from a transpose or a Hessian product.
 """
-import math
 import functools as ft
 import os
 from dataclasses import dataclass

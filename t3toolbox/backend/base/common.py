@@ -11,7 +11,7 @@ arrays at the lowest level); ``ValueHashedMasks`` is the value-based hash/eq mix
 rebuilt-but-identical mask holder on the same jit cache key.
 
 ``xcat``, ``xappend``, ``xprepend``, ``ragged_scan``, ``numpy_scan``, ``ragged_map``, ``numpy_map``,
-``items_are_uniform``, ``readonly_mask_copies`` and ``require_pads_cover`` are internal to the library.
+``readonly_mask_copies`` and ``require_pads_cover`` are internal to the library.
 """
 import os
 import numpy as np
@@ -509,28 +509,6 @@ def tree_block_until_ready(
     has nothing to wait for."""
     if jax_available and any(is_jax_ndarray(leaf) for leaf in jax.tree_util.tree_leaves(tree)):
         jax.block_until_ready(tree)
-
-
-def items_are_uniform(
-        xx: object,
-) -> bool:
-    """Checks if an object can be treated as uniform for the purposes of jax.scan and jax.map.
-
-    True if x is an array, or a sequence of arrays which all have the same shape. False otherwise.
-    """
-    if is_ndarray(xx):
-        return True
-
-    elif isinstance(xx, Sequence):
-        if all([is_ndarray(xi) for xi in xx]):
-            if len(xx) == 0:
-                return True
-
-            shape = xx[0].shape
-            if all([xi.shape == shape for xi in xx]):
-                return True
-
-    return False
 
 
 def save_core_families(

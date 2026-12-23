@@ -20,13 +20,10 @@ import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.t3_linalg as t3_linalg
-import t3toolbox.backend.algebra.t3_operations as ragged_operations
-import t3toolbox.backend.algebra.ut3_operations as uniform_operations
 import t3toolbox.backend.algebra.t3_svd as ragged_t3svd
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.algebra.stacking as stacking
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.algebra.tt_operations import tt_reverse, tt_zipper_left_to_right, tt_zipper_right_to_left
 from t3toolbox.backend.base.type_patterns import Spec, TypeMatch, match_types
 from t3toolbox.backend.algebra.algebra_types import FRAME, COORDINATES
 

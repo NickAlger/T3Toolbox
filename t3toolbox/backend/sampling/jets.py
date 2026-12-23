@@ -223,21 +223,6 @@ def _lowest_precision_dtype(
     return min(dtypes, key=lambda dtype: dtype.itemsize) if dtypes else None
 
 
-def _require_ragged(
-        value:  Any,  # a per-mode argument, as given
-        name:   str,  # the public function, for the message
-        what:   str,  # the parameter, for the message
-) -> None:
-    '''A per-mode argument of a function that takes the ragged form only: a tuple or a list of ``d >= 1`` arrays. A
-    ``TypeError`` for any other container (one packed array is told ``packing.unpack_vectors``, the frontend's
-    ``PackedVectors`` its ``.unpack()``); a ``ValueError`` for no mode.'''
-    if packing._form(value) != 'ragged':
-        raise TypeError('%s: %s is a tuple or a list of d arrays, one per mode%s'
-                        % (name, what, packing._ragged_refusal_end(value)))
-    if len(value) == 0:
-        raise ValueError('%s: %s has no mode (an empty %s)' % (name, what, type(value).__name__))
-
-
 def _require_modes(
         d:     int,  # the number of modes, from the parse
         who:   str,  # the function, for the message

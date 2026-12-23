@@ -92,7 +92,7 @@ A tensor fitted to ``line3`` and ``y3`` lives in the rescaled mode coordinates; 
 gives it back in the original ones (its docstring has the example).
 """
 import numbers
-from typing import Annotated, Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, Dict, List, Sequence, Tuple, Union
 
 import numpy as np
 

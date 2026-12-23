@@ -844,15 +844,6 @@ class LocalModel:
             return value
         return ut3.PackedVectors(value, tuple(self._frame.shape))   # the engine's output
 
-    def _tangent(
-            self,
-            raw: Tuple[
-                Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
-                Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
-            ],
-    ) -> Union[bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent]:  # at frame (corewise: at the point)
-        return _tangent_at(self._frame, raw)
-
     # ------------------------------------------------------------------ the values
     @ft.cached_property
     def objective_value(self) -> Annotated[NDArray, Spec(shape='C')]:  # f = ½<r, M r> (+ ρ(X))
