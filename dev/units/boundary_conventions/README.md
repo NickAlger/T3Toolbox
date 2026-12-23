@@ -19,6 +19,15 @@ function needs legs of size one, we enforce it right there in that function, and
 creep outwards to other functions or classes. The question of whether to squash and proceed or raise is made on a
 case-by-case basis; we have not found a general rule."
 
+## The framework, proposed 2026-12-22
+
+**Read `framework_2026-12-22.html` first**: a chain as a matrix of tensors, an environment as what a neighbouring piece would send, the default, the sum, four frameworks compared, and six
+decisions for the maintainer. Not decided, nothing built. The numerical checks are in `checks/` (the first three use numpy alone). U14 (rank 0, `d = 1`) is in its part 8; for U9, part 2: the four kinds
+of engine message are the coefficients of one polynomial.
+
+Found on the way, both on wide legs, both wrong without a word, not fixed yet: `apply` and its kin on a stack read an array `(W, r)` as one vector per T3 when the sizes agree; and
+`x.resize(x.shape, *x.continuation_ranks())` changes the tensor.
+
 ## Items
 
 Sources: `GBM` = `dev/units/engine_boundaries/graded_boundary_messages.md`; `SEG` =
