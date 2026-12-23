@@ -23,7 +23,7 @@ program in the section its heading links to.
 | Sum (ranks add) | [`x + y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__) | [`t3_add(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_add) | [`ut3_add(x, y)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_add) |
 | Difference (ranks add) | [`x - y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__sub__) | `t3_add(x, t3_scale(y, -1.0))` | `ut3_add(x, ut3_scale(y, -1.0))` |
 | Scalar multiple (ranks unchanged) | [`2.5 * x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__), [`x / 4`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__truediv__), [`-x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__neg__) | [`t3_scale(x, 2.5)`](#t3toolbox.backend.algebra.t3_linalg.t3_scale) | [`ut3_scale(x, 2.5)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_scale) |
-| Shift by a number (each rank + 1) | [`x + 1.5`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__), ragged only | [`t3_plus_scalar(x, 1.5)`](#t3toolbox.backend.algebra.t3_linalg.t3_plus_scalar) | none |
+| Shift by a number (each rank + 1) | [`x + 1.5` or `1.5 + x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__), ragged only | [`t3_plus_scalar(x, 1.5)`](#t3toolbox.backend.algebra.t3_linalg.t3_plus_scalar) | none |
 | Elementwise product (ranks multiply) | [`x * y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__), ragged only | [`t3_mult(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_mult) | none |
 | Elementwise product, truncated | [`x.t3m(y, ...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3m), ragged only | [`t3m_inplace_fused(x, y, ...)`](#t3toolbox.backend.algebra.t3_linalg.t3m_inplace_fused) | none |
 | Inner product | [`x.inner(y)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner) | [`t3_inner_product(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product) | [`ut3_inner(x, y)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner) |
@@ -219,11 +219,11 @@ the singular values, error bounds, and every layer.
 ### What raises
 
 There is no T3 divided by a T3 (the elementwise reciprocal of a low-rank tensor is not low rank),
-no power, and no `==` ([use `allclose` or `corewise_equal`](checking.md#compare-two-t3s)). A number on the left of `+` or `-` also raises, which breaks the builtin
-`sum` unless you give it a T3 to start from:
+no power, and no `==` ([use `allclose` or `corewise_equal`](checking.md#compare-two-t3s)). The builtin
+`sum` starts from the number 0, which adds 1 to every rank; give it a T3 to start from:
 
 ```python
-for expr in ['x / y', 'x ** 2', 'x == y', '1.5 + x', 'sum([x, y])']:
+for expr in ['x / y', 'x ** 2', 'x == y']:
     try:
         eval(expr)
     except TypeError:
@@ -231,15 +231,15 @@ for expr in ['x / y', 'x ** 2', 'x == y', '1.5 + x', 'sum([x, y])']:
 
 total = sum([y, y], x)  # x + y + y
 print(np.allclose(total.to_dense(), X + 2 * Y))
+print(total.tt_ranks, sum([x, y, y]).tt_ranks)
 ```
 
 ```text
 x / y raises TypeError
 x ** 2 raises TypeError
 x == y raises TypeError
-1.5 + x raises TypeError
-sum([x, y]) raises TypeError
 True
+(3, 7, 6, 3) (4, 8, 7, 4)
 ```
 
 ## Stacked Tucker tensor trains

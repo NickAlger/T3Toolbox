@@ -50,7 +50,4 @@ print(uab.norm().shape)
 
 s = uab.sum_stack()
 print(s, np.allclose(s.to_dense(), D.sum(axis=0)))
-try:
-    uab.sum_stack(axis=0)
-except TypeError:
-    print('sum_stack(axis=0) raises TypeError')
+print(uab.sum_stack(axis=0).stack_shape)

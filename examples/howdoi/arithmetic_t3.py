@@ -63,7 +63,7 @@ print(d.t3svd()[0].tucker_ranks, d.t3svd(rtol=1e-10)[0].tucker_ranks)
 
 # --- What raises ---
 
-for expr in ['x / y', 'x ** 2', 'x == y', '1.5 + x', 'sum([x, y])']:
+for expr in ['x / y', 'x ** 2', 'x == y']:
     try:
         eval(expr)
     except TypeError:
@@ -71,3 +71,4 @@ for expr in ['x / y', 'x ** 2', 'x == y', '1.5 + x', 'sum([x, y])']:
 
 total = sum([y, y], x)  # x + y + y
 print(np.allclose(total.to_dense(), X + 2 * Y))
+print(total.tt_ranks, sum([x, y, y]).tt_ranks)

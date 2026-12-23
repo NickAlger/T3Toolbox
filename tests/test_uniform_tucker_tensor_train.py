@@ -762,15 +762,13 @@ class TestReviewC13Uniform(unittest.TestCase):
     def setUp(self):
         np.random.seed(0)
 
-    def test_padded_width_mismatch_is_a_structural_error(self):
-        x = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 4, 2), (1, 3, 2, 1))
-        a = ut3.UniformTuckerTensorTrain.from_t3(x)
-        b = ut3.UniformTuckerTensorTrain.from_t3(x, N=9)
-        with self.assertRaises(ValueError) as cm:
-            a + b
-        self.assertIn('padded', str(cm.exception))
-        with self.assertRaises(ValueError):
-            a.inner(b)
+    def test_mode_sizes_that_differ_are_refused_at_any_padded_width(self):
+        a = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 4, 2), (1, 3, 2, 1)))
+        for N in (7, 9):
+            b = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 7, 7), (3, 4, 2), (1, 3, 2, 1)), N=N)
+            for f in (lambda: a + b, lambda: a - b, lambda: a.inner(b), lambda: a.allclose(b)):
+                with self.subTest(N=N), self.assertRaisesRegex(ValueError, r'N\[1\]'):
+                    f()
 
 if __name__ == '__main__':
     unittest.main()

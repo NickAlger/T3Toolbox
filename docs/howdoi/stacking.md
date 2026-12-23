@@ -28,7 +28,7 @@ the section its heading links to.
 | Read the stack shape | [`x.stack_shape`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack_shape) | `x[0][0].shape[:-2]` | `x[0].shape[1:-2]` |
 | Join a nested tuple of T3s | [`TuckerTensorTrain.stack(xx)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack) | [`t3_stack(xx)`](#t3toolbox.backend.algebra.t3_operations.t3_stack) | [`ut3_stack(xx)`](#t3toolbox.backend.algebra.ut3_operations.ut3_stack) |
 | Split into a nested tuple | [`x.unstack()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.unstack) | [`t3_unstack(x)`](#t3toolbox.backend.algebra.t3_operations.t3_unstack) | [`ut3_unstack(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_unstack) |
-| Sum the tensors over the stack (ranks grow) | [`x.sum_stack(axis=0)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack); uniform: all axes only | [`t3_sum_stack(x, axis=0)`](#t3toolbox.backend.algebra.t3_linalg.t3_sum_stack) | [`ut3_sum_stack(x)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_sum_stack), all axes only |
+| Sum the tensors over the stack (ranks grow) | [`x.sum_stack(axis=0)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack) | [`t3_sum_stack(x, axis=0)`](#t3toolbox.backend.algebra.t3_linalg.t3_sum_stack) | [`ut3_sum_stack(x, axis=0)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_sum_stack) |
 | Norm of each element | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(x)`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(x)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) |
 
 **Tangent vectors**
@@ -335,27 +335,24 @@ tuple (2, 4, 2) (1, 2, 2, 1)
 shows how stacks convert.
 
 Norms and inner products are per element, as for ragged stacks. The uniform
-[`sum_stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.sum_stack) sums over
-all stack axes at once; it has no `axis`:
+[`sum_stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.sum_stack) takes
+`axis=` as the ragged one does, also where the ranks differ over the stack:
 
 ```python
 print(uab.norm().shape)
 
 s = uab.sum_stack()
 print(s, np.allclose(s.to_dense(), D.sum(axis=0)))
-try:
-    uab.sum_stack(axis=0)
-except TypeError:
-    print('sum_stack(axis=0) raises TypeError')
+print(uab.sum_stack(axis=0).stack_shape)
 ```
 
 ```text
 (2,)
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=10, r=6) True
-sum_stack(axis=0) raises TypeError
+()
 ```
 
-To sum over some stack axes only, convert to ragged T3s, or unstack and restack. A stacked uniform
+A stacked uniform
 T3 cannot be `jax.vmap`ped over its stack;
 [Batching and stacking](../batching_and_stacking.md#7-jax-pytrees-and-vmap--how-batching-meets-autodiff)
 explains why and what to do instead, and [vmap and the stack](numpy_jax.md#vmap-and-the-stack)
