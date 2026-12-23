@@ -541,6 +541,8 @@ class _Squash(_Layer):
         np.testing.assert_allclose(v.squash_tails(a, b).to_dense(), V, atol=1e-10 * np.max(np.abs(V)))
         Vo = v.to_dense(**OPEN)
         np.testing.assert_allclose(np.einsum('kca...z,ca,cz->kc...', Vo, a, b), V, atol=1e-10 * np.max(np.abs(V)))
+        with self.assertRaisesRegex(ValueError, 'left_boundary has shape'):         # one per tangent: refused
+            v.to_dense(np.ones((3, 2, 2)), b)
 
 
 class TestRaggedSquash(_Squash, unittest.TestCase):

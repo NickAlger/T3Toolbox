@@ -271,7 +271,8 @@ True
 ```
 
 A tangent at such a frame has the frame's legs `left_ranks[0]` and `right_ranks[d]`, and its `to_dense` takes the
-two arguments as a T3's does.
+two arguments as a T3's does. A closing vector is one for all, or one per base point: the environment is the point's, and the
+tangents `K` at a point share it.
 
 ## The metric counts the legs in
 

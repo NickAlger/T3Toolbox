@@ -60,10 +60,10 @@ def tv_to_dense(
             Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
         left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | K+C+(rL[0],)')]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]
         ] = 'ones',
         right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | K+C+(rR[d],)')]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')]:
     """Form the dense tensor represented by a frame-coordinates tangent vector.
@@ -72,8 +72,8 @@ def tv_to_dense(
     and one per TT hole), each a T3 on the tangents' stack ``K + C``. They are made and added one at a time. For the
     point plus the tangent, add ``Hc[d-1]`` to the last TT coordinate first.
     Every term has the boundary legs ``rL[0]`` and ``rR[d]``; the boundary arguments close or keep them as for a
-    T3 (:doc:`/boundary_legs`). A closing vector is one for all, one per frame (``C + (r,)``, shared by the stack
-    ``K``), or one per tangent (``K + C + (r,)``).
+    T3 (:doc:`/boundary_legs`). A closing vector is one for all, ``(r,)``, or one per frame, ``C + (r,)``: the
+    tangents ``K`` at a point share its environment.
     """
     s = match_types(tv_to_dense, locals())
     if s.took['left_boundary'] == 'shape=C+(rL[0],)':

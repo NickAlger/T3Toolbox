@@ -211,15 +211,14 @@ class TestRaggedObjects(_Objects):
         self.refused(ValueError, r'left_boundary has shape \(9, 8, 2\): 3 axes',
                      x=x, left_boundary=(np.ones(K + C + (2,)), A.T3_LEFT_BOUNDARY))
         s = match_types('f', frame=frame, coordinates=coordinates,
-                        left_boundary=(np.ones(K + C + (2,)), A.TANGENT_LEFT_BOUNDARY),
+                        left_boundary=(np.ones(2), A.TANGENT_LEFT_BOUNDARY),
                         right_boundary=(np.ones(C + (3,)), A.TANGENT_RIGHT_BOUNDARY))
-        self.assertEqual(dict(s.took), {'left_boundary': 'shape=K+C+(rL[0],)', 'right_boundary': 'shape=C+(rR[d],)'})
+        self.assertEqual(dict(s.took), {'left_boundary': 'shape=(rL[0],)', 'right_boundary': 'shape=C+(rR[d],)'})
         self.refused(ValueError, r'right_boundary and frame.up\[2\] disagree on rR\[3\]', frame=frame,
                      coordinates=coordinates,
                      right_boundary=(np.ones(2), A.TANGENT_RIGHT_BOUNDARY))
-        self.refused(ValueError, r'left_boundary has shape \(9, 2\), and which of',
-                     frame=(self.frame.data, A.FRAME.renamed(C='S')),
-                     left_boundary=(np.ones((9, 2)), A.TANGENT_LEFT_BOUNDARY))        # nothing here determines C
+        self.refused(ValueError, r'left_boundary has shape \(9, 8, 2\): 3 axes', frame=frame, coordinates=coordinates,
+                     left_boundary=(np.ones(K + C + (2,)), A.TANGENT_LEFT_BOUNDARY))  # not one per tangent
 
 
 class TestUniformObjects(_Objects):
@@ -519,7 +518,7 @@ class TestWorkedExamples(_Objects):
         RETURN = 'shape=K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]'
         cases = (('ones', 'ones', "'ones'", "'ones'"), ('open', 'open', "'open'", "'open'"),
                  (np.ones(2), np.ones(C + (3,)), 'shape=(rL[0],)', 'shape=C+(rR[d],)'),
-                 (np.ones(K + C + (2,)), 'open', 'shape=K+C+(rL[0],)', "'open'"))
+                 (np.ones(C + (2,)), 'open', 'shape=C+(rL[0],)', "'open'"))
         for left, right, took_left, took_right in cases:
             with self.subTest(took=(took_left, took_right)):
                 dense = tv_operations.tv_to_dense(frame, coordinates, left, right)
@@ -534,8 +533,8 @@ class TestWorkedExamples(_Objects):
                       right_boundary=('ones', A.TANGENT_RIGHT_BOUNDARY))
         with self.assertRaisesRegex(ValueError, r'^tv_to_dense: left_boundary and frame.up\[0\] disagree on rL\[0\]'):
             match_types('tv_to_dense', **common, left_boundary=(np.ones(5), A.TANGENT_LEFT_BOUNDARY))
-        with self.assertRaisesRegex(ValueError, r'^tv_to_dense: left_boundary has shape \(4, 9, 8, 2\): 4 axes'):
-            match_types('tv_to_dense', **common, left_boundary=(np.ones((4,) + K + C + (2,)), A.TANGENT_LEFT_BOUNDARY))
+        with self.assertRaisesRegex(ValueError, r'^tv_to_dense: left_boundary has shape \(9, 8, 2\): 3 axes'):
+            match_types('tv_to_dense', **common, left_boundary=(np.ones(K + C + (2,)), A.TANGENT_LEFT_BOUNDARY))
         with self.assertRaisesRegex(ValueError, r'^tv_to_dense: result '):    # a closed end, and a result with its leg
             match_types('tv_to_dense', **common, left_boundary=('ones', A.TANGENT_LEFT_BOUNDARY),
                         result=(tv_operations.tv_to_dense(frame, coordinates, 'open', 'ones'), RETURN))

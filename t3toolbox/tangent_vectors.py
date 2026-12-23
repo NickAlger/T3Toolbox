@@ -1720,18 +1720,18 @@ class T3Tangent(_CoordinatesAtFrame):
     def to_dense(
             self,
             left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | K+C+(rL[0],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | K+C+(rR[d],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')]:
         """The vector's dense tensor: the sum of the ``2d`` slot networks.
 
         Its boundary legs are the frame's ``rL[0]`` and ``rR[d]``, closed or kept as for
         :py:meth:`TuckerTensorTrain.to_dense <t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense>`: an open leg is
-        an axis, the left leg before the modes and the right leg after (:doc:`/boundary_legs`). A closing vector per
-        frame (``C + (r,)``) is shared by the stack ``K``.
+        an axis, the left leg before the modes and the right leg after (:doc:`/boundary_legs`). A closing vector is one
+        for all, ``(r,)``, or one per base point, ``C + (r,)``: the tangents ``K`` at a point share its environment.
 
         Examples
         --------

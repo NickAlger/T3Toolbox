@@ -82,6 +82,8 @@ class TestRefusals(unittest.TestCase):
             ('tv_gauge_residual', 'scale', ValueError, lambda: tvo.tv_gauge_residual(frame, v, scale=np.ones((2, 4, 3)))),
             ('tv_retract', 'centers', ValueError,
              lambda: tvo.tv_retract(frame, _frame_and_centers(rng, stack=(2,))[1], _coordinates(rng, frame))),
+            ('tv_to_dense', 'left_boundary', ValueError,                                             # per tangent
+             lambda: tvo.tv_to_dense(frame, v, rng.standard_normal((4, 3, 1)))),
             ('tv_squash_tails', 'left_boundary', ValueError,                                         # per tangent
              lambda: tvo.tv_squash_tails(frame, v, rng.standard_normal((4, 3, 1)))),
             ('tv_segment', 'coordinates', ValueError, lambda: tvo.tv_segment(frame, (v[0], v[1][:2]), 0, 1)),

@@ -1857,15 +1857,15 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
     def to_dense(
             self,
             left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | K+C+(rL[0],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]
             ] = 'ones',
             right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | K+C+(rR[d],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]
             ] = 'ones',
     ) -> Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')]:
         """The vector's dense tensor (``to_ut3().to_dense(left_boundary, right_boundary)``): its boundary legs are the
         frame's ``left[0]`` and ``right[d]``, closed or kept as for a uniform T3 (:doc:`/boundary_legs`); a closing
-        vector per frame (``C + (k,)``) is shared by the stack ``K``."""
+        vector is one for all, ``(k,)``, or one per base point, ``C + (k,)``, shared by the stack ``K``."""
         match_types(UT3Tangent.to_dense, locals())
 
         def over(b):   # a closing vector per frame, broadcast over K

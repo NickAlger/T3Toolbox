@@ -35,6 +35,8 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **An open leg is written `'open'`**, not `None`: `x.to_dense('open', 'open')`, `x.apply(ww, left_boundary='open')`. `None` is refused.
 - **`x - y` evens out the scale of its operands' cores first**, by powers of 2, so that `(x - y).norm()` is accurate for two forms of nearly
   one tensor; in single precision it could be wrong by a tenth of the norm at 7 modes.
+- **A tangent's `to_dense` takes one closing vector, or one per base point**, `(r,)` or `C + (r,)`, on both layers. One per tangent, `K + C + (r,)`, is refused: the
+  tangents at a point share its environment. For one each, keep the leg `'open'` and contract it.
 - **A boundary vector in sampling is one vector or has every stack axis**, `(r,)` or `W + C + (r,)`. `C + (r,)`, one for each
   stack element, is refused: one vector per sample was read as that, without a word, when there were as many samples as elements. Repeat it over the samples:
   `np.broadcast_to(a, W + a.shape)`.

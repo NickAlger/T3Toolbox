@@ -18,10 +18,10 @@ def tv_to_dense(
             Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
         left_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | K+C+(rL[0],)')]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]
         ] = 'ones',
         right_boundary: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | K+C+(rR[d],)')]
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')]:
     """Form the dense tensor represented by a frame-coordinates tangent vector. (...)"""
@@ -30,7 +30,7 @@ def tv_to_dense(
 
 `frame` is a tuple of four parts, `down`, `up`, `left` and `right`, each a sequence of `d` arrays; array `i` of
 `down` has the frame's stack `C` and then two axes, of sizes `nD[i]` and `N[i]`. `coordinates` has the tangent
-stack `K` in front of `C`. Each boundary is `'open'`, `'ones'`, or a vector of the bond size, with or without stacks.
+stack `K` in front of `C`. Each boundary is `'open'`, `'ones'`, or a vector of the bond size, one for all or one for each element of `C`.
 The result is one array: `K+C`, then the left leg if `left_boundary` is `'open'`, the `d` modes, and the right leg
 if `right_boundary` is `'open'`.
 

@@ -127,9 +127,9 @@ TT_RANKS = type_pattern('value=(r[0],...,r[d])')
 T3_LEFT_BOUNDARY = type_pattern("'open' | 'ones' | (r[0],) | C+(r[0],)")
 T3_RIGHT_BOUNDARY = type_pattern("'open' | 'ones' | (r[d],) | C+(r[d],)")
 
-# A tangent's to_dense: also one vector per tangent. A tangent's legs are its frame's rL[0] and rR[d].
-TANGENT_LEFT_BOUNDARY = type_pattern("'open' | 'ones' | (rL[0],) | C+(rL[0],) | K+C+(rL[0],)")
-TANGENT_RIGHT_BOUNDARY = type_pattern("'open' | 'ones' | (rR[d],) | C+(rR[d],) | K+C+(rR[d],)")
+# A tangent's to_dense: the same, the tangents K at a point sharing its vector. A tangent's legs are its frame's rL[0] and rR[d].
+TANGENT_LEFT_BOUNDARY = type_pattern("'open' | 'ones' | (rL[0],) | C+(rL[0],)")
+TANGENT_RIGHT_BOUNDARY = type_pattern("'open' | 'ones' | (rR[d],) | C+(rR[d],)")
 
 
 ###############################################################################
