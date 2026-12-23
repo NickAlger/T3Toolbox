@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Test-only: the 38 literal ``jet_contract`` strings of the sampling terms, the operand shapes the library
+"""Test-only: the 41 literal ``jet_contract`` strings of the sampling terms, the operand shapes the library
 gives them, and a reference that uses neither ``contract`` nor ``jet_contract``.
 
 The 29 strings of the plan's section 2.4, in seven families, and the three of ``eta_top`` (two since P6, one since

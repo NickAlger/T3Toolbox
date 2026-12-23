@@ -147,7 +147,7 @@ class TestInterpreterAnyAxisSharding(unittest.TestCase):
         """``jet_contract`` multiplies the jets with ``contract`` calls on SLICES of the jet axes (and, under
         ``'scan'``, a carried jet shifted along them; in a readout, a slice flipped; a part padded into the box): it
         reshapes nothing and never moves a sample axis. So the property above carries over to every string it
-        derives and to the programs it builds around them. Compiled, not argued: each of the 29 strings of the
+        derives and to the programs it builds around them. Compiled, not argued: each of the strings of the
         sampling terms at the jet shape ``(2,)`` with the operand shapes the library gives it (the products and
         the readouts with a leaf of two slots AND with a full leaf, so that the scan of a full partner is among
         them), and products and readouts at ``(1, 2)``, under both forms over the orders, with each sub-axis of the
@@ -196,8 +196,8 @@ class TestInterpreterAnyAxisSharding(unittest.TestCase):
                                     "%d of W sharded -- it slices the jet axes only, so every sample axis must "
                                     "shard free." % (string, out_order, form, n, ax))
                                 checked += 1
-        # (2,): 38 strings, 15 of them (mu, nu, H, the three H keeping W) in two shapes; (1, 2): 5 strings, 3 in two
-        self.assertEqual(checked, (38 + 15 + 5 + 3) * 2 * 2)
+        # (2,): 41 strings, 15 of them (mu, nu, H, the three H keeping W) in two shapes; (1, 2): 5 strings, 3 in two
+        self.assertEqual(checked, (41 + 15 + 5 + 3) * 2 * 2)
 
 
 

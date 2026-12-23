@@ -9,7 +9,7 @@ variables: each operand with ``P`` is a polynomial with jet sizes of its own (ze
 is the product on the box ``order + 1``, or its corner coefficient when the output has no ``P``. Lines of
 evidence, each independent of the others:
 
-1. **The reference** (`TestAgainstReference`): every one of the 38 strings of the sampling terms against a
+1. **The reference** (`TestAgainstReference`): every one of the 41 strings of the sampling terms against a
    reference that uses neither ``contract`` nor ``jet_contract`` (``_jet_contract_cases.reference``: every
    stack flattened to one axis, explicit loops over the multi-indices of every jet operand), at ``m = 0, 1, 2``
    and on a few strings at ``m = 3``; with the library's operand shapes and with random jet sizes per operand
@@ -53,7 +53,7 @@ import t3toolbox.backend.base.contractions as contractions
 from t3toolbox.backend.base.contractions import GroupLengths, jet_contract
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _jet_contract_cases as cases     # the 38 strings, their operand shapes and their reference: test-only
+import _jet_contract_cases as cases     # the 41 strings, their operand shapes and their reference: test-only
 
 W_SHAPES = ((), (3,), (2, 2))
 K_SHAPES = ((), (2,), (2, 2))
@@ -88,14 +88,14 @@ class TestTheStrings(unittest.TestCase):
     ``eta_top`` (the short forms of ``eta_tilde``, P6, and ``eta_D_tilde_dot``, P8), and the six readouts that keep
     ``W`` (P10, ``sum_over_samples=False``), over the groups P, W, K, C and no others."""
 
-    def test_29_strings_in_seven_families_and_two_slot_readouts(self):
-        self.assertEqual({'xi': 5, 'z': 3, 'mu': 4, 'nu': 4, 'eta': 4, 'V': 8, 'H': 7, 'eta_top': 3},
+    def test_the_strings_by_family(self):
+        self.assertEqual({'xi': 5, 'z': 3, 'mu': 4, 'nu': 4, 'eta': 4, 'V': 8, 'H': 7, 'eta_top': 3, 'bond': 3},
                          {family: len(strings) for family, strings in cases.STRINGS.items()})
         strings = [string for _, string in cases.ALL_STRINGS]
-        self.assertEqual(38, len(strings))
-        self.assertEqual(38, len(set(strings)))
+        self.assertEqual(41, len(strings))
+        self.assertEqual(41, len(set(strings)))
         self.assertEqual(set('PWKC'), {ch for s in strings for ch in s if ch.isupper()})
-        self.assertEqual(12, sum(cases.is_product(s) for s in strings))         # mu, nu, eta
+        self.assertEqual(15, sum(cases.is_product(s) for s in strings))         # mu, nu, eta, bond
         self.assertEqual(18, sum(cases.is_readout(s) for s in strings))         # V, H (six keeping W), eta_top
         self.assertEqual(8, sum(len(cases.jet_operands(s)) == 1 and not cases.is_readout(s) for s in strings))
         for s in strings:                                                       # P leads every term that has it
@@ -396,7 +396,7 @@ class TestTheTwoForms(unittest.TestCase):
         n_checked = 0
         for family, string in cases.ALL_STRINGS:
             for label, sizes, out_order in cases.library_shapes(family, string, (3,)):
-                if label == 'full leaf' or family == 'eta':     # a full partner: the forms differ (the test above)
+                if label == 'full leaf' or family in ('eta', 'bond'):     # a full partner: the forms differ (the test above)
                     continue
                 with self.subTest(string=string, shapes=label):
                     shape_of = cases.shape_of_stacks(string, W=(3,), K=(2,), C=(2,))
@@ -406,7 +406,7 @@ class TestTheTwoForms(unittest.TestCase):
                         jet_contract(string, *arrays, lens=lens, order=out_order, over_orders='scan'),
                         jet_contract(string, *arrays, lens=lens, order=out_order, over_orders='loop')))
                     n_checked += 1
-        self.assertEqual(34, n_checked)     # every string but the 4 eta strings, once, at its line or leaf shape
+        self.assertEqual(34, n_checked)     # every string but the 4 of eta and the 3 of bond, once, at its line or leaf shape
 
     def test_with_two_variables_both_forms_run_the_same_loop(self):
         """m = 2: 'scan' takes the loop (Part 2 may scan over several jet axes), so the arrays are equal, exactly."""
@@ -617,6 +617,7 @@ class TestStructure(unittest.TestCase):
               ('eta', 'full'): lambda n: n + 1,
               ('V', 'line input'): lambda n: 2, ('V', 'full'): lambda n: 1,
               ('H', 'leaf of a line'): lambda n: 2, ('H', 'full leaf'): lambda n: n + 1,
+              ('bond', 'full'): lambda n: n + 1,
               ('eta_top', 'full'): lambda n: 1}     # (P6: one slot of the eta product, the pair folded once)
         now = dict(p1)
         now[('V', 'line input')] = lambda n: 1
@@ -921,7 +922,8 @@ class TestOrderInsideAStep(unittest.TestCase):
     # (jax 0.4.30, the CI floor). A third value is seen, not silently followed.
     JAX_DEFAULT_OPTIMIZE = ('auto', 'optimal')
 
-    PRODUCT_CASES = [(family, string, label, sizes) for family, string in cases.ALL_STRINGS if cases.is_product(string)
+    PRODUCT_CASES = [(family, string, label, sizes) for family, string in cases.ALL_STRINGS
+                     if cases.is_product(string) and family != 'bond'              # which has no core
                      for label, sizes, _ in cases.library_shapes(family, string, (ORDER_INSIDE_A_STEP,))]
     READOUT_CASES = [(family, string, label, sizes) for family, string in cases.ALL_STRINGS if family == 'H'
                      for label, sizes, _ in cases.library_shapes(family, string, (ORDER_INSIDE_A_STEP,))]

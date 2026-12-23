@@ -103,11 +103,11 @@ class TestRanksAndLegs(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'one stack'):
             ranks.compute_minimal_ranks((5, 6), (2, 2), np.ones((3, 4), int))
 
-    def test_the_zipper_boundary_with_a_vector_for_each_frame(self):
+    def test_the_zipper_boundary_with_a_matrix_for_each_frame(self):
         mask_x, mask_y = np.ones((3, 2, 2), bool), np.ones((2, 2), bool)
-        b = np.array([[1.0, 2.0], [3.0, 4.0]])
-        got = ut3_linalg.ut3_zipper_boundary(b, mask_x, mask_y, 'left', np.zeros(1))
-        np.testing.assert_array_equal(got, np.broadcast_to(np.einsum('ca,cb->cab', b, b), (3, 2, 2, 2)))
+        M = np.arange(8.0).reshape(2, 2, 2)                                                   # one for each element of C
+        got = ut3_linalg.ut3_zipper_boundary(M, mask_x, mask_y, 'left', np.zeros(1))
+        np.testing.assert_array_equal(got, np.broadcast_to(M, (3, 2, 2, 2)))
 
 
 class TestSamplingData(unittest.TestCase):
