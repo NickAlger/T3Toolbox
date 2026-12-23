@@ -28,6 +28,7 @@ if jax_available:          # the custom_jvp rules below need jax itself, not onl
 
 __all__ = [
     'ut3_zipper_boundary',
+    'ut3_even_out',
     'ut3_scale',
     'ut3_add',
     'ut3_sum_stack',

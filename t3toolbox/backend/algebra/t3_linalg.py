@@ -33,6 +33,7 @@ from t3toolbox.backend.base.type_patterns import Spec, TypeMatch, match_types
 __all__ = [
     't3_add',
     't3_sum_stack',
+    't3_even_out',
     't3_scale',
     't3_inner_product',
     't3_norm',

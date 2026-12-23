@@ -10,15 +10,15 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
 - **Branches:** the sampling refactor and the arcs around it are on `graded-messages`; the matcher arc is on
   `matcher-arc` (off `graded-messages` at `74f6bc35`). The draft pull request #26 (`graded-messages` into `main`) exists
   so CI runs on every push; it is not merged.
-- **Last finished: U3, U4 and U20**, the small lists (2026-12-21, on `matcher-arc`; `dev/archive/docs_bugs_ci_2026-12-21/`, its
+- **Last finished: U2**, the annotations and the type language (2026-12-22; `dev/archive/annotations_2026-12-22/`, `ARCHIVED.md` first), then the small units on the same day: U18, the mechanical part of
+  U17, U13, and U16 (edge weights are `t3toolbox.experimental.weights`).
+- **Before that: U3, U4 and U20**, the small lists (2026-12-21, on `matcher-arc`; `dev/archive/docs_bugs_ci_2026-12-21/`, its
   `ARCHIVED.md` and report first).
 - **Before that: U1, the fitting mini-arc** (2026-12-20 to 21, on `matcher-arc`; `dev/archive/fitting_layers_2026-12-21/`,
   its `ARCHIVED.md` first). Fitting is below, the optimizers above; `newton_cg(MANIFOLD, batch, x0)`; three batch classes
   that check themselves; the T3Polynomial dry port runs.
 - **And before:** the matcher arc and the reorganisation of `dev/` (2026-12-20).
-- **In progress: U2**, the annotations and the type language. **Read `dev/units/annotations/START_HERE.md`**: the goal and its reasons, what is
-  built (frames and properties in the signatures of `manifold.py`; a notation of their own for uniform objects, 2026-12-22), and what is
-  next, the rest of the properties.
+- **In progress: U8 with U14**, the boundary legs. Read `dev/units/boundary_conventions/README.md`: a framework is proposed and nothing of it is built.
 
 ## The units of work
 
@@ -33,13 +33,11 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| **Now** | U2 The annotations and the type language | in progress; the uniform notation is built | nothing | with him, then build | `units/annotations/START_HERE.md` |
-| Within U2 | U24 Preconditions, limitations and guarantees in the signatures | stage 1 built; the rest is next | nothing | build in stages | `units/annotations/` |
 | Done | U18 Gaps between the layers, and conveniences | built 2026-12-22 | nothing | a triage, then a list | `units/layer_gaps/` |
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | Done | U13 Gauges, closeness and tolerances | done 2026-12-22, three small items left | better after U2 | plan, then build | `units/numerical_checks/` |
 | Done | U16 Weights and regularizers: the experimental folder | moved 2026-12-22; research items left | nothing | a decision, then a list | `units/weights/` |
-| Then, with U14 | U8 Boundary conventions across the library | not planned | U2 | with him, then a list | `units/boundary_conventions/` |
+| **Now**, with U14 | U8 Boundary conventions across the library | a framework is proposed: `framework_2026-12-22.html`, then `true_and_cut_ends_2026-12-22.html`; the maintainer is reading | his decisions | with him, then a list | `units/boundary_conventions/` |
 | With U8 | U14 Rank 0, `d = 1` and non-minimal points | not planned | nothing | a ruling, then a list | `units/degenerate_chains/` |
 | Performance, with U6 and U10 | U5 The contraction interpreters: speed and layout | needs its plan agreed | nothing | plan, then build | `units/contractions/` |
 | Performance | U6 A benchmark against 2026.5.0 at scale | ready | nothing | a list (investigation) | `units/benchmark/` |
