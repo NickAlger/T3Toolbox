@@ -29,7 +29,7 @@ CASES = {'both kept':     ((4, 5, 6),   (2, 3, 2),    (2, 3, 2, 3),  True,      
          'a far size shrinks': ((5, 6, 7), (3, 4, 1), (2, 3, 2, 5),  True,      True),    # rL[3] = 2 * 1 < rR[3] = 5
          'left kept only': ((4, 5, 6),  (2, 3, 2),    (3, 3, 2, 2),  True,      False),
          'right kept only': ((4, 5, 6), (2, 3, 2),    (2, 3, 2, 4),  False,     True),
-         'a leg of size 2': ((4, 5, 6), (2, 3, 2),    (2, 3, 2, 1),  True,      False),   
+         'a leg of size 2': ((4, 5, 6), (2, 3, 2),    (2, 3, 2, 1),  True,      False),
          'the mirror shrink': ((4, 5, 6), (1, 3, 2),  (5, 2, 3, 2),  True,      True)}    # rR[0] = 1 * 2 < rL[0] = 5
 
 

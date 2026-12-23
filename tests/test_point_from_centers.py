@@ -25,7 +25,7 @@ import t3toolbox.backend.algebra.ufv_operations as ufo
 import t3toolbox.backend.algebra.utv_operations as utvo
 import t3toolbox.backend.algebra.ut3_conversions as ut3c
 
-OPEN = dict(left_boundary='open', right_boundary='open')   
+OPEN = dict(left_boundary='open', right_boundary='open')
 
 
 def _tied(x, labels):   # a T3's cores (tucker_cores, tt_cores), its Tucker factors tied by the mean

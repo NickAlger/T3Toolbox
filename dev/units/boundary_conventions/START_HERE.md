@@ -1,28 +1,31 @@
 # U8 with U14, boundary legs: where it stands
 
-_Written 2026-12-22 for the next session, before a planned compaction. Nothing of the design is built._
+_Updated 2026-12-22. **The design is decided and built**, but for one step: `inner` with a pair of vectors or a matrix (below). Then U9, which has its own design._
 
 ## State
 
-The maintainer decided the architecture and asked for an inventory of defaults: "broadly sounds right". His one more check was how the design works in a rank-continuation fit. **Done:
-`fit_check_2026-12-22.html`.** The fit's code does not change by a line and its results are identical. **Next: his answers to the six questions below, then his go-ahead.**
+The maintainer agreed to the design ("Let's go with the proposed design then"; "Agree with all your recommendations, go ahead and build it"). Two commits on `matcher-arc`:
 
-What the check adds to the build:
-- **First make every call inside the library name its environment, then change the defaults.** The layout checks of the augmented frames (`augmented_frames.py`, `uniform_augmented_frames.py`) call
-  `compute_orthogonal_representation_ranks` with left ranks only and rely on the default; at rank 0 the open default is wrong there (a `ValueError`; the cone reference uses it).
-- A dense `Z` in the projection must default to ones (question 4).
-- The sums (question 1) come before `t3svd`'s default: otherwise `(x + y).t3svd()` keeps legs of size 2 and a fit refuses it.
-- `checks/patch_defaults.py` puts the new defaults on the library from outside; `pytest -p patch_plugin` runs any tests under them. Run so far only on the fitting, geometry and augmented-frame tests.
+| Commit | What |
+|---|---|
+| `f21715527` | `x + y`, `x - y` and `sum_stack` share the legs; `direct_sum` joins them; `from_canonical` gives legs of size 1; `x - y` evens out the scale by powers of 2; `x + 1.5` stops on wide legs and `t3_plus_scalar` takes the environment; `allclose` takes boundary arguments |
+| `601f51fe5` | builders of T3s and frames, rank functions and the geometry have no boundary arguments; only the squash functions close a leg; a dense `z` in `project_ambient` is read in an environment; `'open'`, `'ones'` or an array, no `None`; `left_svd_tt_core` at the last core and `right_svd_tt_core` at the first refuse |
 
-**His answers, 2026-12-22: "Let's go with the proposed design then."** 1 (sums share the legs): yes. 2 (geometry without boundary arguments): yes, "but I would like to understand this a bit more"; the
-argument was given to him, with `checks/metric_environment.py`. 3 (`x + 1.5` on wide legs): "Raise with a message explaining the ambiguity. In adders which are not dunder, we can allow the user to supply
-environment data." 4 (dense `Z`) and 5 (spelling): as recommended. 6 (evening out in `x - y`): yes ("x-y may even the scale of its cores"). Object-returning functions without boundary arguments: "OK if 'object-returning' refers to the
-environment-oblivious tensor networks like tucker tensor trains and frames"; he is "somewhat hesitant" and asked for a list from an agent's survey first. **Decide that with him on the list.**
+**Open: `inner`.** Today one array closes the leg of both operands. A matrix (what a neighbouring piece sends for an inner product) cannot be told from a vector for each element of a stack by its shape alone, so
+accepting both under one argument is ambiguous. Asked of the maintainer: keep the single vector, add only the pair `(a, b)`, and let the matrix wait until U9 needs it.
+
+**Learnt in the build**
+- After the respelling, places that took any string for `'ones'` gave wrong numbers for `'open'` without a word. Test an end with `tt_operations.tt_boundary_is_open`, or compare with `== 'ones'`.
+- `ut3_masking.ut3_boundary_vector` returns `'open'` for an open leg and an array otherwise.
+- The augmented frames' layout checks read the right leg from the right store.
+- `sum_stack` has no twin that joins the legs: call `direct_sum` on the elements.
+
+The rest of this page is the design's record, written before the build.
 
 ## Read, in this order
 
 1. `README.md` here, section "The framework": his decisions in his words.
-2. `defaults_2026-12-22.html`: the rule, the inventory, five questions, the order of work. **The current proposal.**
+2. `defaults_2026-12-22.html`: the rule, the inventory, five questions, the order of work. **The design as built.**
 3. `framework_2026-12-22.html`: the reasons. Its parts 6, 7 and 9 are partly overtaken: a wide leg no longer "needs a statement", and `x + y` does not stop on wide legs.
 4. `true_and_cut_ends_2026-12-22.html`: **not adopted** (a fact stored on the objects does not help the backend). Do not propose it again.
 5. `checks/`: numpy checks of every claim. `docs/contributor/boundary_internals.md` before touching code.
@@ -33,7 +36,7 @@ environment-oblivious tensor networks like tucker tensor trains and frames"; he 
 - Defaults are local to each function, and name one fixed environment whatever the size of the leg. Ranks 1 and 0 are ordinary cases. Raising is acceptable where the meaning is unclear, but better avoided.
 - Older and still firm: legs of any size stay legal; nothing closes a wide leg unasked; joining uniform T3s with different masks is refused.
 
-## Proposed, "broadly right", not yet committed
+## Proposed, then agreed and built
 
 The rule: **a function that returns a value closes with ones; one that returns an object keeps its legs.** The answers I recommended:
 
@@ -59,16 +62,16 @@ Order of work: sums and `from_canonical` on both layers; the objects' defaults a
 
 ## The survey (2026-12-22): `who_loses_the_argument_2026-12-22.html`, `checks/squash_first.py`
 
-Oblivious objects can lose the argument (22 builders, 42 checks, 25 rank functions); values and **covectors (transposes, Hessians)** keep it. Waiting for his word, and for question 1 there (an SVD step at the end core).
+Oblivious objects can lose the argument (22 builders, 42 checks, 25 rank functions); values and **covectors (transposes, Hessians)** keep it. Agreed: an SVD step at the end core refuses.
 For the build: `optimization/fitting.py` `_is_minimal` relies on the default of `compute_minimal_ranks` at rank 0; `method='t3svd'` of the projection refuses open legs; a frame's `has_minimal_ranks` with open legs skips the two far
 legs (add that check); `tt_zipper_*` can use `start=`; `fv_operations.py` has an error text that recommends `base_point(x, left_boundary=...)`; `experimental/weights.py` forwards keywords to `t3svd`; a uniform leg of size 1 whose real
 slot is not slot 0 is moved to slot 0 by closing and stays where it is when open.
 
-## The sums: the plan (nothing built)
+## The sums: the plan (built)
 
 - `x + y`: at each end the two legs are identified, slot by slot (uniform: real slots in order, as `ut3_inner` pairs them); different sizes raise. `sum_stack` the same. `from_canonical`: legs of size 1.
 - `x - y`: `t3_even_out` on both first. Use factors that are exact powers of 2 (round the running sums of the logs), so that the scaling loses no bits; `stop_gradient` on the factors, else the gradient at a zero core is nan.
-- To settle with him: the name `direct_sum` for the sum that joins the legs; what `t3_plus_scalar` does with an environment (number spread as `a/|a|^2`; with 'open', added to every entry of the matrix of tensors).
+- Settled: the name `direct_sum`; `t3_plus_scalar` spreads the number as `a/|a|^2` (with `'open'`, added to every entry of the matrix of tensors).
 
 ## Facts worth not finding again
 

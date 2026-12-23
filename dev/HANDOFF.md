@@ -18,8 +18,8 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   its `ARCHIVED.md` first). Fitting is below, the optimizers above; `newton_cg(MANIFOLD, batch, x0)`; three batch classes
   that check themselves; the T3Polynomial dry port runs.
 - **And before:** the matcher arc and the reorganisation of `dev/` (2026-12-20).
-- **In progress: U8 with U14**, the boundary legs. **Read `dev/units/boundary_conventions/START_HERE.md`**: the architecture is decided, the defaults are proposed, nothing is built, and the
-  maintainer wants one more check before committing.
+- **U8 with U14**, the boundary legs: decided and built, but for `inner` with a pair of vectors. **Read `dev/units/boundary_conventions/START_HERE.md`**: what was
+  built, the one open question, and what the build taught. U9 follows, with a design of its own.
 
 ## The units of work
 
@@ -38,7 +38,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | Done | U13 Gauges, closeness and tolerances | done 2026-12-22, three small items left | better after U2 | plan, then build | `units/numerical_checks/` |
 | Done | U16 Weights and regularizers: the experimental folder | moved 2026-12-22; research items left | nothing | a decision, then a list | `units/weights/` |
-| **Now**, with U14 | U8 Boundary conventions across the library | the architecture is decided, the defaults proposed (`START_HERE.md`) | one more check, then his go-ahead | with him, then a list | `units/boundary_conventions/` |
+| **Now**, with U14 | U8 Boundary conventions across the library | built, but for `inner` with a pair of vectors (`START_HERE.md`) | his answer on `inner` | with him, then a list | `units/boundary_conventions/` |
 | With U8 | U14 Rank 0, `d = 1` and non-minimal points | not planned | nothing | a ruling, then a list | `units/degenerate_chains/` |
 | Performance, with U6 and U10 | U5 The contraction interpreters: speed and layout | needs its plan agreed | nothing | plan, then build | `units/contractions/` |
 | Performance | U6 A benchmark against 2026.5.0 at scale | ready | nothing | a list (investigation) | `units/benchmark/` |

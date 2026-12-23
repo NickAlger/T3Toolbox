@@ -1,5 +1,7 @@
 # U8. Boundary conventions across the library
 
+**Status, 2026-12-22: decided and built, but for one step; see `START_HERE.md`.** What follows is the record from before.
+
 **Purpose.** Decide the default environment of a boundary leg (closed with ones, or open) and how a boundary argument
 is written, then apply that to the ~35 functions with `left_boundary=` / `right_boundary=` and to the sampling
 functions. This is the first of the three units of the planned "graded boundary messages" (with U9 and U11): it is a
