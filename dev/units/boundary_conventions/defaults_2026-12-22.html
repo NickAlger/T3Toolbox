@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boundary legs: a default for each function</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+@media (max-width: 700px) { main { padding: 1rem .8rem 3rem; } table { font-size: .84rem; } th, td { padding: .35rem .4rem; overflow-wrap: break-word; } pre { font-size: .72rem; padding: .6rem; } h1 { font-size: 1.4rem; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Boundary legs: a default for each function</h1>
+<p class="meta">For Nick. 22 December 2026. The inventory you asked for, after your reading of the framework. Nothing is built.</p>
+<p class="ask"><strong>What I need from you:</strong> whether the one rule below is right, and answers to the five questions at the end. The tables follow from the rule.</p>
+<h2>What is settled</h2>
+<ul>
+<li>An object knows nothing of its environment. It stores no fact about its ends.</li>
+<li>A function that needs the environment takes it as an argument, of the type its task needs.</li>
+<li>A default is a convenience, chosen in each function. Changing one changes nothing elsewhere.</li>
+<li><strong>A default names one fixed environment, whatever the size of the leg.</strong> Rank 1 and rank 0 are then ordinary.</li>
+</ul>
+<h2>The rule I would follow</h2>
+<p style="text-align:center"><strong>A function that returns a value closes the legs with ones.<br>A function that returns an object keeps its legs.</strong></p>
+<p>A value has to say something about the environment. Ones is the common case, and it adds no axes. An object can stay silent, so nothing is lost and nothing is closed unasked. That also satisfies your firm rule about squashing.</p>
+<p>The geometry (metric, gauge, projections) works on tangents as objects, so it counts the legs in.</p>
+<h2>What I checked</h2><table><thead><tr><th>Check</th><th>Result</th></tr></thead><tbody><tr><td>At legs of size 1, on both layers: truncation, minimal ranks, base points and the metric, with the legs kept instead of closed</td><td>the same results as today</td></tr><tr><td>Legs of sizes (0, 1), (1, 1), (2, 3) and (4, 1): truncate, grow the ranks, make a base point, take values</td><td>all right, with no special case</td></tr><tr><td>A gradient taken with values closed by ones, then turned into a vector by the metric that keeps the legs</td><td>right: ⟨riesz(g), v⟩ = c · J v</td></tr></tbody></table><p>The last one matters. The two defaults meet in every fit, and they fit together.</p>
+<h2>1. Values</h2><table><thead><tr><th>Function</th><th>The environment it takes</th><th>Default today</th><th>Default proposed</th></tr></thead><tbody><tr><td><code>to_dense</code></td><td>a vector, or open</td><td>ones</td><td>ones</td></tr><tr><td><code>sum</code> over all modes</td><td>a vector, or open</td><td>ones</td><td>ones</td></tr><tr><td><code>apply</code>, <code>entries</code>, <code>probe</code>, their derivatives and transposes, on T3s, frames and tangents; the engine</td><td>a vector, or one per sample, or open</td><td>ones</td><td>ones</td></tr><tr><td><code>inner</code>, <code>norm</code> of T3s</td><td>a matrix on the pair of legs; or a vector for each; or open</td><td>ones</td><td>ones, so that <code>x.norm()</code> is the norm of <code>x.to_dense()</code></td></tr><tr><td><code>allclose</code> of T3s</td><td>the same</td><td>ones, with no argument</td><td>ones, <strong>gains the argument</strong></td></tr><tr><td><code>x + X</code>, <code>x * X</code>, with a dense <code>X</code></td><td>none: an operator</td><td>ones</td><td>ones</td></tr></tbody></table><h2>2. Objects</h2><table><thead><tr><th>Function</th><th>Default today</th><th>Default proposed</th><th>Why</th></tr></thead><tbody><tr><td><code>t3svd</code>, <code>share</code>, <code>rank_adjustment_sweep</code></td><td>closes with ones first</td><td>keep the legs: <strong>changes</strong></td><td>Today a wide leg disappears without being asked</td></tr><tr><td><code>base_point</code>, the orthogonal representations</td><td>closes with ones first</td><td>keep the legs: <strong>changes</strong></td><td>The same</td></tr><tr><td><code>minimal_ranks</code>, <code>has_minimal_ranks</code>, <code>oversampled_ranks</code>, <code>manifold_dim</code></td><td>ranks of the closed T3</td><td>keep the legs: <strong>changes</strong></td><td>They describe this object, with its legs</td></tr><tr><td><code>continuation_ranks</code></td><td>stops on a wide leg (since today)</td><td>keep the legs: <strong>changes</strong></td><td><strong>Then nothing stops</strong>, and the recipe with <code>resize</code> keeps the tensor</td></tr><tr><td>Partial <code>sum</code></td><td>keeps them</td><td>the same</td><td></td></tr><tr><td><code>segment</code>, <code>reverse</code>, <code>concatenate</code>, scaling, orthogonalizing, <code>t3m</code>, <code>x * y</code></td><td>keep them (a product multiplies them)</td><td>the same</td><td>Legs of size 1 stay 1</td></tr><tr><td><code>x + y</code>, <code>x - y</code>, <code>sum_stack</code></td><td>join the legs: 1 + 1 = 2</td><td><strong>share the legs</strong>: <strong>changes</strong></td><td>Question 1</td></tr><tr><td><code>from_canonical</code></td><td>legs as long as the canonical rank</td><td>legs of size 1: <strong>changes</strong></td><td>So that it adds to other T3s</td></tr><tr><td><code>squash_tails</code></td><td>ones</td><td>the same</td><td>Closing is what it is for</td></tr></tbody></table><h2>3. The geometry</h2><table><thead><tr><th>Function</th><th>Today</th><th>Proposed</th></tr></thead><tbody><tr><td>Metric, norm, Riesz map, gauge, normalizing, comparing and pairing of tangents and covectors, dimension of the tangent space, random tangents</td><td>two arguments; the default stops on a wide leg</td><td><strong>no arguments</strong>: the legs always count in (question 2)</td></tr><tr><td><code>retract</code></td><td>no arguments, keeps the legs</td><td>the same</td></tr><tr><td><code>project_ambient</code> of a T3, <code>transport</code></td><td>two arguments</td><td>no arguments: the two objects must have legs of the same size</td></tr><tr><td><code>project_ambient</code> of a <strong>dense</strong> tensor</td><td>two arguments; stops on a wide leg</td><td>keeps them, default ones (question 4)</td></tr><tr><td>The corewise geometry</td><td>no arguments</td><td>the same</td></tr></tbody></table><h2>4. Fits, and what stays limited</h2><table><thead><tr><th>Function</th><th>Proposed</th></tr></thead><tbody><tr><td><code>local_model</code>, the optimizers</td><td>They stop on a wide leg, as today: a limitation. Later (U9) the environment comes with the batch, one vector per sample.</td></tr><tr><td>Augmented frames; <code>t3m</code> by swaps</td><td>Stop on a wide leg, as today: limitations</td></tr></tbody></table><h2>5. What it means to have two defaults</h2>
+<p>On legs of size 1, nothing. On wide legs, one thing to know:</p><pre><code>x.norm()                       # closed with ones: the norm of x.to_dense()
+x.t3svd()                      # the legs stay: its singular values belong to the tensor with its legs</code></pre><p>So truncating and then closing is not the best truncation of the closed tensor. If the closed tensor is what you want, write <code>x.squash_tails().t3svd()</code>. The docstring of <code>t3svd</code> would say this.</p>
+<p>And a piece of a chain, <code>x.segment(1, 3).to_dense()</code>, is closed with ones, as today, at every rank alike. For a piece you will usually want it open.</p>
+<h2>Five questions</h2>
+<h3>1. May <code>x + y</code> share the legs?</h3>
+<p>Seen as matrices of tensors, this is simply their sum. It is right in every environment, it keeps legs of size 1 at size 1, and it does not look at sizes, except that the two must agree. The sum that joins the legs gets a name of its own, for adding piece by piece.</p>
+<p>In the report I wanted <code>+</code> to stop on wide legs. With your framing I no longer do: the matrix picture gives it one meaning. <strong>The price:</strong> someone who adds pieces with <code>+</code> and then joins them gets a wrong answer, without a word if the ranks happen to agree. <strong>The alternative</strong> is to join the legs, as today. <strong>To reverse:</strong> moderate.</p>
+<h3>2. May the geometry lose its boundary arguments?</h3>
+<p>For the metric at an orthonormal frame, only one environment gives the right answer: the open one. An argument with one legal value tells nobody anything. <strong>The alternative</strong> is to keep it, with that one value, as a reminder. <strong>To reverse:</strong> easy.</p>
+<h3>3. What should <code>x + 1.5</code> do on wide legs?</h3>
+<p>This is the one place where I found no good fixed meaning. "Add 1.5 to every entry of the closed tensor" depends on how it is closed, and an operator cannot be told. <strong>What I would do:</strong> stop there. <strong>The alternative:</strong> add 1.5 to every entry of the matrix of tensors; closed with ones, a leg of size 2 would then give 3. <strong>To reverse:</strong> easy.</p>
+<h3>4. What is a dense tensor to <code>project_ambient</code>?</h3>
+<p>Someone with ordinary legs passes <code>Z</code> with the shape of the tensor, and no axes for the legs. <strong>What I would do:</strong> read <code>Z</code> in the environment, ones by default. The result is then the tangent that represents v ↦ ⟨v closed, Z⟩, which is what a gradient needs. At size 1 it is the projection, as today. I checked it on legs of sizes 2 and 3. <strong>The alternative:</strong> stop on a wide leg, as today. <strong>To reverse:</strong> easy.</p>
+<h3>5. How is it written?</h3>
+<p><strong>What I would do:</strong> <code>'open'</code> and <code>'ones'</code>, or an array, and no <code>None</code>. Each default then stands in the signature in plain words, <code>left_boundary='open'</code>, and nobody has to remember a rule. <strong>The alternative:</strong> keep <code>None</code> for open. <strong>To reverse:</strong> a scripted change.</p>
+<h2>The order of work, if you agree</h2><table><thead><tr><th>Step</th><th>What</th><th>Size</th></tr></thead><tbody><tr><td>1</td><td>The sums and <code>from_canonical</code>, on both layers</td><td>medium</td></tr><tr><td>2</td><td>The defaults of the objects, and the spelling</td><td>large, mostly scripted</td></tr><tr><td>3</td><td>The geometry without arguments; <code>allclose</code> with them</td><td>medium, mostly scripted</td></tr><tr><td>4</td><td><code>inner</code> with a matrix, or a vector for each operand</td><td>small</td></tr><tr><td>5</td><td>U9, on this basis: the polynomial message</td><td>its own design</td></tr></tbody></table></main></body></html>

@@ -34,7 +34,15 @@ tensor trains, which are a practically important case (starting point for rank c
 the rank-0 boundary, naturally without special cases."
 
 The answer proposed: `true_and_cut_ends_2026-12-22.html`. An end is a true end (no leg) or a cut end (a leg of any size, 0 and 1 included), a fact the object records; then nothing depends on the size of a
-leg and nothing needs stating. Prototype: `checks/ends_true_or_cut.py`. Not decided.
+leg and nothing needs stating. Prototype: `checks/ends_true_or_cut.py`. **Not adopted** (below).
+
+**Decided by the maintainer, 2026-12-22, after reading both.** "Overall the design is excellent", "particularly the idea of the environment sending task-specific messages, and the polynomial interpretation".
+- **No open/closed data on the objects**: "this doesn't help things at all in the backend, and the backend is very important". The objects "are intentionally oblivious to their environment, and the user
+  supplies the environment information as needed". The architecture is that of B and C.
+- **Defaults are local**: "if we were working in a programming language that did not allow default values for function arguments, the user would always provide the environment and B and C would collapse to
+  a single item. I like this framing because it keeps choices local. If, later, one choice becomes better for unforeseen reasons, or in a new function, we just change the default in that function".
+- **A default does not depend on the size of a leg.** "Raising if the meaning is unclear for size greater than one is acceptable but ideally would be avoided."
+- Next, by his word: "inventory each function and decide what is the most useful default for it". That is `defaults_2026-12-22.html`, with five questions; `checks/defaults.py` runs what it claims.
 
 ## Items
 
