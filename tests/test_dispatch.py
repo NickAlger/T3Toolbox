@@ -217,6 +217,8 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda a: a.sum_stack(axis=1), ux)
         self.assert_jit_jax(lambda a, b: a + b, ux, uy)                # other padded widths N
         self.assert_jit_jax(lambda a, b: a.inner(b), ux, uy)
+        self.assert_jit_jax(lambda a, b: a.allclose(b), ux, uy)        # evened out first
+        self.assert_jit_jax(lambda a, b: a.allclose(b), x.to_jax(), x.to_jax())
         self.assert_jit_jax(lambda w: w.reverse(), W)
         self.assert_jit_jax(lambda w: ut3.UT3Weights.stack(w.unstack()), W)
         g = jax.jit(jax.grad(lambda a, b: a.inner(b).sum()))(ux, uy)   # through the widening

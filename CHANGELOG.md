@@ -478,7 +478,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **The type variable `RaggedOrPacked` is now `RaggedOrUniform`** (`backend/base/common.py`): one word, uniform, for the
   form with one array. What it allows is unchanged. There is no alias.
 - **Plumbing leaves the public interface.** `xcat`, `xappend`, `xprepend`, `ragged_scan`, `numpy_scan`, `ragged_map`,
-  `numpy_map`, `items_are_uniform`, `readonly_mask_copies`, `require_pads_cover` (`backend/base/common.py`),
+  `numpy_map`, `readonly_mask_copies`, `require_pads_cover` (`backend/base/common.py`),
   `tt_boundary_is_open`, `tt_boundary_vector`, `require_open_or_size_one`, `tt_require_open_or_size_one`,
   `ut3_boundary_vector`, `require_unstacked_for_regularizer`, `normalize_max_ranks`, `tree_depth`, `get_first_leaf`
   and `trees_have_same_structure` are no longer in their modules' `__all__` (so not in a star import, nor in the API
@@ -491,6 +491,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **Uniform T3s padded to different mode widths `N`** can be added, subtracted and compared, and have an `inner` and a `ut3_weighted_inner`.
 - **On the uniform layer**: `sum_stack(axis=)`; `size` and `data_size` of a T3, the real entries counted; `reverse`, `stack` and `unstack` of `UT3Weights`; `UT3Masks`
   at the top level.
+- **`safety.frames_equal` takes frames**, not only their raw arrays.
 - **In the backend**: `ranks.t3_ranks`, the ranks of raw cores; `ufv_conversions.t3tangent_to_ut3tangent` and `ut3tangent_to_t3tangent`; `common.tree_to_numpy`.
 - **Uniform signatures state the array's own shape and which slots are real**: `Spec(shape='(d,)+C+(n, N)', real='(mn[i], N[i])')`,
   and `value='mn'` for a mask (`docs/type_patterns.md`, section 5). `match_types` compares the masks and the padded widths of
@@ -507,6 +508,8 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **`allclose` of two forms of one large tensor** was `False` when they hold their scale in different cores (a left- and a right-orthogonal T3 of norm `1e8`).
+  It now spreads the scale evenly first (`t3_linalg.t3_even_out`, `ut3_linalg.ut3_even_out`).
 - **The T3-SVD with shared factors gave another tensor when the factors were tied only up to rounding** and had orthonormal rows, with errors as
   large as the tensor: the factors were orthogonalized one by one before the tie was made exact. It is made exact first.
 - **Uniform T3s with gaps between their real slots, as after `x + y`, were read wrongly** by `rank_adjustment_sweep`, by

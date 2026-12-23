@@ -552,26 +552,6 @@ def _require_tangent_at(
     layer._require_equal_frames(frame, p.frame, "LocalModel (the trial tangent and the model's frame)")
 
 
-def _tangent_at(
-        frame: Union[bvf.T3Frame, ubv.UT3Frame, t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # corewise: the point
-        raw: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
-        ],  # coordinates at frame
-) -> Union[bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent]:
-    '''Wrap raw backend coordinates as the frontend tangent of this frame's layer: a ragged pair of core tuples as a
-    :py:class:`~t3toolbox.tangent_vectors.T3Tangent`, a bare supercore pair as a
-    :py:class:`~t3toolbox.uniform_tangent_vectors.UT3Tangent` (whose masks are the frame's); at a corewise
-    model's point, the core-space vector.'''
-    if _is_corewise_frame(frame):
-        if _is_uniform_frame(frame):
-            return cv.UT3CorewiseTangent((raw[0], raw[1]), frame.shape, frame.masks)
-        return cv.T3CorewiseTangent(raw)
-    if _is_uniform_frame(frame):
-        return ubv.UT3Tangent(frame, (raw[0], raw[1]))
-    return bvf.T3Tangent(frame, raw)
-
-
 def _coordinates_of(
         p: Union[bvf.T3Tangent, ubv.UT3Tangent, cv.T3CorewiseTangent, cv.UT3CorewiseTangent],
 ) -> Tuple[

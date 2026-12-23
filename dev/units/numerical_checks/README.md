@@ -10,6 +10,21 @@ coordinates satisfy the gauge conditions (`docs/numerical_contracts.md`).
 **Kind of session.** A planning session with the maintainer (a design table), then independent work. **Size:**
 medium. **Depends on:** better after U2.
 
+## Where it stands, 2026-12-22
+
+Run again against the code. **Settled by the redesign or by U2's audit:** 2, 3 (tolerance by precision), 8 (`inner` gauges, so mirrored and mixed gauges give the
+right value; `allclose` of tangents compares vectors), 11 (single precision is kept), 13 (complex cores, out of scope). **Built or decided with the maintainer, 2026-12-22:**
+
+| Item | Outcome |
+|---|---|
+| 1 | `allclose` compares what an object represents. A base point is a point with its frame, so two frames of one point differ; `p.to_t3()` for the points alone |
+| 6 | `frames_equal` takes frames |
+| U18's 18 | `allclose` was `False` for a left- and a right-orthogonal form of one tensor of norm `1e8`: fixed by spreading the scale evenly over the cores first (`t3_even_out`). `(x - y).norm()` keeps the weakness, documented |
+| 4, 7, 10 | As they are: `x == x` is `True` by identity; `to_numpy` keeps the precision; the orthogonalizing methods stay on the class |
+| 9 | To U16, with a number: one tangent in two coordinates has weighted norms 37307 and 160555 |
+
+**Open:** 5 (the `U` store under `jit` against eager), 12 (one line of docs), 14 (guarded since). Small; for whoever is next here.
+
 ## Items
 
 Sources: `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `LF` =

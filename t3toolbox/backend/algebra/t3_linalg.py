@@ -160,6 +160,56 @@ def t3_sum_stack(
     return tuple(summed_tucker_cores), tuple(summed_tt_cores)
 
 
+def _evening_factors(
+        norms: Annotated[NDArray, Spec(shape='(m,)+C')],  # the norms of the m cores of a chain
+) -> Annotated[NDArray, Spec(shape='(m,)+C')]:  # product 1 over the cores; all ones where a core is zero
+    match_types(_evening_factors, locals())
+    xnp, _, _ = get_backend(False, tree_contains_jax(norms))
+    is_zero = norms == 0
+    logs = xnp.log(xnp.where(is_zero, 1.0, norms))
+    factors = xnp.where(xnp.any(is_zero, axis=0), 1.0, xnp.exp(xnp.mean(logs, axis=0) - logs))
+    return xnp.asarray(factors, dtype=norms.dtype)
+
+
+def t3_even_out(
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+]:
+    """The same tensor with the scale spread evenly: every core multiplied by a number, so that all have one norm. An
+    element of the stack with a zero core is left as it is.
+
+    For the difference of two T3s of nearly the same tensor. A left-orthogonal T3 holds its scale in the last core and
+    a right-orthogonal one in the first, and in the difference of the two the rounding errors grow like
+    ``eps ||x||**2``; evened out first, like ``eps ||x||``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> import t3toolbox.backend.algebra.t3_linalg as t3_linalg
+    >>> np.random.seed(0)
+    >>> x = 1e8 * t3t.TuckerTensorTrain.randn((8, 9, 10), (4, 5, 4), (1, 4, 4, 1))
+    >>> left, right = x.t3svd()[0], x.reverse().t3svd()[0].reverse()          # one tensor
+    >>> difference = t3t.TuckerTensorTrain(*t3_linalg.t3_even_out(left.data)) - t3t.TuckerTensorTrain(*t3_linalg.t3_even_out(right.data))
+    >>> print(bool((left - right).norm() < 1e-12 * x.norm()), bool(difference.norm() < 1e-12 * x.norm()))
+    False True
+    """
+    s = match_types(t3_even_out, locals())
+    xnp, _, _ = get_backend(False, tree_contains_jax(x))
+    tucker_cores, tt_cores = x
+    norms = xnp.stack([xnp.sqrt(xnp.sum(B * B, axis=(-2, -1))) for B in tucker_cores]
+                      + [xnp.sqrt(xnp.sum(G * G, axis=(-3, -2, -1))) for G in tt_cores])
+    f = _evening_factors(norms)
+    d = s['d']
+    return (tuple(f[i][..., None, None] * B for i, B in enumerate(tucker_cores)),
+            tuple(f[d + i][..., None, None, None] * G for i, G in enumerate(tt_cores)))
+
+
 def t3_scale(
         x: Tuple[
             Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],

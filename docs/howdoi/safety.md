@@ -532,7 +532,7 @@ ValueError: the coordinates are not gauged
 
 On stacked data the residuals have one entry per stack element; reduce with `.all()`. For two
 frames, [`frames_equal(frame_1, frame_2)`](#t3toolbox.safety.frames_equal) is the same-frame test,
-and it takes the raw arrays:
+on frames or on their raw arrays:
 
 ```python
 other = t3t.MANIFOLD.base_point(t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))).frame.data

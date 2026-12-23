@@ -2444,9 +2444,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ``||self - other|| <= atol + rtol * max(||self||, ||other||)``.
 
         The mathematical (tensor-level) equality check: whether ``x.to_dense() - y.to_dense()`` is small, without forming
-        them. So the boundary legs are closed with ones, as there, and may have different sizes (:doc:`/boundary_legs`). The difference is formed as a T3 (ranks add)
-        and its norm taken through orthogonalization -- numerically stable exactly when
-        ``self ~= other``, the optimization-residual case. Structural mismatches (shape / d / stack) raise, as for
+        them. So the boundary legs are closed with ones, as there, and may have different sizes (:doc:`/boundary_legs`). The difference is formed as a T3 (ranks add),
+        the scale of each operand first spread evenly over its cores, and its norm taken through orthogonalization: accurate
+        to rounding of the larger norm, whatever the two forms. Structural mismatches (shape / d / stack) raise, as for
         subtraction. The representation-level (bitwise) check is
         :py:meth:`corewise_equal`; ``==`` is intentionally not defined -- say which you mean.
         """
@@ -2455,7 +2455,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         if rtol is None:
             rtol = safety.comparison_rtol(self.data, other.data)
         atol = 0.0 if atol is None else atol
-        diff = (self - other).norm()
+        x, y = (TuckerTensorTrain(*ragged_linalg.t3_even_out(z.data)) for z in (self, other))
+        diff = (x - y).norm()
         use_jax = common.tree_contains_jax((self.data, other.data))
         xnp, _, _ = common.get_backend(False, use_jax)
         ref = xnp.maximum(self.norm(), other.norm())
@@ -2848,6 +2849,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         ``x.norm(left_boundary=a, right_boundary=b) = np.linalg.norm(x.to_dense(a, b))``, over the non-stack axes: a closed leg is
         contracted with its vector, an open leg (``None``) is an axis of the tensor. See :doc:`/boundary_legs`.
+
+        For the distance between two forms of nearly one tensor, ``(x - y).norm()`` can lose digits when the norm is large
+        and the two hold their scale in different cores, as a left- and a right-orthogonal T3 do: rounding errors then grow
+        like ``eps ||x||**2``. :py:meth:`allclose` does not;
+        :py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_even_out` on both first is the remedy.
 
         For corewise norm, see :func:`t3toolbox.backend.base.corewise.corewise_norm`
 

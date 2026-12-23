@@ -278,6 +278,29 @@ class TestTheFrontend(unittest.TestCase):
                     self.assertTrue(np.all(f(x).allclose(f(x.squash_tails()))))
                     self.assertFalse(np.any(f(x).allclose(f(y))))
 
+    def test_allclose_of_two_forms_of_a_large_tensor(self):
+        """A left- and a right-orthogonal form of one tensor; an element of the stack that is zero."""
+        for C in ((), (3,)):
+            x = T3.randn((8, 9, 10), (4, 5, 4), (1, 4, 4, 1), stack_shape=C)
+            x = x * (np.array([1e8, 0.0, 1e-8]) if C else 1e8)
+            left, right = x.t3svd()[0], x.reverse().t3svd()[0].reverse()
+            for f in (lambda z: z, lambda z: UT3.from_t3(z, n=6, r=5)):
+                with self.subTest(C=C, layer=type(f(x)).__name__):
+                    self.assertTrue(np.all(f(left).allclose(f(right))))
+                    np.testing.assert_array_equal(f(left).allclose(f(right * 1.001)), np.array([False, True, False]) if C else False)
+            even = T3(*t3_linalg.t3_even_out(left.data))
+            np.testing.assert_allclose(even.to_dense(), left.to_dense(), rtol=1e-10, atol=1e-6)
+            norms = np.array([np.sqrt((c ** 2).reshape(C + (-1,)).sum(axis=-1)) for c in even.tucker_cores + even.tt_cores])
+            norms = norms[:, ::2] if C else norms                       # the elements that are not zero
+            np.testing.assert_allclose(norms, np.broadcast_to(norms[0], norms.shape), rtol=1e-12)
+
+    def test_frames_equal_takes_frames(self):
+        x = T3.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+        for y in (x, UT3.from_t3(x, n=4, r=3)):
+            F, G = M.base_point(y).frame, M.base_point(y + y).frame
+            self.assertTrue(t3t.safety.frames_equal(F, M.base_point(y).frame))
+            self.assertFalse(t3t.safety.frames_equal(F, G))
+
     def test_checkers_follow_the_precision(self):
         x = T3.randn((20, 21, 22), (8, 9, 8), (1, 8, 8, 1))
         x = T3(*(tuple(c.astype(np.float32) for c in f) for f in x.data))

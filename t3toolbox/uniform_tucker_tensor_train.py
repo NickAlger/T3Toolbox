@@ -896,8 +896,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
         """True where the REPRESENTED tensors are numerically equal, per stack element:
         ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` (the uniform twin of
-        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.allclose`; the
-        difference-and-orthogonalized-norm route, stable when ``self ~= other``). Structural
+        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.allclose`; accurate
+        in the same way). Structural
         mismatches (shape / d / stack) raise, as for subtraction; the padded ranks and the boundary legs, closed with ones, need not match.
         The bitwise representation check is :py:meth:`corewise_equal`; ``==`` is intentionally
         not defined."""
@@ -906,7 +906,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         if rtol is None:
             rtol = safety.comparison_rtol(self.supercores + other.supercores)
         atol = 0.0 if atol is None else atol
-        diff = (self - other).norm()
+        diff = (_from_data(ut3_linalg.ut3_even_out(self.data)) - _from_data(ut3_linalg.ut3_even_out(other.data))).norm()
         use_jax = common.tree_contains_jax(self.supercores + other.supercores)
         xnp, _, _ = common.get_backend(False, use_jax)
         ref = xnp.maximum(self.norm(), other.norm())

@@ -263,20 +263,29 @@ def require(
         raise ValueError(message)
 
 
+def _real_content(
+        frame: typ.Any,  # a frame of either layer, or raw arrays
+) -> typ.Any:  # the arrays; a frame is known by its attributes, since this module imports no class
+    if hasattr(frame, 'apply_masks'):
+        return frame.apply_masks().data[:4]
+    return frame if isinstance(frame, (tuple, list)) or not hasattr(frame, 'up_tt_cores') else frame.data
+
+
 def frames_equal(
-        data1:  typ.Any,                     # a nested tuple of arrays, the real content only
+        data1:  typ.Any,                     # a frame of either layer, or a nested tuple of arrays, the real content only
         data2:  typ.Any,                     # the same
         rtol:   typ.Optional[float] = None,  # entry by entry, relative to data2's; None: the ambient tolerance
 ) -> bool:
-    '''Numerical equality of two frames given as nested core tuples (e.g. ``T3Frame.data``).
+    '''Numerical equality of two frames, given as frames or as nested core tuples (e.g. ``T3Frame.data``).
 
     The honest "same tangent space" test: two frames are the same iff their cores are equal. It accepts
     the value-equal-but-different-object frames a jit round-trip produces, while rejecting a genuinely
-    different frame. Contract: callers pass **real content only** -- a padded representation (the
+    different frame. Raw arrays are the **real content only**: a padded representation (the
     uniform layer) masks its supercores first (``ufv_apply_frame_masks``), so don't-care padding never
-    participates; this function itself is representation-agnostic and mask-ignorant.
+    participates; a ``UT3Frame`` is masked here.
     ``rtol`` defaults to the ambient tolerance for their precision (falling back to the defaults if
     unsafe -- this is a pure comparison, mode-agnostic).'''
+    data1, data2 = _real_content(data1), _real_content(data2)
     if rtol is None:
         tols = _safety.get() or _DEFAULT
         rtol = tols.rtol_single if _is_single((data1, data2)) else tols.rtol_double

@@ -23,6 +23,7 @@ Sources: `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `LF` 
 | 4 | The regularizer refuses a stacked point with a reason no longer true (`optimizers.py` near 608) (LF S12) | LF | read | message/D |
 | 5 | The singular-value weights page draft (`howdoi_draft_weights_singular_values/`, this folder), waiting on the Grasedyck-Kramer ideas; its mathematics was not checked by the maintainer | `carried_over.md` | — | Doc (parked) |
 | 6 | A Grasedyck-Kramer frame metric in a geometry; a `SingularValueRegularizer` | 08 §5c | — | parked feature |
+| 7 | The weighted metric of tangents (`weighted_norm`, `weighted_inner`) does not gauge, so its value depends on the coordinates that represent the vector: 37307 and 160555 for one vector, where `MANIFOLD.norm` gauges first. State it, or fix it | U13 item 9 | ran | D |
 
 ## Records not to plan from
 

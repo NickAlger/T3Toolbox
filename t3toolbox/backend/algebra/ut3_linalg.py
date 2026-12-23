@@ -46,6 +46,42 @@ __all__ = [
 ]
 
 
+def ut3_even_out(
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
+        Spec(name='masks')
+    ],
+]:
+    """The same tensor with the scale spread evenly over the cores: the uniform twin of
+    :py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_even_out`, whose docstring says what for."""
+    s = match_types(ut3_even_out, locals())
+    xnp, _, _ = get_backend(True, tree_contains_jax(x[:2]))
+    tk, tt = ut3_masking.ut3_apply_masks(x)
+    norms = xnp.concatenate([xnp.sqrt(xnp.sum(tk * tk, axis=(-2, -1))), xnp.sqrt(xnp.sum(tt * tt, axis=(-3, -2, -1)))])
+    f = t3_linalg._evening_factors(norms)
+    d = s['d']
+    return f[:d][..., None, None] * tk, f[d:][..., None, None, None] * tt, x[2], x[3]
+
+
 def ut3_scale(
         x: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
