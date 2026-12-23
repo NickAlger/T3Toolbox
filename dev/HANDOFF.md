@@ -37,11 +37,11 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 | When he chooses | U14 Rank 0, `d = 1`, non-minimal points, uneven stacks | seven small items, nearly all uniform; the zero tensor first | nothing | a short ruling, then a list | `units/degenerate_chains/` |
 | Performance, with U6 and U10 | U5 The contraction interpreters: speed and layout | needs its plan agreed | nothing | plan, then build | `units/contractions/` |
 | Performance | U6 A benchmark against 2026.5.0 at scale | ready | nothing | a list (investigation) | `units/benchmark/` |
-| Performance | U10 Performance options (plan, chunking, sharding, traced masks, tuning, open legs) | not planned; his scope is larger than listed | U6, U7 | with him, then build | `units/performance_options/` |
+| Performance | U10 Performance options (plan, chunking, sharding, traced masks, tuning, open legs) | not planned; his scope is larger than listed | U6 | with him, then build | `units/performance_options/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
 | Done | U9 The engine at its boundaries (messages; `inner` with a matrix) | built, archived 2026-12-23; open legs went to U10 | — | — | `archive/engine_boundaries_2026-12-23/` |
 | After U10's open legs | U11 Per-site data: the packed layout | not planned | U10, item 11 | with him, then build | `units/packed_layout/` |
-| When he chooses | U7 What padding may hold | not planned | nothing | a decision, then a list | `units/padding/` |
+| When he chooses | U7 What padding may hold | ruled 2026-12-23: nothing is promised; one display bug left | nothing | a decision, then a list | `units/padding/` |
 | When he chooses | U15 Shared factors: what "tied" promises | not planned | nothing | plan, then build | `units/shared_factors/` |
 | Late | U19 The API surface and names | not started | U2, most building | with him | `units/api_surface/` |
 | Late, by page | U21 How-do-I pages | the sampling pages can be written now | the unit each page names | writer and critic, then him | `units/howdoi/` |

@@ -4,6 +4,11 @@
 "Ragged and uniform"), nan and inf included; then the code that exists only to clean or compare padding. `CLAUDE.md`
 reserves new padding rules for the maintainer: "new rules or guards for padding are a decision for the maintainer".
 
+**Ruled by the maintainer, 2026-12-23:** "We promise nothing about the padding. If there is nan in the padding then a tensor may fail to be equal to itself and this is fine. It is the user's responsibility to
+make sure the padding is finite." So items 1 and 6 are parked (`dev/parked/README.md`), and `docs/uniform_equivalence_contract.md` ("The fill must be finite") stands as it is. Item 4 was withdrawn on
+2026-12-06, but for three small notes that are not about padding. Left: 5 (finite junk in a corewise start makes the first row's relative step wrong in the display, 0.00004 for 0.089; the fit is right); 2 and
+3 (proposed, not answered: leave the `out_mask` code to U17's rewrite of the uniform T3-SVD, and leave the tests as they are).
+
 **Kind of session.** A decision with the maintainer, then independent work. **Size:** medium. **Depends on:**
 nothing. **Waiting on it:** U10 (traced masks and the option to skip the engine's input masking need it).
 
