@@ -976,7 +976,7 @@ def ut3_unscale_modes(
     True
     """
     s = match_types(ut3_unscale_modes, locals(),
-                    notes={'scales': packing._packed_note(scales) if jets._is_packed_vectors(scales) else
+                    notes={'scales': packing._packed_note(scales) if packing._is_packed_vectors(scales) else
                                      "One scale per mode coordinate, packed to the supercores' N: pack them with "
                                      'packing.pack_vectors(scales, N=N).',
                            **_layer_note(x, 4, "ut3_unscale_modes is the uniform layer's function: x is a "

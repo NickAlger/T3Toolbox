@@ -350,7 +350,7 @@ class EntriesBatch(_Batch):
 def _sample_note(
         sample: Any,  # the sample of a batch, as given
 ) -> str:         # the sentence a parse adds to its refusals
-    if type(sample).__name__ == 'PackedVectors':
+    if packing._is_packed_vectors(sample):
         return 'A PackedVectors is the frontend\'s: its .unpack() is the ragged form, its .array the packed one.'
     return packing._JETS
 

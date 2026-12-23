@@ -31,7 +31,7 @@ weight, one number per block (a block weighted zero shows ``—``); a full weigh
 (the plain ``‖r_b‖ / ‖y_b‖``); a sample weighted zero counts in neither. The errors have
 the block shape: ``(d,) + F`` for probe (modes, then the jet axes ``F``), ``F`` for apply, ``()`` for entries; the
 records keep them in that shape. The printed layout follows the jet shape ``order`` (D4: given, never read off the
-model): with at most one jet variable it is the 2026.5.0 table -- modes in rows and the orders in columns
+model): with at most one jet variable it is one table: modes in rows and the orders in columns
 (``train|val`` cells) for probe along a line, a single axis in columns with ``train``/``val`` rows otherwise, a one-line
 scalar for a plain apply or entries fit; with two or more, one column per multi-index of the jet axes in row-major
 order (O-42). ``error_table=False`` prints the header lines only and changes no record.
@@ -106,7 +106,7 @@ def _format_matrix(
         val_err:    Optional[Annotated[NDArray, Spec(shape='(n_mode, n_order)')]],
         fmt:        str,
 ) -> str:
-    """The 2026.5.0 table of a ``(n_mode, n_order)`` matrix, layout chosen from its shape (Decision 2a)."""
+    """The table of a ``(n_mode, n_order)`` matrix, its layout chosen from its shape."""
     train_err = np.asarray(train_err)
     nm, no = train_err.shape
     w = len(fmt % 1.0)                                   # cell width (7 for %.1e)
@@ -179,7 +179,7 @@ def _format_table(
 ) -> str:
     """The relative-error table of arrays in the block shape (``(d,) + F`` probe, ``F`` apply, ``()``
     entries). With the jet shape ``order`` (``m = len(order)``), the leading ``ndim - m`` axes (none or one) are the
-    modes: at ``m <= 1`` the 2026.5.0 table (:py:func:`_format_matrix` of the ``(n_mode, n_order)`` matrix); at
+    modes: at ``m <= 1`` the table of the ``(n_mode, n_order)`` matrix (:py:func:`_format_matrix`); at
     ``m >= 2`` one column per multi-index of the jet axes, row-major (O-42), mode rows with ``train|val`` cells for
     probe, ``train`` / ``val`` rows for apply. Without ``order`` (a batch that names none), the axes are labelled by
     position: a scalar on one line, one axis in columns, else the first axis in rows and the others unfolded row-major
@@ -227,7 +227,7 @@ def _cg_symbol(info: "bopt.NewtonInfo") -> str:
 
 
 def _step_segment(info: "bopt.NewtonInfo") -> str:
-    """The step-control segment: ``ls k α … ‖Δx‖/‖x‖ …`` (line search; the 2026.2.0 text, byte for byte) or
+    """The step-control segment: ``ls k α … ‖Δx‖/‖x‖ …`` (line search) or
     ``TR Δ … ✓/✗ ‖Δx‖/‖x‖ …`` (trust region: the radius this trial was bounded by, accepted or rejected)."""
     if getattr(info, 'step_control', None) == 'trust_region' or getattr(info, 'tr_radius', None) is not None:
         verdict = {True: "✓", False: "✗"}.get(getattr(info, 'tr_accepted', None), "—")
@@ -417,7 +417,7 @@ def format_newton_iter(
     """Format one Newton iteration as a header line (a ``time`` line under it on a timed row) and the relative-error
     table (pure -- returns a string). The errors have the block shape (``(d,) + F`` probe, ``F`` apply, ``()``
     entries); ``order``, the jet shape, says which axes are the jets (D4: given explicitly, never read off the
-    model) and so the layout: the 2026.5.0 table for at most one jet variable, one column per multi-index in row-major
+    model) and so the layout: one table, modes against orders, for at most one jet variable, one column per multi-index in row-major
     order for two or more (O-42); without it the axes are labelled by position. ``error_table=False`` (or
     ``train_err=None``) gives the header lines alone. When a regularizer is attached the header splits the objective
     as ``obj = misfit + reg`` (``info.misfit`` / ``info.regularization``).

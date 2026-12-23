@@ -113,7 +113,7 @@ def _frame_dims(rframes):
 def _pack_frames(rframes, dims):
     N, nD, nU, rL, rR = dims
     packed = [ufc.t3frame_to_ut3frame(f, N=N, nD=nD, nU=nU, rL=rL, rR=rR) for f in rframes]
-    return packed[0] if len(packed) == 1 else ufo.ufv_stack(tuple(packed), 4)
+    return packed[0] if len(packed) == 1 else ufo.ufv_stack(tuple(packed))
 
 
 def _pack_centers(rcenters, dims):

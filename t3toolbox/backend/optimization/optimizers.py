@@ -115,7 +115,7 @@ def _prepare_jit_inputs(
 
     When ``use_jit`` but jax is unavailable: runs eager on numpy with a one-time warning (the library-wide
     jax-absent policy, ``common.jax_or_warn`` -- a script developed without jax and deployed with it must
-    run unchanged on both machines). Loud, not silent: the 2026.1.0 silent eager drop is what this replaces."""
+    run unchanged on both machines)."""
     if not use_jit:
         return x0, batch
     if not jax_or_warn('use_jit=True'):
@@ -978,7 +978,7 @@ class NewtonInfo:
     **converged** line (no CG / line search ran). The scalar subset (all but ``x_cores`` / ``lm`` / ``timing``) is
     what lands in ``stats['history']``.
 
-    Five strings (2026.3.0): ``newton_cg`` sets the first four on every row it emits, so a history consumer can
+    Five strings: ``newton_cg`` sets the first four on every row it emits, so a history consumer can
     filter by them, and ``stop_reason`` on its last row. All default to ``None``, so a hand-built row (a display
     test) needs none of them:
 
@@ -1152,7 +1152,7 @@ def _objective_resolution(
     The misfit's part is the fit's ``f_resolution`` (for least squares the cancellation error of
     ``1/2 <r, M r>``, ``eps (|y|_M |r|_M + |f|)`` with ``|v|_M = <v, M v>^(1/2)``, ``M`` with a draw's scale), queried
     here at the model's frame with its ``held``; the regularizer adds ``eps |rho|`` (the fit's covers the misfit
-    only; together they are the 2026.5.0 floor ``eps (|omega y| |omega r| + |f + rho|)``). ``eps`` is read off the dtype of the model's ``f``
+    only; together they are ``eps (|omega y| |omega r| + |f + rho|)``). ``eps`` is read off the dtype of the model's ``f``
     (TARGET_DECISIONS 8.4). The resolution is a scale estimate, so either route's ``|r|`` serves: the frame route's here
     sizes the point-route values the acceptance compares (D9) as well."""
     eps = _resolution_eps(lm.f)
@@ -1434,7 +1434,7 @@ def newton_cg(
       the ragged and uniform layers. It is the right reference after a **warm start**, whose initial
       gradient is deflated (the guess is already near the solution). An explicit ``'zero'`` on a geometry
       with no zero-point frame raises ``ValueError``.
-    * ``'warm_start'`` -- the initial gradient norm ``‖g(x0)‖`` (the 2026.2.0 default; ``1.0`` if it is 0,
+    * ``'warm_start'`` -- the initial gradient norm ``‖g(x0)‖`` (``1.0`` if it is 0,
       when x0 is stationary and the stop fires at once).
 
     **The start base point** (``start_base_point``). Iteration 0 linearizes at ``geom.base_point(x0)`` by default.
@@ -1480,8 +1480,8 @@ def newton_cg(
     misfit and regularization are :py:func:`point_objective`'s at the row's point, the values the step acceptance
     compares: the start's is one query, each later one the accepted trial's, carried, so on an accepted row the
     next row's objective is the trial's value itself and ``objective + delta_f`` equals it to the rounding of
-    ``delta_f``. (The 2026.2.0
-    ``stats['newton']`` is removed; it is ``newton_steps``.) ``hessian='switch'`` adds ``stats['hessian'] = 'switch'``,
+    ``delta_f``.
+    ``hessian='switch'`` adds ``stats['hessian'] = 'switch'``,
     ``stats['switch_track']`` (``'countable'`` or ``'all'``; ``None`` with ``switch_k=0``) and ``stats['switched_at']``,
     the index of the first row whose model is exact (``len(history)`` when the switch fired on the last row; ``0``
     with ``switch_k=0``; ``None`` if it never fired). ``timing=True`` adds ``stats['timing']`` (below).

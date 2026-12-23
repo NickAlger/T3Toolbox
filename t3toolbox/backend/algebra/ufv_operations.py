@@ -118,8 +118,7 @@ def ufv_coordinate_shapes(
 
 
 def ufv_leaf_structure(
-        d:             int,  # number of modes (length of the int-tuple `shape`)
-        n_supercores:  int,  # the number of supercores: 4 for a UT3Frame .data leaf
+        d: int,  # number of modes (length of the int-tuple `shape`)
 ) -> Tuple[Union[None, Tuple[None, ...]], ...]:  # leaf-structure template for stacking.apply_func_to_leaf_subtrees
     """Template marking one bv ``.data`` leaf ``(*supercores, shape, masks)`` for the tree machinery.
 
@@ -127,7 +126,7 @@ def ufv_leaf_structure(
     ``None`` there fails to match (an int tuple is a ``Sequence``, unlike the ndarray leaves, so the
     walker would recurse into it). Mirrors ``ut3_operations.ut3_leaf_structure``.
     """
-    return (None,) * n_supercores + ((None,) * d,) + ((None,) * N_MASKS,)
+    return (None,) * 4 + ((None,) * d,) + ((None,) * N_MASKS,)
 
 
 def _first_data_leaf(xx: Tuple) -> Tuple:  # drill to the first .data leaf without recursing into the int-tuple `shape`
@@ -139,9 +138,8 @@ def _first_data_leaf(xx: Tuple) -> Tuple:  # drill to the first .data leaf witho
 
 
 def ufv_unstack_axes(
-        data:          Tuple,          # (*supercores, shape, masks): n_supercores arrays, int-tuple, 4-tuple of masks
-        n_supercores:  int,            # the number of supercores: 4 for a frame
-        axes:          Sequence[int],  # the array axes to peel into tree levels (a CONTIGUOUS run within the stack)
+        data:  Tuple,          # (*supercores, shape, masks): 4 arrays, int-tuple, 4-tuple of masks
+        axes:  Sequence[int],  # the array axes to peel into tree levels (a CONTIGUOUS run within the stack)
 ) -> Tuple:  # nested tuple (shaped like the peeled axes) of bv .data leaves carrying the remaining stack
     """Unstack a bv ``.data`` tuple along the GIVEN array axes (a sub-run of the stack), leaving the rest.
 
@@ -149,23 +147,22 @@ def ufv_unstack_axes(
     positions; the masks' leading ``d`` vs ``d+1`` is irrelevant since only ``axes`` are touched); ``shape``
     is shared and replicated onto every leaf.
     """
-    supercores = tuple(data[:n_supercores])
-    shape      = data[n_supercores]
-    masks      = tuple(data[n_supercores + 1])
+    supercores = tuple(data[:4])
+    shape      = data[4]
+    masks      = tuple(data[5])
 
     tree = stacking.unstack(supercores + masks, axes=tuple(axes))
 
     return stacking.apply_func_to_leaf_subtrees(
         tree,
-        lambda leaf: tuple(leaf[:n_supercores]) + (shape, tuple(leaf[n_supercores:])),
-        (None,) * (n_supercores + len(masks)),
+        lambda leaf: tuple(leaf[:4]) + (shape, tuple(leaf[4:])),
+        (None,) * (4 + len(masks)),
     )
 
 
 def ufv_stack_axes(
-        xx:            Tuple,  # nested tuple (shaped like the stacked sub-run) of bv .data leaves
-        n_supercores:  int,    # the number of supercores: 4 for a frame
-        axes_start:    int,    # array axis the OUTERMOST new stack level lands on (others follow contiguously)
+        xx:          Tuple,  # nested tuple (shaped like the stacked sub-run) of bv .data leaves
+        axes_start:  int,    # array axis the OUTERMOST new stack level lands on (others follow contiguously)
 ) -> Tuple:                    # one stacked bv .data tuple (*supercores, shape, masks)
     """Stack an array-like tree of bv ``.data`` leaves onto a CONTIGUOUS run of array axes starting at
     ``axes_start``. Inverse of :py:func:`ufv_unstack_axes`.
@@ -176,18 +173,18 @@ def ufv_stack_axes(
     stacked in SEPARATE :py:func:`stacking.stack` calls so the host-numpy masks are not promoted to jax.
     """
     first = _first_data_leaf(xx)        # shape is shared across the stack -> read once (manual drill)
-    shape = first[n_supercores]
+    shape = first[4]
     d     = first[0].shape[0]
-    template = ufv_leaf_structure(d, n_supercores)
+    template = ufv_leaf_structure(d)
 
     shapes = []
-    stacking.apply_func_to_leaf_subtrees(xx, lambda leaf: shapes.append(tuple(leaf[n_supercores])), template)
+    stacking.apply_func_to_leaf_subtrees(xx, lambda leaf: shapes.append(tuple(leaf[4])), template)
     if len(set(shapes)) > 1:
         raise ValueError('a stack has one shape: the mode sizes N of its elements must be the same; got %s'
                          % sorted(set(shapes)))
 
-    sc_tree   = stacking.apply_func_to_leaf_subtrees(xx, lambda leaf: tuple(leaf[:n_supercores]), template)
-    mask_tree = stacking.apply_func_to_leaf_subtrees(xx, lambda leaf: tuple(leaf[n_supercores + 1]), template)
+    sc_tree   = stacking.apply_func_to_leaf_subtrees(xx, lambda leaf: tuple(leaf[:4]), template)
+    mask_tree = stacking.apply_func_to_leaf_subtrees(xx, lambda leaf: tuple(leaf[5]), template)
 
     num_levels = stacking.tree_depth(sc_tree) - 1   # minus the 1 flat-tuple leaf level
     axes = tuple(range(axes_start, axes_start + num_levels))
@@ -198,8 +195,7 @@ def ufv_stack_axes(
 
 
 def ufv_unstack(
-        data:          Tuple,  # (*supercores, shape, masks): n_supercores arrays, int-tuple, 4-tuple of masks
-        n_supercores:  int,    # the number of supercores: 4 for a frame
+        data: Tuple,  # (*supercores, shape, masks): 4 arrays, int-tuple, 4-tuple of masks
 ) -> Tuple:  # nested tuple (shaped like stack_shape) of unstacked bv .data leaves
     """Unstack a (stacked) bv ``.data`` tuple into an array-like tree of unstacked ones (the WHOLE stack).
 
@@ -208,16 +204,15 @@ def ufv_unstack(
     thin wrapper over :py:func:`ufv_unstack_axes` over the full stack.
     """
     stack_shape = data[0].shape[1:-2]   # first supercore is the tucker one: (d,)+stack+(n, N)
-    return ufv_unstack_axes(data, n_supercores, tuple(range(1, 1 + len(stack_shape))))
+    return ufv_unstack_axes(data, tuple(range(1, 1 + len(stack_shape))))
 
 
 def ufv_stack(
-        xx:            Tuple,  # nested tuple (shaped like stack_shape) of unstacked bv .data leaves
-        n_supercores:  int,    # the number of supercores: 4 for a frame
+        xx: Tuple,  # nested tuple (shaped like stack_shape) of unstacked bv .data leaves
 ) -> Tuple:                    # one stacked bv .data tuple (*supercores, shape, masks)
     """Stack an array-like tree of bv ``.data`` leaves into one (the WHOLE stack at axes ``1 ..``). Inverse
     of :py:func:`ufv_unstack`; thin wrapper over :py:func:`ufv_stack_axes` with ``axes_start = 1``."""
-    return ufv_stack_axes(xx, n_supercores, axes_start=1)
+    return ufv_stack_axes(xx, axes_start=1)
 
 
 def ufv_coordinates_sum_stack(

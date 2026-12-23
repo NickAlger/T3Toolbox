@@ -1440,7 +1440,7 @@ def _check_form(
         if isinstance(value, (tuple, list)):            # a container where one array is due
             raise TypeError('sampling_variables: the held %s is one array of shape %s; got a %s of length %d'
                             % (where, expected, type(value).__name__, len(value)))
-        if type(value).__name__ == 'PackedVectors':     # the frontend's class, by its type's name
+        if packing._is_packed_vectors(value):     # the frontend's class, by its type's name
             raise TypeError('sampling_variables: the held %s is one array of shape %s; got a PackedVectors (%s)'
                             % (where, expected, 'its .array is the packed array' if per is not None else
                                'the held %s has no mode axis; a PackedVectors holds a per-mode object' % where))

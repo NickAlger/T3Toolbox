@@ -110,6 +110,13 @@ __all__ = [
 ########    The form, and the conversions    ##############
 ###########################################################
 
+def _is_packed_vectors(
+        value: Any,  # anything a caller passed
+) -> bool:  # True for the frontend's PackedVectors
+    '''The frontend's ``PackedVectors``, recognised by its type's name: the backend does not import the frontend.'''
+    return type(value).__name__ == 'PackedVectors'
+
+
 def form_of(
         value: Union[Sequence[NDArray], NDArray],  # a per-mode object: only its container is read
 ) -> Literal['ragged', 'uniform']:  # anything else raises a TypeError
@@ -167,7 +174,7 @@ def _ragged_refusal_end(
     '''The end of a refusal where a per-mode object is due in the ragged form, a tuple or a list of ``d`` arrays, one
     per mode: one packed array is told :py:func:`unpack_vectors`, and the frontend's ``PackedVectors`` its own
     ``.unpack()``. The class is recognised by its type's name: the backend does not import the frontend.'''
-    if type(value).__name__ == 'PackedVectors':
+    if _is_packed_vectors(value):
         return '; got a PackedVectors (its .unpack() is the ragged form)'
     return '%s; got %s' % (_UNPACK, _given(value))
 
@@ -179,7 +186,7 @@ def _packed_refusal_end(
     '''The end of a refusal where the packed form, one array, is due: the frontend's ``PackedVectors`` is told its
     ``.array`` (recognised by its type's name, as in :py:func:`_ragged_refusal_end`: the backend does not import the
     frontend); anything else is named, then the fix.'''
-    if type(value).__name__ == 'PackedVectors':
+    if _is_packed_vectors(value):
         return '; got a PackedVectors (its .array is the packed array)'
     return '; got %s%s' % (_given(value), '' if fix is None else '; ' + fix)
 
@@ -211,7 +218,7 @@ def _ragged_note(
 ) -> Optional[str]:  # the way out for a packed array or a PackedVectors; None for anything else
     '''The sentence a parse adds to the refusal of a per-mode argument given packed: one array is told
     :py:func:`unpack_vectors`, the frontend's ``PackedVectors`` its ``.unpack()``.'''
-    if type(value).__name__ == 'PackedVectors':
+    if _is_packed_vectors(value):
         return 'A PackedVectors is packed: its .unpack() is the ragged form.'
     if _form(value) == 'uniform':
         return ('One array is the packed form, which has lost the widths N_i: for one packed array use '
@@ -222,7 +229,7 @@ def _ragged_note(
 def _packed_note(
         value: Any,  # an argument as given, where one array, the packed form, is due
 ) -> Optional[str]:  # the way out for a tuple, a list or a PackedVectors; None for anything else
-    if type(value).__name__ == 'PackedVectors':
+    if _is_packed_vectors(value):
         return 'A PackedVectors holds the packed array as its .array (and unpacks itself: .unpack()).'
     if _form(value) == 'ragged':
         return 'A tuple or a list is the ragged form already.'
@@ -426,7 +433,7 @@ _INDEX_RULE = "An index is numpy's multi-index: d integer arrays of one shape W,
 def _index_notes(
         index: Any,  # an index as given
 ) -> Dict[str, str]:  # the note of the index's refusals
-    if _form(index) == 'uniform' or type(index).__name__ == 'PackedVectors':
+    if _form(index) == 'uniform' or _is_packed_vectors(index):
         return {'index': 'For one array of shape (d,)+W, pass tuple(index).'}
     return {'index': _INDEX_RULE}
 
@@ -494,19 +501,19 @@ def _notes(
         elif name == 'index':
             if layer == 'ragged':
                 notes[name] = _index_notes(value)['index']
-            elif type(value).__name__ == 'PackedVectors':
+            elif _is_packed_vectors(value):
                 notes[name] = 'An index has no edge: it is one bare integer array, not a PackedVectors.'
             elif isinstance(value, (tuple, list)):
                 notes[name] = ("numpy's multi-index, a tuple or a list of d arrays, is the ragged form: pack it with "
                                't3toolbox.backend.sampling.packing.pack_index(index).')
         elif name == 'c' and not c_per_mode:
-            if type(value).__name__ == 'PackedVectors':
+            if _is_packed_vectors(value):
                 notes[name] = 'c has no mode axis: it is one array; a PackedVectors holds a per-mode object.'
         elif layer == 'ragged':
             note = _ragged_note(value) or (_JETS if name == 'ww' and jets else None)
             if note:
                 notes[name] = note
-        elif type(value).__name__ == 'PackedVectors':
+        elif _is_packed_vectors(value):
             notes[name] = _packed_note(value)
         elif isinstance(value, (tuple, list)):
             N = '%d' % np.shape(point[0])[-1] if held(point) and is_ndarray(point[0]) else 'N'

@@ -223,14 +223,6 @@ def _lowest_precision_dtype(
     return min(dtypes, key=lambda dtype: dtype.itemsize) if dtypes else None
 
 
-def _is_packed_vectors(
-        value: Any,  # anything a caller passed
-) -> bool:                                  # True for the frontend's PackedVectors
-    '''The frontend's ``PackedVectors``, recognised by its type's name: the backend does not import the frontend (as
-    ``packing._ragged_refusal_end`` does).'''
-    return type(value).__name__ == 'PackedVectors'
-
-
 def _require_ragged(
         value:  Any,  # a per-mode argument, as given
         name:   str,  # the public function, for the message
@@ -276,7 +268,7 @@ def _ragged_notes(**values: Any) -> dict:   # argument -> as given: the way out 
 
 def _either_form_notes(**values: Any) -> dict:   # argument -> as given: the way out for a PackedVectors
     return {name: 'A PackedVectors: its .unpack() is the ragged form, its .array the packed one.'
-            for name, value in values.items() if _is_packed_vectors(value)}
+            for name, value in values.items() if packing._is_packed_vectors(value)}
 
 
 def _one_array_notes(
@@ -284,9 +276,9 @@ def _one_array_notes(
         **values:  Any,  # argument -> as given
 ) -> dict:  # the way out for one array per mode, which is probe data
     twin = who.replace('apply', 'probe', 1).replace('entries', 'probe', 1)
-    return {name: 'One array per mode is probe data: call %s%s.' % (twin, ' on its .unpack()' if _is_packed_vectors(v)
+    return {name: 'One array per mode is probe data: call %s%s.' % (twin, ' on its .unpack()' if packing._is_packed_vectors(v)
                                                                     else '')
-            for name, v in values.items() if isinstance(v, (tuple, list)) or _is_packed_vectors(v)}
+            for name, v in values.items() if isinstance(v, (tuple, list)) or packing._is_packed_vectors(v)}
 
 
 _F_NOTE = 'Each array leads with the jet axes F = tuple(n+1 for n in order), exactly.'
@@ -384,7 +376,7 @@ def _read_block_weight(
     ``ValueError`` for another shape. ``None`` passes.'''
     if block_weight is None:
         return
-    if isinstance(block_weight, (tuple, list)) or _is_packed_vectors(block_weight):
+    if isinstance(block_weight, (tuple, list)) or packing._is_packed_vectors(block_weight):
         raise TypeError('%s: the block weight is one array of the block shape %s (a number for entries), the same on '
                         'both layouts, never a tuple or a list; got a %s'
                         % (name, expected, type(block_weight).__name__))

@@ -175,7 +175,7 @@ def utv_unstack_frame_stack(
     Inverse of :py:func:`utv_stack_frame_stack`."""
     s = match_types(utv_unstack_frame_stack, locals())
     n_tangent, n_frame = len(s['K']), len(s['C'])
-    frame_tree = ufv_operations.ufv_unstack(frame_data, 4)  # frame stack is all C
+    frame_tree = ufv_operations.ufv_unstack(frame_data)  # frame stack is all C
     coordinates_tree = stacking.unstack(tuple(coordinates), axes=tuple(range(1 + n_tangent, 1 + n_tangent + n_frame)))
     return _pair_leaves(frame_tree, coordinates_tree, n_frame)
 
@@ -212,7 +212,7 @@ def utv_stack_frame_stack(
     the layout :py:func:`utv_unstack_frame_stack` produces (its inverse)."""
     n_frame = _depth_to_pair(paired_tree)
     frame_tree, coordinates_tree = _unpair_leaves(paired_tree, n_frame)
-    frame_data = ufv_operations.ufv_stack(frame_tree, 4)                 # C at axes 1.. (frame stack = C)
+    frame_data = ufv_operations.ufv_stack(frame_tree)                    # C at axes 1.. (frame stack = C)
     n_tangent = ufv_operations._first_data_leaf(coordinates_tree)[0].ndim - 3 # |K| of a (V, H) leaf
     axes = tuple(range(1 + n_tangent, 1 + n_tangent + n_frame))              # C after K
     coordinates = tuple(stacking.stack(coordinates_tree, axes))

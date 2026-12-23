@@ -640,9 +640,9 @@ class UT3Frame(common.ExplicitEquality):
     def unstack(self):  # an array-like tree (shaped like C) of unstacked frames
         """Unstack over the stack ``C`` into a nested tuple of frames, shaped like ``C``."""
         return stacking.apply_func_to_leaf_subtrees(
-            ufv_operations.ufv_unstack(self.data, 4),
+            ufv_operations.ufv_unstack(self.data),
             _frame_of,
-            ufv_operations.ufv_leaf_structure(self.d, 4),
+            ufv_operations.ufv_leaf_structure(self.d),
         )
 
     @staticmethod
@@ -652,7 +652,7 @@ class UT3Frame(common.ExplicitEquality):
         """Stack a nested tuple of frames into one frame; the inverse of :py:meth:`unstack`. The masks may differ
         across the stack; the padded widths and ``shape`` may not."""
         data_tree = stacking.apply_func_to_leaf_subtrees(xx, lambda b: b.data, None)
-        return _frame_of(ufv_operations.ufv_stack(data_tree, 4))
+        return _frame_of(ufv_operations.ufv_stack(data_tree))
 
     # ------------------------------------------------------------- the sampling transposes
     def probe_transpose(
@@ -1131,7 +1131,7 @@ class UT3BasePoint(common.ExplicitEquality):
     def unstack(self):  # an array-like tree (shaped like C) of unstacked base points
         """Unstack over the stack ``C`` into a nested tuple of base points, shaped like ``C``."""
         paired = utv_operations.utv_unstack_frame_stack(self.frame.data, self.centers)
-        leaf_structure = (ufv_operations.ufv_leaf_structure(self.d, 4), (None, None))
+        leaf_structure = (ufv_operations.ufv_leaf_structure(self.d), (None, None))
         return stacking.apply_func_to_leaf_subtrees(
             paired, lambda fc: UT3BasePoint(_frame_of(fc[0]), tuple(fc[1])), leaf_structure)
 
@@ -1772,7 +1772,7 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
         """Unstack over ``C`` into a nested tuple shaped like ``C``; the leaves are at different frames, whose ranks
         may differ."""
         paired = utv_operations.utv_unstack_frame_stack(self.frame.data, self.coordinates)
-        leaf_structure = (ufv_operations.ufv_leaf_structure(self.d, 4), (None, None))
+        leaf_structure = (ufv_operations.ufv_leaf_structure(self.d), (None, None))
         return stacking.apply_func_to_leaf_subtrees(
             paired, lambda fv: type(self)(_frame_of(fv[0]), tuple(fv[1])), leaf_structure)
 

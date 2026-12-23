@@ -7,6 +7,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **`ufv_unstack`, `ufv_stack`, `ufv_unstack_axes`, `ufv_stack_axes` and `ufv_leaf_structure` have no `n_supercores`**: a frame has four stores.
 - **Boundary legs are not closed unasked.** `T3Frame.random_orthogonal` and its uniform twin return the end ranks they were asked for,
   where they returned 1. `consistency_residual` and `is_consistent` of a base point compare the tensors with their legs open: a point whose
   centers agreed only once a leg was summed was called consistent. `T3BasePoint.padded` and its uniform twin refuse a point with a wide leg,

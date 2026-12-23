@@ -471,7 +471,7 @@ def newton_cg(
     Both stopping tests are relative to a reference ‖g0‖. By default (``g0_reference=None``) a manifold
     geometry uses the gradient norm at the **zero tensor of x0's ranks** -- the right scale after a
     warm start, whose own initial gradient is deflated -- and a corewise geometry the warm-start ‖g(x0)‖;
-    ``g0_reference='warm_start'`` keeps the 2026.2.0 behaviour. The explicit overrides ``g0norm_newton`` /
+    ``g0_reference='warm_start'`` takes ‖g(x0)‖ on either. The explicit overrides ``g0norm_newton`` /
     ``g0norm_cg`` win, and ``cg_forcing_power`` trades more CG iterations per Newton step for fewer Newton
     steps (all detailed on the backend; ``docs/fitting_and_optimization.md`` §5).
 
