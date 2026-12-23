@@ -18,7 +18,8 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   its `ARCHIVED.md` first). Fitting is below, the optimizers above; `newton_cg(MANIFOLD, batch, x0)`; three batch classes
   that check themselves; the T3Polynomial dry port runs.
 - **And before:** the matcher arc and the reorganisation of `dev/` (2026-12-20).
-- **In progress: U8 with U14**, the boundary legs. Read `dev/units/boundary_conventions/README.md`: a framework is proposed and nothing of it is built.
+- **In progress: U8 with U14**, the boundary legs. **Read `dev/units/boundary_conventions/START_HERE.md`**: the architecture is decided, the defaults are proposed, nothing is built, and the
+  maintainer wants one more check before committing.
 
 ## The units of work
 
@@ -37,7 +38,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | Done | U13 Gauges, closeness and tolerances | done 2026-12-22, three small items left | better after U2 | plan, then build | `units/numerical_checks/` |
 | Done | U16 Weights and regularizers: the experimental folder | moved 2026-12-22; research items left | nothing | a decision, then a list | `units/weights/` |
-| **Now**, with U14 | U8 Boundary conventions across the library | a framework is proposed: `framework_2026-12-22.html`, then `true_and_cut_ends_2026-12-22.html`; the maintainer is reading | his decisions | with him, then a list | `units/boundary_conventions/` |
+| **Now**, with U14 | U8 Boundary conventions across the library | the architecture is decided, the defaults proposed (`START_HERE.md`) | one more check, then his go-ahead | with him, then a list | `units/boundary_conventions/` |
 | With U8 | U14 Rank 0, `d = 1` and non-minimal points | not planned | nothing | a ruling, then a list | `units/degenerate_chains/` |
 | Performance, with U6 and U10 | U5 The contraction interpreters: speed and layout | needs its plan agreed | nothing | plan, then build | `units/contractions/` |
 | Performance | U6 A benchmark against 2026.5.0 at scale | ready | nothing | a list (investigation) | `units/benchmark/` |
@@ -50,7 +51,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 | Late | U19 The API surface and names | not started | U2, most building | with him | `units/api_surface/` |
 | Late, by page | U21 How-do-I pages | the sampling pages can be written now | the unit each page names | writer and critic, then him | `units/howdoi/` |
 | Late | U22 Release documentation (P19) | not started | every interface-changing unit | with him | `units/release_docs/` |
-| Last | U23 Release mechanics | — | everything | his decisions | `units/release/` |
+| Last | U23 Release mechanics | — | everything | one more check, then his go-ahead | `units/release/` |
 
 **The order, as the maintainer set it on 2026-12-22.** The smaller, mostly mechanical units first: U18, the mechanical part of U17, U13, U16. U14 goes with
 U8, "because whether d=1 (or even d=0) make sense is connected to how the T3s are seen in their environments". U5, U6 and U10 are one chunk of work on

@@ -1,0 +1,54 @@
+# U8 with U14, boundary legs: where it stands
+
+_Written 2026-12-22 for the next session, before a planned compaction. Nothing of the design is built._
+
+## State
+
+The maintainer read the framework and the supplement, decided the architecture, and asked for an inventory of defaults. On the inventory he said (2026-12-22): "Ok, this broadly sounds right but **there is
+one more check I would like to do before committing to it**." He has not said what the check is. **Next: ask him, or hear it; do that check; build only after his go-ahead.**
+
+## Read, in this order
+
+1. `README.md` here, section "The framework": his decisions in his words.
+2. `defaults_2026-12-22.html`: the rule, the inventory, five questions, the order of work. **The current proposal.**
+3. `framework_2026-12-22.html`: the reasons. Its parts 6, 7 and 9 are partly overtaken: a wide leg no longer "needs a statement", and `x + y` does not stop on wide legs.
+4. `true_and_cut_ends_2026-12-22.html`: **not adopted** (a fact stored on the objects does not help the backend). Do not propose it again.
+5. `checks/`: numpy checks of every claim. `docs/contributor/boundary_internals.md` before touching code.
+
+## Decided (firm)
+
+- Objects store nothing about their ends. A function takes the environment it needs, of the type of the message a neighbouring piece would send in that task.
+- Defaults are local to each function, and name one fixed environment whatever the size of the leg. Ranks 1 and 0 are ordinary cases. Raising is acceptable where the meaning is unclear, but better avoided.
+- Older and still firm: legs of any size stay legal; nothing closes a wide leg unasked; joining uniform T3s with different masks is refused.
+
+## Proposed, "broadly right", not yet committed
+
+The rule: **a function that returns a value closes with ones; one that returns an object keeps its legs.** The answers I recommended:
+
+| | Question | Recommended |
+|---|---|---|
+| 1 | `x + y`, `x - y`, `sum_stack` | share the legs (the sum of the matrices of tensors; 1 + 1 stays 1); the sum that joins legs gets a name of its own; `from_canonical` returns legs of size 1 |
+| 2 | the geometry | loses its boundary arguments: the open environment is the only right one (50 functions) |
+| 3 | `x + 1.5` on wide legs | stops |
+| 4 | dense `Z` in `project_ambient` | read in the environment, ones by default: the tangent representing v -> <v closed, Z> |
+| 5 | spelling | `'open'`, `'ones'` or an array; no `None` |
+| 6 | separate: may `x - y` even out the scale of its cores? | yes. In float32 `(z - s).norm()` is off by 1e-1 of the norm at 7 modes, 4e-6 when evened (`t3_linalg.t3_even_out`); `allclose` already does it |
+
+Order of work: sums and `from_canonical` on both layers; the objects' defaults and the spelling; the geometry without arguments, `allclose` with them; `inner` with a matrix or a vector for each operand; then U9.
+
+## Facts worth not finding again
+
+- In the 56 how-do-I programs the default closes a wide leg in 50 places; 47 come from a sum or `from_canonical`.
+- At legs of size 1, `t3svd`, minimal ranks, base points and the metric give today's results with the legs kept (both layers). Sizes (0,1), (2,3), (4,1) work.
+- A gradient of values closed with ones, then `riesz` with the legs open, is right. So is `project_ambient` of `1 (x) Z (x) 1`.
+- Truncating with a leg open and closing afterwards can lose the closed tensor (error 1.0 against 1e-11): `x.squash_tails().t3svd()`; the docstring must say it.
+- Adding pieces with shared legs and joining them is wrong, silently if the ranks agree; with joined legs it is right.
+- `inner` with open legs on the uniform layer pairs real slots in order, and must: it has to agree with ragged.
+- U9: plain, dot, tilde and tilde-dot are the coefficients of one polynomial message (`checks/polynomial_message.py`). Not enough for the exact Hessian on the manifold (a term that is an inner product of two
+  chains; the lift needs a global norm) nor for shared factors.
+- Open, small: a tangent's `to_dense` can read `(K, r)` as `C + (r,)`; the environment belongs to the point, so `C` is the natural stack.
+
+## Done on 2026-12-22, all pushed on `matcher-arc`
+
+U2 archived. U18, U13, U16 (`t3toolbox.experimental.weights`) and the mechanical part of U17. Two silent wrong answers on wide legs fixed (`README.md`). The full suite, the doctests, the docs build and CI on both numpy
+versions passed on `f0f593696`; after it only notes, two names in `__all__` (docs build and doctests checked) and the archiving.
