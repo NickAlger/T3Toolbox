@@ -6,7 +6,7 @@ This folder is history: the unit's pages, moved here whole from `dev/units/numer
 
 | Items | Where |
 |---|---|
-| 5 (the `U` store under `jit` against eager) | U14, `dev/units/degenerate_chains/`, item 7 |
+| 5 (the `U` store under `jit` against eager) | U14, `dev/archive/degenerate_points_2026-12-23/`, item 7 |
 | 9 (weighted metrics do not gauge) | stated in the docstrings and `docs/weighting.md`: the weights are experimental |
 | 12 (one line of docs on the same-frame guard) | U22, `dev/units/release_docs/`, item 9 |
 | 14 (a float32 SVD that failed once) | guarded: `linalg._svd` falls back to double precision |
