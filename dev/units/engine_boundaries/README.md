@@ -21,6 +21,20 @@ biggest. **Depends on:** U8 (the conventions it must be given), U6 (measurements
 T2 and T6 of the simplification candidates were closed as settled on 2026-12-20, "but these are subject to
 re-consideration in graded boundary messages units" (the maintainer).
 
+## Built 2026-12-23: the messages, and `inner` with a matrix
+
+Items 1, 11 and 13 below. Report: `messages_2026-12-23.html`. What it is, for users: `docs/boundary_legs.md`, "Pieces that exchange messages"; for developers: `docs/contributor/boundary_internals.md`; the pin:
+`tests/test_sampling_messages.py`. Commits `4dfd17a65` (one entry per site, outgoing messages), `0d08213ff` (incoming messages), `98e4072c6` (`inner`).
+
+- **Item 11 needed nothing.** A base point can be read with its center at any site, so a piece with its own centers and the plain `nu` (in the `R` basis) that arrives is the point. The remark on `nu_L` below is true and was not needed.
+- **The checks in `checks/` were written against the engine before the build** (they read `mu[d]`, `left_boundary=`); they are the record and do not run on the library as it is.
+- **The exact Hessian on the manifold by pieces** (asked by the maintainer, 2026-12-23; not built, no caller). `J^T M J` and the misfit's curvature at a corewise point are done. Missing: the message of the second derivative of
+  `<grad f, Phi(theta)>`, a matrix polynomial `M + e1 M_dot`; and the lift treats the chain's last site apart, so a piece must know whether it ends the chain. The lift and the metric need an orthonormal frame, where each center core has the
+  norm of the whole tensor, so the damping's `|X|` may be local (reasoned, not run). Shared factors couple the sites of a group.
+- **Orthogonality:** the messages need none (`checks/not_orthonormal.py`). `z` and `g` of apply and entries by pieces need centers consistent with the frame, `Hc[i]` read at any site.
+- **Left in this unit:** 2 (open legs as sample axes or as a letter: waits for U6), 3 and 4 (only a frame at the engine's entry), 5, 6, 7, 8 (the exact Hessian on the manifold across a cut needs the inner product's matrix messages with
+  their dots), 9, 10, 12. Not started: a driver that runs the exchange (the maintainer was offered it and asked for the messages alone).
+
 ## The basis of the design: a message is one polynomial (agreed in U8)
 
 **Read `../boundary_conventions/framework_2026-12-22.html`, parts 2 and 3, first**, and run `../boundary_conventions/checks/polynomial_message.py`. The maintainer on it: "quite elegant". With `e1` moving the cores along a

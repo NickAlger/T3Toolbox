@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Messages at the ends of a chain</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+@media (max-width: 700px) { main { padding: 1rem .8rem 3rem; } table { font-size: .84rem; } th, td { padding: .35rem .4rem; overflow-wrap: break-word; } pre { font-size: .72rem; padding: .6rem; } h1 { font-size: 1.4rem; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Messages at the ends of a chain, and <code>inner</code> with a matrix</h1>
+<p class="meta">For Nick. 23 December 2026. The report on the build you approved ("go ahead and build it, and inner takes a matrix").</p>
+<p class="ask"><strong>Nothing here blocks on you.</strong> Part 5 lists four choices you might have made differently.</p>
+<h2>1. What was asked, and what was built</h2>
+<p>A piece of a chain can now be sampled and differentiated inside a network that moves too. What a neighbour sends is one polynomial in ε₁ (its cores move along the direction) and ε₂ (its inputs move along the seed):</p><pre><code>(mu, mu_dot, mu_tilde, mu_tilde_dot)       the coefficients of 1, ε₁, ε₂, ε₁ε₂;  None where one is zero</code></pre><table><thead><tr><th>Step you approved</th><th>Built</th></tr></thead><tbody><tr><td>1. One entry per site</td><td><code>mu[i]</code> is what arrives at site i from the left, <code>nu[i]</code> from the right. In the engine, in the dense reference and in the docs</td></tr><tr><td>2. New argument names</td><td><code>incoming_left</code>, <code>incoming_right</code> in <code>entries</code>, <code>apply</code>, <code>probe</code>, their transposes and Hessians, and the engine, on both layers</td></tr><tr><td>3. The four-place message</td><td>accepted by all of them, beside <code>&#x27;ones&#x27;</code>, <code>&#x27;open&#x27;</code> and a single vector</td></tr><tr><td>4. What a piece sends</td><td><code>&#x27;outgoing_left&#x27;</code>, <code>&#x27;outgoing_right&#x27;</code>, asked for like any variable</td></tr><tr><td>5. Tests and docs</td><td>two pieces against the whole; a worked exchange in <code>docs/boundary_legs.md</code></td></tr><tr><td>6. <code>inner</code></td><td>takes the matrix between the two legs, on both layers</td></tr></tbody></table><h2>2. The engine's rule</h2>
+<p>Every sweep used to start from the boundary vector or from a fixed zero. Now each starts from the coefficient of its own grade. The steps themselves did not change.</p><table><thead><tr><th>Sweep</th><th>Before</th><th>Now</th></tr></thead><tbody><tr><td><code>mu</code></td><td>the vector</td><td>the ε-free part</td></tr><tr><td><code>mu_dot</code></td><td>zero</td><td>the ε₁ part</td></tr><tr><td><code>mu_tilde</code> (probe)</td><td>zero</td><td>the ε₂ part</td></tr><tr><td><code>mu_tilde_dot</code></td><td>zero</td><td>the ε₁ε₂ part</td></tr><tr><td><code>nu_tilde</code> (apply, entries)</td><td>seed × vector</td><td>seed × the ε-free part of what arrives</td></tr></tbody></table><p>One closing formula gained a term: for apply, <code>J p = mu_dot · nu + mu · nu_dot</code>.</p><h2>3. How to see it working</h2><pre><code>from t3toolbox.backend.sampling.sampling_variables import sampling_variables as sample
+
+# a tangent v that varies in both pieces, cut in two
+v1, v2 = v.segment(0, 2), v.segment(2, 4)
+(to_right,), (to_left,) = (
+    sample(&#x27;probe&#x27;, v1.frame.data, ww[:2], (&#x27;outgoing_right&#x27;,), coordinates=v1.coordinates),
+    sample(&#x27;probe&#x27;, v2.frame.data, ww[2:], (&#x27;outgoing_left&#x27;,),  coordinates=v2.coordinates))
+
+v1.probe(ww[:2], incoming_right=to_left) + v2.probe(ww[2:], incoming_left=to_right)   # = v.probe(ww)</code></pre><p>The full example, with a transpose as well, is under "Pieces that exchange messages" in <code>docs/boundary_legs.md</code>.</p>
+<h2>4. How it was checked</h2>
+<p>A chain is cut in two, each piece is given what the other sends, and the result is compared with one call on the whole chain, which uses no message. The direction and the seed are in both pieces. Ragged and uniform, with and without jets, with stacks W, K and C: 220 comparisons, for <code>z</code>, <code>J p</code>, <code>g</code>, <code>Jᵀc</code>, <code>JᵀJ p</code> and the corewise curvature. To see that the test can fail, I removed one part of the message at a time:</p><table><thead><tr><th>Removed</th><th>What then fails</th></tr></thead><tbody><tr><td>the ε-free part</td><td>everything</td></tr><tr><td>the ε₁ part</td><td><code>J p</code>, <code>JᵀJ p</code>, curvature</td></tr><tr><td>the ε₂ part</td><td>for probe: <code>g</code>, <code>JᵀJ p</code>, curvature</td></tr><tr><td>the ε₁ε₂ part</td><td>for probe: curvature</td></tr></tbody></table><p><code>inner</code> with random matrices between legs of different sizes was compared with the dense sum, on both layers.</p><p>(runs)</p>
+<h2>5. Choices you might have made differently</h2><table><thead><tr><th></th><th>What I did</th><th>The alternative</th><th>To reverse</th></tr></thead><tbody><tr><td>A</td><td><strong>The tuple is spelled out in every signature</strong>, as our style asks: five lines more for each argument, in 72 functions. It is most of the 1000 lines the library grew by</td><td>one named type for a message, with the per-function part in a comment</td><td>a scripted change</td></tr><tr><td>B</td><td><strong>The inner product's derivatives take the matrix too</strong> (<code>t3_inner_product_corewise_transpose</code> and its Hessian), so that they stay the derivatives of the same <code>inner</code></td><td>keep a vector there</td><td>easy</td></tr><tr><td>C</td><td><code>inner</code> with a <strong>dense</strong> second operand refuses a matrix and says to squash or leave the leg open</td><td>give the dense array legs of its own</td><td>easy</td></tr><tr><td>D</td><td><strong>At a frame, the fourth place of an outgoing message is <code>None</code></strong> even when a direction and a seed are both given. There it means "not offered", not "zero". No quantity at a frame reads it</td><td>refuse such a request</td><td>easy</td></tr></tbody></table><h2>6. A better result than planned</h2>
+<p>I had told you that a piece of a base point without the last site would stay a limitation for apply and entries. It works. A base point can be read with its center at any site, so a piece with its own centers is the point, whatever stands to its right. This needs centers that are consistent with the frame, as the engine already asks of a whole chain. No message needs an orthonormal frame.</p>
+<h2>7. What will look different in your code</h2><table><thead><tr><th>Before</th><th>Now</th></tr></thead><tbody><tr><td><code>x.apply(ww, left_boundary=a)</code></td><td><code>x.apply(ww, incoming_left=a)</code></td></tr><tr><td><code>nu[i+1]</code></td><td><code>nu[i]</code></td></tr><tr><td><code>mu[-1]</code>, to pass on</td><td><code>&#x27;outgoing_right&#x27;</code> in <code>want</code></td></tr><tr><td><code>x.inner(y, left_boundary=a)</code></td><td><code>x.inner(y, left_boundary=np.outer(a, a))</code></td></tr></tbody></table><p>In the paper's notation, ν<sub>i</sub> is now <code>nu[i-1]</code>, as ξ<sub>i</sub> and η<sub>i</sub> already were. <code>to_dense</code>, <code>norm</code> and <code>squash_tails</code> are unchanged. In signatures, <code>Any</code> marks a place the function does not read. I also added a few words to <code>CLAUDE.md</code> where it names the boundary arguments.</p>
+<h2>8. Left alone</h2><table><thead><tr><th>What</th><th>Why</th></tr></thead><tbody><tr><td>The exact Hessian on the manifold across a cut</td><td>needs an inner product of two chains and its derivative, beyond this message</td></tr><tr><td>Shared Tucker factors across a cut</td><td>they couple all the sites of a group</td></tr><tr><td>Open legs as sample axes, or as a letter in the steps</td><td>waits for U6's measurements; the messages do not touch it</td></tr><tr><td>A function that runs the exchange</td><td>you did not ask for it; the docs show how</td></tr><tr><td><code>g</code> and <code>JᵀJ p</code> in one call with a tilde part</td><td>refused, as agreed</td></tr><tr><td>Speed</td><td>not measured. Each sweep runs one step fewer unless its outgoing end is read</td></tr></tbody></table></main></body></html>
