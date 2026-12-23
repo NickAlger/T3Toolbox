@@ -515,11 +515,11 @@ class TestBetweenTheLayers(unittest.TestCase):
     def gapped_point(self, d, stack):
         '''A uniform point whose masks have gaps (a padded sum) and junk in its padding, with its ragged twin.'''
         a, b = (t3.TuckerTensorTrain.randn(*STRUCTS[d], stack_shape=stack) for _ in range(2))
-        ux = (ut3.UniformTuckerTensorTrain.from_t3(a, **PAD[d]) + ut3.UniformTuckerTensorTrain.from_t3(b, **PAD[d]))
+        ux = ut3.UniformTuckerTensorTrain.from_t3(a, **PAD[d]).direct_sum(ut3.UniformTuckerTensorTrain.from_t3(b, **PAD[d]))
         real = common._supercore_real_slots(ut3_masking.ut3_apply_masks, ux.supercores, (ux.shape, ux.masks.data))
         tk, tt = (junk_padding(sc, m, self.rng) for sc, m in zip(ux.supercores, real))
         ux = ut3.UniformTuckerTensorTrain(tk, tt, ux.shape, ux.masks)
-        return ux, a + b
+        return ux, a.direct_sum(b)
 
     def test_the_round_trips_and_the_tensor(self):
         for d, (stack, K) in itertools.product(STRUCTS, [((), ()), ((2,), (3,))]):

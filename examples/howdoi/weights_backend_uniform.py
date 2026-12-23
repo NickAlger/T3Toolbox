@@ -40,7 +40,7 @@ inv = t3w_backend.ut3_reciprocal_weights(w)  # the padding stays zero
 print(np.allclose(ut3_to_dense(t3w_backend.ut3_absorb_weights(t3w_backend.ut3_absorb_weights(x, w), inv)),
                   ut3_to_dense(x)))
 
-xy = ut3_linalg.ut3_add(x, y)  # not squashed: boundary TT ranks 2
+xy = ut3_linalg.ut3_direct_sum(x, y)  # every rank adds, the boundary TT ranks too, as in the weights
 ws = t3w_backend.ut3_concatenate_weights(w, wy)
 print(np.allclose(ut3_to_dense(t3w_backend.ut3_absorb_weights(xy, ws)), XW + YW))
 

@@ -33,7 +33,7 @@ print(np.allclose(t3_to_dense(t3w_backend.t3_absorb_weights(t3w_backend.t3_absor
                   t3_to_dense(x)))
 
 ws = t3w_backend.t3_concatenate_weights(w, wy)
-print(np.allclose(t3_to_dense(t3w_backend.t3_absorb_weights(t3_linalg.t3_add(x, y), ws)), XW + YW))
+print(np.allclose(t3_to_dense(t3w_backend.t3_absorb_weights(t3_linalg.t3_direct_sum(x, y), ws)), XW + YW))
 wp = t3w_backend.t3_kronecker_weights(w, wy)
 print(np.allclose(t3_to_dense(t3w_backend.t3_absorb_weights(t3_linalg.t3_mult(x, y), wp)), XW * YW))
 

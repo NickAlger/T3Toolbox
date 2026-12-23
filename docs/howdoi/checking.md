@@ -420,10 +420,10 @@ True True
 Complete program: [checking_jax.py](../../examples/howdoi/checking_jax.py)
 
 jax computes in float32 unless [64-bit mode](numpy_jax.md#float32-and-float64) is enabled. Its results agree with a float64 oracle to
-a relative error of about `1e-7` to `1e-5`, and `allclose` with its default `rtol=1e-5` tells whether they do. Use it, and not
-`(z - s).norm()`: that distance is computed from cores whose scales differ, and in float32 its roundoff grows with the number of modes, from about `1e-6`
-of the norm at three modes to `1e-1` at seven. `allclose` spreads the scale evenly over the cores first
-([`t3_even_out`](#t3toolbox.backend.algebra.t3_linalg.t3_even_out)). For the size of the error, cast the cores to float64:
+a relative error of about `1e-7` to `1e-5`, and `allclose` with its default `rtol=1e-5` tells whether they do. For the size of the
+error, `(z - s).norm()` is accurate: a subtraction first spreads the scale of each operand evenly over its cores. On raw data call
+[`t3_even_out`](#t3toolbox.backend.algebra.t3_linalg.t3_even_out) on both before `t3_add`: two forms of one tensor may hold its scale in
+different cores, and the roundoff of the difference then grows with the number of modes, in float32 to `1e-1` of the norm at seven:
 
 ```python
 import numpy as np
@@ -445,7 +445,7 @@ print((z - s.to_jax()).norm() / s.norm() < 1e-5)  # the same distance in float32
 ```text
 True
 True
-False
+True
 ```
 
 The checkers do not compute a distance, and their residuals stay near float32 roundoff, about

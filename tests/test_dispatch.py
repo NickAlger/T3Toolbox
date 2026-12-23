@@ -2800,7 +2800,7 @@ class TestDispatch(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 3, 2, 3))
         y = t3.TuckerTensorTrain.randn((4, 5, 6), (3, 2, 2), (2, 2, 2, 3))
         ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x, r=4), ut3.UniformTuckerTensorTrain.from_t3(y)
-        s = (ux + uy).to_jax()                                   # legs 4 and 6, both end masks with gaps
+        s = ux.direct_sum(uy).to_jax()                                   # legs 4 and 6, both end masks with gaps
         a, b = jnp.array(np.random.randn(4)), jnp.array(np.random.randn(6))
         self.assert_jit_uniform(lambda u, va, vb: u.to_dense(va, vb), s, a, b)
         self.assert_jit_uniform(lambda u, va: u.to_dense(left_boundary=va, right_boundary=None), s, a)

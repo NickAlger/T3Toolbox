@@ -31,6 +31,7 @@ __all__ = [
     'ut3_even_out',
     'ut3_scale',
     'ut3_add',
+    'ut3_direct_sum',
     'ut3_sum_stack',
     'ut3_inner_product',
     'ut3_norm_orthogonalized',
@@ -150,6 +151,92 @@ def ut3_add(
         ],
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nx+ny, M)',            real='(mnx[i]⊕mny[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rx+ry, nx+ny, rx+ry)', real='(mq[i], mnx[i]⊕mny[i], mq[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nx+ny,)',   value='mnx⊕mny')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(rx+ry,)', value='mq')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # M = max(N, Ny); mq[i] = mrx[i]⊕mry[i] for 0 < i < d, but at the two ends mrx[i]⊕(no slot): the legs are shared
+    """The sum of two uniform Tucker tensor trains: the ranks and the masks are concatenated, and the boundary legs are
+    shared, the ``k``-th real slot of ``y``'s leg with the ``k``-th of ``x``'s. Their real sizes must agree
+    (``ValueError``). ``x`` and ``y`` need not share a padded width; the mode sizes ``shape`` and the stack must match.
+    The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_add`.
+    """
+    match_types(ut3_add, locals())
+    tk, tt, shape, (tkm, ttm) = ut3_direct_sum(x, y)
+    end_masks = [(x[3][1][k], y[3][1][k]) for k in (0, -1)]
+    tt, ttm = _share_boundary_legs(tt, ttm, *end_masks, 'ut3_add')
+    return tk, tt, shape, (tkm, ttm)
+
+
+def _share_boundary_legs(
+        tt:           Annotated[NDArray, Spec(shape='(d,)+S+(q, m, q)')],                                # the direct sum of some chains
+        tt_mask:      Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+S+(q,)')],                 # its mask
+        left_masks:   Annotated[Sequence[NDArray], Spec(tags='HOST bool', len='k', elm_shape='S+(a[i],)')],  # the chains' masks at the left leg
+        right_masks:  Annotated[Sequence[NDArray], Spec(tags='HOST bool', len='k', elm_shape='S+(b[i],)')],  # at the right leg
+        who:          str,                                                                               # the sum, for the message
+) -> Tuple[
+    Annotated[NDArray, Spec(shape='(d,)+S+(q, m, q)')],
+    Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+S+(q,)')],
+]:  # the real slots of an end: the first chain's
+    """A direct sum of chains with their boundary legs made one, the ``k``-th real slots of all of them in the ``k``-th real
+    slot of the first chain's leg."""
+    match_types(_share_boundary_legs, locals())
+    xnp, _, _ = get_backend(True, is_jax_ndarray(tt))
+
+    def onto_the_first(masks, side):   # HOST, S+(q, q): entry (x, a) is 1 where the leg's slot x goes to slot a
+        sizes = [sorted(set(np.asarray(m).sum(axis=-1).ravel().tolist())) for m in masks]
+        if any(size != sizes[0] for size in sizes) or len(sizes[0]) > 1:
+            raise ValueError('%s: a sum shares its boundary legs, so they need one size; the %s legs have sizes %s. A direct sum joins '
+                             'the legs; squash_tails closes them.' % (who, side, ', '.join(str(k) for size in sizes for k in size)))
+        columns = np.concatenate([ut3_zipper_boundary(None, m, masks[0], side, np.zeros(())) for m in masks], axis=-2)
+        others = np.zeros(columns.shape[:-1] + (columns.shape[-2] - columns.shape[-1],))
+        return np.concatenate([columns, others], axis=-1).astype(tt.dtype)
+
+    left, right = onto_the_first(left_masks, 'left'), onto_the_first(right_masks, 'right')
+    first = contractions.contract('Cxa,Cxib->Caib', left, tt[0])
+    tt = xnp.concatenate([first[None], tt[1:]], axis=0)
+    last = contractions.contract('Caix,Cxb->Caib', tt[-1], right)
+    tt = xnp.concatenate([tt[:-1], last[None]], axis=0)
+
+    new_mask = np.array(tt_mask)
+    for k, masks in ((0, left_masks), (-1, right_masks)):
+        new_mask[k] = False
+        new_mask[k][..., :masks[0].shape[-1]] = masks[0]
+    return tt, new_mask
+
+
+def ut3_direct_sum(
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nx, N)',      real='(mnx[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rx, nx, rx)', real='(mrx[i], mnx[i], mrx[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nx,)',   value='mnx')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(rx,)', value='mrx')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        y: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(ny, Ny)',     real='(mny[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(ry, ny, ry)', real='(mry[i], mny[i], mry[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(ny,)',   value='mny')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(ry,)', value='mry')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nx+ny, M)',            real='(mnx[i]⊕mny[i], N[i])')],
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rx+ry, nx+ny, rx+ry)', real='(mrx[i]⊕mry[i], mnx[i]⊕mny[i], mrx[i+1]⊕mry[i+1])')],
     Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
     Annotated[
@@ -160,12 +247,11 @@ def ut3_add(
         Spec(name='masks')
     ],
 ]:  # M = max(N, Ny); not squashed
-    """Add two uniform Tucker tensor trains (direct sum): concatenate Tucker supercores along the rank
-    axis, block-diagonalize the TT supercores, and concatenate the masks (``shape`` via OR). Vectorized
-    over ``(d,)+stack`` (the ``xnp.block`` acts on the last 3 axes). ``x`` and ``y`` need not share a
-    padded width; the mode sizes ``shape`` and the stack must match.
+    """The direct sum of two uniform chains: every rank adds, the boundary legs included, and the masks are concatenated.
+    The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_direct_sum`, whose docstring says what for;
+    :py:func:`ut3_add` shares the legs. ``x`` and ``y`` need not share a padded width.
     """
-    s = match_types(ut3_add, locals())
+    s = match_types(ut3_direct_sum, locals())
     use_jax = tree_contains_jax((x[:2], y[:2]))
     xnp, _, _ = get_backend(True, use_jax)
 
@@ -217,14 +303,13 @@ def ut3_sum_stack(
         ],
         Spec(name='masks')
     ],
-]:  # S what is kept of C; m[i], q[i]: the sums of n[i], r[i] over the axes summed, the boundary legs included
+]:  # S what is kept of C; m[i], q[i]: the sums of n[i], r[i] over the axes summed, but q[0] = r[0], q[d] = r[d]
     """Sum the represented dense tensors over stack axes, or over the whole stack: the genuine tensor sum, not a
     corewise sum. The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_sum_stack`.
 
     The ``k`` elements summed fold into the Tucker rank (merged) and into the TT ranks (block-diagonal), and the masks
-    are joined in the same order, so the ranks of the kept elements may still differ. The result is the direct sum of
-    the ``k`` chains, the boundary legs included: closed with ones it is the sum of the tensors closed with ones
-    (:doc:`/boundary_legs`).
+    are joined in the same order, so the ranks of the kept elements may still differ. The ``k`` chains share their
+    boundary legs, as in :py:func:`ut3_add`, so these need one size over the stack (:doc:`/boundary_legs`).
     """
     s = match_types(ut3_sum_stack, locals())
     xnp, _, _ = get_backend(True, tree_contains_jax(x[:2]))
@@ -248,8 +333,11 @@ def ut3_sum_stack(
     new_tk = gathered(xnp, tk).reshape(lead + (k * n, N))                                    # merged into the Tucker rank
     blocks = xnp.einsum('...saib,sx,sy,sz->...xayizb', gathered(xnp, tt), I_kk, I_kk, I_kk)  # block-diagonal in s
     new_tt = blocks.reshape(lead + (k * r, k * n, k * r))
-    new_masks = (gathered(np, tkm).reshape(lead + (k * n,)), gathered(np, ttm).reshape((s['d'] + 1,) + S + (k * r,)))
-    return new_tk, new_tt, shape, new_masks
+    ttm = gathered(np, ttm)                                                                  # (d+1,)+S+(k, r)
+    new_tt, new_ttm = _share_boundary_legs(
+        new_tt, ttm.reshape((s['d'] + 1,) + S + (k * r,)), [ttm[0][..., t, :] for t in range(k)],
+        [ttm[-1][..., t, :] for t in range(k)], 'ut3_sum_stack')
+    return new_tk, new_tt, shape, (gathered(np, tkm).reshape(lead + (k * n,)), new_ttm)
 
 
 def _ut3_inner_product_step(

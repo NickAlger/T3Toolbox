@@ -200,21 +200,15 @@ False True
 
 [`from_canonical`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_canonical) takes the
 factor matrices of a canonical (CP) decomposition, each of shape `(rank, N_i)`, rank first. Its
-boundary TT ranks equal the CP rank, not 1;
-[`squash_tails`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) brings them to 1
-without changing the tensor:
+Tucker ranks and inner TT ranks all equal the CP rank:
 
 ```python
 F = [np.random.randn(4, N) for N in (10, 11, 12)]  # CP rank 4
 c = t3t.TuckerTensorTrain.from_canonical(F)
 print(c.ranks, np.allclose(c.to_dense(), np.einsum('ri,rj,rk->ijk', *F)))
-
-c1 = c.squash_tails()
-print(c1.ranks, np.allclose(c1.to_dense(), c.to_dense()))
 ```
 
 ```text
-((4, 4, 4), (4, 4, 4, 4)) True
 ((4, 4, 4), (1, 4, 4, 1)) True
 ```
 

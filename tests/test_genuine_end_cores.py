@@ -351,14 +351,14 @@ class TestUniformOpen(_Open, unittest.TestCase):
         """An open leg whose mask has gaps (a sum) keeps its mask in the frame."""
         x = _point((4, 5, 6), (2, 3, 2), (2, 2, 2, 1))
         y = _point((4, 5, 6), (2, 2, 2), (1, 2, 2, 2))
-        s = ut3.UniformTuckerTensorTrain.from_t3(x) + ut3.UniformTuckerTensorTrain.from_t3(y)
+        s = ut3.UniformTuckerTensorTrain.from_t3(x).direct_sum(ut3.UniformTuckerTensorTrain.from_t3(y))
         self.assertFalse(np.array_equal(s.masks.tt_edge_mask[-1], np.sort(s.masks.tt_edge_mask[-1])[::-1]))
         p = ubv.ut3_orthogonal_representations(s, left_boundary=None, right_boundary=None)
         np.testing.assert_array_equal(p.frame.masks.frame_right_mask[-1], s.masks.tt_edge_mask[-1])
         np.testing.assert_array_equal(p.frame.masks.frame_left_mask[0], s.masks.tt_edge_mask[0])
         (q,) = _elements(p)
         self.assertLess(_orthonormality(q.frame.data), 1e-12)
-        S = (x + y).to_dense(left_boundary=None, right_boundary=None)
+        S = (x.direct_sum(y)).to_dense(left_boundary=None, right_boundary=None)
         np.testing.assert_allclose(p.to_ut3().to_dense(left_boundary=None, right_boundary=None), S, atol=1e-9)
         for term in _slot_terms(q.frame.data, q.centers):
             np.testing.assert_allclose(term, S, atol=1e-9)

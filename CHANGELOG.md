@@ -7,6 +7,12 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **Sums share their boundary legs.** `x + y`, `x - y` and `sum_stack`, on both layers, keep the sizes of the legs, which must agree;
+  the inner ranks add as before. Legs of size 1 stay 1, where they became 2 and had to be squashed. The sum that joins the legs, for adding a
+  chain piece by piece, is `direct_sum` (`t3_direct_sum`, `ut3_direct_sum`). `from_canonical` returns legs of size 1.
+- **`x + 1.5` refuses boundary legs wider than 1**, where the number depends on what stands beyond them. `t3_plus_scalar` takes `left_boundary` and `right_boundary`.
+- **`x - y` evens out the scale of its operands' cores first**, by powers of 2, so that `(x - y).norm()` is accurate for two forms of nearly
+  one tensor; in single precision it could be wrong by a tenth of the norm at 7 modes.
 - **A boundary vector in sampling is one vector or has every stack axis**, `(r,)` or `W + C + (r,)`. `C + (r,)`, one for each
   stack element, is refused: one vector per sample was read as that, without a word, when there were as many samples as elements. Repeat it over the samples:
   `np.broadcast_to(a, W + a.shape)`.
@@ -495,6 +501,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Added
 
+- **`allclose` of T3s takes `left_boundary` and `right_boundary`**, for both operands, as `to_dense` does.
 - **A dense tensor or a number on the left of a T3**: `X + x`, `X - x`, `1.5 + x`, `1.5 - x`. Python's `sum(xx)` now runs and starts from
   the number 0, which adds 1 to every rank; `sum(xx[1:], xx[0])` does not.
 - **Uniform T3s padded to different mode widths `N`** can be added, subtracted and compared, and have an `inner` and a `ut3_weighted_inner`.

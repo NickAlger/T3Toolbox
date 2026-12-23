@@ -61,7 +61,7 @@ are accepted, since only the ranks and the stack are checked, and give a differe
 **The `+` / `⊙` duality.** Two ways to combine weighted tensors map onto two elementary vector operations
 on the per-edge diagonals:
 
-- `A + B` → cores block-diagonal, ranks **add** → weights **`concatenate`** (`W_A.concatenate(W_B)`).
+- `A.direct_sum(B)` → cores block-diagonal, every rank **adds** → weights **`concatenate`** (`W_A.concatenate(W_B)`).
 - `A ⊙ B` (Hadamard) → cores Kronecker on internal legs, ranks **multiply** → weights **`kronecker`**
   (`W_A.kronecker(W_B)`).
 

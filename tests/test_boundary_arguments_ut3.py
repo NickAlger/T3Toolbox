@@ -103,10 +103,10 @@ class _Case(unittest.TestCase):
         return t3.TuckerTensorTrain(tucker, tt)
 
     def gappy_sum(self, shape, tucker_ranks, tt_ranks, stack_shape, extra=2):
-        """x + y with x padded ``extra`` wider than its ranks, so both end masks of the sum have gaps."""
+        """The direct sum of x and y, x padded ``extra`` wider than its ranks, so both end masks of the sum have gaps."""
         x = self.randn_t3(shape, tucker_ranks, tt_ranks, stack_shape)
         y = self.randn_t3(shape, tucker_ranks, tuple(r + 1 for r in tt_ranks), stack_shape)
-        tk, tt, shape, masks = ut3_linalg.ut3_add(UT3.from_t3(x, r=max(tt_ranks) + extra).data, UT3.from_t3(y).data)
+        tk, tt, shape, masks = ut3_linalg.ut3_direct_sum(UT3.from_t3(x, r=max(tt_ranks) + extra).data, UT3.from_t3(y).data)
         s = UT3(tk, tt, shape, ut3.UT3Masks(*masks))      # the backend sum: the frontend + once squashed it
         for end in (0, -1):
             mask = s.masks.tt_edge_mask[end]
@@ -214,9 +214,9 @@ class TestDenseAndSquash(_Case):
         y = self.randn_t3((4, 5, 6), (2, 3, 2), (3, 2, 2, 1), ())
         ux, uy = UT3.from_t3(x), UT3.from_t3(y)
         self.assertEqual(ux.tt_ranks.tolist(), [2, 3, 3, 3])                      # from_t3 keeps the legs
-        self.assertEqual((ux + uy).tt_ranks.tolist(), [5, 5, 5, 4])                # + is the direct sum
-        self.assertEqual(UT3.stack([ux, ux]).sum_stack().tt_ranks.tolist(), [4, 6, 6, 6])
-        np.testing.assert_allclose((ux + uy).to_dense(None, None), (x + y).to_dense(None, None), atol=1e-10)
+        self.assertEqual(ux.direct_sum(uy).tt_ranks.tolist(), [5, 5, 5, 4])
+        self.assertEqual(UT3.stack([ux, ux]).sum_stack().tt_ranks.tolist(), [2, 6, 6, 3])            # a sum shares the legs
+        np.testing.assert_allclose(ux.direct_sum(uy).to_dense(None, None), x.direct_sum(y).to_dense(None, None), atol=1e-10)
 
 
 class TestInnerAndNorm(_Case):
@@ -237,9 +237,9 @@ class TestInnerAndNorm(_Case):
     def test_open_legs_pair_real_slots_across_different_layouts(self):
         x = self.randn_t3((4, 5, 6), (2, 3, 2), (2, 3, 3, 3), ())
         y = self.randn_t3((4, 5, 6), (3, 2, 2), (2, 2, 2, 3), ())
-        u = UT3.from_t3(x) + UT3.from_t3(y)                                       # gaps in one place
-        v = UT3.from_t3(y, r=7) + UT3.from_t3(x)                                  # in another, at another width
-        expected = np.sum((x + y).to_dense(None, None) * (y + x).to_dense(None, None))
+        u = UT3.from_t3(x).direct_sum(UT3.from_t3(y))                                       # gaps in one place
+        v = UT3.from_t3(y, r=7).direct_sum(UT3.from_t3(x))                                  # in another, at another width
+        expected = np.sum(x.direct_sum(y).to_dense(None, None) * y.direct_sum(x).to_dense(None, None))
         for orth in (True, False):
             np.testing.assert_allclose(u.inner(v, orth, None, None), expected, rtol=1e-10)
 
@@ -281,13 +281,13 @@ class TestTruncation(_Case):
             tk, tt = x.data
             return t3.TuckerTensorTrain((tk[0], tk[0], tk[2]), tt)
         x, y = tied((2, 3, 3, 2)), tied((3, 2, 2, 3))
-        s = UT3.from_t3(x, r=5) + UT3.from_t3(y)                                  # gaps, and still tied
+        s = UT3.from_t3(x, r=5).direct_sum(UT3.from_t3(y))                                  # gaps, and still tied
         a, _ = self.vectors(s)
         sharing = (0, 0, 1)
         self.assertTrue(bool(s.has_shared_tucker_factors(sharing)))
         expected = self.expected(s, a, None)
         y_u, ss_tucker, _ = s.t3svd(sharing=sharing, left_boundary=a, right_boundary=None)
-        y_r, _, _ = (x + y).t3svd(sharing=sharing, left_boundary=a, right_boundary=None)
+        y_r, _, _ = x.direct_sum(y).t3svd(sharing=sharing, left_boundary=a, right_boundary=None)
         np.testing.assert_allclose(y_u.to_dense('ones', None), expected, atol=1e-9)
         self.assertEqual(tuple(y_u.tt_ranks.tolist()), y_r.tt_ranks)
         self.assertTrue(bool(y_u.has_shared_tucker_factors(sharing)))

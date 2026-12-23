@@ -605,7 +605,7 @@ class TestTangentVectors(unittest.TestCase):
         for fam_t, fam_f in zip(frame_t + var_t, frame_f + var_f):
             self._equal_cores(fam_t, fam_f)
 
-        y = (x + x).data                                             # boundary bonds become 2
+        y = x.direct_sum(x).data                                     # boundary bonds become 2
         self.assertEqual(np.asarray(y[1][0]).shape[-3], 2)
         frame_t2 = fvc.t3_orthogonal_representations(y)[0]
         self.assertEqual(np.asarray(frame_t2[2][0]).shape[-3], 1)    # left-chain boundary squashed

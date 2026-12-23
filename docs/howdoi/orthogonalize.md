@@ -161,24 +161,23 @@ True True
 True True
 ```
 
-The norm reading needs the boundary TT ranks to be 1. A sum has boundary ranks 2, and
-orthogonalizing keeps them; the checkers still say `True`, but the center core no longer holds the
-norm. [`squash_tails`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) first:
+The norm reading needs the boundary TT ranks to be 1. Orthogonalizing keeps wider ones; the checkers still say
+`True`, but the center core no longer holds the norm of `to_dense()`. [`squash_tails`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) first:
 
 ```python
-s = x + x
+s = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (2, 3, 2, 2))
 print(s.tt_ranks)
 y = s.orthogonalize_relative_to_tt_core(2)
-print(y.is_left_orthogonal(), np.isclose(np.linalg.norm(y.tt_cores[2]), 2 * np.linalg.norm(X)))
+print(y.is_left_orthogonal(), np.isclose(np.linalg.norm(y.tt_cores[2]), np.linalg.norm(s.to_dense())))
 
 y = s.squash_tails().orthogonalize_relative_to_tt_core(2)
-print(y.tt_ranks, np.isclose(np.linalg.norm(y.tt_cores[2]), 2 * np.linalg.norm(X)))
+print(y.tt_ranks, np.isclose(np.linalg.norm(y.tt_cores[2]), np.linalg.norm(s.to_dense())))
 ```
 
 ```text
-(2, 6, 4, 2)
+(2, 3, 2, 2)
 True False
-(1, 6, 4, 1) True
+(1, 3, 2, 1) True
 ```
 
 You do not need any of this to get a norm: [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm)
@@ -284,7 +283,7 @@ zero singular values of the remaining core. Removing it needs a tolerance:
 
 ```python
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-s = (x + x).squash_tails()
+s = x + x
 print(s.down_orthogonalize_tucker_cores().left_orthogonalize_tt_cores().ranks)
 print(s.t3svd()[0].ranks, s.t3svd(rtol=1e-10)[0].ranks)
 ```
@@ -327,13 +326,13 @@ False
 False False
 ```
 
-`is_right_orthogonal` alone is not enough: a sum has boundary TT ranks 2, and its right form passes
+`is_right_orthogonal` alone is not enough: the right form of a T3 with wider boundary TT ranks passes
 the check. `t3svd` closes the boundary legs with ones, which contracts a vector into the end core and
 spoils its orthogonality, so with `assume_orthogonal=True` it refuses such a leg. Squash the legs
 first, then orthogonalize:
 
 ```python
-s = x + t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+s = t3t.TuckerTensorTrain.randn((10, 11, 12), (6, 10, 4), (2, 6, 4, 2))
 b, _, _ = s.t3svd(max_tt_ranks=2)
 sr = s.down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores()
 print(sr.is_right_orthogonal(), sr.tt_ranks)

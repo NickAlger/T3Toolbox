@@ -198,8 +198,8 @@ print(same.shape, bool(same.all()))
 ### Sum over the stack
 
 [`sum_stack`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack) adds the tensors of a
-stack. It is a sum of `S` tensors, so the ranks grow `S`-fold, the boundary TT ranks too
-([boundary legs](../boundary_legs.md)). With `axis` it sums over those stack axes and keeps the
+stack. It is a sum of `S` tensors, so the ranks grow `S`-fold, all but the two boundary
+TT ranks ([boundary legs](../boundary_legs.md)). With `axis` it sums over those stack axes and keeps the
 rest:
 
 ```python
@@ -213,9 +213,9 @@ print(np.allclose(s.to_dense(), XS.sum(axis=(0, 1))))
 ```
 
 ```text
-(3,) (6, 10, 4) (2, 6, 4, 2)
+(3,) (6, 10, 4) (1, 6, 4, 1)
 True
-() (18, 30, 12) (6, 18, 12, 6)
+() (18, 30, 12) (1, 18, 12, 1)
 True
 ```
 
@@ -647,7 +647,7 @@ print(np.allclose(ut3_to_dense(ut3_operations.ut3_stack(xx)), XS))
 print(ut3_linalg.ut3_norm(xs).shape)
 s = ut3_linalg.ut3_sum_stack(xs)
 print(np.allclose(ut3_to_dense(s), XS.sum(axis=0)))
-print(np.allclose(ut3_to_dense(ut3_operations.ut3_squash_tails(s)), XS.sum(axis=0)))
+print(s[3][1].sum(axis=-1))
 ```
 
 ```text
@@ -656,12 +656,10 @@ print(np.allclose(ut3_to_dense(ut3_operations.ut3_squash_tails(s)), XS.sum(axis=
 True
 (2,)
 True
-True
+[1 6 4 1]
 ```
 
-The sum keeps boundary TT ranks of `S` times the original, here 2, as the frontend `sum_stack` does;
-[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) brings them back to 1 without
-changing the tensor.
+The TT ranks of the sum, read from its mask, are `S` times the original, all but the two boundary ranks.
 
 ## Backend: tangent vectors
 

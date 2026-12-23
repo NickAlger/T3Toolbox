@@ -873,7 +873,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
                         self.check_relerr(x_dense2, x_dense)
 
                         self.assertEqual((RANK,)*len(SHAPE), x.tucker_ranks)
-                        self.assertEqual((RANK,)*(len(SHAPE)+1), x.tt_ranks)
+                        self.assertEqual((1,) + (RANK,)*(len(SHAPE)-1) + (1,), x.tt_ranks)
 
     def test_from_tensor_train(self):
         tt_structures = [
@@ -1085,7 +1085,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
 
         for STRUCTURE, OTHER_RANKS in zip(structures, other_ranks):
             for OP in ['PLUS', 'MINUS', 'MUL']:
-                x = t3.TuckerTensorTrain.randn(*STRUCTURE, use_jax=False)
+                wide = t3.TuckerTensorTrain.randn(*STRUCTURE, use_jax=False)
                 for OTHER_TYPE in [
                     'SCALAR', 'NUMPY_SCALAR', 'JAX_SCALAR',
                     'NUMPY_DENSE', 'JAX_DENSE',
@@ -1094,6 +1094,11 @@ class TestTuckerTensorTrain(unittest.TestCase):
                     with self.subTest(
                             STRUCTURE=STRUCTURE, OTHER_RANKS=OTHER_RANKS,
                             OP=OP, OTHER_TYPE=OTHER_TYPE):
+                        x = wide
+                        if 'SCALAR' in OTHER_TYPE and OP != 'MUL':      # what it means to add a number depends on what closes a wide leg
+                            with self.assertRaisesRegex(ValueError, 'depends on what stands beyond'):
+                                x + 3.2
+                            x = wide.squash_tails()
                         if OTHER_TYPE == 'SCALAR':
                             y = 3.2
 
@@ -1122,6 +1127,12 @@ class TestTuckerTensorTrain(unittest.TestCase):
                             raise ValueError
 
 
+                        if OTHER_TYPE.endswith('T3') and OP != 'MUL':    # the legs are shared: the sizes of y's agree with x's
+                            with self.assertRaisesRegex(ValueError, 'shares its boundary legs'):
+                                x + y
+                            y_ranks = STRUCTURE[2][:1] + OTHER_RANKS[1][1:-1] + STRUCTURE[2][-1:]
+                            y = t3.TuckerTensorTrain.randn(STRUCTURE[0], OTHER_RANKS[0], y_ranks, STRUCTURE[3], use_jax=OTHER_TYPE == 'JAX_T3')
+
                         if OP == 'PLUS':
                             x_op_y = x + y
                             self.check_relerr(_td(x) + _td(y), _td(x_op_y))
@@ -1142,7 +1153,10 @@ class TestTuckerTensorTrain(unittest.TestCase):
                         if OTHER_TYPE == 'NUMPY_T3' or OTHER_TYPE == 'JAX_T3':
                             if OP == 'PLUS' or OP == 'MINUS':
                                 sum_tucker_ranks = tuple(nx + ny for nx, ny in zip(STRUCTURE[1], OTHER_RANKS[0]))
-                                sum_tt_ranks = tuple(rx + ry for rx, ry in zip(STRUCTURE[2], OTHER_RANKS[1]))
+                                inner = tuple(rx + ry for rx, ry in zip(STRUCTURE[2], OTHER_RANKS[1]))[1:-1]
+                                sum_tt_ranks = STRUCTURE[2][:1] + inner + STRUCTURE[2][-1:]
+                                np.testing.assert_allclose(x_op_y.to_dense(None, None), (x.to_dense(None, None) + y.to_dense(None, None)
+                                                           if OP == 'PLUS' else x.to_dense(None, None) - y.to_dense(None, None)), atol=1e-8)
                                 self.assertEqual(sum_tucker_ranks, x_op_y.tucker_ranks)
                                 self.assertEqual(sum_tt_ranks, x_op_y.tt_ranks)
 
@@ -1334,7 +1348,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
 
                         self.assertEqual(kept, y.stack_shape)
                         self.assertEqual(tuple(S * n for n in tucker_ranks), y.tucker_ranks)
-                        expected_tt_ranks = tuple(S * r for r in tt_ranks)   # a direct sum: the legs too
+                        expected_tt_ranks = tt_ranks[:1] + tuple(S * r for r in tt_ranks[1:-1]) + tt_ranks[-1:]   # the legs are shared
                         self.assertEqual(expected_tt_ranks, y.tt_ranks)
 
     def test_sum_stack_corewise(self):

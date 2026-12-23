@@ -37,7 +37,7 @@ Complete program: [rounding_t3.py](../../examples/howdoi/rounding_t3.py)
 
 ### Round losslessly
 
-A sum adds the ranks, and some of the added rank is redundant. `t3svd()` with no arguments removes
+A sum adds the ranks, and some of the added rank can be redundant. `t3svd()` with no arguments removes
 it and leaves the tensor unchanged:
 
 ```python
@@ -46,7 +46,7 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  # shape, Tucker ranks, TT ranks
-y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
+y = t3t.TuckerTensorTrain.randn((10, 11, 12), (8, 3, 3), (1, 8, 3, 1))
 z = x + y
 Z = z.to_dense()  # dense copy, used only to check the results
 
@@ -59,25 +59,17 @@ print(np.allclose(z_exact.to_dense(), Z))
 ```
 
 ```text
-((5, 8, 4), (2, 5, 4, 2)) False
-((5, 8, 4), (1, 5, 4, 1))
-((5, 8, 4), (1, 5, 4, 1)) True
+((11, 8, 5), (1, 11, 5, 1)) False
+((10, 8, 5), (1, 10, 5, 1))
+((10, 8, 5), (1, 10, 5, 1)) True
 True
 ```
 
 [`minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks) are the
 smallest ranks that any T3 with these core shapes could need, computed from the shapes alone. Here
-only the boundary TT ranks were redundant, and
-[`squash_tails`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) fixes those
-without an SVD:
-
-```python
-print(z.squash_tails().ranks)
-```
-
-```text
-((5, 8, 4), (1, 5, 4, 1))
-```
+mode 0 has size 10, which bounds its Tucker rank and the bond next to it. Boundary TT
+ranks above 1 are part of the T3 and are kept;
+[`squash_tails`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) sums over them first.
 
 ### Rank that is redundant only numerically
 
@@ -88,7 +80,7 @@ tolerance to drop them;
 detects the case:
 
 ```python
-d = (x + x).squash_tails()
+d = x + x
 print(d.has_minimal_ranks(), d.has_numerically_minimal_ranks())
 
 d_exact, ss_tucker, ss_tt = d.t3svd()
@@ -128,10 +120,10 @@ print(f'relative error {error / np.linalg.norm(Z):.2f}')
 ```
 
 ```text
-[5, 8, 4] [1, 5, 4, 1]
+[10, 8, 5] [1, 10, 5, 1]
 ((4, 4, 3), (1, 3, 3, 1))
 True
-relative error 0.07
+relative error 0.32
 ```
 
 ### Minimal ranks after a cap
@@ -406,7 +398,7 @@ with `d` and `d + 1` singular-value arrays:
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ranks, t3_linalg, t3_operations, t3_svd
+from t3toolbox.backend.algebra import ranks, t3_linalg, t3_svd
 from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 
@@ -418,12 +410,11 @@ def ranks_of(x):  # (Tucker ranks, TT ranks) of raw T3 data
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).data
-y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1)).data
+y = t3t.TuckerTensorTrain.randn((10, 11, 12), (8, 3, 3), (1, 8, 3, 1)).data
 z = t3_linalg.t3_add(x, y)
 Z = t3_to_dense(z)
 
 print(ranks_of(z), ranks.compute_minimal_ranks((10, 11, 12), *ranks_of(z)))
-print(ranks_of(t3_operations.t3_squash_tails(z)))
 
 z_exact, ss_tucker, ss_tt = t3_svd.t3svd(z)
 print(ranks_of(z_exact), np.allclose(t3_to_dense(z_exact), Z))
@@ -437,9 +428,8 @@ print(ranks_of(d))
 ```
 
 ```text
-((5, 8, 4), (2, 5, 4, 2)) ((5, 8, 4), (1, 5, 4, 1))
-((5, 8, 4), (1, 5, 4, 1))
-((5, 8, 4), (1, 5, 4, 1)) True
+((11, 8, 5), (1, 11, 5, 1)) ((10, 8, 5), (1, 10, 5, 1))
+((10, 8, 5), (1, 10, 5, 1)) True
 ((4, 4, 3), (1, 3, 3, 1)) ((3, 4, 3), (1, 3, 3, 1)) True
 ((3, 5, 2), (1, 3, 2, 1))
 ```

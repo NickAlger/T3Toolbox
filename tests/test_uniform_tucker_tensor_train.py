@@ -905,7 +905,7 @@ class TestExactOutputMasks(unittest.TestCase):
                     self.assertLessEqual(relerr(a.apply_masks().to_dense(), a.to_dense()), TOL)
 
     def test_add_masks_exact_concatenation(self):
-        # + concatenates the edge masks, the boundary bonds included; the result may be GAPPY (working
+        # + concatenates the edge masks, but shares the boundary legs, whose real slots are x's; the result may be GAPPY (working
         # form) -- to_t3 must still be exact and t3svd re-canonicalizes.
         for ss, fp in _CONFIGS:
             with self.subTest(ss=ss, fp=fp):
@@ -915,6 +915,8 @@ class TestExactOutputMasks(unittest.TestCase):
                 self.assertLessEqual(relerr(s.to_dense(), sr.to_dense()), TOL)
                 tkm_e = np.concatenate([ux.masks.data[0], uy.masks.data[0]], axis=-1)
                 ttm_e = np.concatenate([ux.masks.data[1], uy.masks.data[1]], axis=-1)
+                self.assertTrue(np.array_equal(ux.direct_sum(uy).masks.data[1], ttm_e))
+                ttm_e[[0, -1], ..., ux.masks.data[1].shape[-1]:] = False
                 self.assertTrue(np.array_equal(s.masks.data[0], tkm_e))
                 self.assertTrue(np.array_equal(s.masks.data[1], ttm_e))
                 self.assertLessEqual(relerr(s.to_t3().to_dense() if not ss else

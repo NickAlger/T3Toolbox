@@ -44,13 +44,13 @@ print(np.allclose(y.to_dense(), X), np.isclose(np.linalg.norm(y.tucker_cores[1])
 print(x.orthogonalize_relative_to_tt_core(2).is_left_orthogonal(),
       x.orthogonalize_relative_to_tt_core(0).is_right_orthogonal())
 
-s = x + x
+s = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (2, 3, 2, 2))
 print(s.tt_ranks)
 y = s.orthogonalize_relative_to_tt_core(2)
-print(y.is_left_orthogonal(), np.isclose(np.linalg.norm(y.tt_cores[2]), 2 * np.linalg.norm(X)))
+print(y.is_left_orthogonal(), np.isclose(np.linalg.norm(y.tt_cores[2]), np.linalg.norm(s.to_dense())))
 
 y = s.squash_tails().orthogonalize_relative_to_tt_core(2)
-print(y.tt_ranks, np.isclose(np.linalg.norm(y.tt_cores[2]), 2 * np.linalg.norm(X)))
+print(y.tt_ranks, np.isclose(np.linalg.norm(y.tt_cores[2]), np.linalg.norm(s.to_dense())))
 
 # --- One edge at a time ---
 
@@ -87,7 +87,7 @@ wl = w.down_orthogonalize_tucker_cores().left_orthogonalize_tt_cores()
 print(wl.rank_adjustment_sweep('right_to_left').ranks)
 
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-s = (x + x).squash_tails()
+s = x + x
 print(s.down_orthogonalize_tucker_cores().left_orthogonalize_tt_cores().ranks)
 print(s.t3svd()[0].ranks, s.t3svd(rtol=1e-10)[0].ranks)
 
@@ -108,7 +108,7 @@ with t3t.unsafe():
     c, _, _ = x.t3svd(assume_orthogonal=True)
 print(np.allclose(c.to_dense(), X), c.is_left_orthogonal())
 
-s = x + t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+s = t3t.TuckerTensorTrain.randn((10, 11, 12), (6, 10, 4), (2, 6, 4, 2))
 b, _, _ = s.t3svd(max_tt_ranks=2)
 sr = s.down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores()
 print(sr.is_right_orthogonal(), sr.tt_ranks)

@@ -247,7 +247,7 @@ print([G.shape for G in s_rounded.to_tensor_train()], np.allclose(s_rounded.to_d
 ```
 
 ```text
-(2, 6, 4, 2)
+(1, 6, 4, 1)
 (1, 6, 4, 1) (1, 3, 2, 1)
 [(1, 10, 3), (3, 11, 2), (2, 12, 1)] True
 ```
@@ -442,8 +442,8 @@ print([G.shape for G in tt_again])
 [(2, 10, 3), (3, 11, 2), (2, 12, 4)]
 ```
 
-`t3_to_ut3` keeps the boundary ranks, here 2 and 4. They grow under addition
-([arithmetic](arithmetic.md#uniform-supercores)), and
+`t3_to_ut3` keeps the boundary ranks, here 2 and 4, and so does addition
+([arithmetic](arithmetic.md#uniform-supercores)).
 [`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) brings them to 1:
 
 ```python
@@ -454,7 +454,7 @@ print(y[3][1].sum(-1), np.allclose(ut3_conversions.ut3_to_dense(y), 2 * T))
 ```
 
 ```text
-[4 6 4 8]
+[2 6 4 4]
 [1 6 4 1] True
 ```
 
@@ -605,7 +605,7 @@ print([G.shape for G in tt_rounded], np.allclose(dense(tt_rounded), 2 * T))
 ```
 
 ```text
-[(2, 10, 6), (6, 11, 4), (4, 12, 2)]
+[(1, 10, 6), (6, 11, 4), (4, 12, 1)]
 [(1, 10, 3), (3, 11, 2), (2, 12, 1)] True
 ```
 

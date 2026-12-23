@@ -252,18 +252,35 @@ class TestSum(_Case):
 
 
 class TestSumStack(_Case):
-    def test_sum_stack_is_the_direct_sum_of_the_chains(self):
-        tucker, cores = _cores(self.rng, (4, 5, 6), (3, 2, 4), (2, 3, 4, 3), (3,))
-        x = t3.TuckerTensorTrain(tucker, cores)
-        X = _open_dense(tucker, cores)                       # (S, r0, modes, rd)
-        s = x.sum_stack()
-        self.assertEqual((6, 9, 12, 9), s.tt_ranks)          # every TT rank times S = 3, the legs included
-        np.testing.assert_allclose(s.to_dense(), X.sum(axis=(1, -1)).sum(axis=0), rtol=1e-10)
-        S_open = s.to_dense(None, None).reshape((3, 2, 4, 5, 6, 3, 3))   # legs (s, a) and (t, b)
-        for i in range(3):
-            for j in range(3):
-                expected = X[i] if i == j else np.zeros_like(X[i])
-                np.testing.assert_allclose(S_open[i, :, :, :, :, j, :], expected, atol=1e-12)
+    def test_sums_share_the_legs_and_the_direct_sum_joins_them(self):
+        """As matrices of tensors between their legs: a sum adds them, a direct sum is block diagonal."""
+        for C in ((3,), (3, 2)):
+            tucker, cores = _cores(self.rng, (4, 5, 6), (3, 2, 4), (2, 3, 4, 3), C)
+            x = t3.TuckerTensorTrain(tucker, cores)
+            X = x.to_dense(None, None)
+            s = x.sum_stack(axis=0)
+            self.assertEqual((2, 9, 12, 3), s.tt_ranks)
+            np.testing.assert_allclose(s.to_dense(None, None), X.sum(axis=0), rtol=1e-10, atol=1e-10)
+        x, y = (t3.TuckerTensorTrain(*_cores(self.rng, (4, 5, 6), (3, 2, 4), r, (2,))) for r in ((2, 3, 4, 3), (2, 1, 2, 3)))
+        X, Y = x.to_dense(None, None), y.to_dense(None, None)
+        for z, Z in ((x + y, X + Y), (x - y, X - Y)):
+            self.assertEqual((2, 4, 6, 3), z.tt_ranks)
+            np.testing.assert_allclose(z.to_dense(None, None), Z, atol=1e-10)
+        z = x.direct_sum(y)
+        self.assertEqual((4, 4, 6, 6), z.tt_ranks)
+        Z = z.to_dense(None, None).reshape((2, 2, 2, 4, 5, 6, 2, 3))      # C, then the legs (block, a) and (block, b)
+        for i in range(2):
+            for j in range(2):
+                np.testing.assert_allclose(Z[:, i, :, ..., j, :], (X if i == 0 else Y) if i == j else 0 * X, atol=1e-10)
+
+    def test_a_number_in_an_environment(self):
+        x = t3.TuckerTensorTrain(*_cores(self.rng, (4, 5, 6), (3, 2, 4), (2, 3, 4, 3), (2,)))
+        s = np.array([1.5, -2.0])
+        for a, b in (('ones', 'ones'), (self.rng.standard_normal(2), self.rng.standard_normal((2, 3))), (None, 'ones'), (None, None)):
+            z = t3.TuckerTensorTrain(*t3_linalg.t3_plus_scalar(x.data, s, a, b))
+            D = x.to_dense(a, b)
+            self.assertEqual((2, 4, 5, 3), z.tt_ranks)
+            np.testing.assert_allclose(z.to_dense(a, b), D + s.reshape((2,) + (1,) * (D.ndim - 1)), atol=1e-10)
 
 
 class TestTruncation(_Case):

@@ -30,8 +30,12 @@ import t3toolbox.backend.algebra.ranks as ranks
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, TypeMatch, match_types
 
+if jax_available:          # stop_gradient needs jax itself, not only jnp
+    import jax
+
 __all__ = [
     't3_add',
+    't3_direct_sum',
     't3_sum_stack',
     't3_even_out',
     't3_scale',
@@ -60,11 +64,69 @@ def t3_add(
         ],
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(nx[i]+ny[i], N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(rx[i]+ry[i], nx[i]+ny[i], rx[i+1]+ry[i+1])')],
-]:
-    """Add Tucker tensor trains x and y, yielding a Tucker tensor train with summed ranks.
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], nx[i]+ny[i], q[i+1])')],
+]:  # q[i] = rx[i] + ry[i] for 0 < i < d, q[0] = rx[0] = ry[0], q[d] = rx[d] = ry[d]
+    """The sum of two Tucker tensor trains, as matrices of tensors between their boundary legs: the inner ranks add, and
+    the boundary legs are shared, so they must have the same sizes (``ValueError``).
+
+    It is right whatever stands beyond the legs: closed with any vectors, or left open, the result is the sum of the
+    operands closed or left open in the same way. :py:func:`t3_direct_sum` joins the legs instead.
     """
     s = match_types(t3_add, locals())
+    for side, k in (('left', 0), ('right', -1)):
+        if s['rx'][k] != s['ry'][k]:
+            raise ValueError('t3_add: a sum shares its boundary legs, and the %s leg of x has size %d where that of y has %d. '
+                             't3_direct_sum joins the legs; t3_squash_tails closes them.' % (side, s['rx'][k], s['ry'][k]))
+    tucker_cores, tt_cores = t3_direct_sum(x, y)
+    return tucker_cores, _share_boundary_legs(tt_cores, 2)
+
+
+def _share_boundary_legs(
+        tt_cores:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='S+(q[i], m[i], q[i+1])')],  # q[0], q[d]: multiples of k
+        k:         int,                                                                              # the chains summed
+) -> Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='S+(p[i], m[i], p[i+1])')]:  # p[i] = q[i], but p[0] = q[0]/k, p[d] = q[d]/k
+    """The direct sum of ``k`` chains with the ``k`` parts of each boundary leg made one: the sum of the chains."""
+    s = match_types(_share_boundary_legs, locals())
+    cores = list(tt_cores)
+    r0, n, r = cores[0].shape[-3:]
+    cores[0] = cores[0].reshape(s['S'] + (k, r0 // k, n, r)).sum(axis=-4)
+    r, n, rd = cores[-1].shape[-3:]
+    cores[-1] = cores[-1].reshape(s['S'] + (r, n, k, rd // k)).sum(axis=-2)
+    return tuple(cores)
+
+
+def t3_direct_sum(
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(nx[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rx[i], nx[i], rx[i+1])')],
+        ],
+        y: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(ny[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(ry[i], ny[i], ry[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(nx[i]+ny[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(rx[i]+ry[i], nx[i]+ny[i], rx[i+1]+ry[i+1])')],
+]:
+    """The direct sum of the chains ``x`` and ``y``: every rank adds, the boundary legs included.
+
+    As matrices of tensors between their two legs it is block diagonal, ``x`` in one block and ``y`` in the other. So it
+    is the sum for pieces of a chain: the direct sums of the pieces, joined, are the sum of the wholes. For
+    the sum of two tensors, whose legs are shared, see :py:func:`t3_add`. Closed with ones the two are equal.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> from t3toolbox.backend.algebra.t3_linalg import t3_direct_sum
+    >>> np.random.seed(0)
+    >>> x, y = (t3t.TuckerTensorTrain.randn((4, 5, 6, 7), (2, 2, 2, 2), (1, 2, 3, 2, 1)) for _ in range(2))
+    >>> left  = t3t.TuckerTensorTrain(*t3_direct_sum(x.segment(0, 2).data, y.segment(0, 2).data))
+    >>> right = t3t.TuckerTensorTrain(*t3_direct_sum(x.segment(2, 4).data, y.segment(2, 4).data))
+    >>> print(np.allclose(t3t.TuckerTensorTrain.concatenate([left, right]).to_dense(), x.to_dense() + y.to_dense()))
+    True
+    """
+    s = match_types(t3_direct_sum, locals())
     C, nx, rx, ny, ry = s['C'], s['nx'], s['rx'], s['ny'], s['ry']
     use_jax = tree_contains_jax((x, y))
     xnp, xmap, _ = get_backend(False, use_jax)
@@ -102,17 +164,16 @@ def t3_sum_stack(
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='S+(m[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='S+(q[i], m[i], q[i+1])')],
-]:  # S what is kept of C, m[i] = k n[i]; q[i] = k r[i], k the elements summed
+]:  # S what is kept of C, k the elements summed: m[i] = k n[i], q[i] = k r[i] for 0 < i < d, q[0] = r[0], q[d] = r[d]
     """Sum the dense tensors represented by a stacked Tucker tensor train over stack axes.
 
     This is the genuine tensor sum (summing the represented dense tensors), NOT a corewise sum
     of the core arrays. The summed-over stack axes are removed; any remaining stack axes are kept.
 
-    Ranks grow: summing over stack axes whose sizes multiply to S multiplies every Tucker and TT
-    rank by S, the boundary legs included. This is the S-fold generalization of t3_add (which is the
-    S=2 case): the result is the direct sum of the S chains, the stack folded into the Tucker ranks (by
-    merging) and into the TT ranks (block-diagonally). Closed with ones it is the sum of the tensors
-    closed with ones (:doc:`/boundary_legs`); ``tt_squash_tails`` brings its boundary legs back to size 1.
+    Ranks grow: summing over stack axes whose sizes multiply to S multiplies every Tucker rank and every
+    inner TT rank by S. This is the S-fold generalization of t3_add (which is the S=2 case): the stack is folded
+    into the Tucker ranks (by merging) and into the TT ranks (block-diagonally), and the S chains share their
+    boundary legs, which keep their sizes (:doc:`/boundary_legs`).
     """
     s = match_types(t3_sum_stack, locals())
     stack_shape = s['C']
@@ -155,18 +216,24 @@ def t3_sum_stack(
         G_new = G_block.reshape(KS + (S * rLi, S * ni, S * rRi))
         summed_tt_cores.append(G_new)
 
-    return tuple(summed_tucker_cores), tuple(summed_tt_cores)
+    return tuple(summed_tucker_cores), _share_boundary_legs(summed_tt_cores, S)
 
 
 def _evening_factors(
         norms: Annotated[NDArray, Spec(shape='(m,)+C')],  # the norms of the m cores of a chain
-) -> Annotated[NDArray, Spec(shape='(m,)+C')]:  # product 1 over the cores; all ones where a core is zero
+) -> Annotated[NDArray, Spec(shape='(m,)+C')]:  # powers of 2 with product 1 over the cores; all ones where a core is zero
+    """Numbers that bring the norms within a factor of 2 of one another. Powers of 2, so that multiplying by them rounds
+    nothing. The tensor does not depend on them, so jax does not differentiate them (the norm of a zero core has no gradient)."""
     match_types(_evening_factors, locals())
     xnp, _, _ = get_backend(False, tree_contains_jax(norms))
+    if is_jax_ndarray(norms):
+        norms = jax.lax.stop_gradient(norms)
     is_zero = norms == 0
-    logs = xnp.log(xnp.where(is_zero, 1.0, norms))
-    factors = xnp.where(xnp.any(is_zero, axis=0), 1.0, xnp.exp(xnp.mean(logs, axis=0) - logs))
-    return xnp.asarray(factors, dtype=norms.dtype)
+    logs = xnp.log2(xnp.where(is_zero, 1.0, norms))
+    running = xnp.round(xnp.cumsum(xnp.mean(logs, axis=0) - logs, axis=0))           # rounded so, the exponents still
+    exponents = xnp.concatenate([running[:1], running[1:] - running[:-1]], axis=0)   #   sum to 0
+    factors = xnp.ldexp(xnp.ones((), dtype=norms.dtype), exponents.astype(int))
+    return xnp.where(xnp.any(is_zero, axis=0), xnp.ones((), dtype=norms.dtype), factors)
 
 
 def t3_even_out(
@@ -178,10 +245,10 @@ def t3_even_out(
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
 ]:
-    """The same tensor with the scale spread evenly: every core multiplied by a number, so that all have one norm. An
-    element of the stack with a zero core is left as it is.
+    """The same tensor with the scale spread evenly: every core multiplied by a power of 2, so that their norms agree
+    within a factor of 2 or so. An element of the stack with a zero core is left as it is.
 
-    For the difference of two T3s of nearly the same tensor. A left-orthogonal T3 holds its scale in the last core and
+    For the difference of two T3s of nearly the same tensor; ``x - y`` of the frontend does it. A left-orthogonal T3 holds its scale in the last core and
     a right-orthogonal one in the first, and in the difference of the two the rounding errors grow like
     ``eps ||x||**2``; evened out first, like ``eps ||x||``.
 
@@ -193,8 +260,10 @@ def t3_even_out(
     >>> np.random.seed(0)
     >>> x = 1e8 * t3t.TuckerTensorTrain.randn((8, 9, 10), (4, 5, 4), (1, 4, 4, 1))
     >>> left, right = x.t3svd()[0], x.reverse().t3svd()[0].reverse()          # one tensor
-    >>> difference = t3t.TuckerTensorTrain(*t3_linalg.t3_even_out(left.data)) - t3t.TuckerTensorTrain(*t3_linalg.t3_even_out(right.data))
-    >>> print(bool((left - right).norm() < 1e-12 * x.norm()), bool(difference.norm() < 1e-12 * x.norm()))
+    >>> def norm_of_difference(x, y):
+    ...     return t3_linalg.t3_norm(t3_linalg.t3_add(x, t3_linalg.t3_scale(y, -1.0)))
+    >>> evened = norm_of_difference(t3_linalg.t3_even_out(left.data), t3_linalg.t3_even_out(right.data))
+    >>> print(bool(norm_of_difference(left.data, right.data) < 1e-12 * x.norm()), bool(evened < 1e-12 * x.norm()))
     False True
     """
     s = match_types(t3_even_out, locals())
@@ -765,25 +834,54 @@ def t3_plus_scalar(
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],
         s: Annotated[Union[float, NDArray], Spec(shape='() | C')],
+
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',  # not zero
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',  # not zero
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i]+1, N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i]+1, n[i]+1, r[i+1]+1)')],
-]:
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], n[i]+1, q[i+1])')],
+]:  # q[i] = r[i] + 1 for 0 < i < d, q[0] = r[0], q[d] = r[d]
     """Add a number to every entry of a Tucker tensor train, or to each tensor of a stack its own number.
 
     A number ``s`` (shape ``()``) is added to every tensor of the stack; a stack of numbers (shape ``C``) lines up
     with the stack axes, as in :py:func:`t3_scale`: for one stack axis and three modes,
-    ``t3_to_dense(t3_plus_scalar(x, s))`` is ``t3_to_dense(x) + s[:, None, None, None]``. That is with ones beyond
-    the boundary legs, as ``t3_to_dense`` closes them by default; the result's legs are one wider.
+    ``t3_to_dense(t3_plus_scalar(x, s))`` is ``t3_to_dense(x) + s[:, None, None, None]``.
+
+    On a boundary leg wider than 1 the number has a meaning only once one says what stands beyond the leg. The result
+    keeps the legs of ``x``, and closed with these boundary vectors its entries are larger by ``s``. Many tensors are;
+    this is the smallest change, spread over the leg along the closing vector ``a``, as ``a / (a . a)``. At an open leg
+    every slot gets the number: with both open, ``s`` is added to every entry of ``t3_to_dense(x, None, None)``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> from t3toolbox.backend.algebra.t3_linalg import t3_plus_scalar
+    >>> np.random.seed(0)
+    >>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 2, 2, 3))
+    >>> a, b = np.random.randn(2), np.random.randn(3)
+    >>> y = t3t.TuckerTensorTrain(*t3_plus_scalar(x.data, 1.5, a, b))
+    >>> print(y.tt_ranks, np.allclose(y.to_dense(a, b), x.to_dense(a, b) + 1.5))
+    (2, 3, 3, 3) True
     """
     p = match_types(t3_plus_scalar, locals())
-    use_jax = tree_contains_jax(x)
+    xnp, _, _ = get_backend(False, tree_contains_jax((x, s, left_boundary, right_boundary)))
+    C, d, dtype = p['C'], p['d'], xnp.result_type(*x[1])
 
-    y0 = t3_constructors.t3_ones(p['N'], p['C'], use_jax=use_jax)
-    y0 = tuple(tuple(c.astype(like.dtype) for c, like in zip(ones, cores)) for ones, cores in zip(y0, x))
-    y = t3_scale(y0, s)
-    xs = t3_add(x, y)
-    return xs
+    def along_leg(boundary, size, side):   # C+(size,): what closes to 1; at an open leg, ones
+        if boundary is None:
+            return xnp.ones(C + (size,), dtype=dtype)
+        if size == 0:
+            raise ValueError('t3_plus_scalar: the %s boundary leg has size 0, so no T3 with that leg has nonzero entries '
+                             'once it is closed.' % side)
+        a = xnp.ones((size,), dtype=dtype) if isinstance(boundary, str) else boundary
+        return xnp.broadcast_to(a / xnp.sum(a * a, axis=-1, keepdims=True), C + (size,)).astype(dtype)
+
+    tucker_ones = tuple(xnp.ones(C + (1, N), dtype=B.dtype) for N, B in zip(p['N'], x[0]))
+    tt_ones = [xnp.ones(C + (1, 1, 1), dtype=dtype) for _ in range(d)]
+    tt_ones[0] = along_leg(left_boundary, p['r'][0], 'left')[..., :, None, None] * tt_ones[0]
+    tt_ones[-1] = tt_ones[-1] * along_leg(right_boundary, p['r'][-1], 'right')[..., None, None, :]
+    return t3_add(x, t3_scale((tucker_ones, tuple(tt_ones)), s))
 
 
 # --------------------------------------------------------------------------------------------------

@@ -12,7 +12,7 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  # shape, Tucker ranks, TT ranks
-y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
+y = t3t.TuckerTensorTrain.randn((10, 11, 12), (8, 3, 3), (1, 8, 3, 1))
 z = x + y
 Z = z.to_dense()  # dense copy, used only to check the results
 
@@ -23,11 +23,9 @@ z_exact, ss_tucker, ss_tt = z.t3svd()
 print(z_exact.ranks, z_exact.has_minimal_ranks())
 print(np.allclose(z_exact.to_dense(), Z))
 
-print(z.squash_tails().ranks)
-
 # --- Rank that is redundant only numerically ---
 
-d = (x + x).squash_tails()
+d = x + x
 print(d.has_minimal_ranks(), d.has_numerically_minimal_ranks())
 
 d_exact, ss_tucker, ss_tt = d.t3svd()

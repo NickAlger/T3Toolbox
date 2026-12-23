@@ -67,8 +67,8 @@ print(np.allclose(t3w.t3_absorb_weights(t3w.t3_absorb_weights(x, r), r).to_dense
 # --- Weights for sums and products ---
 
 ws = w.concatenate(wy)
-print(ws.tt_ranks, (x + y).tt_ranks)
-print(np.allclose(t3w.t3_absorb_weights(x + y, ws).to_dense(), XW + YW))
+print(ws.tt_ranks, x.direct_sum(y).tt_ranks)
+print(np.allclose(t3w.t3_absorb_weights(x.direct_sum(y), ws).to_dense(), XW + YW))
 
 wp = w.kronecker(wy)
 print(wp.tt_ranks, (x * y).tt_ranks)

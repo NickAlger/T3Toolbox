@@ -759,9 +759,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> import t3toolbox.uniform_tucker_tensor_train as ut3
         >>> np.random.seed(0)
-        >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-        >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        >>> s = ux + ux
+        >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 4, 4, 2))
+        >>> s = ut3.UniformTuckerTensorTrain.from_t3(x)
         >>> s.tt_ranks.tolist(), s.squash_tails().tt_ranks.tolist()
         ([2, 4, 4, 2], [1, 4, 4, 1])
         >>> a = np.random.randn(2)
@@ -889,12 +888,16 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
             rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  Optional[float] = None,  # None: 0.0
+
+            left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+            right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
         """True where the REPRESENTED tensors are numerically equal, per stack element:
         ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` (the uniform twin of
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.allclose`; accurate
         in the same way). Structural
-        mismatches (shape / d / stack) raise, as for subtraction; the padded ranks and the boundary legs, closed with ones, need not match.
+        mismatches (shape / d / stack) raise, as for subtraction; the padded ranks need not match, nor the boundary legs where they are
+        closed with ones.
         The bitwise representation check is :py:meth:`corewise_equal`; ``==`` is intentionally
         not defined."""
         t3._refuse_other_layer('UniformTuckerTensorTrain.allclose', self, other)
@@ -902,10 +905,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         if rtol is None:
             rtol = safety.comparison_rtol(self.supercores + other.supercores)
         atol = 0.0 if atol is None else atol
-        diff = (_from_data(ut3_linalg.ut3_even_out(self.data)) - _from_data(ut3_linalg.ut3_even_out(other.data))).norm()
-        use_jax = common.tree_contains_jax(self.supercores + other.supercores)
-        xnp, _, _ = common.get_backend(False, use_jax)
-        ref = xnp.maximum(self.norm(), other.norm())
+        x, y = (z.squash_tails(left_boundary, right_boundary) for z in (self, other))
+        xnp, _, _ = common.get_backend(False, common.tree_contains_jax(x.supercores + y.supercores))
+        diff, x_norm, y_norm = (z.norm(left_boundary=None, right_boundary=None) for z in (x - y, x, y))
+        ref = xnp.maximum(x_norm, y_norm)
         return diff <= atol + rtol * ref
 
     def corewise_equal(
@@ -942,22 +945,20 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     ) -> Annotated[
         'UniformTuckerTensorTrain',
         Spec(name='tucker_supercore',       shape='(d,)+C+(n+n_other, M)',                    real='(mn[i]⊕mn_other[i], N[i])'),
-        Spec(name='tt_supercore',           shape='(d,)+C+(r+r_other, n+n_other, r+r_other)', real='(mr[i]⊕mr_other[i], mn[i]⊕mn_other[i], mr[i+1]⊕mr_other[i+1])'),
+        Spec(name='tt_supercore',           shape='(d,)+C+(r+r_other, n+n_other, r+r_other)', real='(mq[i], mn[i]⊕mn_other[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
         Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n+n_other,)',   value='mn⊕mn_other'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r+r_other,)', value='mr⊕mr_other')
-    ]:  # M = max(N, N_other); not squashed
-        """The sum of two uniform Tucker tensor trains: the direct sum of the chains, boundary legs included, so
-        the ranks and the masks are concatenated (the end masks then have gaps when a leg is padded). Closed with
-        ones it is the sum of the tensors closed with ones (:doc:`/boundary_legs`); :py:meth:`squash_tails`
-        brings the legs back to one slot. The mode sizes and the stack must match (``ValueError``);
-        the padded widths need not."""
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r+r_other,)', value='mq')
+    ]:  # M = max(N, N_other); mq[i] = mr[i]⊕mr_other[i] for 0 < i < d, but at the two ends mr[i]⊕(no slot): the legs are shared
+        """The sum of two uniform Tucker tensor trains: the ranks and the masks are concatenated, and the boundary legs are
+        shared, real slot by real slot in order, so their sizes must agree (``ValueError``; :doc:`/boundary_legs`).
+        :py:meth:`direct_sum` joins them. The mode sizes and the stack must match (``ValueError``); the padded widths need not."""
         cv._refuse_tensor_arithmetic(other, 'x + v, x - v')
         t3._refuse_other_layer('UniformTuckerTensorTrain.__add__', self, other)
         match_types(UniformTuckerTensorTrain.__add__, locals())
         return _from_data(ut3_linalg.ut3_add(self.data, other.data))
 
-    def __sub__(
+    def direct_sum(
             self,
             other: Annotated[
                 'UniformTuckerTensorTrain',
@@ -974,11 +975,36 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
         Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n+n_other,)',   value='mn⊕mn_other'),
         Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r+r_other,)', value='mr⊕mr_other')
-    ]:  # M = max(N, N_other); not squashed
+    ]:  # M = max(N, N_other)
+        """The direct sum of the two chains: every rank adds, the boundary legs included, and the masks are concatenated. The
+        twin of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.direct_sum`, which says what for."""
+        t3._refuse_other_layer('UniformTuckerTensorTrain.direct_sum', self, other)
+        match_types(UniformTuckerTensorTrain.direct_sum, locals())
+        return _from_data(ut3_linalg.ut3_direct_sum(self.data, other.data))
+
+    def __sub__(
+            self,
+            other: Annotated[
+                'UniformTuckerTensorTrain',
+                Spec(name='tucker_supercore',       shape='(d,)+C+(n_other, N_other)',          real='(mn_other[i], N[i])'),
+                Spec(name='tt_supercore',           shape='(d,)+C+(r_other, n_other, r_other)', real='(mr_other[i], mn_other[i], mr_other[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n_other,)',   value='mn_other'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r_other,)', value='mr_other')
+            ],
+    ) -> Annotated[
+        'UniformTuckerTensorTrain',
+        Spec(name='tucker_supercore',       shape='(d,)+C+(n+n_other, M)',                    real='(mn[i]⊕mn_other[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+C+(r+r_other, n+n_other, r+r_other)', real='(mq[i], mn[i]⊕mn_other[i], mq[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n+n_other,)',   value='mn⊕mn_other'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r+r_other,)', value='mq')
+    ]:  # M = max(N, N_other); mq[i] = mr[i]⊕mr_other[i] for 0 < i < d, but at the two ends mr[i]⊕(no slot): the legs are shared
         cv._refuse_tensor_arithmetic(other, 'x + v, x - v')
         t3._refuse_other_layer('UniformTuckerTensorTrain.__sub__', self, other)
         match_types(UniformTuckerTensorTrain.__sub__, locals())
-        return self + (-other)
+        x, y = (_from_data(ut3_linalg.ut3_even_out(z.data)) for z in (self, other))
+        return x + (-y)
 
     def sum_stack(
             self,
@@ -990,11 +1016,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
         Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+S+(m,)',   value='mm'),
         Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+S+(q,)', value='mq')
-    ]:  # S what is kept of C; m[i], q[i]: the sums of n[i], r[i] over the axes summed, the boundary legs included
-        """Sum the represented tensors over one or more stack axes (the genuine tensor sum, not corewise): the direct sum
-        of the ``k`` chains summed, so the padded ranks and the boundary legs are ``k`` times as long; closed with ones it
-        is the sum of the tensors closed with ones (:doc:`/boundary_legs`). The twin of
-        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack`; the ranks may differ over the stack.
+    ]:  # S what is kept of C; m[i], q[i]: the sums of n[i], r[i] over the axes summed, but q[0] = r[0], q[d] = r[d]
+        """Sum the represented tensors over one or more stack axes (the genuine tensor sum, not corewise). The padded
+        ranks are ``k`` times as long, ``k`` the elements summed; the boundary legs are shared, as in :py:meth:`__add__`
+        (:doc:`/boundary_legs`). The twin of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack`; the
+        inner ranks may differ over the stack.
 
         Examples
         --------

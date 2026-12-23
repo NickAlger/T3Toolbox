@@ -102,10 +102,10 @@ class _Case(unittest.TestCase):
         return t3.TuckerTensorTrain(tucker, tt)
 
     def gappy(self, shape, tucker_ranks, tt_ranks, stack=()):
-        """A uniform sum x + y padded wider than its ranks: both end masks have gaps; junk in the padding."""
+        """A uniform sum x.direct_sum(y) padded wider than its ranks: both end masks have gaps; junk in the padding."""
         x = self.t3(shape, tucker_ranks, tt_ranks, stack)
         y = self.t3(shape, tucker_ranks, tuple(r + 1 for r in tt_ranks), stack)
-        tk, tt, shape, masks = ut3_linalg.ut3_add(UT3.from_t3(x, r=max(tt_ranks) + 2, N=max(shape) + 1).data,
+        tk, tt, shape, masks = ut3_linalg.ut3_direct_sum(UT3.from_t3(x, r=max(tt_ranks) + 2, N=max(shape) + 1).data,
                                                   UT3.from_t3(y, N=max(shape) + 1).data)
         u = UT3(tk, tt, shape, ut3.UT3Masks(*masks))
         assert all(not np.array_equal(u.masks.tt_edge_mask[e], np.sort(u.masks.tt_edge_mask[e], -1)[..., ::-1])
@@ -116,7 +116,7 @@ class _Case(unittest.TestCase):
         real_tk = tkm[..., :, None] & mode[..., None, :]
         real_tt = ttm[:-1][..., :, None, None] & tkm[..., None, :, None] & ttm[1:][..., None, None, :]
         junk = lambda a, real: np.where(real, a, 1e3 * self.rng.standard_normal(a.shape))
-        return UT3(junk(u.tucker_supercore, real_tk), junk(u.tt_supercore, real_tt), shape, u.masks), x + y
+        return UT3(junk(u.tucker_supercore, real_tk), junk(u.tt_supercore, real_tt), shape, u.masks), x.direct_sum(y)
 
     def boundaries(self, r0, rd, stack):
         """Each kind of argument on each side: ones, a vector for all, one per base point (repeated over the samples), one

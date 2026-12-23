@@ -197,8 +197,8 @@ def t3_from_canonical(
         factors: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(k, N[i])')],  # k the canonical rank
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(k, N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(k, k, k)')],  # superdiagonal
-]:  # with both boundary legs, of size k, closed with ones
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], k, q[i+1])')],
+]:  # q[i] = k for 0 < i < d, q[0] = q[d] = 1; the inner TT cores superdiagonal
     """Constructs Tucker tensor train from Canonical decomposition.
     """
     s = match_types(t3_from_canonical, locals())
@@ -212,6 +212,9 @@ def t3_from_canonical(
     I3 = xnp.einsum('ij,jk,ki->ijk', I, I, I) # 3D tensor with ones on the superdiagonal and zeros elsewhere
     G = xnp.tensordot(xnp.ones(s['C'], dtype=dtype), I3, axes=[(), ()])
 
-    tt_cores = tuple(G for _ in range(s['d']))
+    tt_cores = [G for _ in range(s['d'])]
+    tt_cores[0] = tt_cores[0].sum(axis=-3, keepdims=True)      # the legs of size 1: the sum over j
+    tt_cores[-1] = tt_cores[-1].sum(axis=-1, keepdims=True)
+    tt_cores = tuple(tt_cores)
     tucker_cores = tuple(factors)
     return tucker_cores, tt_cores

@@ -138,7 +138,7 @@ The risks are in ordering and axes:
 1. **`kron` is a last-axis outer product that broadcasts the shared `(d,) + stack` prefix, not
    `np.kron`**, which would also take the Kronecker product of the mode and stack axes.
 2. **The A-major order has to agree with any core operation it pairs with.** The uniform layer has
-   `ut3_add` but no `ut3_mult`, so `ut3_kronecker_weights` is verified against the ragged oracle but has
+   `ut3_direct_sum` but no `ut3_mult`, so `ut3_kronecker_weights` is verified against the ragged oracle but has
    no uniform partner. A future `ut3_mult` has to pair indices the same way.
 
 The output masks have gaps. Concatenation leaves a hole wherever an input had rank slack, and the real
@@ -174,7 +174,7 @@ The functions on a T3 carry the family prefix, one for each layer (`t3_absorb_we
 
 | What | Why it is reachable |
 |---|---|
-| Weighted `+`, `−`, scale and `⊙` as operations, and perhaps a thin container for `a + b`, `a.norm()` | Each reduces to a move that exists: add is direct-sum cores, `concatenate` weights (and a tail squash); `⊙` is Kronecker-combined cores and `kronecker` weights; inner, norm, apply, entries and probe are absorb then the plain operation. Each is a new free function, not a refactor. |
+| Weighted `+`, `−`, scale and `⊙` as operations, and perhaps a thin container for `a + b`, `a.norm()` | Each reduces to a move that exists: add is `direct_sum`, `concatenate` weights and a tail squash; `⊙` is Kronecker-combined cores and `kronecker` weights; inner, norm, apply, entries and probe are absorb then the plain operation. Each is a new free function, not a refactor. |
 | The Grasedyck–Kramer `SingularValueRegularizer`, the intended consumer | With `M = W²`, `⟨x, Mx⟩ = ‖absorb(x, W)‖²` and `Mx = absorb(x, W²)`, so absorb into a tangent is its primitive: it builds `W` from the frame's singular values and calls absorb. Both layers have what it needs ([`fitting_internals.md`](fitting_internals.md#not-built-yet)). |
 
 Weights on the external (physical-mode) edges are out of scope on purpose: those edges are of a

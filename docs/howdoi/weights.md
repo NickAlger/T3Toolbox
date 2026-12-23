@@ -31,7 +31,7 @@ residuals.)
 | Weighted norm | [`t3_weighted_norm(x, w)`](#t3toolbox.experimental.weights.t3_weighted_norm) | [`ut3_weighted_norm(x, w)`](#t3toolbox.experimental.weights.ut3_weighted_norm) | [`t3_weighted_norm(x, w)`](#t3toolbox.experimental.weights_backend.t3_weighted_norm) | [`ut3_weighted_norm(x, w)`](#t3toolbox.experimental.weights_backend.ut3_weighted_norm) |
 | Weighted inner product | [`t3_weighted_inner(x, w, y, wy)`](#t3toolbox.experimental.weights.t3_weighted_inner) | [`ut3_weighted_inner(x, w, y, wy)`](#t3toolbox.experimental.weights.ut3_weighted_inner) | [`t3_weighted_inner(x, w, y, wy)`](#t3toolbox.experimental.weights_backend.t3_weighted_inner) | [`ut3_weighted_inner(x, w, y, wy)`](#t3toolbox.experimental.weights_backend.ut3_weighted_inner) |
 | Reciprocal, square root | [`w.reciprocal()`](#t3toolbox.experimental.weights.T3Weights.reciprocal), [`w.sqrt()`](#t3toolbox.experimental.weights.T3Weights.sqrt) | [`w.reciprocal()`](#t3toolbox.experimental.weights.UT3Weights.reciprocal), [`w.sqrt()`](#t3toolbox.experimental.weights.UT3Weights.sqrt) | `tuple(tuple(1 / a for a in f) for f in w)`, `tuple(tuple(np.sqrt(a) for a in f) for f in w)` | [`ut3_reciprocal_weights(w)`](#t3toolbox.experimental.weights_backend.ut3_reciprocal_weights), [`ut3_sqrt_weights(w)`](#t3toolbox.experimental.weights_backend.ut3_sqrt_weights) |
-| Weights of a sum `x + y` | [`w.concatenate(wy)`](#t3toolbox.experimental.weights.T3Weights.concatenate) | [`w.concatenate(wy)`](#t3toolbox.experimental.weights.UT3Weights.concatenate), [fits `ut3_add`, not `+`](#uniform-tucker-tensor-trains) | [`t3_concatenate_weights(w, wy)`](#t3toolbox.experimental.weights_backend.t3_concatenate_weights) | [`ut3_concatenate_weights(w, wy)`](#t3toolbox.experimental.weights_backend.ut3_concatenate_weights) |
+| Weights of a direct sum `x.direct_sum(y)` | [`w.concatenate(wy)`](#t3toolbox.experimental.weights.T3Weights.concatenate) | [`w.concatenate(wy)`](#t3toolbox.experimental.weights.UT3Weights.concatenate), [fits `ut3_add`, not `+`](#uniform-tucker-tensor-trains) | [`t3_concatenate_weights(w, wy)`](#t3toolbox.experimental.weights_backend.t3_concatenate_weights) | [`ut3_concatenate_weights(w, wy)`](#t3toolbox.experimental.weights_backend.ut3_concatenate_weights) |
 | Weights of a product `x * y` | [`w.kronecker(wy)`](#t3toolbox.experimental.weights.T3Weights.kronecker) | [`w.kronecker(wy)`](#t3toolbox.experimental.weights.UT3Weights.kronecker) (no uniform product to absorb into) | [`t3_kronecker_weights(w, wy)`](#t3toolbox.experimental.weights_backend.t3_kronecker_weights) | [`ut3_kronecker_weights(w, wy)`](#t3toolbox.experimental.weights_backend.ut3_kronecker_weights) (no uniform product to absorb into) |
 
 **Metrics on tangent vectors**
@@ -189,14 +189,15 @@ True
 ### Weights for sums and products
 
 The ranks of a sum add and those of an elementwise product multiply, and the weights follow.
-[`concatenate`](#t3toolbox.experimental.weights.T3Weights.concatenate) gives weights for `x + y`,
+[`concatenate`](#t3toolbox.experimental.weights.T3Weights.concatenate) gives weights for the
+[`direct_sum`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.direct_sum), the sum that adds the boundary ranks too,
 [`kronecker`](#t3toolbox.experimental.weights.T3Weights.kronecker) for `x * y`. Absorbing them gives
 the sum or product of the absorbed T3s:
 
 ```python
 ws = w.concatenate(wy)
-print(ws.tt_ranks, (x + y).tt_ranks)
-print(np.allclose(t3w.t3_absorb_weights(x + y, ws).to_dense(), XW + YW))
+print(ws.tt_ranks, x.direct_sum(y).tt_ranks)
+print(np.allclose(t3w.t3_absorb_weights(x.direct_sum(y), ws).to_dense(), XW + YW))
 
 wp = w.kronecker(wy)
 print(wp.tt_ranks, (x * y).tt_ranks)
@@ -441,14 +442,14 @@ True
 True
 ```
 
-The uniform `+` concatenates the ranks and the masks, the boundary ones included, so concatenated
-weights fit `ux + uy`. `kronecker` exists, but there is no uniform elementwise product for its weights
+The uniform `direct_sum` concatenates the ranks and the masks, the boundary ones included, so concatenated
+weights fit it. `kronecker` exists, but there is no uniform elementwise product for its weights
 to fit:
 
 ```python
-print(uw.concatenate(uwy).tt_ranks.tolist(), (ux + uy).tt_ranks.tolist())
-print(np.allclose(t3w.ut3_absorb_weights(ux + uy, uw.concatenate(uwy)).to_dense(),
-                  t3w.t3_absorb_weights(x + y, w.concatenate(wy)).to_dense()))
+print(uw.concatenate(uwy).tt_ranks.tolist(), ux.direct_sum(uy).tt_ranks.tolist())
+print(np.allclose(t3w.ut3_absorb_weights(ux.direct_sum(uy), uw.concatenate(uwy)).to_dense(),
+                  t3w.t3_absorb_weights(x.direct_sum(y), w.concatenate(wy)).to_dense()))
 ```
 
 ```text
@@ -552,7 +553,7 @@ print(np.allclose(t3_to_dense(t3w_backend.t3_absorb_weights(t3w_backend.t3_absor
                   t3_to_dense(x)))
 
 ws = t3w_backend.t3_concatenate_weights(w, wy)
-print(np.allclose(t3_to_dense(t3w_backend.t3_absorb_weights(t3_linalg.t3_add(x, y), ws)), XW + YW))
+print(np.allclose(t3_to_dense(t3w_backend.t3_absorb_weights(t3_linalg.t3_direct_sum(x, y), ws)), XW + YW))
 wp = t3w_backend.t3_kronecker_weights(w, wy)
 print(np.allclose(t3_to_dense(t3w_backend.t3_absorb_weights(t3_linalg.t3_mult(x, y), wp)), XW * YW))
 ```
@@ -631,7 +632,7 @@ inv = t3w_backend.ut3_reciprocal_weights(w)  # the padding stays zero
 print(np.allclose(ut3_to_dense(t3w_backend.ut3_absorb_weights(t3w_backend.ut3_absorb_weights(x, w), inv)),
                   ut3_to_dense(x)))
 
-xy = ut3_linalg.ut3_add(x, y)  # not squashed: boundary TT ranks 2
+xy = ut3_linalg.ut3_direct_sum(x, y)  # every rank adds, the boundary TT ranks too, as in the weights
 ws = t3w_backend.ut3_concatenate_weights(w, wy)
 print(np.allclose(ut3_to_dense(t3w_backend.ut3_absorb_weights(xy, ws)), XW + YW))
 
@@ -718,7 +719,7 @@ Functions: [`t3_absorb_weights`](#t3toolbox.experimental.weights.t3_absorb_weigh
 [`tucker_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tucker_ranks),
 [`tt_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tt_ranks),
 [`unstack`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.unstack),
-[`+`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__),
+[`direct_sum`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.direct_sum),
 [`*`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__)
 
 [`T3FrameWeights`](#t3toolbox.experimental.weights.T3FrameWeights):
@@ -788,7 +789,7 @@ Backend, ragged. [`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
 [`t3_linalg`](#t3toolbox.backend.algebra.t3_linalg):
 [`t3_weighted_norm`](#t3toolbox.experimental.weights_backend.t3_weighted_norm),
 [`t3_weighted_inner`](#t3toolbox.experimental.weights_backend.t3_weighted_inner),
-[`t3_add`](#t3toolbox.backend.algebra.t3_linalg.t3_add),
+[`t3_direct_sum`](#t3toolbox.backend.algebra.t3_linalg.t3_direct_sum),
 [`t3_mult`](#t3toolbox.backend.algebra.t3_linalg.t3_mult).
 [`t3_constructors.t3_corewise_randn`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn).
 [`fv_conversions.t3_orthogonal_representations`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations).
@@ -815,7 +816,7 @@ Backend, uniform. [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
 [`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg):
 [`ut3_weighted_norm`](#t3toolbox.experimental.weights_backend.ut3_weighted_norm),
 [`ut3_weighted_inner`](#t3toolbox.experimental.weights_backend.ut3_weighted_inner),
-[`ut3_add`](#t3toolbox.backend.algebra.ut3_linalg.ut3_add).
+[`ut3_direct_sum`](#t3toolbox.backend.algebra.ut3_linalg.ut3_direct_sum).
 [`ut3_constructors.ut3_corewise_randn`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn).
 [`ut3_conversions.t3weights_to_ut3weights`](#t3toolbox.experimental.weights_backend.t3weights_to_ut3weights).
 [`ufv_conversions.ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations),

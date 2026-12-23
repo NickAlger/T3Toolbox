@@ -26,9 +26,9 @@ print(np.allclose(t3w.ut3_absorb_weights(ux, uw).to_dense(), t3w.t3_absorb_weigh
 print(np.isclose(t3w.ut3_weighted_norm(ux, uw), t3w.t3_weighted_norm(x, w), atol=0))
 print(np.isclose(t3w.ut3_weighted_inner(ux, uw, uy, uwy), t3w.t3_weighted_inner(x, w, y, wy), atol=0))
 
-print(uw.concatenate(uwy).tt_ranks.tolist(), (ux + uy).tt_ranks.tolist())
-print(np.allclose(t3w.ut3_absorb_weights(ux + uy, uw.concatenate(uwy)).to_dense(),
-                  t3w.t3_absorb_weights(x + y, w.concatenate(wy)).to_dense()))
+print(uw.concatenate(uwy).tt_ranks.tolist(), ux.direct_sum(uy).tt_ranks.tolist())
+print(np.allclose(t3w.ut3_absorb_weights(ux.direct_sum(uy), uw.concatenate(uwy)).to_dense(),
+                  t3w.t3_absorb_weights(x.direct_sum(y), w.concatenate(wy)).to_dense()))
 
 # --- The padding ---
 

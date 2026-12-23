@@ -188,12 +188,12 @@ class TestLayerGaps(unittest.TestCase):
 
     def test_a_number_or_a_dense_tensor_on_the_left(self):
         for C in ((), (2,)):
-            x, X = T3.randn((4, 5, 6), (2, 3, 2), (2, 2, 3, 1), stack_shape=C), np.random.randn(*C, 4, 5, 6)
+            x, X = T3.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 1), stack_shape=C), np.random.randn(*C, 4, 5, 6)
             D = x.to_dense()
             for got, expected in ((X + x, X + D), (X - x, X - D), ((1.5 + x).to_dense(), 1.5 + D), ((1.5 - x).to_dense(), 1.5 - D),
                                   (sum([x, x]).to_dense(), 2 * D), (sum([x], x).to_dense(), 2 * D)):
                 np.testing.assert_allclose(got, expected, atol=1e-12)
-            self.assertEqual(sum([x], x).tt_ranks, (4, 4, 6, 2))
+            self.assertEqual(sum([x], x).tt_ranks, (1, 4, 6, 1))
             if C:
                 a = np.array([1.0, 2.0])
                 np.testing.assert_allclose((a - x).to_dense(), a[:, None, None, None] - D, atol=1e-12)
@@ -218,14 +218,15 @@ class TestLayerGaps(unittest.TestCase):
 
     def test_uniform_sum_stack_over_some_axes(self):
         """Ranks that differ over the stack, and padding with gaps."""
-        parts = [[T3.randn((4, 5, 6), (1 + i, 2, 1 + j), (1, 1 + j, 2, 1 + i)) for j in range(3)] for i in range(2)]
+        parts = [[T3.randn((4, 5, 6), (1 + i, 2, 1 + j), (1, 1 + j, 2, 2)) for j in range(3)] for i in range(2)]
         dense = np.array([[p.to_dense() for p in row] for row in parts])
         x = UT3.stack([[UT3.from_t3(p, n=4, r=3) for p in row] for row in parts])
         x = x.stack([[a + a for a in row] for row in x.unstack()])
         for axis, expected in ((None, dense.sum(axis=(0, 1))), (0, dense.sum(axis=0)), (-1, dense.sum(axis=1)), ((0, 1), dense.sum(axis=(0, 1))), ((), dense)):
             got = x.sum_stack(axis)
             np.testing.assert_allclose(got.to_dense(), 2 * expected, atol=1e-12)
-            total = x.tt_ranks if axis == () else x.tt_ranks.sum(axis=tuple(range(1, 3)) if axis in (None, (0, 1)) else 1 + axis % 2)
+            total = 1 * x.tt_ranks if axis == () else x.tt_ranks.sum(axis=tuple(range(1, 3)) if axis in (None, (0, 1)) else 1 + axis % 2)
+            total[0], total[-1] = 1, 2                                                 # the legs are shared
             np.testing.assert_array_equal(got.tt_ranks, total)
         for bad in (2, -3):
             with self.assertRaisesRegex(ValueError, 'out of range'):
@@ -309,6 +310,27 @@ class TestTheFrontend(unittest.TestCase):
                     self.assertTrue(np.all(f(x).allclose(f(x.squash_tails()))))
                     self.assertFalse(np.any(f(x).allclose(f(y))))
 
+    def test_the_difference_of_two_forms_in_single_precision(self):
+        """A left- and a right-orthogonal form of one tensor at 7 modes: the norm of the difference is roundoff of the norm."""
+        d = 7
+        x = T3.randn((5,) * d, (3,) * d, (1,) + (3,) * (d - 1) + (1,))
+        x = T3(*(tuple(c.astype(np.float32) for c in cores) for cores in x.data))
+        left, right = x.t3svd()[0], x.reverse().t3svd()[0].reverse()
+        for f in (lambda z: z, UT3.from_t3):
+            self.assertLess(float((f(left) - f(right)).norm()), 1e-4 * float(x.norm()))
+
+    def test_the_gradient_of_a_difference_at_a_zero_core(self):
+        """The factors that even out the scale are not differentiated: the norm of a zero core has no gradient."""
+        try:
+            import jax
+        except ImportError:
+            self.skipTest('jax')
+        x, y = T3.randn((4, 5), (2, 2), (1, 2, 1)).to_jax(), T3.randn((4, 5), (2, 2), (1, 2, 1)).to_jax()
+        f = lambda B: ((T3((B,) + x.tucker_cores[1:], x.tt_cores) - y).to_dense() ** 2).sum()
+        dense = lambda B: ((T3((B,) + x.tucker_cores[1:], x.tt_cores).to_dense() - y.to_dense()) ** 2).sum()
+        for B in (0 * x.tucker_cores[0], x.tucker_cores[0]):
+            np.testing.assert_allclose(jax.grad(f)(B), jax.grad(dense)(B), rtol=1e-3, atol=1e-3)
+
     def test_allclose_of_two_forms_of_a_large_tensor(self):
         """A left- and a right-orthogonal form of one tensor; an element of the stack that is zero."""
         for C in ((), (3,)):
@@ -323,7 +345,7 @@ class TestTheFrontend(unittest.TestCase):
             np.testing.assert_allclose(even.to_dense(), left.to_dense(), rtol=1e-10, atol=1e-6)
             norms = np.array([np.sqrt((c ** 2).reshape(C + (-1,)).sum(axis=-1)) for c in even.tucker_cores + even.tt_cores])
             norms = norms[:, ::2] if C else norms                       # the elements that are not zero
-            np.testing.assert_allclose(norms, np.broadcast_to(norms[0], norms.shape), rtol=1e-12)
+            self.assertLess(np.max(norms.max(axis=0) / norms.min(axis=0)), 4.0)                        # powers of 2: nearly even
 
     def test_frames_equal_takes_frames(self):
         x = T3.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))

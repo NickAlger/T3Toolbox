@@ -61,9 +61,6 @@ F = [np.random.randn(4, N) for N in (10, 11, 12)]  # CP rank 4
 c = t3t.TuckerTensorTrain.from_canonical(F)
 print(c.ranks, np.allclose(c.to_dense(), np.einsum('ri,rj,rk->ijk', *F)))
 
-c1 = c.squash_tails()
-print(c1.ranks, np.allclose(c1.to_dense(), c.to_dense()))
-
 # --- Read it back ---
 
 X = x.to_dense()

@@ -429,7 +429,7 @@ A ragged stack holds T3s of one structure, so
 [`stack`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack) needs equal ranks. With different
 ranks it raises a `ValueError` that names the first rank on which two of the T3s disagree
 (`TuckerTensorTrain.stack: xx[1].tucker_cores[0] and xx[0].tucker_cores[0] disagree on n[0]`). This happens
-easily: `x + x` has the same tensor as `2 * x` but twice the ranks, and boundary TT ranks of 2:
+easily: `x + x` has the same tensor as `2 * x` but twice the ranks:
 
 ```python
 s = x + x
@@ -441,7 +441,7 @@ except ValueError:
 ```
 
 ```text
-((6, 10, 4), (2, 6, 4, 2))
+((6, 10, 4), (1, 6, 4, 1))
 stack raises ValueError
 ```
 

@@ -74,7 +74,7 @@ print(np.allclose(z.to_dense(), X + Y))  # the tensors add
 ```
 
 ```text
-(5, 8, 4) (2, 5, 4, 2)
+(5, 8, 4) (1, 5, 4, 1)
 True
 ```
 
@@ -89,7 +89,7 @@ print(np.allclose(w.to_dense(), 2.5 * X - Y / 4))
 ```
 
 ```text
-(5, 8, 4) (2, 5, 4, 2)
+(5, 8, 4) (1, 5, 4, 1)
 True
 ```
 
@@ -103,7 +103,7 @@ print(np.allclose(c.to_dense(), X + 1.5))
 ```
 
 ```text
-(4, 6, 3) (2, 4, 3, 2)
+(4, 6, 3) (1, 4, 3, 1)
 True
 ```
 
@@ -184,7 +184,7 @@ print(np.allclose(z_exact.to_dense(), X + Y))
 ```
 
 ```text
-(2, 5, 4, 2) -> (1, 5, 4, 1)
+(1, 5, 4, 1) -> (1, 5, 4, 1)
 True
 ```
 
@@ -239,7 +239,7 @@ x / y raises TypeError
 x ** 2 raises TypeError
 x == y raises TypeError
 True
-(3, 7, 6, 3) (4, 8, 7, 4)
+(1, 7, 6, 1) (1, 8, 7, 1)
 ```
 
 ## Stacked Tucker tensor trains
@@ -267,7 +267,7 @@ print(np.allclose(xs.inner(ys), np.einsum('sijk,sijk->s', XS, YS)))
 ```
 
 ```text
-(4,) (5, 8, 4) (2, 5, 4, 2)
+(4,) (5, 8, 4) (1, 5, 4, 1)
 True
 (4,) (4,)
 True
@@ -291,7 +291,7 @@ ValueError: TuckerTensorTrain.__add__: other.tucker_cores[0] and self.tucker_cor
 
 To add the elements of a stack to each other, use
 [`sum_stack`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack). It is a sum of four
-tensors, so the ranks grow fourfold, the boundary TT ranks too
+tensors, so the ranks grow fourfold, all but the two boundary TT ranks
 ([boundary legs](../boundary_legs.md)):
 
 ```python
@@ -301,7 +301,7 @@ print(np.allclose(total.to_dense(), XS.sum(axis=0)))
 ```
 
 ```text
-() (12, 20, 8) (4, 12, 8, 4)
+() (12, 20, 8) (1, 12, 8, 1)
 True
 ```
 
@@ -351,7 +351,7 @@ print((ux + uy).tucker_ranks, (ux + uy).tt_ranks)
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=3, r=2)
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=8, r=5)
-[5 8 4] [2 5 4 2]
+[5 8 4] [1 5 4 1]
 ```
 
 Two things differ. The elementwise product is not available on uniform T3s, so convert with

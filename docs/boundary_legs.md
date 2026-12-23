@@ -72,10 +72,13 @@ closing vectors `a` and `b`, `x.squash_tails(a, b).to_dense()` is `x.to_dense(a,
 on chains. They keep the legs, and the caller closes the result. On frames, base points, tangents and cotangents,
 `segment`, `concatenate` and `reverse` are such operations too ([below](#cut-and-join)).
 
-- A **sum** is the direct sum of the chains: its legs have sizes `r0x + r0y` and `rdx + rdy`. Closed
-  with ones, it is the sum of the operands closed with ones. (Operands closed with vectors `a` and
-  `a'` give a sum closed with the two joined end to end.) `sum_stack` is the same over a stack of
-  size `S`: legs of size `S·r0` and `S·rd`.
+- A **sum** `x + y` shares the legs, so the two must have legs of the same sizes. As matrices of tensors between
+  their legs, the operands are added, and that is right whatever closes them. `sum_stack` is the same over a stack.
+- A **direct sum** `x.direct_sum(y)` joins the legs: sizes `r0x + r0y` and `rdx + rdy`. It is the sum for the
+  pieces of a chain: the direct sums of the pieces, concatenated, are the sum of the wholes. Closed with ones it is
+  the sum of the operands closed with ones.
+- A **number**, `x + 1.5`, needs legs of size 1. On a wide leg "1.5 more in every entry" depends on what stands beyond
+  it, and an operator cannot be told: it raises. `t3_linalg.t3_plus_scalar(x.data, 1.5, a, b)` takes the closing vectors.
 - A **product** `x * y` is the Kronecker product of the chains: its legs have sizes `r0x·r0y` and
   `rdx·rdy`. Closed with ones it is the product of the operands closed with ones.
 
@@ -84,10 +87,14 @@ on chains. They keep the legs, and the caller closes the result. On frames, base
 >>> import t3toolbox.tucker_tensor_train as t3
 >>> np.random.seed(0)
 >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 2, 2, 3))
->>> y = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 2))
->>> (x + y).tt_ranks, (x * y).tt_ranks
-((3, 4, 4, 5), (2, 4, 4, 6))
->>> bool(np.allclose((x + y).to_dense(), x.to_dense() + y.to_dense()))
+>>> y = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (2, 2, 2, 3))
+>>> (x + y).tt_ranks, x.direct_sum(y).tt_ranks, (x * y).tt_ranks
+((2, 4, 4, 3), (4, 4, 4, 6), (4, 4, 4, 9))
+>>> a, b = np.random.randn(2), np.random.randn(3)
+>>> bool(np.allclose((x + y).to_dense(a, b), x.to_dense(a, b) + y.to_dense(a, b)))
+True
+>>> pieces = [x.segment(*cut).direct_sum(y.segment(*cut)) for cut in ((0, 1), (1, 3))]     # add piece by piece
+>>> bool(np.allclose(t3.TuckerTensorTrain.concatenate(pieces).to_dense(), (x.to_dense() + y.to_dense())))
 True
 
 ```
@@ -313,7 +320,7 @@ arguments, with the same meanings. Its boundary legs are padded like every bond,
 
 - A closing vector has the leg's real length, shape `(k,)` or `stack_shape + (k,)`, and closes the real slots in
   order. An open leg in a dense result is an axis of that length.
-- The end masks may have gaps: `+` and `sum_stack` concatenate them, as they do the interior masks, and `from_t3`
+- The end masks may have gaps: `direct_sum` concatenates them, as `+` does the interior masks, and `from_t3`
   keeps the legs as they are. A closed leg is brought to one real slot, slot 0, by `squash_tails`, and by the
   truncation tools (`t3svd`, `rank_adjustment_sweep`), which close it first; an open leg is kept.
 - An open leg is contracted between two operands real slot by real slot, so their real lengths must agree; their
@@ -331,11 +338,11 @@ arguments, with the same meanings. Its boundary legs are padded like every bond,
 >>> np.random.seed(0)
 >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 2, 2, 1))
 >>> y = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 2))
->>> s = ut3.UniformTuckerTensorTrain.from_t3(x) + ut3.UniformTuckerTensorTrain.from_t3(y)
+>>> s = ut3.UniformTuckerTensorTrain.from_t3(x).direct_sum(ut3.UniformTuckerTensorTrain.from_t3(y))
 >>> s.tt_ranks.tolist(), s.masks.tt_edge_mask[-1].astype(int).tolist()   # a gap in the right end mask
 ([3, 4, 4, 3], [1, 0, 1, 1])
 >>> b = np.random.randn(3)                                                # the right leg's real length
->>> bool(np.allclose(s.to_dense(right_boundary=b), (x + y).to_dense(right_boundary=b)))
+>>> bool(np.allclose(s.to_dense(right_boundary=b), x.direct_sum(y).to_dense(right_boundary=b)))
 True
 
 ```

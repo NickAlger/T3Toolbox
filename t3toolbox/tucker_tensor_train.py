@@ -302,7 +302,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> x = t3.TuckerTensorTrain.randn((13,14,15,16), (4,5,6,7), (2,8,9,7,3))
-    >>> y = t3.TuckerTensorTrain.randn((13,14,15,16), (9,8,7,6), (1,2,3,4,5))
+    >>> y = t3.TuckerTensorTrain.randn((13,14,15,16), (9,8,7,6), (2,2,3,4,3))
     >>> print(np.allclose((x + y).to_dense(), x.to_dense() + y.to_dense()))
     True
 
@@ -311,8 +311,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> x = t3.TuckerTensorTrain.randn((13,14,15,16), (2,3,4,3), (1,2,4,3,2))
-    >>> y = t3.TuckerTensorTrain.randn((13,14,15,16), (4,3,5,1), (4,3,2,1,2))
-    >>> z = t3.TuckerTensorTrain.randn((13,14,15,16), (1,2,3,4), (1,2,3,4,5))
+    >>> y = t3.TuckerTensorTrain.randn((13,14,15,16), (4,3,5,1), (1,3,2,1,2))
+    >>> z = t3.TuckerTensorTrain.randn((13,14,15,16), (1,2,3,4), (1,2,3,4,2))
     >>> result = (x * (y * 2.4 + z)).inner(z) + (x - y).norm() + z.sum()
     >>> X, Y, Z = x.to_dense(), y.to_dense(), z.to_dense()
     >>> result2 = np.einsum('ijkl,ijkl', (X * (Y * 2.4 + Z)), Z) + np.linalg.norm(X - Y) + Z.sum()
@@ -1699,8 +1699,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ) -> Annotated[
         'TuckerTensorTrain',
         Spec(name='tucker_cores', len='d', elm_shape='C+(k, N[i])'),
-        Spec(name='tt_cores',     len='d', elm_shape='C+(k, k, k)')
-    ]:
+        Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], k, q[i+1])')
+    ]:  # q[i] = k for 0 < i < d, q[0] = q[d] = 1
         """Constructs TuckerTensorTrain from Canonical decomposition.
 
         Canonical decomposition represents a tensor X as a sum of rank-1 tensors of the form
@@ -1709,9 +1709,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         where F0,...,F(d-1) are the canonical factor matrices.
 
-        The TT cores are superdiagonal, with both boundary legs of size ``canonical_rank``; the default
-        closure with ones (:doc:`/boundary_legs`) performs the sum over ``j``. With both legs open, the
-        dense tensor is ``x[a, i1, ..., id, b] = delta_ab F0[a,i1] ... F(d-1)[a,id]``.
+        The inner TT cores are superdiagonal, and the sum over ``j`` is done in the end cores: both boundary legs
+        have size 1.
 
         Parameters
         ----------
@@ -1745,7 +1744,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(x.tucker_ranks)
         (3, 3, 3)
         >>> print(x.tt_ranks)
-        (3, 3, 3, 3)
+        (1, 3, 3, 1)
         """
         match_types(TuckerTensorTrain.from_canonical, locals())
         return TuckerTensorTrain(*t3_conversions.t3_from_canonical(factors))
@@ -2024,8 +2023,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ) -> Annotated[
         'TuckerTensorTrain',
         Spec(name='tucker_cores', len='d', elm_shape='C+(n[i]+n_other[i], N[i])'),
-        Spec(name='tt_cores',     len='d', elm_shape='C+(r[i]+r_other[i], n[i]+n_other[i], r[i+1]+r_other[i+1])')
-    ]: ...
+        Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], n[i]+n_other[i], q[i+1])')
+    ]: ...  # q[i] = r[i] + r_other[i] for 0 < i < d, q[0] = r[0] = r_other[0], q[d] = r[d] = r_other[d]
     @overload
     def __add__(
             self,
@@ -2033,8 +2032,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ) -> Annotated[
         'TuckerTensorTrain',
         Spec(name='tucker_cores', len='d', elm_shape='C+(n[i]+1, N[i])'),
-        Spec(name='tt_cores',     len='d', elm_shape='C+(r[i]+1, n[i]+1, r[i+1]+1)')
-    ]: ...
+        Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], n[i]+1, q[i+1])')
+    ]: ...  # q[i] = r[i] + 1 for 0 < i < d, q[0] = r[0] = 1, q[d] = r[d] = 1
     @overload
     def __add__(
             self,
@@ -2055,7 +2054,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """Add this TuckerTensorTrains self to other tensor, yielding a tensor ``result = self + other`` with summed ranks.
 
         Addition is defined with respect to the dense ``N0 x ... x N(d-1)`` tensor that
-        is *represented* by the TuckerTensorTrain.
+        is *represented* by the TuckerTensorTrain. The boundary legs are shared: they must have the same sizes, and the sum
+        is right whatever closes them. :py:meth:`direct_sum` joins them, for adding piece by piece (:doc:`/boundary_legs`).
 
         For corewise addition, see :func:`t3toolbox.backend.base.corewise.corewise_add`
 
@@ -2068,7 +2068,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             self + other = self.to_dense() + other, the boundary legs closed with ones
 
         - ``TuckerTensorTrain + scalar -> TuckerTensorTrain``
-            (self + other).to_dense() = self.to_dense() + other * np.ones(self.stack_shape + self.shape)
+            (self + other).to_dense() = self.to_dense() + other * np.ones(self.stack_shape + self.shape). Needs boundary legs of size 1
 
         - ``TuckerTensorTrain + stack of scalars -> TuckerTensorTrain``
             each tensor of the stack plus its own number, as in :py:meth:`__mul__`
@@ -2092,7 +2092,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Raises
         ------
         ValueError
-            If shapes and/or stack shapes of self and other are inconsistent.
+            If shapes and/or stack shapes of self and other are inconsistent; if their boundary legs differ in size; or if a number is
+            added on a boundary leg wider than 1, where it depends on what stands beyond the leg:
+            :py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_plus_scalar` takes that as an argument.
         TypeError
             If ``other`` is a UniformTuckerTensorTrain: ragged works with ragged; convert one of the two first.
 
@@ -2115,8 +2117,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> z = x + y
         >>> print(np.allclose(x.to_dense() + y.to_dense(), z.to_dense()))
         True
-        >>> print(z.structure)                  # adding T3s ADDS their ranks: Tucker 4+3,5+7,6+2; TT 1+1,3+5,2+6,1+1
-        ((14, 15, 16), (7, 12, 8), (2, 8, 8, 2), ())
+        >>> print(z.structure)                  # adding T3s ADDS their ranks: Tucker 4+3,5+7,6+2; TT 3+5,2+6
+        ((14, 15, 16), (7, 12, 8), (1, 8, 8, 1), ())
 
         Adding T3 + dense
 
@@ -2140,13 +2142,13 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(np.linalg.norm(x.to_dense() + s - z.to_dense()))
         0.0
         >>> print(z.structure)
-        ((14, 15, 16), (5, 6, 7), (2, 4, 3, 2), ())
+        ((14, 15, 16), (5, 6, 7), (1, 4, 3, 1), ())
 
-        Python's ``sum`` starts from the number 0, and a number adds 1 to every rank. Start it from the first T3 instead:
+        Python's ``sum`` starts from the number 0, and a number adds 1 to every inner rank. Start it from the first T3 instead:
 
         >>> xx = [t3.TuckerTensorTrain.randn((14,15,16), (4,5,6), (1,3,2,1)) for _ in range(3)]
         >>> print(sum(xx).tt_ranks, sum(xx[1:], xx[0]).tt_ranks)
-        (4, 10, 7, 4) (3, 9, 6, 3)
+        (1, 10, 7, 1) (1, 9, 6, 1)
         """
         cv._refuse_tensor_arithmetic(other, 'x + v, x - v')
         _refuse_other_layer('TuckerTensorTrain.__add__', self, other)
@@ -2158,7 +2160,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         elif common.is_ndarray(other):
             if other.shape in ((), self.stack_shape): # a number, or one per stack element
-                return TuckerTensorTrain(*ragged_linalg.t3_plus_scalar(self.data, other))
+                return self._plus_number(other)
 
             if other.shape != self.stack_shape + self.shape:
                 raise ValueError('TuckerTensorTrain.__add__: other is an array of shape %s; an array added to this T3 '
@@ -2168,7 +2170,57 @@ class TuckerTensorTrain(common.ExplicitEquality):
             return self.to_dense() + other
 
         else: # assume other is a scalar
-            return TuckerTensorTrain(*ragged_linalg.t3_plus_scalar(self.data, other))
+            return self._plus_number(other)
+
+    def _plus_number(
+            self,
+            s: Annotated[Union[float, NDArray], Spec(shape='() | C')],
+    ) -> Annotated[
+        'TuckerTensorTrain',
+        Spec(name='tucker_cores', len='d', elm_shape='C+(n[i]+1, N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], n[i]+1, q[i+1])')
+    ]:  # q[i] = r[i] + 1 for 0 < i < d, q[0] = q[d] = 1
+        """``self + s``. An operator cannot be told what stands beyond a wide leg, so it refuses one."""
+        r = self.tt_ranks
+        if r[0] != 1 or r[-1] != 1:
+            raise ValueError('x + s, x - s: the boundary legs of x have sizes %d and %d, and what it means to add a number to x then depends on '
+                             'what stands beyond them. Close them first, x.squash_tails(a, b) + s, or say it with '
+                             't3_linalg.t3_plus_scalar(x.data, s, left_boundary=a, right_boundary=b), which keeps the legs.' % (r[0], r[-1]))
+        return TuckerTensorTrain(*ragged_linalg.t3_plus_scalar(self.data, s))
+
+    def direct_sum(
+            self,
+            other: Annotated[
+                'TuckerTensorTrain',
+                Spec(name='tucker_cores', len='d', elm_shape='C+(n_other[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='C+(r_other[i], n_other[i], r_other[i+1])')
+            ],
+    ) -> Annotated[
+        'TuckerTensorTrain',
+        Spec(name='tucker_cores', len='d', elm_shape='C+(n[i]+n_other[i], N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='C+(r[i]+r_other[i], n[i]+n_other[i], r[i+1]+r_other[i+1])')
+    ]:
+        """The direct sum of the two chains: every rank adds, the boundary legs included.
+
+        It is the sum for pieces of a chain: the direct sums of the pieces, joined with :py:meth:`concatenate`, are the sum of
+        the wholes. For the sum of two tensors use ``x + y``, which shares the legs. Closed with ones the two are equal
+        (:doc:`/boundary_legs`).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox as t3t
+        >>> np.random.seed(0)
+        >>> x, y = (t3t.TuckerTensorTrain.randn((4, 5, 6, 7), (2, 2, 2, 2), (1, 2, 3, 2, 1)) for _ in range(2))
+        >>> left, right = (x.segment(*cut).direct_sum(y.segment(*cut)) for cut in ((0, 2), (2, 4)))
+        >>> print(left.tt_ranks, right.tt_ranks)
+        (2, 4, 6) (6, 4, 2)
+        >>> print(np.allclose(t3t.TuckerTensorTrain.concatenate([left, right]).to_dense(), x.to_dense() + y.to_dense()))
+        True
+        """
+        _refuse_other_layer('TuckerTensorTrain.direct_sum', self, other)
+        match_types(TuckerTensorTrain.direct_sum, locals())
+        return TuckerTensorTrain(*ragged_linalg.t3_direct_sum(self.data, other.data))
 
     __radd__ = __add__      # 1.5 + x, X + x (a dense array)
 
@@ -2435,14 +2487,17 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
             rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  Optional[float] = None,  # None: 0.0
+
+            left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+            right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
         """True where the REPRESENTED tensors are numerically equal, per stack element:
         ``||self - other|| <= atol + rtol * max(||self||, ||other||)``.
 
         The mathematical (tensor-level) equality check: whether ``x.to_dense() - y.to_dense()`` is small, without forming
-        them. So the boundary legs are closed with ones, as there, and may have different sizes (:doc:`/boundary_legs`). The difference is formed as a T3 (ranks add),
-        the scale of each operand first spread evenly over its cores, and its norm taken through orthogonalization: accurate
-        to rounding of the larger norm, whatever the two forms. Structural mismatches (shape / d / stack) raise, as for
+        them. The boundary arguments are those of :py:meth:`to_dense`, for both operands: closed with ones by default, where the
+        legs may have different sizes (:doc:`/boundary_legs`). The difference is formed as a T3 (ranks add), and its norm taken through
+        orthogonalization: accurate to rounding of the larger norm, whatever the two forms. Structural mismatches (shape / d / stack) raise, as for
         subtraction. The representation-level (bitwise) check is
         :py:meth:`corewise_equal`; ``==`` is intentionally not defined -- say which you mean.
         """
@@ -2451,11 +2506,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
         if rtol is None:
             rtol = safety.comparison_rtol(self.data, other.data)
         atol = 0.0 if atol is None else atol
-        x, y = (TuckerTensorTrain(*ragged_linalg.t3_even_out(z.data)) for z in (self, other))
-        diff = (x - y).norm()
-        use_jax = common.tree_contains_jax((self.data, other.data))
+        x, y = (z.squash_tails(left_boundary, right_boundary) for z in (self, other))
+        use_jax = common.tree_contains_jax((x.data, y.data))
         xnp, _, _ = common.get_backend(False, use_jax)
-        ref = xnp.maximum(self.norm(), other.norm())
+        diff, x_norm, y_norm = (z.norm(left_boundary=None, right_boundary=None) for z in (x - y, x, y))
+        ref = xnp.maximum(x_norm, y_norm)
         return diff <= atol + rtol * ref
 
     def corewise_equal(
@@ -2514,8 +2569,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ) -> Annotated[
         'TuckerTensorTrain',
         Spec(name='tucker_cores', len='d', elm_shape='C+(n[i]+n_other[i], N[i])'),
-        Spec(name='tt_cores',     len='d', elm_shape='C+(r[i]+r_other[i], n[i]+n_other[i], r[i+1]+r_other[i+1])')
-    ]: ...
+        Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], n[i]+n_other[i], q[i+1])')
+    ]: ...  # q[i] = r[i] + r_other[i] for 0 < i < d, q[0] = r[0] = r_other[0], q[d] = r[d] = r_other[d]
     @overload
     def __sub__(
             self,
@@ -2523,8 +2578,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ) -> Annotated[
         'TuckerTensorTrain',
         Spec(name='tucker_cores', len='d', elm_shape='C+(n[i]+1, N[i])'),
-        Spec(name='tt_cores',     len='d', elm_shape='C+(r[i]+1, n[i]+1, r[i+1]+1)')
-    ]: ...
+        Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], n[i]+1, q[i+1])')
+    ]: ...  # q[i] = r[i] + 1 for 0 < i < d, q[0] = r[0] = 1, q[d] = r[d] = 1
     @overload
     def __sub__(
             self,
@@ -2545,7 +2600,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """Subtract Tucker tensor trains, ``result = self - other``, yielding a Tucker tensor train with summed ranks.
 
         Subtraction is defined with respect to the dense ``N0 x ... x N(d-1)`` tensor that
-        is *represented* by this TuckerTensorTrains.
+        is *represented* by this TuckerTensorTrains. The boundary legs are shared, as in :py:meth:`__add__`.
+
+        The scale of each operand is first spread evenly over its cores
+        (:py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_even_out`), so that the difference of two forms of nearly one tensor
+        is accurate: the cores of ``x - y`` are those of ``x`` and ``-y`` times powers of 2.
 
         For corewise subtraction, see :func:`t3toolbox.backend.base.corewise.corewise_sub`
 
@@ -2579,7 +2638,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Raises
         ------
         ValueError
-            If shapes and/or stack shapes of self and other are inconsistent.
+            If shapes and/or stack shapes of self and other are inconsistent; if their boundary legs differ in size; or if a number is
+            added on a boundary leg wider than 1, where it depends on what stands beyond the leg:
+            :py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_plus_scalar` takes that as an argument.
         TypeError
             If ``other`` is a UniformTuckerTensorTrain: ragged works with ragged; convert one of the two first.
 
@@ -2599,10 +2660,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> x = t3.TuckerTensorTrain.randn((14,15,16), (4,5,6), (1,3,2,1))
         >>> y = t3.TuckerTensorTrain.randn((14,15,16), (3,7,2), (1,5,6,1))
         >>> z = x - y
-        >>> print(np.linalg.norm(x.to_dense() - y.to_dense() - z.to_dense()))
-        0.0
+        >>> print(np.allclose(x.to_dense() - y.to_dense(), z.to_dense()))
+        True
         >>> print(z.structure)
-        ((14, 15, 16), (7, 12, 8), (2, 8, 8, 2), ())
+        ((14, 15, 16), (7, 12, 8), (1, 8, 8, 1), ())
 
         T3 - dense
 
@@ -2626,13 +2687,15 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(np.linalg.norm(x.to_dense() - s - z.to_dense()))
         0.0
         >>> print(z.structure)
-        ((14, 15, 16), (5, 6, 7), (2, 4, 3, 2), ())
+        ((14, 15, 16), (5, 6, 7), (1, 4, 3, 1), ())
         """
         _refuse_other_layer('TuckerTensorTrain.__sub__', self, other)
         if isinstance(other, TuckerTensorTrain):
             of_class = class_pattern(TuckerTensorTrain)
             match_types('TuckerTensorTrain.__sub__', self=(self.data, of_class),
                         other=(other.data, of_class.renamed(n='n_other', r='r_other')))
+            x, y = (TuckerTensorTrain(*ragged_linalg.t3_even_out(z.data)) for z in (self, other))
+            return x + (-y)
         return self + (-other)
 
     @overload
@@ -2642,8 +2705,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ) -> Annotated[
         'TuckerTensorTrain',
         Spec(name='tucker_cores', len='d', elm_shape='C+(n[i]+1, N[i])'),
-        Spec(name='tt_cores',     len='d', elm_shape='C+(r[i]+1, n[i]+1, r[i+1]+1)')
-    ]: ...
+        Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], n[i]+1, q[i+1])')
+    ]: ...  # q[i] = r[i] + 1 for 0 < i < d, q[0] = r[0] = 1, q[d] = r[d] = 1
     @overload
     def __rsub__(
             self,
@@ -3020,7 +3083,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         'TuckerTensorTrain',
         Spec(name='tucker_cores', len='d', elm_shape='S+(m[i], N[i])'),
         Spec(name='tt_cores',     len='d', elm_shape='S+(q[i], m[i], q[i+1])')
-    ]:  # S what is kept of C; m[i] = k n[i], q[i] = k r[i], k the elements summed
+    ]:  # S what is kept of C, k the elements summed: m[i] = k n[i], q[i] = k r[i] for 0 < i < d, q[0] = r[0], q[d] = r[d]
         '''Sum the tensors represented by a stacked TuckerTensorTrain over one or more stack axes.
 
         This is the genuine *tensor* sum: the result represents the sum of the dense tensors over
@@ -3031,10 +3094,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         The summed-over stack axes are removed; any remaining stack axes are kept.
         For a corewise sum of the core arrays instead, see :py:meth:`.sum_stack_corewise`.
 
-        The result is the direct sum of the chains over the stack, as for ``+``: every Tucker and TT
-        rank, the two boundary legs included, is multiplied by the summed stack size ``S``. Closed with
-        ones it is the sum of the tensors closed with ones; :py:meth:`squash_tails` makes its boundary
-        legs size 1. See :doc:`/boundary_legs`.
+        Every Tucker rank and every inner TT rank is multiplied by the summed stack size ``S``. The boundary legs are
+        shared, as for ``+``, and keep their sizes. See :doc:`/boundary_legs`.
 
         .. warning::
             Ranks grow (this is the ``S``-fold generalization of :py:meth:`__add__`, which is the
@@ -3077,8 +3138,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         >>> print(x.tucker_ranks, '->', y.tucker_ranks)
         (2, 3, 2) -> (6, 9, 6)
-        >>> print(x.tt_ranks, '->', y.tt_ranks)         # the boundary legs too
-        (1, 2, 2, 1) -> (3, 6, 6, 3)
+        >>> print(x.tt_ranks, '->', y.tt_ranks)         # but not the boundary legs
+        (1, 2, 2, 1) -> (1, 6, 6, 1)
 
         Sum over one of several stack axes (the rest are kept):
 
