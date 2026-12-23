@@ -33,6 +33,9 @@ or `K + C + (r,)`, so `(K, r)` can be read as `C + (r,)` in the same way. A tang
 tensor trains, which are a practically important case (starting point for rank continuation, one term in a canonical decomposition, etc). The ideal design would handle this kind of boundary, and maybe even
 the rank-0 boundary, naturally without special cases."
 
+The answer proposed: `true_and_cut_ends_2026-12-22.html`. An end is a true end (no leg) or a cut end (a leg of any size, 0 and 1 included), a fact the object records; then nothing depends on the size of a
+leg and nothing needs stating. Prototype: `checks/ends_true_or_cut.py`. Not decided.
+
 ## Items
 
 Sources: `GBM` = `dev/units/engine_boundaries/graded_boundary_messages.md`; `SEG` =

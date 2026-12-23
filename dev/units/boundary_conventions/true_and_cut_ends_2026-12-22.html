@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>True ends and cut ends</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+@media (max-width: 700px) { main { padding: 1rem .8rem 3rem; } table { font-size: .84rem; } th, td { padding: .35rem .4rem; overflow-wrap: break-word; } pre { font-size: .72rem; padding: .6rem; } h1 { font-size: 1.4rem; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>True ends and cut ends</h1>
+<p class="meta">For Nick. 22 December 2026. A supplement to <code>framework_2026-12-22.html</code>, after your comment on rank 1. Nothing is built.</p>
+<p class="ask"><strong>What I need from you:</strong> whether this distinction is the right one. If it is, it replaces decision 2 of the report, simplifies 5 and 6, and sharpens 3.</p>
+<h2>The flaw you found</h2>
+<p>In the report, what happens when nothing is said depends on the <em>size</em> of a leg: 1 is closed, wider must be stated. Take code that cuts a chain and works on the piece. While the bond has rank 1, it runs, with the leg silently closed. When rank continuation raises the bond to 2, the same code stops.</p>
+<h2>The idea</h2>
+<p>Whether a leg exists is not a question of size. A chain has two kinds of end:</p><table><thead><tr><th></th><th>A true end</th><th>A cut end</th></tr></thead><tbody><tr><td>What it is</td><td>The network stops there</td><td>The chain was cut there, or something will be attached</td></tr><tr><td>Its leg</td><td>None. The core stores an axis of size 1, as a convenience.</td><td>A leg of any size: 0, 1, 2, …</td></tr><tr><td>The tensor</td><td>No factor for it: T(x) lies in V₀ ⊗ … ⊗ V<sub>d−1</sub></td><td>A factor for it: T(x) lies in A ⊗ V₀ ⊗ … ⊗ V<sub>d−1</sub></td></tr><tr><td>Made by</td><td><code>randn</code>, <code>t3svd_dense</code>, <code>from_canonical</code>, <code>squash_tails</code></td><td><code>segment</code>, or by saying so</td></tr></tbody></table><p>So <strong>the object records which of its ends are cut</strong>: one yes or no for each end. That does not say what is beyond the leg. It says that there is a leg, as the number of modes says how many modes there are. Your view stays intact: at the level of the data structure, the environment is unknown.</p>
+<h2>What it looks like</h2><pre><code>x                                   # two true ends: nearly all code. Nothing to say, no extra axes
+s = x.segment(1, 3)                 # two cut ends, whatever the ranks of the bonds
+s.to_dense()                        # shape (r1, N1, N2, r3). At rank 1: (1, N1, N2, 1)
+s.apply(w)                          # the transfer matrices, W + C + (r1, r3)
+s.apply(w, mu, nu)                  # in its environment
+s.squash_tails(a, b)                # two true ends again</code></pre><h2>What I tested</h2>
+<p>A prototype in plain numpy, with a stack of 2 (<code>checks/ends_true_or_cut.py</code>). I cut a chain at a bond of rank 0, 1, 2 and 5 and ran the same code each time. All of these were right at every rank: joining, the dense tensor by pieces, <code>apply</code> by pieces, the sum, the sum by pieces. No function in it asks for the size of a leg. One site works too, cut on both sides or not at all.</p>
+<h2>What it settles</h2><table><thead><tr><th>In the report</th><th>Now</th></tr></thead><tbody><tr><td>A wide leg must be stated, once</td><td><strong>Nothing needs stating.</strong> A cut end is an axis of the result, unless you give its environment.</td></tr><tr><td>The geometry takes no boundary arguments, but <code>base_point</code> needs a statement</td><td><code>base_point</code> needs none either. A cut end belongs to the tensor, so the manifold is the one with that leg.</td></tr><tr><td><code>x + y</code> stops on wide legs</td><td>It stops on <strong>cut</strong> ends, at every size. There the two sums differ even at rank 1: one leg stays 1, the other becomes 2. On true ends there is one sum, and it is simply right.</td></tr><tr><td>Joining two chains at legs of size 1 can mean two things</td><td>Two cut ends: a contraction. Two true ends: the outer product. One of each: refused, where today an accidental size of 1 lets it through.</td></tr><tr><td><code>None</code>, <code>'ones'</code>, <code>'open'</code></td><td>The words go from the frontend. What is left is the environment itself: an array, or nothing.</td></tr><tr><td>Stacks</td><td>One fact for the whole stack</td></tr><tr><td>Uniform</td><td>A stack may have legs of 1 and 3 real slots at one cut end: it is a cut end all the same. A dense result with such legs is refused, as today.</td></tr></tbody></table><h2>What it costs</h2><table><thead><tr><th></th><th>Cost</th></tr></thead><tbody><tr><td><strong>One more fact in each object</strong></td><td>T3s, frames, points and tangents, on both layers. It is static, so jax compiles once for each combination.</td></tr><tr><td><strong>Raw core tuples do not carry it</strong></td><td>The backend keeps its boundary arguments, where a user of raw data says it. The frontend passes on what the object knows. This is the weakest point.</td></tr><tr><td><strong>Making a T3 from cores</strong></td><td>Ends are true unless you say otherwise. Cores with a wide end leg are then refused, with a message: "a cut end?". It is the one place where a size still matters, and it is a check, not a choice.</td></tr><tr><td><strong>Truncating a piece</strong></td><td><code>s.t3svd()</code> truncates with the legs open. Closing afterwards can be bad, as part 7 of the report shows. To truncate the closed tensor, squash first. The docstring has to say so.</td></tr><tr><td><strong>Closing with ones</strong></td><td>No longer happens by itself. <code>s.squash_tails()</code> does it, on request.</td></tr></tbody></table><h2>The other two ways, for comparison</h2><table><thead><tr><th></th><th>Ones, always</th><th>Open, always</th><th>True and cut ends</th></tr></thead><tbody><tr><td>Rank 0 and 1</td><td>natural</td><td>natural</td><td>natural</td></tr><tr><td>Ordinary code</td><td>nothing changes</td><td>axes of size 1 everywhere</td><td>nothing changes</td></tr><tr><td>A cut piece</td><td>silently means the wrong thing</td><td>right</td><td>right</td></tr><tr><td>The metric, the SVD, the norm</td><td>clash with the default</td><td>right</td><td>right</td></tr><tr><td>New state</td><td>none</td><td>none</td><td>one fact per end</td></tr></tbody></table><p>"Open, always" is the purest, and it is what you get here if every end is a cut. The distinction earns its place by keeping those axes out of ordinary results.</p>
+<h2>Not looked at yet</h2>
+<ul><li>How the graded messages of U9 meet a true end. I expect it to be simple: there is no leg, so no message arrives.</li>
+<li>Whether the names are right. "Cut end" fits <code>segment</code>. For a tensor train with a wide end leg that was never part of anything, it is a little odd.</li></ul></main></body></html>
