@@ -28,6 +28,14 @@ tangent and `e2` moving the inputs along the seed `c`, `e1^2 = e2^2 = 0`, a mess
 product rule. So the environment is **one object**, not four settings, and any value of it comes from some environment. Vectors that do not move are the constant polynomial. At a frame the coefficients of `1` and `e1`
 stand on the two legs (L and R). Not covered: the exact Hessian on the manifold (an inner product of two chains) and shared Tucker factors.
 
+## Decided by the maintainer, 2026-12-23
+
+- **A message is a plain tuple of arrays, the coefficients of `(1, e1, e2, e1 e2)` in that order, always four places, `None` where a coefficient is zero**, in the engine and in every other function. (A lean: "fixed order, with
+  None's required", since `(mu, mu_dot)` in one function and `(mu, mu_tilde)` in another "will confuse people".) A single vector is still the constant polynomial. Which coefficients each quantity reads: `checks/needed_parts.py`.
+- **The engine is a public function**: users compute their own sampling variables with it. Do not treat it as internal.
+- **`g` and `J^T J p` in one call** (two seeds, so two tildes) may refuse a tilde: "Ok for now". The quadratic model does not need it: `0.5 |Jp|^2` is `Jp_norm_sq`, and one call gives `f`, `g`, `Jp_norm_sq`, across a cut too
+  (`checks/quadratic_model.py`).
+
 ## Found 2026-12-22, at the start of the design (`checks/starts_only.py`)
 
 - **Graded messages do not touch the step strings.** The engine run as it is on two pieces, ragged, with only the starts of its sweeps replaced by the end values of the same variables on the other piece, gives the
