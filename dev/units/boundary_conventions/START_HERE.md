@@ -1,6 +1,6 @@
 # U8 with U14, boundary legs: where it stands
 
-_Updated 2026-12-22. **The design is decided and built**, but for one step: `inner` with a pair of vectors or a matrix (below). Then U9, which has its own design._
+_Updated 2026-12-22. **The design is decided and built.** `inner` with a matrix is part of U9, which is next._
 
 ## State
 
@@ -11,8 +11,7 @@ The maintainer agreed to the design ("Let's go with the proposed design then"; "
 | `f21715527` | `x + y`, `x - y` and `sum_stack` share the legs; `direct_sum` joins them; `from_canonical` gives legs of size 1; `x - y` evens out the scale by powers of 2; `x + 1.5` stops on wide legs and `t3_plus_scalar` takes the environment; `allclose` takes boundary arguments |
 | `601f51fe5` | builders of T3s and frames, rank functions and the geometry have no boundary arguments; only the squash functions close a leg; a dense `z` in `project_ambient` is read in an environment; `'open'`, `'ones'` or an array, no `None`; `left_svd_tt_core` at the last core and `right_svd_tt_core` at the first refuse |
 
-**Open: `inner`.** Today one array closes the leg of both operands. A matrix (what a neighbouring piece sends for an inner product) cannot be told from a vector for each element of a stack by its shape alone, so
-accepting both under one argument is ambiguous. Asked of the maintainer: keep the single vector, add only the pair `(a, b)`, and let the matrix wait until U9 needs it.
+**`inner` moved to U9** (the maintainer, 2026-12-22: "your call", and U9 is next): its message is a matrix on the pair of legs, and one vector for each operand is a special case of it.
 
 **Learnt in the build**
 - After the respelling, places that took any string for `'ones'` gave wrong numbers for `'open'` without a word. Test an end with `tt_operations.tt_boundary_is_open`, or compare with `== 'ones'`.

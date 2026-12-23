@@ -21,6 +21,15 @@ biggest. **Depends on:** U8 (the conventions it must be given), U6 (measurements
 T2 and T6 of the simplification candidates were closed as settled on 2026-12-20, "but these are subject to
 re-consideration in graded boundary messages units" (the maintainer).
 
+## Found 2026-12-22, at the start of the design (`checks/starts_only.py`)
+
+- **Graded messages do not touch the step strings.** The engine run as it is on two pieces, ragged, with only the starts of its sweeps replaced by the end values of the same variables on the other piece, gives the
+  whole: `J p` on the frame, the probe transpose, and the exact curvature of probe and apply (jets included). One readout changes: apply's `J p` at an end is `mu_dot . nu + mu . nu_dot`, and the engine has the first
+  term only. So the reason given above for one design with the open legs (items 1 and 2 rewrite the same strings) does not hold: item 2 can wait for U6 by itself. Not yet run: the uniform layer.
+- **An outgoing message is the end value of variables that already have names** (`mu[d]`, `mu_R_dot[d]`, `mu_tilde[d]`; `nu[0]`, ...), and is the start of the same variables in the next piece.
+- **The point in a piece (item 11):** `nu_L` is the dot message of the direction `(0, .., 0, Hc[d-1])`. A piece without the last site gets the point as an incoming `nu_L`, and its point cores are `L` alone.
+- **`inner` (item 13) is settled here**, by the maintainer's word ("your call"; U9 follows at once). Its message is a matrix on the pair of legs; a vector for each operand is already `squash_tails` on each, then `inner`.
+
 ## In this folder
 
 | File | What |
