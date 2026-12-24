@@ -134,7 +134,7 @@ class TestTheScatter(unittest.TestCase):
     def test_duplicates_add_up(self):
         one_hot = np.eye(6)[self.index]                                   # W + (N,)
         expected = np.einsum('wvkcn,wvo->kcno', self.eta, one_hot)
-        got = sampling_steps.V_scatter_step(self.eta, self.index, self.D, lens=self.lens, order=(), form='loop')
+        got = sampling_steps.V_scatter_step(self.eta, self.index, self.D, lens=self.lens, order=(), form='loop', first_pairs=())
         self.assertEqual(got.shape, (2, 3, 5, 6))
         self.assertLessEqual(defs.relative_error(got, expected), 1e-14)
         last = np.zeros((2, 3, 5, 6))                                     # what a plain += would give: one of each
@@ -147,22 +147,22 @@ class TestTheScatter(unittest.TestCase):
         rng = np.random.default_rng(8)
         eta, index, D = rng.standard_normal((4, 5)), np.array([1, 0, 1, 1]), rng.standard_normal((5, 2))
         lens = sv.contractions.GroupLengths(P=0, W=1, K=0, C=0)
-        got = sampling_steps.V_scatter_step(eta, index, D, lens=lens, order=(), form='loop')
+        got = sampling_steps.V_scatter_step(eta, index, D, lens=lens, order=(), form='loop', first_pairs=())
         self.assertEqual(got.shape, (5, 2))
         self.assertLessEqual(defs.relative_error(got, np.einsum('wn,wo->no', eta, np.eye(2)[index])), 1e-14)
 
     def test_keep_W_is_one_block_per_sample(self):
-        kept = sampling_steps.V_scatter_step(self.eta, self.index, self.D, lens=self.lens, order=(), form='loop',
+        kept = sampling_steps.V_scatter_step(self.eta, self.index, self.D, lens=self.lens, order=(), form='loop', first_pairs=(),
                                              keep_W=True)
         self.assertEqual(kept.shape, (2, 4, 2, 3, 5, 6))
         expected = np.einsum('wvkcn,wvo->wvkcno', self.eta, np.eye(6)[self.index])
         self.assertTrue(np.array_equal(kept, expected))
-        summed = sampling_steps.V_scatter_step(self.eta, self.index, self.D, lens=self.lens, order=(), form='loop')
+        summed = sampling_steps.V_scatter_step(self.eta, self.index, self.D, lens=self.lens, order=(), form='loop', first_pairs=())
         self.assertLessEqual(defs.relative_error(kept.sum(axis=(0, 1)), summed), 1e-14)
 
     def test_the_gather(self):
         B = self.D[None] + np.zeros((2, 1, 1, 1))                         # K + C + (n, N)
-        got = sampling_steps.xi_gather_step(B, self.index[0], lens=self.lens, order=(), form='loop')
+        got = sampling_steps.xi_gather_step(B, self.index[0], lens=self.lens, order=(), form='loop', first_pairs=())
         self.assertEqual(got.shape, (4, 2, 3, 5))                         # W + K + C + (n,), W = (4,)
         for w in range(4):
             self.assertTrue(np.array_equal(got[w], B[..., self.index[0, w]]))

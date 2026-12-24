@@ -400,8 +400,9 @@ class TestDeclaredJetSizes(unittest.TestCase):
             sample = problem.input_jets(case)
             calls = []
 
-            def recording(subscripts, *operands, lens, order, over_orders):
-                out = jet_contract(subscripts, *operands, lens=lens, order=order, over_orders=over_orders)
+            def recording(subscripts, *operands, lens, order, over_orders, first_pairs):
+                out = jet_contract(subscripts, *operands, lens=lens, order=order, over_orders=over_orders,
+                                   first_pairs=first_pairs)
                 calls.append((subscripts, operands, lens, order, over_orders, out.shape))
                 return out
 

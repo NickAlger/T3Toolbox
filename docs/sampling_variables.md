@@ -373,6 +373,14 @@ other argument. On jax the slices are one `lax.scan`.
 A fit passes `at_once` to every call it makes through its plan:
 [Many samples in little memory](fitting_and_optimization.md#25-many-samples-in-little-memory).
 
+## Which two operands are contracted first
+
+Most steps contract three operands, such as `mu`, a core and a leaf, and run as two contractions of two. By default the first is the
+pair with the smallest intermediate result. `first_pairs` says otherwise, step by step: a mapping from the string of a step to the two
+operands contracted first, for example `first_pairs={'PWCa,Caib,P~WCi->PWCb': (1, 2)}` for the core and the leaf in every step
+of `mu`. The strings are listed in `sampling_steps.THREE_OPERAND_STEPS`; any other raises. The result is the same to
+rounding, and which order is fastest depends on the ranks, the number of samples and the machine.
+
 ## On a corewise point
 
 A call may pass the point's own cores `(B, G)` where a frame `(D, U, L, R)` would go: a short way of writing the

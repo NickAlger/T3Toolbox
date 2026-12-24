@@ -8,7 +8,8 @@ An einsum whose UPPERCASE letters each stand for a GROUP of zero or more axes (`
 ``K`` tangent stack, ``C`` frame stack, ...); lowercase letters are single axes as usual. This is
 the machinery for independent batch blocks living on DIFFERENT operand subsets -- what a single
 leading ``'...'`` einsum cannot express. Group sizes are solved from the operand ndims; each group
-expands into fresh single-axis letters; ONE ordinary einsum runs on the operands exactly as given.
+expands into fresh single-axis letters; an ordinary einsum runs on the operands exactly as given, two
+operands at a time.
 Sizes are exact: a size of 1 against another size is refused unless the term marks the group ``~``.
 Full design: ``docs/batching_and_stacking.md`` (esp. §4).
 
@@ -66,60 +67,52 @@ __all__ = [
 
 
 # --------------------------------------------------------------------------------------------------
-# The einsum dispatcher (numpy: forced pairwise BLAS path; jax: one big einsum)
+# Which two operands first
 # --------------------------------------------------------------------------------------------------
-# Every grouped contraction below routes its einsum through `_grouped_einsum`. The numpy/jax split is
-# NOT cosmetic -- the two backends want OPPOSITE things, and getting it wrong is a silent 10-55x perf hit:
-#
-#   * numpy. `np.einsum(..., optimize=True)` minimizes FLOP *count*, not wall-clock. On a FLOP-tie it
-#     runs a single multi-operand contraction as one `c_einsum` nested loop -- which skips BLAS. For the
-#     high-dimensional order-COMBINE contractions (the `trs_*_to_tWCi` jet combines: 4 operands, the full
-#     r,s order convolution) that naive path is ~55x slower than splitting into 2-operand `tensordot`
-#     (BLAS) steps. (`optimize=False` / a bare einsum is just as bad.) So for numpy we FORCE a greedy
-#     pairwise path -- each step a 2-operand BLAS contraction. The path depends only on the subscript
-#     string (index sharing is size-independent), so it is cached.
-#   * jax. `jnp.einsum` uses opt_einsum (BLAS-aware) + XLA fusion, which beats any path we force -- a
-#     single big einsum measured FASTER than manual pairwise. So for jax we pass ONE einsum, no `optimize`.
-#
-# (Historically the toolkit hand-picked pairwise paths -- correct, but the later `trs` jet contractions
-# used `optimize=True`/bare and silently regressed; this dispatcher unifies + fixes them. The greedy path
-# reproduces the old hand-picked `[(0,1),(0,1)]` exactly, so no regression.) See docs/batching_and_stacking.md.
+# A contraction of three or more operands is run two operands at a time, along a path handed to einsum, on numpy
+# and on jax alike. The backend's own choice is not used: numpy may run several operands as one nested loop with no
+# BLAS (10 to 55 times slower, measured), and jax takes the fewest multiplications, a count that ties or nearly ties
+# orders whose costs differ. The path is the caller's (`first=`) or the rule below.
+
+_FIRST_PAIRS = ((0, 1), (0, 2), (1, 2))     # what `first=` may be
 
 
-@functools.lru_cache(maxsize=None)
-def _pairwise_path(
-        subscripts: str,    # the einsum string, e.g. 'trs,rWCa,Caib,sWCb->tWCi'
-) -> typ.Tuple[typ.Union[str, typ.Tuple[int, int]], ...]:  # numpy's `optimize=`: ('einsum_path', (i,j), ...), 2-operand steps
-    '''A greedy pairwise contraction path for numpy: at each step contract the operand pair sharing the
-    MOST indices (so no outer products), 2 operands at a time (every step BLAS-eligible). Keyed only on
-    the subscript string (index sharing is size-independent), so it is computed once per distinct
-    contraction and cached. Reproduces the toolkit's old hand-picked `[(0,1),(0,1)]` paths.'''
-    terms = [set(t) - {'~'} for t in subscripts.split('->')[0].split(',')]
+def _joined_sizes(
+        *terms: typ.Dict[str, int],     # per operand: einsum letter -> size
+) -> typ.Dict[str, int]:                # the letters of all of them; a size of 1 gives way to another operand's
+    joined = {}
+    for term in terms:
+        for letter, size in term.items():
+            if joined.get(letter, 1) == 1:
+                joined[letter] = size
+    return joined
+
+
+@functools.lru_cache(maxsize=4096)
+def _smallest_intermediate_path(
+        einsum: str,                                        # an expanded string of `_expanded_subscripts`
+        shapes: typ.Tuple[typ.Tuple[int, ...], ...],        # the shape of each operand
+) -> typ.Tuple[typ.Tuple[int, int], ...]:                   # einsum's path: each result goes to the end of the list
+    '''The default order: contract the pair whose result is smallest; ties to the fewer multiplications, of this
+    contraction and of the rest after it; then to the first pair. Repeated until two operands are left. The sizes
+    are the pair's own: an axis that is 1 on both operands of a pair is 1 on their result, whatever the third has.'''
+    terms, out = einsum.split('->')
+    operands = [dict(zip(term, shape)) for term, shape in zip(terms.split(','), shapes)]
     path = []
-    while len(terms) > 2:
-        n = len(terms)
-        i, j = max(((a, b) for a in range(n) for b in range(a + 1, n)),
-                   key=lambda ab: len(terms[ab[0]] & terms[ab[1]]))
-        path.append((i, j))
-        merged = terms[i] | terms[j]
-        terms = [t for k, t in enumerate(terms) if k not in (i, j)] + [merged]
-    path.append((0, 1))
-    return tuple(['einsum_path'] + path)
-
-
-def _grouped_einsum(
-        xnp:        ModuleType,         # numpy or jax.numpy (from get_backend)
-        use_jax:    bool,               # is the computation on jax arrays?
-        subscripts: str,                # the einsum string
-        *operands:  NDArray,
-) -> NDArray:
-    '''Dispatched einsum for the grouped contractions: jax -> one big einsum (XLA optimizes); numpy ->
-    a forced greedy-pairwise BLAS path (numpy's own optimizer runs FLOP-tied multi-operand contractions
-    as a single non-BLAS `c_einsum`). 2-operand contractions are already BLAS, so they pass straight
-    through on both. See the module note above.'''
-    if use_jax or len(operands) <= 2:
-        return xnp.einsum(subscripts, *operands)
-    return xnp.einsum(subscripts, *operands, optimize=list(_pairwise_path(subscripts)))
+    while len(operands) > 2:
+        best = None
+        for pair in itertools.combinations(range(len(operands)), 2):
+            rest = [operand for p, operand in enumerate(operands) if p not in pair]
+            both = _joined_sizes(*(operands[p] for p in pair))
+            kept = {letter: size for letter, size in both.items()       # the letters of the pair's result
+                    if letter in out or any(letter in operand for operand in rest)}
+            multiplications = math.prod(both.values()) + math.prod(_joined_sizes(kept, *rest).values())
+            cost = (math.prod(kept.values()), multiplications)
+            if best is None or cost < best[0]:
+                best = (cost, pair, rest + [kept])
+        _, pair, operands = best
+        path.append(pair)
+    return tuple(path) + ((0, 1),)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -130,13 +123,11 @@ def _grouped_einsum(
 # single axes as usual. The interpreter solves each group's axis count from the operand ndims (a
 # small exact linear system; see `_solve_group_lengths`), expands every group into fresh
 # single-axis letters, checks that each axis has one size on every operand (a size of 1 only where
-# the term marks the group '~'; see `_checked_subscripts`), and runs ONE ordinary einsum on the
-# operands EXACTLY AS GIVEN.
+# the term marks the group '~'; see `_checked_subscripts`), and runs an ordinary einsum on the
+# operands EXACTLY AS GIVEN, two at a time.
 #
 # No reshape ever happens (see the SHARDING note above): every axis of every group is shardable,
-# and no fusion of two groups is even expressible. The numpy pairwise path is computed on the
-# GROUPED string (one symbol per group -- size-independent, cached once per distinct contraction)
-# and applied to the expanded einsum; jax gets the single expanded einsum, as always.
+# and no fusion of two groups is even expressible.
 
 
 _LETTERS = frozenset(string.ascii_letters)
@@ -463,15 +454,22 @@ def contract(
         subscripts: str,        # grouped einsum, e.g. 'WCa,Caib,WCi->WCb': UPPERCASE = a group of
                                 # ZERO OR MORE axes; lowercase = one axis. Explicit '->' required.
         *operands:  NDArray,    # one array per comma-separated input term
+        first:      typ.Optional[typ.Tuple[int, int]] = None,
+                                # three operands: the two contracted first, (0, 1), (0, 2) or (1, 2);
+                                # None = the default rule
         **group_lens: int,      # len_<G> (e.g. len_W=2) = axis count of group <G>. Required only
                                 # when the subscripts cannot pin it; verified when redundant.
 ) -> NDArray:
     """Grouped einsum: an einsum whose UPPERCASE letters each stand for a GROUP of zero or more axes.
 
     The group sizes are solved from the operand ndims, every group is expanded into ordinary
-    single-axis letters, and one einsum runs on the operands exactly as given -- no reshape, no
-    data movement, every axis of every group independently shardable. Dispatch follows the house
-    convention (inferred numpy/jax; numpy uses the greedy pairwise BLAS path, jax one fused einsum).
+    single-axis letters, and an ordinary einsum runs on the operands exactly as given -- no reshape, no
+    data movement, every axis of every group independently shardable. Numpy or jax is inferred from the operands.
+
+    Three operands are contracted two at a time, on numpy and jax alike. ``first`` names the two contracted first;
+    by default they are the pair with the smallest intermediate result (ties: the fewer multiplications, then the
+    first pair in the order ``(0, 1), (0, 2), (1, 2)``). The value is the same to rounding, and the time and memory
+    can differ a lot.
 
     Full usage guide with examples: ``docs/grouped_contractions.md``; block-letter conventions
     (``W`` probe stack, ``K`` tangent stack, ``C`` frame stack, frame-inner order) are in
@@ -521,6 +519,16 @@ def contract(
     ValueError: contract('Cio,WCo,WCo->WCi'): axis 0 of group W has size 1 on operand 2 ...
     >>> contract('Cio,WCo,~WCo->WCi', A, x, x1).shape                   # x1 the same for every sample
     (5, 2, 4)
+
+    One step of a sweep, the core ``G`` with the leaf ``xi`` first (an intermediate ``W + (a, b)``), or by the default
+    rule, here ``mu`` with ``G`` (an intermediate ``W + (i, b)``, smaller):
+
+    >>> mu = np.random.default_rng(2).standard_normal((5, 6))           # W=(5,), axis a
+    >>> G = np.random.default_rng(3).standard_normal((6, 2, 4))         # axes (a, i, b)
+    >>> xi = np.random.default_rng(4).standard_normal((5, 2))           # W=(5,), axis i
+    >>> chosen = contract('Wa,aib,Wi->Wb', mu, G, xi, first=(1, 2))
+    >>> bool(np.allclose(chosen, contract('Wa,aib,Wi->Wb', mu, G, xi)))
+    True
     """
     lens = {}
     for key, value in group_lens.items():
@@ -528,16 +536,20 @@ def contract(
             raise TypeError(f"contract() got an unexpected keyword argument {key!r} -- group "
                             f"lengths are passed as len_<GROUP LETTER>, e.g. len_W=2.")
         lens[key[4]] = operator.index(value)
-    expanded = _checked_subscripts(subscripts, tuple(op.shape for op in operands), tuple(sorted(lens.items())))
+    shapes = tuple(op.shape for op in operands)
+    expanded = _checked_subscripts(subscripts, shapes, tuple(sorted(lens.items())))
+    if first is not None and len(operands) != 3:
+        raise ValueError(f"contract({subscripts!r}): first={first!r} names the first pair of a contraction of three "
+                         f"operands; this one has {len(operands)}.")
+    if first is not None and first not in _FIRST_PAIRS:
+        raise ValueError(f"contract({subscripts!r}): first is one of (0, 1), (0, 2), (1, 2), got {first!r}.")
 
     use_jax = tree_contains_jax(operands)
     xnp, _, _ = get_backend(True, use_jax)
-    if use_jax or len(operands) <= 2:
+    if len(operands) <= 2:
         return xnp.einsum(expanded, *operands)
-    # the pairwise path is computed on the GROUPED string: one symbol per group, size-independent,
-    # cached once -- identical to the path the equivalent named contraction uses.
-    return xnp.einsum(expanded, *operands, optimize=list(_pairwise_path(subscripts.replace(' ', ''))))
-
+    path = _smallest_intermediate_path(expanded, shapes) if first is None else (first, (0, 1))
+    return xnp.einsum(expanded, *operands, optimize=list(path) if use_jax else ['einsum_path', *path])
 
 
 # --------------------------------------------------------------------------------------------------
@@ -572,8 +584,11 @@ def contract(
 #                                       operand alone: its corner coefficient, one slice. A corner no
 #                                       product reaches: zeros, by one contraction
 #
-# Ties go to the first in the string. With ONE jet variable (m = 1), `over_orders` says how a FULL partner
-# is taken (one with as many slots as the box, once it is sliced to it):
+# Ties go to the first in the string, but the carrier of a product is, among those tied in slots, the operand with the
+# most axes (the one with a stack K: the partners' coefficients then meet the core without K).
+#
+# With ONE jet variable (m = 1), `over_orders` says how a FULL partner is taken (one with as many slots as the box,
+# once it is sliced to it):
 #
 #   'scan'   a scan over its coefficients. The carrier (in a readout, the first of the pair) rides the
 #            carry and is shifted one slot up per step, so every step has the same shapes and the zeros
@@ -590,9 +605,6 @@ def contract(
 # partners' multi-indices, so the compiled program grows with the box there (the answer to O-38). A scan
 # over more than one jet axis, the order in which a product's multi-indices are taken, and transforms are
 # Part 2's, behind this signature. The place is marked again where m >= 2 takes the loop under 'scan'.
-#
-# PART 2 (row 5.5): the order of the contractions INSIDE one step is `contract`'s default, and on numpy
-# that default is the costly one for most product steps (see the note at the product step below).
 #
 # No contraction has a table over the orders, and no array carries two sets of jet axes. Nothing is
 # reshaped and only jet axes are sliced, flipped or padded, so `contract`'s sharding property (every
@@ -713,11 +725,12 @@ def _jet_roles(
 
         jet_sizes:  typ.Tuple[typ.Optional[typ.Tuple[int, ...]], ...],     # per operand: its jet sizes; None if no P
         order:      typ.Tuple[int, ...],                                    # the output's jet shape, len=m >= 1
+        lens:       GroupLengths,
 ) -> _JetRoles:
     '''Chooses the carrier, the pair and the operands taken one multi-index at a time from the operands'
     jet sizes, each counted after it is clipped to the box (``order + 1``; for a readout the box of the
-    corner, the same), since slots beyond it are never read; the first in the string among equals. Cached
-    on statics only.'''
+    corner, the same), since slots beyond it are never read; among equals the first in the string, but for the
+    carrier of a product the one with the most axes before that. Cached on statics only.'''
     reading = _read_jet_string(subscripts)
     box = tuple(n + 1 for n in order)
 
@@ -733,16 +746,18 @@ def _jet_roles(
             return None
         return next((p for p in taken if min(jet_sizes[p][0], box[0]) == box[0]), None)
 
-    ranked = sorted(reading.jets, key=lambda p: (-n_slots(p), p))
     if 'P' in reading.out:
         if len(reading.jets) == 1:
             return _JetRoles('ride', subscripts, reading.jets[0], None, (), None)
-        carrier = ranked[0]
+        def n_axes(p):
+            return sum(getattr(lens, ch) if ch.isupper() else 1 for ch in reading.terms[p].replace('~', ''))
+
+        carrier = min(reading.jets, key=lambda p: (-n_slots(p), -n_axes(p), p))
         taken = tuple(p for p in reading.jets if p != carrier)
         return _JetRoles('product', stepped(taken), carrier, None, taken, first_full(taken))
     if len(reading.jets) == 1:
         return _JetRoles('readout', stepped(reading.jets), None, None, reading.jets, None)
-    first, second = sorted(ranked[:2])
+    first, second = sorted(sorted(reading.jets, key=lambda p: (-n_slots(p), p))[:2])
     taken = tuple(p for p in reading.jets if p not in (first, second))
     return _JetRoles('readout', stepped(taken), first, second, taken, first_full(taken))
 
@@ -808,6 +823,7 @@ def _jet_scan_body(
         lens:               GroupLengths,
         carrier:            int,            # the position of the carried jet among the step's operands
         partner:            int,            # the position of the scanned operand's coefficient
+        first_pair:         typ.Optional[typ.Tuple[int, int]],
 ) -> typ.Callable:                          # the body of the scan over the partner's coefficients
     '''The scan body of `over_orders='scan'`, for a product and for a readout alike: one coefficient of
     the partner per step, contracted with the carried jet, which rides the carry and is shifted one slot
@@ -832,7 +848,7 @@ def _jet_scan_body(
         rest = iter(others)
         operands = [carried if p == carrier else (coefficient if p == partner else next(rest))
                     for p in range(n_operands)]
-        return (total + contract(step_subscripts, *operands, **step_lens), carried, others), ()
+        return (total + contract(step_subscripts, *operands, first=first_pair, **step_lens), carried, others), ()
 
     return _jet_scan_step
 
@@ -845,6 +861,7 @@ def _jet_scan(
         carrier:            int,
         partner:            int,
         partner_jet:        NDArray,                # shape=(n+1,)+...: scanned along its jet axis
+        first_pair:         typ.Optional[typ.Tuple[int, int]],
         xscan:              typ.Callable,           # the scan of get_backend(True, use_jax)
 ) -> NDArray:                                       # the sum over the partner's coefficients of the step's contraction
     '''`over_orders='scan'`: the partner's coefficient 0 against the carried jet as it starts, by one
@@ -852,11 +869,11 @@ def _jet_scan(
     the carried jet shifted one slot before each.'''
     step_operands = list(step_operands)
     step_operands[partner] = partner_jet[0]
-    total = contract(step_subscripts, *step_operands, **_jet_group_lens(step_subscripts, lens))
+    total = contract(step_subscripts, *step_operands, first=first_pair, **_jet_group_lens(step_subscripts, lens))
     if partner_jet.shape[0] == 1:                   # order (0,): nothing to scan
         return total
     others = tuple(x for p, x in enumerate(step_operands) if p not in (carrier, partner))
-    (total, _, _), _ = xscan(_jet_scan_body(step_subscripts, lens, carrier, partner),
+    (total, _, _), _ = xscan(_jet_scan_body(step_subscripts, lens, carrier, partner, first_pair),
                              (total, step_operands[carrier], others), (partner_jet[1:],))
     return total
 
@@ -868,6 +885,9 @@ def jet_contract(
         lens:         GroupLengths,                 # the axis counts of P, W, K, C: the whole record, at every call
         order:        typ.Tuple[int, ...],          # the output's jet shape, len=lens.P; the box is order + 1. No default
         over_orders:  typ.Literal['scan', 'loop'],  # how a full partner is taken one coefficient at a time
+        first_pairs:  typ.Tuple[typ.Tuple[str, typ.Tuple[int, int]], ...] = (),
+                                                    # (string, the pair contracted first), ...: read at this string;
+                                                    # a string not listed follows `contract`'s default rule
 ) -> NDArray:                                       # the output term's shape; its P axes, if it has them, are order + 1
     """``contract``, with the jet group ``P`` multiplying as truncated polynomials.
 
@@ -888,9 +908,10 @@ def jet_contract(
 
     How it is computed, from the operands' jet sizes (each counted after clipping to the box; the first
     in the string among equals): with one jet operand and ``P`` in the output, one ``contract`` call. In a
-    product the operand with the most slots keeps ``P`` and the others are taken one multi-index at a
-    time, one ``contract`` call each. In a readout the two with the most slots are folded along their jet
-    axes in one call, and the others are taken one multi-index at a time.
+    product the operand with the most slots keeps ``P`` (among equals the one with the most axes, such as one
+    with a stack ``K``) and the others are taken one multi-index at a time, one ``contract`` call each. In a
+    readout the two with the most slots are folded along their jet axes in one call, and the others
+    are taken one multi-index at a time.
 
     ``over_orders`` says how a full partner (one with as many slots as the box, once sliced to it) is
     taken when there is one jet variable. Both forms give the same value, to rounding:
@@ -904,6 +925,10 @@ def jet_contract(
     A partner smaller than the box (a leaf, an input) is looped under both, and with two or more jet
     variables both loop, so the program grows with the box there (Part 2 may change that, behind this
     signature).
+
+    ``first_pairs`` is a table, one for all the calls of a computation: a string, as it is passed here, and the pair of
+    operands to contract first (``contract``'s ``first``) in every contraction made for it. It is a tuple, so that it can
+    ride as static data. A string of three operands that is not in it follows ``contract``'s default rule.
 
     ``lens`` is one record of the axis counts of every group, the same at every call of a computation.
     Every group of the string is pinned by it, so an operand with a stray or a missing axis raises
@@ -940,6 +965,13 @@ def jet_contract(
     >>> eta_loop = jet_contract('PWCa,Caib,PWCb->PWCi', mu, G, nu, lens=lens, order=(3,), over_orders='loop')
     >>> eta_scan.shape, bool(np.allclose(eta_scan, eta_loop))
     ((4, 5, 3), True)
+
+    The same with ``mu`` and the core contracted first, where the default rule takes the core and a coefficient of ``nu``:
+
+    >>> table = (('PWCa,Caib,PWCb->PWCi', (0, 1)),)
+    >>> eta = jet_contract('PWCa,Caib,PWCb->PWCi', mu, G, nu, lens=lens, order=(3,), over_orders='loop', first_pairs=table)
+    >>> bool(np.allclose(eta, eta_loop))
+    True
 
     No ``P`` in the output: the corner coefficient, here summed over the samples (a block readout).
 
@@ -991,6 +1023,7 @@ def jet_contract(
     if len(order) != lens.P:
         raise ValueError(f"{what}: the jet shape {order} has {len(order)} entries, but lens.P = {lens.P}.")
     reading = _read_jet_string(subscripts)
+    first_pair = dict(first_pairs).get(subscripts)
     terms = reading.terms
     if len(operands) != len(terms):
         raise ValueError(f"{what}: {len(terms)} input term(s) but {len(operands)} operand(s).")
@@ -1004,14 +1037,14 @@ def jet_contract(
     _check_jet_sizes(subscripts, tuple(op.shape[m:] if p in reading.jets else op.shape
                                        for p, op in enumerate(operands)), lens)
     if m == 0:                                      # no jets: exactly one contraction
-        return contract(subscripts, *operands, **_jet_group_lens(subscripts, lens))
+        return contract(subscripts, *operands, first=first_pair, **_jet_group_lens(subscripts, lens))
 
     jet_sizes = tuple(tuple(operands[p].shape[:m]) if p in reading.jets else None for p in range(len(terms)))
     for p in reading.jets:
         if min(jet_sizes[p]) < 1:
             raise ValueError(f"{what}: operand {p} (term {terms[p]!r}) has the jet sizes {jet_sizes[p]} -- every "
                              f"jet axis has at least one slot.")
-    roles = _jet_roles(subscripts, jet_sizes, order)
+    roles = _jet_roles(subscripts, jet_sizes, order, lens)
     box = tuple(n + 1 for n in order)
     in_box = tuple(slice(0, f) for f in box)
     xnp, _, xscan = get_backend(True, tree_contains_jax(operands))
@@ -1019,7 +1052,7 @@ def jet_contract(
     if roles.kind == 'ride':                        # one contraction: the jet sliced to the box, the result padded
         step_operands = list(operands)
         step_operands[roles.carrier] = operands[roles.carrier][in_box]
-        part = contract(subscripts, *step_operands, **_jet_group_lens(subscripts, lens))
+        part = contract(subscripts, *step_operands, first=first_pair, **_jet_group_lens(subscripts, lens))
         return _placed_in_box(part, (0,) * m, box, xnp)
 
     step_subscripts = roles.step_subscripts
@@ -1032,18 +1065,6 @@ def jet_contract(
     combinations = itertools.product(*(_multi_indices(jet_sizes[p], box) for p in looped))
 
     if roles.kind == 'product':
-        # PART 2 (row 5.5), the contraction order inside a step -- NOT fixed here, on purpose. A step
-        # contracts three things: the carried jet with all its slots, the operands with no jet group (a
-        # core), and ONE coefficient of the partner. The cheap order takes the coefficient with the core
-        # first (the expensive contraction, once) and then meets every slot of the carried jet.
-        #   jax:    `contract` runs one `jnp.einsum`, whose default optimizer picks that order.
-        #   numpy:  `contract` forces `_pairwise_path`, which pairs the operands sharing the most
-        #           letters; here that is a three-way tie, the tie goes to the first two operands, and
-        #           wherever those are the carried jet and the core, the expensive contraction is done
-        #           on EVERY slot, at every step. The values are the same; the cost is not.
-        # The order of a term's contractions is the contraction-order decision of Part 2. Until then
-        # tests/test_jet_contract.py (TestOrderInsideAStep) holds an expected failure that turns into
-        # a reported failure the day the numpy order changes, so that this note cannot be forgotten.
         carrier_jet = operands[roles.carrier][in_box]
         product = None
         for taken in combinations:                  # one multi-index of every looped partner
@@ -1054,12 +1075,12 @@ def jet_contract(
                 step_operands[p] = operands[p][r]
             if scanned is None:                     # the carrier sliced to the box above the offset
                 step_operands[roles.carrier] = carrier_jet[tuple(slice(0, f - o) for f, o in zip(box, offset))]
-                part = _placed_in_box(contract(step_subscripts, *step_operands, **step_lens), offset, box, xnp)
+                part = _placed_in_box(contract(step_subscripts, *step_operands, first=first_pair, **step_lens), offset, box, xnp)
             else:                                   # m = 1: the carrier is as large as the box (it has at least
                                                     # the scanned partner's slots), and starts `offset` slots up
                 step_operands[roles.carrier] = _shifted_up(carrier_jet, offset[0], xnp)
                 part = _jet_scan(step_subscripts, lens, step_operands, roles.carrier, scanned,
-                                 operands[scanned][in_box], xscan)
+                                 operands[scanned][in_box], first_pair, xscan)
             product = part if product is None else product + part
         return product
 
@@ -1070,7 +1091,7 @@ def jet_contract(
             step_operands[alone] = operands[alone][order]
         else:
             step_operands[alone] = xnp.zeros_like(operands[alone][(0,) * m])
-        return contract(step_subscripts, *step_operands, **step_lens)
+        return contract(step_subscripts, *step_operands, first=first_pair, **step_lens)
 
     first, second = roles.carrier, roles.flipped
     flip = (slice(None, None, -1),) * m
@@ -1089,18 +1110,18 @@ def jet_contract(
             step_operands[first] = operands[first][tuple(slice(lo, hi + 1) for lo, hi in ranges)]
             step_operands[second] = operands[second][tuple(slice(c - hi, c - lo + 1)
                                                            for c, (lo, hi) in zip(corner, ranges))][flip]
-            part = contract(step_subscripts, *step_operands, **step_lens)
+            part = contract(step_subscripts, *step_operands, first=first_pair, **step_lens)
         else:                                       # m = 1: the pair is as large as the box; the carried jet
                                                     # starts as far up as the looped operands' orders took
             step_operands[first] = _shifted_up(operands[first][in_box], order[0] - corner[0], xnp)
             step_operands[second] = operands[second][in_box][flip]
             part = _jet_scan(step_subscripts, lens, step_operands, first, scanned,
-                             operands[scanned][in_box], xscan)
+                             operands[scanned][in_box], first_pair, xscan)
         top = part if top is None else top + part
     if top is None:                                 # no product reaches the corner: zeros, by one contraction
         for p in looped:
             step_operands[p] = xnp.zeros_like(operands[p][(0,) * m])
         empty = (slice(0, 0),) * m                  # the pair along empty jet axes: an empty sum
         step_operands[first], step_operands[second] = operands[first][empty], operands[second][empty]
-        top = contract(step_subscripts, *step_operands, **step_lens)
+        top = contract(step_subscripts, *step_operands, first=first_pair, **step_lens)
     return top

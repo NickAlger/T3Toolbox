@@ -445,9 +445,12 @@ LIBRARY_ROOT = pathlib.Path(t3toolbox.__file__).parent
 
 
 def _jet_contract_literals(tree):
-    """The string constants that are the first positional argument of a ``jet_contract`` call in ``tree``."""
+    """The string constants that are the first positional argument of a ``jet_contract`` call in ``tree``, and those of
+    ``sampling_steps.THREE_OPERAND_STEPS``, which lists some of them again (``tests/test_sampling_first_pairs.py``)."""
     out = set()
     for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], 'id', None) == 'THREE_OPERAND_STEPS':
+            out |= {id(constant) for constant in ast.walk(node) if isinstance(constant, ast.Constant)}
         if isinstance(node, ast.Call) and node.args:
             fname = node.func.attr if isinstance(node.func, ast.Attribute) else (
                 node.func.id if isinstance(node.func, ast.Name) else None)
@@ -977,7 +980,8 @@ class TestJetContractDerivedStrings(unittest.TestCase):
                         contractions.jet_contract(literal, *arrays, lens=record, order=out_order, over_orders=form)
                     self.assertGreaterEqual(spy.call_count, 1)
                     for call in spy.call_args_list:
-                        made, operands, lens = call.args[0], call.args[1:], call.kwargs
+                        made, operands = call.args[0], call.args[1:]
+                        lens = {key: value for key, value in call.kwargs.items() if key != 'first'}
                         with self.subTest(literal=literal, order=order, shapes=label, form=form, made=made):
                             self.assertTrue(SUBS_RE.match(made))
                             made_terms, made_out = made.split('->')[0].split(','), made.split('->')[1]
@@ -997,9 +1001,9 @@ class TestJetContractDerivedStrings(unittest.TestCase):
         # Every literal is handed over as written (with no jets, and for the rides). Of the 29 strings of the
         # sampling terms, 21 multiply jets (the products and the readouts); the 5 V readouts fold their pair on
         # the literal itself, and the other 16 give 24 distinct strings with P deleted from one operand: one per
-        # mu and per eta string (the carrier is the first operand, whatever the leaf), two per nu string (a leaf
-        # of two slots is taken one coefficient at a time; a full leaf ties with nu and, first in the string,
-        # carries), two per H string (with a leaf of two slots the pair is mu and nu, with a full leaf mu and the
+        # mu and per eta string and two per nu string, but for the two strings where a full leaf ties with the side and
+        # K decides who carries (a leaf of two slots is always taken one coefficient at a time): two for the mu string
+        # with K on the leaf, one for the nu string with K on nu; two per H string (with a leaf of two slots the pair is mu and nu, with a full leaf mu and the
         # leaf). P10's six readouts that keep W add the three V (folded on the literal) and 6 strings from the
         # three H, two each: 30. The three strings of an end bond are products or a readout of two jets: one each, 33.
         self.assertEqual(set(literals), derived & set(literals))
@@ -1007,10 +1011,9 @@ class TestJetContractDerivedStrings(unittest.TestCase):
                        if any(made.replace('P', '') == string.replace('P', '') for _, string in jet_cases.ALL_STRINGS)}
         self.assertEqual(33, len(from_the_29))
 
-    def test_the_literal_call_sites_pass_the_record_and_the_form(self):
-        """Every ``jet_contract`` call site in the library passes ``lens=`` and ``over_orders=`` by keyword
-        (the signature has no default for either, so a site without them cannot run; this pins the form
-        from the source, before a site is ever reached)."""
+    def test_the_literal_call_sites_pass_the_record_the_form_and_the_first_pairs(self):
+        """Every ``jet_contract`` call site in the library passes ``lens=``, ``over_orders=`` and ``first_pairs=``
+        by keyword (the last has a default, so a site without it would drop the caller's table without a word)."""
         for path in sorted(LIBRARY_ROOT.rglob('*.py')):
             for node in ast.walk(ast.parse(path.read_text())):
                 if not isinstance(node, ast.Call):
@@ -1020,7 +1023,7 @@ class TestJetContractDerivedStrings(unittest.TestCase):
                 if fname != 'jet_contract':
                     continue
                 with self.subTest(site='%s:%d' % (path.relative_to(LIBRARY_ROOT), node.lineno)):
-                    self.assertTrue({'lens', 'over_orders'} <= {kw.arg for kw in node.keywords})
+                    self.assertTrue({'lens', 'over_orders', 'first_pairs'} <= {kw.arg for kw in node.keywords})
 
 
 if __name__ == '__main__':

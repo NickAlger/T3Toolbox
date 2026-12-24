@@ -23,7 +23,7 @@ parse            'WCo,WCa->Cao'  ->  input terms ('WCo','WCa'), output 'Cao', ma
 solve lengths    operand ndims + len_* kwargs  ->  {W: 1, C: 1}   (exact linear algebra)
 expand           groups -> fresh single-axis letters  ->  'bco,bca->cao' (ordinary einsum)
 check sizes      operand shapes  ->  each letter one size, or 1 where its group is marked '~'
-dispatch         numpy: greedy pairwise path (computed on the GROUPED string); jax: one einsum
+dispatch         one einsum; with three or more operands, along an explicit path of pairs
 ```
 
 The first three are cached on `(subscripts, tuple of operand ndims, sorted len_* items)`
@@ -32,7 +32,8 @@ shapes in place of the ndims (`_checked_subscripts`, which calls the first). A w
 seen before is one dictionary lookup plus the einsum: **no reshape, no shape arithmetic, no
 per-call string work**. Under `jit` the shapes of a tracer are static, so all of this happens once
 at trace time and the compiled program contains only the einsum. The shape-keyed cache is bounded
-(4096 entries, least recently used dropped), since a long computation may meet many shapes.
+(4096 entries, least recently used dropped), since a long computation may meet many shapes. The
+default path (§6) is cached the same way.
 
 ## 2. Parsing and the dialect's hard edges
 
@@ -43,7 +44,7 @@ output symbol present in some input; no `'...'` (groups subsume it). It returns 
 the marks, and for each input term the set of its marked groups. Whitespace is stripped, so
 `'WCo, WCa -> Cao'` and `'WCo,WCa->Cao'` are the same contraction (they get separate
 `_expanded_subscripts` cache entries — the cache is keyed on the raw argument — and error messages
-quote the caller's *original* string; only `_pairwise_path` is keyed on the stripped form).
+quote the caller's *original* string).
 
 ## 3. Group lengths as an exact linear system
 
@@ -145,22 +146,32 @@ equal calls produce byte-equal expanded strings — cache-friendly and reproduci
 einsum alphabet is the ceiling; the largest realistic library contraction uses ~16 symbols, and the
 bound is asserted with a clear error.
 
-## 6. Dispatch, and why the pairwise path is computed on the grouped string
+## 6. Which two operands first
 
-The backend split follows the dispatcher comment block in `contractions.py`: jax gets ONE einsum
-(XLA's optimizer beats any forced order); numpy at 3+ operands gets a forced greedy pairwise path,
-because numpy's own optimizer runs FLOP-tied multi-operand contractions as a single non-BLAS
-`c_einsum`, which is much slower on multi-operand contractions.
+A contraction of three operands is always run as two contractions of two, on numpy and on jax alike: `einsum` is
+handed an explicit path, the caller's (`first=(i, j)`) or the default's. The backend is not left to choose:
 
-The greedy path, however, is computed on the **grouped** string, not the expanded one:
+- numpy's optimizer may run operands that tie in its operation count as one `c_einsum`, a nested loop with no BLAS,
+  10 to 55 times slower;
+- jax's takes the fewest multiplications, counted when the call is traced. With no jets the three orders of a sweep
+  step nearly tie in that count, while their intermediate results differ several times over in size.
 
-- the path is just a sequence of operand-index pairs, valid for any spelling of the same
-  contraction, so it can be computed on one form and applied to the other;
-- keyed on the grouped string it stays **size-independent** (one symbol per group), so it is
-  computed once per distinct contraction rather than once per batch configuration.
+**The default rule** (`_smallest_intermediate_path`): the pair with the smallest result; ties to the fewer
+multiplications of the two contractions together; then to the first pair in the order `(0, 1)`, `(0, 2)`, `(1, 2)`. It
+reads the sizes of the expanded string, so it is a function of the shapes, and under `jit` it runs once, at trace
+time. The size of a result is that of the array the pair makes: an axis marked `~` that has size 1 on both operands
+of the pair, or on the one that carries it, has size 1 there, even if the third operand is larger. With more than
+three operands the rule is applied again to what is left, until two remain; `first` is for exactly three.
 
-Computing greedy on the *expanded* string would also skew the heuristic itself: a 3-axis group
-would count as three shared indices where it used to count as one.
+**In `jet_contract`** the string is one term of a recurrence, and each contraction made for it (one per coefficient of a
+partner) has the same operands in the same places, so one pair serves them all. The sampling engine takes a table from
+string to pair (`first_pairs`), passes it to every step as a static, and `jet_contract` reads it at its own string, so that a
+step still writes each literal once. The strings a table may name are listed in `sampling_steps.THREE_OPERAND_STEPS`,
+which `tests/test_sampling_first_pairs.py` compares with the literals.
+
+In a product of jets there is a choice before this one: which jet keeps its jet axes, the others being taken one
+coefficient at a time. It is the one with the most slots, and among equals the one with the most axes, so that where one
+jet has the stack `K` the core can meet a coefficient that has neither the jet axes nor `K`.
 
 ## 7. Sizes, checked per axis
 

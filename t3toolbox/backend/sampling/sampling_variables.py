@@ -363,8 +363,14 @@ layout and the call type from the structure of the frame; takes the closure of w
 held variables its leaves; chooses numpy or jax over every array input and the result dtype, the lowest floating
 precision among the arrays the closure reads and the held variables read or wanted, and casts those once; runs the
 rows; returns a tuple aligned with ``want``. Every scan and map body is module-level, memoized on ``(step_name, lens,
-order, form)`` and, for a block row, its ``keep_W``: a body closes over the record, the box and the form, nothing per
-site.
+order, form, first_pairs)`` and, for a block row, its ``keep_W``: a body closes over the record, the box, the form and the
+table of first pairs, nothing per site.
+
+**Which two operands first** (``first_pairs``). A step's term is a contraction of two or three operands, and one of three is
+run as two contractions of two. ``first_pairs`` maps the string of a term, as it is written in
+:py:mod:`t3toolbox.backend.sampling.sampling_steps` (``THREE_OPERAND_STEPS`` lists them), to the pair contracted first, for
+every contraction made for that string; a string that is not in it follows the default rule of
+:py:func:`~t3toolbox.backend.base.contractions.contract`. The values are the same to rounding.
 
 **Samples in sequence** (``at_once=k``). With ``W = W_seq + W_once`` and ``len(W_once) = k``, the call is made on each slice
 of the sample along ``W_seq``, one after another, and the slices are combined: the sums over samples (``f``, the norms, the
@@ -435,8 +441,8 @@ The three kinds are built here, on both layouts, on a manifold frame and on a co
 import dataclasses as dc
 import functools
 import numbers
-from typing import (Annotated, Any, Callable, Collection, Dict, FrozenSet, Iterator, List, Literal, NamedTuple, Optional,
-                    Sequence, Tuple, Union)
+from typing import (Annotated, Any, Callable, Collection, Dict, FrozenSet, Iterator, List, Literal, Mapping, NamedTuple,
+                    Optional, Sequence, Tuple, Union)
 
 import numpy as np
 
@@ -1899,16 +1905,19 @@ def _legs_in(
 
 @functools.lru_cache(maxsize=None)
 def _site_body(
-        step_name:  str,
-        lens:       contractions.GroupLengths,
-        order:      Tuple[int, ...],
-        form:       Literal['loop', 'scan'],
-        keep_W:     Optional[bool] = None,      # a block row's flag; None for any other row (not passed)
+        step_name:    str,
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        keep_W:       Optional[bool] = None,      # a block row's flag; None for any other row (not passed)
 ) -> Callable:
     '''The map body of a site step: one stable object per statics (scan and map bodies close over hashable
-    statics only: the record, the box, the form and a block's ``keep_W``, nothing per site).'''
-    statics = dict(lens=lens, order=order, form=form) if keep_W is None else dict(lens=lens, order=order, form=form,
-                                                                                    keep_W=keep_W)
+    statics only: the record, the box, the form, the first pairs and a block's ``keep_W``, nothing per site).'''
+    statics = dict(lens=lens, order=order, form=form, first_pairs=first_pairs)
+    if keep_W is not None:
+        statics['keep_W'] = keep_W
+
     def body(x):
         return (getattr(sampling_steps, step_name)(*x, **statics),)
     return body
@@ -1916,39 +1925,56 @@ def _site_body(
 
 @functools.lru_cache(maxsize=None)
 def _sweep_body(
-        step_name:  str,
-        lens:       contractions.GroupLengths,
-        order:      Tuple[int, ...],
-        form:       Literal['loop', 'scan'],
+        step_name:    str,
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Callable:
     '''The scan body of a sweep step: the carry first, then the site's arrays.'''
     def body(carry, x):
-        new = getattr(sampling_steps, step_name)(carry, *x, lens=lens, order=order, form=form)
+        new = getattr(sampling_steps, step_name)(carry, *x, lens=lens, order=order, form=form, first_pairs=first_pairs)
         return new, (new,)
     return body
 
 
+def _read_first_pairs(
+        first_pairs:  Any,                          # as given: a mapping, its items, or None
+) -> Tuple[Tuple[str, Tuple[int, int]], ...]:  # its items, sorted: hashable, and one for equal tables
+    '''The table of first pairs. A key that is not a three-operand string of the steps would be ignored, so it raises.'''
+    table = dict(() if first_pairs is None else first_pairs)
+    for string, pair in table.items():
+        if string not in sampling_steps.THREE_OPERAND_STEPS:
+            raise ValueError('sampling_variables: first_pairs names %r, which is not a three-operand string of the steps; '
+                             'they are %s' % (string, ', '.join(sorted(sampling_steps.THREE_OPERAND_STEPS))))
+        if pair not in ((0, 1), (0, 2), (1, 2)):
+            raise ValueError('sampling_variables: first_pairs[%r] is one of (0, 1), (0, 2), (1, 2); got %r' % (string, pair))
+    return tuple(sorted(table.items()))
+
+
 def _run(
-        rule:     Rule,
-        values:   Dict[str, Any],           # every variable made or held so far, the stores and the arguments
-        lens:     contractions.GroupLengths,
-        setting:  _Setting,
-        form:     Literal['loop', 'scan'],
-        dtype:    Any,
+        rule:         Rule,
+        values:       Dict[str, Any],           # every variable made or held so far, the stores and the arguments
+        lens:         contractions.GroupLengths,
+        setting:      _Setting,
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        dtype:        Any,
         xnp, xmap, xscan,
 ) -> Any:
     driver, step_name = rule.step
     args = [values[name] for name in rule.reads]
     order = setting.order
     if driver == 'whole':
-        return getattr(sampling_steps, step_name)(*args, lens=lens, order=order, form=form, kind=setting.kind)
+        return getattr(sampling_steps, step_name)(*args, lens=lens, order=order, form=form, first_pairs=first_pairs,
+                                                  kind=setting.kind)
     if driver == 'site':
         keep_W = setting.keep_W if _is_block(rule.name, setting.kind) else None     # a block row: summed or not
-        return xmap(_site_body(step_name, lens, order, form, keep_W), tuple(args))[0]
+        return xmap(_site_body(step_name, lens, order, form, first_pairs, keep_W), tuple(args))[0]
     if driver in ('last', 'first'):                         # one step beyond a chain: args[0] is the chain
         site = -1 if driver == 'last' else 0
         chain, *others = args
-        out = _sweep_body(step_name, lens, order, form)(chain[site], tuple(arg[site] for arg in others))[0]
+        out = _sweep_body(step_name, lens, order, form, first_pairs)(chain[site], tuple(arg[site] for arg in others))[0]
         if setting.masks is None:
             return out
         bond = setting.masks[_STORE_FAMILY[rule.reads[1]]][-1 if driver == 'last' else 0]      # C+(size,)
@@ -1961,13 +1987,13 @@ def _run(
     if b is None:
         start = sampling_steps.start_zeros(setting.box, setting.W, stacks[len(setting.W):], size, dtype, xnp)
     elif node:
-        start = sampling_steps.start_seeded(node[0], b, stacks, lens, size, order, form, xnp)
+        start = sampling_steps.start_seeded(node[0], b, stacks, lens, size, order, form, first_pairs, xnp)
     else:
         start = sampling_steps.start_vector(b, setting.box, stacks, size, lens, dtype, xnp)
     if setting.masks is not None:                           # uniform: the start on the real slots of the end bond only
         bond = setting.masks[_STORE_FAMILY[rule.reads[0]]][0 if at_start else -1]       # C+(size,)
         start = start * bond.reshape((1,) * (np.ndim(start) - bond.ndim) + bond.shape)
-    body = _sweep_body(step_name, lens, order, form)        # d - 1 steps: the one beyond is a row of its own (_OUT)
+    body = _sweep_body(step_name, lens, order, form, first_pairs)        # d - 1 steps: the one beyond is a row of its own (_OUT)
     one = (start,) if setting.masks is None else start[None]
     if at_start:
         if setting.d == 1:
@@ -2945,6 +2971,9 @@ def sampling_variables(
         ] = 'ones',  # the same at bond d
 
         at_once: Optional[int] = None,  # how many of the last axes of W are contracted at once; None = all
+        first_pairs: Union[
+            None, Mapping[str, Tuple[int, int]], Tuple[Tuple[str, Tuple[int, int]], ...]
+        ] = None,  # string of a step -> the two operands contracted first; or its items, which are hashable; None = {}
 ) -> Tuple[Any, ...]:  # aligned with want; the form and shape of each variable: the table _SHAPES
     """The sampling variables ``want`` of a Tucker tensor train at a frame, sampled at input jets.
 
@@ -3058,6 +3087,12 @@ def sampling_variables(
         How many of the last axes of the sample stack ``W`` are contracted at once; those before them are run in sequence,
         one slice of the sample at a time. ``None``, or ``len(W)`` and more: all at once. ``0``: one sample at a time. It
         changes the memory and the time of the call, and its values only by rounding.
+    first_pairs: mapping, optional
+        For a three-operand string of the steps (``sampling_steps.THREE_OPERAND_STEPS``), such as
+        ``'PWCa,Caib,P~WCi->PWCb'``: the two operands contracted first, ``(0, 1)``, ``(0, 2)`` or ``(1, 2)``. A string that is
+        not in it follows the default rule, the pair with the smallest intermediate result
+        (:py:func:`~t3toolbox.backend.base.contractions.contract`). It changes the memory and the time of the call, and its
+        values only by rounding.
 
     Returns
     -------
@@ -3074,7 +3109,8 @@ def sampling_variables(
         frame whose right basis has real slots at bond ``d`` beyond the left basis's padded width, when a row reads
         the base point; for a message of another size or stack, ``core_directions`` at a frame with a
         message that moves, a tilde part where the call has two seeds (``g`` and ``JtJp``), an end mask whose real length differs
-        across ``C``, and a held variable that is not a value or a sum with a leg open.
+        across ``C``, a held variable that is not a value or a sum with a leg open, and an entry of ``first_pairs`` that
+        is not a three-operand string of the steps with one of its three pairs.
     TypeError
         If ``order`` is not a tuple of integers, ``held`` is not a ``HeldVariables``, a boundary argument is
         not ``'ones'``, ``'open'``, an array or a ``BoundaryMessage`` (another string included), a block weight is a tuple or a
@@ -3179,10 +3215,18 @@ def sampling_variables(
     >>> f1, z1 = sv.sampling_variables('probe', frame, many, want, y=y, centers=(Vc, Hc), at_once=1)
     >>> print(bool(np.allclose(f, f1)), [zi.shape for zi in z1], all(np.allclose(a, b) for a, b in zip(z, z1)))
     True [(5, 7, 4), (5, 7, 5), (5, 7, 6)] True
+
+    **The order of a contraction.** In each step of ``mu``, the core and the leaf first:
+
+    >>> (f2,) = sv.sampling_variables('probe', frame, many, ('f',), y=y, centers=(Vc, Hc),
+    ...                               first_pairs={'PWCa,Caib,P~WCi->PWCb': (1, 2)})
+    >>> print(bool(np.allclose(f, f2)))
+    True
     """
     # 1. to 3. the facts of the call and its closure: the one reading computed_names shares
     facts = _closure_facts(kind, frame, want, order, y, coordinates, core_directions, centers, held, incoming_right)
     order, want, uniform, call, held_names, w_given, messages, rules = facts
+    first_pairs = _read_first_pairs(first_pairs)
     stores = dict(zip(('D', 'L') if call == '_corewise' else ('D', 'U', 'L', 'R'), frame))
     read = {name for rule in rules for name in _deps(rule)}
     if uniform:                                         # first: a traced mask is refused in its own words
@@ -3272,7 +3316,7 @@ def sampling_variables(
             W_seq=W_seq, arrays=tuple(arrays), axes=tuple(axis for _, axis in arrays.values()),
             combined=tuple(_how_combined(name, held_names, rules, setting) for name in slice_want),
             statics=tuple(dict(kind=kind, want=slice_want, order=order, sum_over_samples=bool(sum_over_samples),
-                               **words).items()),
+                               first_pairs=first_pairs, **words).items()),
             tail=(tuple(int(n) for n in frame[-2]), readonly_mask_copies(frame[-1])) if uniform else (), held=names)
         parts = iter(_run_in_sequence(in_sequence, tuple(value for value, _ in arrays.values()), use_jax))
         echo = _mask_variable('w', sample, setting) if uniform and w_given and 'w' in want else sample
@@ -3330,8 +3374,8 @@ def sampling_variables(
     lens_no_K = dc.replace(lens, K=0)
     form = 'scan' if uniform else 'loop'                   # over the orders: a real scan on the uniform layout
     for rule in rules:
-        values[rule.name] = _run(rule, values, lens if rule.carries_K else lens_no_K, inner, form, dtype,
-                                 xnp, xmap, xscan)
+        values[rule.name] = _run(rule, values, lens if rule.carries_K else lens_no_K, inner, form, first_pairs,
+                                 dtype, xnp, xmap, xscan)
 
     # 8. the return, aligned with want; on the uniform layout every output selected, the 'w' echo included; the open
     #    legs in their places

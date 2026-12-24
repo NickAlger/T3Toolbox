@@ -146,19 +146,16 @@ cross-references.
   and `inner` are identical across `UniformManifoldGeometryOps` and `UniformCorewiseGeometryOps` (~20
   lines). A mixin would remove the repetition; dataclass inheritance with defaulted fields is finicky
   enough that the duplication is the clearer of the two for now.
-- **numpy 2-operand einsum: `optimize=False` is not BLAS** (low priority). `_grouped_einsum`'s
-  docstring says 2-operand contractions "are already BLAS, so they pass straight through on both". For
-  numpy that is false: passing through runs `c_einsum`. Forcing the path (`_pairwise_path` already
-  returns `('einsum_path', (0,1))` for 2 operands) buys BLAS at a fixed ~20–25 µs dispatch cost, so
+- **numpy 2-operand einsum: `optimize=False` is not BLAS** (low priority). `contract`
+  hands a 2-operand contraction to `np.einsum` with no path, which runs `c_einsum`. Forcing the path
+  (`('einsum_path', (0, 1))`) buys BLAS at a fixed ~20–25 µs dispatch cost, so
   there is a crossover, measured on `'WCi,Cio->WCo'`: **0.1× at W=1, 0.7× at W=32, 1.8× at W=64, 9.0×
   at W=2048**. The current behaviour is a defensible default for small contractions, a tradeoff that
   depends on the regime rather than a bug. The library's operating point is well above the crossover
   (`W` indexes the samples being fitted, so it is large; the core dims are tied to it, `r ≈ a ≈ i ≈ b`
   from 1 to `sqrt(W)/2` for probing and `cbrt(W)/2` for entries and apply), but numpy is not the
-  performance path (jax is, and its einsum selects paths well), so the bar is "nothing dumb", not
+  performance path (jax is), so the bar is "nothing dumb", not
   "optimal". The BLAS path also sums in another order (a difference of about 1.7e-16).
-  The MULTI-operand case is different: there numpy's own optimizer picks a FLOP-tied non-BLAS path, and
-  `_pairwise_path` was measured 22× faster on a 4-operand contraction.
 - **Small dtype and dispatch leftovers** (measured before the sampling engine; to re-check on it).
   **A float32 fit comes back float64** (numpy, or jax under x64) on every `MANIFOLD` fit and most
   others: default-dtype constructors in several backend modules sit upstream (the sampling scan inits,

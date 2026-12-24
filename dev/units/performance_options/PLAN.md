@@ -24,7 +24,7 @@ Update this table when a slice lands. A slice is done when its tests pass and it
 |---|---|---|
 | 1a | The engine runs the leading sample axes in sequence (`at_once=`) | done 2026-12-24: `sampling_variables(at_once=)`, section "The samples in sequence" of `sampling_variables.py`; tests `tests/test_samples_in_sequence.py` |
 | 1b | The plan record, from the optimizers to every engine call; chunking a batch | done 2026-12-24: `Plan` in `backend/optimization/fitting.py` (frontend `t3toolbox.fitting.Plan`), required by `fit_variables`; `batch.chunked(B)`; tests `tests/test_plan.py` |
-| 2 | The order hook: which pair first, a rule per backend, the carried jet's new default | not started |
+| 2 | The order hook: which pair first, a rule per backend, the carried jet's new default | done 2026-12-24: `contract(first=)`, `jet_contract(first_pairs=)`, `sampling_variables(first_pairs=)`, `sampling_steps.THREE_OPERAND_STEPS`; tests `tests/test_sampling_first_pairs.py`. Not yet a field of the plan record (slice 3) |
 | 3 | Three settings: loop or scan over jet orders; sites at once; what a model holds | not started |
 | 4 | Choosing values: a plan within a memory budget, then a measured plan | not started |
 | 5 | Sharding | not started |

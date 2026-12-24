@@ -4,6 +4,8 @@
 > measurements: fewest flops is not a safe rule, and the best order differs between numpy and a GPU
 > (`dev/units/performance_options/design_session_2026-12/findings.html`, findings B1 to B5). The layout items (2, 3,
 > 7) ride with that slice or after it.
+> **Done 2026-12-24** (slice 2): item 1 (the order is the library's rule, smallest intermediate, and can be given; the
+> expected failure is gone) and item 3 (`_grouped_einsum` removed). Items 2 and 4 to 8 are open.
 
 **Purpose.** Lay out `contract` and `jet_contract` (two of the library's four interpreters, `CLAUDE.md`
 "Interpreters") to mirror their specification, and fix the contraction order numpy uses inside one step of

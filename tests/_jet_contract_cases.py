@@ -195,7 +195,7 @@ def reference(string, arrays, order, shape_of):
     return result.reshape(shape)
 
 
-def n_contractions(string, sizes, order, form):
+def n_contractions(string, sizes, order, form, shape_of):
     """How many ``contract`` calls ``jet_contract`` makes on numpy (where a scan is a Python loop: one call for the
     first coefficient and one per step). A regression pin of the rule as built: it restates the choice of the
     carrier, the pair and the scanned partner, the skip of a combination whose pair ranges are empty, and the one
@@ -209,6 +209,9 @@ def n_contractions(string, sizes, order, form):
     n_slots = {p: int(np.prod(clipped[p])) for p in jets}
     ranked = sorted(jets, key=lambda p: (-n_slots[p], p))
     keep = 'P' in output_term(string)
+    if keep:                                                # a product: among equals the one with the most axes
+        n_axes = {p: sum(len(shape_of.get(ch, ' ')) for ch in input_terms(string)[p] if ch != 'P') for p in jets}
+        ranked = sorted(jets, key=lambda p: (-n_slots[p], -n_axes[p], p))
     if keep and len(jets) == 1:
         return 1                                            # a ride
     if not keep and len(jets) == 1:

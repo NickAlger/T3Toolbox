@@ -94,10 +94,23 @@ The subscripts are standard einsum format with one extension:
 - **`~` before a group of an input term** says that operand may have size 1 on the group's axes
   (below, "Sizes are exact").
 
-Dispatch follows the house convention: numpy-vs-jax is inferred from the operands, the numpy path
-uses the greedy pairwise BLAS-friendly contraction order when there are **more than two operands**
-(with two or fewer there is nothing to order, so no `optimize=` is passed), and jax gets a single
-fused einsum for XLA to optimize.
+Whether numpy or jax runs the contraction is inferred from the operands.
+
+### Which two operands first
+
+Three operands are contracted two at a time, on numpy and jax alike. By default the first two are the pair with the
+smallest intermediate result, computed from the shapes (ties: the fewer multiplications, then the first pair in the
+order `(0, 1)`, `(0, 2)`, `(1, 2)`). `first` names the pair instead. The values agree to rounding; the time and the
+memory can differ a lot.
+
+```python
+>>> x, G, w = rng.standard_normal((9, 4)), rng.standard_normal((4, 3, 5)), rng.standard_normal((9, 3))
+>>> y = contract('Wa,aib,Wi->Wb', x, G, w)                      # the default: an intermediate W + (a, i)
+>>> y1 = contract('Wa,aib,Wi->Wb', x, G, w, first=(1, 2))       # G with w first: an intermediate W + (a, b)
+>>> bool(np.allclose(y, y1))
+True
+
+```
 
 ### Sizes are exact
 

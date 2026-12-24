@@ -437,6 +437,24 @@ class TestDispatch(unittest.TestCase):
             lambda a, b, c, e: contractions.contract('trs,rWCa,KCaib,sWCi->tWKCb', a, b, c, e, len_C=0),
             trs[:, :, :2], muc, dGc, xij2)
 
+    def test_jit_the_first_pair(self):
+        """``contract(first=)`` and ``jet_contract(first_pairs=)``: jax out, the numbers those of numpy."""
+        rng = np.random.default_rng(0)
+        operands = [rng.standard_normal(shape) for shape in ((3, 5), (2, 5, 4, 6), (3, 2, 4))]
+        (string, _), order = self.JET_FULL, (3,)
+        jets, lens = self._jet_operands(self.JET_FULL, order)
+        for pair in ((0, 1), (0, 2), (1, 2)):
+            fns = [(operands, lambda *ops: contractions.contract('Wa,Caib,WCi->WCb', *ops, first=pair))]
+            fns += [(jets, lambda *ops, form=form: contractions.jet_contract(string, *ops, lens=lens, order=order,
+                                                                             over_orders=form, first_pairs=((string, pair),)))
+                    for form in ('scan', 'loop')]
+            for k, (arrays, fn) in enumerate(fns):
+                with self.subTest(pair=pair, k=k):
+                    jops = [jnp.asarray(a) for a in arrays]
+                    self.assert_jit_jax(fn, *jops)
+                    self.assert_eager_jax(fn, *jops)
+                    self.assertLess(norm(np.asarray(jax.jit(fn)(*jops)) - fn(*arrays)), 1e-12 * norm(fn(*arrays)))
+
     # ---------------------------------------------------- jit bucket: jet_contract
     # the cases of jet_contract, as (string, the position of a leaf of two slots or None): a ride; a product with a
     # leaf; a product of two full jets and a readout of three (where the forms over the orders differ with one jet
@@ -531,7 +549,9 @@ class TestDispatch(unittest.TestCase):
         (docs/contributor/scan_body_principles.md)."""
         def program(case, order, form):
             arrays, lens = self._jet_operands(case, order)
-            fn = lambda *ops: contractions.jet_contract(case[0], *ops, lens=lens, order=order, over_orders=form)
+            table = ((case[0], (0, 2)),) if len(arrays) == 3 else ()    # one pair at every order: the default reads sizes
+            fn = lambda *ops: contractions.jet_contract(case[0], *ops, lens=lens, order=order, over_orders=form,
+                                                        first_pairs=table)
             return str(jax.make_jaxpr(fn)(*[jnp.asarray(a) for a in arrays]))
 
         n_lines = lambda case, order, form: len(program(case, order, form).splitlines())
@@ -1529,6 +1549,38 @@ class TestDispatch(unittest.TestCase):
                         for x, y in zip(got, expected):
                             self.assertEqual((x.shape, x.dtype), (y.shape, y.dtype))
                             self.assertLessEqual(norm(np.asarray(x) - y), 1e-11 * norm(y))
+
+    def test_sampling_variables_first_pairs(self):
+        """``first_pairs`` under jax, eager and under ``jit``, on both layouts, at once and in sequence: jax out, the numbers
+        those of the plain numpy call; and the pair is the one ``jnp.einsum`` is handed."""
+        import test_samples_in_sequence as tis
+        import t3toolbox.backend.sampling.sampling_steps as sampling_steps
+        import t3toolbox.backend.sampling.sampling_variables as sv
+        to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
+        table = {string: (0, 2) for string in sampling_steps.THREE_OPERAND_STEPS}
+        for make in tis.MAKERS:
+            case, frame, sample = make('probe', '_manifold', (4, 2))
+            stores, tail = (tuple(frame[:-2]), frame[-2:]) if make is tis.uniform_case else (frame, ())
+            arguments = case.arguments()
+            order = arguments.pop('order')
+
+            def fn(stores, sample, arguments, **options):
+                return sv.sampling_variables('probe', tuple(stores) + tail, sample, ('f', 'g', 'JtJp'), order=order,
+                                             **arguments, **options)
+            args = (stores, sample, arguments)
+            expected, paths = jax.tree_util.tree_leaves(fn(*args)), set()
+            for k, how in ((None, 'eager'), (None, 'jit'), (1, 'jit')):
+                with self.subTest(make=make.__name__, at_once=k, how=how):
+                    run = lambda *args: fn(*args, first_pairs=table, at_once=k)
+                    with unittest.mock.patch.object(jnp, 'einsum', wraps=jnp.einsum) as spy:
+                        got = (jax.jit(run) if how == 'jit' else run)(*to_jax(args))
+                    paths |= {tuple(call.kwargs['optimize']) for call in spy.call_args_list if len(call.args) == 4}
+                    self._leaves_all_jax(got)
+                    for x, y in zip(jax.tree_util.tree_leaves(got), expected):
+                        self.assertEqual((x.shape, x.dtype), (y.shape, y.dtype))
+                        self.assertLessEqual(norm(np.asarray(x) - y), 1e-11 * norm(y))
+            with self.subTest(make=make.__name__):      # over the three runs: a body traced once is not traced again
+                self.assertEqual(paths, {((0, 2), (0, 1))})
 
     def test_an_entries_index_out_of_range_in_sequence(self):
         """The one-hot vectors of a numpy index beyond the grid raise on a jax frame, in sequence as at once."""

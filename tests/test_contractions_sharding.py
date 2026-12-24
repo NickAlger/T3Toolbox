@@ -50,6 +50,8 @@ def _scan_vocabulary():
         jet_literals = {id(node.args[0]) for node in ast.walk(tree)
                         if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant)
                         and (getattr(node.func, 'attr', None) or getattr(node.func, 'id', None)) == 'jet_contract'}
+        jet_literals |= {id(constant) for node in ast.walk(tree) if isinstance(node, ast.Assign)        # the list of them
+                         and getattr(node.targets[0], 'id', None) == 'THREE_OPERAND_STEPS' for constant in ast.walk(node)}
         for node in ast.walk(tree):
             if id(node) in jet_literals:
                 continue

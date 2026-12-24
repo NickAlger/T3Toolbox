@@ -66,8 +66,8 @@ probe ('xi', 'mu', 'nu', 'eta', 'r')
 
 ```
 
-How `contract` chooses between numpy and jax, and its pairwise path, is in
-[`contractions_internals.md`](contractions_internals.md#6-dispatch-and-why-the-pairwise-path-is-computed-on-the-grouped-string).
+Which two operands `contract` contracts first is in
+[`contractions_internals.md`](contractions_internals.md#6-which-two-operands-first).
 
 ## The Newton system and its solver
 

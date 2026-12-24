@@ -29,13 +29,12 @@ evidence, each independent of the others:
 6. **Structure** (`TestStructure`): exact. How many ``contract`` calls are made (one at ``order = ()``, on the
    string as written); the dtype; numpy in, numpy out; the errors of a malformed string or call.
 7. `TestGroupLengths`: the record is a value-hashed static.
-8. **The order inside a step** (`TestOrderInsideAStep`): which two operands one step's contraction pairs
-   first, read off the path each backend uses. It holds an EXPECTED FAILURE, a marker for Part 2 (row 5.5, the
-   contraction order): on numpy most product steps contract the carried jet with the core first, which is the
-   costly order.
+8. **The order inside a step** (`TestOrderInsideAStep`): which two operands a contraction pairs first, read off
+   the path handed to ``einsum``: the default rule, a given pair, the same on numpy and jax, the values those of the
+   reference whichever pair is taken; and which jet a product carries.
 
-The numerical tests are numpy-only, by the house convention (`TestOrderInsideAStep` reads jax's contraction
-path where jax is installed; it compares no numbers); jax dispatch (jit, jax in gives jax out, the scan is one
+The numerical tests are numpy-only, by the house convention (`TestOrderInsideAStep` also reads the path
+handed to jax's einsum where jax is installed; it compares no numbers there); jax dispatch (jit, jax in gives jax out, the scan is one
 ``lax.scan``) is in ``test_dispatch.py``, sharding in ``test_contractions_sharding.py``, and the strings
 ``jet_contract`` hands to ``contract`` in ``test_contractions_interpreter.py``.
 """
@@ -63,7 +62,8 @@ FORMS = ('scan', 'loop')
 TOL = 1e-12                             # float64: against the reference, and the two forms against each other
 TOL_32 = 1e-5                           # float32
 
-ORDER_INSIDE_A_STEP = 4                 # TestOrderInsideAStep's order, as P1 pinned it
+ORDER_INSIDE_A_STEP = 4                 # TestOrderInsideAStep's order
+PAIRS = ((0, 1), (0, 2), (1, 2))        # of three operands
 
 RANK_MESSAGE = r"jet_contract\('[A-Za-z,]+->[A-Za-z]*'\): operand %d \(term '[A-Za-z]+'\) has ndim \d+, but"
 
@@ -601,7 +601,8 @@ class TestStructure(unittest.TestCase):
                         self.assertEqual(string, args[0])
                         self.assertTrue(all(a is b for a, b in zip(args[1:], arrays)))    # the operands, untouched
                         groups = {ch for ch in string if ch.isupper()}
-                        self.assertEqual({'len_' + g for g in groups}, set(kwargs))       # every group it names
+                        self.assertEqual({'len_' + g for g in groups} | {'first'}, set(kwargs))   # every group it names
+                        self.assertIsNone(kwargs['first'])
                         self.assertEqual(0, kwargs['len_P'])
                         self.assertTrue(np.array_equal(got, contractions.contract(string, *arrays, **kwargs)))
 
@@ -631,7 +632,7 @@ class TestStructure(unittest.TestCase):
                             _, spy = self._counted(string, arrays, lens_of(out_order, shape_of), out_order, form)
                             self.assertEqual(now[family, label](n), spy.call_count)
                             self.assertLessEqual(spy.call_count, p1[family, label](n))
-                            self.assertEqual(cases.n_contractions(string, sizes, out_order, form), spy.call_count)
+                            self.assertEqual(cases.n_contractions(string, sizes, out_order, form, shape_of), spy.call_count)
 
     def test_the_number_of_contractions_follows_the_rule(self):
         """Any jet sizes, m = 1 and m = 2: one per combination of the looped operands' multi-indices that lies in
@@ -649,7 +650,7 @@ class TestStructure(unittest.TestCase):
                     for form in FORMS:
                         with self.subTest(string=string, order=order, sizes=sizes, form=form):
                             _, spy = self._counted(string, arrays, lens_of(order, shape_of), order, form)
-                            self.assertEqual(cases.n_contractions(string, sizes, order, form), spy.call_count)
+                            self.assertEqual(cases.n_contractions(string, sizes, order, form, shape_of), spy.call_count)
 
     def test_which_partner_scan_scans(self):
         """Under 'scan', with one jet variable, a partner as large as the box once clipped to it (larger ones
@@ -855,19 +856,19 @@ class TestGroupLengths(unittest.TestCase):
 
     def test_an_equal_record_gets_the_same_scan_body(self):
         """The scan body comes from a factory memoized on the statics it reads (the step string, the record, the
-        carried and the scanned positions): an equal record built anew is the same key, so the body is ONE object
-        and an eager jax scan finds its compiled program again. What the body closes over is static: strings,
-        ints and a dict of ints, nothing else."""
+        carried and the scanned positions, the first pair): an equal record built anew is the same key, so the body is
+        ONE object and an eager jax scan finds its compiled program again. What the body closes over is static: strings,
+        ints, a pair and a dict of ints, nothing else."""
         for step, carrier, partner in (('PWCa,Caib,WCb->PWCi', 0, 2), ('PWCa,WCi,PWCb->Caib', 0, 1)):
             a, b = GroupLengths(P=1, W=2, K=0, C=1), GroupLengths(P=1, W=2, K=0, C=1)
-            body = contractions._jet_scan_body(step, a, carrier, partner)
-            self.assertIs(body, contractions._jet_scan_body(step, b, carrier, partner))
-            self.assertIsNot(body, contractions._jet_scan_body(step, dc.replace(a, W=1), carrier, partner))
+            body = contractions._jet_scan_body(step, a, carrier, partner, (0, 2))
+            self.assertIs(body, contractions._jet_scan_body(step, b, carrier, partner, (0, 2)))
+            self.assertIsNot(body, contractions._jet_scan_body(step, dc.replace(a, W=1), carrier, partner, (0, 2)))
             cells = [cell.cell_contents for cell in body.__closure__]
-            self.assertEqual(5, len(cells))                     # the step string, its lengths, three positions
+            self.assertEqual(6, len(cells))                     # the step string, its lengths, three positions, a pair
             for value in cells:
                 with self.subTest(step=step, cell=value):
-                    self.assertIn(type(value), (str, int, dict))
+                    self.assertIn(type(value), (str, int, tuple, dict))
                     if type(value) is dict:
                         self.assertTrue(all(type(k) is str and type(v) is int for k, v in value.items()))
 
@@ -891,176 +892,196 @@ class TestGroupLengths(unittest.TestCase):
                         self.assertLess(cases.relerr(got, cases.reference(string, arrays, (3,), shape_of)), TOL)
 
 
+def backends():
+    """numpy, and jax where it is installed."""
+    if common.jax_available:
+        import jax.numpy as jnp
+        return np, jnp
+    return (np,)
+
+
+def recorded_paths(xnp, fn):
+    """(the value of ``fn()``, per einsum it makes on backend ``xnp``: the number of operands and the path it is handed,
+    None if none)."""
+    with unittest.mock.patch.object(xnp, 'einsum', wraps=xnp.einsum) as spy:
+        value = fn()
+    calls = []
+    for call in spy.call_args_list:
+        path = call.kwargs.get('optimize')
+        if path is not None:
+            path = tuple(tuple(step) for step in path if not isinstance(step, str))     # numpy's leads with a label
+        calls.append((len(call.args) - 1, path))
+    return value, calls
+
+
 class TestOrderInsideAStep(unittest.TestCase):
-    """Which two operands ONE step's contraction pairs first. Not a test of values: the result is the same in any
-    order. It is a test of cost, and a marker.
+    """Which two operands a contraction pairs first: cost, not value.
 
-    A product step contracts three things: the carried jet with all its slots, the operands with no jet group (a
-    core), and one coefficient of the partner. The cheap order pairs the coefficient with the core first (the
-    expensive contraction, done once), then meets every slot of the carried jet. Pairing the carried jet with the
-    core first does the expensive contraction on every slot, at every step. A readout step should fold its two
-    jets along the jet axis first.
-
-    ``jet_contract`` leaves the order to ``contract``: one ``jnp.einsum`` with its default optimizer on jax, the
-    forced greedy pairwise path on numpy. What each does is read here from the calls themselves: the strings are
-    the ones ``jet_contract`` derives (spied, not copied), the roles of the operands are read off the literal and
-    the derived string, and the path is the one handed to ``np.einsum`` or the one ``jnp.einsum_path`` reports for
-    the same default ``jnp.einsum`` uses.
-
-    The cases are the 12 product strings with the library's operand shapes at order 4, ``ORDER``: in the 8 ``mu``
-    and ``nu`` strings a leaf of two slots and a full leaf, in the 4 ``eta`` strings two full jets, 20 cases. The
-    carrier is the operand with the most slots, the first among equals: in the ``nu`` strings with a full leaf the
-    leaf (first in the string) carries. At order 1 a leaf of two slots ties with a full jet of two slots, so in the
-    4 ``nu`` strings with a leaf of two slots the leaf carries too, and all 20 cases are costly on numpy (16 of 20
-    at order 4; recounted with ``contractions._pairwise_path`` for P4a).
-    """
+    The rule: the pair with the smallest result; ties to the fewer multiplications, then to the first pair in the order
+    (0, 1), (0, 2), (1, 2). It is read here off the path ``contract`` hands to ``einsum``, on shapes small enough to work
+    out by hand."""
 
     ORDER = ORDER_INSIDE_A_STEP
     SIZES = dict(a=12, i=6, b=12, o=20)                     # representative: bonds larger than the mode rank
     STACKS = dict(W=(200,), K=(2,), C=(2,))
-    # jnp.einsum's default `optimize`, by jax version: 'auto' (jax 0.10, the current CI leg's twin) and 'optimal'
-    # (jax 0.4.30, the CI floor). A third value is seen, not silently followed.
-    JAX_DEFAULT_OPTIMIZE = ('auto', 'optimal')
 
-    PRODUCT_CASES = [(family, string, label, sizes) for family, string in cases.ALL_STRINGS
+    PRODUCT_CASES = [(string, label, sizes) for family, string in cases.ALL_STRINGS
                      if cases.is_product(string) and family != 'bond'              # which has no core
                      for label, sizes, _ in cases.library_shapes(family, string, (ORDER_INSIDE_A_STEP,))]
-    READOUT_CASES = [(family, string, label, sizes) for family, string in cases.ALL_STRINGS if family == 'H'
+    READOUT_CASES = [(string, label, sizes) for family, string in cases.ALL_STRINGS if family == 'H'
                      for label, sizes, _ in cases.library_shapes(family, string, (ORDER_INSIDE_A_STEP,))]
 
+    # (string, shapes, the default pair); the sizes of the three results (0, 1), (0, 2), (1, 2) in the comment
+    BY_HAND = (
+        ('Wa,aib,Wi->Wb',       ((7, 5), (5, 2, 3), (7, 2)),    (0, 1)),    # W i b = 42,  W a i = 70,  W a b = 105
+        ('Wa,aib,Wi->Wb',       ((7, 2), (2, 3, 5), (7, 3)),    (0, 2)),    # 105, 42, 70
+        ('Wa,aib,Wi->Wb',       ((7, 2), (2, 5, 3), (7, 5)),    (1, 2)),    # 105, 70, 42
+        ('Wa,aib,Wi->Wb',       ((7, 5), (5, 5, 5), (7, 5)),    (0, 1)),    # three alike, in size and multiplications
+        ('ab,bc,cd->ad',        ((4, 6), (6, 3), (3, 2)),       (1, 2)),    # 12, 144, 12; 72 + 24 against 36 + 48
+        ('ab,bc,cd->ad',        ((2, 3), (3, 6), (6, 4)),       (0, 1)),    # 12, 72, 12; 36 + 48 against 72 + 24
+        ('Wa,aib,~Wi->Wb',      ((7, 5), (5, 2, 3), (1, 2)),    (1, 2)),    # W is 1 on the last: 42, 70, 15
+        ('Wa,Caib,WCi->WCb',    ((7, 5), (4, 5, 2, 3), (7, 4, 2)), (0, 1)), # 168, 280, 420
+    )
+
+    def test_the_default_pair(self):
+        for xnp in backends():
+            for string, shapes, pair in self.BY_HAND:
+                with self.subTest(backend=xnp.__name__, string=string, shapes=shapes):
+                    operands = [xnp.ones(shape) for shape in shapes]
+                    _, calls = recorded_paths(xnp, lambda: contractions.contract(string, *operands))
+                    self.assertEqual([(3, (pair, (0, 1)))], calls)
+
+    def test_a_given_pair_is_taken(self):
+        rng = np.random.default_rng(0)
+        for xnp in backends():
+            for string, shapes, _ in self.BY_HAND:
+                operands = [rng.standard_normal(shape) for shape in shapes]
+                want = contractions.contract(string, *operands)
+                for pair in PAIRS:
+                    with self.subTest(backend=xnp.__name__, string=string, shapes=shapes, pair=pair):
+                        got, calls = recorded_paths(xnp, lambda: contractions.contract(
+                            string, *map(xnp.asarray, operands), first=pair))
+                        self.assertEqual([(3, (pair, (0, 1)))], calls)
+                        if xnp is np:
+                            self.assertLess(cases.relerr(got, want), TOL)
+
+    def test_first_is_a_pair_of_three_operands(self):
+        a, b, c = np.ones((2, 3)), np.ones((3, 4)), np.ones((4, 5))
+        for string, operands in (('ab->a', (a,)), ('ab,bc->ac', (a, b)), ('ab,bc,cd,de->ae', (a, b, c, np.ones((5, 2))))):
+            with self.subTest(string=string), self.assertRaisesRegex(ValueError, 'three operands; this one has %d'
+                                                                     % len(operands)):
+                contractions.contract(string, *operands, first=(0, 1))
+        for wrong in ((1, 0), (0, 3), (1, 1), (0,), (0, 1, 2), 1, 'ab', [0, 1]):
+            with self.subTest(first=wrong), self.assertRaisesRegex(ValueError, r'first is one of'):
+                contractions.contract('ab,bc,cd->ad', a, b, c, first=wrong)
+
+    def test_no_einsum_runs_three_operands_in_one_piece(self):
+        """An einsum of three or more operands is handed a path, and every step of it takes two."""
+        rng = np.random.default_rng(1)
+        strings = [string for _, string in cases.ALL_STRINGS] + ['PWCa,Caib,PWCi,PWCb->PWC']        # and one of four
+        for string in strings:
+            shape_of = cases.shape_of_stacks(string, W=(3,), K=(2,), C=(2,))
+            sizes = {p: (3,) for p in cases.jet_operands(string)}
+            arrays = cases.build(string, sizes, shape_of, rng)
+            for form in FORMS:
+                with self.subTest(string=string, form=form):
+                    value, calls = recorded_paths(np, lambda: jet_contract(
+                        string, *arrays, lens=lens_of((2,), shape_of), order=(2,), over_orders=form))
+                    self.assertGreater(len(calls), 0)
+                    for n_operands, path in calls:
+                        if n_operands > 2:
+                            self.assertEqual([2] * (n_operands - 1), [len(step) for step in path])
+                    self.assertLess(cases.relerr(value, cases.reference(string, arrays, (2,), shape_of)), TOL)
+
     def _first_pairs(self, string, sizes, xnp):
-        """For every 3-operand contraction ``jet_contract(string, ...)`` makes on backend ``xnp`` in which the
-        carried jets have ALL the box's slots:
-        ``(the derived string, the positions paired first, the carried positions, the no-jet positions)``.
-
-        The carried positions are the terms of the derived string that still have ``P``; the no-jet positions are
-        the terms with no jet group in the literal; the remaining one is a coefficient.
-
-        Only the steps with every slot are looked at, because jax's path depends on the sizes: under ``'loop'``
-        the later steps contract a short slice of the carried jet (down to one slot), where another order is as
-        cheap or cheaper, and jax takes it. The step with every slot is the first of ``'loop'``, and it is every
-        step of ``'scan'``, whose carried jet keeps all its slots."""
+        """For every contraction ``jet_contract(string, ...)`` makes on ``xnp`` in which the carried jets have all the
+        box's slots: (the positions paired first, the positions with ``P``, those with no jet group in the literal)."""
         shape_of = cases.shape_of_stacks(string, **self.STACKS)
         with unittest.mock.patch.dict(cases.SIZE, self.SIZES):
-            arrays = cases.build(string, sizes, shape_of, np.random.default_rng(0))
-        arrays = [xnp.asarray(x) for x in arrays]
-        lens = GroupLengths(P=1, W=1, K=len(shape_of['K']), C=1)
-        with unittest.mock.patch.object(contractions, 'contract', wraps=contractions.contract) as contract_spy, \
-                unittest.mock.patch.object(xnp, 'einsum', wraps=xnp.einsum) as einsum_spy:
-            jet_contract(string, *arrays, lens=lens, order=(self.ORDER,), over_orders='loop')
-        self.assertEqual(contract_spy.call_count, einsum_spy.call_count)       # one einsum per contraction
-        literal_terms = cases.input_terms(string)
-        no_jet = frozenset(p for p, t in enumerate(literal_terms) if 'P' not in t)
+            arrays = [xnp.asarray(x) for x in cases.build(string, sizes, shape_of, np.random.default_rng(0))]
+        with unittest.mock.patch.object(contractions, 'contract', wraps=contractions.contract) as spy:
+            _, calls = recorded_paths(xnp, lambda: jet_contract(
+                string, *arrays, lens=lens_of((self.ORDER,), shape_of), order=(self.ORDER,), over_orders='loop'))
+        self.assertEqual(spy.call_count, len(calls))                    # one einsum per contraction
+        no_jet = {p for p, t in enumerate(cases.input_terms(string)) if 'P' not in t}
         steps = []
-        for contract_call, einsum_call in zip(contract_spy.call_args_list, einsum_spy.call_args_list):
-            made = contract_call.args[0]
-            self.assertEqual(3, len(cases.input_terms(made)))
-            if xnp is np:
-                path = einsum_call.kwargs['optimize']               # the path `contract` forces on numpy
-            else:
-                self.assertNotIn('optimize', einsum_call.kwargs)    # jax: `jnp.einsum`'s own default
-                path = xnp.einsum_path(*einsum_call.args, optimize=self._jax_default_optimize())[0]
-            first = next(step for step in path if not isinstance(step, str))    # numpy's path leads with a label
-            carried = frozenset(p for p, t in enumerate(cases.input_terms(made)) if 'P' in t)
-            if all(contract_call.args[1 + p].shape[0] == self.ORDER + 1 for p in carried):
-                steps.append((made, frozenset(int(p) for p in first), carried, no_jet))
+        for call, (_, path) in zip(spy.call_args_list, calls):
+            carried = {p for p, t in enumerate(cases.input_terms(call.args[0])) if 'P' in t}
+            if all(call.args[1 + p].shape[0] == self.ORDER + 1 for p in carried):
+                steps.append((set(path[0]), carried, no_jet))
         self.assertGreater(len(steps), 0)
         return steps
 
-    @staticmethod
-    def _jax_default_optimize():
-        import inspect
-        import jax.numpy as jnp
-        return inspect.signature(jnp.einsum).parameters['optimize'].default
-
-    @unittest.skipUnless(common.jax_available, 'jax not available')
-    def test_jax_default_optimizer_is_one_read_here(self):
-        # recorded so that a change of jax's default is seen, not silently followed
-        self.assertIn(self._jax_default_optimize(), self.JAX_DEFAULT_OPTIMIZE)
-
-    @unittest.skipUnless(common.jax_available, 'jax not available')
-    def test_on_jax_a_product_step_pairs_the_coefficient_with_the_core_first(self):
-        import jax.numpy as jnp
+    def test_a_product_step_pairs_the_coefficient_with_the_core(self):
+        """At representative sizes: the carried jet, with all its slots, is met last."""
         self.assertEqual(20, len(self.PRODUCT_CASES))
-        for family, string, label, sizes in self.PRODUCT_CASES:
-            for made, first, carried, no_jet in self._first_pairs(string, sizes, jnp):
-                with self.subTest(string=string, shapes=label, made=made):
-                    self.assertEqual(1, len(carried))
-                    self.assertFalse(first & carried, 'the carried jet is contracted first')
-                    self.assertEqual(1, len(first & no_jet))        # the coefficient with the core
+        for xnp in backends():
+            for string, label, sizes in self.PRODUCT_CASES:
+                for first, carried, no_jet in self._first_pairs(string, sizes, xnp):
+                    with self.subTest(backend=xnp.__name__, string=string, shapes=label):
+                        self.assertEqual((1, 1), (len(carried), len(no_jet)))
+                        self.assertEqual({0, 1, 2} - carried, first)
 
-    def test_on_numpy_a_readout_step_folds_its_two_jets_first(self):
+    def test_a_readout_step_folds_its_two_jets(self):
         self.assertEqual(14, len(self.READOUT_CASES))
-        for family, string, label, sizes in self.READOUT_CASES:
-            for made, first, carried, no_jet in self._first_pairs(string, sizes, np):
-                with self.subTest(string=string, shapes=label, made=made):
-                    self.assertEqual(2, len(carried))               # the pair, each with its jet axis
-                    self.assertEqual(carried, first)
+        for xnp in backends():
+            for string, label, sizes in self.READOUT_CASES:
+                for first, carried, _ in self._first_pairs(string, sizes, xnp):
+                    with self.subTest(backend=xnp.__name__, string=string, shapes=label):
+                        self.assertEqual(2, len(carried))               # the pair, each with its jet axis
+                        self.assertEqual(carried, first)
 
-    @unittest.skipUnless(common.jax_available, 'jax not available')
-    def test_on_jax_a_readout_step_folds_its_two_jets_first(self):
-        import jax.numpy as jnp
-        for family, string, label, sizes in self.READOUT_CASES:
-            for made, first, carried, no_jet in self._first_pairs(string, sizes, jnp):
-                with self.subTest(string=string, shapes=label, made=made):
-                    self.assertEqual(2, len(carried))
-                    self.assertEqual(carried, first)
+    def test_every_first_pair_gives_the_same_values(self):
+        rng = np.random.default_rng(2)
+        n = 0
+        for family, string in cases.ALL_STRINGS:
+            if len(cases.input_terms(string)) != 3:
+                continue
+            for order in ((), (3,), (1, 2)):
+                shape_of = cases.shape_of_stacks(string, W=(3,), K=(2,), C=(2,))
+                for label, sizes, out_order in cases.library_shapes(family, string, order):
+                    arrays = cases.build(string, sizes, shape_of, rng)
+                    ref = cases.reference(string, arrays, out_order, shape_of)
+                    for form in FORMS:
+                        call = lambda **table: jet_contract(string, *arrays, lens=lens_of(out_order, shape_of),
+                                                            order=out_order, over_orders=form, **table)
+                        self.assertLess(cases.relerr(call(), ref), TOL)
+                        for pair in PAIRS:
+                            with self.subTest(string=string, order=order, shapes=label, form=form, pair=pair):
+                                got, calls = recorded_paths(np, lambda: call(first_pairs=(('PW->PW', (0, 1)), (string, pair))))
+                                self.assertEqual({(3, (pair, (0, 1)))}, set(calls))
+                                self.assertLess(cases.relerr(got, ref), TOL)
+                                n += 1
+        self.assertGreater(n, 300)
 
-    def test_on_numpy_what_a_product_step_pairs_first_today(self):
-        """A plain, passing test of what numpy does today, so that the helper behind the expected failure below is
-        exercised on numpy product strings by a test that can fail (``expectedFailure`` accepts ANY failure, a
-        broken helper included).
+    def test_the_carried_jet_of_a_product(self):
+        """Among the jets tied in slots the one with the most axes, then the first in the string: it alone keeps ``P`` in
+        the strings handed to ``contract``. A stack ``K`` of no axes is no axis, and the mark ``~`` is none either."""
+        rng = np.random.default_rng(3)
+        for string, order, K, carried in (('PWCa,Caib,PWKCb->PWKCi', (3,), (2,), 2),
+                                          ('PWKCa,Caib,PWCb->PWKCi', (3,), (2,), 0),
+                                          ('PWCa,Caib,PWKCi->PWKCb', (3,), (2,), 2),
+                                          ('PWCa,Caib,PWKCb->PWKCi', (3,), (), 0),
+                                          ('PWCa,Caib,PWCb->PWCi',   (3,), (), 0),
+                                          ('PWCa,Caib,P~WCi->PWCb',  (1,), (), 0),
+                                          ('PWCa,Caib,PWKCb->PWKCi', (1, 2), (2,), 2)):
+            plain = string.replace('~', '')
+            shape_of = dict(W=(3,), K=K, C=(2,))
+            arrays = cases.build(plain, {p: cases.box_of(order) for p in cases.jet_operands(plain)}, shape_of, rng)
+            for form in FORMS:
+                with self.subTest(string=string, order=order, K=K, form=form):
+                    with unittest.mock.patch.object(contractions, 'contract', wraps=contractions.contract) as spy:
+                        got = jet_contract(string, *arrays, lens=lens_of(order, shape_of), order=order, over_orders=form)
+                    for call in spy.call_args_list:
+                        self.assertEqual([carried], cases.jet_operands(call.args[0]))
+                    self.assertLess(cases.relerr(got, cases.reference(plain, arrays, order, shape_of)), TOL)
 
-        Every product case has exactly one step in which the carried jet has all its slots, and its first pair is
-        two of its three operands. For the four ``nu`` strings with a leaf of two slots the first pair is the core
-        with the coefficient: the cheap order, by the accident of the operand order. For the other 16 cases it is
-        the carried jet with the core. The count 16 against 4 is pinned here: when Part 2 (row 5.5) fixes the order
-        it becomes 0 against 20, and this test is then updated together with the marker below."""
-        cheap_today = [(string, 'leaf of a line') for string in cases.STRINGS['nu']]
-        costly, cheap = [], []
-        for family, string, label, sizes in self.PRODUCT_CASES:
-            steps = self._first_pairs(string, sizes, np)
-            with self.subTest(string=string, shapes=label):
-                self.assertEqual(1, len(steps))                     # 'loop': only the first step has every slot
-                (made, first, carried, no_jet), = steps
-                self.assertEqual(1, len(carried))
-                self.assertEqual(1, len(no_jet))
-                self.assertFalse(carried & no_jet)
-                self.assertEqual(2, len(first))
-                self.assertTrue(first <= {0, 1, 2})
-                if (string, label) in cheap_today:
-                    self.assertFalse(first & carried)               # the coefficient ...
-                    self.assertEqual(no_jet, first & no_jet)        # ... with the core
-                else:
-                    self.assertEqual(carried | no_jet, first)       # the carried jet with the core
-            (costly if first & carried and first & no_jet else cheap).append((string, label))
-        self.assertEqual(16, len(costly))
-        self.assertEqual(sorted(cheap_today), sorted(cheap))
-
-    @unittest.expectedFailure
-    def test_on_numpy_no_product_step_pairs_the_carried_jet_with_the_core_first(self):
-        """AN EXPECTED FAILURE, kept as a marker for PART 2 (row 5.5, the contraction order).
-
-        What it asserts is what should hold and does not hold today: on numpy, no product step contracts the
-        carried jet with an operand that has no jet group first. Today ``contract`` forces ``_pairwise_path`` on
-        numpy; a product step is a three-way tie there, the tie goes to the first two operands, and for 16 of the
-        20 product cases (every ``mu`` and ``eta`` case, and the ``nu`` strings with a full leaf) those are the
-        carried jet and the core. So the expensive contraction is done on every slot of the carried jet at every
-        step. The values are right; only the cost is wrong. The maintainer deferred the fix to Part 2 (2026-11-17),
-        with the instruction that it be marked so that it is not forgotten. This test is that mark: it is reported
-        as an expected failure in every run.
-
-        WHEN THIS TEST STARTS PASSING (the suite then reports an unexpected success, which is a failure): the order
-        was fixed. Remove the ``expectedFailure`` decorator, so that the test guards the fix, update the counts of
-        ``test_on_numpy_what_a_product_step_pairs_first_today`` (which fails at the same moment), and remove the
-        PART 2 (row 5.5) notes in ``backend/base/contractions.py``.
-        """
-        offenders = []
-        for family, string, label, sizes in self.PRODUCT_CASES:
-            for made, first, carried, no_jet in self._first_pairs(string, sizes, np):
-                if first & carried and first & no_jet:
-                    offenders.append(made)
-        self.assertEqual([], sorted(set(offenders)))
+    def test_more_slots_come_before_more_axes(self):
+        shape_of = dict(W=(3,), K=(2,), C=())
+        arrays = cases.build('PWCa,Caib,PWKCi->PWKCb', {0: (4,), 2: (2,)}, shape_of, np.random.default_rng(4))
+        with unittest.mock.patch.object(contractions, 'contract', wraps=contractions.contract) as spy:
+            jet_contract('PWCa,Caib,PWKCi->PWKCb', *arrays, lens=lens_of((3,), shape_of), order=(3,), over_orders='loop')
+        self.assertEqual({'PWCa,Caib,WKCi->PWKCb'}, {call.args[0] for call in spy.call_args_list})
 
 
 if __name__ == '__main__':

@@ -528,6 +528,13 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Added
 
+- **Which two operands are contracted first can be chosen, and the default is a rule of the library.** `contract(..., first=(i, j))`
+  names the first pair of a contraction of three operands; `sampling_variables(..., first_pairs={'PWCa,Caib,P~WCi->PWCb': (1, 2)})`
+  does so for the steps of the sampling engine, whose strings are listed in `sampling_steps.THREE_OPERAND_STEPS`. A contraction of
+  three operands always runs as two contractions of two, and the default, on numpy and jax alike, is the pair with the smallest
+  intermediate result (`docs/grouped_contractions.md`); before, numpy took a pair by the letters of the string and jax the fewest
+  multiplications. A product of jets now carries, among jets with equally many slots, the one with the stack of directions.
+  Results change only by rounding.
 - **`sampling_variables` can run its samples in sequence, to save memory**: with `at_once=k` the last `k` axes of the sample stack `W` are contracted at once, and the
   axes before them are run one slice after another. The result is the plain call's, to rounding. `None`, the default, contracts all at once, as before
   (`docs/sampling_variables.md`, "Many samples").

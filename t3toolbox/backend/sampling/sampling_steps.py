@@ -13,7 +13,8 @@ the graph or the other sites: no loop over the sites, no mask, no slicing of a b
 sites, through ``xscan`` for a sweep and ``xmap`` for a map, and decides which arrays each step is given.
 
 **Every term is one** ``contractions.jet_contract('<literal>', ...)`` **call**, the string written out at the call
-site, passed the whole record of axis counts ``lens``, the jet shape of its output, and the form over the orders.
+site, passed the whole record of axis counts ``lens``, the jet shape of its output, the form over the orders and the
+table of first pairs.
 The strings are the final ones of the library (the ``C`` group written, and ``K`` on the operands that carry it),
 so the stacks change the record, not the strings. The call goes through the module attribute
 ``contractions.jet_contract``, so that a test can record every call.
@@ -32,7 +33,9 @@ A step takes its arrays positionally, the carry first for a sweep, and the stati
 
 - ``lens``: the ``GroupLengths`` of the node (``P``, ``W``, ``K``, ``C``);
 - ``order``: the jet shape of the call, a tuple; the box is ``F = tuple(n + 1 for n in order)``;
-- ``form``: ``'loop'`` or ``'scan'``, how ``jet_contract`` takes a full partner one coefficient at a time.
+- ``form``: ``'loop'`` or ``'scan'``, how ``jet_contract`` takes a full partner one coefficient at a time;
+- ``first_pairs``: the table ``((string, pair), ...)`` of the call, which two operands ``jet_contract`` contracts first at
+  that string. ``THREE_OPERAND_STEPS`` lists the strings it may name.
 
 The start values: ``start_vector``, the boundary vector of an end bond (the environment's plain vector there, ones
 by default), as a constant polynomial on the full box; ``start_zeros``, the start of a sweep whose variable has
@@ -70,6 +73,20 @@ from t3toolbox.backend.base.type_patterns import Spec
 
 __all__ = []
 
+# The three-operand strings of the steps below: what a table of first pairs may name.
+THREE_OPERAND_STEPS = frozenset({
+    'PWCa,Caib,P~WCi->PWCb', 'PWKCa,Caib,P~WCi->PWKCb', 'PWCa,Caib,PWKCi->PWKCb', 'PWCa,KCaib,P~WCi->PWKCb',  # mu
+    'PWCa,Caib,P~WKCi->PWKCb', 'PWKCa,Caib,PWCi->PWKCb', 'PWCa,KCaib,PWCi->PWKCb',
+    'Caib,P~WCi,PWKCb->PWKCa', 'Caib,PWKCi,PWCb->PWKCa', 'KCaib,P~WCi,PWCb->PWKCa',                           # nu
+    'Caib,P~WKCi,PWCb->PWKCa', 'Caib,PWCi,PWKCb->PWKCa', 'KCaib,PWCi,PWCb->PWKCa',
+    'PWCa,Caib,PWKCb->PWKCi', 'PWKCa,Caib,PWCb->PWKCi', 'PWCa,KCaib,PWCb->PWKCi',                             # eta
+    'PWKCa,Caib,PWCb->WKCi', 'PWCa,Caib,PWKCb->WKCi', 'PWCa,KCaib,PWCb->WKCi',                                # eta, one slot
+    'PWKCa,P~WCi,PWCb->WKCaib', 'PWCa,P~WKCi,PWCb->WKCaib', 'PWCa,P~WCi,PWKCb->WKCaib',                       # H
+    'PWKCa,P~WCi,PWCb->KCaib', 'PWCa,P~WKCi,PWCb->KCaib', 'PWCa,P~WCi,PWKCb->KCaib',
+    'PWCa,PWKCi,PWCb->WKCaib', 'PWKCa,PWCi,PWCb->WKCaib', 'PWCa,PWCi,PWKCb->WKCaib',
+    'PWCa,PWKCi,PWCb->KCaib', 'PWKCa,PWCi,PWCb->KCaib', 'PWCa,PWCi,PWKCb->KCaib',
+})
+
 
 def _leaf_order(
         w_PWo:  Annotated[NDArray, Spec(shape='F_in+W+(N,)')],  # an input jet, of jet sizes of its own
@@ -83,75 +100,80 @@ def _leaf_order(
 ###############################################
 
 def xi_step(
-        B_Cio:  Annotated[NDArray, Spec(shape='C+(n, N)')],     # a Tucker core: D[i] for xi
-        w_PWo:  Annotated[NDArray, Spec(shape='F_in+W+(N,)')],  # the input jet of the site
+        B_Cio:        Annotated[NDArray, Spec(shape='C+(n, N)')],     # a Tucker core: D[i] for xi
+        w_PWo:        Annotated[NDArray, Spec(shape='F_in+W+(N,)')],  # the input jet of the site
         *,
-        lens:   contractions.GroupLengths,
-        order:  Tuple[int, ...],                                # the jet shape of the call
-        form:   Literal['loop', 'scan'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],                                # the jet shape of the call
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F_leaf+W+C+(n,)')]:  # xi[i], the leaf; F_leaf = min(F_in, F)
     '''``xi[i] = xi_term(D[i], w[i])``: the Tucker core applied to the input jet. A ride: exact, of the input's
     degree, with the input's slots beyond the box ``F`` dropped.'''
     return contractions.jet_contract('PWo,Cio->PWCi', w_PWo, B_Cio,
-                                     lens=lens, order=_leaf_order(w_PWo, order), over_orders=form)
+                                     lens=lens, order=_leaf_order(w_PWo, order), over_orders=form, first_pairs=first_pairs)
 
 
 def mu_step(
-        mu_PWCa:  Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],       # the carry: the left of bond i
-        G_Caib:   Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],     # a TT core: L[i] for mu
-        xi_PWCi:  Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],  # the leaf of site i; F_leaf = min(F_in, F)
+        mu_PWCa:      Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],       # the carry: the left of bond i
+        G_Caib:       Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],     # a TT core: L[i] for mu
+        xi_PWCi:      Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],  # the leaf of site i; F_leaf = min(F_in, F)
         *,
-        lens:     contractions.GroupLengths,
-        order:    Tuple[int, ...],
-        form:     Literal['loop', 'scan'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+C+(rb,)')]:  # the left of bond i+1
     '''``mu[i+1] = mu_term(mu[i], L[i], xi[i])``.'''
     return contractions.jet_contract('PWCa,Caib,P~WCi->PWCb', mu_PWCa, G_Caib, xi_PWCi,
-                                     lens=lens, order=order, over_orders=form)
+                                     lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
 
 
 def nu_step(
-        nu_PWKCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],     # the carry: the right of bond i+1
-        G_Caib:    Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],     # a TT core: R[i] for nu, L[i] for nu_L
-        xi_PWCi:   Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],  # the leaf of site i; F_leaf = min(F_in, F)
+        nu_PWKCb:     Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],     # the carry: the right of bond i+1
+        G_Caib:       Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],     # a TT core: R[i] for nu, L[i] for nu_L
+        xi_PWCi:      Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],  # the leaf of site i; F_leaf = min(F_in, F)
         *,
-        lens:      contractions.GroupLengths,
-        order:     Tuple[int, ...],
-        form:      Literal['loop', 'scan'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')]:  # the right of bond i
     '''``nu[i-1] = nu_term(R[i], xi[i], nu[i])``; with the ``L`` cores, ``nu_L``. Started from the seed times the
     boundary vector it is the apply kind's ``nu_tilde`` (or ``nu_L_tilde``), the seed sitting on the vector that
     closes bond ``d``; the carry has ``K`` there in the adjoint seeded by ``Jp``.'''
     return contractions.jet_contract('Caib,P~WCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_PWKCb,
-                                     lens=lens, order=order, over_orders=form)
+                                     lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
 
 
 def eta_step(
-        mu_PWCa:   Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],    # the left of bond i
-        G_Caib:    Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],  # a TT core: U[i] for eta, L[i] for eta_D
-        nu_PWKCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],  # the right of bond i+1
+        mu_PWCa:      Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],    # the left of bond i
+        G_Caib:       Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],  # a TT core: U[i] for eta, L[i] for eta_D
+        nu_PWKCb:     Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],  # the right of bond i+1
         *,
-        lens:      contractions.GroupLengths,
-        order:     Tuple[int, ...],
-        form:      Literal['loop', 'scan'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')]:  # the trunk above Tucker edge i
     '''``eta[i] = eta_term(mu[i], U[i], nu[i])``; with ``L[i]`` and ``nu_L``, ``eta_D``. With the apply kind's
     ``nu_tilde`` (``K`` on it in the adjoint seeded by ``Jp``), the apply kind's ``eta_tilde``.'''
     return contractions.jet_contract('PWCa,Caib,PWKCb->PWKCi', mu_PWCa, G_Caib, nu_PWKCb,
-                                     lens=lens, order=order, over_orders=form)
+                                     lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
 
 
 def z_step(
-        eta_PWCi:  Annotated[NDArray, Spec(shape='F+W+C+(n,)')],  # a trunk: eta_D[i], or eta[i] with the Tucker center
-        B_Cio:     Annotated[NDArray, Spec(shape='C+(n, N)')],    # a Tucker core: D[i], or Vc[i] with eta[i]
+        eta_PWCi:     Annotated[NDArray, Spec(shape='F+W+C+(n,)')],  # a trunk: eta_D[i], or eta[i] with the Tucker center
+        B_Cio:        Annotated[NDArray, Spec(shape='C+(n, N)')],    # a Tucker core: D[i], or Vc[i] with eta[i]
         *,
-        lens:      contractions.GroupLengths,
-        order:     Tuple[int, ...],
-        form:      Literal['loop', 'scan'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+C+(N,)')]:  # z[i]
     '''``z[i] = z_term(eta_D[i], D[i])``, or ``z_term(eta[i], Vc[i])`` with the Tucker centers.'''
     return contractions.jet_contract('PWCi,Cio->PWCo', eta_PWCi, B_Cio,
-                                     lens=lens, order=order, over_orders=form)
+                                     lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
 
 
 ###############################################
@@ -165,10 +187,11 @@ def xi_tilde_step(
         lens:          contractions.GroupLengths,
         order:         Tuple[int, ...],
         form:          Literal['loop', 'scan'],
+        first_pairs:   Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')]:  # xi_tilde[i]
     '''``xi_tilde[i] = xi_term(D[i], w_tilde[i])``: the Tucker core applied to the seed, a full dual jet.'''
     return contractions.jet_contract('PWKCo,Cio->PWKCi', w_tilde_PWCo, B_Cio,
-                                     lens=lens, order=order, over_orders=form)
+                                     lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
 
 
 def mu_tilde_step(
@@ -181,12 +204,13 @@ def mu_tilde_step(
         lens:           contractions.GroupLengths,
         order:          Tuple[int, ...],
         form:           Literal['loop', 'scan'],
+        first_pairs:    Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')]:  # mu_tilde at bond i+1
     '''``mu_tilde[i+1] = mu_term(mu_tilde[i], L[i], xi[i]) + mu_term(mu[i], L[i], xi_tilde[i])``.'''
     return (contractions.jet_contract('PWKCa,Caib,P~WCi->PWKCb', mu_tilde_PWCa, G_Caib, xi_PWCi,
-                                      lens=lens, order=order, over_orders=form)
+                                      lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,Caib,PWKCi->PWKCb', mu_PWCa, G_Caib, xi_tilde_PWCi,
-                                        lens=lens, order=order, over_orders=form))
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
 
 
 def nu_tilde_step(
@@ -199,12 +223,13 @@ def nu_tilde_step(
         lens:           contractions.GroupLengths,
         order:          Tuple[int, ...],
         form:           Literal['loop', 'scan'],
+        first_pairs:    Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')]:  # nu_tilde at bond i
     '''``nu_tilde[i-1] = nu_term(R[i], xi[i], nu_tilde[i]) + nu_term(R[i], xi_tilde[i], nu[i])``.'''
     return (contractions.jet_contract('Caib,P~WCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_tilde_PWCb,
-                                      lens=lens, order=order, over_orders=form)
+                                      lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('Caib,PWKCi,PWCb->PWKCa', G_Caib, xi_tilde_PWCi, nu_PWCb,
-                                        lens=lens, order=order, over_orders=form))
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
 
 
 def eta_tilde_step(
@@ -217,12 +242,13 @@ def eta_tilde_step(
         lens:           contractions.GroupLengths,
         order:          Tuple[int, ...],
         form:           Literal['loop', 'scan'],
+        first_pairs:    Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')]:  # eta_tilde[i], every slot
     '''``eta_tilde[i] = eta_term(mu_tilde[i], U[i], nu[i]) + eta_term(mu[i], U[i], nu_tilde[i])``, every slot.'''
     return (contractions.jet_contract('PWKCa,Caib,PWCb->PWKCi', mu_tilde_PWCa, G_Caib, nu_PWCb,
-                                      lens=lens, order=order, over_orders=form)
+                                      lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,Caib,PWKCb->PWKCi', mu_PWCa, G_Caib, nu_tilde_PWCb,
-                                        lens=lens, order=order, over_orders=form))
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
 
 
 def eta_tilde_top_step(
@@ -236,6 +262,7 @@ def eta_tilde_top_step(
         lens:           contractions.GroupLengths,
         order:          Tuple[int, ...],
         form:           Literal['loop', 'scan'],
+        first_pairs:    Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F_leaf+W+K+C+(n,)')]:  # the top slots of eta_tilde[i]; F_leaf = min(F_in, F)
     '''The short form of ``eta_tilde[i]``: only the slots ``V_tilde`` reads, ``eta_tilde[i][c - a + 1 : c + 1]`` on
     every jet axis (``c`` the corner, ``a`` the input's jet sizes clipped to the box). Each slot is the coefficient of
@@ -246,9 +273,9 @@ def eta_tilde_top_step(
     for j in np.ndindex(*a):
         corner = tuple(n - a_k + 1 + j_k for n, a_k, j_k in zip(order, a, j))
         slots.append(contractions.jet_contract('PWKCa,Caib,PWCb->WKCi', mu_tilde_PWCa, G_Caib, nu_PWCb,
-                                               lens=lens, order=corner, over_orders=form)
+                                               lens=lens, order=corner, over_orders=form, first_pairs=first_pairs)
                      + contractions.jet_contract('PWCa,Caib,PWKCb->WKCi', mu_PWCa, G_Caib, nu_tilde_PWCb,
-                                                 lens=lens, order=corner, over_orders=form))
+                                                 lens=lens, order=corner, over_orders=form, first_pairs=first_pairs))
     return xnp.stack(slots).reshape(a + slots[0].shape)
 
 
@@ -261,6 +288,7 @@ def V_tilde_step(
         lens:          contractions.GroupLengths,
         order:         Tuple[int, ...],
         form:          Literal['loop', 'scan'],
+        first_pairs:   Tuple[Tuple[str, Tuple[int, int]], ...],
         keep_W:        bool = False,                                         # True: W kept (sum_over_samples=False)
 ) -> Annotated[NDArray, Spec(shape='[W if keep_W]+K+C+(n, N)')]:  # V_tilde[i], summed over W unless keep_W
     '''``V_tilde[i]``, the corner of ``V_term(eta_tilde[i], w[i]) + V_term(eta[i], w_tilde[i])``. The first term
@@ -268,13 +296,14 @@ def V_tilde_step(
     ``a - 1`` of ``S * w``, so it is a readout at the corner ``a - 1``, the leaf's jet shape.'''
     if keep_W:                              # W kept: the readouts with W first
         return (contractions.jet_contract('PWKCi,P~Wo->WKCio', top_PWCi, w_PWo,
-                                          lens=lens, order=_leaf_order(w_PWo, order), over_orders=form)
+                                          lens=lens, order=_leaf_order(w_PWo, order),
+                                          over_orders=form, first_pairs=first_pairs)
                 + contractions.jet_contract('PWCi,PWKCo->WKCio', eta_PWCi, w_tilde_PWCo,
-                                            lens=lens, order=order, over_orders=form))
+                                            lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
     return (contractions.jet_contract('PWKCi,P~Wo->KCio', top_PWCi, w_PWo,
-                                      lens=lens, order=_leaf_order(w_PWo, order), over_orders=form)
+                                      lens=lens, order=_leaf_order(w_PWo, order), over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCi,PWKCo->KCio', eta_PWCi, w_tilde_PWCo,
-                                        lens=lens, order=order, over_orders=form))
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
 
 
 def H_tilde_step(
@@ -289,6 +318,7 @@ def H_tilde_step(
         lens:           contractions.GroupLengths,
         order:          Tuple[int, ...],
         form:           Literal['loop', 'scan'],
+        first_pairs:    Tuple[Tuple[str, Tuple[int, int]], ...],
         keep_W:         bool = False,                                           # True: W kept (sum_over_samples=False)
 ) -> Annotated[NDArray, Spec(shape='[W if keep_W]+K+C+(ra, n, rb)')]:  # H_tilde[i], summed over W unless keep_W
     '''``H_tilde[i]``, the corner of ``H_term(mu_tilde, xi, nu) + H_term(mu, xi_tilde, nu) + H_term(mu, xi,
@@ -296,18 +326,18 @@ def H_tilde_step(
     pass the leaf ``xi_dot`` as ``xi_tilde`` (their tilde-dot), so its ``W`` is marked ``~`` too.'''
     if keep_W:                              # W kept: the readouts with W first
         return (contractions.jet_contract('PWKCa,P~WCi,PWCb->WKCaib', mu_tilde_PWCa, xi_PWCi, nu_PWCb,
-                                          lens=lens, order=order, over_orders=form)
+                                          lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
                 + contractions.jet_contract('PWCa,P~WKCi,PWCb->WKCaib', mu_PWCa, xi_tilde_PWCi, nu_PWCb,
-                                            lens=lens, order=order, over_orders=form)
+                                            lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
                 + contractions.jet_contract('PWCa,P~WCi,PWKCb->WKCaib', mu_PWCa, xi_PWCi, nu_tilde_PWCb,
-                                            lens=lens, order=order, over_orders=form))
+                                            lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
 
     return (contractions.jet_contract('PWKCa,P~WCi,PWCb->KCaib', mu_tilde_PWCa, xi_PWCi, nu_PWCb,
-                                      lens=lens, order=order, over_orders=form)
+                                      lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,P~WKCi,PWCb->KCaib', mu_PWCa, xi_tilde_PWCi, nu_PWCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,P~WCi,PWKCb->KCaib', mu_PWCa, xi_PWCi, nu_tilde_PWCb,
-                                        lens=lens, order=order, over_orders=form))
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
 
 
 ###############################################
@@ -324,10 +354,11 @@ def xi_dot_step(
         lens:        contractions.GroupLengths,
         order:       Tuple[int, ...],
         form:        Literal['loop', 'scan'],
+        first_pairs: Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F_leaf+W+K+C+(n,)')]:  # xi_U_dot[i], a leaf; F_leaf = min(F_in, F)
     '''``xi_U_dot[i] = xi_term(V[i], w[i])``: the direction's Tucker core applied to the input jet, a leaf.'''
     return contractions.jet_contract('PWo,KCio->PWKCi', w_PWo, B_dot_KCio,
-                                     lens=lens, order=_leaf_order(w_PWo, order), over_orders=form)
+                                     lens=lens, order=_leaf_order(w_PWo, order), over_orders=form, first_pairs=first_pairs)
 
 
 def mu_dot_step(
@@ -343,15 +374,16 @@ def mu_dot_step(
         lens:          contractions.GroupLengths,
         order:         Tuple[int, ...],
         form:          Literal['loop', 'scan'],
+        first_pairs:   Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')]:  # the carry at bond i+1
     '''``mu_R_dot[i+1] = mu_term(mu_R_dot[i], R[i], xi[i]) + mu_term(mu[i], H[i], xi[i])
     + mu_term(mu[i], U[i], xi_U_dot[i])``: the carry, or the direction at site ``i`` (``H``, or ``U`` over ``V``).'''
     return (contractions.jet_contract('PWKCa,Caib,P~WCi->PWKCb', mu_dot_PWKCa, G_Caib, xi_PWCi,
-                                      lens=lens, order=order, over_orders=form)
+                                      lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,KCaib,P~WCi->PWKCb', mu_PWCa, H_KCaib, xi_PWCi,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,Caib,P~WKCi->PWKCb', mu_PWCa, G_up_Caib, xi_dot_PWKCi,
-                                        lens=lens, order=order, over_orders=form))
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
 
 
 def nu_dot_step(
@@ -367,15 +399,16 @@ def nu_dot_step(
         lens:          contractions.GroupLengths,
         order:         Tuple[int, ...],
         form:          Literal['loop', 'scan'],
+        first_pairs:   Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')]:  # the carry at bond i
     '''``nu_L_dot[i-1] = nu_term(L[i], xi[i], nu_L_dot[i]) + nu_term(H[i], xi[i], nu[i])
     + nu_term(U[i], xi_U_dot[i], nu[i])``.'''
     return (contractions.jet_contract('Caib,P~WCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_dot_PWKCb,
-                                      lens=lens, order=order, over_orders=form)
+                                      lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('KCaib,P~WCi,PWCb->PWKCa', H_KCaib, xi_PWCi, nu_PWCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('Caib,P~WKCi,PWCb->PWKCa', G_up_Caib, xi_dot_PWKCi, nu_PWCb,
-                                        lens=lens, order=order, over_orders=form))
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
 
 
 def eta_dot_step(
@@ -392,15 +425,16 @@ def eta_dot_step(
         lens:          contractions.GroupLengths,
         order:         Tuple[int, ...],
         form:          Literal['loop', 'scan'],
+        first_pairs:   Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')]:  # eta_D_dot[i]
     '''``eta_D_dot[i] = eta_term(mu_R_dot[i], R[i], nu[i]) + eta_term(mu[i], H[i], nu[i])
     + eta_term(mu[i], L[i], nu_L_dot[i])``.'''
     return (contractions.jet_contract('PWKCa,Caib,PWCb->PWKCi', mu_dot_PWKCa, G_left_Caib, nu_PWCb,
-                                      lens=lens, order=order, over_orders=form)
+                                      lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,KCaib,PWCb->PWKCi', mu_PWCa, H_KCaib, nu_PWCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,Caib,PWKCb->PWKCi', mu_PWCa, G_right_Caib, nu_dot_PWKCb,
-                                        lens=lens, order=order, over_orders=form))
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
 
 
 def Jp_step(
@@ -412,12 +446,13 @@ def Jp_step(
         lens:           contractions.GroupLengths,
         order:          Tuple[int, ...],
         form:           Literal['loop', 'scan'],
+        first_pairs:    Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(N,)')]:  # Jp[i]
     '''``Jp[i] = z_term(eta_D_dot[i], D[i]) + z_term(eta[i], V[i])``: the direction's output.'''
     return (contractions.jet_contract('PWKCi,Cio->PWKCo', eta_dot_PWKCi, B_Cio,
-                                      lens=lens, order=order, over_orders=form)
+                                      lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCi,KCio->PWKCo', eta_PWCi, V_KCio,
-                                        lens=lens, order=order, over_orders=form))
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
 
 
 ###############################################
@@ -433,10 +468,11 @@ def xi_tilde_dot_step(
         lens:          contractions.GroupLengths,
         order:         Tuple[int, ...],
         form:          Literal['loop', 'scan'],
+        first_pairs:   Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')]:  # xi_tilde_dot[i]
     '''``xi_tilde_dot[i] = xi_term(D_dot[i], w_tilde[i])``: the direction's Tucker core applied to the seed.'''
     return contractions.jet_contract('PWCo,KCio->PWKCi', w_tilde_PWCo, B_dot_KCio,
-                                     lens=lens, order=order, over_orders=form)
+                                     lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
 
 
 def mu_tilde_dot_step(
@@ -454,22 +490,23 @@ def mu_tilde_dot_step(
         lens:                contractions.GroupLengths,
         order:               Tuple[int, ...],
         form:                Literal['loop', 'scan'],
+        first_pairs:         Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')]:  # the carry at bond i+1
     '''``mu_tilde_dot[i+1]``: six terms, the direction in the carry, the core or the leaf of site ``i``, and the seed
     in the carry or the leaf: ``mu_term`` of ``(mu_tilde_dot, G, xi)``, ``(mu_dot, G, xi_tilde)``, ``(mu_tilde, G,
     xi_dot)``, ``(mu, G, xi_tilde_dot)``, ``(mu_tilde, G_dot, xi)``, ``(mu, G_dot, xi_tilde)``.'''
     return (contractions.jet_contract('PWKCa,Caib,P~WCi->PWKCb', mu_tilde_dot_PWKCa, G_Caib, xi_PWCi,
-                                      lens=lens, order=order, over_orders=form)
+                                      lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWKCa,Caib,PWCi->PWKCb', mu_dot_PWKCa, G_Caib, xi_tilde_PWCi,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,Caib,P~WKCi->PWKCb', mu_tilde_PWCa, G_Caib, xi_dot_PWKCi,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,Caib,PWKCi->PWKCb', mu_PWCa, G_Caib, xi_tilde_dot_PWKCi,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,KCaib,P~WCi->PWKCb', mu_tilde_PWCa, G_dot_KCaib, xi_PWCi,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,KCaib,PWCi->PWKCb', mu_PWCa, G_dot_KCaib, xi_tilde_PWCi,
-                                        lens=lens, order=order, over_orders=form))
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
 
 
 def nu_tilde_dot_step(
@@ -487,22 +524,23 @@ def nu_tilde_dot_step(
         lens:                contractions.GroupLengths,
         order:               Tuple[int, ...],
         form:                Literal['loop', 'scan'],
+        first_pairs:         Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')]:  # the carry at bond i
     '''``nu_L_tilde_dot[i]``: the six mirror terms, ``nu_term`` of ``(G, xi, nu_L_tilde_dot)``, ``(G, xi_tilde,
     nu_L_dot)``, ``(G, xi_dot, nu_L_tilde)``, ``(G, xi_tilde_dot, nu_L)``, ``(G_dot, xi, nu_L_tilde)``, ``(G_dot,
     xi_tilde, nu_L)``.'''
     return (contractions.jet_contract('Caib,P~WCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_tilde_dot_PWKCb,
-                                      lens=lens, order=order, over_orders=form)
+                                      lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('Caib,PWCi,PWKCb->PWKCa', G_Caib, xi_tilde_PWCi, nu_dot_PWKCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('Caib,P~WKCi,PWCb->PWKCa', G_Caib, xi_dot_PWKCi, nu_tilde_PWCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('Caib,PWKCi,PWCb->PWKCa', G_Caib, xi_tilde_dot_PWKCi, nu_PWCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('KCaib,P~WCi,PWCb->PWKCa', G_dot_KCaib, xi_PWCi, nu_tilde_PWCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('KCaib,PWCi,PWCb->PWKCa', G_dot_KCaib, xi_tilde_PWCi, nu_PWCb,
-                                        lens=lens, order=order, over_orders=form))
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
 
 
 def eta_tilde_dot_step(
@@ -520,22 +558,23 @@ def eta_tilde_dot_step(
         lens:                contractions.GroupLengths,
         order:               Tuple[int, ...],
         form:                Literal['loop', 'scan'],
+        first_pairs:         Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')]:  # eta_D_tilde_dot[i], every slot
     '''``eta_D_tilde_dot[i]``: six ``eta_term`` of ``(mu_tilde_dot, G, nu_L)``, ``(mu_dot, G, nu_L_tilde)``,
     ``(mu_tilde, G, nu_L_dot)``, ``(mu, G, nu_L_tilde_dot)``, ``(mu_tilde, G_dot, nu_L)``, ``(mu, G_dot,
     nu_L_tilde)``.'''
     return (contractions.jet_contract('PWKCa,Caib,PWCb->PWKCi', mu_tilde_dot_PWKCa, G_Caib, nu_PWCb,
-                                      lens=lens, order=order, over_orders=form)
+                                      lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWKCa,Caib,PWCb->PWKCi', mu_dot_PWKCa, G_Caib, nu_tilde_PWCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,Caib,PWKCb->PWKCi', mu_tilde_PWCa, G_Caib, nu_dot_PWKCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,Caib,PWKCb->PWKCi', mu_PWCa, G_Caib, nu_tilde_dot_PWKCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,KCaib,PWCb->PWKCi', mu_tilde_PWCa, G_dot_KCaib, nu_PWCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,KCaib,PWCb->PWKCi', mu_PWCa, G_dot_KCaib, nu_tilde_PWCb,
-                                        lens=lens, order=order, over_orders=form))
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
 
 
 def eta_tilde_dot_top_step(
@@ -554,6 +593,7 @@ def eta_tilde_dot_top_step(
         lens:                contractions.GroupLengths,
         order:               Tuple[int, ...],
         form:                Literal['loop', 'scan'],
+        first_pairs:         Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F_leaf+W+K+C+(n,)')]:  # the top slots of eta_D_tilde_dot[i]; F_leaf = min(F_in, F)
     '''The short form of ``eta_D_tilde_dot[i]``: the slots ``V_tilde_dot`` reads, ``[c - a + 1 : c + 1]`` on every
     jet axis, each the six terms read at that slot (readouts at a lowered corner).'''
@@ -565,17 +605,17 @@ def eta_tilde_dot_top_step(
     for j in np.ndindex(*a):
         corner = tuple(n - a_k + 1 + j_k for n, a_k, j_k in zip(order, a, j))
         slots.append(contractions.jet_contract('PWKCa,Caib,PWCb->WKCi', mu_tilde_dot_PWKCa, G_Caib, nu_PWCb,
-                                               lens=lens, order=corner, over_orders=form)
+                                               lens=lens, order=corner, over_orders=form, first_pairs=first_pairs)
                      + contractions.jet_contract('PWKCa,Caib,PWCb->WKCi', mu_dot_PWKCa, G_Caib, nu_tilde_PWCb,
-                                                 lens=lens, order=corner, over_orders=form)
+                                                 lens=lens, order=corner, over_orders=form, first_pairs=first_pairs)
                      + contractions.jet_contract('PWCa,Caib,PWKCb->WKCi', mu_tilde_PWCa, G_Caib, nu_dot_PWKCb,
-                                                 lens=lens, order=corner, over_orders=form)
+                                                 lens=lens, order=corner, over_orders=form, first_pairs=first_pairs)
                      + contractions.jet_contract('PWCa,Caib,PWKCb->WKCi', mu_PWCa, G_Caib, nu_tilde_dot_PWKCb,
-                                                 lens=lens, order=corner, over_orders=form)
+                                                 lens=lens, order=corner, over_orders=form, first_pairs=first_pairs)
                      + contractions.jet_contract('PWCa,KCaib,PWCb->WKCi', mu_tilde_PWCa, G_dot_KCaib, nu_PWCb,
-                                                 lens=lens, order=corner, over_orders=form)
+                                                 lens=lens, order=corner, over_orders=form, first_pairs=first_pairs)
                      + contractions.jet_contract('PWCa,KCaib,PWCb->WKCi', mu_PWCa, G_dot_KCaib, nu_tilde_PWCb,
-                                                 lens=lens, order=corner, over_orders=form))
+                                                 lens=lens, order=corner, over_orders=form, first_pairs=first_pairs))
     return xnp.stack(slots).reshape(a + slots[0].shape)
 
 
@@ -588,19 +628,21 @@ def V_tilde_dot_step(
         lens:           contractions.GroupLengths,
         order:          Tuple[int, ...],
         form:           Literal['loop', 'scan'],
+        first_pairs:    Tuple[Tuple[str, Tuple[int, int]], ...],
         keep_W:         bool = False,                                          # True: W kept (sum_over_samples=False)
 ) -> Annotated[NDArray, Spec(shape='[W if keep_W]+K+C+(nD, N)')]:  # V_tilde_dot[i], summed over W unless keep_W
     '''``V_tilde_dot[i]``, the corner of ``V_term(eta_D_tilde_dot[i], w[i]) + V_term(eta_D_dot[i], w_tilde[i])``,
     the first from the top slots at the corner ``a - 1``.'''
     if keep_W:                              # W kept: the readouts with W first
         return (contractions.jet_contract('PWKCi,P~Wo->WKCio', top_PWKCi, w_PWo,
-                                          lens=lens, order=_leaf_order(w_PWo, order), over_orders=form)
+                                          lens=lens, order=_leaf_order(w_PWo, order),
+                                          over_orders=form, first_pairs=first_pairs)
                 + contractions.jet_contract('PWKCi,PWCo->WKCio', eta_dot_PWKCi, w_tilde_PWCo,
-                                            lens=lens, order=order, over_orders=form))
+                                            lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
     return (contractions.jet_contract('PWKCi,P~Wo->KCio', top_PWKCi, w_PWo,
-                                      lens=lens, order=_leaf_order(w_PWo, order), over_orders=form)
+                                      lens=lens, order=_leaf_order(w_PWo, order), over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWKCi,PWCo->KCio', eta_dot_PWKCi, w_tilde_PWCo,
-                                        lens=lens, order=order, over_orders=form))
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
 
 
 def H_tilde_dot_step(
@@ -620,48 +662,49 @@ def H_tilde_dot_step(
         lens:                contractions.GroupLengths,
         order:               Tuple[int, ...],
         form:                Literal['loop', 'scan'],
+        first_pairs:         Tuple[Tuple[str, Tuple[int, int]], ...],
         keep_W:              bool = False,                                          # True: W kept (sum_over_samples=False)
 ) -> Annotated[NDArray, Spec(shape='[W if keep_W]+K+C+(ra, n, rb)')]:  # H_tilde_dot[i], of G[i]'s shape
     '''``H_tilde_dot[i]``, nine readouts of ``(mu, xi, nu_L)``: the tilde on one and the dot on one, both on one
     (its tilde-dot) in three, on two different ones in six.'''
     if keep_W:                              # W kept: the readouts with W first
         return (contractions.jet_contract('PWKCa,P~WCi,PWCb->WKCaib', mu_tilde_dot_PWKCa, xi_PWCi, nu_PWCb,
-                                          lens=lens, order=order, over_orders=form)
+                                          lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
                 + contractions.jet_contract('PWCa,PWKCi,PWCb->WKCaib', mu_PWCa, xi_tilde_dot_PWKCi, nu_PWCb,
-                                            lens=lens, order=order, over_orders=form)
+                                            lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
                 + contractions.jet_contract('PWCa,P~WCi,PWKCb->WKCaib', mu_PWCa, xi_PWCi, nu_tilde_dot_PWKCb,
-                                            lens=lens, order=order, over_orders=form)
+                                            lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
                 + contractions.jet_contract('PWKCa,PWCi,PWCb->WKCaib', mu_dot_PWKCa, xi_tilde_PWCi, nu_PWCb,
-                                            lens=lens, order=order, over_orders=form)
+                                            lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
                 + contractions.jet_contract('PWKCa,P~WCi,PWCb->WKCaib', mu_dot_PWKCa, xi_PWCi, nu_tilde_PWCb,
-                                            lens=lens, order=order, over_orders=form)
+                                            lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
                 + contractions.jet_contract('PWCa,P~WKCi,PWCb->WKCaib', mu_tilde_PWCa, xi_dot_PWKCi, nu_PWCb,
-                                            lens=lens, order=order, over_orders=form)
+                                            lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
                 + contractions.jet_contract('PWCa,P~WKCi,PWCb->WKCaib', mu_PWCa, xi_dot_PWKCi, nu_tilde_PWCb,
-                                            lens=lens, order=order, over_orders=form)
+                                            lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
                 + contractions.jet_contract('PWCa,P~WCi,PWKCb->WKCaib', mu_tilde_PWCa, xi_PWCi, nu_dot_PWKCb,
-                                            lens=lens, order=order, over_orders=form)
+                                            lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
                 + contractions.jet_contract('PWCa,PWCi,PWKCb->WKCaib', mu_PWCa, xi_tilde_PWCi, nu_dot_PWKCb,
-                                            lens=lens, order=order, over_orders=form))
+                                            lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
 
     return (contractions.jet_contract('PWKCa,P~WCi,PWCb->KCaib', mu_tilde_dot_PWKCa, xi_PWCi, nu_PWCb,
-                                      lens=lens, order=order, over_orders=form)
+                                      lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,PWKCi,PWCb->KCaib', mu_PWCa, xi_tilde_dot_PWKCi, nu_PWCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,P~WCi,PWKCb->KCaib', mu_PWCa, xi_PWCi, nu_tilde_dot_PWKCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWKCa,PWCi,PWCb->KCaib', mu_dot_PWKCa, xi_tilde_PWCi, nu_PWCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWKCa,P~WCi,PWCb->KCaib', mu_dot_PWKCa, xi_PWCi, nu_tilde_PWCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,P~WKCi,PWCb->KCaib', mu_tilde_PWCa, xi_dot_PWKCi, nu_PWCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,P~WKCi,PWCb->KCaib', mu_PWCa, xi_dot_PWKCi, nu_tilde_PWCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,P~WCi,PWKCb->KCaib', mu_tilde_PWCa, xi_PWCi, nu_dot_PWKCb,
-                                        lens=lens, order=order, over_orders=form)
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
             + contractions.jet_contract('PWCa,PWCi,PWKCb->KCaib', mu_PWCa, xi_tilde_PWCi, nu_dot_PWKCb,
-                                        lens=lens, order=order, over_orders=form))
+                                        lens=lens, order=order, over_orders=form, first_pairs=first_pairs))
 
 
 #####################################################
@@ -673,14 +716,15 @@ def H_tilde_dot_step(
 # term: the short forms of eta_step and eta_dot_step, and the blocks with no seed at a leaf.
 
 def eta_top_step(
-        mu_PWCa:   Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],    # mu at bond i
-        G_Caib:    Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],  # U[i], or L[i] for eta_D_tilde
-        nu_PWKCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],  # the apply kind's nu_tilde at bond i+1
-        w_PWo:     Annotated[NDArray, Spec(shape='F_in+~W+(N,)')],   # the input jet of site i: its jet sizes only
+        mu_PWCa:      Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],    # mu at bond i
+        G_Caib:       Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],  # U[i], or L[i] for eta_D_tilde
+        nu_PWKCb:     Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],  # the apply kind's nu_tilde at bond i+1
+        w_PWo:        Annotated[NDArray, Spec(shape='F_in+~W+(N,)')],   # the input jet of site i: its jet sizes only
         *,
-        lens:      contractions.GroupLengths,
-        order:     Tuple[int, ...],
-        form:      Literal['loop', 'scan'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F_leaf+W+K+C+(n,)')]:  # the top slots of eta_tilde[i]; F_leaf = min(F_in, F)
     '''The short form of ``eta_step``: the slots ``[c - a + 1 : c + 1]`` of ``eta_term(mu[i], G[i], nu[i])`` on
     every jet axis (``c`` the corner, ``a`` the input's jet sizes clipped to the box), each a readout at a lowered
@@ -691,7 +735,7 @@ def eta_top_step(
     for j in np.ndindex(*a):
         corner = tuple(n - a_k + 1 + j_k for n, a_k, j_k in zip(order, a, j))
         slots.append(contractions.jet_contract('PWCa,Caib,PWKCb->WKCi', mu_PWCa, G_Caib, nu_PWKCb,
-                                               lens=lens, order=corner, over_orders=form))
+                                               lens=lens, order=corner, over_orders=form, first_pairs=first_pairs))
     return xnp.stack(slots).reshape(a + slots[0].shape)
 
 
@@ -708,6 +752,7 @@ def eta_dot_top_step(
         lens:          contractions.GroupLengths,
         order:         Tuple[int, ...],
         form:          Literal['loop', 'scan'],
+        first_pairs:   Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F_leaf+W+K+C+(n,)')]:  # the top slots; F_leaf = min(F_in, F)
     '''The short form of ``eta_dot_step``: its three terms read at the slots ``[c - a + 1 : c + 1]``. With the
     apply kind's ``nu_L_tilde`` and ``nu_L_tilde_dot`` in the places of ``nu`` and ``nu_dot``, the short form of its
@@ -719,50 +764,53 @@ def eta_dot_top_step(
     for j in np.ndindex(*a):
         corner = tuple(n - a_k + 1 + j_k for n, a_k, j_k in zip(order, a, j))
         slots.append(contractions.jet_contract('PWKCa,Caib,PWCb->WKCi', mu_dot_PWKCa, G_left_Caib, nu_PWCb,
-                                               lens=lens, order=corner, over_orders=form)
+                                               lens=lens, order=corner, over_orders=form, first_pairs=first_pairs)
                      + contractions.jet_contract('PWCa,KCaib,PWCb->WKCi', mu_PWCa, H_KCaib, nu_PWCb,
-                                                 lens=lens, order=corner, over_orders=form)
+                                                 lens=lens, order=corner, over_orders=form, first_pairs=first_pairs)
                      + contractions.jet_contract('PWCa,Caib,PWKCb->WKCi', mu_PWCa, G_right_Caib, nu_dot_PWKCb,
-                                                 lens=lens, order=corner, over_orders=form))
+                                                 lens=lens, order=corner, over_orders=form, first_pairs=first_pairs))
     return xnp.stack(slots).reshape(a + slots[0].shape)
 
 
 def V_top_step(
-        top_PWKCi:  Annotated[NDArray, Spec(shape='F_leaf+W+K+C+(n,)')],  # the top slots of a trunk's tilde
-        w_PWo:      Annotated[NDArray, Spec(shape='F_in+~W+(N,)')],       # the input jet of site i; F_leaf = min(F_in, F)
+        top_PWKCi:    Annotated[NDArray, Spec(shape='F_leaf+W+K+C+(n,)')],  # the top slots of a trunk's tilde
+        w_PWo:        Annotated[NDArray, Spec(shape='F_in+~W+(N,)')],       # the input jet of site i; F_leaf = min(F_in, F)
         *,
-        lens:       contractions.GroupLengths,
-        order:      Tuple[int, ...],
-        form:       Literal['loop', 'scan'],
-        keep_W:     bool = False,                                         # True: W kept (sum_over_samples=False)
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        keep_W:       bool = False,                                         # True: W kept (sum_over_samples=False)
 ) -> Annotated[NDArray, Spec(shape='[W if keep_W]+K+C+(n, N)')]:  # the block, summed over W unless keep_W
     '''The block ``V_term`` of a trunk's tilde and the input, read at the corner: from the top slots, a readout at
     the corner ``a - 1``. The apply kind's ``V_tilde`` and ``V_tilde_dot`` (no seed at a leaf: one term).'''
     if keep_W:                              # W kept: the readouts with W first
         return contractions.jet_contract('PWKCi,P~Wo->WKCio', top_PWKCi, w_PWo,
-                                         lens=lens, order=_leaf_order(w_PWo, order), over_orders=form)
+                                         lens=lens, order=_leaf_order(w_PWo, order),
+                                         over_orders=form, first_pairs=first_pairs)
     return contractions.jet_contract('PWKCi,P~Wo->KCio', top_PWKCi, w_PWo,
-                                     lens=lens, order=_leaf_order(w_PWo, order), over_orders=form)
+                                     lens=lens, order=_leaf_order(w_PWo, order), over_orders=form, first_pairs=first_pairs)
 
 
 def H_readout_step(
-        mu_PWCa:   Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],       # mu at bond i
-        xi_PWCi:   Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],  # xi[i], the leaf; F_leaf = min(F_in, F)
-        nu_PWKCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],     # the apply kind's nu_tilde at bond i+1
+        mu_PWCa:      Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],       # mu at bond i
+        xi_PWCi:      Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],  # xi[i], the leaf; F_leaf = min(F_in, F)
+        nu_PWKCb:     Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],     # the apply kind's nu_tilde at bond i+1
         *,
-        lens:      contractions.GroupLengths,
-        order:     Tuple[int, ...],
-        form:      Literal['loop', 'scan'],
-        keep_W:    bool = False,                                        # True: W kept (sum_over_samples=False)
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        keep_W:       bool = False,                                        # True: W kept (sum_over_samples=False)
 ) -> Annotated[NDArray, Spec(shape='[W if keep_W]+K+C+(ra, n, rb)')]:  # H_tilde[i], summed over W unless keep_W
     '''The apply kind's ``H_tilde[i]``, the corner of ``H_term(mu[i], xi[i], nu_tilde[i])``: one readout, the
     seed being only on the right.'''
     if keep_W:                              # W kept: the readouts with W first
         return contractions.jet_contract('PWCa,P~WCi,PWKCb->WKCaib', mu_PWCa, xi_PWCi, nu_PWKCb,
-                                         lens=lens, order=order, over_orders=form)
+                                         lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
 
     return contractions.jet_contract('PWCa,P~WCi,PWKCb->KCaib', mu_PWCa, xi_PWCi, nu_PWKCb,
-                                     lens=lens, order=order, over_orders=form)
+                                     lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
 
 
 #####################################################
@@ -773,12 +821,13 @@ def H_readout_step(
 # index. No jets: the entries kind has order () only.
 
 def xi_gather_step(
-        B_Cio:    Annotated[NDArray, Spec(shape='K+C+(n, N)')],     # a Tucker core, or a direction in its shape
-        index_W:  Annotated[NDArray, Spec(tags='int', shape='W')],  # the grid points' coordinate at this site
+        B_Cio:        Annotated[NDArray, Spec(shape='K+C+(n, N)')],     # a Tucker core, or a direction in its shape
+        index_W:      Annotated[NDArray, Spec(tags='int', shape='W')],  # the grid points' coordinate at this site
         *,
-        lens:     contractions.GroupLengths,
-        order:    Tuple[int, ...],                                  # () (the entries kind has no jets)
-        form:     Literal['loop', 'scan'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],                                  # () (the entries kind has no jets)
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='W+K+C+(n,)')]:  # the leaf
     '''The entries kind's leaf, ``xi[i] = D[i][..., index[i]]`` moved to ``W + C + (n,)``: the columns of the core at
     the grid points (a gather, no contraction). Of ``V`` it is ``xi_U_dot``, of ``D_dot`` the raw ``xi_dot``.'''
@@ -791,13 +840,14 @@ def xi_gather_step(
 def w_one_hot_step(
         index: Annotated[RaggedOrUniform, Spec(space='index^d', tags='int', len='d', elm_shape='W')],
 
-        D:      Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(n[i], N[i])')],  # the Tucker cores, read for the mode
-                                                                                        #   sizes N[i] and the dtype
+        D:            Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(n[i], N[i])')],  # the Tucker cores, read for the mode
+                                                                                              #   sizes N[i] and the dtype
         *,
-        lens:   contractions.GroupLengths,
-        order:  Tuple[int, ...],                                                        # ()
-        form:   Literal['loop', 'scan'],
-        kind:   Literal['probe', 'apply', 'entries'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],                                                        # ()
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        kind:         Literal['probe', 'apply', 'entries'],
 ) -> Annotated[RaggedOrUniform, Spec(len='d', elm_shape='W+(N[i],)')]:  # w = e_index, in D's dtype
     '''The entries kind's input vectors, by their definition: the one-hot vectors ``e_index[i]``
     (:py:func:`~t3toolbox.backend.sampling.jets.index_to_one_hot`, so its index semantics: a numpy index outside ``[-N_i, N_i)``
@@ -815,15 +865,16 @@ def w_one_hot_step(
 
 
 def V_scatter_step(
-        eta_WKCi:  Annotated[NDArray, Spec(shape='W+K+C+(n,)')],      # a trunk's tilde at site i
-        index_W:   Annotated[NDArray, Spec(tags='int', shape='~W')],  # the grid points' coordinate at this site: an axis 1
-                                                                      #   where the trunk's is wider (it broadcasts)
-        B_Cio:     Annotated[NDArray, Spec(shape='C+(nD, N)')],       # D[i]: read for its mode size N only
+        eta_WKCi:     Annotated[NDArray, Spec(shape='W+K+C+(n,)')],      # a trunk's tilde at site i
+        index_W:      Annotated[NDArray, Spec(tags='int', shape='~W')],  # the grid points' coordinate at this site: an axis 1
+                                                                         #   where the trunk's is wider (it broadcasts)
+        B_Cio:        Annotated[NDArray, Spec(shape='C+(nD, N)')],       # D[i]: read for its mode size N only
         *,
-        lens:      contractions.GroupLengths,
-        order:     Tuple[int, ...],                                   # ()
-        form:      Literal['loop', 'scan'],
-        keep_W:    bool = False,                                      # True: one block per sample (sum_over_samples=False)
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],                                   # ()
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        keep_W:       bool = False,                                      # True: one block per sample (sum_over_samples=False)
 ) -> Annotated[NDArray, Spec(shape='[W if keep_W]+K+C+(n, N)')]:  # the block, summed over the samples unless keep_W
     '''The entries kind's ``V_tilde`` (and ``V_tilde_dot``): ``V_term(eta_tilde[i], e_index[i])``, the trunk's tilde
     added into the column ``index[i]`` of each sample. A scatter-add, ``W x n`` in memory (not the one-hot product's
@@ -962,12 +1013,13 @@ def _weighted_sum(
 
 
 def identity_step(
-        value:  Any,                        # a whole variable
+        value:        Any,                        # a whole variable
         *,
-        lens:   contractions.GroupLengths,
-        order:  Tuple[int, ...],
-        form:   Literal['loop', 'scan'],
-        kind:   Literal['probe', 'apply', 'entries'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        kind:         Literal['probe', 'apply', 'entries'],
 ) -> Any:  # the same object
     '''A route row over a private node: the public name of a variable whose value another node makes (the frame form
     of ``nu_L_dot`` and ``eta_D_dot``).'''
@@ -975,51 +1027,56 @@ def identity_step(
 
 
 def _closed(
-        x:  Annotated[NDArray, Spec(shape='F+W+K+C+(r,)')],  # a side at an end bond; K where it carries the direction
-        b:  Annotated[NDArray, Spec(shape='stack+(rb,)')],  # the other side: a boundary vector, or one with jets; rb = r up to padding;
-                                                            #   stack = ~W+~C for a vector, F+W+C for a part of a message
-        lens:   contractions.GroupLengths,
-        order:  Tuple[int, ...],
-        form:   Literal['loop', 'scan'],
+        x:            Annotated[NDArray, Spec(shape='F+W+K+C+(r,)')],  # a side at an end bond; K where it carries the direction
+        b:            Annotated[NDArray, Spec(shape='stack+(rb,)')],  # the other side: a boundary vector, or one with jets; rb = r up to padding;
+                                                                      #   stack = ~W+~C for a vector, F+W+C for a part of a message
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C')]:
     '''The two sides of a bond paired: summed over it, the jet axes multiplied as polynomials.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((x, b)))
     if _moves(b, lens):
         b = _at_width(b, np.shape(x)[-1], xnp)
-        return contractions.jet_contract('PWKCa,PWCa->PWKC', x, b, lens=lens, order=order, over_orders=form)
+        return contractions.jet_contract('PWKCa,PWCa->PWKC', x, b,
+                                         lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
     return xnp.sum(x * _placed(b, lens, np.shape(x)[-1], xnp), axis=-1)
 
 
 def close_step(
         out: Annotated[NDArray, Spec(shape='F+W+K+C+(r,)')],  # the outgoing end of a left side, at bond d
 
-        b:  Annotated[NDArray, Spec(shape='stack+(rb,)')],  # what arrives at bond d: a vector, or the plain part of a message; rb = r[d] up to padding;
-                                                            #   stack = ~W+~C for a vector, F+W+C for a part of a message
+        b:            Annotated[NDArray, Spec(shape='stack+(rb,)')],  # what arrives at bond d: a vector, or the plain part of a message; rb = r[d] up to padding;
+                                                                      #   stack = ~W+~C for a vector, F+W+C for a part of a message
         *,
-        lens:   contractions.GroupLengths,
-        order:  Tuple[int, ...],
-        form:   Literal['loop', 'scan'],
-        kind:   Literal['probe', 'apply', 'entries'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        kind:         Literal['probe', 'apply', 'entries'],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C')]:  # bond d closed by the vector
     '''The apply kind's ``Jp``: the direction's left side at bond ``d``, ``mu_R_dot`` (or ``mu_dot``), closed by the
     boundary vector of bond ``d`` in the right basis (a product and a sum over the last axis).'''
-    return _closed(out, b, lens, order, form)
+    return _closed(out, b, lens, order, form, first_pairs)
 
 
 def close_moving_step(
-        out_dot:  Annotated[NDArray, Spec(shape='F+W+K+C+(r,)')],  # the outgoing dot of the left side, at bond d
-        b:        Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],   # the plain part of what arrives there
-        out:      Annotated[NDArray, Spec(shape='F+W+C+(q,)')],    # the outgoing left side, in the other basis
-        b_dot:    Annotated[NDArray, Spec(shape='F+W+K+C+(qb,)')],  # the dot part of what arrives
+        out_dot:      Annotated[NDArray, Spec(shape='F+W+K+C+(r,)')],  # the outgoing dot of the left side, at bond d
+        b:            Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],   # the plain part of what arrives there
+        out:          Annotated[NDArray, Spec(shape='F+W+C+(q,)')],    # the outgoing left side, in the other basis
+        b_dot:        Annotated[NDArray, Spec(shape='F+W+K+C+(qb,)')],  # the dot part of what arrives
         *,
-        lens:   contractions.GroupLengths,
-        order:  Tuple[int, ...],
-        form:   Literal['loop', 'scan'],
-        kind:   Literal['probe', 'apply', 'entries'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        kind:         Literal['probe', 'apply', 'entries'],
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C')]:
     '''The apply kind's ``Jp`` where cores beyond bond ``d`` move too: the product rule, the direction on the left of the
     bond or on its right.'''
-    return _closed(out_dot, b, lens, order, form) + _closed(b_dot, out, lens, order, form)
+    return (_closed(out_dot, b, lens, order, form, first_pairs)
+            + _closed(b_dot, out, lens, order, form, first_pairs))
 
 
 def mu_close_step(
@@ -1028,19 +1085,20 @@ def mu_close_step(
         xi:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='F_leaf[i]+~W+C+(nD[i],)')],    # the leaves; F_leaf[i] =
                                                                                                 #   min(F_in[i], F)
 
-        b:  Annotated[NDArray, Spec(shape='stack+(rb,)')],  # what arrives at bond d: a vector, or the plain part of a message; rb = rG[d] up to padding;
-                                                            #   stack = ~W+~C for a vector, F+W+C for a part of a message
+        b:            Annotated[NDArray, Spec(shape='stack+(rb,)')],  # what arrives at bond d: a vector, or the plain part of a message; rb = rG[d] up to padding;
+                                                                      #   stack = ~W+~C for a vector, F+W+C for a part of a message
         *,
-        lens:   contractions.GroupLengths,
-        order:  Tuple[int, ...],
-        form:   Literal['loop', 'scan'],
-        kind:   Literal['probe', 'apply', 'entries'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        kind:         Literal['probe', 'apply', 'entries'],
 ) -> Annotated[NDArray, Spec(shape='F+W+C')]:  # z
     '''The apply kind's ``z``: the last step of the left side through the point's last core ``G[d-1] = Hc[d-1]``,
     ``mu_term(mu[d-1], G[d-1], xi[d-1])``, closed by the boundary vector of bond ``d`` in the right basis. (The step
     through the frame's own ``L[d-1]`` is not the point.)'''
-    last = mu_step(mu[-1], G[-1], xi[-1], lens=lens, order=order, form=form)
-    return _closed(last, b, lens, order, form)
+    last = mu_step(mu[-1], G[-1], xi[-1], lens=lens, order=order, form=form, first_pairs=first_pairs)
+    return _closed(last, b, lens, order, form, first_pairs)
 
 
 def Jp_norm_sq_step(
@@ -1055,10 +1113,11 @@ def Jp_norm_sq_step(
             Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+~W+~C+edge')],
         ],  # of the type of z, no K (placed here); None = ones
         *,
-        lens:   contractions.GroupLengths,
-        order:  Tuple[int, ...],
-        form:   Literal['loop', 'scan'],
-        kind:   Literal['probe', 'apply', 'entries'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        kind:         Literal['probe', 'apply', 'entries'],
 ) -> Annotated[NDArray, Spec(shape='K+C')]:  # <Jp, M Jp>
     '''The weighted sum of squares of the direction's output, ``<Jp, M Jp>`` with ``M = block_weight**2 *
     full_weight**2``, summed over the modes, the slots, the samples and the mode
@@ -1080,10 +1139,11 @@ def w_tilde_step(
             Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+~W+~C+edge')],
         ],  # of the type of z, no K (placed here); None = ones
         *,
-        lens:   contractions.GroupLengths,
-        order:  Tuple[int, ...],
-        form:   Literal['loop', 'scan'],
-        kind:   Literal['probe', 'apply', 'entries'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        kind:         Literal['probe', 'apply', 'entries'],
 ) -> Union[
     Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='F+W+K+C+(N[i],)')],
     Annotated[NDArray, Spec(shape='lead+F+W+K+C+edge')],
@@ -1102,13 +1162,14 @@ def w_tilde_step(
 
 
 def g_step(
-        V_tilde:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='stack+(nU[i], N[i])')],
-        H_tilde:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='stack+(rL[i], nD[i], rR[i+1])')],
+        V_tilde:      Annotated[RaggedOrUniform, Spec(len='d', elm_shape='stack+(nU[i], N[i])')],
+        H_tilde:      Annotated[RaggedOrUniform, Spec(len='d', elm_shape='stack+(rL[i], nD[i], rR[i+1])')],
         *,
-        lens:     contractions.GroupLengths,
-        order:    Tuple[int, ...],
-        form:     Literal['loop', 'scan'],
-        kind:     Literal['probe', 'apply', 'entries'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        kind:         Literal['probe', 'apply', 'entries'],
 ) -> Tuple[
     Annotated[RaggedOrUniform, Spec(name='V_tilde', len='d', elm_shape='stack+(nU[i], N[i])')],
     Annotated[RaggedOrUniform, Spec(name='H_tilde', len='d', elm_shape='stack+(rL[i], nD[i], rR[i+1])')],
@@ -1130,10 +1191,11 @@ def r_step(
             Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+W+~C+edge')],
         ],  # the data, of the type of z: its C axes 1 or full (checked on entry)
         *,
-        lens:   contractions.GroupLengths,
-        order:  Tuple[int, ...],
-        form:   Literal['loop', 'scan'],
-        kind:   Literal['probe', 'apply', 'entries'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        kind:         Literal['probe', 'apply', 'entries'],
 ) -> Union[
     Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='F+W+C+(N[i],)')],
     Annotated[NDArray, Spec(shape='lead+F+W+C+edge')],
@@ -1159,10 +1221,11 @@ def f_step(
             Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+~W+~C+edge')],
         ],  # of the type of z; None = ones
         *,
-        lens:   contractions.GroupLengths,
-        order:  Tuple[int, ...],
-        form:   Literal['loop', 'scan'],
-        kind:   Literal['probe', 'apply', 'entries'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        kind:         Literal['probe', 'apply', 'entries'],
 ) -> Annotated[NDArray, Spec(shape='C')]:  # f = 1/2 <r, M r>
     '''The misfit: ``1/2 <r, M r>`` with ``M = block_weight**2 * full_weight**2``, summed over the
     modes, the slots, the samples and the mode edge. The stack ``C`` is kept.'''
@@ -1184,10 +1247,11 @@ def y_norm_sq_step(
             Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+~W+~C+edge')],
         ],  # of the type of z; None = ones
         *,
-        lens:   contractions.GroupLengths,
-        order:  Tuple[int, ...],
-        form:   Literal['loop', 'scan'],
-        kind:   Literal['probe', 'apply', 'entries'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        kind:         Literal['probe', 'apply', 'entries'],
 ) -> Annotated[NDArray, Spec(shape='C')]:  # <y, M y>
     '''The data's squared norm under the data metric, ``<y, M y>`` with ``M = block_weight**2 * full_weight**2``,
     summed over the modes, the slots, the samples and the mode edge; the stack ``C`` is kept. It is ``2 f`` at the zero
@@ -1208,10 +1272,11 @@ def r_block_norm_sq_step(
             Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+~W+~C+edge')],
         ],  # of the type of z; None = ones
         *,
-        lens:   contractions.GroupLengths,
-        order:  Tuple[int, ...],
-        form:   Literal['loop', 'scan'],
-        kind:   Literal['probe', 'apply', 'entries'],
+        lens:         contractions.GroupLengths,
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
+        kind:         Literal['probe', 'apply', 'entries'],
 ) -> Annotated[NDArray, Spec(shape='D+F')]:  # <r, M r> per block
     '''``<r, M r>`` per block, with ``M = block_weight**2 * full_weight**2``: per mode and slot for
     the probe kind (the block shape ``(d,) + F``), per slot for the apply kind (``F``), one number for entries.
@@ -1295,15 +1360,16 @@ def start_zeros(
 
 
 def start_seeded(
-        node:  Annotated[NDArray, Spec(shape='F+W+K_seed+C')],  # a whole variable of the graph: the apply kind's seed;
-                                                                #   K_seed = K, or () where only b carries K
-        b:  Annotated[NDArray, Spec(shape='stack+(r,)')],  # what arrives at the sweep's end: a boundary vector, or a part of a message;
-                                                           #   stack = ~W+~C for a vector, F+W+K+C for a part of a message
-        stacks:  Annotated[Tuple[int, ...], Spec(value='W+K+C')],  # K for a row that carries it
-        lens:    contractions.GroupLengths,                        # of the sweep
-        size:    int,                                              # the end bond, in the basis of the sweep's own store
-        order:   Tuple[int, ...],
-        form:    Literal['loop', 'scan'],
+        node:         Annotated[NDArray, Spec(shape='F+W+K_seed+C')],  # a whole variable of the graph: the apply kind's seed;
+                                                                       #   K_seed = K, or () where only b carries K
+        b:            Annotated[NDArray, Spec(shape='stack+(r,)')],  # what arrives at the sweep's end: a boundary vector, or a part of a message;
+                                                                     #   stack = ~W+~C for a vector, F+W+K+C for a part of a message
+        stacks:       Annotated[Tuple[int, ...], Spec(value='W+K+C')],  # K for a row that carries it
+        lens:         contractions.GroupLengths,                        # of the sweep
+        size:         int,                                              # the end bond, in the basis of the sweep's own store
+        order:        Tuple[int, ...],
+        form:         Literal['loop', 'scan'],
+        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
         xnp,
 ) -> Annotated[NDArray, Spec(shape='F+W+K+C+(size,)')]:
     '''The start of a sweep that is a node times the boundary vector of its end. The apply kind's seed sits on the
@@ -1312,5 +1378,7 @@ def start_seeded(
         return node[..., None] * _placed(b, lens, size, xnp)
     b = _at_width(b, size, xnp)
     if np.ndim(node) < lens.P + len(stacks):                       # a seed with no K, and the part of b that has it
-        return contractions.jet_contract('PWC,PWKCa->PWKCa', node, b, lens=lens, order=order, over_orders=form)
-    return contractions.jet_contract('PWKC,PWCa->PWKCa', node, b, lens=lens, order=order, over_orders=form)
+        return contractions.jet_contract('PWC,PWKCa->PWKCa', node, b,
+                                         lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
+    return contractions.jet_contract('PWKC,PWCa->PWKCa', node, b,
+                                     lens=lens, order=order, over_orders=form, first_pairs=first_pairs)
