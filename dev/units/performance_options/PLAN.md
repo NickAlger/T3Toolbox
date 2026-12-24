@@ -49,8 +49,9 @@ He read `REPORT_2026-12-24.html` and answered it. In his order of work:
    whether that step counts as reaching the boundary (see "Not measured, and noticed"). A change of a default of the
    algorithm, his decision; not built yet. Then the test `tests/test_plan.py` that sets `tr_radius0` to stay off the
    tie can go back to the default.
-5. **Why ragged reached 0.70 where uniform reached 0.97** (his question; the facts and his test are in the section
-   "The ledger question" below).
+5. **Why ragged reached 0.70 where uniform reached 0.97: answered 2026-12-24** (the section "The ledger question"
+   below). Not a difference between the layers: a bug in the retraction, shared by both and fixed, and a test problem
+   with too few effective samples.
 6. **The name `chunk_ndim`** was chosen by the maintainer on 2026-12-24 and the rename is done (the dated report and
    findings pages still say `at_once`).
 7. **Noted for later, not now:** minibatch draws from a batch split over devices (they gather silently under
@@ -61,8 +62,12 @@ He read `REPORT_2026-12-24.html` and answered it. In his order of work:
    `_parse_arguments` docstring says `fit_variables` calls it).
 
 His other answers: `fit_variables` requiring the plan, `mesh` refused on jax 0.4.30, `plan_within` returning plain
-data, and no separate reviewer: all "Ok". What `hold` means (D3 of the report) he asked to have explained with
-examples; that was answered in conversation, and he has not yet said whether it matches what he wants.
+data, and no separate reviewer: all "Ok". What `hold` means (D3 of the report) was explained to him with code on
+2026-12-24: the engine's interface is unchanged (the caller names what it wants in `want` and hands values back as
+`held=`); the choice of what a model keeps is in the fit layer (`Plan.hold`, and `fit_variables(later=)`, which
+computes at the build what later queries read). An alternative was put to him (`fit_variables` returning exactly
+what it is asked, the model's build naming what it keeps); his answer: "This design with later= is fine for
+fit_variables. I see the value in it." So it stays as built.
 
 **How to write about performance, his words:** "I want to be careful with phrases like 'Run time is never worse'.
 Other agents without your context may interpret this too harshly and reject any microscopic increase in run time.
@@ -93,10 +98,44 @@ One whole-fit run of the design session (`design_session_2026-12/harness/fit_led
   earlier level's solution, so it is not only the padded warm start. Nothing here separates "a different but
   legitimate start frame at the zero tensor, in fits far from converged" from "a bug".
 - **His hypotheses:** the tensor is not compressible at these ranks and 0.7 is overfitting; natural variation;
-  differences in the warm start; a bug. **His test:** keep the problem, draw new random data, re-fit both ways, and
-  see whether the difference is within the variation. To add: a validation set; the same at one level from the zero
-  start only; more Newton steps, to see whether the two layers meet when converged; and the start frames of the two
-  layers at the zero tensor compared directly. It needs no GPU at a smaller size.
+  differences in the warm start; a bug. His further points (2026-12-24): the target has no spectral decay; 15 Newton
+  steps are few; his expectation is little at the lower ranks, then the noise level at the true rank, when the
+  samples outnumber the manifold dimension and Newton converges; scale each mode by diag(1/i^2) for the normal
+  regime; try no noise and tighter tolerances. "Here the goal is to make sure things are working as expected and we
+  don't have a bug. We are not doing algorithm research."
+
+**Answered 2026-12-24** (scripts and raw results: `layers_check_2026-12-24/`; runs on four A100):
+
+1. **A bug, in both layers: the retraction lost accuracy in proportion to the norm of the tensor.** Relative error
+   about `eps * |x|` (and `eps / |x|` for a small tensor): 4e-13 at norm 1, 2e-8 at 1e8, order 1 at 1e17. The
+   target of the ledger (`TuckerTensorTrain.randn`, d = 8, mode size 128, ranks 16) has norm 3e17, so the trial
+   points of those fits were rounding noise, differently in each layer and each backend: from one common start, the
+   objective, gradient norm, slope and curvature along the first step agreed four ways (ragged and uniform, numpy
+   and jax), and the accepted step length did not (1, 1/16, 1/2, 1/2). Cause: the T3 of doubled ranks that
+   represents x + p held frame blocks (size 1) beside coordinate blocks (size |x|) in one core, and the truncation
+   rounds at the size of the largest block. Fixed in the embedding (`tv_to_t3`, `utv_to_ut3`: the coordinates' size,
+   a power of 2, is held in the last TT core; in the tied form the centers' size moves to the direction); tests
+   `tests/backend/test_retraction_scale.py`. The maintainer chose the place: "implement the fix in the embedding
+   itself".
+2. **With the target scaled to norm 1 the layers agree**: identical after six steps from a common start, and to two
+   or three digits at every level of the ladder (zero-padded warm starts still differ a little: a rank-deficient
+   point has no preferred frame, `docs/fitting_and_optimization.md` section 4.11).
+3. **The flat-spectrum problem had too few effective samples.** `(sum y^2)^2 / sum y^4`, the number of samples that
+   carry the sum of squares, is 6% of the count there (kurtosis 17), so 200,000 samples act like 12,000, below the
+   manifold dimension of 38,000: the training error falls (0.64 after 100 steps, without noise) and the validation
+   error rises above 1. At d = 8, mode size 32, true rank 6 (manifold dimension 2,364), unit norm: with 12,500
+   samples no recovery in 200 steps (train 0.44, validation 1.60); with 200,000 samples and noise 1e-3 the levels
+   2, 4, 6 give train 0.96, 0.77, 9.9e-4 and validation 1.01, 0.84, 1.1e-4, converged at the true rank in 12 to 14
+   steps, both layers identical; with 1,000,000 samples and no noise 3e-14 at the true rank. T3-SVD truncation of the
+   target, for reference: 0.97, 0.81, 0. That is his expectation.
+4. **With every mode scaled by diag(1/i^2)** (norm about 5e8 before scaling; full size, no noise): both layers alike,
+   0.13, 0.037, 0.011 at ranks 4, 8, 12 (truncation: 0.18, 0.062, 0.022), and 1e-13 at the true rank in about 20
+   steps.
+
+**For any later test problem, his words:** "data scaling/equalizing/data space weighting. If the data is given as is
+without preparation, a few outliers with big norms (differences in scale powered up to the 8th power) will dominate
+the fit." So: scale a synthetic target to norm about 1, prefer a decaying spectrum, compute the effective sample
+count before reading a fit that does not converge, and report a validation error beside the training error.
 
 ## What is settled
 
@@ -267,6 +306,9 @@ stable body exists, measure whole fits with `harness/fit_ledger.py`, and decide 
 
 ## Found while building, to do next
 
+- `ut3svd` in float32 returns nan at a norm of about 1e25 (seen 2026-12-24 while fixing the retraction; the ragged
+  `t3svd` is fine to 1e30, and both are fine at 1e17). Probably something squares the entries. Not traced.
+
 - With XLA's dot merger on, chunks of 256 and 1024 take twice the scratch of large ones with jets (finding B12).
   `plan_within` chooses `B` from those two sizes, so it may return half the chunk that fits: the safe side. (Its account is
   the compiler's figure at the chosen size.)
@@ -289,8 +331,8 @@ stable body exists, measure whole fits with `harness/fit_ledger.py`, and decide 
 - The order rules were measured on Gauss-Newton and gradient products; the exact product only for chunk size, layout
   and the carried jet. The price model was fitted at order 0 only.
 - One GPU type; synthetic, well-conditioned problems; operations, not converged fits.
-- In the whole-fit ledger, ragged reached a relative error of 0.70 where uniform reached 0.97 in the same 15 Newton
-  steps at the top level. Not looked into.
+- In the whole-fit ledger, ragged reached a relative error of 0.70 where uniform reached 0.97. Answered on
+  2026-12-24: see "The ledger question".
 - With `hessian='switch'` (and probably any Gauss-Newton trust-region fit) the default trust radius is the length of
   the Gauss-Newton Cauchy step, which is also the length of the first CG step, so rounding decides whether that step
   counts as reaching the boundary and whether the radius doubles. Changing only `first_pairs` moved the third loss by
