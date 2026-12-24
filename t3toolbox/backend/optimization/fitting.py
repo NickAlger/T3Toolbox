@@ -21,7 +21,7 @@ the identity, or the per-group mean of tied factors), which turns a covector int
 import math
 import numbers
 from dataclasses import dataclass
-from typing import Annotated, Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, Callable, Dict, List, Literal, Mapping, Optional, Sequence, Tuple, Union
 
 import dataclasses as dc
 import functools as ft
@@ -65,6 +65,7 @@ __all__ = [
     'LocalModel',
     'CurvatureState',
     'local_model',
+    'recomputed_names',
     'point_objective',
     'flat_draw',
     'ragged_minimal',
@@ -95,8 +96,6 @@ def _flat_gather(
 #########    The least-squares batch and its variables (P14)    ##
 #####################################################################
 # The batch holds the data; fit_variables answers a query at a frame through the engine.
-
-_HOLD_LIST = ('xi', 'mu', 'nu', 'eta', 'r')            # Part 1's fixed hold list (7.2, "as today")
 
 
 class _Batch(ExplicitEquality):
@@ -512,14 +511,40 @@ class Plan(ValueHashedFields):
       sequence (``None``: all at once). It is one number for every batch of a fit: under ``Plan(at_once=1)`` a batch with
       ``W = (A, B)`` (the batch's method ``chunked(B)``) runs ``B`` samples at a time, and a drawn or a validation batch
       with ``W = (b,)`` all at once.
+    - ``first_pairs``, ``over_orders``, ``sites_at_once``: the order of the contractions, how jets are multiplied, and whether the
+      uniform layout does its per-site work all at once. They are the engine's arguments of these names
+      (:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`).
+    - ``hold``: the engine's variables that a model computes when it is built and gives back to every later query. What is on the
+      list costs memory for each sample, and is not computed again. A name is skipped where it would not help: the kind or
+      the geometry does not have it, it depends on a direction, or neither the model's gradient nor its Hessian product reads
+      it. So one list serves several fits. ``()`` holds nothing. The default is enough for a Gauss-Newton product; for an exact one
+      :py:func:`recomputed_names` says what to add.
 
     Hashed by value, and part of the key of a compiled program: another plan compiles again, an equal one does not.
 
     >>> from t3toolbox.backend.optimization.fitting import Plan
-    >>> print(Plan(), Plan(at_once=1) == Plan(at_once=1))
-    Plan(at_once=None) True
+    >>> print(Plan().hold, Plan(at_once=1) == Plan(at_once=1))
+    ('xi', 'mu', 'nu', 'eta', 'r') True
     """
-    at_once:  Optional[int] = None   # the engine's at_once
+    at_once:        Optional[int] = None
+    first_pairs:    Union[Mapping[str, Tuple[int, int]], Tuple[Tuple[str, Tuple[int, int]], ...]] = ()  # kept as its sorted items
+    over_orders:    Optional[Literal['loop', 'scan']] = None
+    sites_at_once:  bool = False
+    hold:           Tuple[str, ...] = ('xi', 'mu', 'nu', 'eta', 'r')   # names of the engine's variables
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, 'first_pairs', sampling_variables._read_first_pairs(self.first_pairs))
+        object.__setattr__(self, 'hold', tuple(self.hold))
+        unknown = [name for name in self.hold if name not in sampling_variables.HeldVariables.slots()]
+        if unknown:
+            raise ValueError('Plan: hold names %s, not a variable that can be held; they are %s'
+                             % (', '.join(map(repr, unknown)), ', '.join(sampling_variables.HeldVariables.slots())))
+
+
+def _keeping_nothing(plan: Plan) -> Plan:
+    '''The plan for a query whose held variables the caller discards: ``hold`` empty, so that the engine is not asked for arrays, as
+    large as the sample stack, that nobody keeps. The settings that reach the engine are unchanged.'''
+    return dc.replace(plan, hold=())
 
 
 def fit_variables(
@@ -545,6 +570,7 @@ def fit_variables(
             Annotated[RaggedOrUniform, Spec(name='G_dot', space='X', len='d', elm_shape='K+C+(rG[i], nD[i], rG[i+1])')],
         ]] = None,  # Kp; rG[i] = rL[i] for i < d, rG[d] = rR[d]
         held: Optional[sampling_variables.HeldVariables] = None,  # from an earlier call here
+        later: Sequence[str] = (),  # what calls with the returned held will ask: what plan.hold names of it is computed now
 ) -> Tuple[
     Tuple[Any, ...],                                # values, aligned with want: r, Jp Y*; g, JtJp, Kp T*; f,
                                                     #   Jp_norm_sq, f_resolution ℝ; r_block_norm_sq, y_block_norm_sq ℝ
@@ -581,10 +607,11 @@ def fit_variables(
     of ``C`` (``K + C`` for ``Jp_norm_sq``); the two block sums ``ℝ`` per block.
 
     **What it holds.** It returns, with its values, a
-    :py:class:`~t3toolbox.backend.sampling.sampling_variables.HeldVariables`: the ``held`` it was given plus each of
-    ``xi``, ``mu``, ``nu``, ``eta``, ``r`` that the call computed anyway (never one computed only to be held). Hand it
-    back to a later call **at the same frame and the same batch**: a held ``r`` belongs to its batch's ``y``, and the
-    sweeps to its sample. The record carries no identity of either.
+    :py:class:`~t3toolbox.backend.sampling.sampling_variables.HeldVariables`: the ``held`` it was given plus each variable of
+    ``plan.hold`` that the call computed anyway. ``later`` names what the later calls will ask, as a model does when it is built:
+    a variable of ``plan.hold`` that they read, and that does not depend on a direction, is then computed in this call too. Hand it
+    back to a later call **at the same frame, centers and batch**: a held ``r`` belongs to its batch's ``y`` and to the point, and the
+    sweeps to the batch's sample. The record carries no identity of any of them.
 
     Examples
     --------
@@ -634,23 +661,39 @@ def fit_variables(
     values = {}
     held_out = held if held is not None else sampling_variables.HeldVariables()
     if engine_want:
-        # one set of arguments for the query and the call: the hold-list names the call computes anyway are
-        # added to want and split off (none is computed only to be held; TARGET_DECISIONS, the hold list)
+        # one set of arguments for the query and the call: the names to hold are added to want and split off
         args = dict(order=batch.order, y=batch.y, block_weight=batch.block_weight, full_weight=batch.full_weight,
                     coordinates=coordinates, core_directions=core_directions, centers=centers,
-                    held=held, at_once=plan.at_once)
-        free = sampling_variables.computed_names(batch.kind, frame, batch.sample, engine_want, **args)
-        extras = tuple(name for name in _HOLD_LIST if name in free and name not in engine_want)
+                    held=held, at_once=plan.at_once, first_pairs=plan.first_pairs, over_orders=plan.over_orders,
+                    sites_at_once=plan.sites_at_once)
+        read_later = {rule.name for rule in _rules_along_a_direction(batch, frame, later, centers) if not rule.carries_K}
+        made = sampling_variables.computed_names(
+            batch.kind, frame, batch.sample, engine_want + tuple(name for name in plan.hold if name in read_later), **args)
+        hold = tuple(name for name in plan.hold if name in made)
+        extras = tuple(name for name in hold if name not in engine_want)
         outs = sampling_variables.sampling_variables(batch.kind, frame, batch.sample, engine_want + extras, **args)
         values = dict(zip(engine_want + extras, outs))
-        kept = {name: values[name] for name in _HOLD_LIST if name in free}
-        held_out = held_out.with_values(**kept) if kept else held_out
+        held_out = held_out.with_values(**{name: values[name] for name in hold}) if hold else held_out
     if 'f_resolution' in want:
         f, yy = values['f'], values['y_norm_sq']
         xnp, _, _ = get_backend(False, tree_contains_jax((f, yy)))
         eps = float(np.finfo(np.dtype(f.dtype)).eps)
         values['f_resolution'] = eps * (xnp.sqrt(yy) * xnp.sqrt(2.0 * f) + xnp.abs(f))
     return tuple(values[name] for name in want), held_out
+
+
+def _rules_along_a_direction(
+        batch:    Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
+        frame:    Tuple,                                                # any of the four forms
+        want:     Sequence[str],
+        centers:  Optional[Tuple[RaggedOrUniform, RaggedOrUniform]],
+        held:     Optional[sampling_variables.HeldVariables] = None,
+) -> Tuple[sampling_variables.Rule, ...]:
+    '''The rows the engine would run for ``want`` on this batch with a direction given; one with ``carries_K`` depends on it.'''
+    direction = ()                                                      # only its presence is read
+    at_a_frame = sampling_variables.frame_form(frame)[1] == 'manifold'
+    return sampling_variables._closure_facts(batch.kind, frame, want, batch.order, batch.y, direction if at_a_frame else None,
+                                             direction, centers, held, 'ones')[-1]
 
 
 # --------------------------------------------------------------------------------------------------
@@ -808,7 +851,8 @@ class LocalModel:
 
     @property
     def residual(self) -> Union[RaggedOrUniform, NDArray, float]:  # r = z(X) - y (the fit's r): Y*, of the type of z
-        (r,), _ = fit_variables(self.frame, self.batch, ('r',), plan=self.plan, centers=self.centers, held=self.held)
+        (r,), _ = fit_variables(self.frame, self.batch, ('r',), plan=_keeping_nothing(self.plan),
+                                centers=self.centers, held=self.held)
         return r
 
     @property
@@ -819,7 +863,8 @@ class LocalModel:
         if self.curvature is not None:                   # exact: the build's g
             g = self.curvature.misfit_gradient
         else:
-            (g,), _ = fit_variables(self.frame, self.batch, ('g',), plan=self.plan, centers=self.centers, held=self.held)
+            (g,), _ = fit_variables(self.frame, self.batch, ('g',), plan=_keeping_nothing(self.plan),
+                                    centers=self.centers, held=self.held)
         g = self._scaled(g)
         if self.regularizer is not None:
             g = cw.corewise_add(g, self.regularizer.gradient(self.geom, self.frame, self.centers, aux=self.geom_aux))
@@ -844,8 +889,8 @@ class LocalModel:
                 Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
             ],  # a vector at this frame
     ) -> Union[RaggedOrUniform, NDArray, float]:  # J p (the fit's Jp): Y*, of the type of z with K
-        (Jp,), _ = fit_variables(self.frame, self.batch, ('Jp',), plan=self.plan, centers=self.centers, coordinates=p,
-                                 held=self.held)
+        (Jp,), _ = fit_variables(self.frame, self.batch, ('Jp',), plan=_keeping_nothing(self.plan),
+                                 centers=self.centers, coordinates=p, held=self.held)
         return Jp
 
     def gn_quadratic(
@@ -855,8 +900,8 @@ class LocalModel:
                 Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
             ],  # a vector at this frame, as the class says
     ) -> Annotated[NDArray, Spec(shape='K+C')]:  # gamma <M Jp, Jp>  (+ ⟨H_R p, p⟩) -- the Cauchy denominator
-        (q,), _ = fit_variables(self.frame, self.batch, ('Jp_norm_sq',), plan=self.plan, centers=self.centers, coordinates=p,
-                                held=self.held)
+        (q,), _ = fit_variables(self.frame, self.batch, ('Jp_norm_sq',), plan=_keeping_nothing(self.plan),
+                                centers=self.centers, coordinates=p, held=self.held)
         q = self._scaled(q)
         if self.regularizer is not None:
             q = q + self.regularizer.quadratic(self.geom, self.frame, p, aux=self.geom_aux)
@@ -873,13 +918,13 @@ class LocalModel:
         Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
     ]:  # GN: H p = gamma Jᵀ M J p  (+ H_R p)
         if not self._has_curvature_term:                 # exact: gamma (Jᵀ M J p + Lᵀ K_N L p)  (+ H_R p)
-            (Hp,), _ = fit_variables(self.frame, self.batch, ('JtJp',), plan=self.plan, centers=self.centers, coordinates=p,
-                                     held=self.held)
+            (Hp,), _ = fit_variables(self.frame, self.batch, ('JtJp',), plan=_keeping_nothing(self.plan),
+                                     centers=self.centers, coordinates=p, held=self.held)
             Hp = self._scaled(Hp)
         else:
             theta_hat = self.geom.lift(self.frame, p, self.curvature.geometry_data)    # raw core directions
-            (JtJp, Kp), _ = fit_variables(self.frame, self.batch, ('JtJp', 'Kp'), plan=self.plan, centers=self.centers,
-                                          coordinates=p, core_directions=theta_hat, held=self.held)
+            (JtJp, Kp), _ = fit_variables(self.frame, self.batch, ('JtJp', 'Kp'), plan=_keeping_nothing(self.plan),
+                                          centers=self.centers, coordinates=p, core_directions=theta_hat, held=self.held)
             Hp = cw.corewise_add(self._scaled(JtJp), self._curvature_from(theta_hat, Kp))
         if self.regularizer is not None:
             Hp = cw.corewise_add(Hp, self.regularizer.hessian(self.geom, self.frame, p, aux=self.geom_aux))
@@ -915,8 +960,8 @@ class LocalModel:
         Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
     ]:  # Lᵀ (K_{Aᵀ M r} − K_{grad f}) L p
         theta_hat = self.geom.lift(self.frame, p, self.curvature.geometry_data)
-        (Kp,), _ = fit_variables(self.frame, self.batch, ('Kp',), plan=self.plan, centers=self.centers,
-                                 core_directions=theta_hat, held=self.held)
+        (Kp,), _ = fit_variables(self.frame, self.batch, ('Kp',), plan=_keeping_nothing(self.plan),
+                                 centers=self.centers, core_directions=theta_hat, held=self.held)
         return self._curvature_from(theta_hat, Kp)
 
     def curvature_hvp(
@@ -1001,7 +1046,8 @@ def local_model(
     misfit, its gradient and its Hessian products, and nothing that is not a term of the objective (``residual``,
     ``jacobian``). ``None`` is 1, a fit on its whole batch.
 
-    ``plan`` (:py:class:`Plan`) says how the engine runs the build's query and every later one of the model.
+    ``plan`` (:py:class:`Plan`) says how the engine runs the build's query and every later one of the model, and what the
+    model holds.
 
     It checks only what is structural, before any work: the ``hessian`` mode; ``curvature_damping`` with Gauss-Newton
     raises, where nothing would read it; a regularizer on a stacked point raises
@@ -1103,10 +1149,10 @@ def _local_model_phases(
                              'point is the point itself (pass base_point=None)')
         geom.require_frame_structure(x_cores, frame)
     _lap(lap, 'frame', (frame, centers))
-    if exact:
-        (f, g), held = fit_variables(frame, batch, ('f', 'g'), plan=plan, centers=centers)
+    if exact:                                     # later: the model's own queries, which read what it holds
+        (f, g), held = fit_variables(frame, batch, ('f', 'g'), plan=plan, centers=centers, later=('JtJp', 'Kp'))
     else:
-        (f,), held = fit_variables(frame, batch, ('f',), plan=plan, centers=centers)
+        (f,), held = fit_variables(frame, batch, ('f',), plan=plan, centers=centers, later=('g', 'JtJp'))
     _lap(lap, 'fit_variables', (f, held))
     geom_aux = geom.precompute(frame, centers)    # None when the geometry has no companion
     _lap(lap, 'companion', geom_aux)
@@ -1117,6 +1163,44 @@ def _local_model_phases(
         curvature = CurvatureState(g, geom.curvature_precompute(frame, centers, riesz_g, geom_aux, curvature_damping))
         _lap(lap, 'curvature', curvature)
     return LocalModel(geom, batch, plan, frame, centers, held, f, regularizer, geom_aux, curvature, misfit_scale)
+
+
+def recomputed_names(
+        model: LocalModel,  # its geometry, batch, point and Hessian mode, and what it holds
+) -> Dict[str, int]:        # name -> the numbers it would hold per sample, in the order they are computed
+    """The variables that every Hessian product of a model (:py:meth:`LocalModel.hvp`) computes again although they do not depend on the
+    direction. Put on the plan's ``hold`` they are computed once, when the model is built; then every variable that a product
+    computes depends on its direction. The number beside each is its memory: how many numbers it has for each sample, over all sites
+    and base points (padding included on the uniform layout).
+
+    >>> import numpy as np
+    >>> import t3toolbox.backend.optimization.fitting as bfit
+    >>> from t3toolbox.backend.optimization.geometry import ManifoldGeometryOps
+    >>> from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
+    >>> np.random.seed(0)
+    >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> batch = bfit.ProbeBatch((), *([np.random.randn(20, N) for N in (4, 5, 6)] for _ in range(2)))
+    >>> model = bfit.local_model(ManifoldGeometryOps(), batch, x, hessian='exact')
+    >>> print(bfit.recomputed_names(model))
+    {'w_tilde': 15, 'xi_tilde': 7, 'mu_tilde': 5, 'nu_L': 5, 'nu_L_tilde': 5}
+    >>> plan = bfit.Plan(hold=bfit.Plan().hold + tuple(bfit.recomputed_names(model)))
+    >>> print(bfit.recomputed_names(bfit.local_model(ManifoldGeometryOps(), batch, x, hessian='exact', plan=plan)))
+    {}
+    """
+    batch, frame = model.batch, model.frame
+    layout, call = sampling_variables.frame_form(frame)
+    rules = _rules_along_a_direction(batch, frame, ('JtJp', 'Kp') if model._has_curvature_term else ('JtJp',), model.centers,
+                                     model.held)
+    read = {name for rule in rules if rule.carries_K for name in sampling_variables._deps(rule)}
+    names = [rule.name for rule in rules if not rule.carries_K and rule.name in read and not rule.name.startswith('_')]
+    s = sampling_variables._parse_arguments(batch.kind, frame, batch.sample, batch.order, model.centers)
+    setting = sampling_variables._read_setting(
+        s, batch.kind, '_' + call, batch.order, (), frame_dot=False, keep_W=False,
+        masks=sampling_variables._families(frame) if layout == 'uniform' else None, legs=())._replace(W=())
+
+    def count(shape):                                                       # a shape, or a tuple of them over the index
+        return math.prod(shape) if all(isinstance(n, int) for n in shape) else sum(map(count, shape))
+    return {name: count(sampling_variables._expected(name, setting)) for name in names}
 
 
 def _require_closed(
@@ -1183,7 +1267,7 @@ def _point_objective_parts(
     misfit and regularization that ``newton_cg`` carries and reports (D9)."""
     if regularizer is not None:
         require_regularizer(regularizer, 'point_objective')
-    (f,), _ = fit_variables(geom.point_data(x_cores), batch, ('f',), plan=plan)
+    (f,), _ = fit_variables(geom.point_data(x_cores), batch, ('f',), plan=_keeping_nothing(plan))
     return f, (None if regularizer is None else regularizer.value(geom, x_cores))
 
 
@@ -1418,7 +1502,7 @@ def _augmented_misfit_gradient(
         else:
             centers = augmented_frames.fv_augmented_centers(*old, frame)
             geom = bgeo.ManifoldGeometryOps().with_sharing(sharing, tuple(int(D.shape[-1]) for D in frame[0]))
-        (g,), _ = fit_variables(frame, batch, ('g',), plan=plan, centers=centers)
+        (g,), _ = fit_variables(frame, batch, ('g',), plan=_keeping_nothing(plan), centers=centers)
         return geom.riesz(frame, g, aux=geom.precompute(frame, centers))
     return project
 

@@ -370,8 +370,8 @@ added up, and what keeps `W` is written into its place. So a sample with `W = (A
 The result is the plain call's, to rounding, whatever `k` is; only the memory and the time differ. It works with every
 other argument. On jax the slices are one `lax.scan`.
 
-A fit passes `at_once` to every call it makes through its plan:
-[Many samples in little memory](fitting_and_optimization.md#25-many-samples-in-little-memory).
+A fit passes this setting, and those of the next two sections, to every call it makes through its plan:
+[The settings of a plan](fitting_and_optimization.md#26-the-settings-of-a-plan).
 
 ## Which two operands are contracted first
 
@@ -380,6 +380,18 @@ pair with the smallest intermediate result. `first_pairs` says otherwise, step b
 operands contracted first, for example `first_pairs={'PWCa,Caib,P~WCi->PWCb': (1, 2)}` for the core and the leaf in every step
 of `mu`. The strings are listed in `sampling_steps.THREE_OPERAND_STEPS`; any other raises. The result is the same to
 rounding, and which order is fastest depends on the ranks, the number of samples and the machine.
+
+## Loops over the jet orders, and over the sites
+
+Two more settings say how a call is carried out. The result is the same, to rounding.
+
+| Setting | What it chooses | Default | The trade |
+| --- | --- | --- | --- |
+| `over_orders` | How two full jets are multiplied: a `'loop'` over the orders, or a `'scan'` | `'scan'` on the uniform layout, `'loop'` on the ragged one | On jax, run time against compile time: the loop tends to run faster on a GPU, and its compiled program grows with the order. |
+| `sites_at_once` | Whether the uniform layout on jax computes what each site makes on its own (`xi`, `eta`, the blocks) for all sites at once, or one site after another | `False` | Run time against working memory: all at once is faster and takes more. |
+
+The sweeps (`mu`, `nu`) go from site to site either way. On the ragged layout, whose sites differ in shape, and on numpy
+`sites_at_once` changes nothing.
 
 ## On a corewise point
 

@@ -56,7 +56,7 @@ D_SITES = 3
 STACKS = (((), ()), ((2,), ()), ((), (3,)), ((2,), (3,)), ((2, 3), ()), ((), (2, 3)))   # (C, K)
 SAMPLE_STACKS = ((), (3,), (2, 2))
 ORDERS = {'probe': ((), (2,), (1, 1)), 'apply': ((), (2,), (1, 1)), 'entries': ((),)}
-F_IN = {(): (), (2,): (2,), (1, 1): (2, 2)}                                         # a line; two directions
+F_IN = {(): (), (2,): (2,), (1, 1): (2, 2), (3,): (2,), (1, 2): (2, 2)}               # a line; two directions
 BLOCKS = ('V_tilde', 'H_tilde', 'V_tilde_dot', 'H_tilde_dot')
 PAIRS = {'g': ('V_tilde', 'H_tilde'), 'JtJp': ('V_tilde', 'H_tilde'), 'Kp': ('V_tilde_dot', 'H_tilde_dot')}
 

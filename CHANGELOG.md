@@ -542,6 +542,13 @@ All notable changes to T3Toolbox are documented here. The format follows
   `Plan` is a record of how the engine runs a fit; `newton_cg`, `mc_sgd`, `adam`, `gradient_descent`, `local_model` and `augmented_start` take it, and it reaches
   every query, the display's included. `chunked` folds a batch's samples into `W = (A, B)` and fills the last chunk with samples of weight zero. In the backend
   `fit_variables` requires a `plan`: `Plan()` for the defaults (`docs/fitting_and_optimization.md` §2.5).
+- **Two more settings of `sampling_variables`**, which change its time and memory and not its result: `over_orders='loop'` or `'scan'`, how jets are
+  multiplied (the default is by layout, as before), and `sites_at_once=True`, the per-site maps of the uniform layout on jax all at once
+  (`docs/sampling_variables.md`, "Loops over the jet orders, and over the sites").
+- **A `Plan` carries every setting of the engine, and what a model holds**: `first_pairs`, `over_orders`, `sites_at_once`, and `hold`, the variables a
+  model computes when it is built and gives back to every later query. `recomputed_names(model)` lists the variables that each exact Hessian product
+  computes again although they do not depend on the direction, with their memory; on `hold` they are computed once (`docs/fitting_and_optimization.md` §2.6).
+  Only a model's build asks the engine for them: a trial point's objective, for one, no longer makes arrays that nobody keeps.
 - **A warning when a fit runs in reduced-precision float32 on a GPU.** On some GPUs (measured on an NVIDIA A100) jax's
   default computes float32 matrix products to about three digits. `newton_cg`, `mc_sgd`, `adam` and `gradient_descent`
   now warn when a fit is about to run in float32 on a GPU with `jax_default_matmul_precision` unset, and name the two

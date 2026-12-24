@@ -288,7 +288,40 @@ zero:
   jax. A `B` that divides the number of samples adds none.
 - **Minibatches** may be drawn from a chunked batch. `batch.take(indices)` returns one sample axis, and with
   `n = batch.n_measurements`, padding included, `n / b` keeps the estimate unbiased.
-- **What is not bounded:** the batch itself, and what a model holds for each sample, stay in memory.
+- **What is not bounded:** the batch itself, and what a model holds for each sample, stay in memory. `Plan(hold=())` holds
+  nothing, and each product then computes it again.
+
+### 2.6 The settings of a plan
+
+A plan says how a fit is computed, and never what: every setting gives the same numbers, to rounding.
+
+| Field | What it chooses | Default | A reason to change it |
+|---|---|---|---|
+| `at_once` | how many of the last sample axes are contracted at once | all | memory (above) |
+| `hold` | the [engine's variables](sampling_variables.md) that a model computes once, when it is built, and gives back to every later query | `('xi', 'mu', 'nu', 'eta', 'r')` | longer: faster exact Hessian products; shorter: less memory |
+| `first_pairs` | [which two operands a step contracts first](sampling_variables.md#which-two-operands-are-contracted-first) | the smallest intermediate result | speed, where you have measured it |
+| `over_orders` | [how jets are multiplied](sampling_variables.md#loops-over-the-jet-orders-and-over-the-sites): `'loop'` or `'scan'` | by layout | jets on a uniform fit: run time against compile time |
+| `sites_at_once` | [per-site work all at once](sampling_variables.md#loops-over-the-jet-orders-and-over-the-sites), on the uniform layer with jax | no | speed, for more working memory |
+
+The default `hold` is enough for a Gauss-Newton product. An exact Hessian product also reads variables that do not depend on its
+direction and are not on the list, so CG computes them again in every iteration. `recomputed_names` lists them, with the numbers
+each would hold per sample:
+
+```python
+>>> model = fitting.local_model(t3m.MANIFOLD, chunks, x_ch, hessian='exact')
+>>> more = fitting.recomputed_names(model)
+>>> print(more)
+{'w_tilde': 1, 'nu_L_tilde': 5}
+>>> plan = fitting.Plan(at_once=1, hold=fitting.Plan().hold + tuple(more))
+>>> x_ex, stats = topt.newton_cg(t3m.MANIFOLD, chunks, x0, max_newton=30, hessian='exact', plan=plan)
+>>> bool(np.linalg.norm(x_ex.to_dense() - A.to_dense()) < 1e-8 * np.linalg.norm(A.to_dense()))
+True
+
+```
+
+A name is skipped where it would not help: the kind or the geometry does not have it, it depends on a direction, or neither the
+model's gradient nor its Hessian product reads it. So one list serves probes, applies and entries, and both phases of
+`hessian='switch'`. A name that is no variable of the engine raises.
 
 ---
 
@@ -361,7 +394,8 @@ tangent direction or the residual. So it is computed **once per frame**, when th
 every later `J`/`Jᵀ` (`model.held`; in the backend, the `held=` argument). An inner CG solve fixes the frame
 across many matvecs, so it pays for the sweep once, not per matvec. What is kept is
 lean (apply/entries) or full (probe) — a deliberate memory tradeoff; the reasoning is in
-[`contributor/fitting_internals.md`](contributor/fitting_internals.md).
+[`contributor/fitting_internals.md`](contributor/fitting_internals.md). A plan's `hold` changes what is kept
+([§2.6](#26-the-settings-of-a-plan)).
 
 ### 4.4 Minibatching is your function, not library policy
 

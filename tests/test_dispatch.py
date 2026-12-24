@@ -1582,6 +1582,77 @@ class TestDispatch(unittest.TestCase):
             with self.subTest(make=make.__name__):      # over the three runs: a body traced once is not traced again
                 self.assertEqual(paths, {((0, 2), (0, 1))})
 
+    @staticmethod
+    def _engine_on_jax(make, kind, call):
+        """``(run, args)``: ``run(*args, **options)`` is the engine at a case of ``tests/test_samples_in_sequence.py``, wanting
+        every variable; ``args`` are its arrays, on numpy."""
+        import test_samples_in_sequence as tis
+        import t3toolbox.backend.sampling.sampling_variables as sv
+        case, frame, sample = make(kind, call, (4, 2))
+        stores, tail = (tuple(frame[:-2]), frame[-2:]) if make is tis.uniform_case else (frame, ())
+        arguments = case.arguments()
+        order = arguments.pop('order')
+
+        def run(stores, sample, arguments, **options):
+            return sv.sampling_variables(kind, tuple(stores) + tail, sample, tuple(sv._names(kind, call)), order=order,
+                                         **arguments, **options)
+        return run, (stores, sample, arguments)
+
+    def _check_settings(self, run, args, settings):
+        """Each of ``settings``, eager and under ``jit``: jax out, the numbers those of the plain numpy call."""
+        expected = jax.tree_util.tree_leaves(run(*args))
+        on_jax = jax.tree_util.tree_map(jnp.asarray, args)
+        for options in settings:
+            for how in ('eager', 'jit'):
+                with self.subTest(how=how, **options):
+                    fn = lambda *args: run(*args, **options)
+                    got = (jax.jit(fn) if how == 'jit' else fn)(*on_jax)
+                    self._leaves_all_jax(got)
+                    got = jax.tree_util.tree_leaves(got)
+                    self.assertEqual([(x.shape, x.dtype) for x in got], [(y.shape, y.dtype) for y in expected])
+                    for x, y in zip(got, expected):
+                        self.assertLessEqual(norm(np.asarray(x) - y), 1e-11 * norm(y))
+
+    def test_sampling_variables_over_orders(self):
+        """``over_orders`` under jax: on each layout the form that is not its default."""
+        import test_samples_in_sequence as tis
+        for make, form in ((tis.ragged_case, 'scan'), (tis.uniform_case, 'loop')):
+            for kind, call in (('probe', '_manifold'), ('apply', '_corewise')):
+                with self.subTest(make=make.__name__, kind=kind):
+                    self._check_settings(*self._engine_on_jax(make, kind, call), [dict(over_orders=form)])
+        _release_jax_programs()
+
+    def test_sampling_variables_sites_at_once(self):
+        """``sites_at_once`` on uniform jax: every variable of the three kinds, with ``K``, ``C`` and jets, and for one of them
+        with the other settings too; and it changes nothing on ragged jax."""
+        import test_samples_in_sequence as tis
+        import t3toolbox.backend.sampling.sampling_variables as sv
+        settings = [dict(sites_at_once=True), dict(sites_at_once=True, over_orders='loop', at_once=1,
+                                                   first_pairs={'PWCa,Caib,P~WCi->PWCb': (1, 2)})]
+        for kind, call, some in (('probe', '_manifold', settings), ('probe', '_corewise', settings[:1]),
+                                 ('apply', '_manifold', settings[:1]), ('entries', '_corewise', settings[:1])):
+            with self.subTest(kind=kind, call=call):
+                with unittest.mock.patch.object(sv, '_at_all_sites', wraps=sv._at_all_sites) as used:
+                    self._check_settings(*self._engine_on_jax(tis.uniform_case, kind, call), some)
+                self.assertGreater(used.call_count, 0)
+        _release_jax_programs()
+        run, args = self._engine_on_jax(tis.ragged_case, 'probe', '_manifold')
+        with unittest.mock.patch.object(sv, '_at_all_sites', side_effect=AssertionError('used on ragged')):
+            self._check_settings(run, args, settings[:1])
+
+    def test_an_eager_call_with_sites_at_once_twice_traces_nothing_the_second_time(self):
+        import test_samples_in_sequence as tis
+        import t3toolbox.backend.sampling.sampling_steps as sampling_steps
+        run, args = self._engine_on_jax(tis.uniform_case, 'probe', '_manifold')
+        args = jax.tree_util.tree_map(jnp.asarray, args)
+        for options in ({}, {'at_once': 1}):
+            first = run(*args, sites_at_once=True, **options)
+            with self.subTest(**options), unittest.mock.patch.object(
+                    sampling_steps, 'eta_step', side_effect=AssertionError('traced again')):
+                again = run(*args, sites_at_once=True, **options)
+            for x, y in zip(*map(jax.tree_util.tree_leaves, (first, again))):
+                self.assertTrue(np.array_equal(x, y))
+
     def test_an_entries_index_out_of_range_in_sequence(self):
         """The one-hot vectors of a numpy index beyond the grid raise on a jax frame, in sequence as at once."""
         import test_samples_in_sequence as tis
@@ -4098,6 +4169,20 @@ class TestPlanUnderJit(unittest.TestCase):
                 self.assertLess(norm(np.asarray(got.to_dense()) - want.to_dense()), 1e-8 * norm(want.to_dense()))
                 self.assertLess(norm(np.subtract(stats['losses'], expected['losses'])), 1e-8 * norm(expected['losses']))
                 self.check_compiles(lambda: self.programs(bopt._cg_core, (4,)), lambda plan: run(plan, use_jit=True))
+
+    def test_all_settings_together(self):
+        """Every setting away from its default, eager and under ``use_jit``: the steps of the plain numpy fit."""
+        import test_plan as tp
+        for layer in ('ragged', 'uniform'):
+            batch, x = self.case(layer)
+            run = lambda b, x, plan, **kw: topt.newton_cg(t3m.MANIFOLD, b, x, max_newton=2, hessian='exact', plan=plan, **kw)[0]
+            want = run(batch, x, None).to_dense()
+            on_jax = jax.tree_util.tree_map(jnp.asarray, (batch, x))
+            for use_jit in (False, True):
+                with self.subTest(layer=layer, use_jit=use_jit):
+                    got = run(*on_jax, tp.all_settings(), use_jit=use_jit)
+                    self.assertTrue(common.is_jax_ndarray(got.data[0][0]))
+                    self.assertLess(norm(np.asarray(got.to_dense()) - want), 1e-8 * norm(want))
 
     def test_the_stochastic_steps(self):
         batch, x = self.case('uniform')

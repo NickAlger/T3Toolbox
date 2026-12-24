@@ -372,6 +372,12 @@ run as two contractions of two. ``first_pairs`` maps the string of a term, as it
 every contraction made for that string; a string that is not in it follows the default rule of
 :py:func:`~t3toolbox.backend.base.contractions.contract`. The values are the same to rounding.
 
+**How a step runs over the jet orders, and a map over the sites** (``over_orders``, ``sites_at_once``). ``over_orders`` is
+that of :py:func:`~t3toolbox.backend.base.contractions.jet_contract`, given to every step: ``None`` is ``'scan'`` on the uniform
+layout and ``'loop'`` on the ragged one. With ``sites_at_once`` the ``'site'`` rows of a uniform jax call run over all the sites at
+once (``jax.vmap`` of the same body, compiled once per body and shapes), where they are otherwise a sequential scan; the sweeps
+stay sequential. The values are the same to rounding.
+
 **Samples in sequence** (``at_once=k``). With ``W = W_seq + W_once`` and ``len(W_once) = k``, the call is made on each slice
 of the sample along ``W_seq``, one after another, and the slices are combined: the sums over samples (``f``, the norms, the
 blocks) add up, and what keeps ``W`` is written into place. Every reduction over the samples is a plain sum and nothing couples
@@ -427,7 +433,7 @@ A boundary vector is placed in the real slots of its end mask, in order (the mas
 of the bond it meets; the start values are zero on the padding. The entries kind's numpy index outside
 ``[-N_i, N_i)`` raises an ``IndexError`` as on ragged, and a negative one counts from ``N_i``; a jax index is not
 checked (out of range it reads a zero column). The steps see no mask: the site rows go through ``xmap`` and the sweeps
-through ``xscan`` over the leading ``d``, the terms with ``over_orders='scan'``; a whole step acts on one packed array
+through ``xscan`` over the leading ``d``, the terms with ``over_orders='scan'`` unless the call says otherwise; a whole step acts on one packed array
 at once (a map over the modes is one array operation, the mode axis leading). On exit every output is masked by its
 table (``_mask_variable``), the ``'w'`` of probe and apply included. A uniform call returns the uniform layout: a
 variable is one array, its index leading (``(d,)``). **What a uniform frame must satisfy for the base
@@ -1938,6 +1944,13 @@ def _sweep_body(
     return body
 
 
+@functools.lru_cache(maxsize=None)
+def _at_all_sites(body: Callable) -> Callable:              # body: a _site_body, one object per statics
+    '''The map of a site step over all the sites at once: one stable compiled function per body, so that a second eager call
+    traces nothing.'''
+    return jax.jit(jax.vmap(body))
+
+
 def _read_first_pairs(
         first_pairs:  Any,                          # as given: a mapping, its items, or None
 ) -> Tuple[Tuple[str, Tuple[int, int]], ...]:  # its items, sorted: hashable, and one for equal tables
@@ -1953,13 +1966,14 @@ def _read_first_pairs(
 
 
 def _run(
-        rule:         Rule,
-        values:       Dict[str, Any],           # every variable made or held so far, the stores and the arguments
-        lens:         contractions.GroupLengths,
-        setting:      _Setting,
-        form:         Literal['loop', 'scan'],
-        first_pairs:  Tuple[Tuple[str, Tuple[int, int]], ...],
-        dtype:        Any,
+        rule:           Rule,
+        values:         Dict[str, Any],         # every variable made or held so far, the stores and the arguments
+        lens:           contractions.GroupLengths,
+        setting:        _Setting,
+        form:           Literal['loop', 'scan'],
+        first_pairs:    Tuple[Tuple[str, Tuple[int, int]], ...],
+        sites_at_once:  bool,                   # True only on the uniform layout with jax arrays
+        dtype:          Any,
         xnp, xmap, xscan,
 ) -> Any:
     driver, step_name = rule.step
@@ -1970,7 +1984,8 @@ def _run(
                                                   kind=setting.kind)
     if driver == 'site':
         keep_W = setting.keep_W if _is_block(rule.name, setting.kind) else None     # a block row: summed or not
-        return xmap(_site_body(step_name, lens, order, form, first_pairs, keep_W), tuple(args))[0]
+        body = _site_body(step_name, lens, order, form, first_pairs, keep_W)
+        return (_at_all_sites(body)(tuple(args)) if sites_at_once else xmap(body, tuple(args)))[0]
     if driver in ('last', 'first'):                         # one step beyond a chain: args[0] is the chain
         site = -1 if driver == 'last' else 0
         chain, *others = args
@@ -2577,7 +2592,10 @@ def computed_names(
         incoming_left:   Union[Literal['open', 'ones'], NDArray] = 'ones',  # not read
         incoming_right:  Union[Literal['open', 'ones'], NDArray] = 'ones',  # not read
 
-        at_once: Optional[int] = None,  # not read
+        at_once:        Optional[int] = None,                      # not read
+        first_pairs:    Any = None,                                # not read
+        over_orders:    Optional[Literal['loop', 'scan']] = None,  # not read
+        sites_at_once:  bool = False,                              # not read
 ) -> FrozenSet[str]:  # the public names the call would compute
     '''The names of the variables a call of :py:func:`sampling_variables` with these arguments would compute: a pure
     query, which computes nothing. Its arguments are exactly an engine call's, so ``computed_names(*args, **kwargs)``
@@ -2586,7 +2604,7 @@ def computed_names(
     It reads the facts the engine reads, through the engine's own reading and its cached closure: which of ``y``,
     ``centers``, ``coordinates`` and ``core_directions`` are given (presence only, never the values), the call type
     of the frame (:py:func:`frame_form`), and ``held``'s filled slots. The sample, the two weights, the jet sizes,
-    ``at_once`` and every value are not read. It raises where the engine raises on those facts, with the engine's messages.
+    the settings of how the call runs and every value are not read. It raises where the engine raises on those facts, with the engine's messages.
 
     It returns the **public** names (the graph's private nodes are internals), as a ``frozenset``. A name that
     ``held`` fills is not in it, wanted or not: the engine reuses it and does not compute it. The sample ``'w'`` is not
@@ -2974,6 +2992,8 @@ def sampling_variables(
         first_pairs: Union[
             None, Mapping[str, Tuple[int, int]], Tuple[Tuple[str, Tuple[int, int]], ...]
         ] = None,  # string of a step -> the two operands contracted first; or its items, which are hashable; None = {}
+        over_orders:    Optional[Literal['loop', 'scan']] = None,  # products of jets; None = 'scan' if uniform, else 'loop'
+        sites_at_once:  bool = False,  # the per-site maps on the uniform layout with jax arrays; elsewhere nothing changes
 ) -> Tuple[Any, ...]:  # aligned with want; the form and shape of each variable: the table _SHAPES
     """The sampling variables ``want`` of a Tucker tensor train at a frame, sampled at input jets.
 
@@ -3093,6 +3113,15 @@ def sampling_variables(
         not in it follows the default rule, the pair with the smallest intermediate result
         (:py:func:`~t3toolbox.backend.base.contractions.contract`). It changes the memory and the time of the call, and its
         values only by rounding.
+    over_orders: str, optional
+        How two full jets are multiplied: ``'loop'`` over the orders, or ``'scan'`` over them
+        (:py:func:`~t3toolbox.backend.base.contractions.jet_contract`). ``None`` is ``'scan'`` on the uniform layout and ``'loop'``
+        on the ragged one. It trades run time against compile time: the loop tends to run faster on a GPU, and its
+        compiled program grows with the order. The values are the same to rounding.
+    sites_at_once: bool
+        How the uniform layout with jax arrays computes what each site makes on its own, such as ``xi``, ``eta`` and the
+        blocks: one site after another, or with ``True`` all at once, faster and with more working memory. The sweeps (``mu``,
+        ``nu``) go site by site either way. On the ragged layout, whose sites differ in shape, and on numpy it changes nothing.
 
     Returns
     -------
@@ -3110,7 +3139,7 @@ def sampling_variables(
         the base point; for a message of another size or stack, ``core_directions`` at a frame with a
         message that moves, a tilde part where the call has two seeds (``g`` and ``JtJp``), an end mask whose real length differs
         across ``C``, a held variable that is not a value or a sum with a leg open, and an entry of ``first_pairs`` that
-        is not a three-operand string of the steps with one of its three pairs.
+        is not a three-operand string of the steps with one of its three pairs; and for an unknown ``over_orders``.
     TypeError
         If ``order`` is not a tuple of integers, ``held`` is not a ``HeldVariables``, a boundary argument is
         not ``'ones'``, ``'open'``, an array or a ``BoundaryMessage`` (another string included), a block weight is a tuple or a
@@ -3227,6 +3256,8 @@ def sampling_variables(
     facts = _closure_facts(kind, frame, want, order, y, coordinates, core_directions, centers, held, incoming_right)
     order, want, uniform, call, held_names, w_given, messages, rules = facts
     first_pairs = _read_first_pairs(first_pairs)
+    if over_orders not in (None, 'loop', 'scan'):
+        raise ValueError("sampling_variables: over_orders is 'loop', 'scan' or None; got %r" % (over_orders,))
     stores = dict(zip(('D', 'L') if call == '_corewise' else ('D', 'U', 'L', 'R'), frame))
     read = {name for rule in rules for name in _deps(rule)}
     if uniform:                                         # first: a traced mask is refused in its own words
@@ -3316,7 +3347,8 @@ def sampling_variables(
             W_seq=W_seq, arrays=tuple(arrays), axes=tuple(axis for _, axis in arrays.values()),
             combined=tuple(_how_combined(name, held_names, rules, setting) for name in slice_want),
             statics=tuple(dict(kind=kind, want=slice_want, order=order, sum_over_samples=bool(sum_over_samples),
-                               first_pairs=first_pairs, **words).items()),
+                               first_pairs=first_pairs, over_orders=over_orders, sites_at_once=bool(sites_at_once),
+                               **words).items()),
             tail=(tuple(int(n) for n in frame[-2]), readonly_mask_copies(frame[-1])) if uniform else (), held=names)
         parts = iter(_run_in_sequence(in_sequence, tuple(value for value, _ in arrays.values()), use_jax))
         echo = _mask_variable('w', sample, setting) if uniform and w_given and 'w' in want else sample
@@ -3372,10 +3404,10 @@ def sampling_variables(
     m = len(order)
     lens = contractions.GroupLengths(P=m, W=len(inner.W), K=len(inner.K), C=len(inner.C))
     lens_no_K = dc.replace(lens, K=0)
-    form = 'scan' if uniform else 'loop'                   # over the orders: a real scan on the uniform layout
+    form = over_orders or ('scan' if uniform else 'loop')   # over the orders
     for rule in rules:
         values[rule.name] = _run(rule, values, lens if rule.carries_K else lens_no_K, inner, form, first_pairs,
-                                 dtype, xnp, xmap, xscan)
+                                 bool(sites_at_once and uniform and use_jax), dtype, xnp, xmap, xscan)
 
     # 8. the return, aligned with want; on the uniform layout every output selected, the 'w' echo included; the open
     #    legs in their places

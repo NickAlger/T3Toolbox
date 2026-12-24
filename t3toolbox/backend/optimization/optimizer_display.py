@@ -638,23 +638,24 @@ def make_newton_display(
     timed: list = []                     # this run's (timing, cg_iters) per timed row, for the closing table
 
     def errors(lm):
+        plan = bfit._keeping_nothing(lm.plan)
         if not denominators:
-            (y_bs,), _ = bfit.fit_variables(lm.frame, batch, ('y_block_norm_sq',), plan=lm.plan)
+            (y_bs,), _ = bfit.fit_variables(lm.frame, batch, ('y_block_norm_sq',), plan=plan)
             denominators['train'] = _host(y_bs)
             if val_batch is not None:
-                (y_bs,), _ = bfit.fit_variables(lm.frame, val_batch, ('y_block_norm_sq',), plan=lm.plan)
+                (y_bs,), _ = bfit.fit_variables(lm.frame, val_batch, ('y_block_norm_sq',), plan=plan)
                 denominators['val'] = _host(y_bs)
         own = lm.batch is batch                                         # the run's batch: its held r, no sweep
         if own:
-            (r_bs,), _ = bfit.fit_variables(lm.frame, batch, ('r_block_norm_sq',), plan=lm.plan, centers=lm.centers,
+            (r_bs,), _ = bfit.fit_variables(lm.frame, batch, ('r_block_norm_sq',), plan=plan, centers=lm.centers,
                                            held=lm.held)
         else:                                                           # another batch: a forward on it, never held
-            (r_bs,), _ = bfit.fit_variables(lm.frame, batch, ('r_block_norm_sq',), plan=lm.plan, centers=lm.centers)
+            (r_bs,), _ = bfit.fit_variables(lm.frame, batch, ('r_block_norm_sq',), plan=plan, centers=lm.centers)
         r_bs = _host(r_bs)
         train_err = relative_errors(r_bs, denominators['train'])
         val_err = None
         if val_batch is not None:
-            (r_val,), _ = bfit.fit_variables(lm.frame, val_batch, ('r_block_norm_sq',), plan=lm.plan,
+            (r_val,), _ = bfit.fit_variables(lm.frame, val_batch, ('r_block_norm_sq',), plan=plan,
                                             centers=lm.centers)                      # never the model's held
             val_err = relative_errors(_host(r_val), denominators['val'])
         return train_err, val_err

@@ -24,8 +24,8 @@ Update this table when a slice lands. A slice is done when its tests pass and it
 |---|---|---|
 | 1a | The engine runs the leading sample axes in sequence (`at_once=`) | done 2026-12-24: `sampling_variables(at_once=)`, section "The samples in sequence" of `sampling_variables.py`; tests `tests/test_samples_in_sequence.py` |
 | 1b | The plan record, from the optimizers to every engine call; chunking a batch | done 2026-12-24: `Plan` in `backend/optimization/fitting.py` (frontend `t3toolbox.fitting.Plan`), required by `fit_variables`; `batch.chunked(B)`; tests `tests/test_plan.py` |
-| 2 | The order hook: which pair first, a rule per backend, the carried jet's new default | done 2026-12-24: `contract(first=)`, `jet_contract(first_pairs=)`, `sampling_variables(first_pairs=)`, `sampling_steps.THREE_OPERAND_STEPS`; tests `tests/test_sampling_first_pairs.py`. Not yet a field of the plan record (slice 3) |
-| 3 | Three settings: loop or scan over jet orders; sites at once; what a model holds | not started |
+| 2 | The order hook: which pair first, a rule per backend, the carried jet's new default | done 2026-12-24: `contract(first=)`, `jet_contract(first_pairs=)`, `sampling_variables(first_pairs=)`, `sampling_steps.THREE_OPERAND_STEPS`; tests `tests/test_sampling_first_pairs.py` |
+| 3 | Three settings: loop or scan over jet orders; sites at once; what a model holds | done 2026-12-24: `sampling_variables(over_orders=, sites_at_once=)`; `Plan` has `first_pairs`, `over_orders`, `sites_at_once`, `hold`; `recomputed_names(model)`; tests `tests/test_sampling_settings.py`, `tests/test_plan.py` |
 | 4 | Choosing values: a plan within a memory budget, then a measured plan | not started |
 | 5 | Sharding | not started |
 | B | One compiled program per engine call, as a setting | after 1a; decide its default from the ledger |
@@ -218,6 +218,11 @@ stable body exists, measure whole fits with `harness/fit_ledger.py`, and decide 
 - One GPU type; synthetic, well-conditioned problems; operations, not converged fits.
 - In the whole-fit ledger, ragged reached a relative error of 0.70 where uniform reached 0.97 in the same 15 Newton
   steps at the top level. Not looked into.
+- With `hessian='switch'` (and probably any Gauss-Newton trust-region fit) the default trust radius is the length of
+  the Gauss-Newton Cauchy step, which is also the length of the first CG step, so rounding decides whether that step
+  counts as reaching the boundary and whether the radius doubles. Changing only `first_pairs` moved the third loss by
+  8% in one test case (slice 3's implementer; its combined test sets `tr_radius0` to stay off the tie). It predates
+  this work and is an algorithm matter: the maintainer's.
 - From the scouts, none acted on: `uniform_minimal` changed padded widths in one run although its docstring says they
   are kept; `_ZEROS` in `sampling_variables.py` is undefined in a dormant error path; the validation batch is not
   converted to jax under `use_jit`; a regularizer's strength is a compiled constant; the comment in `contractions.py`

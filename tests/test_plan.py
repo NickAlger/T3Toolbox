@@ -2,10 +2,11 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""The plan of a fit (``Plan``), and a batch in chunks (``batch.chunked(size)``).
+"""The plan of a fit (``Plan``), what a model holds under it, and a batch in chunks (``batch.chunked(size)``).
 
-Two statements. Every query of a fit is run under the plan it was given: each call of ``fit_variables`` in the
-optimization layer is reached, and what the engine receives is recorded. And a fit on the chunked batch is the fit on the
+Three statements. Every query of a fit is run under the plan it was given: each call of ``fit_variables`` in the
+optimization layer is reached, and what the engine receives is recorded. What a model holds changes which rows the engine
+runs, and no value. And a fit on the chunked batch is the fit on the
 batch: the same objective, derivatives and Newton steps to rounding, whatever the plan, with the padding contributing
 nothing. The flat batch under the default plan does not use the code under test. numpy; under jax, ``tests/test_dispatch.py``.
 """
@@ -36,6 +37,8 @@ from t3toolbox.fitting import ApplyBatch, EntriesBatch, Plan, ProbeBatch
 
 SHAPE, RANKS = (4, 5, 6), ((2, 3, 2), (1, 2, 2, 1))
 KINDS, LAYERS = ('probe', 'apply', 'entries'), ('ragged', 'uniform')
+SETTINGS = tuple(field.name for field in dc.fields(Plan) if field.name != 'hold')        # the engine's own
+MU, NU = 'PWCa,Caib,P~WCi->PWCb', 'Caib,P~WCi,PWKCb->PWKCa'                              # two steps
 
 
 def point(shape=SHAPE, ranks=RANKS, stack=()):
@@ -66,6 +69,12 @@ def weights_of(kind, n):
 
 def on_layer(layer, batch, x):
     return (batch, x) if layer == 'ragged' else (batch.pack(), ut3.UniformTuckerTensorTrain.from_t3(x))
+
+
+def all_settings():
+    """Every setting of a plan away from its default."""
+    return Plan(at_once=1, first_pairs={MU: (1, 2), NU: (0, 1)}, over_orders='loop', sites_at_once=True,
+                hold=Plan().hold + ('w_tilde', 'xi_tilde', 'mu_tilde', 'nu_L', 'nu_L_tilde'))
 
 
 def leaves(tree):
@@ -104,9 +113,9 @@ def sites():
 
 @contextlib.contextmanager
 def recorded():
-    """The calls made inside: ``queries``, the sites that called ``fit_variables``; ``engine``, the ``at_once`` of each call
-    of the engine."""
-    queries, engine = [], []
+    """The calls made inside: ``queries``, the sites that called ``fit_variables``; ``engine``, the settings each call
+    of the engine was given; ``wants``, the names each was asked for."""
+    queries, engine, wants = [], [], []
     query, call = bfit.fit_variables, sv.sampling_variables
 
     @functools.wraps(query)
@@ -116,14 +125,17 @@ def recorded():
 
     @functools.wraps(call)
     def sampling_variables(*args, **kwargs):
-        engine.append(kwargs.get('at_once', 'not given'))
+        engine.append(tuple(kwargs.get(name, 'not given') for name in SETTINGS))
+        wants.append(tuple(inspect.signature(call).bind(*args, **kwargs).arguments['want']))
         return call(*args, **kwargs)
     with mock.patch.object(bfit, 'fit_variables', fit_variables), mock.patch.object(sv, 'sampling_variables', sampling_variables):
-        yield queries, engine
+        yield queries, engine, wants
 
 
 class TestEveryQueryRunsUnderThePlan(Case):
-    PLAN = Plan(at_once=7)       # more than any batch has: one call of the engine for each query
+    PLAN = Plan(at_once=7,        # more than any batch has: one call of the engine for each query
+                first_pairs={MU: (1, 2)}, over_orders='scan', sites_at_once=True,
+                hold=sv.HeldVariables.slots())
 
     def runs(self, layer, plan):
         """The fits and models that between them make every query, as (name, thunk)."""
@@ -157,15 +169,27 @@ class TestEveryQueryRunsUnderThePlan(Case):
         yield 'point_objective', lambda: bfit.point_objective(
             fitting.backend_geometry(t3m.MANIFOLD, x), batch.data, x.data[:2], plan=plan)
 
+    def check_only_a_build_asks_for_more(self, queries, wants):
+        """A query whose held variables nobody keeps asks the engine for its own names: nothing is made to be thrown away."""
+        self.assertEqual(len(queries), len(wants))              # one call of the engine for each query, in order
+        for (site, want), asked in zip(queries, wants):
+            own = ('f', 'y_norm_sq') if want == ('f_resolution',) else want
+            if site == '_local_model_phases':
+                self.assertEqual(asked[:len(own)], own)
+                self.assertGreater(len(asked), len(own))
+            else:
+                self.assertEqual(asked, own, site)
+
     def test_every_query(self):
         for layer in LAYERS:
             reached = set()
             for name, run in self.runs(layer, self.PLAN):
                 with self.subTest(layer=layer, run=name):
-                    with recorded() as (queries, engine), contextlib.redirect_stdout(io.StringIO()):
+                    with recorded() as (queries, engine, wants), contextlib.redirect_stdout(io.StringIO()):
                         run()
                     self.assertGreater(len(engine), 0)
-                    self.assertEqual(set(engine), {self.PLAN.at_once})
+                    self.check_only_a_build_asks_for_more(queries, wants)
+                    self.assertEqual(set(engine), {tuple(getattr(self.PLAN, name) for name in SETTINGS)})
                     reached.update(queries)
             with self.subTest(layer=layer):
                 self.assertGreater(len(sites()), 15)
@@ -174,9 +198,10 @@ class TestEveryQueryRunsUnderThePlan(Case):
     def test_no_plan_is_the_default_plan(self):
         for name, run in self.runs('ragged', None):
             with self.subTest(run=name):
-                with recorded() as (_, engine), contextlib.redirect_stdout(io.StringIO()):
+                with recorded() as (queries, engine, wants), contextlib.redirect_stdout(io.StringIO()):
                     run()
-                self.assertEqual(set(engine), {None})
+                self.check_only_a_build_asks_for_more(queries, wants)
+                self.assertEqual(set(engine), {(None, (), None, False)})
 
     def test_the_plan_is_required_where_it_could_be_dropped(self):
         for function in (bfit.fit_variables, bfit.LocalModel, bfit._local_model_phases, bfit._point_objective_parts):
@@ -186,8 +211,127 @@ class TestEveryQueryRunsUnderThePlan(Case):
     def test_a_plan_is_a_value(self):
         self.assertEqual((Plan(at_once=1), hash(Plan(at_once=1))), (Plan(at_once=1), hash(Plan(at_once=1))))
         self.assertNotEqual(Plan(at_once=1), Plan())
+        one, two = Plan(first_pairs={MU: (1, 2), NU: (0, 1)}), Plan(first_pairs={NU: (0, 1), MU: (1, 2)})
+        self.assertEqual((one, hash(one), one.first_pairs), (two, hash(two), two.first_pairs))
+        self.assertEqual(Plan(hold=['mu', 'xi']), Plan(hold=('mu', 'xi')))
+        for name, value in dict(first_pairs={MU: (0, 1)}, over_orders='loop', sites_at_once=True, hold=()).items():
+            self.assertNotEqual(Plan(**{name: value}), Plan())
         with self.assertRaises(dc.FrozenInstanceError):
             Plan().at_once = 1
+
+    def test_what_is_refused(self):
+        for wrong, message in ((dict(hold=('mu', 'mu_tidle')), "hold names 'mu_tidle'"), (dict(hold=('w',)), "hold names 'w'"),
+                               (dict(first_pairs={'ab,bc->ac': (0, 1)}), "'ab,bc->ac'")):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, message):
+                Plan(**wrong)
+
+
+# --------------------------------------------------------------------------------------------------
+# What a model holds
+# --------------------------------------------------------------------------------------------------
+@contextlib.contextmanager
+def rows_run():
+    """The rows the engine runs inside."""
+    rows, run = [], sv._run
+
+    def recording(rule, *args, **kwargs):
+        rows.append(rule)
+        return run(rule, *args, **kwargs)
+    with mock.patch.object(sv, '_run', recording):
+        yield rows
+
+
+class TestWhatAModelHolds(Case):
+
+    def cases(self):
+        for kind, layer, geometry in itertools.product(KINDS, LAYERS, (t3m.MANIFOLD, t3m.COREWISE)):
+            with self.subTest(kind=kind, layer=layer, geometry=type(geometry).__name__):
+                batch, x = on_layer(layer, batch_of(kind, 6, point(), **weights_of(kind, 6)), point())
+                yield kind, geometry, lambda hessian, **plan: fitting.local_model(geometry, batch, x, hessian=hessian,
+                                                                                 plan=Plan(**plan))
+
+    def test_the_values(self):
+        """With nothing held, with what an exact product recomputes, and with every name there is."""
+        for kind, geometry, model in self.cases():
+            more = Plan().hold + tuple(fitting.recomputed_names(model('exact')))
+            for hessian in ('gauss_newton', 'exact'):
+                plain = model(hessian)
+                p = geometry.randn(plain.frame if geometry is t3m.MANIFOLD else plain.base_point)
+
+                def values(m):
+                    exact = [m.curvature_quadratic(p), m.curvature_hessian(p).coordinates] if m.is_exact else []
+                    return [m.objective_value, m.residual, m.gradient.coordinates, m.jacobian(p), m.gn_hessian(p).coordinates,
+                            m.hessian(p).coordinates, m.gn_quadratic(p), m.quadratic(p)] + exact
+                expected = values(plain)
+                for hold in ((), more, sv.HeldVariables.slots()):
+                    for at_once in (None, 0):
+                        with self.subTest(hessian=hessian, hold=len(hold), at_once=at_once):
+                            self.assert_close(values(model(hessian, hold=hold, at_once=at_once)), expected)
+
+    def test_the_default(self):
+        """Of the five names, those the build computes anyway: none is computed that nothing reads."""
+        for kind, geometry, model in self.cases():
+            for hessian in ('gauss_newton', 'exact'):
+                with rows_run() as rows:
+                    held = model(hessian).held.keys()
+                self.assertEqual(held, ('xi', 'mu', 'nu', 'eta', 'r') if kind == 'probe' else ('xi', 'mu', 'r'))
+                with rows_run() as fewest:
+                    model(hessian, hold=())
+                self.assertEqual({rule.name for rule in rows}, {rule.name for rule in fewest})
+
+    def test_an_exact_product_runs_only_what_depends_on_the_direction(self):
+        sweeps = lambda rows: sum(rule.step[0] in ('left', 'right') for rule in rows)
+        for kind, geometry, model in self.cases():
+            nu = 'nu_L' if geometry is t3m.MANIFOLD else 'nu'
+            expected = {'w_tilde', nu + '_tilde'} | ({'xi_tilde', 'mu_tilde'} if kind == 'probe' else set())
+            expected |= {'nu_L'} if kind == 'probe' and geometry is t3m.MANIFOLD else set()
+            first = model('exact')
+            p = geometry.randn(first.frame if geometry is t3m.MANIFOLD else first.base_point)
+            for hold in (Plan().hold, ()):
+                before = model('exact', hold=hold)
+                names = fitting.recomputed_names(before)
+                after = model('exact', hold=hold + tuple(names))
+                with rows_run() as rows:
+                    before.hessian(p)
+                with rows_run() as fewer:
+                    after.hessian(p)
+                with self.subTest(hold=hold):
+                    self.assertTrue(all(rule.carries_K for rule in fewer))
+                    self.assertEqual({rule.name for rule in fewer}, {rule.name for rule in rows if rule.carries_K})
+                    self.assertEqual(fitting.recomputed_names(after), {})
+                    if hold:
+                        self.assertEqual(set(names), expected)
+                        self.assertEqual({rule.name for rule in rows if not rule.carries_K}, expected)
+                        dropped = {('probe', True): 3, ('probe', False): 2}.get((kind, geometry is t3m.MANIFOLD), 1)
+                        self.assertEqual(sweeps(rows) - sweeps(fewer), dropped)
+                    for name, numbers in names.items():
+                        self.assertEqual(sum(a.size for a in leaves(after.held[name])), 6 * numbers, name)     # 6 samples
+
+    def test_a_gauss_newton_product_recomputes_nothing(self):
+        for kind, geometry, model in self.cases():
+            self.assertEqual(fitting.recomputed_names(model('gauss_newton')), {})
+            names = fitting.recomputed_names(model('gauss_newton', hold=()))
+            self.assertEqual(set(names), {'xi', 'mu', 'nu', 'eta'} if kind == 'probe' else {'xi', 'mu'})
+
+    def test_with_one_mode(self):
+        """On the manifold at ``d = 1`` the curvature term vanishes, and an exact product is a Gauss-Newton one."""
+        x = point((4,), ((1,), (1, 1)))
+        batch = ProbeBatch((), [np.random.randn(5, 4)], [np.random.randn(5, 4)])
+        self.assertEqual(fitting.recomputed_names(fitting.local_model(t3m.MANIFOLD, batch, x, hessian='exact')), {})
+
+
+class TestAllSettingsTogether(Case):
+
+    def test_newton(self):
+        for kind, layer, hessian in itertools.product(KINDS, LAYERS, ('exact', 'switch')):
+            with self.subTest(kind=kind, layer=layer, hessian=hessian):
+                batch, x = on_layer(layer, batch_of(kind, 90, point(), noise=0.05), point())
+                # a radius of our own: the default one is the length of the first Gauss-Newton step, a tie that rounding decides
+                run = lambda b, plan: optimizers.newton_cg(t3m.MANIFOLD, b, x, hessian=hessian, max_newton=3, plan=plan,
+                                                           tr_radius0=100.0)
+                (x1, one), (x2, two) = run(batch, None), run(batch.chunked(16), all_settings())
+                self.assert_close(np.array(two['losses']), np.array(one['losses']), 1e-8)
+                self.assert_close(x2.to_dense(), x1.to_dense(), 1e-8)
 
 
 # --------------------------------------------------------------------------------------------------

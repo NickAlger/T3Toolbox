@@ -487,6 +487,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **frame sweep** (`sweep`, `held`, `HeldVariables`; lean `(xi, mu)`, full `(xi, mu, nu, eta)`). The
   frame's edge variables for a sample, computed once per local model and reused by every `J`/`Jᵀ`.
   [Frame-sweep reuse](fitting_and_optimization.md#43-frame-sweep-reuse-inner-iterations-are-cheap)
+- **`hold`** (of `Plan`). The engine's variables that a model computes when it is built and keeps, in `model.held`, for its later
+  queries. `recomputed_names(model)` lists what else a Hessian product computes again in each CG iteration.
+  [The settings of a plan](fitting_and_optimization.md#26-the-settings-of-a-plan)
 - **Jacobian** (`J: T → Y*`, `Jᵀ: Y → T*`). The derivative of the sampling map at the point, on tangent vectors, and
   its transpose; `J p` is the same for every representative of `p`. `Jᵀ M r` is the gradient, a covector.
   [The one idea](fitting_and_optimization.md#1-the-one-idea-a-fit-factors-into-four-orthogonal-axes)
@@ -510,12 +513,14 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **one-hole / two-hole sweep** (`corewise_hessian`, `t3_<kind>_corewise_hessian`). One-hole: leave one core out (the
   corewise transpose). Two-hole: its derivative along a core direction, a second core replaced by its direction; the
   exact Hessian's sampling term. [Math note](exact_hessian_two_hole.pdf)
+- **`over_orders`** (of `sampling_variables` and `jet_contract`). How two full jets are multiplied: a `'loop'` over the orders or a
+  `'scan'`. [Loops over the jet orders, and over the sites](sampling_variables.md#loops-over-the-jet-orders-and-over-the-sites)
 - **perturbation vectors** (`pp`; also: directions `P`, perturbation directions). The `d` vectors along which the
   derivatives are taken, one direction per sample, on the same stack `W` as `ww` or `index`.
   [Symmetric directional derivatives](entries_apply_probe.md#symmetric-directional-derivatives-a-fourth-dimension)
 - **plan** (`Plan`, `plan=`). How the engine runs the queries of a fit: settings that change its memory and time, and its
-  numbers only by rounding, as one record that the optimizers and `local_model` take (today `at_once`).
-  [Many samples in little memory](fitting_and_optimization.md#25-many-samples-in-little-memory)
+  numbers only by rounding, as one record that the optimizers and `local_model` take.
+  [The settings of a plan](fitting_and_optimization.md#26-the-settings-of-a-plan)
 - **probe** (`probe`, `t3_probe`, `tv_probe`). Contract all modes but one, for each mode in turn: `d` vectors per
   sample. "A probe" also means one sample row. [The three operations](entries_apply_probe.md#1-the-three-operations-precisely)
 - **probe vectors** (`ww`, `w_i`; also: test vectors, measurement vectors, probe rows). A length-`d` list of arrays
@@ -540,6 +545,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Entries, applies, probes](entries_apply_probe.md)
 - **sampling operations** (`entries`, `apply`, `probe`). The three ways to evaluate the represented tensor without
   forming it, by contraction with vectors in all or all-but-one modes. [Entries, applies, probes](entries_apply_probe.md)
+- **`sites_at_once`** (of `sampling_variables`). On the uniform layout with jax, what each site makes on its own computed for all
+  sites at once. [Loops over the jet orders, and over the sites](sampling_variables.md#loops-over-the-jet-orders-and-over-the-sites)
 - **`sum_over_samples`**. Transpose flag. `True` sums the sample stack `W`, giving the Gauss-Newton gradient `Jᵀr`
   (the default of the tangent and corewise transposes); `False` keeps `W` as an output stack (the default of the
   ambient transposes, where `True` folds `W` into the CP rank). [Transposes and `sum_over_samples`](batching_and_stacking.md#11-transposes-adjoints-and-sum_over_samples)

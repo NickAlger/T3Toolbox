@@ -118,7 +118,7 @@ from t3toolbox.backend.sampling.data_preparation import (    # reachable here un
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, TypeMatch, match_types
 
-__all__ = ['LocalModel', 'local_model',
+__all__ = ['LocalModel', 'local_model', 'recomputed_names',
            'ProbeBatch', 'ApplyBatch', 'EntriesBatch', 'Plan', 'augmented_start',
            # derivative data and the data metric (the backend functions)
            'probe_derivatives_to_taylor', 'apply_derivatives_to_taylor', 'probe_taylor_to_derivatives',
@@ -1316,7 +1316,7 @@ def local_model(
     shared geometry, ``geometry.riesz(model.gradient)``, each group's mean). ``misfit_scale``, ``gamma``, makes it the
     model of ``gamma * misfit + rho``: a stochastic optimizer's estimate of the full batch's misfit from a drawn one
     (:py:func:`~t3toolbox.backend.optimization.fitting.local_model`); ``None`` is 1. ``plan`` (:py:class:`Plan`) says how
-    the engine runs the model's queries.
+    the engine runs the model's queries, and what the model holds.
 
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
@@ -1368,6 +1368,28 @@ def local_model(
     elif not manifold:                       # corewise: the base point is the point, the caller's (tied) object
         model.__dict__['_frame'] = x
     return model
+
+
+def recomputed_names(
+        model: LocalModel,  # its geometry, batch, point and Hessian mode, and what it holds
+) -> Dict[str, int]:        # name -> the numbers it would hold per sample, in the order they are computed
+    '''The variables that every Hessian product of ``model`` computes again although they do not depend on the direction, each
+    with the numbers it would hold per sample: what to add to a plan's ``hold`` (:py:class:`Plan`) where there is memory for it.
+    The backend's :py:func:`~t3toolbox.backend.optimization.fitting.recomputed_names`, of the frontend model.
+
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.manifold as t3m
+    >>> import t3toolbox.fitting as fitting
+    >>> np.random.seed(0)
+    >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> batch = fitting.ApplyBatch((), [np.random.randn(20, N) for N in x.shape], np.random.randn(20))
+    >>> print(fitting.recomputed_names(fitting.local_model(t3m.MANIFOLD, batch, x)))
+    {}
+    >>> print(fitting.recomputed_names(fitting.local_model(t3m.MANIFOLD, batch, x, hessian='exact')))
+    {'w_tilde': 1, 'nu_L_tilde': 5}
+    '''
+    return fb.recomputed_names(model.backend)
 
 
 def augmented_start(

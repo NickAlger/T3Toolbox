@@ -304,7 +304,7 @@ def _zero_reference_gnorm(
     One query wanting ``g`` at ``(frame0, centers0)``, then its Riesz image: the cost of one Newton gradient. The
     centers are zero, so the point is the zero tensor exactly and the residual there is ``z(0) - y = -y``. A regularizer is not included: its gradient vanishes at the zero tensor, so the
     reference is the data-gradient scale alone."""
-    (g,), _ = bfit.fit_variables(frame0, batch, ('g',), plan=plan, centers=centers0)
+    (g,), _ = bfit.fit_variables(frame0, batch, ('g',), plan=bfit._keeping_nothing(plan), centers=centers0)
     g = geom.riesz(frame0, g, aux=geom.precompute(frame0, centers0))
     return float(geom.inner(frame0, g, g)) ** 0.5
 
@@ -1170,8 +1170,8 @@ def _objective_resolution(
     sizes the point-route values the acceptance compares (D9) as well."""
     eps = _resolution_eps(lm.f)
     rho = 0.0 if regularization is None else abs(float(regularization))
-    (f_resolution,), _ = bfit.fit_variables(lm.frame, lm.batch, ('f_resolution',), plan=lm.plan, centers=lm.centers,
-                                            held=lm.held)
+    (f_resolution,), _ = bfit.fit_variables(lm.frame, lm.batch, ('f_resolution',), plan=bfit._keeping_nothing(lm.plan),
+                                            centers=lm.centers, held=lm.held)
     return float(f_resolution) + eps * rho
 
 
