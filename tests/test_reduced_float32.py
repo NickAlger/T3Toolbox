@@ -69,6 +69,8 @@ class TestReducedFloat32(unittest.TestCase):
         fits = dict(_fits(use_jit=True))
         fits['gradient_descent'] = lambda: topt.gradient_descent(t3m.MANIFOLD, batch, x0.to_jax(), n_iter=1)  # eager jax
         before = jax.config.jax_default_matmul_precision
+        before_x64 = jax.config.jax_enable_x64      # another test of the same process may have switched it on
+        jax.config.update('jax_enable_x64', False)
         try:
             for setting in (None, 'highest'):
                 jax.config.update('jax_default_matmul_precision', setting)
@@ -83,6 +85,7 @@ class TestReducedFloat32(unittest.TestCase):
                         self.assertEqual(caught[0].filename, __file__)   # points at the caller's line
         finally:
             jax.config.update('jax_default_matmul_precision', before)
+            jax.config.update('jax_enable_x64', before_x64)
 
     @unittest.skipUnless(jax_available, 'needs jax')
     def test_x64_fit_passes_float64(self):
