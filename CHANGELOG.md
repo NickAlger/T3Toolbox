@@ -549,6 +549,9 @@ All notable changes to T3Toolbox are documented here. The format follows
   model computes when it is built and gives back to every later query. `recomputed_names(model)` lists the variables that each exact Hessian product
   computes again although they do not depend on the direction, with their memory; on `hold` they are computed once (`docs/fitting_and_optimization.md` §2.6).
   Only a model's build asks the engine for them: a trial point's objective, for one, no longer makes arrays that nobody keeps.
+- **`plan_within` chooses the chunk size and the hold list for the memory you have**: `plan, B, account = fitting.plan_within(geometry, batch, x0, memory=60e9)`,
+  then `newton_cg(geometry, batch.chunked(B), x0, plan=plan)`. It reads the working memory of the fit's queries from XLA on jax, without running
+  them, and from small runs on numpy, and returns the memory it predicts (`docs/fitting_and_optimization.md` §2.7).
 - **A warning when a fit runs in reduced-precision float32 on a GPU.** On some GPUs (measured on an NVIDIA A100) jax's
   default computes float32 matrix products to about three digits. `newton_cg`, `mc_sgd`, `adam` and `gradient_descent`
   now warn when a fit is about to run in float32 on a GPU with `jax_default_matmul_precision` unset, and name the two

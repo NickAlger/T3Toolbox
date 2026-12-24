@@ -118,7 +118,7 @@ from t3toolbox.backend.sampling.data_preparation import (    # reachable here un
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, TypeMatch, match_types
 
-__all__ = ['LocalModel', 'local_model', 'recomputed_names',
+__all__ = ['LocalModel', 'local_model', 'recomputed_names', 'plan_within',
            'ProbeBatch', 'ApplyBatch', 'EntriesBatch', 'Plan', 'augmented_start',
            # derivative data and the data metric (the backend functions)
            'probe_derivatives_to_taylor', 'apply_derivatives_to_taylor', 'probe_taylor_to_derivatives',
@@ -1390,6 +1390,45 @@ def recomputed_names(
     {'w_tilde': 1, 'nu_L_tilde': 5}
     '''
     return fb.recomputed_names(model.backend)
+
+
+def plan_within(
+        geometry:     Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
+        batch:        Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
+        x0:           Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # the start of the fit
+        memory:       Union[int, float],                    # bytes, for the batch and the fit
+        regularizer:  Optional[Regularizer] = None,
+        hessian:      str = 'gauss_newton',                 # or 'exact' or 'switch' (case-insensitive): newton_cg's
+        plan:         Optional[Plan] = None,                # where to start: its hold list, and the settings to keep; None = Plan()
+        enough:       Optional[Union[int, float]] = 4e9,    # bytes of working memory past which B does not grow; None: no end
+) -> Tuple[
+    Plan,             # the plan
+    Optional[int],    # B: fit batch.chunked(B); None: fit the batch as it is
+    Dict[str, int],   # the memory it predicts, in bytes
+]:
+    '''A plan, and a chunk size ``B``, for a fit within ``memory`` bytes: a hold list, and as many samples at a time as fit, with no
+    fit run and the batch unchanged. Fit ``batch.chunked(B)`` with the plan, or the batch as it is where ``B`` is ``None``. The backend's
+    :py:func:`~t3toolbox.backend.optimization.fitting.plan_within`, whose docstring says how it chooses and what the account counts,
+    for an optimizer's arguments. The arrays decide what is measured: for a fit with ``use_jit=True`` pass jax arrays
+    (``x0.to_jax()``, and a batch made of them).
+
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.manifold as t3m
+    >>> import t3toolbox.fitting as fitting
+    >>> import t3toolbox.optimizers as optimizers
+    >>> np.random.seed(0)
+    >>> target, x0 = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
+    >>> ww = [np.random.randn(100000, N) for N in target.shape]
+    >>> batch = fitting.ApplyBatch((), ww, target.apply(ww))                    # 13 MB
+    >>> plan, B, account = fitting.plan_within(t3m.MANIFOLD, batch, x0, memory=40e6)
+    >>> print(B < 100000, sorted(account))
+    True ['batch', 'held', 'hold_given_up', 'total', 'working']
+    >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch.chunked(B), x0, plan=plan, max_newton=2)
+    '''
+    match_types(plan_within, locals(), given=fb._jets_given(batch), first=('x0',), notes=_width_note(batch, x0))
+    geom, x0, bbatch, _ = prepare_fit(geometry, batch, x0, 'plan_within')
+    return fb.plan_within(geom, bbatch, x0.data[:2], memory, regularizer, hessian, plan, enough)
 
 
 def augmented_start(

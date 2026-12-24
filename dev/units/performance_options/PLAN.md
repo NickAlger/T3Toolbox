@@ -26,7 +26,8 @@ Update this table when a slice lands. A slice is done when its tests pass and it
 | 1b | The plan record, from the optimizers to every engine call; chunking a batch | done 2026-12-24: `Plan` in `backend/optimization/fitting.py` (frontend `t3toolbox.fitting.Plan`), required by `fit_variables`; `batch.chunked(B)`; tests `tests/test_plan.py` |
 | 2 | The order hook: which pair first, a rule per backend, the carried jet's new default | done 2026-12-24: `contract(first=)`, `jet_contract(first_pairs=)`, `sampling_variables(first_pairs=)`, `sampling_steps.THREE_OPERAND_STEPS`; tests `tests/test_sampling_first_pairs.py` |
 | 3 | Three settings: loop or scan over jet orders; sites at once; what a model holds | done 2026-12-24: `sampling_variables(over_orders=, sites_at_once=)`; `Plan` has `first_pairs`, `over_orders`, `sites_at_once`, `hold`; `recomputed_names(model)`; tests `tests/test_sampling_settings.py`, `tests/test_plan.py` |
-| 4 | Choosing values: a plan within a memory budget, then a measured plan | not started |
+| 4a | Choosing values: a plan within a memory budget | done 2026-12-24: `plan_within(geometry, batch, x0, memory=)` returns the plan, the chunk size and the memory it predicts; tests `tests/test_plan_within.py`. Not run on a GPU |
+| 4b | Choosing values: a measured plan | not started; needs a GPU machine to judge it. The harness (`design_session_2026-12/harness/`) is its core and must first be ported to the library's own settings (it sets prototype hooks and calls `fit_variables` without a plan) |
 | 5 | Sharding | not started |
 | B | One compiled program per engine call, as a setting | after 1a; decide its default from the ledger |
 | Docs | Ragged against uniform; the float32 warning and the two GPU settings | done 2026-12-24 (`docs/howdoi/gpu.md`, `ragged_uniform.md`, the warning in `t3toolbox/optimizers.py`) |
@@ -197,6 +198,20 @@ stable body exists, measure whole fits with `harness/fit_ledger.py`, and decide 
   some case says so as a limitation.
 - New names: search `docs/glossary.md` first. `at_once` and the record's name are the orchestrating session's
   choices and are flagged in its report.
+
+## Found while building, to do next
+
+- **`newton_cg` keeps the previous model alive while it builds the next** (through the last `NewtonInfo`), so what a
+  model holds is in memory twice. `plan_within` counts it twice (`total = batch + 2 * held + working`). Releasing the
+  old model before the build would halve it; then revisit that formula.
+- **On jax the build makes one more copy of what it holds.** The sequence driver (`_run_in_sequence`) creates its
+  zero-filled result arrays outside the compiled scan, so they and the scan's output exist together. Creating them
+  inside one compiled program removes it; this is also the first step of slice B.
+- **On jax 0.4.30, outside `jit`, the sequence driver's scan returns a copy of its unchanged arguments** (the batch and
+  the held arrays); jax 0.10 passes them as constants. `plan_within` does not count it.
+- `plan_within` measures at chunks of 256 and 1024, where XLA's dot merger doubles the scratch of jets (finding B12),
+  so with the merger on it may return half the chunk that fits: the safe side. Compiling once more at the chosen
+  chunk would remove it.
 
 ## To revisit after this arc
 

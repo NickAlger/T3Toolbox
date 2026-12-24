@@ -4258,6 +4258,58 @@ class TestPlanUnderJit(unittest.TestCase):
 
 
 @unittest.skipUnless(HAS_JAX, "jax not available")
+class TestPlanWithinOnJax(unittest.TestCase):
+    """``fitting.plan_within`` on jax arrays: what it predicts for the chunk size it returns, against XLA's own figures for each
+    query compiled at that size, and the arrays a model then holds. The choice itself: ``tests/test_plan_within.py``."""
+
+    def setUp(self):
+        np.random.seed(0)
+        self.addCleanup(_release_jax_programs)
+
+    def check(self, kind, layer, hessian, times_the_batch=None):
+        import test_plan as tp
+        import test_plan_within as tw
+        batch, x = tp.on_layer(layer, tp.batch_of(kind, 3000, tp.point()), tp.point())
+        on_jax = jax.tree_util.tree_map(jnp.asarray, (batch, x))
+        holds = times_the_batch is None                              # the memory binds, or only the cap on the working memory
+        memory, enough = (1e9, 3e6) if holds else (times_the_batch * tw.bytes_of_batch(batch), None)
+        with unittest.mock.patch.object(bfit, '_measured_memory', side_effect=AssertionError('nothing is run')):
+            plan, B, account = fitting.plan_within(t3m.MANIFOLD, *on_jax, memory, hessian=hessian, enough=enough)
+        self.assertIsNotNone(B)
+        self.assertEqual((plan.at_once, plan.hold), (1, bfit.Plan().hold if holds else ()))
+        self.assertLessEqual(account['total'], memory)
+
+        chunks, x = on_jax[0].chunked(B), on_jax[1]
+        build = lambda batch, cores: fitting.local_model(t3m.MANIFOLD, batch, dc.replace(x, **cores), hessian=hessian, plan=plan).backend
+        cores = {f.name: getattr(x, f.name) for f in dc.fields(x)[:2]}
+        model = build(chunks, cores)
+        held = tw.bytes_held(model)
+        self.assertEqual((account['batch'], account['held']), (tw.bytes_of_batch(chunks), held))
+        scratch = lambda fn, *args: jax.jit(fn).lower(*args).compile().memory_analysis().temp_size_in_bytes
+        g = model.gradient
+        queries = [scratch(build, chunks, cores) + held, scratch(lambda m: m.gradient, model), scratch(bfit.LocalModel.hvp, model, g)]
+        self.assertLess(abs(account['working'] - max(queries)), 0.15 * max(queries))
+        self.assertEqual(account['total'], account['batch'] + 2 * held + account['working'])
+        return batch, x, chunks, plan
+
+    def test_a_uniform_exact_fit_of_probes(self):
+        self.check('probe', 'uniform', 'exact')
+
+    def test_a_ragged_exact_fit_of_applies(self):
+        self.check('apply', 'ragged', 'exact')
+
+    def test_a_uniform_fit_of_entries(self):
+        self.check('entries', 'uniform', 'gauss_newton', 6)
+
+    def test_a_ragged_fit_of_probes(self):
+        """And the fit itself, on jax with the plan returned, is the plain numpy fit."""
+        batch, x, chunks, plan = self.check('probe', 'ragged', 'gauss_newton', 3)
+        fit = lambda *args, **kw: topt.newton_cg(t3m.MANIFOLD, *args, max_newton=2, **kw)[0].to_dense()
+        got, want = fit(chunks, x, plan=plan, use_jit=True), fit(batch, x.to_numpy())
+        self.assertLess(norm(np.asarray(got) - want), 1e-8 * norm(want))
+
+
+@unittest.skipUnless(HAS_JAX, "jax not available")
 class TestSwitchNewton(unittest.TestCase):
     """The Gauss-Newton-to-exact switch plan's jax rows (x64 on in this module): T5 (the rounding gate at float32, under
     use_jit with x64 off) and T9 (jax in, jax out; the Gauss-Newton phase runs the Gauss-Newton CG program, so a

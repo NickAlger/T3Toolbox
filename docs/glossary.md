@@ -521,6 +521,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **plan** (`Plan`, `plan=`). How the engine runs the queries of a fit: settings that change its memory and time, and its
   numbers only by rounding, as one record that the optimizers and `local_model` take.
   [The settings of a plan](fitting_and_optimization.md#26-the-settings-of-a-plan)
+- **`plan_within`**. Chooses a plan and a chunk size `B` for a fit within a number of bytes, and returns them with an account of the
+  memory it predicts. [The memory you have](fitting_and_optimization.md#27-the-chunk-size-and-the-hold-list-for-the-memory-you-have)
 - **probe** (`probe`, `t3_probe`, `tv_probe`). Contract all modes but one, for each mode in turn: `d` vectors per
   sample. "A probe" also means one sample row. [The three operations](entries_apply_probe.md#1-the-three-operations-precisely)
 - **probe vectors** (`ww`, `w_i`; also: test vectors, measurement vectors, probe rows). A length-`d` list of arrays

@@ -290,6 +290,7 @@ zero:
   `n = batch.n_measurements`, padding included, `n / b` keeps the estimate unbiased.
 - **What is not bounded:** the batch itself, and what a model holds for each sample, stay in memory. `Plan(hold=())` holds
   nothing, and each product then computes it again.
+- **Which `B`:** [`plan_within`](#27-the-chunk-size-and-the-hold-list-for-the-memory-you-have) chooses it for a memory budget.
 
 ### 2.6 The settings of a plan
 
@@ -322,6 +323,50 @@ True
 A name is skipped where it would not help: the kind or the geometry does not have it, it depends on a direction, or neither the
 model's gradient nor its Hessian product reads it. So one list serves probes, applies and entries, and both phases of
 `hessian='switch'`. A name that is no variable of the engine raises.
+
+### 2.7 The chunk size and the hold list for the memory you have
+
+`plan_within` chooses both, for a budget in bytes:
+
+```python
+>>> lots = fitting.ApplyBatch((), [np.random.randn(100000, N) for N in A.shape], np.random.randn(100000))
+>>> plan, B, account = fitting.plan_within(t3m.MANIFOLD, lots, x0, memory=40e6)
+>>> print(B is not None, account['total'] <= 40e6)
+True True
+>>> chunks = lots.chunked(B)                                         # then newton_cg(t3m.MANIFOLD, chunks, x0, plan=plan)
+
+```
+
+Give it what the fit will be given: the geometry, the start, the regularizer and the `hessian=` mode. `plan=` is where to start: its
+`hold` is kept if there is room, its other settings always. `B` is `None` when the whole batch fits at once; then fit the batch as
+it is. If nothing fits, it raises, with the memory of the batch alone and of the smallest plan.
+
+`B` is the largest that fits. The hold list is given up (`hold=()`) before the chunk shrinks: on a GPU, holding
+nothing made a Gauss-Newton product about a sixth slower, and a small chunk made it several times slower. `B` stops growing where the
+working memory reaches `enough`, 4 GB by default, since larger chunks were no faster. That was measured on one kind of GPU, an NVIDIA A100;
+`enough=None` removes the limit.
+
+The account is the prediction, in bytes:
+
+| Entry | What it counts |
+|---|---|
+| `'batch'` | the batch in its chunks, with its padding |
+| `'held'` | what a model holds: `plan.hold`, for every sample |
+| `'working'` | the most that one query takes besides: building the model, the gradient, or a Hessian product |
+| `'total'` | `batch + 2 * held + working`; twice, since an optimizer keeps the last model while it builds and uses the next |
+| `'hold_given_up'` | 1 if the hold list was given up, else 0 |
+
+The batch and what is held are exact. The working memory is an estimate, from two small chunk sizes. **On jax arrays** the queries are compiled and
+not run, and XLA says what memory each needs; on a GPU its figures came within 7% of the real peak. **On numpy arrays** they are run on
+a few samples and their peak is measured. For a fit with `use_jit=True`, pass jax arrays. A call takes from seconds to a minute.
+
+What the account leaves out, and the budget should leave room for:
+
+- your other arrays, the batch before it was chunked among them, if you keep it;
+- arrays of the size of the point: its frame, and the vectors of CG;
+- other devices: it sizes one, with the whole batch on it;
+- jax's own reserve. By default jax takes most of a GPU's memory at the start, whatever the fit needs; that is
+  [jax's setting](https://docs.jax.dev/en/latest/gpu_memory_allocation.html), and yours to change.
 
 ---
 

@@ -25,7 +25,9 @@ from typing import Annotated, Any, Callable, Dict, List, Literal, Mapping, Optio
 
 import dataclasses as dc
 import functools as ft
+import gc
 import time
+import tracemalloc
 
 import numpy as np
 
@@ -66,6 +68,7 @@ __all__ = [
     'CurvatureState',
     'local_model',
     'recomputed_names',
+    'plan_within',
     'point_objective',
     'flat_draw',
     'ragged_minimal',
@@ -1201,6 +1204,234 @@ def recomputed_names(
     def count(shape):                                                       # a shape, or a tuple of them over the index
         return math.prod(shape) if all(isinstance(n, int) for n in shape) else sum(map(count, shape))
     return {name: count(sampling_variables._expected(name, setting)) for name in names}
+
+
+# --------------------------------------------------------------------------------------------------
+# A plan within a memory budget
+# --------------------------------------------------------------------------------------------------
+def _stored_bytes(
+        tree: Any,  # nested tuples and lists of arrays, or of their shapes and dtypes (jax's); None is nothing
+) -> int:
+    '''The bytes that hold the arrays. A numpy axis that repeats one slice (a broadcast view) counts once.'''
+    if isinstance(tree, (tuple, list)):
+        return sum(map(_stored_bytes, tree))
+    if not hasattr(tree, 'dtype'):
+        return 0
+    shape = tuple(tree.shape)
+    if isinstance(tree, np.ndarray):
+        shape = tuple(size for size, stride in zip(shape, tree.strides) if stride != 0)
+    return math.prod(shape) * np.dtype(tree.dtype).itemsize
+
+
+def _compiled_memory(
+        fn:     Callable,
+        *args:  Any,      # pytrees of jax arrays, or of their shapes and dtypes
+) -> Tuple[int, Any]:     # XLA's scratch for fn, compiled; the shapes and dtypes of its value
+    memory = jax.jit(fn).lower(*args).compile().memory_analysis()
+    if memory is None:
+        raise RuntimeError('plan_within: this jax does not report the memory of a compiled program (memory_analysis)')
+    return memory.temp_size_in_bytes, jax.eval_shape(fn, *args)
+
+
+def _measured_memory(
+        fn:     Callable,
+        *args:  Any,
+) -> Tuple[int, Any]:     # the peak of the memory allocated while fn runs, its value included; its value
+    started = not tracemalloc.is_tracing()
+    if started:
+        tracemalloc.start()
+    try:
+        gc.collect()                                 # freed later, inside fn, it would hide a part of the peak
+        before = tracemalloc.get_traced_memory()[0]
+        tracemalloc.reset_peak()
+        value = fn(*args)
+        return tracemalloc.get_traced_memory()[1] - before, value
+    finally:
+        if started:
+            tracemalloc.stop()
+
+
+def _first_in_chunks(
+        batch:  Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
+        n:      int,                                                 # how many samples; past the batch's own, they repeat
+        size:   int,
+) -> Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch']:
+    return batch.take(np.arange(n) % batch.n_measurements).chunked(size)
+
+
+def _query_memory(
+        geom:         bgeo.GeometryOps,
+        batch:        Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
+        x_cores:      Tuple[RaggedOrUniform, RaggedOrUniform],
+        regularizer:  Optional[Regularizer],
+        hessian:      str,
+        plan:         Plan,                                        # at_once = 1
+        size:         int,                                         # B; the queries are made on two chunks
+        use_jax:      bool,
+) -> Tuple[
+    float,           # the bytes a model holds per sample
+    Dict[str, int],  # 'build', 'gradient', 'product' -> the working memory of the query
+]:
+    def build(batch, x_cores):
+        return local_model(geom, batch, x_cores, regularizer, hessian, plan=plan)
+
+    def gradient(model):                             # with nothing held: as at the zero reference, the most it takes
+        return dc.replace(model, held=sampling_variables.HeldVariables()).gradient
+
+    n = batch.n_measurements
+    padded = int(n & (n - 1) != 0)                   # the weight of the padding costs memory too: a chunk size, a power of 2,
+                                                     #   leaves some unless it divides n
+    chunks = ft.partial(_first_in_chunks, n=2 * size - padded, size=size)
+    chunks = jax.eval_shape(chunks, batch) if use_jax else chunks(batch)
+    query = _compiled_memory if use_jax else _measured_memory
+    working = {}
+    working['build'], model = query(build, chunks, x_cores)
+    held = _stored_bytes([model.held[name] for name in model.held.keys()])
+    if not use_jax:                                  # XLA's scratch leaves out the value; the peak of a run does not
+        working['build'] -= held
+    working['gradient'], g = query(gradient, model)
+    if model.is_exact:                               # the build made it
+        del working['gradient']
+    working['product'], _ = query(LocalModel.hvp, model, g)
+    return held / (2 * size), working
+
+
+def _memory_lines(
+        *problem:  Any,   # the arguments of _query_memory before size
+        use_jax:   bool,
+) -> Tuple[
+    float,                            # the bytes a model holds per sample
+    Dict[str, Callable[[int], int]],  # query -> (B -> its working memory)
+]:
+    '''The working memory of each query as a line in the chunk size ``B``, through the readings at two sizes, one four times the other.
+    On numpy a small run is mostly what does not depend on ``B``, so the sizes grow until four times the samples take nearly four
+    times the memory in every query.'''
+    size = 256 if use_jax else 16
+    (_, low), (held, high) = (_query_memory(*problem, b, use_jax) for b in (size, 4 * size))
+    while not use_jax and size < 1024 and any(high[name] < 3.4 * low[name] for name in low):
+        size, low = 4 * size, high
+        held, high = _query_memory(*problem, 4 * size, use_jax)
+
+    def line(a, b):                                                  # the readings at size and at 4 size
+        slope = max(b - a, 0) / (3 * size)
+        return lambda B: math.ceil(max(a - slope * size, 0) + slope * B)
+    return held, {name: line(low[name], high[name]) for name in low}
+
+
+def _chunked_bytes(
+        batch:  Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
+        size:   int,
+) -> int:  # what batch.chunked(size) takes, read off two small batches with padding if it has padding
+    n = batch.n_measurements
+    padded = int(n % size != 0)
+    stored = []
+    for few in (4, 6):                                               # samples, in chunks of 2
+        small = ft.partial(_first_in_chunks, n=few - padded, size=2)
+        small = jax.eval_shape(small, batch) if tree_contains_jax(batch.sample) else small(batch)
+        stored.append(_stored_bytes((small.sample, small.y, small.block_weight, small.full_weight)))
+    return stored[0] + (stored[1] - stored[0]) * (-(-n // size) * size - 4) // 2
+
+
+def plan_within(
+        geom: bgeo.GeometryOps,
+        batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
+        x_cores: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # the start of the fit (uniform: the bare supercore pair)
+        memory:       Union[int, float],                    # bytes, for the batch and the fit
+        regularizer:  Optional[Regularizer] = None,
+        hessian:      str = 'gauss_newton',                 # or 'exact' or 'switch' (case-insensitive): newton_cg's
+        plan:         Optional[Plan] = None,                # where to start: its hold list, and the settings to keep; None = Plan()
+        enough:       Optional[Union[int, float]] = 4e9,    # bytes of working memory past which B does not grow; None: no end
+) -> Tuple[
+    Plan,             # the plan
+    Optional[int],    # B: fit batch.chunked(B); None: fit the batch as it is
+    Dict[str, int],   # the memory it predicts, in bytes
+]:
+    """A plan, and a chunk size ``B``, for a fit within ``memory`` bytes. Fit ``batch.chunked(B)`` with the plan; where ``B`` is
+    ``None`` the whole batch fits at once: fit it as it is. The batch is not changed here, and no fit is run.
+
+    **How it chooses.** ``B`` is the largest that fits, of the powers of 2 below the number of samples (few sizes, so few compiled
+    programs) and the whole batch. The hold list is ``plan``'s where it fits at that ``B``, else ``()``: the list goes before the
+    chunk shrinks, since holding nothing costs a Gauss-Newton product about a sixth more time and a small chunk can cost several times
+    as much. So more memory never gives a smaller ``B``. ``B`` does not grow past ``enough`` bytes of working memory, where a larger
+    chunk no longer saved time; the default was measured on one kind of GPU (NVIDIA A100). ``at_once`` is chosen here, and the other
+    settings of ``plan`` are kept, and in force where memory is measured. If nothing fits, a ``ValueError`` gives the numbers.
+
+    **What it predicts**, in bytes:
+
+    - ``'batch'``: the batch, in its chunks, with its padding.
+    - ``'held'``: what a model holds (``plan.hold``). Exact, as is the batch.
+    - ``'working'``: the most that one query takes beside those two: the model's build, the gradient or the Hessian product. On jax the
+      build of a model on a chunked batch counts a second copy of what it holds, which the engine starts from.
+    - ``'total'``: ``batch + 2 * held + working``, at most ``memory``. Twice, since an optimizer still has the last model while it builds and
+      uses the next.
+    - ``'hold_given_up'``: 1 if the hold list was given up, else 0.
+
+    **How the working memory is known.** It is a fixed part plus a part proportional to ``B``, read for each query at two small sizes.
+    On jax arrays each query is compiled and not run, and XLA reports its scratch memory. On a GPU those reports came within 7% of the real
+    peak; with jets, chunks this small can take twice as much per sample as large ones there, so ``B`` can come out half of what
+    fits. On numpy the queries are run on a few samples and ``tracemalloc`` gives the peak, which is rougher. The arrays decide, so for a
+    fit with ``use_jit=True`` pass jax arrays. A call takes from seconds to a minute.
+
+    It covers one device, and the batch and the model on it. Not counted: the arrays of the size of the point (its frame, the vectors of
+    CG), the batch before it was chunked, if it is kept, and whatever else is in memory.
+
+    >>> import numpy as np
+    >>> import t3toolbox.backend.optimization.fitting as bfit
+    >>> from t3toolbox.backend.optimization.geometry import ManifoldGeometryOps
+    >>> from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
+    >>> np.random.seed(0)
+    >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> batch = bfit.ApplyBatch((), [np.random.randn(100000, N) for N in (4, 5, 6)], np.random.randn(100000))   # 13 MB
+    >>> plan, B, account = bfit.plan_within(ManifoldGeometryOps(), batch, x, memory=40e6)
+    >>> print(plan.at_once, B < 100000, account['batch'] < account['total'] <= 40e6)
+    1 True True
+    >>> model = bfit.local_model(ManifoldGeometryOps(), batch.chunked(B), x, plan=plan)
+    >>> bfit.plan_within(ManifoldGeometryOps(), batch, x, memory=1e6)     # doctest: +ELLIPSIS
+    Traceback (most recent call last):
+        ...
+    ValueError: plan_within: no plan fits in 1,000,000 bytes. The batch alone takes 12,800,000; ...
+    """
+    match_types(plan_within, locals(), given=_jets_given(batch), first=('x_cores',))
+    exact = _check_hessian(hessian, 'plan_within', _HESSIAN_MODES + ('switch',)) != 'gauss_newton'     # 'switch' builds exact models
+    given = Plan() if plan is None else plan
+    use_jax = tree_contains_jax((x_cores, batch.sample, batch.y))
+    n = batch.n_measurements
+
+    @ft.lru_cache(maxsize=None)
+    def lines(hold):
+        return _memory_lines(geom, batch, x_cores, regularizer, 'exact' if exact else 'gauss_newton',
+                             dc.replace(given, at_once=1, hold=hold), use_jax=use_jax)
+
+    def account(size, hold):
+        per_sample, working = lines(hold)
+        at_once, samples = (n, n) if size is None else (size, -(-n // size) * size)
+        held = math.ceil(per_sample * samples)
+        out = dict(batch=_stored_bytes((batch.sample, batch.y, batch.block_weight, batch.full_weight)) if size is None
+                   else _chunked_bytes(batch, size), held=held)
+        copy = held if use_jax and size is not None else 0         # the scan's start, zeros in the form of what the build returns
+        out['working'] = max(line(at_once) + copy * (name == 'build') for name, line in working.items())
+        out['total'] = out['batch'] + 2 * held + out['working']
+        out['hold_given_up'] = int(hold != given.hold)
+        return out
+
+    sizes = [None] + [2 ** k for k in reversed(range(n.bit_length())) if 2 ** k < n]       # largest first
+    if enough is not None:
+        most = lambda size: max(line(n if size is None else size) for line in lines(given.hold)[1].values())
+        sizes = [size for size in sizes if most(size) <= enough] or sizes[-1:]
+    tried = []
+    for size in sizes:
+        for hold in dict.fromkeys((given.hold, ())):
+            predicted = account(size, hold)
+            if predicted['total'] <= memory:
+                return dc.replace(given, at_once=None if size is None else 1, hold=hold), size, predicted
+            tried.append((predicted['total'], size))
+    total, size = min(tried, key=lambda t: t[0])
+    raise ValueError('plan_within: no plan fits in {:,} bytes. The batch alone takes {:,}; the smallest plan, {}, would take {:,}.'.format(
+        int(memory), account(None, given.hold)['batch'],
+        'on the whole batch at once' if size is None else 'in chunks of %d' % size, total))
 
 
 def _require_closed(
