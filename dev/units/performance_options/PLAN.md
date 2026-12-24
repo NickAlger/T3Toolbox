@@ -28,7 +28,7 @@ Update this table when a slice lands. A slice is done when its tests pass and it
 | 3 | Three settings: loop or scan over jet orders; sites at once; what a model holds | done 2026-12-24: `sampling_variables(over_orders=, sites_at_once=)`; `Plan` has `first_pairs`, `over_orders`, `sites_at_once`, `hold`; `recomputed_names(model)`; tests `tests/test_sampling_settings.py`, `tests/test_plan.py` |
 | 4a | Choosing values: a plan within a memory budget | done 2026-12-24: `plan_within(geometry, batch, x0, memory=)` returns the plan, the chunk size and the memory it predicts; tests `tests/test_plan_within.py`. Not run on a GPU |
 | 4b | Choosing values: a measured plan | not started; needs a GPU machine to judge it. The harness (`design_session_2026-12/harness/`) is its core and must first be ported to the library's own settings (it sets prototype hooks and calls `fit_variables` without a plan) |
-| 5 | Sharding | not started |
+| 5 | Sharding | done 2026-12-24: `sampling_variables(mesh=)`, `Plan(mesh=)`; the start of a scan is marked by `common.vary_alike`; not on jax 0.4.30; tests `tests/test_samples_on_devices.py` (four virtual CPU devices) |
 | B | One compiled program per engine call, as a setting | after 1a; decide its default from the ledger |
 | Docs | Ragged against uniform; the float32 warning and the two GPU settings | done 2026-12-24 (`docs/howdoi/gpu.md`, `ragged_uniform.md`, the warning in `t3toolbox/optimizers.py`) |
 

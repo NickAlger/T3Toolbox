@@ -370,8 +370,37 @@ added up, and what keeps `W` is written into its place. So a sample with `W = (A
 The result is the plain call's, to rounding, whatever `k` is; only the memory and the time differ. It works with every
 other argument. On jax the slices are one `lax.scan`.
 
-A fit passes this setting, and those of the next two sections, to every call it makes through its plan:
+A fit passes this setting, and those of the next three sections, to every call it makes through its plan:
 [The settings of a plan](fitting_and_optimization.md#26-the-settings-of-a-plan).
+
+## Samples on several devices
+
+The same splitting serves several GPUs. `mesh=mesh`, a `jax.sharding.Mesh`, says that the first axis of the sample stack is
+split over the devices of the mesh, in equal contiguous parts. Each device makes the call on its own samples, and the sums are
+added up over the devices.
+
+```text
+from jax.sharding import Mesh, NamedSharding, PartitionSpec
+
+mesh = Mesh(np.array(jax.devices()), ('w',))
+split = NamedSharding(mesh, PartitionSpec('w'))                   # the first axis, here that of W = (n,)
+ww, y = ([jax.device_put(a, split) for a in arrays] for arrays in (ww, y))
+f, g, mu = sampling_variables('probe', frame, ww, ('f', 'g', 'mu'), y=y, centers=centers, mesh=mesh)
+```
+
+| | Where it is |
+| --- | --- |
+| Arguments with sample axes: the sample, `y`, a full weight, held variables, vectors and messages given for each sample | split along the first axis of `W`, wherever that sits in the array; one whose first sample axis is 1 is on every device |
+| The frame, the centers, the directions, the block weight | a copy on every device, which jax makes |
+| `f`, the norms, the blocks summed over the samples | on every device |
+| Whatever keeps `W` | split as the sample is |
+
+No sample is moved from one device to another. An array that is not laid out this way raises, and the message names it.
+Inside your own `jax.jit` the layout cannot be seen, so there it is yours to get right: jax would move the samples without a
+word. The number of samples along the first axis must be a multiple of the number of devices. It needs a jax with `jax.lax.pcast`, which 0.4.30 has not.
+
+With `at_once` as well, each device runs its own part in sequence: `W = (8, 1000)` on four devices with `at_once=1` is two
+batches of 1000 samples on each.
 
 ## Which two operands are contracted first
 

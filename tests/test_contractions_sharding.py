@@ -207,8 +207,9 @@ class TestInterpreterAnyAxisSharding(unittest.TestCase):
 class TestTheEngineShardsOverW(unittest.TestCase):
     """``g`` and ``Kp`` from ``sampling_variables`` under ``shard_map`` with ``W`` sharded (the sample, the data and
     the weight, which is of the type of ``z`` and so carries ``W``) and everything else replicated (closed over): no all-gather in the compiled program, and the result equal to the
-    unsharded one. Four programs: the uniform layout at ``()``, ``(3,)`` and ``(1, 1)``, the ragged at ``(3,)``. The
-    varying-axes check is off (the scan carries start from constants)."""
+    unsharded one. Four programs: the uniform layout at ``()``, ``(3,)`` and ``(1, 1)``, the ragged at ``(3,)``. jax's
+    varying-axes check is on, where jax has one (``common.vary_alike``). The engine's own ``mesh=`` is tested in
+    ``test_samples_on_devices.py``."""
 
     @classmethod
     def setUpClass(cls):
@@ -225,21 +226,17 @@ class TestTheEngineShardsOverW(unittest.TestCase):
     def _check(self, name, fn, sharded_args, specs, full_args):
         """fn(*W-carrying args) -> pytree (W summed); compare the shard_map + psum run with the unsharded one and
         scan the compiled HLO for all-gathers."""
-        import inspect
         import jax.numpy as jnp
         from jax.sharding import NamedSharding, PartitionSpec as P
         jax = self.jax
-        # jax >= 0.7 has jax.shard_map(..., check_vma=); the jax 0.4.30 floor only
-        # jax.experimental.shard_map.shard_map(..., check_rep=). The check is switched off either way: the
-        # kernels' scan carries start from constants (zeros / the order-0 ones), which the varying-axes check
-        # rejects against a W-varying step output -- pre-existing (the 2026.2.0 kernels fail it identically);
-        # numerics and the HLO are unaffected.
+        # jax >= 0.7 has jax.shard_map; the jax 0.4.30 floor only
+        # jax.experimental.shard_map.shard_map(..., check_rep=), whose check is switched off: there common.vary_alike,
+        # which marks the start of a scan for it, does nothing.
         shard_map = getattr(jax, 'shard_map', None)
         legacy = shard_map is None
         if legacy:
             from jax.experimental.shard_map import shard_map
-        params = inspect.signature(shard_map).parameters
-        off = {k: False for k in ('check_vma', 'check_rep') if k in params}
+        off = dict(check_rep=False) if legacy else {}
         body = shard_map(lambda *a: jax.tree.map(lambda x: jax.lax.psum(x, 'w'), fn(*a)),
                          mesh=self.mesh, in_specs=tuple(specs), out_specs=P(), **off)
         placed = [jax.device_put(jnp.asarray(a), NamedSharding(self.mesh, s)) for a, s in zip(sharded_args, specs)]

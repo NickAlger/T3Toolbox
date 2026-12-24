@@ -303,6 +303,7 @@ A plan says how a fit is computed, and never what: every setting gives the same 
 | `first_pairs` | [which two operands a step contracts first](sampling_variables.md#which-two-operands-are-contracted-first) | the smallest intermediate result | speed, where you have measured it |
 | `over_orders` | [how jets are multiplied](sampling_variables.md#loops-over-the-jet-orders-and-over-the-sites): `'loop'` or `'scan'` | by layout | jets on a uniform fit: run time against compile time |
 | `sites_at_once` | [per-site work all at once](sampling_variables.md#loops-over-the-jet-orders-and-over-the-sites), on the uniform layer with jax | no | speed, for more working memory |
+| `mesh` | [the devices over which the samples are split](#28-a-fit-on-several-devices) | none | several GPUs |
 
 The default `hold` is enough for a Gauss-Newton product. An exact Hessian product also reads variables that do not depend on its
 direction and are not on the list, so CG computes them again in every iteration. `recomputed_names` lists them, with the numbers
@@ -367,6 +368,30 @@ What the account leaves out, and the budget should leave room for:
 - other devices: it sizes one, with the whole batch on it;
 - jax's own reserve. By default jax takes most of a GPU's memory at the start, whatever the fit needs; that is
   [jax's setting](https://docs.jax.dev/en/latest/gpu_memory_allocation.html), and yours to change.
+
+### 2.8 A fit on several devices
+
+Split the samples of the batch over the devices with jax, and name the mesh in the plan:
+
+```text
+from jax.sharding import Mesh, NamedSharding, PartitionSpec
+
+mesh = Mesh(np.array(jax.devices()), ('w',))                      # say, 4 GPUs
+m = len(batch.order)                                              # the jet axes come before the samples
+split = NamedSharding(mesh, PartitionSpec(*[None] * m, 'w'))
+batch = batch.chunked(1000)                                       # W = (A, 1000): A must be a multiple of 4
+batch = dataclasses.replace(batch, sample=[jax.device_put(w, split) for w in batch.sample],
+                            y=jax.device_put(batch.y, split))     # a full weight as y; for probes, y is a list too
+x, stats = newton_cg(MANIFOLD, batch, x0, use_jit=True, plan=Plan(at_once=1, mesh=mesh))
+```
+
+Each device works on its own samples (here `A / 4` chunks, one after another), and what the model holds for a sample stays with
+it. The tensor and the sums are on every device. It is the same fit, to rounding. The rules are those of
+[the engine](sampling_variables.md#samples-on-several-devices).
+
+- **Pack and chunk first, then split.** Packed vectors have the modes in front, so their sample axis is one later.
+- **Every batch of the fit is split**, a validation batch included: its first sample axis is a multiple of the number of devices.
+- **Minibatches are not supported.** A draw picks samples by their number in the whole batch, which moves them between devices.
 
 ---
 

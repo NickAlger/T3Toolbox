@@ -201,7 +201,7 @@ class TestEveryQueryRunsUnderThePlan(Case):
                 with recorded() as (queries, engine, wants), contextlib.redirect_stdout(io.StringIO()):
                     run()
                 self.check_only_a_build_asks_for_more(queries, wants)
-                self.assertEqual(set(engine), {(None, (), None, False)})
+                self.assertEqual(set(engine), {(None, (), None, False, None)})
 
     def test_the_plan_is_required_where_it_could_be_dropped(self):
         for function in (bfit.fit_variables, bfit.LocalModel, bfit._local_model_phases, bfit._point_objective_parts):

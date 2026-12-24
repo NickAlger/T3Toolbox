@@ -46,6 +46,7 @@ __all__ = [
     'prefix_mask',
     #
     'jax_scan',
+    'vary_alike',
     #
     'jax_map',
     #
@@ -286,10 +287,43 @@ def numpy_map(
     return ys
 
 
+def _varying_axes(
+        x: Any,         # an array
+) -> frozenset:         # the names of the mesh axes over which its jax type lets it differ
+    jax_type = jax.typeof(x)
+    return jax_type.mat.varying if hasattr(jax_type, 'mat') else jax_type.vma       # vma: its name in an earlier jax
+
+
+def vary_alike(
+        tree:     Any,  # a tree of arrays
+        *others:  Any,  # trees of arrays
+) -> Any:               # tree, the same numbers
+    """``tree``, typed as varying over the devices wherever any array of ``tree`` or of ``others`` is.
+
+    Inside ``jax.shard_map`` jax types each value by the mesh axes over which it may differ from device to device, and a
+    scan must return its carry in the type it came in with. A carry that starts from a constant is the same on all the
+    devices, and after a step that reads a device's own data it is not, so its start is marked here. Outside ``shard_map``,
+    and on a jax without these types (0.4.30), nothing changes.
+    """
+    if not jax_available or not hasattr(jax.lax, 'pcast'):
+        return tree
+    axes = frozenset().union(*map(_varying_axes, jax.tree_util.tree_leaves((tree, others))))
+    if not axes:
+        return tree
+    return jax.tree_util.tree_map(
+        lambda x: jax.lax.pcast(x, tuple(sorted(axes - _varying_axes(x), key=str)), to='varying'), tree)
+
+
 jax_scan = numpy_scan
 jax_map = numpy_map
 if jax_available:
-    jax_scan = jax.lax.scan
+    def jax_scan(
+            f:     Callable[[Any, Any], Tuple[Any, Any]],   # (carry, x) -> (carry, y), trees of arrays
+            init:  Any,                                     # the first carry
+            xs:    Any,                                     # a tree of arrays, all of shape[0]=scan_length
+    ) -> Tuple[Any, Any]:                                   # the last carry; the tree of y, each array stacked
+        """``jax.lax.scan``, which may also run inside ``jax.shard_map`` from a constant start (:py:func:`vary_alike`)."""
+        return jax.lax.scan(f, vary_alike(init, xs), xs)
 
     _jax_map_adapters = weakref.WeakKeyDictionary()   # body -> its scan adapter (see jax_map)
 

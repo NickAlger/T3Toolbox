@@ -384,6 +384,12 @@ blocks) add up, and what keeps ``W`` is written into place. Every reduction over
 two samples, so this is the same function. A slice is an ordinary call, so it holds for everything on this page. numpy runs
 a loop; jax one ``lax.scan``, its body memoized on the call's statics, the masks by their contents.
 
+**Samples on several devices** (``mesh``). By the same identity the first axis of ``W`` may be split over the devices of a
+``jax.sharding.Mesh``: inside ``jax.shard_map`` each device makes the call on its own samples (``at_once`` applies to them),
+``psum`` adds the sums over the devices, and what keeps ``W`` stays where its samples are. No sample changes device: an array
+with sample axes must be laid out this way when it comes in, which is checked where the array is concrete. The program is
+jitted, one per call's statics, mesh and shapes.
+
 **The stacks.** ``W`` is read once off the sample (``w[0]`` after its jet axes, or the axes of a packed sample between
 its jet axes and its edge; for entries off ``index[0]``, or the axes of a packed index after its first), ``C`` by
 :py:func:`frame_stack_shape` and ``K`` off ``V[0]`` or ``D_dot[0]`` (off the supercore ``V`` or ``D_dot`` on the
@@ -460,7 +466,7 @@ import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.sampling_steps as sampling_steps
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.base.common import readonly_mask_copies, xappend, xprepend
+from t3toolbox.backend.base.common import readonly_mask_copies, vary_alike, xappend, xprepend
 from t3toolbox.backend.base.type_patterns import (Spec, TypeMatch, TypePattern, match_types, signature_patterns,
                                                   tuple_pattern, type_pattern)
 from t3toolbox.backend.sampling.jets import _lowest_precision_dtype, _read_block_weight
@@ -2038,7 +2044,7 @@ def _cast(value: Any, dtype: Any, xnp) -> Any:
 
 
 #####################################################
-########    The samples in sequence    ##############
+########    The samples in parts    #################
 #####################################################
 # at_once: with W = W_seq + W_once, the call is the combination, over the index s of W_seq, of the same call on the slice s
 # of the sample. That is applied as it stands: every argument that carries W is sliced, sampling_variables is called on
@@ -2046,10 +2052,11 @@ def _cast(value: Any, dtype: Any, xnp) -> Any:
 # off its declared shape (_sample_axis). Nothing is transposed or reshaped whole: one slice is read and one written at a time.
 
 @dc.dataclass(frozen=True, eq=False)
-class _CallInSequence(ValueHashedFields):
-    '''A call run over ``W_seq`` in sequence, but for its arrays: static, and hashed by value, the masks included, so that
-    equal calls share one scan body (:py:func:`_slice_body`).'''
-    W_seq:     Tuple[int, ...]
+class _CallInParts(ValueHashedFields):
+    '''A call run on parts of the sample, in sequence over ``W_seq`` or one on each device, but for its arrays: static, and
+    hashed by value, the masks included, so that equal calls share one scan body (:py:func:`_slice_body`) or one program
+    (:py:func:`_program_on_devices`).'''
+    W_seq:     Tuple[int, ...]                      # () where the parts are the devices'
     arrays:    Tuple[str, ...]                      # the arguments given as arrays, by name
     axes:      Tuple[Any, ...]                      # aligned with arrays: the axis where W starts, None where there is no W;
                                                     #   or a tuple of these over the argument's members
@@ -2172,12 +2179,19 @@ def _with_slice(
 
 
 def _on_slice(
-        call:    _CallInSequence,
+        call:    _CallInParts,
         arrays:  Tuple[Any, ...],                   # aligned with call.arrays: the whole arguments
         s:       Tuple[Union[int, NDArray], ...],   # an index in W_seq
 ) -> Tuple[Any, ...]:                               # aligned with want; a message as the tuple of its parts
     '''The same call on the slice ``s`` of the sample.'''
-    given = dict(zip(call.arrays, _each(lambda axis, x: _slice_at(x, axis, s), call.axes, arrays)))
+    return _on_part(call, _each(lambda axis, x: _slice_at(x, axis, s), call.axes, arrays))
+
+
+def _on_part(
+        call:    _CallInParts,
+        arrays:  Tuple[Any, ...],                   # aligned with call.arrays: the arguments, with a part of the samples
+) -> Tuple[Any, ...]:                               # aligned with want; a message as the tuple of its parts
+    given = dict(zip(call.arrays, arrays))
     for end in ('incoming_left', 'incoming_right'):
         if isinstance(given.get(end), tuple):
             given[end] = BoundaryMessage(*given[end])
@@ -2187,7 +2201,7 @@ def _on_slice(
 
 
 @functools.lru_cache(maxsize=None)
-def _slice_body(call: _CallInSequence) -> Callable:
+def _slice_body(call: _CallInParts) -> Callable:
     '''The scan body over the samples: one stable object per call. It closes over the statics; the arrays are in the carry,
     unchanged, and indexed by the counter.'''
     def body(carry, t):
@@ -2200,7 +2214,7 @@ def _slice_body(call: _CallInSequence) -> Callable:
 
 @functools.lru_cache(maxsize=None)
 def _slice_shapes(
-        call:           _CallInSequence,
+        call:           _CallInParts,
         tree:           Any,                        # the structure of the arrays, and the shape and dtype of each: with the
         leaves:         Tuple[Tuple[Tuple[int, ...], Any], ...],                       # default precision, the key
         default_float:  Any,
@@ -2211,7 +2225,7 @@ def _slice_shapes(
 
 
 def _run_in_sequence(
-        call:     _CallInSequence,
+        call:     _CallInParts,
         arrays:   Tuple[Any, ...],                  # aligned with call.arrays: the whole arguments
         use_jax:  bool,
 ) -> Tuple[Any, ...]:                               # aligned with want; a message as the tuple of its parts
@@ -2223,7 +2237,10 @@ def _run_in_sequence(
         leaves, tree = jax.tree_util.tree_flatten(arrays)
         leaves = [xnp.asarray(leaf) for leaf in leaves]
         shapes = _slice_shapes(call, tree, tuple((leaf.shape, leaf.dtype) for leaf in leaves), xnp.result_type(float))
-        init = (jax.tree_util.tree_unflatten(tree, leaves), empty(shapes))
+        arrays = jax.tree_util.tree_unflatten(tree, leaves)
+        # inside shard_map all but a held sum, returned as it was given, differ from device to device
+        zeros = _each(lambda how, a: a if how == 'same' else vary_alike(a, arrays), call.combined, empty(shapes))
+        init = (arrays, zeros)
         return jax.lax.scan(_slice_body(call), init, xnp.arange(n))[0][1]
     out = None
     for t in range(n):
@@ -2232,6 +2249,92 @@ def _run_in_sequence(
         out = empty(part) if out is None else out
         out = _each(lambda how, a, p: _with_slice(how, a, p, s), call.combined, out, part)
     return out
+
+
+# mesh: the first axis of W is split over the devices of a mesh, and each makes the call on its own part.
+
+def _split_at(
+        axis:  Union[None, int, str],               # where W starts; None or a word ('sum', 'same'): replicated
+        mesh:  'jax.sharding.Mesh',
+) -> 'jax.sharding.PartitionSpec':                  # the layout with W's first axis split over all the axes of the mesh
+    P = jax.sharding.PartitionSpec
+    return P(*(None,) * axis, mesh.axis_names) if isinstance(axis, int) else P()
+
+
+def _check_mesh(
+        mesh:  Any,                                 # as given
+        W:     Tuple[int, ...],
+) -> None:
+    if not jax_available or not isinstance(mesh, jax.sharding.Mesh):
+        raise TypeError('sampling_variables: mesh is a jax.sharding.Mesh, or None; got a %s' % type(mesh).__name__)
+    if not hasattr(jax.lax, 'pcast'):       # a limitation: this is one compiled program for each call, and the CPU compiler
+        raise NotImplementedError(          #   of jax 0.4.30 did not finish on some with jets
+            'sampling_variables: mesh needs a newer jax, one that has jax.lax.pcast; this is jax %s' % jax.__version__)
+    if not W or W[0] % mesh.size:
+        raise ValueError('sampling_variables: with a mesh the first axis of the sample stack is split evenly over its %d '
+                         'devices; the sample has the stack W = %s' % (mesh.size, W))
+
+
+def _check_layout(
+        name:   str,                                # the argument, for the message
+        x:      Any,                                # one of its arrays
+        axis:   Optional[int],                      # where W starts; None: x has no samples
+        split:  bool,                               # False: the first axis of W is 1 here, and broadcasts
+        mesh:   'jax.sharding.Mesh',
+) -> None:
+    '''An array with sample axes is laid out as the devices will read it, so that jax moves no sample. A traced array does not
+    tell its layout, and passes.'''
+    if axis is None or isinstance(x, jax.core.Tracer):
+        return
+    if not split:
+        ok = not is_jax_ndarray(x) or x.sharding.is_fully_replicated
+    else:
+        ok = is_jax_ndarray(x) and jax.sharding.NamedSharding(mesh, _split_at(axis, mesh)).is_equivalent_to(x.sharding, x.ndim)
+    if not ok:
+        raise ValueError(
+            'sampling_variables: %s, of shape %s, must be %s; it is %s. No sample is moved between devices here: place the '
+            'array with jax.device_put(array, jax.sharding.NamedSharding(mesh, %s)) first'
+            % (name, tuple(np.shape(x)), 'split along its axis %d, the first sample axis, over the devices of the mesh' % axis
+               if split else 'the same on every device, its first sample axis being 1',
+               'laid out as %s' % (x.sharding,) if is_jax_ndarray(x) else 'not a jax array', _split_at(axis if split else None, mesh)))
+
+
+@functools.lru_cache(maxsize=None)
+def _program_on_devices(
+        call:   _CallInParts,
+        mesh:   'jax.sharding.Mesh',
+        split:  Tuple[Any, ...],                    # aligned with call.arrays: the axis split in each array, None: replicated
+) -> Callable:                                      # the arrays, whole -> the outputs, whole
+    '''One stable compiled function per call. jax's check of what may differ between the devices stays on: it refuses an output
+    said to be replicated that was not added up.'''
+    def on_one_device(arrays):
+        out = _on_part(call, arrays)
+        return _each(lambda how, x: jax.lax.psum(x, mesh.axis_names) if how == 'sum' else x, call.combined, out)
+
+    layouts = lambda axes: jax.tree_util.tree_map(lambda axis: _split_at(axis, mesh), axes, is_leaf=lambda axis: axis is None)
+    return jax.jit(jax.shard_map(on_one_device, mesh=mesh, in_specs=(layouts(split),), out_specs=layouts(call.combined)))
+
+
+def _run_on_devices(
+        call:    _CallInParts,
+        arrays:  Tuple[Any, ...],                   # aligned with call.arrays: the whole arguments
+        mesh:    'jax.sharding.Mesh',
+        W:       Tuple[int, ...],
+) -> Tuple[Any, ...]:                               # aligned with want; a message as the tuple of its parts
+    '''The call on every device's samples, combined.'''
+    def split_axis(name, axis, value):              # the axis split in each array of an argument; checks its layout
+        if value is None:
+            return None
+        if isinstance(value, (tuple, list)):
+            axes = axis if isinstance(axis, tuple) else (axis,) * len(value)
+            names = call.held if name == 'held' else getattr(value, '_fields', range(len(value)))
+            return tuple(split_axis('%s[%r]' % (name, k), a, v) for k, a, v in zip(names, axes, value))
+        split = axis is not None and (np.shape(value)[axis] == W[0])
+        _check_layout(name, value, axis, split, mesh)
+        return axis if split else None
+    split = tuple(split_axis(*argument) for argument in zip(call.arrays, call.axes, arrays))
+    as_tuples = _each(lambda axis, x: x, call.axes, arrays)
+    return _program_on_devices(call, mesh, split)(as_tuples)
 
 
 #####################################################
@@ -2593,6 +2696,7 @@ def computed_names(
         incoming_right:  Union[Literal['open', 'ones'], NDArray] = 'ones',  # not read
 
         at_once:        Optional[int] = None,                      # not read
+        mesh:           Optional['jax.sharding.Mesh'] = None,      # not read
         first_pairs:    Any = None,                                # not read
         over_orders:    Optional[Literal['loop', 'scan']] = None,  # not read
         sites_at_once:  bool = False,                              # not read
@@ -2989,6 +3093,7 @@ def sampling_variables(
         ] = 'ones',  # the same at bond d
 
         at_once: Optional[int] = None,  # how many of the last axes of W are contracted at once; None = all
+        mesh: Optional['jax.sharding.Mesh'] = None,  # the devices over which the first axis of W is split; None = not split
         first_pairs: Union[
             None, Mapping[str, Tuple[int, int]], Tuple[Tuple[str, Tuple[int, int]], ...]
         ] = None,  # string of a step -> the two operands contracted first; or its items, which are hashable; None = {}
@@ -3107,6 +3212,10 @@ def sampling_variables(
         How many of the last axes of the sample stack ``W`` are contracted at once; those before them are run in sequence,
         one slice of the sample at a time. ``None``, or ``len(W)`` and more: all at once. ``0``: one sample at a time. It
         changes the memory and the time of the call, and its values only by rounding.
+    mesh: jax.sharding.Mesh, optional
+        The devices over which the samples are split: the first axis of ``W``, in equal contiguous parts, over all the axes of
+        the mesh. Each device makes the call on its own samples (``at_once`` applies to them). See "Samples on several
+        devices" below. ``None``: not split. A limitation: it needs a jax with ``jax.lax.pcast``, which 0.4.30 has not.
     first_pairs: mapping, optional
         For a three-operand string of the steps (``sampling_steps.THREE_OPERAND_STEPS``), such as
         ``'PWCa,Caib,P~WCi->PWCb'``: the two operands contracted first, ``(0, 1)``, ``(0, 2)`` or ``(1, 2)``. A string that is
@@ -3139,7 +3248,9 @@ def sampling_variables(
         the base point; for a message of another size or stack, ``core_directions`` at a frame with a
         message that moves, a tilde part where the call has two seeds (``g`` and ``JtJp``), an end mask whose real length differs
         across ``C``, a held variable that is not a value or a sum with a leg open, and an entry of ``first_pairs`` that
-        is not a three-operand string of the steps with one of its three pairs; and for an unknown ``over_orders``.
+        is not a three-operand string of the steps with one of its three pairs; for an unknown ``over_orders``; and with a
+        ``mesh``, for a first sample axis that is not a multiple of the number of devices, or an array with sample axes that is
+        not split over them.
     TypeError
         If ``order`` is not a tuple of integers, ``held`` is not a ``HeldVariables``, a boundary argument is
         not ``'ones'``, ``'open'``, an array or a ``BoundaryMessage`` (another string included), a block weight is a tuple or a
@@ -3147,7 +3258,10 @@ def sampling_variables(
         a sequence, or a per-mode argument (or, on a uniform frame, a direction or a center) is not in the form of the
         frame's layout: one array on a ragged frame, a tuple or a list on a uniform one, or a store of the frame is in
         the other layout's form than its first (one array among the ragged layout's tuples, a tuple or a list among the
-        uniform layout's supercores), or a member of a ragged sample is not an array.
+        uniform layout's supercores), or a member of a ragged sample is not an array, or ``mesh`` is not a
+        ``jax.sharding.Mesh``.
+    NotImplementedError
+        For a ``mesh`` on a jax without ``jax.lax.pcast``.
 
     Examples
     --------
@@ -3245,6 +3359,20 @@ def sampling_variables(
     >>> print(bool(np.allclose(f, f1)), [zi.shape for zi in z1], all(np.allclose(a, b) for a, b in zip(z, z1)))
     True [(5, 7, 4), (5, 7, 5), (5, 7, 6)] True
 
+    **Samples on several devices.** Split the first sample axis of every array that has one over the devices, and pass the
+    mesh (not run here, for want of devices)::
+
+        mesh = jax.sharding.Mesh(np.array(jax.devices()), ('w',))
+        split = jax.sharding.NamedSharding(mesh, jax.sharding.PartitionSpec('w'))    # with jets: PartitionSpec(None, 'w')
+        ww, y = ([jax.device_put(a, split) for a in arrays] for arrays in (ww, y))
+        f, mu = sampling_variables('probe', frame, ww, ('f', 'mu'), y=y, centers=centers, mesh=mesh)
+
+    A sum over the samples (here ``f``) comes back on every device; what keeps ``W`` (here ``mu``) comes back split as the sample
+    is, and as a held variable goes back in as it is. No sample is moved between devices: an array with sample axes that is laid
+    out otherwise raises, unless its first sample axis is 1, when it is wanted whole on every device. Inside ``jax.jit`` an
+    array does not tell its layout, so there nothing is checked, and jax would move the samples of one laid out otherwise. The
+    arrays without samples, such as the frame, jax copies to every device.
+
     **The order of a contraction.** In each step of ``mu``, the core and the leaf first:
 
     >>> (f2,) = sv.sampling_variables('probe', frame, many, ('f',), y=y, centers=(Vc, Hc),
@@ -3319,7 +3447,9 @@ def sampling_variables(
                                  tuple(held_values.values()), given))
     xnp, xmap, xscan = get_backend(uniform, use_jax)
     W_seq = () if at_once is None else _axes_in_sequence(at_once, setting.W)
-    if W_seq and 0 not in W_seq and (rules or held_names):      # the same call on each slice of the sample, combined
+    if mesh is not None:
+        _check_mesh(mesh, setting.W)
+    if (mesh is not None or (W_seq and 0 not in W_seq)) and (rules or held_names):   # the same call on each part, combined
         slice_want = tuple(name for name in want if not (name == 'w' and w_given))      # the sample is returned as given
         for side, boundary in zip(('left', 'right'), boundaries):       # what a run checks after this point
             for k, name in enumerate(_BOUNDARY[side]) if isinstance(boundary, tuple) else ():
@@ -3343,14 +3473,16 @@ def sampling_variables(
                       core_directions=(given_directions, None), centers=(centers, None),
                       held=(tuple(held_values[name] for name in names),
                             tuple(_sample_axis(name, setting) for name in names)), **incoming)
-        in_sequence = _CallInSequence(
-            W_seq=W_seq, arrays=tuple(arrays), axes=tuple(axis for _, axis in arrays.values()),
+        call_in_parts = _CallInParts(
+            W_seq=() if mesh is not None else W_seq, arrays=tuple(arrays), axes=tuple(axis for _, axis in arrays.values()),
             combined=tuple(_how_combined(name, held_names, rules, setting) for name in slice_want),
             statics=tuple(dict(kind=kind, want=slice_want, order=order, sum_over_samples=bool(sum_over_samples),
                                first_pairs=first_pairs, over_orders=over_orders, sites_at_once=bool(sites_at_once),
-                               **words).items()),
+                               **words, **({} if mesh is None else dict(at_once=at_once))).items()),
             tail=(tuple(int(n) for n in frame[-2]), readonly_mask_copies(frame[-1])) if uniform else (), held=names)
-        parts = iter(_run_in_sequence(in_sequence, tuple(value for value, _ in arrays.values()), use_jax))
+        values = tuple(value for value, _ in arrays.values())
+        parts = iter(_run_in_sequence(call_in_parts, values, use_jax) if mesh is None else
+                     _run_on_devices(call_in_parts, values, mesh, setting.W))
         echo = _mask_variable('w', sample, setting) if uniform and w_given and 'w' in want else sample
         return tuple(echo if name == 'w' and w_given else BoundaryMessage(*next(parts)) if name in messages else
                      next(parts) for name in want)

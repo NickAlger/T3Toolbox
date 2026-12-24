@@ -517,6 +517,9 @@ class Plan(ValueHashedFields):
     - ``first_pairs``, ``over_orders``, ``sites_at_once``: the order of the contractions, how jets are multiplied, and whether the
       uniform layout does its per-site work all at once. They are the engine's arguments of these names
       (:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`).
+    - ``mesh``: the devices (a ``jax.sharding.Mesh``) over which the first axis of ``W`` is split, in every batch of the fit; ``None``:
+      not split. Split each batch's arrays over them first, and no sample is moved. Minibatches are not supported: a draw
+      takes samples by their number in the whole batch (``take``), so it moves them between devices.
     - ``hold``: the engine's variables that a model computes when it is built and gives back to every later query. What is on the
       list costs memory for each sample, and is not computed again. A name is skipped where it would not help: the kind or
       the geometry does not have it, it depends on a direction, or neither the model's gradient nor its Hessian product reads
@@ -533,6 +536,7 @@ class Plan(ValueHashedFields):
     first_pairs:    Union[Mapping[str, Tuple[int, int]], Tuple[Tuple[str, Tuple[int, int]], ...]] = ()  # kept as its sorted items
     over_orders:    Optional[Literal['loop', 'scan']] = None
     sites_at_once:  bool = False
+    mesh:           Optional['jax.sharding.Mesh'] = None
     hold:           Tuple[str, ...] = ('xi', 'mu', 'nu', 'eta', 'r')   # names of the engine's variables
 
     def __post_init__(self) -> None:
@@ -668,7 +672,7 @@ def fit_variables(
         args = dict(order=batch.order, y=batch.y, block_weight=batch.block_weight, full_weight=batch.full_weight,
                     coordinates=coordinates, core_directions=core_directions, centers=centers,
                     held=held, at_once=plan.at_once, first_pairs=plan.first_pairs, over_orders=plan.over_orders,
-                    sites_at_once=plan.sites_at_once)
+                    sites_at_once=plan.sites_at_once, mesh=plan.mesh)
         read_later = {rule.name for rule in _rules_along_a_direction(batch, frame, later, centers) if not rule.carries_K}
         made = sampling_variables.computed_names(
             batch.kind, frame, batch.sample, engine_want + tuple(name for name in plan.hold if name in read_later), **args)

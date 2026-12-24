@@ -456,6 +456,9 @@ different pages are collected at the end, in [Symbols](#symbols).
   vector, one scalar per sample. [The three operations](entries_apply_probe.md#1-the-three-operations-precisely)
 - **assembly** (also: coordinate-gradient assembly). The transpose stage that forms the coordinate gradients from the
   edge-variable jets; its memory is linear in `|W|`.
+- **`mesh`** (of `sampling_variables` and `Plan`; also: sharding). The devices, a `jax.sharding.Mesh`, over which the first axis of the
+  sample stack `W` is split in equal parts. Sums come back on every device, and what keeps `W` comes back split as the sample is.
+  [Samples on several devices](sampling_variables.md#samples-on-several-devices)
 - **`first_pairs`** (of `sampling_variables`; `first` of `contract`; also: contraction order). Which two of a step's three operands are
   contracted first; by default the pair with the smallest intermediate result. [Which two operands are contracted first](sampling_variables.md#which-two-operands-are-contracted-first)
 - **`at_once`** (of `sampling_variables`; also: chunking). How many of the last axes of the sample stack `W` are contracted

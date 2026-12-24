@@ -528,6 +528,11 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Added
 
+- **`sampling_variables` can split its samples over several devices**: with `mesh=mesh`, a `jax.sharding.Mesh`, the first axis of the
+  sample stack `W` is split over the devices. Each works on its own samples, the sums are added up, and what keeps `W` stays where
+  its samples are. No sample is moved: an array laid out otherwise raises (inside `jax.jit` this cannot be checked).
+  `Plan(mesh=mesh)` does the same for a fit. Minibatch draws from a split batch are not supported. It needs a jax with
+  `jax.lax.pcast`; 0.4.30 does not have it, and `mesh` raises there (a limitation).
 - **Which two operands are contracted first can be chosen, and the default is a rule of the library.** `contract(..., first=(i, j))`
   names the first pair of a contraction of three operands; `sampling_variables(..., first_pairs={'PWCa,Caib,P~WCi->PWCb': (1, 2)})`
   does so for the steps of the sampling engine, whose strings are listed in `sampling_steps.THREE_OPERAND_STEPS`. A contraction of
