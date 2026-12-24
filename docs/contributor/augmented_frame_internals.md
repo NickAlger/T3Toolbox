@@ -156,11 +156,11 @@ in `backend/optimization/fitting.py`:
 `augmented_start(batch, x_old, tucker_ranks, tt_ranks, sharing=, ...)`. It makes the old frame (the empty frame
 when `x_old` is structurally zero, any Tucker or interior TT rank 0; else `t3_orthogonal_representations` or its
 uniform twin), calls the layer's loop with the hint `(batch, old centers[, old masks])` and the projection
-`_augmented_misfit_gradient(sharing)`, and pads the old centers to the aligned frame. The projection pads the old
+`_augmented_misfit_gradient(sharing, plan)`, and pads the old centers to the aligned frame. The projection pads the old
 centers to each pass's frame (`fv_augmented_centers`, `ufv_augmented_centers`), makes one call of `fit_variables` wanting `g` at that
 point, and takes its Riesz image by the manifold geometry at that frame (the ragged geometry with `sharing`; on the
 uniform layer `from_frame` with the frame's own masks, since the loop's frames change width). It is memoized on
-`sharing`, so the uniform whole-loop jit, which takes it as a static, sees one key per fit. On the uniform
+`sharing` and the plan, so the uniform whole-loop jit, which takes it as a static, sees one key per fit. On the uniform
 layer the start is compacted to `ufv_frame_widths(N, max(tucker_ranks), max(tt_ranks))`, the widths of a uniform T3 at
 the target ranks, so `newton_cg(start_base_point=)` takes it without a new structure.
 

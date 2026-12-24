@@ -139,6 +139,7 @@ True
 - **`regularizer`** (optional, see §4.9) adds a term `ρ(x)` to the objective; `IdentityRegularizer(λ)`
   is `½λ‖x‖²`, and composes with every optimizer / geometry / kind.
 - **`draw`** (`mc_sgd`, `adam`): your own minibatches (§2.3).
+- **`plan`**: how the engine runs the fit, to save memory (§2.5).
 - **`hessian='exact'`** (`newton_cg` only) solves with the exact Riemannian Hessian under a trust region
   instead of Gauss-Newton under a line search — the superlinear Newton tail on a nonzero-residual fit
   (§4.12).
@@ -246,6 +247,48 @@ geometry object. Mixing them silently corrupts the result, so they cannot be mix
 factors equal within groups of modes: `shared(MANIFOLD, sharing)` restricts the search to the shared-factor
 submanifold, `shared(COREWISE, sharing)` to tied cores, and every optimizer works on them unchanged. See
 [`sharing.md`](sharing.md).
+
+### 2.5 Many samples in little memory
+
+The working memory of a fit grows with the number of samples it contracts at once. To bound it, chunk the batch and pass
+a plan:
+
+```python
+>>> chunks = apply_batch.chunked(50)                    # 120 samples as W = (3, 50), 50 at a time
+>>> print(chunks.sample[0].shape, chunks.y.shape)
+(3, 50, 6) (3, 50)
+>>> x_ch, stats = topt.newton_cg(t3m.MANIFOLD, chunks, x0, max_newton=30, plan=fitting.Plan(at_once=1))
+>>> bool(np.linalg.norm(x_ch.to_dense() - A.to_dense()) < 1e-8 * np.linalg.norm(A.to_dense()))
+True
+
+```
+
+`batch.chunked(B)` gives the sample stack the shape `(A, B)`, and `Plan(at_once=1)` says that only the last of its axes is
+contracted at once; the `A` chunks run one after another. It is the same fit, to rounding. For the uniform layer:
+`batch.pack().chunked(B)`.
+
+The plan reaches every query of the fit: the model, CG, the trial steps, and the display with its validation batch.
+Each batch is run by its own shape, so with the same plan a validation batch or a minibatch with one sample axis is
+contracted all at once; chunk the validation batch too if it is large. `local_model` and `augmented_start` take `plan=` as
+well.
+
+When `B` does not divide the number of samples, the last chunk is filled up with copies of the last sample, of weight
+zero:
+
+```python
+>>> print(chunks.n_measurements, chunks.full_weight[2, 18:23])
+150 [1. 1. 0. 0. 0.]
+>>> r = fitting.local_model(t3m.MANIFOLD, chunks, x_ch).residual    # one number per sample, padding included
+>>> print(r.shape, r.reshape(-1)[:120].shape)
+(3, 50) (120,)
+
+```
+
+- **What the padding costs.** A batch without a full weight gets one: next to nothing on numpy, as much memory as `y` on
+  jax. A `B` that divides the number of samples adds none.
+- **Minibatches** may be drawn from a chunked batch. `batch.take(indices)` returns one sample axis, and with
+  `n = batch.n_measurements`, padding included, `n / b` keeps the estimate unbiased.
+- **What is not bounded:** the batch itself, and what a model holds for each sample, stay in memory.
 
 ---
 

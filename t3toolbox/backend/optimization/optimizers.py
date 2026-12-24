@@ -178,6 +178,7 @@ def _model_gradient(
 def _mc_sgd_step(
         geom:         bgeo.GeometryOps,       # static
         regularizer:  Optional[Regularizer],  # static
+        plan:         bfit.Plan,              # static
         cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
@@ -195,7 +196,7 @@ def _mc_sgd_step(
     ``rho`` against the misfit's estimate).
 
     Module-level and closure-free so the jit wrapper memoized on it is stable -- see :py:func:`_jitted`."""
-    lm = bfit.local_model(geom, batch_B, cores, regularizer, misfit_scale=gamma)
+    lm = bfit.local_model(geom, batch_B, cores, regularizer, misfit_scale=gamma, plan=plan)
     g = lm.riesz(lm.gradient)                           # the direction: the Riesz image of the gradient
     gg = geom.inner(lm.frame, g, g)
     xnp, _, _ = get_backend(False, tree_contains_jax(g))
@@ -206,6 +207,7 @@ def _mc_sgd_step(
 def _adam_step(
         geom:         bgeo.GeometryOps,       # static
         regularizer:  Optional[Regularizer],  # static
+        plan:         bfit.Plan,              # static
         cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
@@ -243,7 +245,7 @@ def _adam_step(
     """One Adam step over the cores, elementwise (so this IS per-core Adam), on a model built afresh at the drawn batch,
     its moments taken of the gradient's Riesz image. Module-level and closure-free; ``lr_t`` / ``t`` flow in as
     arguments so the schedule forces no recompile."""
-    lm = bfit.local_model(geom, batch_B, cores, regularizer, misfit_scale=gamma)
+    lm = bfit.local_model(geom, batch_B, cores, regularizer, misfit_scale=gamma, plan=plan)
     g = lm.riesz(lm.gradient)
     m = cw.corewise_map(lambda mi, gi: b1 * mi + (1.0 - b1) * gi, m, g)
     v = cw.corewise_map(lambda vi, gi: b2 * vi + (1.0 - b2) * gi * gi, v, g)
@@ -295,13 +297,14 @@ def _zero_reference_gnorm(
             Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ],  # its centers there: zeros (geom.zero_base_point(frame)[1])
+        plan: bfit.Plan,
 ) -> float:  # ‖riesz(𝒥ᵀ ω² r(0))‖ at frame0 -- the zero reference
     """The gradient norm at the zero tensor of the frame's ranks, evaluated at the canonical zero-point frame.
 
     One query wanting ``g`` at ``(frame0, centers0)``, then its Riesz image: the cost of one Newton gradient. The
     centers are zero, so the point is the zero tensor exactly and the residual there is ``z(0) - y = -y``. A regularizer is not included: its gradient vanishes at the zero tensor, so the
     reference is the data-gradient scale alone."""
-    (g,), _ = bfit.fit_variables(frame0, batch, ('g',), centers=centers0)
+    (g,), _ = bfit.fit_variables(frame0, batch, ('g',), plan=plan, centers=centers0)
     g = geom.riesz(frame0, g, aux=geom.precompute(frame0, centers0))
     return float(geom.inner(frame0, g, g)) ** 0.5
 
@@ -320,6 +323,7 @@ def _resolve_g0_reference(
         compute:       bool,                                     # False when g0norm_newton is given: both references are fixed
         who:           str,                                      # the optimizer name, for the messages
         hint:          str,                                      # what to pass instead, for the explicit-zero ValueError
+        plan:          bfit.Plan,
 ) -> Tuple[
     Optional[Literal['zero', 'warm_start']],  # None: nothing to resolve (compute=False)
     Optional[float],                          # the zero reference when resolved to 'zero' and computed, else None
@@ -345,7 +349,7 @@ def _resolve_g0_reference(
         return 'warm_start', None
     if not compute:
         return 'zero', None
-    zero_ref = _zero_reference_gnorm(geom, batch, *base0)
+    zero_ref = _zero_reference_gnorm(geom, batch, *base0, plan)
     if zero_ref > 0.0:
         return 'zero', zero_ref
     if explicit:
@@ -373,6 +377,8 @@ def gradient_descent(
         g0_reference:             Optional[str] = None,    # ‖g_0‖ for the stop: None = the geometry's own ('zero' on
                                                            #   manifolds); 'zero' | 'warm_start'
         g0norm:                   Optional[float] = None,  # explicit ‖g_0‖ for the stop (wins; > 0)
+
+        plan: Optional[bfit.Plan] = None,  # how the engine runs, for memory and time; None = Plan()
 ) -> Tuple[
     Tuple[
         Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n_opt[i], N[i])')],
@@ -400,6 +406,7 @@ def gradient_descent(
     geometry, the warm-start ``‖g(x0)‖`` on a corewise one. ``g0norm``, a number, is the reference itself, as
     ``g0norm_newton`` is :py:func:`newton_cg`'s: given, it wins and nothing is resolved."""
     match_types(gradient_descent, locals(), given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
+    plan = bfit.Plan() if plan is None else plan
     olsf = str(on_line_search_failure).lower()
     if olsf not in ('stop', 'accept'):
         raise ValueError("on_line_search_failure must be 'stop' or 'accept'; got %r" % (on_line_search_failure,))
@@ -410,15 +417,15 @@ def gradient_descent(
     any_ls_failed = False
     f = None            # D9: the point-route objective of exactly the current x (the start's, then the accepted trial's)
     for it in range(n_iter):
-        lm = bfit.local_model(geom, batch, x, regularizer)
+        lm = bfit.local_model(geom, batch, x, regularizer, plan=plan)
         if f is None:
-            f = float(bfit.point_objective(geom, batch, x, regularizer))
+            f = float(bfit.point_objective(geom, batch, x, regularizer, plan))
         losses.append(f)
         g = lm.riesz(_model_gradient(lm))                   # the direction: the gradient's Riesz image
         gg = float(geom.inner(lm.frame, g, g))              # ‖g‖²
         if g0norm is None:                                  # iteration 0: resolve the reference (once)
             ref, zero_ref = _resolve_g0_reference(geom, batch, lm.frame, ref_selector, True,
-                                                  'gradient_descent', "g0_reference='warm_start' or g0norm")
+                                                  'gradient_descent', "g0_reference='warm_start' or g0norm", plan)
             g0norm = zero_ref if ref == 'zero' else (gg ** 0.5 if gg > 0 else 1.0)
         if gg ** 0.5 <= gtol_rel * g0norm:                  # converged
             break
@@ -427,7 +434,7 @@ def gradient_descent(
         ls_failed = True
         for _bt in range(50):                               # Armijo backtracking
             x_trial = lm.retract(cw.corewise_scale(g, -alpha))
-            f_trial = float(bfit.point_objective(geom, batch, x_trial, regularizer))
+            f_trial = float(bfit.point_objective(geom, batch, x_trial, regularizer, plan))
             if f_trial <= f - c_armijo * alpha * gg:
                 ls_failed = False
                 break
@@ -462,6 +469,8 @@ def mc_sgd(
         smooth_tau:   float = 2.0,                # EMA timescale of the loss check, in checks
         plateau_lag:  int = 4,                    # stop when the smoothed loss rises over this many checks
         use_jit:      bool = False,               # jit the per-step kernel (gradient + Cauchy step + retract) when jax
+
+        plan: Optional[bfit.Plan] = None,  # how the engine runs, for memory and time; None = Plan()
 ) -> Tuple[
     Tuple[
         Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n_opt[i], N[i])')],
@@ -485,20 +494,21 @@ def mc_sgd(
     (:py:func:`_prepare_jit_inputs`) -- so the
     **default** draw then slices the on-device batch (a custom ``draw`` should return jax batches to stay on device)."""
     match_types(mc_sgd, locals(), given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
+    plan = bfit.Plan() if plan is None else plan
     x0, batch = _prepare_jit_inputs(use_jit, x0, batch)
     draw = draw if draw is not None else bfit.flat_draw(batch, batch_size)
     a_smooth = 1.0 - math.exp(-1.0 / smooth_tau)
 
-    step = _jitted(_mc_sgd_step, (0, 1)) if _jit_engaged(use_jit, x0, batch) else _mc_sgd_step
+    step = _jitted(_mc_sgd_step, (0, 1, 2)) if _jit_engaged(use_jit, x0, batch) else _mc_sgd_step
 
     x = x0
     s_hist = []
     n_iter = 0
     for k in range(max_iter):
         n_iter = k + 1
-        x = step(geom, regularizer, x, *draw(rng))
+        x = step(geom, regularizer, plan, x, *draw(rng))
         if n_iter % check_every == 0:                       # full-batch loss check (the stop signal, host)
-            L = float(bfit.point_objective(geom, batch, x, regularizer))
+            L = float(bfit.point_objective(geom, batch, x, regularizer, plan))
             s = L if not s_hist else a_smooth * L + (1.0 - a_smooth) * s_hist[-1]
             s_hist.append(s)
             if len(s_hist) > plateau_lag and (s_hist[-1] - s_hist[-1 - plateau_lag]) > 0.0:
@@ -527,6 +537,8 @@ def adam(
         eps:          float = 1e-8,
         cosine:       bool = True,                # cosine-decay the learning rate over max_iter (helps it settle)
         use_jit:      bool = False,               # jit the per-step kernel (gradient + Adam update + retract) when jax
+
+        plan: Optional[bfit.Plan] = None,  # how the engine runs, for memory and time; None = Plan()
 ) -> Tuple[
     Tuple[
         Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='(n_opt[i], N[i])')],
@@ -548,10 +560,11 @@ def adam(
     recompile), auto-converting numpy inputs to jax first (:py:func:`_prepare_jit_inputs`). ``stats['losses']`` is
     the full-batch objective (:py:func:`point_objective`) every 50 steps."""
     match_types(adam, locals(), given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
+    plan = bfit.Plan() if plan is None else plan
     x0, batch = _prepare_jit_inputs(use_jit, x0, batch)
     b1, b2 = betas
 
-    step = _jitted(_adam_step, (0, 1)) if _jit_engaged(use_jit, x0, batch) else _adam_step
+    step = _jitted(_adam_step, (0, 1, 2)) if _jit_engaged(use_jit, x0, batch) else _adam_step
 
     draw = draw if draw is not None else bfit.flat_draw(batch, batch_size)
     cores = x0
@@ -561,9 +574,9 @@ def adam(
     for k in range(max_iter):
         batch_B, gamma = draw(rng)
         lr_t = lr * (0.5 * (1.0 + math.cos(math.pi * k / max_iter)) if cosine else 1.0)
-        cores, m, v = step(geom, regularizer, cores, m, v, batch_B, gamma, lr_t, k + 1, b1, b2, eps)
+        cores, m, v = step(geom, regularizer, plan, cores, m, v, batch_B, gamma, lr_t, k + 1, b1, b2, eps)
         if (k + 1) % 50 == 0:
-            losses.append(float(bfit.point_objective(geom, batch, cores, regularizer)))
+            losses.append(float(bfit.point_objective(geom, batch, cores, regularizer, plan)))
     return cores, {'losses': losses, 'n_iter': max_iter}
 
 
@@ -1157,7 +1170,8 @@ def _objective_resolution(
     sizes the point-route values the acceptance compares (D9) as well."""
     eps = _resolution_eps(lm.f)
     rho = 0.0 if regularization is None else abs(float(regularization))
-    (f_resolution,), _ = bfit.fit_variables(lm.frame, lm.batch, ('f_resolution',), centers=lm.centers, held=lm.held)
+    (f_resolution,), _ = bfit.fit_variables(lm.frame, lm.batch, ('f_resolution',), plan=lm.plan, centers=lm.centers,
+                                            held=lm.held)
     return float(f_resolution) + eps * rho
 
 
@@ -1328,6 +1342,8 @@ def newton_cg(
 
         callback: Optional[Callable[[NewtonInfo], None]] = None,  # called each iteration (host-side; e.g. a display)
         *,
+        plan: Optional[bfit.Plan] = None,  # how the engine runs, for memory and time; None = Plan()
+
         start_base_point: Optional[
             Tuple[Tuple, Tuple]
         ] = None,  # x0 as (frame, centers) for iteration 0 (structurally checked): an orthonormal frame, tied if the geometry is
@@ -1466,6 +1482,10 @@ def newton_cg(
     the step of the last trial actually evaluated (``2^-39``), so ``delta_f`` / ``rho`` / ``step_rel``
     describe a step that was genuinely tried.
 
+    ``plan`` (:py:class:`~t3toolbox.backend.optimization.fitting.Plan`) says how the engine runs every query of the fit,
+    the display's included; it changes memory and time, and the numbers only by rounding. To fit many samples in little
+    memory: ``newton_cg(geom, batch.chunked(1000), x0, plan=Plan(at_once=1))``.
+
     ``callback``, if given, is called with a :py:class:`NewtonInfo` each iteration (including the final
     converged line) -- the hook for a live diagnostic display; it runs **host-side** (it reads concrete
     values), so it composes with ``use_jit`` (only the inner CG jits) but not with a hypothetical
@@ -1531,6 +1551,7 @@ def newton_cg(
     True
     """
     match_types(newton_cg, locals(), given=bfit._jets_given(batch), first=('x0',), notes=_NO_STACK)
+    plan = bfit.Plan() if plan is None else plan
     t_entry = time.perf_counter() if timing else None                   # timing: the run's first reading
     olsf = str(on_line_search_failure).lower()
     if olsf not in ('stop', 'accept'):
@@ -1594,7 +1615,7 @@ def newton_cg(
             if lm is None:                                              # a new point: build its model there (fresh held)
                 _mark(clock)
                 lm = bfit._local_model_phases(geom, batch, x, regularizer, model_hessian, curvature_damping,
-                                              start_base_point, None if clock is None else clock.lap)
+                                              start_base_point, plan, None if clock is None else clock.lap)
                 if switch is not None and not switched:                 # the GN phase: the exact build tracks, and
                     lm_track, lm = lm, _gauss_newton_view(lm)           #   CG, the step and the row use its GN view
                 start_base_point = None                                 # iteration 0 only
@@ -1606,10 +1627,10 @@ def newton_cg(
                 _lap(clock, 'gradient')
             if newton_ref is None:                                       # iteration 0: resolve the references
                 _mark(clock)
-                scored = bfit._scored(geom, batch, x, regularizer)    # the start's point-route objective (D9)
+                scored = bfit._scored(geom, batch, x, regularizer, plan)  # the start's point-route objective (D9)
                 ref, zero_ref = _resolve_g0_reference(geom, batch, lm.frame, ref_selector,
                                                       g0norm_newton is None, 'newton_cg',
-                                                      "g0_reference='warm_start' or g0norm_newton")
+                                                      "g0_reference='warm_start' or g0norm_newton", plan)
                 if g0norm_newton is not None:
                     newton_ref, g0_ref_kind = g0norm_newton, 'override'
                 elif ref == 'zero':
@@ -1687,7 +1708,7 @@ def newton_cg(
                     _mark(clock)
                     x_trial = lm.retract(cw.corewise_scale(p, alpha))
                     retraction = _lap(clock, 'trial_retraction', x_trial)
-                    trial_scored = bfit._scored(geom, batch, x_trial, regularizer)            # policy a
+                    trial_scored = bfit._scored(geom, batch, x_trial, regularizer, plan)      # policy a
                     f_new = trial_scored[2]
                     _lap(clock, 'trial_objective')
                     if f_new <= f + c_armijo * alpha * slope:
@@ -1708,7 +1729,7 @@ def newton_cg(
                 _mark(clock)
                 x_trial = lm.retract(p)
                 retraction = _lap(clock, 'trial_retraction', x_trial)
-                trial_scored = bfit._scored(geom, batch, x_trial, regularizer)                # policy a
+                trial_scored = bfit._scored(geom, batch, x_trial, regularizer, plan)          # policy a
                 f_new = trial_scored[2]
                 _lap(clock, 'trial_objective')
                 trials = 1

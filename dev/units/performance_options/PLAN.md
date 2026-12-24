@@ -23,7 +23,7 @@ Update this table when a slice lands. A slice is done when its tests pass and it
 | # | Slice | State |
 |---|---|---|
 | 1a | The engine runs the leading sample axes in sequence (`at_once=`) | done 2026-12-24: `sampling_variables(at_once=)`, section "The samples in sequence" of `sampling_variables.py`; tests `tests/test_samples_in_sequence.py` |
-| 1b | The plan record, from the optimizers to every engine call; chunking a batch | next |
+| 1b | The plan record, from the optimizers to every engine call; chunking a batch | done 2026-12-24: `Plan` in `backend/optimization/fitting.py` (frontend `t3toolbox.fitting.Plan`), required by `fit_variables`; `batch.chunked(B)`; tests `tests/test_plan.py` |
 | 2 | The order hook: which pair first, a rule per backend, the carried jet's new default | not started |
 | 3 | Three settings: loop or scan over jet orders; sites at once; what a model holds | not started |
 | 4 | Choosing values: a plan within a memory budget, then a measured plan | not started |
@@ -197,6 +197,19 @@ stable body exists, measure whole fits with `harness/fit_ledger.py`, and decide 
   some case says so as a limitation.
 - New names: search `docs/glossary.md` first. `at_once` and the record's name are the orchestrating session's
   choices and are flagged in its report.
+
+## To revisit after this arc
+
+- **A weight on the samples.** `batch.chunked(B)` pads with samples of weight zero, carried by the batch's full
+  weight. The full weight is typed like the data `y` (the engine's entry check lets only its sample and stack axes be
+  1, though the formula that applies it, `jets._metric`, broadcasts any axis), so on jax the padding's weight is as
+  large as `y`; on numpy it is a broadcast view; a `B` that divides the sample count pads nothing. What padding needs
+  is not a weight on the data space but a weight on the samples: the objective is a sum over samples, and padded
+  samples count for zero in it; its shape is `W` and nothing else. Options put to the maintainer on 2026-12-24: a
+  sample weight as its own argument and batch field, entering once as a measure, `f = ½ Σ_w ω_w <r_w, M r_w>`
+  (recommended; the older notes list "a `sample_weight` factor" on the backlog); relaxing the full weight's declared
+  type; leaving it. His answer: "Leave it for now. We can revisit it after this arc." Its convention (once, or
+  squared like the two data weights) is his to settle then.
 
 ## Not measured, and noticed
 

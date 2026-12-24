@@ -1139,24 +1139,24 @@ class TestDispatch(unittest.TestCase):
             with self.subTest(layout=name):
                 cores, statics = frame[:4], frame[4:]
                 cen = v                                         # the centers: self.var, as the coordinates
-                f_and_held = jax.jit(lambda c, cc, bb: bfit.fit_variables(tuple(c) + statics, bb, ('f',), centers=cc))
+                f_and_held = jax.jit(lambda c, cc, bb: bfit.fit_variables(tuple(c) + statics, bb, ('f',), bfit.Plan(), centers=cc))
                 (f,), held = f_and_held(cores, cen, b)
                 self._leaves_all_jax((f, held))
                 self.assertTrue(set(held.keys()) <= {'xi', 'mu', 'nu', 'eta', 'r'} and 'r' in held)
-                g_from_held = jax.jit(lambda c, cc, bb, h, vv: bfit.fit_variables(tuple(c) + statics, bb, ('g', 'JtJp'),
+                g_from_held = jax.jit(lambda c, cc, bb, h, vv: bfit.fit_variables(tuple(c) + statics, bb, ('g', 'JtJp'), bfit.Plan(),
                                                                             coordinates=vv, held=h, centers=cc))
                 (g, JtJp), held2 = g_from_held(cores, cen, b, held, v)
                 self._leaves_all_jax((g, JtJp, held2))
-                (g_eager, _), _ = bfit.fit_variables(frame, b, ('g', 'JtJp'), coordinates=v, centers=cen)
+                (g_eager, _), _ = bfit.fit_variables(frame, b, ('g', 'JtJp'), bfit.Plan(), coordinates=v, centers=cen)
                 for p, q in zip(jax.tree_util.tree_leaves(g), jax.tree_util.tree_leaves(g_eager)):
                     self.assertLess(norm(np.asarray(p) - np.asarray(q)), 1e-10 * max(norm(np.asarray(q)), 1.0))
-                self.assertEqual(held.keys(), bfit.fit_variables(frame, b, ('f',), centers=cen)[1].keys())
+                self.assertEqual(held.keys(), bfit.fit_variables(frame, b, ('f',), bfit.Plan(), centers=cen)[1].keys())
                 # the two block sums (M3; y_block_norm_sq is the oracle's own, its C read off the frame's shapes)
                 sums = jax.jit(lambda c, cc, bb: bfit.fit_variables(tuple(c) + statics, bb,
-                                                              ('r_block_norm_sq', 'y_block_norm_sq'), centers=cc)[0])
+                                                              ('r_block_norm_sq', 'y_block_norm_sq'), bfit.Plan(), centers=cc)[0])
                 traced = sums(cores, cen, b)
                 self._leaves_all_jax(traced)
-                eager, _ = bfit.fit_variables(frame, b, ('r_block_norm_sq', 'y_block_norm_sq'), centers=cen)
+                eager, _ = bfit.fit_variables(frame, b, ('r_block_norm_sq', 'y_block_norm_sq'), bfit.Plan(), centers=cen)
                 for p, q in zip(traced, eager):
                     self.assertLess(norm(np.asarray(p) - np.asarray(q)), 1e-10 * norm(np.asarray(q)))
 
@@ -4003,6 +4003,124 @@ class TestNewtonTiming(unittest.TestCase):
 
 
 @unittest.skipUnless(HAS_JAX, "jax not available")
+class TestPlanUnderJit(unittest.TestCase):
+    """A fit on a chunked batch under a plan, on jax: the numbers are numpy's (whose test is ``tests/test_plan.py``), an
+    equal plan compiles nothing new, another plan does."""
+
+    def setUp(self):
+        np.random.seed(0)
+        self.addCleanup(_release_jax_programs)
+
+    @staticmethod
+    def case(layer):
+        import test_plan as tp
+        batch, x = tp.on_layer(layer, tp.batch_of('probe', 30, tp.point(), noise=0.05), tp.point())
+        return batch.chunked(8), x                                       # W = (4, 8), two padded
+
+    @staticmethod
+    def programs(fn, static_argnums):
+        jitted = bopt._jitted(fn, static_argnums)
+        return jitted._cache_size() if hasattr(jitted, '_cache_size') else None
+
+    def check_compiles(self, cached, run):
+        """``run(plan)``: a new program for a first plan, none for an equal one, one more for another plan."""
+        _release_jax_programs()
+        run(bfit.Plan(at_once=1))
+        first = cached()
+        if first is None:
+            self.skipTest('this jax has no jit _cache_size()')
+        self.assertEqual(first, 1)
+        run(bfit.Plan(at_once=1))
+        self.assertEqual(cached(), 1, 'an equal plan compiled again')
+        run(bfit.Plan(at_once=2))
+        self.assertEqual(cached(), 2, 'another plan was given the first plan\'s program')
+
+    def test_newton_cg(self):
+        for layer in ('ragged', 'uniform'):
+            batch, x = self.case(layer)
+            run = lambda plan, **kw: topt.newton_cg(t3m.MANIFOLD, batch, x, max_newton=2, hessian='exact', plan=plan, **kw)
+            with self.subTest(layer=layer):
+                got, stats = run(bfit.Plan(at_once=1), use_jit=True)
+                want, expected = run(None)
+                self.assertTrue(common.is_jax_ndarray(got.data[0][0]))
+                self.assertLess(norm(np.asarray(got.to_dense()) - want.to_dense()), 1e-8 * norm(want.to_dense()))
+                self.assertLess(norm(np.subtract(stats['losses'], expected['losses'])), 1e-8 * norm(expected['losses']))
+                self.check_compiles(lambda: self.programs(bopt._cg_core, (4,)), lambda plan: run(plan, use_jit=True))
+
+    def test_the_stochastic_steps(self):
+        batch, x = self.case('uniform')
+        for optimizer, geometry in ((topt.mc_sgd, t3m.MANIFOLD), (topt.adam, t3m.COREWISE)):
+            draw = lambda rng: (batch.take(rng.integers(0, 32, 12)).chunked(4), 32 / 12)
+            run = lambda plan, **kw: optimizer(geometry, batch, x, np.random.default_rng(0), 12, draw=draw, max_iter=2,
+                                               plan=plan, **kw)
+            with self.subTest(optimizer=optimizer.__name__):
+                got, want = run(bfit.Plan(at_once=1), use_jit=True)[0].to_dense(), run(None)[0].to_dense()
+                self.assertLess(norm(np.asarray(got) - want), 1e-8 * norm(want))
+
+    def test_the_stochastic_steps_compile_once_per_plan(self):
+        batch, x = self.case('uniform')
+        for optimizer, geometry, step in ((topt.mc_sgd, t3m.MANIFOLD, bopt._mc_sgd_step), (topt.adam, t3m.COREWISE, bopt._adam_step)):
+            with self.subTest(optimizer=optimizer.__name__):
+                self.check_compiles(lambda: self.programs(step, (0, 1, 2)), lambda plan: optimizer(
+                    geometry, batch, x, np.random.default_rng(0), 12, max_iter=2, use_jit=True, plan=plan))
+
+    def test_a_model_through_jit(self):
+        """The plan is static under a model's treedef: it survives ``jit``, and another plan is another program."""
+        batch, x = self.case('ragged')
+        batch, x = jax.tree_util.tree_map(jnp.asarray, (batch, x))
+        traced = []
+
+        @jax.jit
+        def hvp(model, p):
+            traced.append(model.backend.plan)
+            return model.hessian(p)
+        plans = [bfit.Plan(at_once=1), bfit.Plan(at_once=1), None]
+        models = [fitting.local_model(t3m.MANIFOLD, batch, x, plan=plan) for plan in plans]
+        p = t3m.MANIFOLD.randn(models[0].frame)
+        results = [hvp(model, bvf.T3Tangent(model.frame, p.coordinates)) for model in models]
+        self.assertEqual(traced, [bfit.Plan(at_once=1), bfit.Plan()])
+        for got in results[1:]:
+            for a, b in zip(*(jax.tree_util.tree_leaves(r.coordinates) for r in (got, results[0]))):
+                self.assertLess(norm(np.asarray(a - b)), 1e-11 * norm(np.asarray(b)))
+
+    def test_chunked(self):
+        """A jax batch in chunks is jax, on both layouts and the three kinds, eager and under ``jit``, and is numpy's."""
+        import test_plan as tp
+        for kind in tp.KINDS:
+            for layer in tp.LAYERS:
+                batch, _ = tp.on_layer(layer, tp.batch_of(kind, 11, tp.point()), tp.point())
+                on_jax = jax.tree_util.tree_map(jnp.asarray, batch)
+                want = jax.tree_util.tree_leaves(batch.chunked(4))
+                for how, chunked in (('eager', lambda b: b.chunked(4)), ('jit', jax.jit(lambda b: b.chunked(4)))):
+                    with self.subTest(kind=kind, layer=layer, how=how):
+                        got = jax.tree_util.tree_leaves(chunked(on_jax))
+                        self.assertTrue(all(common.is_jax_ndarray(a) for a in got))
+                        self.assertEqual([(a.shape, a.dtype) for a in got], [(a.shape, a.dtype) for a in want])
+                        self.assertTrue(all(np.array_equal(a, b) for a, b in zip(got, want)))
+
+    def test_augmented_start(self):
+        """Under ``use_jit`` the uniform loop is one program, whose queries run under the plan too."""
+        import functools
+        import t3toolbox.backend.sampling.sampling_variables as sv
+        real, received = sv.sampling_variables, []
+
+        def recording(*args, **kwargs):
+            if 'at_once' in kwargs:                          # a query's call, not the engine's own on a slice
+                received.append(kwargs['at_once'])
+            return real(*args, **kwargs)
+        for layer in ('ragged', 'uniform'):
+            batch, x = jax.tree_util.tree_map(jnp.asarray, self.case(layer))
+            with self.subTest(layer=layer):
+                run = lambda plan: fitting.augmented_start(t3m.MANIFOLD, batch, x, (3, 4, 3), (1, 3, 3, 1), max_passes=2,
+                                                           use_jit=True, plan=plan)[1]
+                with unittest.mock.patch.object(sv, 'sampling_variables', functools.wraps(real)(recording)):
+                    received.clear()
+                    got = run(bfit.Plan(at_once=1))
+                self.assertEqual(set(received), {1})
+                self.assertLess(norm(np.subtract(got, run(None))), 1e-8)
+
+
+@unittest.skipUnless(HAS_JAX, "jax not available")
 class TestSwitchNewton(unittest.TestCase):
     """The Gauss-Newton-to-exact switch plan's jax rows (x64 on in this module): T5 (the rounding gate at float32, under
     use_jit with x64 off) and T9 (jax in, jax out; the Gauss-Newton phase runs the Gauss-Newton CG program, so a
@@ -4665,7 +4783,7 @@ class TestTheProgramIsTheSameInD(unittest.TestCase):
         if extra == 'oracle':                           # given centers, as the optimizers give them
             def f(D, U, L, R, w, yy, bw, fw, Vc, Hc):
                 batch = batch_of(bfit, kind, order, w, yy, block_weight=bw, full_weight=fw)
-                return bfit.fit_variables((D, U, L, R) + statics, batch, want, centers=(Vc, Hc))[0]
+                return bfit.fit_variables((D, U, L, R) + statics, batch, want, bfit.Plan(), centers=(Vc, Hc))[0]
             extras = tuple(centers)
         else:
             def f(D, U, L, R, w, yy, bw, fw, VV, HH, Vc, Hc):

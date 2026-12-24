@@ -404,8 +404,8 @@ class TestPacking(Base):
                 garbage[name] = a
             pb = dc.replace(pb, **garbage)
             with self.subTest(weight=label):
-                rag, _ = bfit.fit_variables(self.x.data, batch, want)
-                uni, _ = bfit.fit_variables(xu.data, pb, want)
+                rag, _ = bfit.fit_variables(self.x.data, batch, want, bfit.Plan())
+                uni, _ = bfit.fit_variables(xu.data, pb, want, bfit.Plan())
                 for name, a, c in zip(want[:3], uni[:3], rag[:3]):
                     self.assertLess(relerr(a, c), 1e-12, name)
                 gB, gG = uni[3]
@@ -458,7 +458,7 @@ class TestFResolution(Base):
                                  ('uniform point', (xu.data, None), pack_batch(batch, NPACK))]
                         for label, (frame, centers), b in calls:
                             with self.subTest(kind=kind, order=order, C=C, trial=trial, call=label):
-                                (f, fres), _ = bfit.fit_variables(frame, b, ('f', 'f_resolution'), centers=centers)
+                                (f, fres), _ = bfit.fit_variables(frame, b, ('f', 'f_resolution'), bfit.Plan(), centers=centers)
                                 self.assertEqual(np.shape(fres), C)
                                 f = np.asarray(f)
                                 ref = eps * (np.sqrt(expected_yMy) * np.sqrt(2 * f) + np.abs(f))
@@ -471,11 +471,11 @@ class TestFResolution(Base):
         ``ValueError``."""
         sample = sample_of('apply', self.rng, (), (4,))
         batch = ApplyBatch((), sample, self.data('apply', self.target, sample, ()))
-        (f,), held = bfit.fit_variables(self.x.data, batch, ('f',))
-        (f_held,), _ = bfit.fit_variables(self.x.data, dc.replace(batch, y=None), ('f',), held=held)
+        (f,), held = bfit.fit_variables(self.x.data, batch, ('f',), bfit.Plan())
+        (f_held,), _ = bfit.fit_variables(self.x.data, dc.replace(batch, y=None), ('f',), bfit.Plan(), held=held)
         self.assertEqual(float(f_held), float(f))
         with self.assertRaisesRegex(ValueError, "'y_norm_sq' needs the argument y"):
-            bfit.fit_variables(self.x.data, dc.replace(batch, y=None), ('f', 'f_resolution'), held=held)
+            bfit.fit_variables(self.x.data, dc.replace(batch, y=None), ('f', 'f_resolution'), bfit.Plan(), held=held)
 
 
 class TestTheDataSums(Base):
@@ -494,8 +494,8 @@ class TestTheDataSums(Base):
         good = ProbeBatch(order, sample, y)
         packed = pack_batch(good, NPACK)
         draw = lambda shape: [self.rng.standard_normal(shape(N)) for N in SHAPE]
-        self.assertEqual(len(bfit.fit_variables(self.x.data, good, ('y_block_norm_sq',))[0][0]), 3)
-        bfit.fit_variables(xu.data, packed, ('y_block_norm_sq',))
+        self.assertEqual(len(bfit.fit_variables(self.x.data, good, ('y_block_norm_sq',), bfit.Plan())[0][0]), 3)
+        bfit.fit_variables(xu.data, packed, ('y_block_norm_sq',), bfit.Plan())
         cases = (
             ('y with a W of 1', good, dict(y=draw(lambda N: F + (1,) + (N,))), ValueError),
             ('y with a jet axis of 1', good, dict(y=draw(lambda N: (1,) + W + (N,))), ValueError),
@@ -559,7 +559,7 @@ class TestAZeroWeightDeletesASample(Base):
         with_zero = batch_of(bfit, kind, order, sample, y, block_weight=block, full_weight=full)
         deleted = batch_of(bfit, kind, order, sample_cut, y_cut, block_weight=block, full_weight=w_cut)
         # the residual at j is not zero (the deletion is visible)
-        (r,), _ = bfit.fit_variables(frame.data, with_zero, ('r',), centers=self.centers)
+        (r,), _ = bfit.fit_variables(frame.data, with_zero, ('r',), bfit.Plan(), centers=self.centers)
         r_j = [np.take(a, j, axis=m) for a in r] if kind == 'probe' else np.take(r, j, axis=m)
         self.assertGreater(min(float(np.max(np.abs(a))) for a in leaves(r_j)), 1e-3)
         calls = [('ragged', frame.data, self.centers, v, with_zero, deleted),
@@ -567,8 +567,8 @@ class TestAZeroWeightDeletesASample(Base):
                   pack_batch(deleted, NPACK))]
         for label, fr, centers, dirs, a_batch, b_batch in calls:
             with self.subTest(kind=kind, order=order, layout=label, blocks=block is not None):
-                got, _ = bfit.fit_variables(fr, a_batch, want, coordinates=dirs, centers=centers)
-                ref, _ = bfit.fit_variables(fr, b_batch, want, coordinates=dirs, centers=centers)
+                got, _ = bfit.fit_variables(fr, a_batch, want, bfit.Plan(), coordinates=dirs, centers=centers)
+                ref, _ = bfit.fit_variables(fr, b_batch, want, bfit.Plan(), coordinates=dirs, centers=centers)
                 for name, p, q in zip(want, got, ref):
                     self.assertLess(relerr(p, q), 1e-13, name)
                 w_one = [a.copy() for a in w]
@@ -577,7 +577,7 @@ class TestAZeroWeightDeletesASample(Base):
                 one = batch_of(bfit, kind, order, sample, y, block_weight=block,
                                         full_weight=of_type(kind, w_one))
                 one = one if label == 'ragged' else pack_batch(one, NPACK)
-                (f_one,), _ = bfit.fit_variables(fr, one, ('f',), centers=centers)
+                (f_one,), _ = bfit.fit_variables(fr, one, ('f',), bfit.Plan(), centers=centers)
                 b_r_j = dense_oracle.weighted_two(kind, r_j, r_j, block, None)    # the block row placed by loops
                 term_j = 0.5 * sum(float(np.sum(a ** 2)) for a in leaves(b_r_j))  # full weight 1 at j
                 self.assertGreater(term_j, 1e-6 * float(got[0]))
@@ -609,14 +609,14 @@ class TestStackedDataAreSeparateFits(Base):
                 weight = of_type(kind, patterned(self.rng, full, [[True] * len(s) for s in full], positive=True))
                 for block in (None, block_of(kind, self.rng, order)):
                     stacked, _ = bfit.fit_variables(frame, batch_of(bfit, kind, order, sample, y, block_weight=block,
-                                                                       full_weight=weight), want, coordinates=v,
+                                                                       full_weight=weight), want, bfit.Plan(), coordinates=v,
                                               centers=centers)
                     f_elements = []
                     for c in range(C[0]):
                         with self.subTest(kind=kind, order=order, element=c, blocks=block is not None):
                             b_c = batch_of(bfit, kind, order, sample, element(kind, y, axis, c), block_weight=block,
                                                     full_weight=element(kind, weight, axis, c))
-                            single, _ = bfit.fit_variables(tree_at(frame, c), b_c, want, coordinates=tree_at(v, c),
+                            single, _ = bfit.fit_variables(tree_at(frame, c), b_c, want, bfit.Plan(), coordinates=tree_at(v, c),
                                                      centers=tree_at(centers, c))
                             f_elements.append(float(single[0]))
                             self.assertLess(abs(float(stacked[0][c]) - float(single[0])), 1e-13 * float(single[0]))
@@ -627,13 +627,13 @@ class TestStackedDataAreSeparateFits(Base):
                             other = batch_of(bfit, kind, order, sample, element(kind, y, axis, 1 - c),
                                                       block_weight=block,
                                                       full_weight=element(kind, weight, axis, 1 - c))
-                            (f_other,), _ = bfit.fit_variables(tree_at(frame, c), other, ('f',), centers=tree_at(centers, c))
+                            (f_other,), _ = bfit.fit_variables(tree_at(frame, c), other, ('f',), bfit.Plan(), centers=tree_at(centers, c))
                             self.assertGreater(abs(float(f_other) - float(single[0])), 1e-3 * float(single[0]))
                     with self.subTest(kind=kind, order=order, layout='uniform', blocks=block is not None):
                         batch = batch_of(bfit, kind, order, sample, y, block_weight=block, full_weight=weight)
                         (f_u, g_u, fres_u), _ = bfit.fit_variables(xu.data, pack_batch(batch, NPACK),
-                                                             ('f', 'g', 'f_resolution'))
-                        (f_r, g_r, fres_r), _ = bfit.fit_variables(x.data, batch, ('f', 'g', 'f_resolution'))
+                                                             ('f', 'g', 'f_resolution'), bfit.Plan())
+                        (f_r, g_r, fres_r), _ = bfit.fit_variables(x.data, batch, ('f', 'g', 'f_resolution'), bfit.Plan())
                         self.assertLess(relerr(f_u, f_r), 1e-12)
                         self.assertLess(relerr(fres_u, fres_r), 1e-12)
                         for i, (B, G) in enumerate(zip(*g_r)):
@@ -679,7 +679,7 @@ class TestUnbiasedOverEverySubset(Base):
                 for (label, y), b in itertools.product(ys.items(), (None, block)):
                     with self.subTest(kind=kind, order=order, y=label, blocks=b is not None):
                         batch = batch_of(bfit, kind, order, sample, y, block_weight=b, full_weight=w)
-                        (f, g), _ = bfit.fit_variables(self.x.data, batch, ('f', 'g'))
+                        (f, g), _ = bfit.fit_variables(self.x.data, batch, ('f', 'g'), bfit.Plan())
                         f_dense = misfit(X, y, b)
                         self.assertLess(abs(float(f) - f_dense), 1e-12 * f_dense)
                         # <g, p> along one Tucker core: (f(1) - f(-1)) / 2, the misfit quadratic in t
@@ -693,7 +693,7 @@ class TestUnbiasedOverEverySubset(Base):
                                         1e-10 * max(f_dense, 1.0))
                         fs, gs, gamma = [], [], math.prod(W) / 2            # the draw's scale, n / b
                         for subset in itertools.combinations(range(math.prod(W)), 2):
-                            (fb, gb), _ = bfit.fit_variables(self.x.data, batch.take(np.array(subset)), ('f', 'g'))
+                            (fb, gb), _ = bfit.fit_variables(self.x.data, batch.take(np.array(subset)), ('f', 'g'), bfit.Plan())
                             fs.append(gamma * float(fb))
                             gs.append([gamma * a for a in leaves(gb)])
                         self.assertEqual(len(fs), 15)

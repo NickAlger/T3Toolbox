@@ -984,7 +984,7 @@ def _pd_fit(struct, order, W, rng, C=(), block_weight=None, geom=_MANIFOLD, regu
 
 def _K_r(lm, theta_hat):
     """``K_{A^T omega^2 r} theta_hat``: the oracle's ``Kp`` along raw core directions at the model's frame (its held)."""
-    (Kp,), _ = bfit.fit_variables(lm.frame, lm.batch, ('Kp',), centers=lm.centers, core_directions=theta_hat, held=lm.held)
+    (Kp,), _ = bfit.fit_variables(lm.frame, lm.batch, ('Kp',), bfit.Plan(), centers=lm.centers, core_directions=theta_hat, held=lm.held)
     return Kp
 
 
@@ -1042,7 +1042,8 @@ def _block_sum_fit_variables(frame, batch, want, **kwargs):
         return _REAL_FIT_VARIABLES(frame, batch, want, **kwargs)
     base = (frame[0], frame[1]) if frame_form(frame)[1] == 'corewise' else fvo.fv_point_cores(frame,
                                                                                                 kwargs['centers'])
-    (r,), held = _REAL_FIT_VARIABLES(frame, batch, ('r',), centers=kwargs.get('centers'), held=kwargs.get('held'))
+    (r,), held = _REAL_FIT_VARIABLES(frame, batch, ('r',), plan=kwargs['plan'], centers=kwargs.get('centers'),
+                                       held=kwargs.get('held'))
     Y = oracles.doubled(base, kwargs['core_directions'])
     Kp = oracles.blocksum(bapply.t3_apply_corewise_transpose(Y, batch.sample, r), base)
     rest = tuple(name for name in want if name != 'Kp')

@@ -227,7 +227,7 @@ def _hvp_term_scale(m, p, K, curvature_only=False):
     geom, data = m.geom, m.curvature.geometry_data
     pp = geom.riesz(m.frame, p, aux=m.geom_aux)
     terms = [] if curvature_only else [
-        bfit.fit_variables(m.frame, m.batch, ('JtJp',), centers=m.centers, coordinates=pp, held=m.held)[0][0]]
+        bfit.fit_variables(m.frame, m.batch, ('JtJp',), bfit.Plan(), centers=m.centers, coordinates=pp, held=m.held)[0][0]]
     if data is not None:
         th = geom.lift(m.frame, pp, data)
         k_g = geom.tangential_curvature(m.frame, th, data)
@@ -585,7 +585,7 @@ _DERIV_KINDS = ('apply_derivatives', 'entries_derivatives')
 # ---------------------------------------------------------------------------------------------------
 def _K_r(lm, theta_hat):
     """``K_{A^T omega^2 r} theta_hat``: the oracle's ``Kp`` along raw core directions at the model's frame (its held)."""
-    (Kp,), _ = bfit.fit_variables(lm.frame, lm.batch, ('Kp',), centers=lm.centers, core_directions=theta_hat, held=lm.held)
+    (Kp,), _ = bfit.fit_variables(lm.frame, lm.batch, ('Kp',), bfit.Plan(), centers=lm.centers, core_directions=theta_hat, held=lm.held)
     return Kp
 
 

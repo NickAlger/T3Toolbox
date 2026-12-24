@@ -1,5 +1,5 @@
 '''The least-squares fit: its data (the batch), the engine's variables on it (:py:func:`fit_variables`), the model at a point that the optimizers drive
-(:py:class:`LocalModel`, :py:func:`local_model`, :py:func:`point_objective`), the default draw and the reduction of a
+(:py:class:`LocalModel`, :py:func:`local_model`, :py:func:`point_objective`), how the engine runs it (:py:class:`Plan`), the default draw and the reduction of a
 start to minimal ranks (:py:func:`ragged_minimal`, :py:func:`uniform_minimal`).
 
 A fit is ``f = 1/2 <M r, r>`` with ``r = z(x) - y`` the residual of a sampling kind (probe, apply or entries) at
@@ -61,6 +61,7 @@ __all__ = [
     'ProbeBatch',
     'ApplyBatch',
     'EntriesBatch',
+    'Plan',
     'LocalModel',
     'CurvatureState',
     'local_model',
@@ -175,16 +176,70 @@ class _Batch(ExplicitEquality):
         tuple [[0, 1], [1, 2], [1, 0]] [1.0, 4.0]
         '''
         match_types('take', indices=(indices, 'int, shape=(b,)'))
-        W, m = self.validate()['W'], len(self.order)
-        n_w = len(W)
-        if self.kind == 'entries' and isinstance(self.sample, (tuple, list)):     # a tuple: numpy's index
-            sample = tuple(_flat_gather(member, m, n_w, indices) for member in self.sample)
-        elif isinstance(self.sample, (tuple, list)):
-            sample = [_flat_gather(w, m, n_w, indices) for w in self.sample]
-        else:                                                                     # packed: after the mode axis
-            sample = _flat_gather(self.sample, 1 + m, n_w, indices)
-        return dc.replace(self, sample=sample, y=_take_data_space(self.kind, m, W, self.y, indices),
-                          full_weight=_take_data_space(self.kind, m, W, self.full_weight, indices))
+        W = self.validate()['W']
+        return self._over_W(lambda array, w_start: _flat_gather(array, w_start, len(W), indices),
+                            lambda array, w_start: _take_W(array, w_start, W, indices))
+
+    def chunked(
+            self,
+            size: int,   # B, the samples in a chunk; >= 1
+    ) -> Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch']:   # a batch of this class, W = (A, B), A = ceil(n / B)
+        '''This batch with its samples in chunks: the sample stack ``W``, flattened, of ``n`` samples becomes ``(A, B)``
+        with ``B = size`` and ``A = ceil(n / B)``. A fit with ``Plan(at_once=1)`` (:py:class:`Plan`) then contracts ``B``
+        samples at a time, in less memory. The objective and its derivatives are this batch's, to rounding, with any plan.
+
+        When ``B`` does not divide ``n``, the last ``A B - n`` samples are padding: copies of the last sample, with full
+        weight zero, so that they contribute nothing. (A zero sample would not do: an entries index must be valid, and
+        the probe of a tensor with one mode does not depend on the sample.) A batch with no full weight then gets one,
+        of ones and zeros in the form of ``y``. On numpy it is a broadcast view of one number per sample; on jax, and once a ragged
+        batch is packed, it is as large as ``y``. When ``B`` divides ``n`` nothing is added.
+
+        What keeps the sample axes, such as a model's ``residual``, has the shape ``(A, B)``, padding included; flattened,
+        its first ``n`` samples are this batch's. ``n_measurements`` is ``A B``, padding included, which is the ``n`` a
+        draw needs: a sum over ``b`` drawn samples times ``A B / b`` is an unbiased estimate of the sum over all,
+        and the padded ones add zero to both.
+
+        >>> import numpy as np
+        >>> from t3toolbox.backend.optimization.fitting import ApplyBatch
+        >>> batch = ApplyBatch((), [np.ones((5, N)) for N in (4, 5, 6)], np.arange(5.0))     # W = (5,)
+        >>> chunks = batch.chunked(3)                                                          # W = (2, 3)
+        >>> print(chunks.sample[0].shape, chunks.y.tolist(), chunks.full_weight.tolist())
+        (2, 3, 4) [[0.0, 1.0, 2.0], [3.0, 4.0, 4.0]] [[1.0, 1.0, 1.0], [1.0, 1.0, 0.0]]
+        >>> print(batch.chunked(5).y.shape, batch.chunked(5).full_weight)                      # nothing to pad
+        (1, 5) None
+        '''
+        if size < 1:
+            raise ValueError('%s.chunked: size, the samples in a chunk, is at least 1; got %r' % (type(self).__name__, size))
+        W, n = self.validate()['W'], self.n_measurements
+        n_chunks = -(-n // size)
+        batch = self
+        if n_chunks * size != n:
+            W = (n_chunks * size,)
+            batch = self.take(np.minimum(np.arange(W[0]), n - 1))
+            batch = dc.replace(batch, full_weight=_zero_after(batch, n))
+        fold = lambda array, w_start: _fold_W(array, w_start, W, (n_chunks, size))
+        return batch._over_W(fold, fold)
+
+    def _over_W(
+            self,
+            of_sample:  Callable[[NDArray, int], NDArray],   # (array, the axis where its W begins) -> array
+            of_data:    Callable[[NDArray, int], NDArray],   # the same, for y and the full weight
+    ) -> Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch']:
+        '''This batch with every array that has sample axes changed. The ``W`` axes start at ``m``, the number of jet axes,
+        in each of ``d`` arrays and in apply or entries data, and at ``1 + m`` in one packed array.'''
+        m = len(self.order)
+
+        def per_mode(value, change):
+            if isinstance(value, (tuple, list)):
+                return [change(member, m) for member in value]
+            return change(value, 1 + m)
+
+        sample = per_mode(self.sample, of_sample)
+        if self.kind == 'entries' and isinstance(sample, list):                   # a tuple: numpy's index
+            sample = tuple(sample)
+        data = {name: per_mode(value, of_data) if self.kind == 'probe' else of_data(value, m)
+                for name, value in (('y', self.y), ('full_weight', self.full_weight)) if value is not None}
+        return dc.replace(self, sample=sample, **data)
 
 
 @dataclass(frozen=True, eq=False, init=False, repr=False)
@@ -406,21 +461,65 @@ def _take_W(
     return _flat_gather(full, w_start, n_w, indices)
 
 
-def _take_data_space(
-        kind:     str,                                                 # 'probe' | 'apply' | 'entries'
-        m:        int,                                                 # the number of jet axes
-        W:        Annotated[Tuple[int, ...], Spec(value='W')],         # the batch's sample stack
-        value:    Union[Sequence[NDArray], NDArray, float, None],      # y or the full weight, of the type of z: probe d
-                                                                       #   arrays (ragged) or one packed array; else one array
-        indices:  Annotated[NDArray, Spec(tags='int', shape='(b,)')],  # flat positions over W
-) -> Union[List[NDArray], NDArray, None]:   # value drawn, its form kept; None for None
-    '''``y`` or the full weight of a drawn batch (its ``take``): its ``W`` axes start at ``m`` in
-    an apply or entries array and in each array of a ragged probe object, and at ``1 + m`` in a packed probe array.'''
-    if value is None:
-        return None
-    if kind == 'probe' and isinstance(value, (tuple, list)):
-        return [_take_W(array, m, W, indices) for array in value]
-    return _take_W(value, (1 + m) if kind == 'probe' else m, W, indices)
+def _fold_W(
+        array:    Annotated[NDArray, Spec(shape='before+~W+after')],   # one array of a sample or a data-space object
+        w_start:  int,                                                 # as _take_W
+        W:        Annotated[Tuple[int, ...], Spec(value='W')],
+        folded:   Annotated[Tuple[int, int], Spec(value='(A, B)')],    # A B = prod(W)
+) -> NDArray:  # W replaced by (A, B), or by (1, 1) if every W axis was 1
+    shape = tuple(np.shape(array))
+    before, after = shape[:w_start], shape[w_start + len(W):]
+    xnp, _, _ = get_backend(False, is_jax_ndarray(array))
+    if all(a == 1 for a in shape[w_start:w_start + len(W)]):
+        return xnp.reshape(array, before + (1, 1) + after)
+    if shape[w_start:w_start + len(W)] != W:
+        array = xnp.broadcast_to(array, before + W + after)
+    return xnp.reshape(array, before + folded + after)
+
+
+def _zero_after(
+        batch:  Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],   # W = (b,)
+        n:      int,                                                 # n <= b
+) -> Union[List[NDArray], NDArray]:  # the batch's full weight (None: ones), zero on the samples n, ..., b - 1
+    m, probe, ragged = len(batch.order), batch.kind == 'probe', isinstance(batch.sample, (tuple, list))
+    b = batch.n_measurements
+    kept = np.arange(b) < n
+
+    def cut(weight, w_start):
+        return weight * kept.reshape((b,) + (1,) * (np.ndim(weight) - w_start - 1))
+
+    if batch.full_weight is not None:
+        return batch._over_W(lambda array, w_start: array, cut).full_weight
+    like = batch.sample if batch.y is None else batch.y
+    first = like[0] if isinstance(like, (tuple, list)) else like
+    xnp, _, _ = get_backend(False, is_jax_ndarray(first))
+    lead = (len(batch.sample),) if probe and not ragged else ()
+    C = () if batch.y is None else (1,) * (np.ndim(first) - len(lead) - m - 1 - probe)   # y's C axes, each of size 1
+    ones = lambda edge: xnp.broadcast_to(xnp.asarray(kept.reshape((b,) + C + (1,) * len(edge)), dtype=first.dtype),
+                                         lead + batch._box + (b,) + C + edge)
+    if not probe:
+        return ones(())
+    return [ones((w.shape[-1],)) for w in batch.sample] if ragged else ones((batch.sample.shape[-1],))
+
+
+@dataclass(frozen=True, eq=False)
+class Plan(ValueHashedFields):
+    """How the engine runs the queries of a fit: settings that change its memory and its time, and its numbers only by
+    rounding. Give it to an optimizer or a model as ``plan=``; every query of the fit then runs under it. ``None`` there
+    is ``Plan()``, the engine's defaults.
+
+    - ``at_once``: how many of the last axes of the sample stack ``W`` are contracted at once; those before them are run in
+      sequence (``None``: all at once). It is one number for every batch of a fit: under ``Plan(at_once=1)`` a batch with
+      ``W = (A, B)`` (the batch's method ``chunked(B)``) runs ``B`` samples at a time, and a drawn or a validation batch
+      with ``W = (b,)`` all at once.
+
+    Hashed by value, and part of the key of a compiled program: another plan compiles again, an equal one does not.
+
+    >>> from t3toolbox.backend.optimization.fitting import Plan
+    >>> print(Plan(), Plan(at_once=1) == Plan(at_once=1))
+    Plan(at_once=None) True
+    """
+    at_once:  Optional[int] = None   # the engine's at_once
 
 
 def fit_variables(
@@ -432,6 +531,7 @@ def fit_variables(
         ],  # told by frame_form
         batch:  Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         want:   Sequence[str],  # f, g, JtJp, Jp_norm_sq, Kp, Jp, r, f_resolution, the block sums
+        plan:   Plan,           # how the engine runs the query; no default, so that no caller drops the one it was given
         centers: Optional[Tuple[
             Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
@@ -457,7 +557,7 @@ def fit_variables(
     (its method ``data_metric``); this returns the quantities an optimizer asks for, ``want``, through
     one call of the engine
     (:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`) with the batch's kind, jet shape,
-    sample, data and weights.
+    sample, data and weights, run as ``plan`` says.
 
     ``frame`` is a manifold frame or a corewise point ``(B, G)``, told from its structure by
     :py:func:`~t3toolbox.backend.sampling.sampling_variables.frame_form`. At a manifold frame the point is given by its
@@ -491,14 +591,14 @@ def fit_variables(
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
-    >>> from t3toolbox.backend.optimization.fitting import ProbeBatch, fit_variables
+    >>> from t3toolbox.backend.optimization.fitting import Plan, ProbeBatch, fit_variables
     >>> from t3toolbox.backend.sampling.jets import affine_jet
     >>> np.random.seed(0)
     >>> x, target = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
     >>> frame, centers = t3_orthogonal_representations(x.data)
     >>> ww, pp = ([np.random.randn(7, N) for N in x.shape] for _ in range(2))          # W = (7,)
     >>> batch = ProbeBatch((1,), affine_jet(ww, pp), target.probe(affine_jet(ww, pp), (1,)))
-    >>> (f, g), held = fit_variables(frame, batch, ('f', 'g'), centers=centers)
+    >>> (f, g), held = fit_variables(frame, batch, ('f', 'g'), Plan(), centers=centers)
     >>> print(f.shape, [b.shape for b in g[0]], held.keys())
     () [(2, 4), (3, 5), (2, 6)] ('xi', 'mu', 'nu', 'eta', 'r')
 
@@ -507,13 +607,14 @@ def fit_variables(
     line:
 
     >>> plain = ProbeBatch((), affine_jet(ww, pp), x.probe(affine_jet(ww, pp)))
-    >>> (f_wrong,), _ = fit_variables(frame, plain, ('f',), centers=centers)
+    >>> (f_wrong,), _ = fit_variables(frame, plain, ('f',), Plan(), centers=centers)
     >>> (f_right,), _ = fit_variables(frame, ProbeBatch((1,), affine_jet(ww, pp),
-    ...                                                        x.probe(affine_jet(ww, pp), (1,))), ('f',), centers=centers)
+    ...                                                        x.probe(affine_jet(ww, pp), (1,))), ('f',), Plan(),
+    ...                              centers=centers)
     >>> print(float(f_wrong) < 1e-20, float(f_right) < 1e-20)                 # each fits its own data exactly
     True True
     >>> mixed = ProbeBatch((1,), affine_jet(ww, pp), x.probe(affine_jet(ww, pp)))
-    >>> (f_mixed,), _ = fit_variables(frame, mixed, ('f',), centers=centers)
+    >>> (f_mixed,), _ = fit_variables(frame, mixed, ('f',), Plan(), centers=centers)
     >>> print(float(f_mixed) > 1.0)                    # the slots of the line are not the probes at ww and pp
     True
     """
@@ -537,7 +638,7 @@ def fit_variables(
         # added to want and split off (none is computed only to be held; TARGET_DECISIONS, the hold list)
         args = dict(order=batch.order, y=batch.y, block_weight=batch.block_weight, full_weight=batch.full_weight,
                     coordinates=coordinates, core_directions=core_directions, centers=centers,
-                    held=held)
+                    held=held, at_once=plan.at_once)
         free = sampling_variables.computed_names(batch.kind, frame, batch.sample, engine_want, **args)
         extras = tuple(name for name in _HOLD_LIST if name in free and name not in engine_want)
         outs = sampling_variables.sampling_variables(batch.kind, frame, batch.sample, engine_want + extras, **args)
@@ -647,11 +748,13 @@ class LocalModel:
 
     ``gn_quadratic`` (the fit's ``Jp_norm_sq``) / ``jacobian`` / ``residual`` / ``retract`` mean the same in both
     modes (``gn_quadratic`` is always ``<M J p, J p> (+ <H_R p, p>)``); ``quadratic`` is the mode's ``<H p, p>``.
+    ``residual`` and ``jacobian`` keep the batch's sample axes; on a chunked batch these are ``(A, B)``, padding included.
     With ``misfit_scale`` every misfit value is scaled by it (an estimate of the full batch's on a drawn one), the
     regularizer's terms unscaled."""
     geom:     bgeo.GeometryOps                                   # aux_data, so it must hash by VALUE
     batch:    Any                                                # a ProbeBatch, an ApplyBatch or an EntriesBatch; leaves;
                                                                  #   held belongs to it
+    plan:     Plan                                               # how the engine runs each query; aux_data, as geom
     frame:    Tuple                                              # the frame: (D, U, L, R), a corewise point (B, G), or
                                                                  #   their uniform .data
     centers:  Optional[Tuple[RaggedOrUniform, RaggedOrUniform]]  # (Vc, Hc): the point at the frame (uniform: two
@@ -705,7 +808,7 @@ class LocalModel:
 
     @property
     def residual(self) -> Union[RaggedOrUniform, NDArray, float]:  # r = z(X) - y (the fit's r): Y*, of the type of z
-        (r,), _ = fit_variables(self.frame, self.batch, ('r',), centers=self.centers, held=self.held)
+        (r,), _ = fit_variables(self.frame, self.batch, ('r',), plan=self.plan, centers=self.centers, held=self.held)
         return r
 
     @property
@@ -716,7 +819,7 @@ class LocalModel:
         if self.curvature is not None:                   # exact: the build's g
             g = self.curvature.misfit_gradient
         else:
-            (g,), _ = fit_variables(self.frame, self.batch, ('g',), centers=self.centers, held=self.held)
+            (g,), _ = fit_variables(self.frame, self.batch, ('g',), plan=self.plan, centers=self.centers, held=self.held)
         g = self._scaled(g)
         if self.regularizer is not None:
             g = cw.corewise_add(g, self.regularizer.gradient(self.geom, self.frame, self.centers, aux=self.geom_aux))
@@ -741,8 +844,8 @@ class LocalModel:
                 Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
             ],  # a vector at this frame
     ) -> Union[RaggedOrUniform, NDArray, float]:  # J p (the fit's Jp): Y*, of the type of z with K
-        (Jp,), _ = fit_variables(self.frame, self.batch, ('Jp',), centers=self.centers, coordinates=p,
-                                     held=self.held)
+        (Jp,), _ = fit_variables(self.frame, self.batch, ('Jp',), plan=self.plan, centers=self.centers, coordinates=p,
+                                 held=self.held)
         return Jp
 
     def gn_quadratic(
@@ -752,8 +855,8 @@ class LocalModel:
                 Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
             ],  # a vector at this frame, as the class says
     ) -> Annotated[NDArray, Spec(shape='K+C')]:  # gamma <M Jp, Jp>  (+ ⟨H_R p, p⟩) -- the Cauchy denominator
-        (q,), _ = fit_variables(self.frame, self.batch, ('Jp_norm_sq',), centers=self.centers, coordinates=p,
-                                    held=self.held)
+        (q,), _ = fit_variables(self.frame, self.batch, ('Jp_norm_sq',), plan=self.plan, centers=self.centers, coordinates=p,
+                                held=self.held)
         q = self._scaled(q)
         if self.regularizer is not None:
             q = q + self.regularizer.quadratic(self.geom, self.frame, p, aux=self.geom_aux)
@@ -770,13 +873,13 @@ class LocalModel:
         Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
     ]:  # GN: H p = gamma Jᵀ M J p  (+ H_R p)
         if not self._has_curvature_term:                 # exact: gamma (Jᵀ M J p + Lᵀ K_N L p)  (+ H_R p)
-            (Hp,), _ = fit_variables(self.frame, self.batch, ('JtJp',), centers=self.centers, coordinates=p,
-                                         held=self.held)
+            (Hp,), _ = fit_variables(self.frame, self.batch, ('JtJp',), plan=self.plan, centers=self.centers, coordinates=p,
+                                     held=self.held)
             Hp = self._scaled(Hp)
         else:
             theta_hat = self.geom.lift(self.frame, p, self.curvature.geometry_data)    # raw core directions
-            (JtJp, Kp), _ = fit_variables(self.frame, self.batch, ('JtJp', 'Kp'), centers=self.centers,
-                                              coordinates=p, core_directions=theta_hat, held=self.held)
+            (JtJp, Kp), _ = fit_variables(self.frame, self.batch, ('JtJp', 'Kp'), plan=self.plan, centers=self.centers,
+                                          coordinates=p, core_directions=theta_hat, held=self.held)
             Hp = cw.corewise_add(self._scaled(JtJp), self._curvature_from(theta_hat, Kp))
         if self.regularizer is not None:
             Hp = cw.corewise_add(Hp, self.regularizer.hessian(self.geom, self.frame, p, aux=self.geom_aux))
@@ -812,8 +915,8 @@ class LocalModel:
         Annotated[RaggedOrUniform, Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
     ]:  # Lᵀ (K_{Aᵀ M r} − K_{grad f}) L p
         theta_hat = self.geom.lift(self.frame, p, self.curvature.geometry_data)
-        (Kp,), _ = fit_variables(self.frame, self.batch, ('Kp',), centers=self.centers, core_directions=theta_hat,
-                                     held=self.held)
+        (Kp,), _ = fit_variables(self.frame, self.batch, ('Kp',), plan=self.plan, centers=self.centers,
+                                 core_directions=theta_hat, held=self.held)
         return self._curvature_from(theta_hat, Kp)
 
     def curvature_hvp(
@@ -883,6 +986,7 @@ def local_model(
         ] = None,  # (frame, centers) of x_cores to linearize at, squashed: a limitation; None -> geom.base_point(x_cores)
         misfit_scale: Optional[Annotated[Union[NDArray, float], Spec(shape='()')]] = None,  # gamma > 0: the model of
                                                                                             #   gamma * misfit + rho; None: 1
+        plan: Optional[Plan] = None,  # how the engine runs, for memory and time; None = Plan()
 ) -> LocalModel:
     """The local model at ``x_cores``: the frame and the point's centers from ``geom.base_point``, then **one** engine
     query wanting ``f`` (and ``g`` in exact mode), at the point the centers give. The model keeps the build's ``f``
@@ -896,6 +1000,8 @@ def local_model(
     batch estimates the full batch's at the same magnitude; the regularizer is not scaled. It multiplies the model's
     misfit, its gradient and its Hessian products, and nothing that is not a term of the objective (``residual``,
     ``jacobian``). ``None`` is 1, a fit on its whole batch.
+
+    ``plan`` (:py:class:`Plan`) says how the engine runs the build's query and every later one of the model.
 
     It checks only what is structural, before any work: the ``hessian`` mode; ``curvature_damping`` with Gauss-Newton
     raises, where nothing would read it; a regularizer on a stacked point raises
@@ -948,8 +1054,8 @@ def local_model(
     (True, False)
     """
     match_types(local_model, locals(), given=_jets_given(batch), first=('x_cores',))
-    return _local_model_phases(geom, batch, x_cores, regularizer, hessian, curvature_damping, base_point, None,
-                               misfit_scale)
+    return _local_model_phases(geom, batch, x_cores, regularizer, hessian, curvature_damping, base_point,
+                               Plan() if plan is None else plan, None, misfit_scale)
 
 
 def _lap(
@@ -973,6 +1079,7 @@ def _local_model_phases(
         hessian:            str,                      # 'gauss_newton' | 'exact' (case-insensitive)
         curvature_damping:  Union[None, float, NDArray],
         base_point:         Optional[Tuple],          # (frame, centers) of x_cores, or None -> geom.base_point(x_cores)
+        plan:               Plan,
 
         lap:           Optional[Callable[[str, Any], None]],                                 # lap(phase, outputs)
         misfit_scale:  Optional[Annotated[Union[NDArray, float], Spec(shape='()')]] = None,  # gamma; None = 1
@@ -997,9 +1104,9 @@ def _local_model_phases(
         geom.require_frame_structure(x_cores, frame)
     _lap(lap, 'frame', (frame, centers))
     if exact:
-        (f, g), held = fit_variables(frame, batch, ('f', 'g'), centers=centers)
+        (f, g), held = fit_variables(frame, batch, ('f', 'g'), plan=plan, centers=centers)
     else:
-        (f,), held = fit_variables(frame, batch, ('f',), centers=centers)
+        (f,), held = fit_variables(frame, batch, ('f',), plan=plan, centers=centers)
     _lap(lap, 'fit_variables', (f, held))
     geom_aux = geom.precompute(frame, centers)    # None when the geometry has no companion
     _lap(lap, 'companion', geom_aux)
@@ -1009,7 +1116,7 @@ def _local_model_phases(
         _lap(lap, 'gradient', riesz_g)
         curvature = CurvatureState(g, geom.curvature_precompute(frame, centers, riesz_g, geom_aux, curvature_damping))
         _lap(lap, 'curvature', curvature)
-    return LocalModel(geom, batch, frame, centers, held, f, regularizer, geom_aux, curvature, misfit_scale)
+    return LocalModel(geom, batch, plan, frame, centers, held, f, regularizer, geom_aux, curvature, misfit_scale)
 
 
 def _require_closed(
@@ -1029,6 +1136,7 @@ def point_objective(
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],  # the raw cores (B, G), ragged or the uniform supercore pair
         regularizer: Optional[Regularizer] = None,
+        plan: Optional[Plan] = None,  # how the engine runs, for memory and time; None = Plan()
 ) -> Annotated[NDArray, Spec(shape='C')]:  # f (+ rho(x))
     """The objective at a point with no local model: the fit's ``f`` at the point read as a corewise frame
     (``geom.point_data(x_cores)``: one query wanting ``f``, nothing held), plus the regularizer's ``rho(x)`` read off
@@ -1054,7 +1162,7 @@ def point_objective(
     """
     match_types(point_objective, locals(), given=_jets_given(batch), first=('x_cores',))
     _require_closed(x_cores, 'point_objective')
-    f, rho = _point_objective_parts(geom, batch, x_cores, regularizer)
+    f, rho = _point_objective_parts(geom, batch, x_cores, regularizer, Plan() if plan is None else plan)
     return f if rho is None else f + rho
 
 
@@ -1065,7 +1173,8 @@ def _point_objective_parts(
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],  # as point_objective
-        regularizer: Optional[Regularizer] = None,
+        regularizer: Optional[Regularizer],
+        plan:        Plan,
 ) -> Tuple[
     Annotated[NDArray, Spec(shape='C')],            # f
     Optional[Annotated[NDArray, Spec(shape='C')]],  # rho(x); None without a regularizer
@@ -1074,7 +1183,7 @@ def _point_objective_parts(
     misfit and regularization that ``newton_cg`` carries and reports (D9)."""
     if regularizer is not None:
         require_regularizer(regularizer, 'point_objective')
-    (f,), _ = fit_variables(geom.point_data(x_cores), batch, ('f',))
+    (f,), _ = fit_variables(geom.point_data(x_cores), batch, ('f',), plan=plan)
     return f, (None if regularizer is None else regularizer.value(geom, x_cores))
 
 
@@ -1086,6 +1195,7 @@ def _scored(
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='(r[i], n[i], r[i+1])')],
         ],  # as point_objective; no stack: a limitation
         regularizer: Optional[Regularizer],
+        plan:        Plan,
 ) -> Tuple[
     float,            # misfit
     Optional[float],  # regularization; None without a regularizer
@@ -1094,7 +1204,7 @@ def _scored(
     """The point-route objective of ``x_cores`` as host floats ``(misfit, regularization, objective)``
     (``regularization`` ``None`` without a regularizer; ``objective = misfit + regularization``): what the step
     acceptance of ``newton_cg`` compares and carries (D9)."""
-    f, rho = _point_objective_parts(geom, batch, x_cores, regularizer)
+    f, rho = _point_objective_parts(geom, batch, x_cores, regularizer, plan)
     misfit, reg = float(f), (None if rho is None else float(rho))
     return misfit, reg, misfit + (reg or 0.0)
 
@@ -1123,7 +1233,7 @@ if jax_available:
     import jax
 
     # Register LocalModel as a jax pytree. The DATA are leaves (the batch, the frame, the centers, held, f, the
-    # per-frame geometry companion, the curvature state); the STATICS are aux (geometry, regularizer).
+    # per-frame geometry companion, the curvature state); the STATICS are aux (geometry, regularizer, plan).
     #
     # This is what makes the jit cache key value-based: the geometry is a frozen dataclass whose parameters
     # are FIELDS, so a model rebuilt at each Newton iteration -- which the outer loop does, every iteration, by
@@ -1141,11 +1251,11 @@ if jax_available:
     # there is no mode aux to carry.
     def _flatten_local_model(m):
         dyn, skel = partition_static((m.batch, m.frame, m.centers, m.held, m.f, m.geom_aux, m.curvature, m.misfit_scale))
-        return dyn, (m.geom, m.regularizer, skel)
+        return dyn, (m.geom, m.regularizer, m.plan, skel)
 
     def _unflatten_local_model(aux, children):
-        batch, frame, centers, held, f, geom_aux, curvature, misfit_scale = rebuild_static(children, aux[2])
-        return LocalModel(aux[0], batch, frame, centers, held, f, aux[1], geom_aux, curvature, misfit_scale)
+        batch, frame, centers, held, f, geom_aux, curvature, misfit_scale = rebuild_static(children, aux[3])
+        return LocalModel(aux[0], batch, aux[2], frame, centers, held, f, aux[1], geom_aux, curvature, misfit_scale)
 
     def _flatten_curvature_state(c):
         return partition_static((c.misfit_gradient, c.geometry_data))
@@ -1292,9 +1402,10 @@ def uniform_minimal(
 # --------------------------------------------------------------------------------------------------
 # The augmented start: the start of a fit continued at higher ranks
 # --------------------------------------------------------------------------------------------------
-@ft.lru_cache(maxsize=None)     # one entry per sharing: a stable function, a static of the uniform loop's jit
+@ft.lru_cache(maxsize=None)     # one entry per sharing and plan: a stable function, a static of the uniform loop's jit
 def _augmented_misfit_gradient(
         sharing:  Optional[Tuple],  # a group label per mode, as a tuple; None = unshared
+        plan:     Plan,
 ) -> Callable[[Tuple, Tuple], Tuple[RaggedOrUniform, RaggedOrUniform]]:  # project(frame, (batch, *old))
     """The alignment's ``project``: at each pass's frame, the old point's centers padded to that frame (``old`` is the
     arguments of ``fv_augmented_centers`` / ``ufv_augmented_centers`` before the frame), one call of :py:func:`fit_variables` wanting
@@ -1307,7 +1418,7 @@ def _augmented_misfit_gradient(
         else:
             centers = augmented_frames.fv_augmented_centers(*old, frame)
             geom = bgeo.ManifoldGeometryOps().with_sharing(sharing, tuple(int(D.shape[-1]) for D in frame[0]))
-        (g,), _ = fit_variables(frame, batch, ('g',), centers=centers)
+        (g,), _ = fit_variables(frame, batch, ('g',), plan=plan, centers=centers)
         return geom.riesz(frame, g, aux=geom.precompute(frame, centers))
     return project
 
@@ -1330,6 +1441,8 @@ def augmented_start(
         alternate:           bool  = ALIGN_ALTERNATE,
         seed:                int   = ZERO_FRAME_SEED,
         use_jit:             bool  = False,
+
+        plan: Optional[Plan] = None,  # how the engine runs, for memory and time; None = Plan()
 ) -> Tuple[
     Tuple[Tuple, Tuple],  # the start (frame, centers), at the target ranks; uniform: frame .data at the level's widths,
                           #   centers two supercores
@@ -1386,7 +1499,7 @@ def augmented_start(
     zero = bool(np.any(tucker == 0) or np.any(tt[1:] == 0))     # any Tucker or interior TT rank 0: the zero tensor
     use_jax = tree_contains_jax(x_old[:2])
     sharing = None if sharing is None else tuple(sharing)
-    project = _augmented_misfit_gradient(sharing)
+    project = _augmented_misfit_gradient(sharing, Plan() if plan is None else plan)
     options = dict(sharing=sharing, oversampling=oversampling, oversampled_passes=oversampled_passes,
                    max_passes=max_passes, tol=tol, alternate=alternate, seed=seed, use_jit=use_jit)
     if uniform:

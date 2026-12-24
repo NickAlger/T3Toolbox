@@ -463,6 +463,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **bare Jacobian** (`𝒥`, `𝒥ᵀ`; the tangent `entries`/`apply`/`probe` and their transposes; also: `𝒥⁽ˢ⁾`,
   "Riemannian Jacobian" in older pages). The tangent sampling map applied to coordinates, with no gauge projection.
   [Notes](entries_apply_probe.md#4-the-riemannian--tangent-versions-and-their-transposes)
+- **chunked batch** (`batch.chunked(B)`). A batch whose samples are folded into `W = (A, B)`, the last chunk filled up with
+  samples of weight zero. Under `Plan(at_once=1)` a fit contracts `B` of them at a time.
+  [Many samples in little memory](fitting_and_optimization.md#25-many-samples-in-little-memory)
 - **containment** (`probe ⊃ apply ⊃ entries`). `apply` is `probe` with the free mode contracted too; `entries` is
   `apply` with one-hot vectors. [How they relate](entries_apply_probe.md#2-how-they-relate-the-containment-hierarchy)
 - **corewise transpose** (`*_corewise_transpose`). The derivative of a sampling operation with respect to a T3's own
@@ -508,6 +511,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **perturbation vectors** (`pp`; also: directions `P`, perturbation directions). The `d` vectors along which the
   derivatives are taken, one direction per sample, on the same stack `W` as `ww` or `index`.
   [Symmetric directional derivatives](entries_apply_probe.md#symmetric-directional-derivatives-a-fourth-dimension)
+- **plan** (`Plan`, `plan=`). How the engine runs the queries of a fit: settings that change its memory and time, and its
+  numbers only by rounding, as one record that the optimizers and `local_model` take (today `at_once`).
+  [Many samples in little memory](fitting_and_optimization.md#25-many-samples-in-little-memory)
 - **probe** (`probe`, `t3_probe`, `tv_probe`). Contract all modes but one, for each mode in turn: `d` vectors per
   sample. "A probe" also means one sample row. [The three operations](entries_apply_probe.md#1-the-three-operations-precisely)
 - **probe vectors** (`ww`, `w_i`; also: test vectors, measurement vectors, probe rows). A length-`d` list of arrays

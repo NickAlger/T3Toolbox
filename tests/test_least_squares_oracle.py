@@ -218,7 +218,7 @@ class TestTheEngineAdditions(Fixture):
                         ran.append(rule.name)
                         return original(rule, *a, **k)
                     with unittest.mock.patch.object(sv, '_run', side_effect=counting):
-                        _, held = bfit.fit_variables(self.frame.data, b, want, **d, centers=self.centers)
+                        _, held = bfit.fit_variables(self.frame.data, b, want, bfit.Plan(), **d, centers=self.centers)
                     args = dict(order=order, y=b.y, block_weight=b.block_weight, full_weight=b.full_weight,
                                 **d)                                       # the oracle's form (K1 part 4)
                     free = sv.computed_names(kind, self.frame.data, b.sample, want, **args,
@@ -231,7 +231,7 @@ class TestTheEngineAdditions(Fixture):
                     for name, value in zip(held.keys(), fresh):
                         self.assertEqual(relerr(held[name], value), 0.0, name)
                     # a later query at the same frame and batch: the held passed in comes back, plus what is new
-                    _, held2 = bfit.fit_variables(self.frame.data, b, ('g',), held=held, centers=self.centers)
+                    _, held2 = bfit.fit_variables(self.frame.data, b, ('g',), bfit.Plan(), held=held, centers=self.centers)
                     for name in held.keys():
                         self.assertIs(held2[name], held[name])
                     self.assertEqual(set(held2.keys()) - set(held.keys()),
@@ -285,7 +285,7 @@ class TestQuery(Fixture):
                     with self.subTest(kind=kind, order=order, call=call):
                         # a manifold frame takes both forms; a point the raw one only
                         d = dict(core_directions=self.dirs, **({'coordinates': self.v} if call == 'manifold' else {}))
-                        got, held = bfit.fit_variables(frame, b, WANT, **d, centers=centers)
+                        got, held = bfit.fit_variables(frame, b, WANT, bfit.Plan(), **d, centers=centers)
                         ref = sv.sampling_variables(kind, frame, b.sample, WANT, order=order, y=b.y,
                                                     block_weight=b.block_weight, full_weight=b.full_weight, **d,
                                                     centers=centers)
@@ -296,7 +296,7 @@ class TestQuery(Fixture):
                                                  block_weight=b.block_weight, full_weight=b.full_weight, **d,
                                                  centers=centers)
                         self.assertEqual(set(held.keys()), free & set(HOLD))
-                        (ybs, fres, f), _ = bfit.fit_variables(frame, b, ('y_block_norm_sq', 'f_resolution', 'f'),
+                        (ybs, fres, f), _ = bfit.fit_variables(frame, b, ('y_block_norm_sq', 'f_resolution', 'f'), bfit.Plan(),
                                                          centers=centers)
                         ybs_ref = y_block_metric_y(kind, order, b.y, b.block_weight, b.full_weight,
                                                    dict(zip(WANT, got))['r'])
@@ -326,8 +326,8 @@ class TestQuery(Fixture):
                     if kind != 'entries':
                         self.assertTrue(packing.form_of(pb.sample) == 'uniform')
                     want = ('f', 'r_block_norm_sq', 'y_block_norm_sq', 'f_resolution', 'g')
-                    rag, _ = bfit.fit_variables(self.x.data, b, want)
-                    uni, held = bfit.fit_variables(xu.data, pb, want)
+                    rag, _ = bfit.fit_variables(self.x.data, b, want, bfit.Plan())
+                    uni, held = bfit.fit_variables(xu.data, pb, want, bfit.Plan())
                     for name, a, c in zip(want[:4], uni[:4], rag[:4]):
                         self.assertLess(relerr(a, c), 1e-12, name)
                     gB, gG = uni[4]
@@ -346,7 +346,7 @@ class TestTheResolutionDtype(Fixture):
         f32 = lambda t: tuple(f32(a) for a in t) if isinstance(t, (tuple, list)) else np.asarray(t, np.float32)
         frame = f32(self.frame.data)
         b32 = ApplyBatch((2,), f32(b.sample), f32(b.y), block_weight=f32(b.block_weight))
-        (f, fres, ybs), _ = bfit.fit_variables(frame, b32, ('f', 'f_resolution', 'y_block_norm_sq'),
+        (f, fres, ybs), _ = bfit.fit_variables(frame, b32, ('f', 'f_resolution', 'y_block_norm_sq'), bfit.Plan(),
                                                        centers=f32(self.centers))
         self.assertEqual(np.asarray(f).dtype, np.float32)
         self.assertEqual(np.asarray(ybs).dtype, np.float32)                  # the block sums in the result dtype too
@@ -361,19 +361,19 @@ class TestTheCorewiseDirection(Fixture):
     def test_the_three_cases(self):
         b = self.batch('apply', ())
         point = self.x.data
-        ref, _ = bfit.fit_variables(point, b, ('JtJp', 'Jp', 'Kp'), core_directions=self.dirs)
-        renamed, _ = bfit.fit_variables(point, b, ('JtJp', 'Jp', 'Kp'), coordinates=self.dirs)
+        ref, _ = bfit.fit_variables(point, b, ('JtJp', 'Jp', 'Kp'), bfit.Plan(), core_directions=self.dirs)
+        renamed, _ = bfit.fit_variables(point, b, ('JtJp', 'Jp', 'Kp'), bfit.Plan(), coordinates=self.dirs)
         self.assertEqual(relerr(renamed, ref), 0.0)
-        same, _ = bfit.fit_variables(point, b, ('JtJp', 'Jp', 'Kp'), coordinates=self.dirs, core_directions=self.dirs)
+        same, _ = bfit.fit_variables(point, b, ('JtJp', 'Jp', 'Kp'), bfit.Plan(), coordinates=self.dirs, core_directions=self.dirs)
         self.assertEqual(relerr(same, ref), 0.0)
         rebuilt = (tuple(self.dirs[0]), list(self.dirs[1]))                     # a rebuilt container, the same arrays
-        same, _ = bfit.fit_variables(point, b, ('JtJp', 'Jp', 'Kp'), coordinates=rebuilt, core_directions=self.dirs)
+        same, _ = bfit.fit_variables(point, b, ('JtJp', 'Jp', 'Kp'), bfit.Plan(), coordinates=rebuilt, core_directions=self.dirs)
         self.assertEqual(relerr(same, ref), 0.0)
         other = (tuple(a.copy() for a in self.dirs[0]), self.dirs[1])           # equal values, other arrays
         with self.assertRaisesRegex(ValueError, 'one form of a direction'):
-            bfit.fit_variables(point, b, ('JtJp',), coordinates=other, core_directions=self.dirs)
+            bfit.fit_variables(point, b, ('JtJp',), bfit.Plan(), coordinates=other, core_directions=self.dirs)
         # on a manifold frame both forms go through as given
-        (JtJp, Kp), _ = bfit.fit_variables(self.frame.data, b, ('JtJp', 'Kp'), coordinates=self.v, core_directions=self.dirs,
+        (JtJp, Kp), _ = bfit.fit_variables(self.frame.data, b, ('JtJp', 'Kp'), bfit.Plan(), coordinates=self.v, core_directions=self.dirs,
                                      centers=self.centers)
         ref = sv.sampling_variables('apply', self.frame.data, b.sample, ('JtJp', 'Kp'), y=b.y,
                                     block_weight=b.block_weight, full_weight=b.full_weight, coordinates=self.v,

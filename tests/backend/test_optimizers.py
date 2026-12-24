@@ -1324,12 +1324,12 @@ class TestOracleSeam(unittest.TestCase):
         geom, reg = fit.geom, fit.regularizer
         frame, centers = geom.base_point(x)
         aux = geom.precompute(frame, centers)
-        (f, g), _ = bfit.fit_variables(frame, batch, ('f', 'g'), centers=centers)
+        (f, g), _ = bfit.fit_variables(frame, batch, ('f', 'g'), bfit.Plan(), centers=centers)
         f, g = gamma * f, cw.corewise_scale(geom.riesz(frame, g, aux=aux), gamma)
         if reg is not None:
             g = cw.corewise_add(g, reg.gradient(geom, frame, centers, aux=aux))
             f = f + reg.value(geom, geom.point_cores(frame, centers))
-        (q,), _ = bfit.fit_variables(frame, batch, ('Jp_norm_sq',), centers=centers, coordinates=geom.riesz(frame, g, aux=aux))
+        (q,), _ = bfit.fit_variables(frame, batch, ('Jp_norm_sq',), bfit.Plan(), centers=centers, coordinates=geom.riesz(frame, g, aux=aux))
         q = gamma * q
         if reg is not None:
             q = q + reg.quadratic(geom, frame, g, aux=aux)
@@ -1462,8 +1462,8 @@ class TestOracleSeam(unittest.TestCase):
         trials = []
         real = bfit._point_objective_parts
 
-        def recording(geom, batch, x_cores, regularizer=None):
-            f, rho = real(geom, batch, x_cores, regularizer)
+        def recording(geom, batch, x_cores, regularizer, plan):
+            f, rho = real(geom, batch, x_cores, regularizer, plan)
             trials.append((x_cores, float(f)))
             return f, rho
         for step_control in ('trust_region', 'line_search'):
@@ -1520,7 +1520,7 @@ class TestOracleSeam(unittest.TestCase):
                                 self.assertEqual(nxt['objective'], row['objective'])
                         for row, info in zip(h, seen):
                             f, rho = bfit._point_objective_parts(fit.geom, fit.batch, info.x_cores,
-                                                                fit.regularizer)
+                                                                fit.regularizer, bfit.Plan())
                             self.assertEqual((row['misfit'], row['regularization']), (float(f), float(rho)))
                             self.assertEqual(row['objective'], row['misfit'] + row['regularization'])
                         if name == 'trust region':

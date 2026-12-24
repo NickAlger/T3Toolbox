@@ -576,6 +576,7 @@ def make_newton_display(
       more per row. Hand the display the very batch object the run uses to take the first path.
 
     The validation numerator is likewise a forward at the same frame on ``val_batch``, never with the model's ``held``.
+    Every query runs under the model's plan (``info.lm.plan``).
     The block sums are ``<r, M r>`` and ``<y, M y>`` per block, so each error is ``‖ω⊙r_b‖ / ‖ω⊙y_b‖``: the per-block
     recovery error under the weights, a draw's scale and the block weight cancelling (a full weight constant within
     each block cancels too: the plain ``‖r_b‖ / ‖y_b‖``). **Each table is under its own batch's weights**: the
@@ -638,22 +639,23 @@ def make_newton_display(
 
     def errors(lm):
         if not denominators:
-            (y_bs,), _ = bfit.fit_variables(lm.frame, batch, ('y_block_norm_sq',))
+            (y_bs,), _ = bfit.fit_variables(lm.frame, batch, ('y_block_norm_sq',), plan=lm.plan)
             denominators['train'] = _host(y_bs)
             if val_batch is not None:
-                (y_bs,), _ = bfit.fit_variables(lm.frame, val_batch, ('y_block_norm_sq',))
+                (y_bs,), _ = bfit.fit_variables(lm.frame, val_batch, ('y_block_norm_sq',), plan=lm.plan)
                 denominators['val'] = _host(y_bs)
         own = lm.batch is batch                                         # the run's batch: its held r, no sweep
         if own:
-            (r_bs,), _ = bfit.fit_variables(lm.frame, batch, ('r_block_norm_sq',), centers=lm.centers, held=lm.held)
+            (r_bs,), _ = bfit.fit_variables(lm.frame, batch, ('r_block_norm_sq',), plan=lm.plan, centers=lm.centers,
+                                           held=lm.held)
         else:                                                           # another batch: a forward on it, never held
-            (r_bs,), _ = bfit.fit_variables(lm.frame, batch, ('r_block_norm_sq',), centers=lm.centers)
+            (r_bs,), _ = bfit.fit_variables(lm.frame, batch, ('r_block_norm_sq',), plan=lm.plan, centers=lm.centers)
         r_bs = _host(r_bs)
         train_err = relative_errors(r_bs, denominators['train'])
         val_err = None
         if val_batch is not None:
-            (r_val,), _ = bfit.fit_variables(lm.frame, val_batch, ('r_block_norm_sq',),     # never the model's held
-                                          centers=lm.centers)
+            (r_val,), _ = bfit.fit_variables(lm.frame, val_batch, ('r_block_norm_sq',), plan=lm.plan,
+                                            centers=lm.centers)                      # never the model's held
             val_err = relative_errors(_host(r_val), denominators['val'])
         return train_err, val_err
 

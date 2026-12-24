@@ -362,7 +362,7 @@ class TestTheOracle(Fixture):
 
     def query(self, kind, order, base, centers, sample, y, weight, directions):
         drawn = batch_of(bfit, kind, order, sample, y, full_weight=weight).take(self.INDICES)
-        values, _ = bfit.fit_variables(base, drawn, self.WANT, **directions, centers=centers)
+        values, _ = bfit.fit_variables(base, drawn, self.WANT, bfit.Plan(), **directions, centers=centers)
         return values
 
     def full_sample(self, kind, order):

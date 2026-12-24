@@ -227,7 +227,7 @@ class TestAgainstDenseSums(unittest.TestCase):
                             self.assertEqual(np.shape(engine), np.shape(r_ref))
                             self.assertLess(relerr(engine, r_ref), 1e-12, 'engine')
                             for label, fr, b, cen in calls:
-                                (rbs, ybs, f), _ = bfit.fit_variables(fr, b, ('r_block_norm_sq', 'y_block_norm_sq', 'f'),
+                                (rbs, ybs, f), _ = bfit.fit_variables(fr, b, ('r_block_norm_sq', 'y_block_norm_sq', 'f'), bfit.Plan(),
                                                                  centers=cen)
                                 self.assertEqual(np.shape(rbs), np.shape(r_ref), label)
                                 self.assertEqual(np.shape(ybs), np.shape(y_ref), label)
@@ -271,7 +271,7 @@ class TestSharedData(unittest.TestCase):
                 batch = (batch_of(bfit, kind, order, sample, y) if label == 'stack' else
                          batch_of(bfit, kind, order, sample, of_type(kind, z_like), full_weight=y))
                 with self.subTest(kind=kind, shared_by=label):
-                    (ybs,), _ = bfit.fit_variables(frame, batch, ('y_block_norm_sq',))
+                    (ybs,), _ = bfit.fit_variables(frame, batch, ('y_block_norm_sq',), bfit.Plan())
                     self.assertLess(relerr(ybs, counted * one_copy), 1e-13)
                 if label == 'samples':
                     with self.subTest(kind=kind, refused='a y shared by the samples'):
@@ -309,7 +309,7 @@ class TestNoWeight(unittest.TestCase):
                 if not C:
                     with self.subTest(kind=kind, order=order, name='y_block_norm_sq'):
                         (ybs,), _ = bfit.fit_variables(frame, batch_of(bfit, kind, order, sample, y),
-                                                                          ('y_block_norm_sq',))
+                                                                          ('y_block_norm_sq',), bfit.Plan())
                         ref = (data_preparation.entries_data_block_norms(y) if kind == 'entries' else
                                {'probe': data_preparation.probe_data_block_norms,
                                 'apply': data_preparation.apply_data_block_norms}[kind](order, y)) ** 2
@@ -348,7 +348,7 @@ class TestTheScale(unittest.TestCase):
             r_ref = dense_oracle.block_sumsq_full(kind, dense_oracle.weighted_residual_full(kind, z, sub_y, sub_w), m)
             y_ref = dense_oracle.block_sumsq_full(kind, dense_oracle.weighted_full(kind, z, sub_y, sub_w), m)
             with self.subTest(kind=kind):
-                (rbs, ybs), _ = bfit.fit_variables(frame, drawn, ('r_block_norm_sq', 'y_block_norm_sq'), centers=centers)
+                (rbs, ybs), _ = bfit.fit_variables(frame, drawn, ('r_block_norm_sq', 'y_block_norm_sq'), bfit.Plan(), centers=centers)
                 self.assertLess(relerr(rbs, r_ref), 1e-12)
                 self.assertLess(relerr(ybs, y_ref), 1e-12)
                 np.testing.assert_allclose(np.sqrt(np.asarray(rbs) / np.asarray(ybs)), np.sqrt(r_ref / y_ref),

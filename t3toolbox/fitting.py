@@ -74,6 +74,7 @@ import t3toolbox.safety as safety
 import t3toolbox.backend.optimization.fitting as fb
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.optimizers as bopt         # exact mode: its checks, CurvatureState, the backend LocalModel
+from t3toolbox.backend.optimization.fitting import Plan           # reachable here under its backend name
 from t3toolbox.backend.optimization.regularization import Regularizer
 import t3toolbox.backend.optimization.uniform_fitting as ufit
 import t3toolbox.backend.sampling.packing as packing
@@ -118,7 +119,7 @@ from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, TypeMatch, match_types
 
 __all__ = ['LocalModel', 'local_model',
-           'ProbeBatch', 'ApplyBatch', 'EntriesBatch', 'augmented_start',
+           'ProbeBatch', 'ApplyBatch', 'EntriesBatch', 'Plan', 'augmented_start',
            # derivative data and the data metric (the backend functions)
            'probe_derivatives_to_taylor', 'apply_derivatives_to_taylor', 'probe_taylor_to_derivatives',
            'apply_taylor_to_derivatives', 'derivative_block_weight_to_taylor',
@@ -268,9 +269,33 @@ class _Batch(common.ExplicitEquality):
         packed = isinstance(self.sample, ut3.PackedVectors)
         return self._from_data(self.data.take(indices), self.sample.mode_sizes if packed else None)
 
+    def chunked(
+            self,
+            size: int,   # B, the samples in a chunk; >= 1
+    ) -> Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch']:   # a batch in this batch's form, W = (A, B), A = ceil(n / B)
+        """This batch with its samples in chunks, for a fit of many samples in little memory: the sample stack ``W``,
+        flattened, of ``n`` samples becomes ``(A, B)`` with ``B = size`` and ``A = ceil(n / B)``, and a fit with
+        ``plan=Plan(at_once=1)`` (:py:class:`Plan`) contracts ``B`` samples at a time. The fit is the same, to rounding.
+
+        When ``B`` does not divide ``n`` the last ``A B - n`` samples are padding, copies of the last sample with full weight
+        zero (a batch with no full weight gets one). They show in what keeps the sample axes, such as a model's
+        ``residual``, and they count in ``n_measurements``, as a draw needs: ``chunked`` of the backend batch
+        (:py:meth:`t3toolbox.backend.optimization.fitting.ProbeBatch.chunked`) has the details. In memory it is best
+        called on a packed batch: ``batch.pack().chunked(B)``.
+
+        >>> import numpy as np
+        >>> from t3toolbox.fitting import ApplyBatch
+        >>> batch = ApplyBatch((), [np.ones((5, N)) for N in (4, 5, 6)], np.arange(5.0))     # W = (5,)
+        >>> chunks = batch.pack().chunked(3)                                                   # W = (2, 3)
+        >>> print(chunks.sample.array.shape, chunks.y.tolist(), chunks.full_weight.tolist())
+        (3, 2, 3, 6) [[0.0, 1.0, 2.0], [3.0, 4.0, 4.0]] [[1.0, 1.0, 1.0], [1.0, 1.0, 0.0]]
+        """
+        packed = isinstance(self.sample, ut3.PackedVectors)
+        return self._from_data(self.data.chunked(size), self.sample.mode_sizes if packed else None)
+
     @property
     def n_measurements(self) -> int:                     # |W|, the number of samples
-        """The number of samples, prod(W): the population a draw takes from."""
+        """The number of samples, prod(W): the population a draw takes from. On a chunked batch its padding counts."""
         return self.data.n_measurements
 
 
@@ -838,7 +863,7 @@ class LocalModel:
             Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
         ],  # probe, on a uniform point
         Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+W+C')],                   # apply, entries (F = ())
-    ]:  # r = z(X) - y
+    ]:  # r = z(X) - y; on a chunked batch W = (A, B), its padding included
         return self._per_mode(self.backend.residual)
 
     @ft.cached_property
@@ -1270,6 +1295,7 @@ def local_model(
             Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(limitations='squashed')]
         ] = None,  # manifold only: x as one
         misfit_scale: Optional[Annotated[Union[NDArray, float], Spec(shape='()')]] = None,  # gamma: gamma misfit + rho; None: 1
+        plan: Optional[Plan] = None,  # how the engine runs, for memory and time; None = Plan()
 ) -> LocalModel:  # tangents in and out
     '''The local model of the least-squares fit on ``batch`` at ``x`` through ``geometry`` (:py:class:`LocalModel`).
 
@@ -1289,7 +1315,8 @@ def local_model(
     ``model.gradient.to_vector()`` in the layout of ``x.to_vector()``, are what an external optimizer needs (on a
     shared geometry, ``geometry.riesz(model.gradient)``, each group's mean). ``misfit_scale``, ``gamma``, makes it the
     model of ``gamma * misfit + rho``: a stochastic optimizer's estimate of the full batch's misfit from a drawn one
-    (:py:func:`~t3toolbox.backend.optimization.fitting.local_model`); ``None`` is 1.
+    (:py:func:`~t3toolbox.backend.optimization.fitting.local_model`); ``None`` is 1. ``plan`` (:py:class:`Plan`) says how
+    the engine runs the model's queries.
 
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
@@ -1332,7 +1359,8 @@ def local_model(
         frame_data, centers = ufv_conversions.ut3_orthogonal_representations(x.data)
     geom = backend_geometry(geometry, x, frame_data if uniform and manifold else None)
     bmodel = fb.local_model(geom, bbatch, (x.data[0], x.data[1]), regularizer, hessian, curvature_damping,
-                            base_point=None if frame_data is None else (frame_data, centers), misfit_scale=misfit_scale)
+                            base_point=None if frame_data is None else (frame_data, centers), misfit_scale=misfit_scale,
+                            plan=plan)
     model = LocalModel(geometry, bmodel)
     if base_point is not None:               # the caller's base point, carried: seed the cached properties with it
         model.__dict__['_frame'] = frame
@@ -1373,6 +1401,8 @@ def augmented_start(
         alternate:           bool  = ALIGN_ALTERNATE,
         seed:                int   = ZERO_FRAME_SEED,
         use_jit:             bool  = False,
+
+        plan: Optional[Plan] = None,  # how the engine runs, for memory and time; None = Plan()
 ) -> Tuple[
     Annotated[
         Union[bvf.T3BasePoint, ubv.UT3BasePoint],
@@ -1427,7 +1457,7 @@ def augmented_start(
     (frame, centers), movements, seconds = fb.augmented_start(
         bbatch, x_old.data, tucker_ranks, tt_ranks, sharing=sharing, oversampling=oversampling,
         oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, alternate=alternate, seed=seed,
-        use_jit=use_jit)
+        use_jit=use_jit, plan=plan)
     if uniform:
         return ubv.UT3BasePoint(ubv._frame_of(frame), centers), movements, seconds
     return bvf.T3BasePoint(bvf.T3Frame(*frame), centers), movements, seconds

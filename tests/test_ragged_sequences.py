@@ -511,12 +511,12 @@ class TestTheBatchReadsAnIndexInItsForm(unittest.TestCase):
             for want in (('y_block_norm_sq',), ('f',)):
                 with self.subTest(case=label, want=want[0]):
                     with self.assertRaises(exc) as caught:
-                        bfit.fit_variables(fr.data, batch, want, centers=var)
+                        bfit.fit_variables(fr.data, batch, want, bfit.Plan(), centers=var)
                     self.assertTrue(_names(str(caught.exception), 'sample'), str(caught.exception))
                     messages.append(str(caught.exception))
             self.assertEqual(messages[0], messages[1])
         batch = EntriesBatch(idx, np.arange(7.0))
-        (sums,), _ = bfit.fit_variables(fr.data, batch, ('y_block_norm_sq',))
+        (sums,), _ = bfit.fit_variables(fr.data, batch, ('y_block_norm_sq',), bfit.Plan())
         self.assertTrue(np.isclose(float(sums), float(np.sum(np.arange(7.0) ** 2))))
 
     @unittest.skipUnless(jax_available, 'jax is not installed')
@@ -1021,7 +1021,7 @@ class TestTheUniformBackend(unittest.TestCase):
                 (False, 2): lambda: probing.t3_probe(frame, ww)}[uniform, len(frame)]
         return (('the engine', lambda: sv.sampling_variables('probe', frame, ww, ('z',))),
                 ('the twin', twin),
-                ('the oracle', lambda: bfit.fit_variables(frame, batch, ('f',), centers=centers)),
+                ('the oracle', lambda: bfit.fit_variables(frame, batch, ('f',), bfit.Plan(), centers=centers)),
                 ('frame_stack_shape', lambda: sv.frame_stack_shape(frame)))
 
     def test_F1_to_F4_a_store_in_the_other_layout_s_form(self):
@@ -1188,17 +1188,17 @@ class TestTheUniformBackend(unittest.TestCase):
     def test_O1_O2_W1_the_oracle_and_the_batch(self):
         packed = pack_batch(ProbeBatch((), list(self.ww), list(self.y)), 7)
         ragged = ProbeBatch((), list(self.ww), list(self.y))
-        want = bfit.fit_variables(self.x.data, ragged, ('y_block_norm_sq',))[0][0]
+        want = bfit.fit_variables(self.x.data, ragged, ('y_block_norm_sq',), bfit.Plan())[0][0]
         for member in ('y', 'full_weight'):
             value = list(self.y) if member == 'y' else [np.ones(self.W + (n,)) for n in self.SHAPE]
             with self.subTest(member=member):
                 self.refused(TypeError, member, lambda: dc.replace(packed, **{member: value}))
-        got = bfit.fit_variables(self.u.data, pack_batch(ragged, 7), ('y_block_norm_sq',))[0][0]           # the fix, run
+        got = bfit.fit_variables(self.u.data, pack_batch(ragged, 7), ('y_block_norm_sq',), bfit.Plan())[0][0]           # the fix, run
         self.assertLess(_rel(got, want), 1e-12)
         self.refused(TypeError, 'sample',
-                     lambda: bfit.fit_variables(self.u.data, ragged, ('y_block_norm_sq',)))
+                     lambda: bfit.fit_variables(self.u.data, ragged, ('y_block_norm_sq',), bfit.Plan()))
         entries_batch = EntriesBatch(self.index, np.zeros(6))
-        self.refused(TypeError, 'sample', lambda: bfit.fit_variables(self.u.data, entries_batch, ('y_block_norm_sq',)))
+        self.refused(TypeError, 'sample', lambda: bfit.fit_variables(self.u.data, entries_batch, ('y_block_norm_sq',), bfit.Plan()))
         self.refused(TypeError, 'sample', lambda: ProbeBatch((), ut3.PackedVectors.pack(self.ww, N=7), None))
 
     # ------------------------------------------------------------------------------- frame_padded_width; the names
@@ -1266,8 +1266,8 @@ class TestASampleMemberThatIsNotAnArray(unittest.TestCase):
             ('t3_probe', lambda s: probing.t3_probe(self.x.data, s)),
             ('t3_apply', lambda s: apply.t3_apply(self.x.data, s)),
             ('tv_probe', lambda s: probing.tv_probe(self.frame.data, self.coordinates, s)),
-            ('the oracle, f', lambda s: bfit.fit_variables(self.x.data, batch(s), ('f',))[0]),
-            ('the oracle, its own sums alone', lambda s: bfit.fit_variables(self.x.data, batch(s), ('y_block_norm_sq',))[0]),
+            ('the oracle, f', lambda s: bfit.fit_variables(self.x.data, batch(s), ('f',), bfit.Plan())[0]),
+            ('the oracle, its own sums alone', lambda s: bfit.fit_variables(self.x.data, batch(s), ('y_block_norm_sq',), bfit.Plan())[0]),
         )
 
     def test_each_reader_refuses_it_and_the_fix_runs(self):
@@ -1304,7 +1304,7 @@ class TestASampleMemberThatIsNotAnArray(unittest.TestCase):
         ww = [self.rng.standard_normal((n,)) for n in self.SHAPE]
         y = tuple(self.rng.standard_normal((n,)) for n in self.SHAPE)
         (sums, f), _ = bfit.fit_variables(self.x.data, ProbeBatch((), tuple(ww), y),
-                                                  ('y_block_norm_sq', 'f'))
+                                                  ('y_block_norm_sq', 'f'), bfit.Plan())
         self.assertEqual((np.shape(sums), np.shape(f)), ((3,), ()))
         self.assertEqual([np.shape(z) for z in probing.t3_probe(self.x.data, ww)], [(n,) for n in self.SHAPE])
 

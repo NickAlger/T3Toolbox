@@ -370,6 +370,9 @@ added up, and what keeps `W` is written into its place. So a sample with `W = (A
 The result is the plain call's, to rounding, whatever `k` is; only the memory and the time differ. It works with every
 other argument. On jax the slices are one `lax.scan`.
 
+A fit passes `at_once` to every call it makes through its plan:
+[Many samples in little memory](fitting_and_optimization.md#25-many-samples-in-little-memory).
+
 ## On a corewise point
 
 A call may pass the point's own cores `(B, G)` where a frame `(D, U, L, R)` would go: a short way of writing the

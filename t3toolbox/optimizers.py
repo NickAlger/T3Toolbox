@@ -212,6 +212,9 @@ def gradient_descent(
         g0_reference:  Optional[str] = None,    # the stop's ‖g0‖: None = the geometry's own ('zero' on manifolds); 'zero'
                                                 #   | 'warm_start'
         g0norm:        Optional[float] = None,  # explicit ‖g0‖ for the stop (wins; > 0)
+
+        plan: Optional[bfit.Plan] = None,  # how the engine runs, for memory and time; None = fitting.Plan()
+
         **kwargs,                               # forwarded to backend.optimization.optimizers.gradient_descent (n_iter,
                                                 #   gtol_rel, ...)
 ) -> Tuple[
@@ -263,7 +266,7 @@ def gradient_descent(
     geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'gradient_descent')
     _warn_if_float32_is_reduced(x0.data[:2], bbatch, False, 'gradient_descent')
     x_cores, stats = bopt.gradient_descent(geom, bbatch, x0.data[:2], regularizer,
-                                           g0_reference=g0_reference, g0norm=g0norm, **kwargs)
+                                           g0_reference=g0_reference, g0norm=g0norm, plan=plan, **kwargs)
     return _rewrap(x0, x_cores), stats
 
 
@@ -297,6 +300,9 @@ def mc_sgd(
 
         use_jit: bool = False,  # jit the per-step kernel: auto-converts x0 and the batch to jax -> a jax-backed float32 result;
                                 #   warns + runs eager if jax absent; warns if a GPU may reduce float32
+
+        plan: Optional[bfit.Plan] = None,  # how the engine runs, for memory and time; None = fitting.Plan()
+
         **kwargs,               # forwarded to backend.optimization.optimizers.mc_sgd (max_iter, check_every, ...)
 ) -> Tuple[
     Union[
@@ -327,7 +333,7 @@ def mc_sgd(
     geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'mc_sgd')
     _warn_if_float32_is_reduced(x0.data[:2], bbatch, use_jit, 'mc_sgd')
     x_cores, stats = bopt.mc_sgd(geom, bbatch, x0.data[:2], rng, batch_size, regularizer,
-                                 draw=_frontend_draw(draw, batch, x0, 'mc_sgd'), use_jit=use_jit, **kwargs)
+                                 draw=_frontend_draw(draw, batch, x0, 'mc_sgd'), use_jit=use_jit, plan=plan, **kwargs)
     return _rewrap(x0, x_cores), stats
 
 
@@ -361,6 +367,9 @@ def adam(
 
         use_jit: bool = False,  # jit the per-step kernel: auto-converts x0 and the batch to jax -> a jax-backed float32 result;
                                 #   warns + runs eager if jax absent; warns if a GPU may reduce float32
+
+        plan: Optional[bfit.Plan] = None,  # how the engine runs, for memory and time; None = fitting.Plan()
+
         **kwargs,               # forwarded to backend.optimization.optimizers.adam (lr, max_iter, ...)
 ) -> Tuple[
     Union[
@@ -398,7 +407,7 @@ def adam(
     geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'adam')
     _warn_if_float32_is_reduced(x0.data[:2], bbatch, use_jit, 'adam')
     x_cores, stats = bopt.adam(geom, bbatch, x0.data[:2], rng, batch_size, regularizer,
-                               draw=_frontend_draw(draw, batch, x0, 'adam'), use_jit=use_jit, **kwargs)
+                               draw=_frontend_draw(draw, batch, x0, 'adam'), use_jit=use_jit, plan=plan, **kwargs)
     return _rewrap(x0, x_cores), stats
 
 
@@ -456,6 +465,7 @@ def newton_cg(
         step_control:       Optional[str] = None,    # None = 'line_search' (GN) / 'trust_region' (exact, switch)
         tr_radius0:         Optional[float] = None,  # trust region only: Δ0 > 0; None = the GN Cauchy length
         *,
+        plan: Optional[bfit.Plan] = None,  # how the engine runs, for memory and time; None = fitting.Plan()
 
         start_base_point: Optional[
             Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(limitations='squashed')]
@@ -533,6 +543,11 @@ def newton_cg(
     ``use_jit`` the converted one), so each row reads the residual the model's build computed. A custom ``callback``
     overrides ``verbose``. Works on both the ragged and uniform layers (``batch`` and ``val_batch`` in ``x0``'s form:
     packed with ``batch.pack`` for a uniform ``x0``).
+
+    **Many samples in little memory** (``plan``). ``newton_cg(geometry, batch.chunked(1000), x0, plan=fitting.Plan(at_once=1))``
+    is the same fit, contracting 1000 samples at a time (:doc:`/fitting_and_optimization` §2.5). A
+    :py:class:`~t3toolbox.fitting.Plan` says how the engine runs every query of the fit, the display's included; it changes
+    memory and time, and the numbers only by rounding.
 
     **After a rank increase** (``start_base_point``). Rank continuation restarts Newton from ``x0`` = the previous
     level's ``x_old`` zero-padded to the new ranks. The orthonormal frame of such a point is arbitrary on the new slots,
@@ -850,7 +865,8 @@ def newton_cg(
                                     g0_reference=g0_reference, g0norm_newton=g0norm_newton, g0norm_cg=g0norm_cg,
                                     cg_forcing_power=cg_forcing_power, use_jit=use_jit, callback=callback,
                                     hessian=hessian, curvature_damping=curvature_damping,
-                                    step_control=step_control, tr_radius0=tr_radius0, **start, **timed, **switching)
+                                    step_control=step_control, tr_radius0=tr_radius0, plan=plan, **start, **timed,
+                                    **switching)
     if records is not None:
         stats['diagnostics'] = records
     return _rewrap(x0_reduced, x_cores), stats
