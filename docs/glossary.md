@@ -461,15 +461,16 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Samples on several devices](sampling_variables.md#samples-on-several-devices)
 - **`first_pairs`** (of `sampling_variables`; `first` of `contract`; also: contraction order). Which two of a step's three operands are
   contracted first; by default the pair with the smallest intermediate result. [Which two operands are contracted first](sampling_variables.md#which-two-operands-are-contracted-first)
-- **`at_once`** (of `sampling_variables`; also: chunking). How many of the last axes of the sample stack `W` are contracted
-  at once; the axes before them are run in sequence, in less memory. [Many samples](sampling_variables.md#many-samples-some-at-once-the-rest-in-sequence)
 - **back-projection**. A sampling adjoint applied to a residual, e.g. `c · (w0 ⊗ … ⊗ w(d-1))` for `apply`.
   [Transposes](transposes.md)
 - **bare Jacobian** (`𝒥`, `𝒥ᵀ`; the tangent `entries`/`apply`/`probe` and their transposes; also: `𝒥⁽ˢ⁾`,
   "Riemannian Jacobian" in older pages). The tangent sampling map applied to coordinates, with no gauge projection.
   [Notes](entries_apply_probe.md#4-the-riemannian--tangent-versions-and-their-transposes)
+- **`chunk_ndim`** (of `sampling_variables`; also: chunking). A chunk is the last `chunk_ndim` axes of the sample stack
+  `W`: they are contracted at once, and the axes before them are run in sequence, in less memory.
+  [Many samples](sampling_variables.md#many-samples-some-at-once-the-rest-in-sequence)
 - **chunked batch** (`batch.chunked(B)`). A batch whose samples are folded into `W = (A, B)`, the last chunk filled up with
-  samples of weight zero. Under `Plan(at_once=1)` a fit contracts `B` of them at a time.
+  samples of weight zero. Under `Plan(chunk_ndim=1)` a fit contracts `B` of them at a time.
   [Many samples in little memory](fitting_and_optimization.md#25-many-samples-in-little-memory)
 - **containment** (`probe ⊃ apply ⊃ entries`). `apply` is `probe` with the free mode contracted too; `entries` is
   `apply` with one-hot vectors. [How they relate](entries_apply_probe.md#2-how-they-relate-the-containment-hierarchy)

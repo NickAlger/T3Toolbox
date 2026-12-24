@@ -187,7 +187,7 @@ class _Batch(ExplicitEquality):
             size: int,   # B, the samples in a chunk; >= 1
     ) -> Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch']:   # a batch of this class, W = (A, B), A = ceil(n / B)
         '''This batch with its samples in chunks: the sample stack ``W``, flattened, of ``n`` samples becomes ``(A, B)``
-        with ``B = size`` and ``A = ceil(n / B)``. A fit with ``Plan(at_once=1)`` (:py:class:`Plan`) then contracts ``B``
+        with ``B = size`` and ``A = ceil(n / B)``. A fit with ``Plan(chunk_ndim=1)`` (:py:class:`Plan`) then contracts ``B``
         samples at a time, in less memory. The objective and its derivatives are this batch's, to rounding, with any plan.
 
         When ``B`` does not divide ``n``, the last ``A B - n`` samples are padding: copies of the last sample, with full
@@ -510,10 +510,10 @@ class Plan(ValueHashedFields):
     rounding. Give it to an optimizer or a model as ``plan=``; every query of the fit then runs under it. ``None`` there
     is ``Plan()``, the engine's defaults.
 
-    - ``at_once``: how many of the last axes of the sample stack ``W`` are contracted at once; those before them are run in
-      sequence (``None``: all at once). It is one number for every batch of a fit: under ``Plan(at_once=1)`` a batch with
-      ``W = (A, B)`` (the batch's method ``chunked(B)``) runs ``B`` samples at a time, and a drawn or a validation batch
-      with ``W = (b,)`` all at once.
+    - ``chunk_ndim``: a chunk is the last ``chunk_ndim`` axes of the sample stack ``W``; they are contracted at once, and the
+      axes before them are run in sequence (``None``: the whole stack at once). It is one number for every batch of a fit:
+      under ``Plan(chunk_ndim=1)`` a batch with ``W = (A, B)`` (the batch's method ``chunked(B)``) runs ``B`` samples at a
+      time, and a drawn or a validation batch with ``W = (b,)`` all at once.
     - ``first_pairs``, ``over_orders``, ``sites_at_once``: the order of the contractions, how jets are multiplied, and whether the
       uniform layout does its per-site work all at once. They are the engine's arguments of these names
       (:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`).
@@ -529,10 +529,10 @@ class Plan(ValueHashedFields):
     Hashed by value, and part of the key of a compiled program: another plan compiles again, an equal one does not.
 
     >>> from t3toolbox.backend.optimization.fitting import Plan
-    >>> print(Plan().hold, Plan(at_once=1) == Plan(at_once=1))
+    >>> print(Plan().hold, Plan(chunk_ndim=1) == Plan(chunk_ndim=1))
     ('xi', 'mu', 'nu', 'eta', 'r') True
     """
-    at_once:        Optional[int] = None
+    chunk_ndim:     Optional[int] = None
     first_pairs:    Union[Mapping[str, Tuple[int, int]], Tuple[Tuple[str, Tuple[int, int]], ...]] = ()  # kept as its sorted items
     over_orders:    Optional[Literal['loop', 'scan']] = None
     sites_at_once:  bool = False
@@ -671,7 +671,7 @@ def fit_variables(
         # one set of arguments for the query and the call: the names to hold are added to want and split off
         args = dict(order=batch.order, y=batch.y, block_weight=batch.block_weight, full_weight=batch.full_weight,
                     coordinates=coordinates, core_directions=core_directions, centers=centers,
-                    held=held, at_once=plan.at_once, first_pairs=plan.first_pairs, over_orders=plan.over_orders,
+                    held=held, chunk_ndim=plan.chunk_ndim, first_pairs=plan.first_pairs, over_orders=plan.over_orders,
                     sites_at_once=plan.sites_at_once, mesh=plan.mesh)
         read_later = {rule.name for rule in _rules_along_a_direction(batch, frame, later, centers) if not rule.carries_K}
         made = sampling_variables.computed_names(
@@ -1261,7 +1261,7 @@ def _query_memory(
         x_cores:      Tuple[RaggedOrUniform, RaggedOrUniform],
         regularizer:  Optional[Regularizer],
         hessian:      str,
-        plan:         Plan,                                        # at_once = 1
+        plan:         Plan,                                        # chunk_ndim = 1
         size:         int,                                         # B
         use_jax:      bool,
         samples:      Optional[int] = None,                        # how many; None: two chunks of them
@@ -1355,7 +1355,7 @@ def plan_within(
     programs) and the whole batch. The hold list is ``plan``'s where it fits at that ``B``, else ``()``: the list goes before the
     chunk shrinks, since holding nothing costs a Gauss-Newton product about a sixth more time and a small chunk can cost several times
     as much. So more memory never gives a smaller ``B``. ``B`` does not grow past ``enough`` bytes of working memory, where a larger
-    chunk no longer saved time; the default was measured on one kind of GPU (NVIDIA A100). ``at_once`` is chosen here, and the other
+    chunk no longer saved time; the default was measured on one kind of GPU (NVIDIA A100). ``chunk_ndim`` is chosen here, and the other
     settings of ``plan`` are kept, and in force where memory is measured. If nothing fits, a ``ValueError`` gives the numbers.
 
     **What it predicts**, in bytes:
@@ -1385,7 +1385,7 @@ def plan_within(
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> batch = bfit.ApplyBatch((), [np.random.randn(100000, N) for N in (4, 5, 6)], np.random.randn(100000))   # 13 MB
     >>> plan, B, account = bfit.plan_within(ManifoldGeometryOps(), batch, x, memory=40e6)
-    >>> print(plan.at_once, B < 100000, account['batch'] < account['total'] <= 40e6)
+    >>> print(plan.chunk_ndim, B < 100000, account['batch'] < account['total'] <= 40e6)
     1 True True
     >>> model = bfit.local_model(ManifoldGeometryOps(), batch.chunked(B), x, plan=plan)
     >>> bfit.plan_within(ManifoldGeometryOps(), batch, x, memory=1e6)     # doctest: +ELLIPSIS
@@ -1400,7 +1400,7 @@ def plan_within(
     n = batch.n_measurements
 
     def problem(hold):
-        return geom, batch, x_cores, regularizer, 'exact' if exact else 'gauss_newton', dc.replace(given, at_once=1, hold=hold)
+        return geom, batch, x_cores, regularizer, 'exact' if exact else 'gauss_newton', dc.replace(given, chunk_ndim=1, hold=hold)
 
     @ft.lru_cache(maxsize=None)
     def lines(hold):
@@ -1408,9 +1408,9 @@ def plan_within(
 
     def account(size, hold, compiled=False):                      # the working memory by the lines, or XLA's for these very chunks
         per_sample, working = lines(hold)
-        at_once, samples = (n, n) if size is None else (size, -(-n // size) * size)
-        working = (_query_memory(*problem(hold), at_once, True, samples=n)[1] if compiled else
-                   {name: line(at_once) for name, line in working.items()})
+        chunk_size, samples = (n, n) if size is None else (size, -(-n // size) * size)
+        working = (_query_memory(*problem(hold), chunk_size, True, samples=n)[1] if compiled else
+                   {name: line(chunk_size) for name, line in working.items()})
         held = math.ceil(per_sample * samples)
         out = dict(batch=_stored_bytes((batch.sample, batch.y, batch.block_weight, batch.full_weight)) if size is None
                    else _chunked_bytes(batch, size), held=held)
@@ -1430,7 +1430,7 @@ def plan_within(
             if use_jax and predicted['total'] <= memory:
                 predicted = account(size, hold, compiled=True)
             if predicted['total'] <= memory:
-                return dc.replace(given, at_once=None if size is None else 1, hold=hold), size, predicted
+                return dc.replace(given, chunk_ndim=None if size is None else 1, hold=hold), size, predicted
             tried.append((predicted['total'], size))
     total, size = min(tried, key=lambda t: t[0])
     raise ValueError('plan_within: no plan fits in {:,} bytes. The batch alone takes {:,}; the smallest plan, {}, would take {:,}.'.format(

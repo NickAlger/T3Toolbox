@@ -72,7 +72,7 @@ class TestFirstPairs(in_sequence.InSequence):
                                                                    **case.arguments(), **more)
                         plain = run()
                         for pair in PAIRS:
-                            for more in ({}, {'at_once': 1}):
+                            for more in ({}, {'chunk_ndim': 1}):
                                 with self.subTest(make=make.__name__, kind=kind, call=call, summed=summed, pair=pair, **more):
                                     got, seen = recorded(lambda: run(first_pairs={step: pair for step in STEPS}, **more))
                                     self.assertEqual({first for _, first in seen}, {pair})

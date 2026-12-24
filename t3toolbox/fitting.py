@@ -275,7 +275,7 @@ class _Batch(common.ExplicitEquality):
     ) -> Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch']:   # a batch in this batch's form, W = (A, B), A = ceil(n / B)
         """This batch with its samples in chunks, for a fit of many samples in little memory: the sample stack ``W``,
         flattened, of ``n`` samples becomes ``(A, B)`` with ``B = size`` and ``A = ceil(n / B)``, and a fit with
-        ``plan=Plan(at_once=1)`` (:py:class:`Plan`) contracts ``B`` samples at a time. The fit is the same, to rounding.
+        ``plan=Plan(chunk_ndim=1)`` (:py:class:`Plan`) contracts ``B`` samples at a time. The fit is the same, to rounding.
 
         When ``B`` does not divide ``n`` the last ``A B - n`` samples are padding, copies of the last sample with full weight
         zero (a batch with no full weight gets one). They show in what keeps the sample axes, such as a model's

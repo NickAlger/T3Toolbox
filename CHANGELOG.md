@@ -540,10 +540,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   intermediate result (`docs/grouped_contractions.md`); before, numpy took a pair by the letters of the string and jax the fewest
   multiplications. A product of jets now carries, among jets with equally many slots, the one with the stack of directions.
   Results change only by rounding.
-- **`sampling_variables` can run its samples in sequence, to save memory**: with `at_once=k` the last `k` axes of the sample stack `W` are contracted at once, and the
-  axes before them are run one slice after another. The result is the plain call's, to rounding. `None`, the default, contracts all at once, as before
-  (`docs/sampling_variables.md`, "Many samples").
-- **A fit of many samples in little memory**: `newton_cg(geometry, batch.chunked(1000), x0, plan=fitting.Plan(at_once=1))` contracts 1000 samples at a time.
+- **`sampling_variables` can run its samples in sequence, to save memory**: with `chunk_ndim=k` a chunk is the last `k` axes of the sample stack `W`, contracted at
+  once, and the axes before them are run in sequence, one chunk after another. The result is the plain call's, to rounding. `None`, the default, contracts all
+  at once, as before (`docs/sampling_variables.md`, "Many samples").
+- **A fit of many samples in little memory**: `newton_cg(geometry, batch.chunked(1000), x0, plan=fitting.Plan(chunk_ndim=1))` contracts 1000 samples at a time.
   `Plan` is a record of how the engine runs a fit; `newton_cg`, `mc_sgd`, `adam`, `gradient_descent`, `local_model` and `augmented_start` take it, and it reaches
   every query, the display's included. `chunked` folds a batch's samples into `W = (A, B)` and fills the last chunk with samples of weight zero. In the backend
   `fit_variables` requires a `plan`: `Plan()` for the defaults (`docs/fitting_and_optimization.md` §2.5).
@@ -558,7 +558,7 @@ All notable changes to T3Toolbox are documented here. The format follows
   then `newton_cg(geometry, batch.chunked(B), x0, plan=plan)`. It reads the working memory of the fit's queries from XLA on jax, without running
   them, and from small runs on numpy, and returns the memory it predicts (`docs/fitting_and_optimization.md` §2.7).
 - **A fit keeps one model in memory, not two**: `newton_cg` and `gradient_descent` free a model before they build the next. A `callback` that keeps the `info` it
-  is given keeps that model in memory. And on jax a call in sequence (`at_once=`) is one compiled program that makes its results in place, where it held them twice.
+  is given keeps that model in memory. And on jax a call in sequence (`chunk_ndim=`) is one compiled program that makes its results in place, where it held them twice.
 - **A warning when a fit runs in reduced-precision float32 on a GPU.** On some GPUs (measured on an NVIDIA A100) jax's
   default computes float32 matrix products to about three digits. `newton_cg`, `mc_sgd`, `adam` and `gradient_descent`
   now warn when a fit is about to run in float32 on a GPU with `jax_default_matmul_precision` unset, and name the two

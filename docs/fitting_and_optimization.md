@@ -257,13 +257,13 @@ a plan:
 >>> chunks = apply_batch.chunked(50)                    # 120 samples as W = (3, 50), 50 at a time
 >>> print(chunks.sample[0].shape, chunks.y.shape)
 (3, 50, 6) (3, 50)
->>> x_ch, stats = topt.newton_cg(t3m.MANIFOLD, chunks, x0, max_newton=30, plan=fitting.Plan(at_once=1))
+>>> x_ch, stats = topt.newton_cg(t3m.MANIFOLD, chunks, x0, max_newton=30, plan=fitting.Plan(chunk_ndim=1))
 >>> bool(np.linalg.norm(x_ch.to_dense() - A.to_dense()) < 1e-8 * np.linalg.norm(A.to_dense()))
 True
 
 ```
 
-`batch.chunked(B)` gives the sample stack the shape `(A, B)`, and `Plan(at_once=1)` says that only the last of its axes is
+`batch.chunked(B)` gives the sample stack the shape `(A, B)`, and `Plan(chunk_ndim=1)` says that only the last of its axes is
 contracted at once; the `A` chunks run one after another. It is the same fit, to rounding. For the uniform layer:
 `batch.pack().chunked(B)`.
 
@@ -298,7 +298,7 @@ A plan says how a fit is computed, and never what: every setting gives the same 
 
 | Field | What it chooses | Default | A reason to change it |
 |---|---|---|---|
-| `at_once` | how many of the last sample axes are contracted at once | all | memory (above) |
+| `chunk_ndim` | a chunk is the last `chunk_ndim` sample axes, contracted at once | all | memory (above) |
 | `hold` | the [engine's variables](sampling_variables.md) that a model computes once, when it is built, and gives back to every later query | `('xi', 'mu', 'nu', 'eta', 'r')` | longer: faster exact Hessian products; shorter: less memory |
 | `first_pairs` | [which two operands a step contracts first](sampling_variables.md#which-two-operands-are-contracted-first) | the smallest intermediate result | speed, where you have measured it |
 | `over_orders` | [how jets are multiplied](sampling_variables.md#loops-over-the-jet-orders-and-over-the-sites): `'loop'` or `'scan'` | by layout | jets on a uniform fit: run time against compile time |
@@ -314,7 +314,7 @@ each would hold per sample:
 >>> more = fitting.recomputed_names(model)
 >>> print(more)
 {'w_tilde': 1, 'nu_L_tilde': 5}
->>> plan = fitting.Plan(at_once=1, hold=fitting.Plan().hold + tuple(more))
+>>> plan = fitting.Plan(chunk_ndim=1, hold=fitting.Plan().hold + tuple(more))
 >>> x_ex, stats = topt.newton_cg(t3m.MANIFOLD, chunks, x0, max_newton=30, hessian='exact', plan=plan)
 >>> bool(np.linalg.norm(x_ex.to_dense() - A.to_dense()) < 1e-8 * np.linalg.norm(A.to_dense()))
 True
@@ -383,7 +383,7 @@ split = NamedSharding(mesh, PartitionSpec(*[None] * m, 'w'))
 batch = batch.chunked(1000)                                       # W = (A, 1000): A must be a multiple of 4
 batch = dataclasses.replace(batch, sample=[jax.device_put(w, split) for w in batch.sample],
                             y=jax.device_put(batch.y, split))     # a full weight as y; for probes, y is a list too
-x, stats = newton_cg(MANIFOLD, batch, x0, use_jit=True, plan=Plan(at_once=1, mesh=mesh))
+x, stats = newton_cg(MANIFOLD, batch, x0, use_jit=True, plan=Plan(chunk_ndim=1, mesh=mesh))
 ```
 
 Each device works on its own samples (here `A / 4` chunks, one after another), and what the model holds for a sample stays with

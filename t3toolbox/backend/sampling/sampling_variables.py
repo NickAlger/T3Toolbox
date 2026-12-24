@@ -378,14 +378,14 @@ layout and ``'loop'`` on the ragged one. With ``sites_at_once`` the ``'site'`` r
 once (``jax.vmap`` of the same body, compiled once per body and shapes), where they are otherwise a sequential scan; the sweeps
 stay sequential. The values are the same to rounding.
 
-**Samples in sequence** (``at_once=k``). With ``W = W_seq + W_once`` and ``len(W_once) = k``, the call is made on each slice
-of the sample along ``W_seq``, one after another, and the slices are combined: the sums over samples (``f``, the norms, the
-blocks) add up, and what keeps ``W`` is written into place. Every reduction over the samples is a plain sum and nothing couples
-two samples, so this is the same function. A slice is an ordinary call, so it holds for everything on this page. numpy runs
-a loop; jax one ``lax.scan``, its body memoized on the call's statics, the masks by their contents.
+**Samples in sequence** (``chunk_ndim=k``). With ``W = W_seq + W_once`` and ``len(W_once) = k``, the call is made on each chunk
+(a slice of the sample along ``W_seq``), one after another, and the chunks are combined: the sums over samples (``f``, the
+norms, the blocks) add up, and what keeps ``W`` is written into place. Every reduction over the samples is a plain sum and
+nothing couples two samples, so this is the same function. A chunk is an ordinary call, so it holds for everything on this
+page. numpy runs a loop; jax one ``lax.scan``, its body memoized on the call's statics, the masks by their contents.
 
 **Samples on several devices** (``mesh``). By the same identity the first axis of ``W`` may be split over the devices of a
-``jax.sharding.Mesh``: inside ``jax.shard_map`` each device makes the call on its own samples (``at_once`` applies to them),
+``jax.sharding.Mesh``: inside ``jax.shard_map`` each device makes the call on its own samples (``chunk_ndim`` applies to them),
 ``psum`` adds the sums over the devices, and what keeps ``W`` stays where its samples are. No sample changes device: an array
 with sample axes must be laid out this way when it comes in, which is checked where the array is concrete. The program is
 jitted, one per call's statics, mesh and shapes.
@@ -2046,7 +2046,7 @@ def _cast(value: Any, dtype: Any, xnp) -> Any:
 #####################################################
 ########    The samples in parts    #################
 #####################################################
-# at_once: with W = W_seq + W_once, the call is the combination, over the index s of W_seq, of the same call on the slice s
+# chunk_ndim: with W = W_seq + W_once, the call is the combination, over the index s of W_seq, of the same call on the slice s
 # of the sample. That is applied as it stands: every argument that carries W is sliced, sampling_variables is called on
 # the slice, and its outputs are added up or written into place. Where W sits in an argument or an output is read
 # off its declared shape (_sample_axis). Nothing is transposed or reshaped whole: one slice is read and one written at a time.
@@ -2067,15 +2067,15 @@ class _CallInParts(ValueHashedFields):
 
 
 def _axes_in_sequence(
-        at_once:  int,                              # as given
-        W:        Tuple[int, ...],
-) -> Tuple[int, ...]:                               # W_seq: the axes of W before the last at_once
-    if isinstance(at_once, bool) or not isinstance(at_once, numbers.Integral):
-        raise TypeError('sampling_variables: at_once is the number of sample axes contracted at once, an integer, or None '
-                        'for all of them; got %r' % (at_once,))
-    if at_once < 0:
-        raise ValueError('sampling_variables: at_once is a number of sample axes, 0 or more; got %d' % at_once)
-    return W[:max(len(W) - at_once, 0)]
+        chunk_ndim:  int,                           # as given
+        W:           Tuple[int, ...],
+) -> Tuple[int, ...]:                               # W_seq: the axes of W before the last chunk_ndim
+    if isinstance(chunk_ndim, bool) or not isinstance(chunk_ndim, numbers.Integral):
+        raise TypeError('sampling_variables: chunk_ndim is the number of sample axes in a chunk, an integer, or None '
+                        'for all of them; got %r' % (chunk_ndim,))
+    if chunk_ndim < 0:
+        raise ValueError('sampling_variables: chunk_ndim is the number of sample axes in a chunk, 0 or more; got %d' % chunk_ndim)
+    return W[:max(len(W) - chunk_ndim, 0)]
 
 
 def _sample_axis(
@@ -2684,7 +2684,7 @@ def computed_names(
         incoming_left:   Union[Literal['open', 'ones'], NDArray] = 'ones',  # not read
         incoming_right:  Union[Literal['open', 'ones'], NDArray] = 'ones',  # not read
 
-        at_once:        Optional[int] = None,                      # not read
+        chunk_ndim:     Optional[int] = None,                      # not read
         mesh:           Optional['jax.sharding.Mesh'] = None,      # not read
         first_pairs:    Any = None,                                # not read
         over_orders:    Optional[Literal['loop', 'scan']] = None,  # not read
@@ -3081,7 +3081,7 @@ def sampling_variables(
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
         ] = 'ones',  # the same at bond d
 
-        at_once: Optional[int] = None,  # how many of the last axes of W are contracted at once; None = all
+        chunk_ndim: Optional[int] = None,  # a chunk is the last chunk_ndim axes of W, contracted at once; None = all of W
         mesh: Optional['jax.sharding.Mesh'] = None,  # the devices over which the first axis of W is split; None = not split
         first_pairs: Union[
             None, Mapping[str, Tuple[int, int]], Tuple[Tuple[str, Tuple[int, int]], ...]
@@ -3197,13 +3197,13 @@ def sampling_variables(
         :py:class:`BoundaryMessage`; one vector of the leg's size (``(r,)``, or ``W + C + (r,)``, one per sample), which does not move; ``'ones'``,
         the vector of ones; or ``'open'``, the leg open, an axis of every value. On the uniform layout an array has the
         leg's real length. A neighbour's outgoing message goes in as it is. Parts the call does not read are not looked at.
-    at_once: int, optional
-        How many of the last axes of the sample stack ``W`` are contracted at once; those before them are run in sequence,
-        one slice of the sample at a time. ``None``, or ``len(W)`` and more: all at once. ``0``: one sample at a time. It
+    chunk_ndim: int, optional
+        A chunk is the last ``chunk_ndim`` axes of the sample stack ``W``: they are contracted at once, and the axes before
+        them are run in sequence. ``None``, or ``len(W)`` and more: the whole stack at once. ``0``: one sample at a time. It
         changes the memory and the time of the call, and its values only by rounding.
     mesh: jax.sharding.Mesh, optional
         The devices over which the samples are split: the first axis of ``W``, in equal contiguous parts, over all the axes of
-        the mesh. Each device makes the call on its own samples (``at_once`` applies to them). See "Samples on several
+        the mesh. Each device makes the call on its own samples (``chunk_ndim`` applies to them). See "Samples on several
         devices" below. ``None``: not split. A limitation: it needs a jax with ``jax.lax.pcast``, which 0.4.30 has not.
     first_pairs: mapping, optional
         For a three-operand string of the steps (``sampling_steps.THREE_OPERAND_STEPS``), such as
@@ -3337,14 +3337,14 @@ def sampling_variables(
     TypeError: sampling_variables: sample must be a tuple or a list (one member per mode); got one array of shape (3, 3). ...
 
     **Many samples in little memory.** The working memory grows with the number of samples contracted at once. Give the
-    sample a stack ``W = (A, B)`` and ask for ``at_once=1``: the ``A`` slices of ``B`` samples are run one after another. What
+    sample a stack ``W = (A, B)`` and ask for ``chunk_ndim=1``: the ``A`` chunks of ``B`` samples are run one after another. What
     is summed over the samples is added up, and what keeps ``W`` is written into place, so the result is the plain call's:
 
     >>> many = [rng.standard_normal((5, 7, n)) for n in N]                # W = (5, 7)
     >>> y = [rng.standard_normal((5, 7, n)) for n in N]
     >>> want = ('f', 'z')
     >>> f, z = sv.sampling_variables('probe', frame, many, want, y=y, centers=(Vc, Hc))
-    >>> f1, z1 = sv.sampling_variables('probe', frame, many, want, y=y, centers=(Vc, Hc), at_once=1)
+    >>> f1, z1 = sv.sampling_variables('probe', frame, many, want, y=y, centers=(Vc, Hc), chunk_ndim=1)
     >>> print(bool(np.allclose(f, f1)), [zi.shape for zi in z1], all(np.allclose(a, b) for a, b in zip(z, z1)))
     True [(5, 7, 4), (5, 7, 5), (5, 7, 6)] True
 
@@ -3435,7 +3435,7 @@ def sampling_variables(
     use_jax = tree_contains_jax((frame, sample, y, block_weight, full_weight, coordinates, core_directions, centers,
                                  tuple(held_values.values()), given))
     xnp, xmap, xscan = get_backend(uniform, use_jax)
-    W_seq = () if at_once is None else _axes_in_sequence(at_once, setting.W)
+    W_seq = () if chunk_ndim is None else _axes_in_sequence(chunk_ndim, setting.W)
     if mesh is not None:
         _check_mesh(mesh, setting.W)
     if (mesh is not None or (W_seq and 0 not in W_seq)) and (rules or held_names):   # the same call on each part, combined
@@ -3467,7 +3467,7 @@ def sampling_variables(
             combined=tuple(_how_combined(name, held_names, rules, setting) for name in slice_want),
             statics=tuple(dict(kind=kind, want=slice_want, order=order, sum_over_samples=bool(sum_over_samples),
                                first_pairs=first_pairs, over_orders=over_orders, sites_at_once=bool(sites_at_once),
-                               **words, **({} if mesh is None else dict(at_once=at_once))).items()),
+                               **words, **({} if mesh is None else dict(chunk_ndim=chunk_ndim))).items()),
             tail=(tuple(int(n) for n in frame[-2]), readonly_mask_copies(frame[-1])) if uniform else (), held=names)
         values = tuple(value for value, _ in arrays.values())
         parts = iter(_run_in_sequence(call_in_parts, values, use_jax) if mesh is None else

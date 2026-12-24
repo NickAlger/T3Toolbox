@@ -605,7 +605,7 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         opts = dict(max_newton=7, gtol_rel=3e-5, cg_maxiter=11, c_armijo=2e-3, on_line_search_failure='accept',
                     g0_reference='warm_start', g0norm_newton=5.0, g0norm_cg=4.0, cg_forcing_power=0.75,
                     use_jit=False, hessian='exact', curvature_damping=1e-4, step_control='trust_region',
-                    tr_radius0=0.5, plan=bfit.Plan(at_once=1))
+                    tr_radius0=0.5, plan=bfit.Plan(chunk_ndim=1))
         cb = lambda info: None
         with mock.patch.object(bopt, 'newton_cg', side_effect=lambda geom, batch, x0, reg, **kw: (x0, {})) as spy:
             topt.newton_cg(t3m.MANIFOLD, self.batch, self.x0, callback=cb, **opts)

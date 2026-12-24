@@ -2,9 +2,9 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""``sampling_variables(..., at_once=k)``: the first ``len(W) - k`` sample axes are run in sequence.
+"""``sampling_variables(..., chunk_ndim=k)``: the first ``len(W) - k`` sample axes are run in sequence.
 
-The statement tested: the call with ``at_once=k`` is the plain call, output by output, in values (to rounding), shapes and
+The statement tested: the call with ``chunk_ndim=k`` is the plain call, output by output, in values (to rounding), shapes and
 dtypes, for every ``k`` from 0 to beyond ``len(W)``. The plain call does not use the code under test, and is itself checked
 against the dense reference elsewhere. The cases are those of the stacked and the uniform engine tests (every size different
 from its neighbours, ranks below the padded widths, junk in the padding). numpy; under jax, ``tests/test_dispatch.py``.
@@ -72,9 +72,9 @@ class InSequence(unittest.TestCase):
         plain = sv.sampling_variables(kind, frame, sample, want, **arguments)
         self.assertGreater(sum(np.linalg.norm(np.ravel(a)) for a in arrays_of(plain) if a is not None), 0)
         for k in range(len_W + 2):
-            got = sv.sampling_variables(kind, frame, sample, want, at_once=k, **arguments)
+            got = sv.sampling_variables(kind, frame, sample, want, chunk_ndim=k, **arguments)
             for name, a, b in zip(want, got, plain):
-                self.assert_same(a, b, '%s at_once=%d' % (name, k))
+                self.assert_same(a, b, '%s chunk_ndim=%d' % (name, k))
         return dict(zip(want, plain))
 
 
@@ -125,7 +125,7 @@ class TestTheIdentity(InSequence):
                     self.check('probe', frame, sample, ('f', 'g', 'z', 'Kp'), len(W), **case.arguments())
             case, frame, sample = make('apply', '_manifold', (0, 4))
             for k in range(3):
-                f, z = sv.sampling_variables('apply', frame, sample, ('f', 'z'), at_once=k, **case.arguments())
+                f, z = sv.sampling_variables('apply', frame, sample, ('f', 'z'), chunk_ndim=k, **case.arguments())
                 self.assertEqual((f.tolist(), z.shape), ([0.0, 0.0], (3, 0, 4, 2)))
 
     def test_no_sample_stack(self):
@@ -136,7 +136,7 @@ class TestTheIdentity(InSequence):
         case, frame, sample = ragged_case('probe', '_manifold', (4, 2))
         arguments = dict(case.arguments(), y=[y.astype(np.float32) for y in case.y])
         for k in range(2):
-            f, z = sv.sampling_variables('probe', frame, sample, ('f', 'z'), at_once=k, **arguments)
+            f, z = sv.sampling_variables('probe', frame, sample, ('f', 'z'), chunk_ndim=k, **arguments)
             self.assertEqual({f.dtype, z[0].dtype}, {np.dtype(np.float32)})
 
 
@@ -249,11 +249,11 @@ class TestTheBoundary(InSequence):
 
 class TestWhatIsRefused(InSequence):
 
-    def test_at_once(self):
+    def test_chunk_ndim(self):
         case, frame, sample = ragged_case('probe', '_manifold', (4, 2))
         for wrong, error in ((-1, ValueError), (1.0, TypeError), (True, TypeError), ('all', TypeError)):
-            with self.subTest(at_once=wrong), self.assertRaisesRegex(error, 'at_once'):
-                sv.sampling_variables('probe', frame, sample, ('xi',), order=case.order, at_once=wrong)
+            with self.subTest(chunk_ndim=wrong), self.assertRaisesRegex(error, 'chunk_ndim'):
+                sv.sampling_variables('probe', frame, sample, ('xi',), order=case.order, chunk_ndim=wrong)
 
     def test_a_wrong_call_raises_as_the_plain_one(self):
         """In the words of the plain call, about the shapes of the whole call; a size-1 sample axis of a message among them."""
@@ -268,7 +268,7 @@ class TestWhatIsRefused(InSequence):
                     messages = []
                     for k in (None, 0, 1):
                         with self.assertRaises(ValueError) as caught:
-                            sv.sampling_variables('apply', frame, sample, ('f', 'g'), at_once=k, **dict(arguments, **wrong))
+                            sv.sampling_variables('apply', frame, sample, ('f', 'g'), chunk_ndim=k, **dict(arguments, **wrong))
                         messages.append(str(caught.exception))
                     self.assertEqual(messages, messages[:1] * 3)
 

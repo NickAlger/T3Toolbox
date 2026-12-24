@@ -1515,7 +1515,7 @@ class TestDispatch(unittest.TestCase):
                 unregister(listener)
 
     def test_sampling_variables_in_sequence(self):
-        """``at_once`` under jax, eager and under ``jit``, on both layouts and the three kinds, with ``K``, ``C``, a held
+        """``chunk_ndim`` under jax, eager and under ``jit``, on both layouts and the three kinds, with ``K``, ``C``, a held
         variable, a message and blocks that keep ``W``: jax out, the numbers those of the plain numpy call, whose test is
         ``tests/test_samples_in_sequence.py``."""
         import test_samples_in_sequence as tis
@@ -1534,15 +1534,15 @@ class TestDispatch(unittest.TestCase):
                     want = want[:-1]
                 mu, = sv.sampling_variables(kind, frame, sample, ('mu',), order=order, incoming_left=sv.BoundaryMessage(a))
 
-                def fn(stores, sample, a, mu, arguments, at_once=1):
-                    return sv.sampling_variables(kind, tuple(stores) + tail, sample, want, order=order, at_once=at_once,
+                def fn(stores, sample, a, mu, arguments, chunk_ndim=1):
+                    return sv.sampling_variables(kind, tuple(stores) + tail, sample, want, order=order, chunk_ndim=chunk_ndim,
                                                  incoming_left=sv.BoundaryMessage(a), held=sv.HeldVariables(mu=mu),
                                                  sum_over_samples=summed, **arguments)
                 args = (stores, sample, a, mu, arguments)
-                expected = jax.tree_util.tree_leaves(fn(*args, at_once=None))
-                for k, how, run in ((1, 'eager', fn), (0, 'jit', jax.jit(fn, static_argnames='at_once'))):
-                    with self.subTest(make=make.__name__, kind=kind, at_once=k, how=how):
-                        got = run(*to_jax(args), at_once=k)
+                expected = jax.tree_util.tree_leaves(fn(*args, chunk_ndim=None))
+                for k, how, run in ((1, 'eager', fn), (0, 'jit', jax.jit(fn, static_argnames='chunk_ndim'))):
+                    with self.subTest(make=make.__name__, kind=kind, chunk_ndim=k, how=how):
+                        got = run(*to_jax(args), chunk_ndim=k)
                         self._leaves_all_jax(got)
                         got = jax.tree_util.tree_leaves(got)
                         self.assertEqual(len(got), len(expected))
@@ -1570,8 +1570,8 @@ class TestDispatch(unittest.TestCase):
             args = (stores, sample, arguments)
             expected, paths = jax.tree_util.tree_leaves(fn(*args)), set()
             for k, how in ((None, 'eager'), (None, 'jit'), (1, 'jit')):
-                with self.subTest(make=make.__name__, at_once=k, how=how):
-                    run = lambda *args: fn(*args, first_pairs=table, at_once=k)
+                with self.subTest(make=make.__name__, chunk_ndim=k, how=how):
+                    run = lambda *args: fn(*args, first_pairs=table, chunk_ndim=k)
                     with unittest.mock.patch.object(jnp, 'einsum', wraps=jnp.einsum) as spy:
                         got = (jax.jit(run) if how == 'jit' else run)(*to_jax(args))
                     paths |= {tuple(call.kwargs['optimize']) for call in spy.call_args_list if len(call.args) == 4}
@@ -1627,7 +1627,7 @@ class TestDispatch(unittest.TestCase):
         with the other settings too; and it changes nothing on ragged jax."""
         import test_samples_in_sequence as tis
         import t3toolbox.backend.sampling.sampling_variables as sv
-        settings = [dict(sites_at_once=True), dict(sites_at_once=True, over_orders='loop', at_once=1,
+        settings = [dict(sites_at_once=True), dict(sites_at_once=True, over_orders='loop', chunk_ndim=1,
                                                    first_pairs={'PWCa,Caib,P~WCi->PWCb': (1, 2)})]
         for kind, call, some in (('probe', '_manifold', settings), ('probe', '_corewise', settings[:1]),
                                  ('apply', '_manifold', settings[:1]), ('entries', '_corewise', settings[:1])):
@@ -1645,7 +1645,7 @@ class TestDispatch(unittest.TestCase):
         import t3toolbox.backend.sampling.sampling_steps as sampling_steps
         run, args = self._engine_on_jax(tis.uniform_case, 'probe', '_manifold')
         args = jax.tree_util.tree_map(jnp.asarray, args)
-        for options in ({}, {'at_once': 1}):
+        for options in ({}, {'chunk_ndim': 1}):
             first = run(*args, sites_at_once=True, **options)
             with self.subTest(**options), unittest.mock.patch.object(
                     sampling_steps, 'eta_step', side_effect=AssertionError('traced again')):
@@ -1660,8 +1660,8 @@ class TestDispatch(unittest.TestCase):
         case, frame, sample = tis.ragged_case('entries', '_corewise', (4, 2))
         frame = jax.tree_util.tree_map(jnp.asarray, frame)
         for k in (None, 1):
-            with self.subTest(at_once=k), self.assertRaises(IndexError):
-                sv.sampling_variables('entries', frame, tuple(member + 9 for member in sample), ('w',), at_once=k)
+            with self.subTest(chunk_ndim=k), self.assertRaises(IndexError):
+                sv.sampling_variables('entries', frame, tuple(member + 9 for member in sample), ('w',), chunk_ndim=k)
 
     def test_an_eager_call_in_sequence_twice_traces_nothing_the_second_time(self):
         """One scan body per statics, the masks by their contents: a second call, its masks rebuilt, traces and compiles
@@ -1687,7 +1687,7 @@ class TestDispatch(unittest.TestCase):
                         at += (frame[4], tuple(mask.copy() for mask in frame[5]))
                     given = dict(arguments, y=jax.tree_util.tree_map(lambda y: scale * y, arguments['y']))
                     return sv.sampling_variables('probe', at, to_jax(sample), ('f', 'z', 'y_norm_sq'), order=case.order,
-                                                 at_once=1, **given)
+                                                 chunk_ndim=1, **given)
                 first = call(1.0)
                 count = lambda: sum('compile' in name or 'trace' in name for name in events)
                 before = count()
@@ -1725,7 +1725,7 @@ class TestDispatch(unittest.TestCase):
             sample = jax.tree_util.tree_map(jnp.asarray, sample)
             with self.subTest(make=make.__name__), unittest.mock.patch.object(sv, '_program_in_sequence', spy):
                 programs.clear()
-                out = sv.sampling_variables('probe', frame, sample, ('mu', 'nu'), order=case.order, at_once=1)
+                out = sv.sampling_variables('probe', frame, sample, ('mu', 'nu'), order=case.order, chunk_ndim=1)
                 (program, arrays), = programs
                 memory = program.lower(arrays).compile().memory_analysis()
                 self.assertLessEqual(memory.argument_size_in_bytes, size(frame[:4]) + size(sample))
@@ -4177,14 +4177,14 @@ class TestPlanUnderJit(unittest.TestCase):
     def check_compiles(self, cached, run):
         """``run(plan)``: a new program for a first plan, none for an equal one, one more for another plan."""
         _release_jax_programs()
-        run(bfit.Plan(at_once=1))
+        run(bfit.Plan(chunk_ndim=1))
         first = cached()
         if first is None:
             self.skipTest('this jax has no jit _cache_size()')
         self.assertEqual(first, 1)
-        run(bfit.Plan(at_once=1))
+        run(bfit.Plan(chunk_ndim=1))
         self.assertEqual(cached(), 1, 'an equal plan compiled again')
-        run(bfit.Plan(at_once=2))
+        run(bfit.Plan(chunk_ndim=2))
         self.assertEqual(cached(), 2, 'another plan was given the first plan\'s program')
 
     def test_newton_cg(self):
@@ -4192,7 +4192,7 @@ class TestPlanUnderJit(unittest.TestCase):
             batch, x = self.case(layer)
             run = lambda plan, **kw: topt.newton_cg(t3m.MANIFOLD, batch, x, max_newton=2, hessian='exact', plan=plan, **kw)
             with self.subTest(layer=layer):
-                got, stats = run(bfit.Plan(at_once=1), use_jit=True)
+                got, stats = run(bfit.Plan(chunk_ndim=1), use_jit=True)
                 want, expected = run(None)
                 self.assertTrue(common.is_jax_ndarray(got.data[0][0]))
                 self.assertLess(norm(np.asarray(got.to_dense()) - want.to_dense()), 1e-8 * norm(want.to_dense()))
@@ -4220,7 +4220,7 @@ class TestPlanUnderJit(unittest.TestCase):
             run = lambda plan, **kw: optimizer(geometry, batch, x, np.random.default_rng(0), 12, draw=draw, max_iter=2,
                                                plan=plan, **kw)
             with self.subTest(optimizer=optimizer.__name__):
-                got, want = run(bfit.Plan(at_once=1), use_jit=True)[0].to_dense(), run(None)[0].to_dense()
+                got, want = run(bfit.Plan(chunk_ndim=1), use_jit=True)[0].to_dense(), run(None)[0].to_dense()
                 self.assertLess(norm(np.asarray(got) - want), 1e-8 * norm(want))
 
     def test_the_stochastic_steps_compile_once_per_plan(self):
@@ -4240,11 +4240,11 @@ class TestPlanUnderJit(unittest.TestCase):
         def hvp(model, p):
             traced.append(model.backend.plan)
             return model.hessian(p)
-        plans = [bfit.Plan(at_once=1), bfit.Plan(at_once=1), None]
+        plans = [bfit.Plan(chunk_ndim=1), bfit.Plan(chunk_ndim=1), None]
         models = [fitting.local_model(t3m.MANIFOLD, batch, x, plan=plan) for plan in plans]
         p = t3m.MANIFOLD.randn(models[0].frame)
         results = [hvp(model, bvf.T3Tangent(model.frame, p.coordinates)) for model in models]
-        self.assertEqual(traced, [bfit.Plan(at_once=1), bfit.Plan()])
+        self.assertEqual(traced, [bfit.Plan(chunk_ndim=1), bfit.Plan()])
         for got in results[1:]:
             for a, b in zip(*(jax.tree_util.tree_leaves(r.coordinates) for r in (got, results[0]))):
                 self.assertLess(norm(np.asarray(a - b)), 1e-11 * norm(np.asarray(b)))
@@ -4271,8 +4271,8 @@ class TestPlanUnderJit(unittest.TestCase):
         real, received = sv.sampling_variables, []
 
         def recording(*args, **kwargs):
-            if 'at_once' in kwargs:                          # a query's call, not the engine's own on a slice
-                received.append(kwargs['at_once'])
+            if 'chunk_ndim' in kwargs:                       # a query's call, not the engine's own on a slice
+                received.append(kwargs['chunk_ndim'])
             return real(*args, **kwargs)
         for layer in ('ragged', 'uniform'):
             batch, x = jax.tree_util.tree_map(jnp.asarray, self.case(layer))
@@ -4281,7 +4281,7 @@ class TestPlanUnderJit(unittest.TestCase):
                                                            use_jit=True, plan=plan)[1]
                 with unittest.mock.patch.object(sv, 'sampling_variables', functools.wraps(real)(recording)):
                     received.clear()
-                    got = run(bfit.Plan(at_once=1))
+                    got = run(bfit.Plan(chunk_ndim=1))
                 self.assertEqual(set(received), {1})
                 self.assertLess(norm(np.subtract(got, run(None))), 1e-8)
 
@@ -4305,7 +4305,7 @@ class TestPlanWithinOnJax(unittest.TestCase):
         with unittest.mock.patch.object(bfit, '_measured_memory', side_effect=AssertionError('nothing is run')):
             plan, B, account = fitting.plan_within(t3m.MANIFOLD, *on_jax, memory, hessian=hessian, enough=enough)
         self.assertIsNotNone(B)
-        self.assertEqual((plan.at_once, plan.hold), (1, bfit.Plan().hold if holds else ()))
+        self.assertEqual((plan.chunk_ndim, plan.hold), (1, bfit.Plan().hold if holds else ()))
         self.assertLessEqual(account['total'], memory)
 
         chunks, x = on_jax[0].chunked(B), on_jax[1]
@@ -4345,7 +4345,7 @@ class TestPlanWithinOnJax(unittest.TestCase):
             with self.subTest(use_jit=use_jit):
                 counts, _ = tw.models_alive(lambda: topt.newton_cg(
                     t3m.MANIFOLD, batch.chunked(50), x, max_newton=3, cg_maxiter=5, hessian=hessian, use_jit=use_jit,
-                    plan=bfit.Plan(at_once=1)))
+                    plan=bfit.Plan(chunk_ndim=1)))
                 self.assertGreater(len(counts), 1)
                 self.assertEqual(counts, [0] * len(counts))
 

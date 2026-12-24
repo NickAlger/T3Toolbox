@@ -73,7 +73,7 @@ def on_layer(layer, batch, x):
 
 def all_settings():
     """Every setting of a plan away from its default."""
-    return Plan(at_once=1, first_pairs={MU: (1, 2), NU: (0, 1)}, over_orders='loop', sites_at_once=True,
+    return Plan(chunk_ndim=1, first_pairs={MU: (1, 2), NU: (0, 1)}, over_orders='loop', sites_at_once=True,
                 hold=Plan().hold + ('w_tilde', 'xi_tilde', 'mu_tilde', 'nu_L', 'nu_L_tilde'))
 
 
@@ -133,7 +133,7 @@ def recorded():
 
 
 class TestEveryQueryRunsUnderThePlan(Case):
-    PLAN = Plan(at_once=7,        # more than any batch has: one call of the engine for each query
+    PLAN = Plan(chunk_ndim=7,     # more than any batch has: one call of the engine for each query
                 first_pairs={MU: (1, 2)}, over_orders='scan', sites_at_once=True,
                 hold=sv.HeldVariables.slots())
 
@@ -209,15 +209,15 @@ class TestEveryQueryRunsUnderThePlan(Case):
                 self.assertIs(inspect.signature(function).parameters['plan'].default, inspect.Parameter.empty)
 
     def test_a_plan_is_a_value(self):
-        self.assertEqual((Plan(at_once=1), hash(Plan(at_once=1))), (Plan(at_once=1), hash(Plan(at_once=1))))
-        self.assertNotEqual(Plan(at_once=1), Plan())
+        self.assertEqual((Plan(chunk_ndim=1), hash(Plan(chunk_ndim=1))), (Plan(chunk_ndim=1), hash(Plan(chunk_ndim=1))))
+        self.assertNotEqual(Plan(chunk_ndim=1), Plan())
         one, two = Plan(first_pairs={MU: (1, 2), NU: (0, 1)}), Plan(first_pairs={NU: (0, 1), MU: (1, 2)})
         self.assertEqual((one, hash(one), one.first_pairs), (two, hash(two), two.first_pairs))
         self.assertEqual(Plan(hold=['mu', 'xi']), Plan(hold=('mu', 'xi')))
         for name, value in dict(first_pairs={MU: (0, 1)}, over_orders='loop', sites_at_once=True, hold=()).items():
             self.assertNotEqual(Plan(**{name: value}), Plan())
         with self.assertRaises(dc.FrozenInstanceError):
-            Plan().at_once = 1
+            Plan().chunk_ndim = 1
 
     def test_what_is_refused(self):
         for wrong, message in ((dict(hold=('mu', 'mu_tidle')), "hold names 'mu_tidle'"), (dict(hold=('w',)), "hold names 'w'"),
@@ -264,9 +264,9 @@ class TestWhatAModelHolds(Case):
                             m.hessian(p).coordinates, m.gn_quadratic(p), m.quadratic(p)] + exact
                 expected = values(plain)
                 for hold in ((), more, sv.HeldVariables.slots()):
-                    for at_once in (None, 0):
-                        with self.subTest(hessian=hessian, hold=len(hold), at_once=at_once):
-                            self.assert_close(values(model(hessian, hold=hold, at_once=at_once)), expected)
+                    for chunk_ndim in (None, 0):
+                        with self.subTest(hessian=hessian, hold=len(hold), chunk_ndim=chunk_ndim):
+                            self.assert_close(values(model(hessian, hold=hold, chunk_ndim=chunk_ndim)), expected)
 
     def test_the_default(self):
         """Of the five names, those the build computes anyway: none is computed that nothing reads."""
@@ -416,7 +416,7 @@ class TestTheFitOnTheChunkedBatch(Case):
             batch, x = on_layer(layer, batch_of(kind, 11, point(), **(weights_of(kind, 11) if weighted else {})), point())
             flat = fitting.local_model(geometry, batch, x, hessian='exact')
             p = geometry.randn(flat.frame if geometry is t3m.MANIFOLD else x)
-            for plan in (Plan(at_once=1), Plan(at_once=0), None):
+            for plan in (Plan(chunk_ndim=1), Plan(chunk_ndim=0), None):
                 with self.subTest(kind=kind, layer=layer, geometry=type(geometry).__name__, weighted=weighted, plan=repr(plan)):
                     model = fitting.local_model(geometry, batch.chunked(4), x, hessian='exact', plan=plan)
                     values = lambda m: (m.objective_value, m.gn_quadratic(p), m.curvature_quadratic(p), m.quadratic(p))
@@ -437,7 +437,7 @@ class TestTheFitOnTheChunkedBatch(Case):
             with self.subTest(kind=kind, layer=layer, hessian=hessian):
                 batch, x = on_layer(layer, batch_of(kind, 90, point(), noise=0.05), point())
                 run = lambda b, **kw: optimizers.newton_cg(t3m.MANIFOLD, b, x, hessian=hessian, max_newton=3, **kw)
-                (x1, one), (x2, two) = run(batch), run(batch.chunked(16), plan=Plan(at_once=1))
+                (x1, one), (x2, two) = run(batch), run(batch.chunked(16), plan=Plan(chunk_ndim=1))
                 self.assert_close(np.array(two['losses']), np.array(one['losses']), 1e-8)
                 self.assert_close(x2.to_dense(), x1.to_dense(), 1e-8)
 
@@ -452,7 +452,7 @@ class TestTheFitOnTheChunkedBatch(Case):
                     batch = dc.replace(batch, y=[cut(a) for a in batch.y] if kind == 'probe' else cut(batch.y))
                 f, g = ([m.objective_value, m.gradient.coordinates] for m in (
                     fitting.local_model(t3m.MANIFOLD, batch, x),
-                    fitting.local_model(t3m.MANIFOLD, batch.chunked(3), x, plan=Plan(at_once=1))))
+                    fitting.local_model(t3m.MANIFOLD, batch.chunked(3), x, plan=Plan(chunk_ndim=1))))
                 self.assert_close(g, f)
 
     def test_the_padding_is_inert_with_one_mode(self):
@@ -480,7 +480,7 @@ class TestTheFitOnTheChunkedBatch(Case):
     def test_a_stochastic_fit_on_a_chunked_batch(self):
         batch, x = batch_of('probe', 50, point(), noise=0.0), point()
         _, stats = optimizers.mc_sgd(t3m.MANIFOLD, batch.chunked(16), x, np.random.default_rng(0), 20, max_iter=60,
-                                     check_every=20, plan=Plan(at_once=1))
+                                     check_every=20, plan=Plan(chunk_ndim=1))
         self.assertLess(stats['losses'][-1], stats['losses'][0])
 
 

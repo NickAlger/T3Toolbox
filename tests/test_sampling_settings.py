@@ -42,7 +42,7 @@ class TestOverOrders(in_sequence.InSequence):
         want = tuple(sv._names(kind, call))
         run = lambda **options: sv.sampling_variables(kind, frame, sample, want, **case.arguments(), **options)
         plain, jet_contract = run(), contractions.jet_contract
-        for form, more in itertools.product(FORMS, ({}, {'at_once': 1})):
+        for form, more in itertools.product(FORMS, ({}, {'chunk_ndim': 1})):
             with self.subTest(make=make.__name__, kind=kind, call=call, order=order, F_in=F_in, form=form, **more):
                 with unittest.mock.patch.object(contractions, 'jet_contract', wraps=jet_contract) as spy:
                     got = run(over_orders=form, **more)

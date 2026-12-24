@@ -23,7 +23,7 @@ the slices built on 2026-12-24, with the choices the maintainer might have made 
 
 | # | Slice | State |
 |---|---|---|
-| 1a | The engine runs the leading sample axes in sequence (`at_once=`) | done 2026-12-24: `sampling_variables(at_once=)`, section "The samples in sequence" of `sampling_variables.py`; tests `tests/test_samples_in_sequence.py` |
+| 1a | The engine runs the leading sample axes in sequence (`chunk_ndim=`) | done 2026-12-24: `sampling_variables(chunk_ndim=)`, section "The samples in sequence" of `sampling_variables.py`; tests `tests/test_samples_in_sequence.py` |
 | 1b | The plan record, from the optimizers to every engine call; chunking a batch | done 2026-12-24: `Plan` in `backend/optimization/fitting.py` (frontend `t3toolbox.fitting.Plan`), required by `fit_variables`; `batch.chunked(B)`; tests `tests/test_plan.py` |
 | 2 | The order hook: which pair first, a rule per backend, the carried jet's new default | done 2026-12-24: `contract(first=)`, `jet_contract(first_pairs=)`, `sampling_variables(first_pairs=)`, `sampling_steps.THREE_OPERAND_STEPS`; tests `tests/test_sampling_first_pairs.py` |
 | 3 | Three settings: loop or scan over jet orders; sites at once; what a model holds | done 2026-12-24: `sampling_variables(over_orders=, sites_at_once=)`; `Plan` has `first_pairs`, `over_orders`, `sites_at_once`, `hold`; `recomputed_names(model)`; tests `tests/test_sampling_settings.py`, `tests/test_plan.py` |
@@ -51,9 +51,8 @@ He read `REPORT_2026-12-24.html` and answered it. In his order of work:
    tie can go back to the default.
 5. **Why ragged reached 0.70 where uniform reached 0.97** (his question; the facts and his test are in the section
    "The ledger question" below).
-6. **The name `at_once`.** He finds it possibly opaque and asked for options; `chunk_ndim`, `n_chunk_axes` and
-   `axes_at_once` were put to him, with `chunk_ndim` recommended. If he picks none, the name stays and the examples
-   teach it. A rename is mechanical: the engine keyword, the plan's field, docs, tests.
+6. **The name `chunk_ndim`** was chosen by the maintainer on 2026-12-24 and the rename is done (the dated report and
+   findings pages still say `at_once`).
 7. **Noted for later, not now:** minibatch draws from a batch split over devices (they gather silently under
    `use_jit`; per-device draws would change the stochastic optimizers); the stale or false text met on the way
    (`t3toolbox/optimizers.py` calls uniform "the speed path"; `docs/user_guide.rst` describes
@@ -110,9 +109,9 @@ The maintainer's words are quoted. Everything else on this page is the orchestra
 - **The batch stays plain data.** It does not record how its sample axes are run. His reasons: sampling is a common
   ad hoc operation whose interface must stay light; the backend uses basic data types; a general data structure is
   not coupled to one consumer, and information is supplied "at precisely the level where it is needed and no higher".
-- **The shape says the chunks; the setting is one integer.** `at_once`: how many trailing sample axes are contracted
-  at once. The earlier sample axes are run in sequence. One value then fits a training batch `W = (A, B)`, a validation
-  batch and a drawn minibatch `W = (b,)` alike.
+- **The shape says the chunks; the setting is one integer.** `chunk_ndim`: a chunk is the last `chunk_ndim` sample
+  axes, contracted at once. The earlier sample axes are run in sequence. One value then fits a training batch
+  `W = (A, B)`, a validation batch and a drawn minibatch `W = (b,)` alike.
 - **The engine takes plain keywords; one frozen record lives in the optimization layer** and is unpacked where the
   batch is unpacked today (`fit_variables`). A test checks that no engine call of an optimizer drops it.
 - **One level of chunking, no chunk size per operation** (his answer 2: agree). Measured: two levels used more
@@ -143,7 +142,7 @@ optimization algorithms (when to switch to the exact Hessian, minibatching, stop
 
 ### 1a. The engine runs the leading sample axes in sequence
 
-**What it computes.** `sampling_variables(..., at_once=k)`. Write the sample group as `W = W_seq + W_once` with
+**What it computes.** `sampling_variables(..., chunk_ndim=k)`. Write the sample group as `W = W_seq + W_once` with
 `len(W_once) = k`. The call equals the combination, over the index `s` of `W_seq`, of the same call on the slice `s` of
 the sample: a sum over samples is the sum of the slices' sums, and an output that keeps `W` is the stack of the
 slices' outputs, in its documented layout. `None` (the default): every axis at once, today's call. `k >= len(W)`: the
@@ -180,7 +179,7 @@ and under `jit` (`tests/test_dispatch.py`).
 ### 1b. The plan record, and chunking a batch
 
 - A frozen record in the optimization layer with a default for every field; in this slice its one field is
-  `at_once`. Fields are added by the later slices (`hold`, `first_pairs`, `over_orders`, `sites`).
+  `chunk_ndim`. Fields are added by the later slices (`hold`, `first_pairs`, `over_orders`, `sites`).
 - `fit_variables` takes it and unpacks it into the engine's keywords. Every one of its call sites passes it (18 on
   2026-12-23: seven in `LocalModel`, the build, the trial objective, the zero reference, the floor value, the
   augmented start's projection, the display). `LocalModel` holds it as a field. The optimizers take `plan=`.
@@ -263,8 +262,8 @@ stable body exists, measure whole fits with `harness/fit_ledger.py`, and decide 
 - No architectural decision from a small timing on a CPU. The harness on a GPU machine is how a timing is taken.
 - A new limitation or precondition needs an argument or the maintainer (`CLAUDE.md`). A setting that is refused in
   some case says so as a limitation.
-- New names: search `docs/glossary.md` first. `at_once` and the record's name are the orchestrating session's
-  choices and are flagged in its report.
+- New names: search `docs/glossary.md` first. The record's name is the orchestrating session's choice and is
+  flagged in its report.
 
 ## Found while building, to do next
 

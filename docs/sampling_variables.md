@@ -361,14 +361,14 @@ sums. A held variable depends on the boundary data it was computed with.
 
 ## Many samples: some at once, the rest in sequence
 
-The working memory of a call grows with the number of samples it contracts at once. `at_once=k` says how many of the
-last axes of the sample stack are contracted together. With `W = W_seq + W_once` and `len(W_once) = k`, the call is made
-on one slice of the sample after another, over `W_seq`, and the slices are combined: what is summed over the samples is
-added up, and what keeps `W` is written into its place. So a sample with `W = (A, B)` and `at_once=1` runs `A` batches of
+The working memory of a call grows with the number of samples it contracts at once. With `chunk_ndim=k`, a chunk is
+the last `k` axes of the sample stack, contracted together. With `W = W_seq + W_once` and `len(W_once) = k`, the call is made
+on one chunk of the sample after another, over `W_seq`, and the chunks are combined: what is summed over the samples is
+added up, and what keeps `W` is written into its place. So a sample with `W = (A, B)` and `chunk_ndim=1` runs `A` chunks of
 `B` samples. `None`, the default, contracts all at once, and `0` takes one sample at a time.
 
 The result is the plain call's, to rounding, whatever `k` is; only the memory and the time differ. It works with every
-other argument. On jax the slices are one `lax.scan`.
+other argument. On jax the chunks are one `lax.scan`.
 
 A fit passes this setting, and those of the next three sections, to every call it makes through its plan:
 [The settings of a plan](fitting_and_optimization.md#26-the-settings-of-a-plan).
@@ -399,8 +399,8 @@ No sample is moved from one device to another. An array that is not laid out thi
 Inside your own `jax.jit` the layout cannot be seen, so there it is yours to get right: jax would move the samples without a
 word. The number of samples along the first axis must be a multiple of the number of devices. It needs a jax with `jax.lax.pcast`, which 0.4.30 has not.
 
-With `at_once` as well, each device runs its own part in sequence: `W = (8, 1000)` on four devices with `at_once=1` is two
-batches of 1000 samples on each.
+With `chunk_ndim` as well, each device runs its own part in sequence: `W = (8, 1000)` on four devices with `chunk_ndim=1` is two
+chunks of 1000 samples on each.
 
 ## Which two operands are contracted first
 

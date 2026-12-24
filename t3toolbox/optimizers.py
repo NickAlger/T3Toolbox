@@ -544,7 +544,7 @@ def newton_cg(
     overrides ``verbose``. Works on both the ragged and uniform layers (``batch`` and ``val_batch`` in ``x0``'s form:
     packed with ``batch.pack`` for a uniform ``x0``).
 
-    **Many samples in little memory** (``plan``). ``newton_cg(geometry, batch.chunked(1000), x0, plan=fitting.Plan(at_once=1))``
+    **Many samples in little memory** (``plan``). ``newton_cg(geometry, batch.chunked(1000), x0, plan=fitting.Plan(chunk_ndim=1))``
     is the same fit, contracting 1000 samples at a time (:doc:`/fitting_and_optimization` §2.5). A
     :py:class:`~t3toolbox.fitting.Plan` says how the engine runs every query of the fit, the display's included; it changes
     memory and time, and the numbers only by rounding. A model is freed before the next is built; a ``callback`` that keeps the

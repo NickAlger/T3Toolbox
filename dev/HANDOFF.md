@@ -13,7 +13,7 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   padding (U7), and before them U2, U13, U16, U18 and the mechanical part of U17. What changed for a user: `CHANGELOG.md`, "Unreleased".
 - **U15 (shared factors) is on hold by the maintainer's word**, "after we work on other more straightforward units". His remark on where its trouble comes from is on its page; it is not a decision.
 - **The performance work (U5, U6, U10): its mechanisms are built (2026-12-24).** The plan, agreed with the maintainer after a design session and a battery of measurements on four GPUs, is
-  **`dev/units/performance_options/PLAN.md`**: read it first; it has the table of slices and where each stands. Built and pushed: chunks (`at_once`, `Plan`, `batch.chunked`), the order of
+  **`dev/units/performance_options/PLAN.md`**: read it first; it has the table of slices and where each stands. Built and pushed: chunks (`chunk_ndim`, `Plan`, `batch.chunked`), the order of
   contractions (`first`, `first_pairs`; default: smallest intermediate), `over_orders`, `sites_at_once`, `hold`, `plan_within`, sharding (`mesh`), the float32 warning and the GPU page.
   The report of that work, with the choices the maintainer might have made differently: `dev/units/performance_options/REPORT_2026-12-24.html`.
   **Next, by the maintainer's word of 2026-12-24 (PLAN.md, section "Next"):** the measured plan (slice 4b), then one compiled program per engine call (slice B), with a runpod he starts;

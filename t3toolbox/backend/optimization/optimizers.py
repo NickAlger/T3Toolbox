@@ -1485,7 +1485,7 @@ def newton_cg(
 
     ``plan`` (:py:class:`~t3toolbox.backend.optimization.fitting.Plan`) says how the engine runs every query of the fit,
     the display's included; it changes memory and time, and the numbers only by rounding. To fit many samples in little
-    memory: ``newton_cg(geom, batch.chunked(1000), x0, plan=Plan(at_once=1))``.
+    memory: ``newton_cg(geom, batch.chunked(1000), x0, plan=Plan(chunk_ndim=1))``.
 
     ``callback``, if given, is called with a :py:class:`NewtonInfo` each iteration (including the final
     converged line) -- the hook for a live diagnostic display; it runs **host-side** (it reads concrete

@@ -71,7 +71,7 @@ class TestThePrediction(tp.Case):
         plan, B, account = fitting.plan_within(t3m.MANIFOLD, batch, x, memory, hessian=hessian, enough=enough)
         self.assertLessEqual(account['total'], memory)
         self.assertIsNotNone(B)
-        self.assertEqual((plan.at_once, plan.hold), (1, Plan().hold if holds else ()))
+        self.assertEqual((plan.chunk_ndim, plan.hold), (1, Plan().hold if holds else ()))
         chunks = batch.chunked(B)
         self.assertEqual(account['batch'], bytes_of_batch(chunks))
         self.assertEqual(account['held'], bytes_held(fitting.local_model(t3m.MANIFOLD, chunks, x, hessian=hessian, plan=plan)))
@@ -176,8 +176,8 @@ class TestTheChoice(tp.Case):
         batch = self.batch if B is None else self.batch.chunked(B)
         weight = 0 if batch.full_weight is None or self.batch.full_weight is not None else \
             bytes_of(batch.full_weight) // batch.full_weight.shape[0]      # the padding's weight: a view, the same for each jet order
-        samples, at_once = batch.n_measurements, self.N if B is None else B
-        query = {k: fixed + slope * at_once for k, (fixed, slope) in self.LINES[hold].items()}
+        samples, chunk_size = batch.n_measurements, self.N if B is None else B
+        query = {k: fixed + slope * chunk_size for k, (fixed, slope) in self.LINES[hold].items()}
         held = self.HELD * samples * hold
         return bytes_of(batch.sample, batch.y) + weight + held + max(query.values())
 
@@ -191,17 +191,17 @@ class TestTheChoice(tp.Case):
             self.assertEqual((B, bool(plan.hold)), want)
             self.assertLessEqual(abs(account['total'] - self.total(*want)), 2)
             self.assertEqual(account['hold_given_up'], not plan.hold)
-            self.assertEqual(plan, Plan(at_once=None if B is None else 1, hold=plan.hold))
+            self.assertEqual(plan, Plan(chunk_ndim=None if B is None else 1, hold=plan.hold))
             self.assertGreaterEqual(self.N if B is None else B, last)
             last = self.N if B is None else B
             seen.add(want)
         self.assertGreater(len(seen), 5)
 
     def test_all_the_memory(self):
-        start = Plan(at_once=1, over_orders='loop', hold=('xi', 'mu'))
+        start = Plan(chunk_ndim=1, over_orders='loop', hold=('xi', 'mu'))
         plan, B, account = self.choose(INF, plan=start)
         self.assertEqual((plan, B, account['hold_given_up']), (Plan(over_orders='loop', hold=('xi', 'mu')), None, 0))
-        self.assertEqual(self.plans, [Plan(at_once=1, over_orders='loop', hold=('xi', 'mu'))])     # measured under its settings, once
+        self.assertEqual(self.plans, [Plan(chunk_ndim=1, over_orders='loop', hold=('xi', 'mu'))])     # measured under its settings, once
 
     def test_enough(self):
         self.assertEqual(self.choose(INF, enough=500 + 60 * 256)[1], 256)
