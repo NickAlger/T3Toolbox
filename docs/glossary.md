@@ -456,6 +456,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   vector, one scalar per sample. [The three operations](entries_apply_probe.md#1-the-three-operations-precisely)
 - **assembly** (also: coordinate-gradient assembly). The transpose stage that forms the coordinate gradients from the
   edge-variable jets; its memory is linear in `|W|`.
+- **`at_once`** (of `sampling_variables`; also: chunking). How many of the last axes of the sample stack `W` are contracted
+  at once; the axes before them are run in sequence, in less memory. [Many samples](sampling_variables.md#many-samples-some-at-once-the-rest-in-sequence)
 - **back-projection**. A sampling adjoint applied to a residual, e.g. `c · (w0 ⊗ … ⊗ w(d-1))` for `apply`.
   [Transposes](transposes.md)
 - **bare Jacobian** (`𝒥`, `𝒥ᵀ`; the tangent `entries`/`apply`/`probe` and their transposes; also: `𝒥⁽ˢ⁾`,

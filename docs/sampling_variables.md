@@ -359,6 +359,17 @@ tilde variable the others, since its seed carries both legs and an end its netwo
 The data `y`, a full weight and a held value carry them as `z` does. With a leg open the engine holds only values and
 sums. A held variable depends on the boundary data it was computed with.
 
+## Many samples: some at once, the rest in sequence
+
+The working memory of a call grows with the number of samples it contracts at once. `at_once=k` says how many of the
+last axes of the sample stack are contracted together. With `W = W_seq + W_once` and `len(W_once) = k`, the call is made
+on one slice of the sample after another, over `W_seq`, and the slices are combined: what is summed over the samples is
+added up, and what keeps `W` is written into its place. So a sample with `W = (A, B)` and `at_once=1` runs `A` batches of
+`B` samples. `None`, the default, contracts all at once, and `0` takes one sample at a time.
+
+The result is the plain call's, to rounding, whatever `k` is; only the memory and the time differ. It works with every
+other argument. On jax the slices are one `lax.scan`.
+
 ## On a corewise point
 
 A call may pass the point's own cores `(B, G)` where a frame `(D, U, L, R)` would go: a short way of writing the

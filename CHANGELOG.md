@@ -528,6 +528,9 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Added
 
+- **`sampling_variables` can run its samples in sequence, to save memory**: with `at_once=k` the last `k` axes of the sample stack `W` are contracted at once, and the
+  axes before them are run one slice after another. The result is the plain call's, to rounding. `None`, the default, contracts all at once, as before
+  (`docs/sampling_variables.md`, "Many samples").
 - **A warning when a fit runs in reduced-precision float32 on a GPU.** On some GPUs (measured on an NVIDIA A100) jax's
   default computes float32 matrix products to about three digits. `newton_cg`, `mc_sgd`, `adam` and `gradient_descent`
   now warn when a fit is about to run in float32 on a GPU with `jax_default_matmul_precision` unset, and name the two

@@ -366,6 +366,12 @@ rows; returns a tuple aligned with ``want``. Every scan and map body is module-l
 order, form)`` and, for a block row, its ``keep_W``: a body closes over the record, the box and the form, nothing per
 site.
 
+**Samples in sequence** (``at_once=k``). With ``W = W_seq + W_once`` and ``len(W_once) = k``, the call is made on each slice
+of the sample along ``W_seq``, one after another, and the slices are combined: the sums over samples (``f``, the norms, the
+blocks) add up, and what keeps ``W`` is written into place. Every reduction over the samples is a plain sum and nothing couples
+two samples, so this is the same function. A slice is an ordinary call, so it holds for everything on this page. numpy runs
+a loop; jax one ``lax.scan``, its body memoized on the call's statics, the masks by their contents.
+
 **The stacks.** ``W`` is read once off the sample (``w[0]`` after its jet axes, or the axes of a packed sample between
 its jet axes and its edge; for entries off ``index[0]``, or the axes of a packed index after its first), ``C`` by
 :py:func:`frame_stack_shape` and ``K`` off ``V[0]`` or ``D_dot[0]`` (off the supercore ``V`` or ``D_dot`` on the
@@ -442,7 +448,7 @@ import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.sampling_steps as sampling_steps
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.base.common import xappend, xprepend
+from t3toolbox.backend.base.common import readonly_mask_copies, xappend, xprepend
 from t3toolbox.backend.base.type_patterns import (Spec, TypeMatch, TypePattern, match_types, signature_patterns,
                                                   tuple_pattern, type_pattern)
 from t3toolbox.backend.sampling.jets import _lowest_precision_dtype, _read_block_weight
@@ -1709,6 +1715,51 @@ def _parts_read(
     return kept
 
 
+def _part_leg(
+        k:        int,                                    # which part: the coefficient of 1, e1, e2 or e1 e2
+        side:     Literal['left', 'right'],
+        setting:  _Setting,
+        call:     Literal['_manifold', '_corewise'],
+) -> Tuple[
+    int,                                                             # the leg's size; uniform: the padded width
+    Optional[Annotated[NDArray, Spec(shape='C+(r, width)')]],        # uniform: the real slots, host; None on ragged
+]:
+    '''The leg a part of an incoming message is on. A dot part at a frame is in the other basis.'''
+    family = {'left': 'right', 'right': 'left'}[side] if k == 1 and call == '_manifold' else side
+    end = 0 if side == 'left' else -1
+    size = setting.sizes[{'left': 'rL', 'right': 'rR'}[family]][end]
+    if setting.masks is None:
+        return size, None
+    return size, ut3_masking.ut3_end_slots(np.asarray(setting.masks[family][end], dtype=bool), side)
+
+
+def _part_K(
+        k:        int,                                    # which part, and its name in the graph
+        name:     str,
+        rules:    Tuple[Rule, ...],                       # the rows the call runs
+        setting:  _Setting,
+) -> Tuple[int, ...]:                                     # its stack of directions: () for one that carries none
+    '''The stack of directions of a part: a dot part has it, and a tilde part where the sweep it starts carries it.'''
+    return setting.K if k in (1, 3) or any(rule.carries_K and rule.start == (name,) for rule in rules) and k else ()
+
+
+def _check_message_part(
+        part:     NDArray,                                # as given
+        k:        int,
+        side:     Literal['left', 'right'],
+        K:        Tuple[int, ...],                        # its stack of directions (_part_K)
+        leg:      Tuple[int, Optional[NDArray]],          # its leg (_part_leg)
+        setting:  _Setting,
+) -> None:
+    '''A part of an incoming message has exactly the shape the call reads it in: a ``ValueError`` otherwise.'''
+    size, E = leg
+    expected = setting.box + setting.W + K + setting.C + (size if E is None else np.shape(E)[-2],)
+    if np.shape(part) != expected:
+        raise ValueError('sampling_variables: incoming_%s.%s has shape %s, where this call needs %s: %s and the leg\'s %ssize'
+                         % (side, _Parts._fields[k], np.shape(part), expected, 'F+W+K+C' if K else 'F+W+C',
+                            '' if E is None else 'real '))
+
+
 def _message_part(
         part:     Optional[Annotated[NDArray, Spec(shape='F+W+K+C+(r,)')]],  # as given; None: zero
         k:        int,                                    # which: the coefficient of 1, e1, e2 or e1 e2
@@ -1724,17 +1775,10 @@ def _message_part(
     if part is None and k > 0:
         return None
     m, nW, nC, legs = len(setting.order), len(setting.W), len(setting.C), tuple(size for _, size in setting.legs)
-    family = {'left': 'right', 'right': 'left'}[side] if k == 1 and call == '_manifold' else side
-    size = setting.sizes[{'left': 'rL', 'right': 'rR'}[family]][0 if side == 'left' else -1]      # uniform: padded
+    size, E = _part_leg(k, side, setting, call)
     if part is None:                                       # no plain part: zero, and the other parts may be there
         return xnp.zeros(setting.box + setting.W + legs + setting.C + (size,), dtype=dtype)
-    E = None if setting.masks is None else ut3_masking.ut3_end_slots(
-        np.asarray(setting.masks[family][0 if side == 'left' else -1], dtype=bool), side)
-    expected = setting.box + setting.W + K + setting.C + (size if E is None else np.shape(E)[-2],)
-    if np.shape(part) != expected:
-        raise ValueError('sampling_variables: incoming_%s.%s has shape %s, where this call needs %s: %s and the leg\'s %ssize'
-                         % (side, _Parts._fields[k], np.shape(part), expected, 'F+W+K+C' if K else 'F+W+C',
-                            '' if E is None else 'real '))
+    _check_message_part(part, k, side, K, (size, E), setting)
     x = xnp.asarray(part, dtype=dtype)
     at = m + nW
     x = xnp.reshape(x, np.shape(x)[:at] + (1,) * len(legs) + np.shape(x)[at:])
@@ -1950,6 +1994,203 @@ def _cast(value: Any, dtype: Any, xnp) -> Any:
     if isinstance(value, (tuple, list)):
         return tuple(_cast(item, dtype, xnp) for item in value)
     return xnp.asarray(value, dtype=dtype)
+
+
+#####################################################
+########    The samples in sequence    ##############
+#####################################################
+# at_once: with W = W_seq + W_once, the call is the combination, over the index s of W_seq, of the same call on the slice s
+# of the sample. That is applied as it stands: every argument that carries W is sliced, sampling_variables is called on
+# the slice, and its outputs are added up or written into place. Where W sits in an argument or an output is read
+# off its declared shape (_sample_axis). Nothing is transposed or reshaped whole: one slice is read and one written at a time.
+
+@dc.dataclass(frozen=True, eq=False)
+class _CallInSequence(ValueHashedFields):
+    '''A call run over ``W_seq`` in sequence, but for its arrays: static, and hashed by value, the masks included, so that
+    equal calls share one scan body (:py:func:`_slice_body`).'''
+    W_seq:     Tuple[int, ...]
+    arrays:    Tuple[str, ...]                      # the arguments given as arrays, by name
+    axes:      Tuple[Any, ...]                      # aligned with arrays: the axis where W starts, None where there is no W;
+                                                    #   or a tuple of these over the argument's members
+    combined:  Tuple[Any, ...]                      # aligned with want: the axis where W starts, 'sum', or 'same'; or a pair
+    statics:   Tuple[Tuple[str, Any], ...]          # the arguments that are not arrays: (name, value)
+    tail:      Tuple[Any, ...]                      # a uniform frame's shape and masks; () on ragged
+    held:      Tuple[str, ...]                      # the names of the held variables
+
+
+def _axes_in_sequence(
+        at_once:  int,                              # as given
+        W:        Tuple[int, ...],
+) -> Tuple[int, ...]:                               # W_seq: the axes of W before the last at_once
+    if isinstance(at_once, bool) or not isinstance(at_once, numbers.Integral):
+        raise TypeError('sampling_variables: at_once is the number of sample axes contracted at once, an integer, or None '
+                        'for all of them; got %r' % (at_once,))
+    if at_once < 0:
+        raise ValueError('sampling_variables: at_once is a number of sample axes, 0 or more; got %d' % at_once)
+    return W[:max(len(W) - at_once, 0)]
+
+
+def _sample_axis(
+        name:     str,                              # a variable, or an outgoing message (an incoming one has its layout)
+        setting:  _Setting,
+) -> Optional[int]:
+    '''The axis at which the sample stack ``W`` starts in each array of a variable, read off its declared shape with ``W``
+    marked; None if it keeps no ``W``. The sample has its axes where its leaf ``xi`` has them; ``y`` and the full weight are
+    of the type of ``z``.'''
+    marked = setting._replace(W=('W',))
+    shape = _shape('mu', 0, marked) if name in _OUTGOING else _expected('xi' if name == 'w' else name, marked)
+    while shape and isinstance(shape[0], tuple):    # over the index, or a pair of blocks: alike in all of them
+        shape = shape[0]
+    return shape.index('W') if 'W' in shape else None
+
+
+def _how_combined(
+        name:     str,                              # a wanted variable
+        held:     FrozenSet[str],
+        rules:    Tuple[Rule, ...],                 # the rows the call runs
+        setting:  _Setting,
+) -> Union[None, int, str, Tuple]:
+    '''How a variable is made from its slices: an axis, where ``W`` starts, for one that keeps ``W`` (each slice is written
+    into place); ``'sum'`` for a sum over the samples; ``'same'`` for a held sum, which every slice returns as it was
+    given. A pair of blocks goes block by block, since one of the two may be held.'''
+    axis = _sample_axis(name, setting)
+    if axis is not None:
+        return axis
+    if name in held:
+        return 'same'
+    reads = next((rule.reads for rule in rules if rule.name == name and rule.step[1] == 'g_step'), None)
+    return 'sum' if reads is None else tuple(_how_combined(block, held, rules, setting) for block in reads)
+
+
+def _each(
+        fn:      Callable,                          # (how, array, ...) -> array
+        how:     Any,                               # one for all the arrays below, or a tuple of them over the members
+        *trees:  Any,                               # nested tuples and lists of arrays, of one structure
+) -> Any:                                           # the tree of fn's values; None stays None
+    if trees[0] is None:
+        return None
+    if isinstance(trees[0], (tuple, list)):
+        hows = how if isinstance(how, tuple) else (how,) * len(trees[0])
+        return tuple(_each(fn, *members) for members in zip(hows, *trees))
+    return fn(how, *trees)
+
+
+def _multi_index(
+        t:      Union[int, NDArray],                # a position in the flattened stack; traced in a scan
+        W_seq:  Tuple[int, ...],
+) -> Tuple[Union[int, NDArray], ...]:               # its index in W_seq, the last axis fastest
+    s = []
+    for size in reversed(W_seq):
+        s.append(t % size)
+        t = t // size
+    return tuple(reversed(s))
+
+
+def _slice_at(
+        x:     Annotated[NDArray, Spec(shape='A+~W_seq+B')],
+        axis:  Optional[int],                       # the length of A; None: x has no W
+        s:     Tuple[Union[int, NDArray], ...],     # an index in W_seq
+) -> Annotated[NDArray, Spec(shape='A+B')]:         # the slice s; an axis of 1 is the same for every s
+    if axis is None:
+        return x
+    shape, end = np.shape(x), axis + len(s)
+    s = tuple(0 if size == 1 else i for i, size in zip(s, shape[axis:end]))
+    if not is_jax_ndarray(x):
+        return np.asarray(np.asarray(x)[(slice(None),) * axis + s])
+    starts = (0,) * axis + s + (0,) * (len(shape) - end)
+    return jax.lax.dynamic_slice(x, starts, shape[:axis] + (1,) * len(s) + shape[end:]).reshape(shape[:axis] + shape[end:])
+
+
+def _nothing_yet(
+        how:    Union[int, str],                    # _how_combined's
+        part:   Any,                                # a slice's output, or its shape and dtype
+        W_seq:  Tuple[int, ...],
+        xnp,
+) -> NDArray:                                       # zeros of the shape of the whole output
+    shape = tuple(part.shape)
+    return xnp.zeros(shape if isinstance(how, str) else shape[:how] + W_seq + shape[how:], dtype=part.dtype)
+
+
+def _with_slice(
+        how:   Union[int, str],                     # _how_combined's
+        out:   NDArray,                             # what the slices before this one made
+        part:  NDArray,                             # this slice's output
+        s:     Tuple[Union[int, NDArray], ...],     # its index in W_seq
+) -> NDArray:                                       # out with part added, or written into place (numpy: out itself)
+    if how == 'sum':
+        out += part                                 # numpy: in out itself, which stays an array at C = ()
+        return out
+    if how == 'same':
+        return part
+    if not is_jax_ndarray(out):
+        out[(slice(None),) * how + s] = part
+        return out
+    shape = np.shape(part)
+    starts = (0,) * how + s + (0,) * (len(shape) - how)
+    return jax.lax.dynamic_update_slice(out, part.reshape(shape[:how] + (1,) * len(s) + shape[how:]), starts)
+
+
+def _on_slice(
+        call:    _CallInSequence,
+        arrays:  Tuple[Any, ...],                   # aligned with call.arrays: the whole arguments
+        s:       Tuple[Union[int, NDArray], ...],   # an index in W_seq
+) -> Tuple[Any, ...]:                               # aligned with want; a message as the tuple of its parts
+    '''The same call on the slice ``s`` of the sample.'''
+    given = dict(zip(call.arrays, _each(lambda axis, x: _slice_at(x, axis, s), call.axes, arrays)))
+    for end in ('incoming_left', 'incoming_right'):
+        if isinstance(given.get(end), tuple):
+            given[end] = BoundaryMessage(*given[end])
+    held = HeldVariables(**dict(zip(call.held, given.pop('held'))))
+    out = sampling_variables(frame=given.pop('frame') + call.tail, held=held, **given, **dict(call.statics))
+    return tuple(tuple(value.parts) if isinstance(value, BoundaryMessage) else value for value in out)
+
+
+@functools.lru_cache(maxsize=None)
+def _slice_body(call: _CallInSequence) -> Callable:
+    '''The scan body over the samples: one stable object per call. It closes over the statics; the arrays are in the carry,
+    unchanged, and indexed by the counter.'''
+    def body(carry, t):
+        arrays, out = carry
+        s = _multi_index(t, call.W_seq)
+        part = _on_slice(call, arrays, s)
+        return (arrays, _each(lambda how, a, p: _with_slice(how, a, p, s), call.combined, out, part)), None
+    return body
+
+
+@functools.lru_cache(maxsize=None)
+def _slice_shapes(
+        call:           _CallInSequence,
+        tree:           Any,                        # the structure of the arrays, and the shape and dtype of each: with the
+        leaves:         Tuple[Tuple[Tuple[int, ...], Any], ...],                       # default precision, the key
+        default_float:  Any,
+) -> Tuple[Any, ...]:                               # a slice's outputs, as shapes and dtypes
+    '''What the call on one slice returns, without running it: traced once per key, so not again by a second eager call.'''
+    arrays = jax.tree_util.tree_unflatten(tree, [jax.ShapeDtypeStruct(shape, dtype) for shape, dtype in leaves])
+    return jax.eval_shape(lambda arrays: _on_slice(call, arrays, (0,) * len(call.W_seq)), arrays)
+
+
+def _run_in_sequence(
+        call:     _CallInSequence,
+        arrays:   Tuple[Any, ...],                  # aligned with call.arrays: the whole arguments
+        use_jax:  bool,
+) -> Tuple[Any, ...]:                               # aligned with want; a message as the tuple of its parts
+    '''The call on every slice, combined: a loop on numpy, one scan on jax.'''
+    xnp, _, _ = get_backend(False, use_jax)
+    n = int(np.prod(call.W_seq))
+    empty = lambda parts: _each(lambda how, part: _nothing_yet(how, part, call.W_seq, xnp), call.combined, parts)
+    if use_jax:
+        leaves, tree = jax.tree_util.tree_flatten(arrays)
+        leaves = [xnp.asarray(leaf) for leaf in leaves]
+        shapes = _slice_shapes(call, tree, tuple((leaf.shape, leaf.dtype) for leaf in leaves), xnp.result_type(float))
+        init = (jax.tree_util.tree_unflatten(tree, leaves), empty(shapes))
+        return jax.lax.scan(_slice_body(call), init, xnp.arange(n))[0][1]
+    out = None
+    for t in range(n):
+        s = _multi_index(t, call.W_seq)
+        part = _on_slice(call, arrays, s)
+        out = empty(part) if out is None else out
+        out = _each(lambda how, a, p: _with_slice(how, a, p, s), call.combined, out, part)
+    return out
 
 
 #####################################################
@@ -2309,6 +2550,8 @@ def computed_names(
 
         incoming_left:   Union[Literal['open', 'ones'], NDArray] = 'ones',  # not read
         incoming_right:  Union[Literal['open', 'ones'], NDArray] = 'ones',  # not read
+
+        at_once: Optional[int] = None,  # not read
 ) -> FrozenSet[str]:  # the public names the call would compute
     '''The names of the variables a call of :py:func:`sampling_variables` with these arguments would compute: a pure
     query, which computes nothing. Its arguments are exactly an engine call's, so ``computed_names(*args, **kwargs)``
@@ -2316,8 +2559,8 @@ def computed_names(
 
     It reads the facts the engine reads, through the engine's own reading and its cached closure: which of ``y``,
     ``centers``, ``coordinates`` and ``core_directions`` are given (presence only, never the values), the call type
-    of the frame (:py:func:`frame_form`), and ``held``'s filled slots. The sample, the two weights, the jet sizes
-    and every value are not read. It raises where the engine raises on those facts, with the engine's messages.
+    of the frame (:py:func:`frame_form`), and ``held``'s filled slots. The sample, the two weights, the jet sizes,
+    ``at_once`` and every value are not read. It raises where the engine raises on those facts, with the engine's messages.
 
     It returns the **public** names (the graph's private nodes are internals), as a ``frozenset``. A name that
     ``held`` fills is not in it, wanted or not: the engine reuses it and does not compute it. The sample ``'w'`` is not
@@ -2700,6 +2943,8 @@ def sampling_variables(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
         ] = 'ones',  # the same at bond d
+
+        at_once: Optional[int] = None,  # how many of the last axes of W are contracted at once; None = all
 ) -> Tuple[Any, ...]:  # aligned with want; the form and shape of each variable: the table _SHAPES
     """The sampling variables ``want`` of a Tucker tensor train at a frame, sampled at input jets.
 
@@ -2809,6 +3054,10 @@ def sampling_variables(
         :py:class:`BoundaryMessage`; one vector of the leg's size (``(r,)``, or ``W + C + (r,)``, one per sample), which does not move; ``'ones'``,
         the vector of ones; or ``'open'``, the leg open, an axis of every value. On the uniform layout an array has the
         leg's real length. A neighbour's outgoing message goes in as it is. Parts the call does not read are not looked at.
+    at_once: int, optional
+        How many of the last axes of the sample stack ``W`` are contracted at once; those before them are run in sequence,
+        one slice of the sample at a time. ``None``, or ``len(W)`` and more: all at once. ``0``: one sample at a time. It
+        changes the memory and the time of the call, and its values only by rounding.
 
     Returns
     -------
@@ -2918,6 +3167,18 @@ def sampling_variables(
     Traceback (most recent call last):
         ...
     TypeError: sampling_variables: sample must be a tuple or a list (one member per mode); got one array of shape (3, 3). ...
+
+    **Many samples in little memory.** The working memory grows with the number of samples contracted at once. Give the
+    sample a stack ``W = (A, B)`` and ask for ``at_once=1``: the ``A`` slices of ``B`` samples are run one after another. What
+    is summed over the samples is added up, and what keeps ``W`` is written into place, so the result is the plain call's:
+
+    >>> many = [rng.standard_normal((5, 7, n)) for n in N]                # W = (5, 7)
+    >>> y = [rng.standard_normal((5, 7, n)) for n in N]
+    >>> want = ('f', 'z')
+    >>> f, z = sv.sampling_variables('probe', frame, many, want, y=y, centers=(Vc, Hc))
+    >>> f1, z1 = sv.sampling_variables('probe', frame, many, want, y=y, centers=(Vc, Hc), at_once=1)
+    >>> print(bool(np.allclose(f, f1)), [zi.shape for zi in z1], all(np.allclose(a, b) for a, b in zip(z, z1)))
+    True [(5, 7, 4), (5, 7, 5), (5, 7, 6)] True
     """
     # 1. to 3. the facts of the call and its closure: the one reading computed_names shares
     facts = _closure_facts(kind, frame, want, order, y, coordinates, core_directions, centers, held, incoming_right)
@@ -2942,6 +3203,7 @@ def sampling_variables(
     setting = _read_setting(s, kind, call, order, graph, frame_dot=core_directions is None,
                             keep_W=not sum_over_samples, masks=masks, legs=legs,
                             held_seed=None if seed_name is None else held[seed_name], held_seed_name=seed_name)
+    given_directions = core_directions
     if uniform:                                         # what the parse does not compare on the uniform layout
         _check_padded_widths(setting, sample, centers, coordinates, core_directions)
         for side, size, boundary in zip(('left', 'right'), sizes, boundaries):
@@ -2981,6 +3243,41 @@ def sampling_variables(
     use_jax = tree_contains_jax((frame, sample, y, block_weight, full_weight, coordinates, core_directions, centers,
                                  tuple(held_values.values()), given))
     xnp, xmap, xscan = get_backend(uniform, use_jax)
+    W_seq = () if at_once is None else _axes_in_sequence(at_once, setting.W)
+    if W_seq and 0 not in W_seq and (rules or held_names):      # the same call on each slice of the sample, combined
+        slice_want = tuple(name for name in want if not (name == 'w' and w_given))      # the sample is returned as given
+        for side, boundary in zip(('left', 'right'), boundaries):       # what a run checks after this point
+            for k, name in enumerate(_BOUNDARY[side]) if isinstance(boundary, tuple) else ():
+                if boundary[k] is not None:
+                    _check_message_part(boundary[k], k, side, _part_K(k, name, rules, setting),
+                                        _part_leg(k, side, setting, call), setting)
+        if kind == 'entries' and not uniform and use_jax and 'w' in want and not tree_contains_jax(sample):
+            _uniform_index(np.stack(sample), frame_shape(frame))        # its range, which a scan cannot check
+        axis_z, incoming = _sample_axis('z', setting), {}
+        for end, boundary in zip(('incoming_left', 'incoming_right'), boundaries):
+            if isinstance(boundary, tuple):             # a message: laid out as an outgoing one
+                incoming[end] = (boundary, _sample_axis('outgoing_right', setting))
+            elif not isinstance(boundary, str):         # a vector: (r,), or W + C + (r,)
+                incoming[end] = (boundary, 0 if np.ndim(boundary) > 1 else None)
+        words = {end: boundary for end, boundary in zip(('incoming_left', 'incoming_right'), boundaries)
+                 if isinstance(boundary, str)}
+        names = tuple(sorted(held_values))
+        arrays = dict(frame=(tuple(frame[:-2]) if uniform else tuple(frame), None),     # argument: (its arrays, W's axis)
+                      sample=(sample, _sample_axis('w', setting)), y=(y, axis_z), full_weight=(full_weight, axis_z),
+                      block_weight=(block_weight, None), coordinates=(coordinates, None),
+                      core_directions=(given_directions, None), centers=(centers, None),
+                      held=(tuple(held_values[name] for name in names),
+                            tuple(_sample_axis(name, setting) for name in names)), **incoming)
+        in_sequence = _CallInSequence(
+            W_seq=W_seq, arrays=tuple(arrays), axes=tuple(axis for _, axis in arrays.values()),
+            combined=tuple(_how_combined(name, held_names, rules, setting) for name in slice_want),
+            statics=tuple(dict(kind=kind, want=slice_want, order=order, sum_over_samples=bool(sum_over_samples),
+                               **words).items()),
+            tail=(tuple(int(n) for n in frame[-2]), readonly_mask_copies(frame[-1])) if uniform else (), held=names)
+        parts = iter(_run_in_sequence(in_sequence, tuple(value for value, _ in arrays.values()), use_jax))
+        echo = _mask_variable('w', sample, setting) if uniform and w_given and 'w' in want else sample
+        return tuple(echo if name == 'w' and w_given else BoundaryMessage(*next(parts)) if name in messages else
+                     next(parts) for name in want)
     given_sample, inner = sample, setting
     if legs:                                            # an open leg runs as samples: W + the open legs
         inner = setting._replace(W=setting.W + tuple(size for _, size in legs))
@@ -3022,8 +3319,8 @@ def sampling_variables(
     for side, size, boundary in zip(('left', 'right'), sizes, boundaries):
         for k, name in enumerate(_BOUNDARY[side]):      # the starts of the sweeps at that end
             if name in read and isinstance(boundary, tuple):
-                K = setting.K if k in (1, 3) or any(rule.carries_K and rule.start == (name,) for rule in rules) and k else ()
-                values[name] = _message_part(boundary[k], k, side, K, setting, call, dtype, xnp)
+                values[name] = _message_part(boundary[k], k, side, _part_K(k, name, rules, setting), setting, call, dtype,
+                                             xnp)
             elif name in read:                          # one that does not move: the plain part alone
                 values[name] = _boundary_vector(boundary, side, size, setting, dtype, xnp) if k == 0 else None
 

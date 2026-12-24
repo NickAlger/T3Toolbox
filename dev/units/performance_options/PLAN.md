@@ -22,14 +22,14 @@ Update this table when a slice lands. A slice is done when its tests pass and it
 
 | # | Slice | State |
 |---|---|---|
-| 1a | The engine runs the leading sample axes in sequence (`at_once=`) | next |
-| 1b | The plan record, from the optimizers to every engine call; chunking a batch | waits on 1a |
+| 1a | The engine runs the leading sample axes in sequence (`at_once=`) | done 2026-12-24: `sampling_variables(at_once=)`, section "The samples in sequence" of `sampling_variables.py`; tests `tests/test_samples_in_sequence.py` |
+| 1b | The plan record, from the optimizers to every engine call; chunking a batch | next |
 | 2 | The order hook: which pair first, a rule per backend, the carried jet's new default | not started |
 | 3 | Three settings: loop or scan over jet orders; sites at once; what a model holds | not started |
 | 4 | Choosing values: a plan within a memory budget, then a measured plan | not started |
 | 5 | Sharding | not started |
 | B | One compiled program per engine call, as a setting | after 1a; decide its default from the ledger |
-| Docs | Ragged against uniform; the float32 warning and the two GPU settings | not started |
+| Docs | Ragged against uniform; the float32 warning and the two GPU settings | done 2026-12-24 (`docs/howdoi/gpu.md`, `ragged_uniform.md`, the warning in `t3toolbox/optimizers.py`) |
 
 ## What is settled
 
@@ -50,8 +50,8 @@ The maintainer's words are quoted. Everything else on this page is the orchestra
 - **One level of chunking, no chunk size per operation** (his answer 2: agree). Measured: two levels used more
   scratch and were no faster (finding B8).
 - **The default order rule** (his answer 1: agree): a rule per backend that prices the kinds of contraction (finding
-  B3). Until it is validated with jets: smallest intermediate on jax; on numpy the fixed pair with the best worst
-  case in the measurements, which was pair (1, 2). Fewest flops is not the default (findings B1, B4).
+  B3). Until it is validated with jets: smallest intermediate on both backends (slice 2 says why not a fixed pair
+  on numpy). Fewest flops is not the default (findings B1, B4).
 - **Ragged against uniform** (his answer 3): "Say it in the docs but leave it as is. I have no intention to modify the
   uniform data structure to add end cores as special cases."
 - **TF32** (his answer 4: agree): a warning when a fit runs in float32 on a GPU with the default matmul precision,
@@ -128,8 +128,16 @@ and under `jit` (`tests/test_dispatch.py`).
 - `jet_contract` passes it on; a product of jets carries, among jets tied in slots, the operand with the most axes
   (the one with a stack `K`): never worse, 3.7 times faster at most (B5).
 - The engine takes a table from step string to first pair; a step not in it follows the backend's rule.
-- The default rule: above, "What is settled". Check on numpy that the new default is no slower than today's on whole
-  operations before it lands (a regression check on the laptop, not a tuning).
+- The default rule: **smallest intermediate on both backends** (ties to fewer multiplications), approved by the
+  maintainer on 2026-12-24 ("Smallest intermediate on both backends is good; approved"). He had first agreed to "the fixed pair with the best worst case" for numpy, which in the measurements was pair
+  (1, 2); but a position means different things in different strings (in the `mu` step it is the core with the leaf,
+  in the `nu` step the leaf with the carried chain, a product that sums nothing, the dear kind on numpy), so it is
+  not a rule. Scored on the 135 single-contraction problems: smallest intermediate is 2.7x off at worst on the A100
+  (mean 1.07) and 46x at worst on numpy (mean 1.31; over 2x in 11% of problems, the block readouts with jets); every
+  rule by role that was tried is worse on numpy, and fewest flops is 1400x off there. A rule that prices the kinds of
+  contraction per backend is the intended successor.
+- Check on numpy that the new default is no slower than today's on whole operations before it lands (a regression
+  check on the laptop, not a tuning).
 - This closes U5's item 1 and the suite's expected failure
   (`tests/test_jet_contract.py`, `TestOrderInsideAStep`): remove the decorator and the `PART 2 (row 5.5)` notes, and
   update the pinned counts.

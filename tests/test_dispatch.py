@@ -1494,6 +1494,93 @@ class TestDispatch(unittest.TestCase):
             if unregister is not None:
                 unregister(listener)
 
+    def test_sampling_variables_in_sequence(self):
+        """``at_once`` under jax, eager and under ``jit``, on both layouts and the three kinds, with ``K``, ``C``, a held
+        variable, a message and blocks that keep ``W``: jax out, the numbers those of the plain numpy call, whose test is
+        ``tests/test_samples_in_sequence.py``."""
+        import test_samples_in_sequence as tis
+        import t3toolbox.backend.sampling.sampling_variables as sv
+        to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
+        for make in tis.MAKERS:
+            for kind, call, summed in (('probe', '_manifold', True), ('apply', '_corewise', False), ('entries', '_manifold', False)):
+                case, frame, sample = make(kind, call, (4, 2))
+                stores, tail = (tuple(frame[:-2]), frame[-2:]) if make is tis.uniform_case else (frame, ())
+                arguments = case.arguments()
+                order = arguments.pop('order')
+                a = np.random.randn(*(case.box if kind != 'entries' else ()), 4, 2, 2, case.frame[2][0].shape[-3]
+                                    if make is tis.ragged_case else tis.uniform.rL[0])
+                want = ('f', 'z', 'g', 'Kp', 'mu', 'w', 'outgoing_right')
+                if call == '_manifold':                 # there a message is sent along the coordinates alone
+                    want = want[:-1]
+                mu, = sv.sampling_variables(kind, frame, sample, ('mu',), order=order, incoming_left=sv.BoundaryMessage(a))
+
+                def fn(stores, sample, a, mu, arguments, at_once=1):
+                    return sv.sampling_variables(kind, tuple(stores) + tail, sample, want, order=order, at_once=at_once,
+                                                 incoming_left=sv.BoundaryMessage(a), held=sv.HeldVariables(mu=mu),
+                                                 sum_over_samples=summed, **arguments)
+                args = (stores, sample, a, mu, arguments)
+                expected = jax.tree_util.tree_leaves(fn(*args, at_once=None))
+                for k, how, run in ((1, 'eager', fn), (0, 'jit', jax.jit(fn, static_argnames='at_once'))):
+                    with self.subTest(make=make.__name__, kind=kind, at_once=k, how=how):
+                        got = run(*to_jax(args), at_once=k)
+                        self._leaves_all_jax(got)
+                        got = jax.tree_util.tree_leaves(got)
+                        self.assertEqual(len(got), len(expected))
+                        for x, y in zip(got, expected):
+                            self.assertEqual((x.shape, x.dtype), (y.shape, y.dtype))
+                            self.assertLessEqual(norm(np.asarray(x) - y), 1e-11 * norm(y))
+
+    def test_an_entries_index_out_of_range_in_sequence(self):
+        """The one-hot vectors of a numpy index beyond the grid raise on a jax frame, in sequence as at once."""
+        import test_samples_in_sequence as tis
+        import t3toolbox.backend.sampling.sampling_variables as sv
+        case, frame, sample = tis.ragged_case('entries', '_corewise', (4, 2))
+        frame = jax.tree_util.tree_map(jnp.asarray, frame)
+        for k in (None, 1):
+            with self.subTest(at_once=k), self.assertRaises(IndexError):
+                sv.sampling_variables('entries', frame, tuple(member + 9 for member in sample), ('w',), at_once=k)
+
+    def test_an_eager_call_in_sequence_twice_traces_nothing_the_second_time(self):
+        """One scan body per statics, the masks by their contents: a second call, its masks rebuilt, traces and compiles
+        nothing (``jax.monitoring``), runs the engine's Python once, and uses its own numbers."""
+        import jax.monitoring as monitoring
+        import test_samples_in_sequence as tis
+        import t3toolbox.backend.sampling.sampling_variables as sv
+        events, listening = [], [True]
+
+        def listener(name, *args, **kwargs):
+            if listening[0]:
+                events.append(name)
+        monitoring.register_event_duration_secs_listener(listener)
+        try:
+            for make in tis.MAKERS:
+                case, frame, sample = make('probe', '_manifold', (4, 2))
+                to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
+                arguments = to_jax({name: value for name, value in case.arguments().items() if name != 'order'})
+
+                def call(scale):
+                    at = to_jax(tuple(frame[:4]))
+                    if make is tis.uniform_case:
+                        at += (frame[4], tuple(mask.copy() for mask in frame[5]))
+                    given = dict(arguments, y=jax.tree_util.tree_map(lambda y: scale * y, arguments['y']))
+                    return sv.sampling_variables('probe', at, to_jax(sample), ('f', 'z', 'y_norm_sq'), order=case.order,
+                                                 at_once=1, **given)
+                first = call(1.0)
+                count = lambda: sum('compile' in name or 'trace' in name for name in events)
+                before = count()
+                with unittest.mock.patch.object(sv, '_on_slice', side_effect=AssertionError('traced again')):
+                    second = call(2.0)
+                with self.subTest(make=make.__name__):
+                    self.assertEqual(count(), before)
+                    self.assertLess(norm(np.asarray(second[2] - 4.0 * first[2])), 1e-12 * norm(np.asarray(second[2])))
+            if not events:
+                self.skipTest('this jax records no events through jax.monitoring')
+        finally:
+            listening[0] = False
+            unregister = getattr(monitoring, 'unregister_event_duration_listener', None)   # not in older jax
+            if unregister is not None:
+                unregister(listener)
+
     # ---------------------------------------------------- jit bucket: the dense sampling functions
     def test_jit_dense_sampling_functions(self):
         """jit dense_probe and dense_apply with no jets, with the input jets of a line at (3,) and with input jets of
