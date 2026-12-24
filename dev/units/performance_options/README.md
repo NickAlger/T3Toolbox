@@ -1,5 +1,12 @@
 # U10. Performance options: the plan, chunking, sharding, traced masks, tuning
 
+> **2026-12-24: read `PLAN.md` first.** The design session with the maintainer happened on 2026-12-23 and 24, with a
+> battery of measurements on four GPUs. `PLAN.md` says what is settled and what is being built, slice by slice;
+> `design_session_2026-12/` is the evidence. The page below is the unit as it stood on 2026-12-20: its items are
+> inputs to that plan, and several are answered or changed by it (a hold list per scan level, the plan living on
+> `LocalModel`, chunk sizes per operation, U6 as a precondition). Traced masks and the padded rank ladder (items 5 and
+> the notes beside it) are a later arc of their own, by the maintainer's word.
+
 **Purpose.** The framework that gives users control over memory and speed, with good defaults: the original aim of
 the sampling refactor's "Part 2". 2026.5.0's `chunk_size` has no replacement today; the sample stack is not sharded
 over devices; a change of uniform ranks recompiles.

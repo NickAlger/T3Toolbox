@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Performance architecture: first draft</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.new { background: #e3f0e3; border-radius: 3px; padding: 0 .3em; font-size: .85em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Performance architecture: first draft</h1>
+<p class="meta">For Nick. 2026-12-23. A first proposal for the knobs of the sampling engine and the fitting loop, how a
+user sets them, and how values are chosen. Written to be argued with.</p>
+
+<p class="ask"><strong>What I need from you:</strong> your reaction to sections B to F, and the five questions in
+section H. Nothing here is built except one prototype.</p>
+
+<nav><a href="#A">A. Today</a><a href="#B">B. What an option is</a><a href="#C">C. The knobs</a><a href="#D">D. The
+interface</a><a href="#E">E. Departures</a><a href="#F">F. Choosing values</a><a href="#G">G. Order of
+work</a><a href="#H">H. Questions</a></nav>
+
+<h2>Summary</h2>
+<p>I read the three unit pages and their notes, had the engine, the contraction interpreters and the optimizer loop
+read from the code, and ran one prototype. The draft proposes three things. An option is a choice among programs that
+compute the same numbers, and each kind of option rests on one algebraic law. The choices have four natural homes (the
+batch, the engine call, the model, the optimizer), joined for the user in one plain record, a <code>plan</code>. A
+measuring harness is built first, because it is both the ground for every claim and the core of the measure
+mode.</p>
+<p>The scouts' reports, with file and line references, are in <code>scouts/</code>, next to this page.</p>
+
+<h2 id="A">A. What the code does today</h2>
+<table>
+<thead><tr><th>#</th><th>Fact</th><th>Why it matters for the design</th></tr></thead>
+<tbody>
+<tr><td>A1</td><td>The engine has no execution options. Two facts decide everything: ragged or uniform, numpy or
+jax.</td><td>Every knob below is new mechanism, apart from the two a user already has (the layout, the array
+library).</td></tr>
+<tr><td>A2</td><td>Every reduction over samples (<code>f</code>, the norms, the blocks of <code>g</code>,
+<code>JtJp</code>, <code>Kp</code>, the entries scatter) is a plain sum of per-sample terms. Nothing couples two
+samples. <code>W</code> is already a group of several axes everywhere.</td><td>Chunking, sharding and streaming are
+one law applied three ways (section B).</td></tr>
+<tr><td>A3</td><td><strong>Prototype P1.</strong> A scan over a sample axis, wrapped around the engine as it is: the
+same <code>f</code> and <code>g</code> to 2e-16; XLA's scratch memory exactly proportional to the chunk (44.5 MB all
+at once, 11.1 MB at a quarter, 0.71 MB at 1/64); the program does not grow with the number of chunks.</td><td>The
+mechanism works without touching a step function, and memory is predictable from one compiled trial.</td></tr>
+<tr><td>A4</td><td>With <code>use_jit=True</code> only the CG solve is one compiled program. The build, the gradient,
+the trial points and the retraction run one operation at a time, and each new shape of each operation becomes its own
+small program: 170 to 350 per rank level, counted on a tiny problem.</td><td>This is where the compile time of
+small and medium fits goes. The old A100 runs spent 45 to 70% of a rank ladder compiling at small sample counts, 14%
+at large ones (old kernels, the only GPU numbers in the notes).</td></tr>
+<tr><td>A5</td><td>On the uniform layer, a new rank at the same padded widths reuses the small programs (35 new
+compiles in place of about 300) but recompiles CG, because the contents of the masks are in its key.</td><td>Padding
+already saves compiles where masks stay out of the program.</td></tr>
+<tr><td>A6</td><td>"jax picks good contraction orders" is a flop count: <code>jnp.einsum</code> runs opt_einsum's
+exhaustive search in Python at trace time. XLA does not choose. numpy's path is greedy on shared letters and never
+sees a size.</td><td>With jets the orders differ 4 to 5 times in flops and the search picks well. At order 0 the
+three orders tie to within 1 to 4%, so the pick is close to arbitrary among programs that differ in kind.</td></tr>
+<tr><td>A7</td><td>Every step has at most three operands. A product of jets has three choices of the same nature:
+which pair goes first, which jet is carried whole, and loop or scan over the other's coefficients.</td><td>The
+candidates per step are few. The carried jet is settled today by position in the string; with a tangent stack of 8 on
+one operand that costs 3 times the flops in one step.</td></tr>
+<tr><td>A8</td><td>All engine calls of the fitting layer pass through one function, <code>fit_variables</code>, from 18
+places. The batch reaches all of them. A model reaches only some: the trial objective, the zero reference and the
+display's validation pass have none.</td><td>Decides how a user's settings can travel (section D).</td></tr>
+<tr><td>A9</td><td>Work repeated that need not be: in exact mode 3 of the 11 sweeps of each CG iteration do not depend
+on the direction; the plain forward runs twice at every accepted point; the forms after CG compute <code>Jp</code>
+again; the pair (core, leaf) is contracted afresh in every sweep that uses it.</td><td>Constant factors at every
+scale, each with a memory price.</td></tr>
+<tr><td>A10</td><td>Ragged under jit unrolls the sites and the jet orders: 2600 equations at <code>d = 12</code>, order
+2, against 295 on uniform at any <code>d</code>. Uniform scans the sites one at a time, also for the per-site maps:
+nothing is vectorized over sites.</td><td>Program size is a compile-time knob the user already turns by choosing the
+layout.</td></tr>
+</tbody>
+</table>
+
+<h2 id="B">B. What an option is</h2>
+<p>A performance option chooses among programs that compute the same numbers. Each kind of option is licensed by one
+law, and the law is also its test: every setting gives the same result to rounding.</p>
+<table>
+<thead><tr><th>Law</th><th>Options it licenses</th></tr></thead>
+<tbody>
+<tr><td>A sum over samples is the sum of its parts, and nothing couples samples</td><td>chunks (parts in sequence),
+shards (parts in parallel), streaming (parts from the host)</td></tr>
+<tr><td>A variable is a function of the inputs</td><td>keep it or compute it again; share a sub-contraction between
+terms</td></tr>
+<tr><td>Contraction is associative</td><td>which pair is contracted first</td></tr>
+<tr><td>A product of jets is bilinear in their coefficients</td><td>which jet is carried; loop or scan over the
+coefficients</td></tr>
+<tr><td>A per-site map does the same thing at independent sites</td><td>one site at a time, or all at once</td></tr>
+<tr><td>A compiled program is specialized to what it is told is fixed</td><td>what is compiled as a unit; what is
+fixed (masks, sizes) and what is data; padded widths over a rank ladder</td></tr>
+</tbody>
+</table>
+<figure>
+<svg viewBox="0 0 760 150" width="760" role="img" aria-label="The sample stack split into devices, chunks and one chunk contracted at once">
+<style>text{font:13px system-ui,sans-serif;fill:#1c1c1c} .s{font-size:12px;fill:#555}</style>
+<rect x="10" y="30" width="740" height="34" fill="#e9eef5" stroke="#7a8ba3"/>
+<text x="16" y="22">the sample stack W of one batch</text>
+<g stroke="#7a8ba3"><line x1="257" y1="30" x2="257" y2="64"/><line x1="503" y1="30" x2="503" y2="64"/></g>
+<text x="100" y="52">device 0</text><text x="350" y="52">device 1</text><text x="596" y="52">device 2</text>
+<rect x="10" y="84" width="247" height="30" fill="#f3efe2" stroke="#a39a7a"/>
+<g stroke="#a39a7a"><line x1="72" y1="84" x2="72" y2="114"/><line x1="134" y1="84" x2="134" y2="114"/><line x1="196" y1="84" x2="196" y2="114"/></g>
+<rect x="10" y="84" width="62" height="30" fill="#e3c66a" stroke="#a39a7a"/>
+<text x="17" y="104" class="s">chunk</text>
+<text x="270" y="97" class="s">one device runs its chunks in sequence;</text>
+<text x="270" y="113" class="s">one chunk (dark) is contracted at once: the only part alive in scratch memory</text>
+<text x="10" y="140">g = Σ over W of g(w) = Σ over devices Σ over chunks Σ over the chunk of g(w)</text>
+</svg>
+<figcaption>One law, three uses. What is kept between calls (section C, C4) is the part that still grows with the
+whole stack.</figcaption>
+</figure>
+<p><strong>Not options</strong>, because they change the numbers: the float precision (today the lowest precision
+among the inputs wins), the optimization algorithm, tolerances. Precision is a large lever on a GPU and deserves its
+own short discussion, outside the plan.</p>
+
+<h2 id="C">C. The knobs</h2>
+<p><span class="new">new</span> marks one that is not on the lists of U5, U6 and U10.</p>
+<table>
+<thead><tr><th>#</th><th>Knob</th><th>Choices</th><th>Trades</th><th>Today</th></tr></thead>
+<tbody>
+<tr><td>C1</td><td>Sample axes run in sequence (chunking)</td><td>which axes of <code>W</code>; the chunk size is the
+size of the rest</td><td>scratch memory against loop overhead</td><td>none: everything at once</td></tr>
+<tr><td>C2</td><td>Sample axes spread over devices (sharding)</td><td>one axis, over a mesh</td><td>memory and time per
+device against one all-reduce per sum</td><td>none</td></tr>
+<tr><td>C3</td><td>Samples streamed from the host</td><td>a host loop over parts</td><td>data larger than device
+memory against transfers; nothing sized by <code>W</code> can be kept on the device</td><td>none</td></tr>
+<tr><td>C4</td><td>What a model keeps between calls</td><td>any set of variables: nothing, the leaves, the plain
+sweeps, the residual, the direction-independent rows of exact mode</td><td>memory that grows with all of
+<code>W</code>, against sweeps per CG iteration</td><td>fixed: <code>xi, mu, nu, eta, r</code></td></tr>
+<tr><td>C5</td><td>Which pair a step contracts first</td><td>three per step</td><td>time; size and kind of the
+intermediate</td><td>jax: fewest flops; numpy: size-blind</td></tr>
+<tr><td>C6</td><td>Which jet a product carries <span class="new">new</span></td><td>one of the jet operands</td><td>time,
+up to the slot count or the size of <code>K</code></td><td>most slots, ties by position</td></tr>
+<tr><td>C7</td><td>Products of jets by loop or scan</td><td>two</td><td>loop: half the arithmetic, a program that grows
+with the order; scan: a constant program</td><td>scan on uniform, loop on ragged; not settable</td></tr>
+<tr><td>C8</td><td>Per-site maps on the uniform layer</td><td>one site at a time; all at once</td><td>scratch times
+<code>d</code>, against fewer and larger operations</td><td>one at a time</td></tr>
+<tr><td>C9</td><td>Layout and padded widths</td><td>ragged; uniform at chosen widths</td><td>program size and compile
+count against padded arithmetic</td><td>the user's, by the type of <code>x0</code></td></tr>
+<tr><td>C10</td><td>What is compiled as one program <span class="new">new as a knob</span></td><td>single operations;
+an engine call; a phase (build, gradient, CG, forms, trial); a whole iteration</td><td>number and size of compiles
+against dispatch overhead and what stays visible between phases (timing, display)</td><td>CG only; the rest single
+operations</td></tr>
+<tr><td>C11</td><td>What a program is told is fixed</td><td>mask contents (traced masks); the regularizer's strength
+<span class="new">new</span>; sizes</td><td>recompiles at each change against a little generality inside the
+program</td><td>masks and the strength are fixed: a new value recompiles CG</td></tr>
+<tr><td>C12</td><td>Padded widths over a rank ladder</td><td>a schedule</td><td>compiles against padded
+arithmetic and memory</td><td>the user's loop; <code>from_t3</code> pads to each level's own ranks</td></tr>
+<tr><td>C13</td><td>jax's persistent compile cache</td><td>on, off</td><td>the first run pays, repeats do not; rewards
+sizes from a fixed lattice</td><td>outside the library, undocumented</td></tr>
+<tr><td>C14</td><td>Shared sub-contractions <span class="new">new</span></td><td>hold the pair (core, leaf) for the
+sweeps of one call</td><td>an array <code>r</code> times larger than a chain, against one contraction of size
+<code>W r n r</code> per reuse</td><td>never shared</td></tr>
+<tr><td>C15</td><td>Open legs</td><td>extra sample axes; a leg letter in each step</td><td>every sweep times
+<code>r0 · rd</code>, against about 90 new strings</td><td>extra sample axes</td></tr>
+<tr><td>C16</td><td>The tangent stack <code>K</code></td><td>all at once; in sequence</td><td>memory linear in
+<code>K</code></td><td>all at once (the optimizers use one direction)</td></tr>
+</tbody>
+</table>
+<p>Which matter when. For small and medium fits, C9 to C13: compile time. For large fits, C1 to C4: without them the
+fit does not run. At every size, C5 to C7 and A9: constant factors.</p>
+
+<h2 id="D">D. The interface: four homes, one record</h2>
+<p>Each choice has a natural home, the place that knows what the choice depends on.</p>
+<table>
+<thead><tr><th>Choice</th><th>Home</th><th>Why there</th></tr></thead>
+<tbody>
+<tr><td>Which sample axes are run in sequence or sharded (C1, C2)</td><td><strong>the batch</strong>: two short fields
+beside <code>order</code></td><td>Batches in one run need different layouts: the training batch, the validation
+batch, a drawn minibatch. Every engine call has exactly one batch, so the layout cannot be dropped on the way. A call
+that loses it does not fail a test: it runs out of memory at scale.</td></tr>
+<tr><td>How a step is run (C5 to C8)</td><td><strong>the engine call</strong>, an argument beside
+<code>want</code></td><td>Depends on shapes and hardware, not on the data.</td></tr>
+<tr><td>What is kept between calls (C4, C14)</td><td><strong>the model</strong></td><td>The model is the thing that
+calls again. Inside one call, <code>want</code> and <code>held</code> already say what is returned and what is given
+back.</td></tr>
+<tr><td>What is one program; what is fixed in it (C10, C11)</td><td><strong>the optimizer</strong></td><td>The
+optimizer owns the phases.</td></tr>
+</tbody>
+</table>
+<p>For the user these are one frozen record with a default for every field. Names are placeholders: naming comes
+later, step by step.</p>
+<pre><code># the common case: one argument more than today
+plan = fitting.Plan(chunk=4096)                                   # every other field at its default
+x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch, x0, plan=plan)
+
+# a policy is a plain function that returns a plan
+plan = fitting.plan_within(t3m.MANIFOLD, batch, x0, memory=30e9)    # from shapes and a budget; no timing
+plan = fitting.measured_plan(t3m.MANIFOLD, batch, x0, memory=30e9)  # times the candidates on this machine
+print(plan)                                                       # plain data: read it, save it, pass it again
+
+# sample axes of the user's own (20 points x 1000 directions): no padding, no reshape
+batch = fitting.ApplyBatch(order, sample, y, scan=(0,))           # the first sample axis, one slice at a time</code></pre>
+<pre><code>@dataclass(frozen=True)
+class Plan:
+    chunk:    Optional[int]                          = None            # samples contracted at once; None: all of them
+    hold:     Tuple[str, ...]                        = ('xi', 'mu', 'nu', 'eta', 'r')   # what a model keeps
+    first:    Union[str, Mapping[str, Tuple[int, int]]] = 'fewest_flops'   # a rule's name, or a table by step string
+    orders:   Optional[Literal['loop', 'scan']]      = None            # products of jets; None: by layout, as today
+    sites:    Literal['scan', 'batch']               = 'scan'          # per-site maps on the uniform layer
+    programs: Literal['cg', 'phases']                = 'cg'            # what is one compiled program</code></pre>
+<p><strong>How it travels.</strong> The frontend optimizer applies <code>plan.chunk</code> to the batch once: it pads
+with samples that contribute nothing and marks the new axis. From there the layout rides on the batch to all 18 call
+sites with no new arguments. <code>fit_variables</code> hands the engine the batch's layout and the plan's step
+fields; the model reads <code>hold</code>. The engine itself never pads or reshapes.</p>
+
+<h2 id="E">E. Where this departs from what the notes record</h2>
+<table>
+<thead><tr><th>#</th><th>Recorded earlier</th><th>This draft</th><th>Reason</th></tr></thead>
+<tbody>
+<tr><td>E1</td><td>A hold list on every scan level of the plan</td><td>Holding belongs to the model</td><td>Inside one
+call, <code>want</code> and <code>held</code> already state it. What a chunk keeps for its own use is
+everything, and it dies with the chunk.</td></tr>
+<tr><td>E2</td><td>The user pads and reshapes; chunk sizes are array shapes</td><td>The optimizer's frontend may do it
+once from <code>plan.chunk</code>; a user with axes of their own marks them</td><td>Padding once per fit is where it
+is cheapest, and the size is as fixed for the compiler as a shape is. An eager reshape on jax copies the array (P1:
+the buffer is not shared), so who reshapes, and when, has a cost worth designing.</td></tr>
+<tr><td>E3</td><td>Chunks chosen per operation</td><td>One structure for a whole call first</td><td>Question 2.</td></tr>
+<tr><td>E4</td><td>The plan lives on the model, or is passed to every call</td><td>Four homes</td><td>A8: no single
+object but the batch reaches every call.</td></tr>
+<tr><td>E5</td><td>Leave the order to jax, which chooses well</td><td>One rule of the library's decides on both
+backends</td><td>A6. It also makes numpy and jax, and the two jax versions, run the same program, and makes the plan a
+complete record of what ran.</td></tr>
+<tr><td>E6</td><td>U6: a benchmark against 2026.5.0</td><td>A harness that measures the present engine</td><td>Your
+message; and the harness is the measure mode's core.</td></tr>
+<tr><td>E7</td><td>The scanned axis as part of the plan's own vocabulary ("levels")</td><td>It is an axis of
+<code>W</code></td><td>No new word, and the type language already knows the group. P1 ran both placements (inside
+<code>W</code>; first, over whole batches): the same scratch.</td></tr>
+</tbody>
+</table>
+
+<h2 id="F">F. Choosing the values</h2>
+<p><strong>The default plan is today's behaviour</strong>, with one exception: numpy's size-blind order, the known
+slow case, is replaced by the rule. Nothing else changes until a user asks.</p>
+<table>
+<thead><tr><th>Way to get a plan</th><th>What it does</th><th>Needs</th></tr></thead>
+<tbody>
+<tr><td>The default</td><td>Nothing chunked, today's hold list, the order rule.</td><td>nothing</td></tr>
+<tr><td>By hand</td><td>The user sets fields.</td><td>knowledge of the problem</td></tr>
+<tr><td><code>plan_within(memory=)</code></td><td>Sizes the chunk and the hold list to a byte budget. What is kept is
+exact from the declared shapes of the variables. Scratch per sample is XLA's own figure for the compiled chunk, read
+without running it; since it is proportional to the chunk (P1), one trial compile gives the slope. Sizes are rounded
+to a lattice so the compile cache is hit.</td><td>shapes; one or two compiles</td></tr>
+<tr><td><code>measured_plan(memory=)</code></td><td>Times the discrete candidates on the real shapes on this machine:
+the order rule, the carried jet, loop or scan, the sites, a ladder of chunk sizes. One knob at a time, on the
+Hessian product, since that is where a Newton fit spends its time. Returns the fastest that fits, and a table of what
+it tried.</td><td>minutes on the target machine</td></tr>
+</tbody>
+</table>
+<p><strong>Least memory and most memory are one policy.</strong> The plans that fit can only grow in number with the
+budget, so the best time within a budget can only improve as it grows. The question is always "fastest within a
+budget", and the two ideas in your message are its two ends. The budget is the dial. Filling the budget is not the
+aim: a larger chunk is not always faster (an old CPU run had blocks of 1024 beat all samples at once). The order in
+which memory is spent (a chunk large enough to keep the device busy, then the hold list, then a larger chunk) is the
+policy's stated rule and a parameter.</p>
+<p><strong>Why scratch is read from XLA and not from a formula.</strong> The notes record an analytic memory formula
+that was about 20 times off, and a scratch figure that changed 5 to 15 times between jaxlib releases. What is kept is
+exact from shapes; what a compiled program needs on top is the compiler's to say.</p>
+<p><strong>Why measuring one knob at a time is sound.</strong> The order inside one step does not change what another
+step costs; the chunk size changes every step's cost by the same per-sample logic. The search is a few dozen timings,
+not a product of all choices.</p>
+<p><strong>A rank ladder</strong> is a sequence of fits, so it is a sequence of plans: the policy is called per level.
+The discrete choices can be measured once and kept; the chunk is re-sized from the memory model, which costs nothing
+to evaluate.</p>
+<p><strong>What our own GPU runs are for:</strong> to check that the machinery finds different winners in different
+regimes, and that the memory model holds. They do not set defaults.</p>
+
+<h2 id="G">G. Proposed order of work</h2>
+<table>
+<thead><tr><th>#</th><th>Step</th><th>What it gives</th><th>Prototype first</th></tr></thead>
+<tbody>
+<tr><td>G0</td><td>The harness: for one fit under one plan, time per phase, number and seconds of compiles, XLA's
+scratch, peak memory</td><td>Ground for every later claim; U6's replacement; the core of
+<code>measured_plan</code>. Run on a GPU over a grid of sizes before any default is fixed.</td><td>a compile ledger
+of one <code>newton_cg</code> run</td></tr>
+<tr><td>G1</td><td>The order hook: <code>contract</code> takes the first pair; <code>jet_contract</code> the carried
+jet; one rule on both backends</td><td>C5, C6, C7. Closes U5's item 1 and the suite's expected failure. U5's layout
+items ride along.</td><td>the hook around today's <code>jet_contract</code></td></tr>
+<tr><td>G2</td><td>Sample axes in sequence: the engine's driver, the batch's fields, padding that contributes
+nothing</td><td>C1. The memory control that 2026.5.0 had and the branch lacks.</td><td>P1 (done); a Gauss-Newton
+product with held variables</td></tr>
+<tr><td>G3</td><td>The hold list as a field; the direction-independent rows of exact mode</td><td>C4, part of
+A9.</td><td>the declared-shape memory sum against XLA's figure</td></tr>
+<tr><td>G4</td><td>Phases as programs; masks as data inside them on the uniform layer</td><td>C10, C11: a handful of
+programs per level in place of hundreds, and none at a rank change within the padded widths.</td><td>CG compiled
+once across a change of ranks</td></tr>
+<tr><td>G5</td><td><code>plan_within</code>, <code>measured_plan</code></td><td>Section F.</td><td>on the harness</td></tr>
+<tr><td>G6</td><td>Sharding</td><td>C2.</td><td>a sharded call on four pretend CPU devices</td></tr>
+<tr><td>Later</td><td>Sites at once (C8), open legs (C15), shared sub-contractions (C14), <code>K</code> (C16),
+streaming (C3)</td><td></td><td></td></tr>
+</tbody>
+</table>
+<p>The specification you asked for would be this page grown section by section as we settle each, with the prototypes
+in <code>harness/</code>.</p>
+
+<h2 id="H">H. Questions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>May a batch record how its sample axes are run?</strong> A batch today holds data and checks
+that it fits together. The proposal adds two fields that say which sample axes are run in sequence and which are
+spread over devices. They never change a number.</td><td>Yes. It is how jax itself carries sharding (on the array),
+and it is the only arrangement in which a call cannot lose the layout.</td><td>The layout is a field of the plan, and
+the plan becomes a new argument of about ten internal functions. One plan must then fit the training batch, the
+validation batch and each minibatch.</td><td>Moderate: internal plumbing; the user's <code>plan=</code> is the same
+either way.</td></tr>
+<tr><td>2</td><td><strong>One chunk structure for a whole engine call, or one per operation?</strong> Per operation
+means, for example, sweeps over 4096 samples at once and the block readouts over 512.</td><td>One per call first.
+Scratch per sample and work per sample grow together with the ranks, so the chunk that fits in memory is also large
+enough to keep a GPU busy on the heavy steps; the light steps are cheap at any size. The G0 grid tests this
+argument. The driver is written so that a per-rule depth can be added.</td><td>Per operation from the start: more
+general, about the same driver, a larger space to test and to tune.</td><td>Low if the driver is recursive from the
+start.</td></tr>
+<tr><td>3</td><td><strong>May the default order be chosen by a flop count?</strong> You distrust flops. The rule would
+be: fewest flops among the three pairs, ties (within a few percent) to the smaller intermediate; the same for the
+carried jet.</td><td>Yes, as the default only. It is what jax does today, minus the arbitrary ties, and it removes
+numpy's known slow case. A table or <code>measured_plan</code> overrides it per step.</td><td>The default is the
+smaller intermediate first, flops second; or no rule on jax (leave opt_einsum) and a rule on numpy only.</td><td>Low:
+one function.</td></tr>
+<tr><td>4</td><td><strong>Which comes first after the harness: memory or compile time?</strong> Memory is G2 and G3;
+compile time is G4.</td><td>Memory first. Without it a large fit fails; a slow compile only costs time. G1 goes
+before both because it is small and everything measured afterwards depends on it.</td><td>Compile time first, if the
+fits you care about now are the small and medium ones.</td><td>None: an ordering.</td></tr>
+<tr><td>5</td><td><strong>When do you want the GPU run, and on what?</strong> I would run the harness on one pod over a
+grid (three rank regimes, orders 0 and 4, sample counts from 1e4 to 1e6, both layouts), once G0 and G1
+exist.</td><td>After G0 and G1, one pod, a few hours.</td><td>Earlier, with the
+harness alone, to see today's engine before anything changes.</td><td>None.</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

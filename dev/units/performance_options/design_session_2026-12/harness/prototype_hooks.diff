@@ -1,0 +1,80 @@
+diff -ru '--exclude=__pycache__' <the repository>/t3toolbox/backend/base/common.py proto_lib/t3toolbox/backend/base/common.py
+--- <the repository>/t3toolbox/backend/base/common.py	2026-12-23 05:38:22.037892633 -0600
++++ proto_lib/t3toolbox/backend/base/common.py	2026-12-23 18:51:31.390000000 -0600
+@@ -286,6 +286,7 @@
+     return ys
+ 
+ 
++PROTO_SITE_MAP = ['scan']   # PROTOTYPE HOOK (perf_design): ['scan'] (today's) or ['vmap']; a list so that `import *` shares it
+ jax_scan = numpy_scan
+ jax_map = numpy_map
+ if jax_available:
+@@ -322,6 +323,8 @@
+         chunked-``vmap`` strategy rather than the sequential ``scan`` the memory-lean sampling paths
+         depend on.
+         """
++        if PROTO_SITE_MAP[0] == 'vmap':            # PROTOTYPE HOOK (perf_design): all sites at once
++            return jax.vmap(f)(xs)
+         try:
+             g = _jax_map_adapters.get(f)
+         except TypeError:                       # not weak-referenceable -- fall back, uncached
+diff -ru '--exclude=__pycache__' <the repository>/t3toolbox/backend/base/contractions.py proto_lib/t3toolbox/backend/base/contractions.py
+--- <the repository>/t3toolbox/backend/base/contractions.py	2026-12-23 05:38:22.037892633 -0600
++++ proto_lib/t3toolbox/backend/base/contractions.py	2026-12-23 18:51:31.390000000 -0600
+@@ -35,6 +35,11 @@
+ 
+ from t3toolbox.backend.base.common import *
+ 
++# PROTOTYPE HOOKS (perf_design scratch copy; not in the library). Set before the first call of a process.
++PROTO_FIRST_PAIR = None     # None: today's behaviour. Else f(grouped_subscripts, expanded_subscripts, shapes) -> (i, j) or None
++PROTO_CARRIER = None        # None: today's behaviour. Else f(subscripts, terms, tied_operand_indices) -> one of them
++PROTO_LOG = []              # (grouped step string, shapes, first pair) of every hooked three-operand contraction traced
++
+ ###############################################################################
+ # SHARDING (the invariant is BY CONSTRUCTION; why it is checked by compiling:
+ # docs/contributor/contractions_internals.md, section 8).
+@@ -532,6 +537,12 @@
+ 
+     use_jax = tree_contains_jax(operands)
+     xnp, _, _ = get_backend(True, use_jax)
++    if len(operands) == 3 and PROTO_FIRST_PAIR is not None:      # PROTOTYPE HOOK (perf_design): the first pair
++        pair = PROTO_FIRST_PAIR(subscripts.replace(' ', ''), expanded, tuple(op.shape for op in operands))
++        if pair is not None:
++            path = [tuple(sorted(pair)), (0, 1)]
++            PROTO_LOG.append((subscripts.replace(' ', ''), tuple(op.shape for op in operands), path[0]))
++            return xnp.einsum(expanded, *operands, optimize=(path if use_jax else ['einsum_path'] + path))
+     if use_jax or len(operands) <= 2:
+         return xnp.einsum(expanded, *operands)
+     # the pairwise path is computed on the GROUPED string: one symbol per group, size-independent,
+@@ -738,6 +749,10 @@
+         if len(reading.jets) == 1:
+             return _JetRoles('ride', subscripts, reading.jets[0], None, (), None)
+         carrier = ranked[0]
++        if PROTO_CARRIER is not None:                # PROTOTYPE HOOK (perf_design): the carried jet, among the tied
++            tied = tuple(p for p in ranked if n_slots(p) == n_slots(ranked[0]))
++            carrier = PROTO_CARRIER(subscripts, reading.terms, tied)
++            assert carrier in tied
+         taken = tuple(p for p in reading.jets if p != carrier)
+         return _JetRoles('product', stepped(taken), carrier, None, taken, first_full(taken))
+     if len(reading.jets) == 1:
+diff -ru '--exclude=__pycache__' <the repository>/t3toolbox/backend/sampling/sampling_variables.py proto_lib/t3toolbox/backend/sampling/sampling_variables.py
+--- <the repository>/t3toolbox/backend/sampling/sampling_variables.py	2026-12-23 05:38:22.049892877 -0600
++++ proto_lib/t3toolbox/backend/sampling/sampling_variables.py	2026-12-23 18:51:31.390000000 -0600
+@@ -450,6 +450,8 @@
+ if jax_available:
+     import jax
+ 
++PROTO_FORM = None           # PROTOTYPE HOOK (perf_design): None (today's), 'loop' or 'scan'
++
+ __all__ = [
+     'sampling_variables',
+     'HeldVariables',
+@@ -3031,7 +3033,7 @@
+     m = len(order)
+     lens = contractions.GroupLengths(P=m, W=len(inner.W), K=len(inner.K), C=len(inner.C))
+     lens_no_K = dc.replace(lens, K=0)
+-    form = 'scan' if uniform else 'loop'                   # over the orders: a real scan on the uniform layout
++    form = PROTO_FORM or ('scan' if uniform else 'loop')   # PROTOTYPE HOOK (perf_design): PROTO_FORM overrides
+     for rule in rules:
+         values[rule.name] = _run(rule, values, lens if rule.carries_K else lens_no_K, inner, form, dtype,
+                                  xnp, xmap, xscan)

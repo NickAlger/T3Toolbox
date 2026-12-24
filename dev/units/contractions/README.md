@@ -1,5 +1,10 @@
 # U5. The contraction interpreters: speed and layout
 
+> **2026-12-24:** item 1 (the order inside one step) is slice 2 of `dev/units/performance_options/PLAN.md`, with
+> measurements: fewest flops is not a safe rule, and the best order differs between numpy and a GPU
+> (`dev/units/performance_options/design_session_2026-12/findings.html`, findings B1 to B5). The layout items (2, 3,
+> 7) ride with that slice or after it.
+
 **Purpose.** Lay out `contract` and `jet_contract` (two of the library's four interpreters, `CLAUDE.md`
 "Interpreters") to mirror their specification, and fix the contraction order numpy uses inside one step of
 `jet_contract`, measured 2 to 6 times slower than the old hand-written kernels at scale (and 2 to 3 times faster with

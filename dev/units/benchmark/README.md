@@ -1,5 +1,10 @@
 # U6. A benchmark against 2026.5.0 at scale
 
+> **2026-12-24: replaced.** The maintainer dropped the comparison with 2026.5.0 ("we are not going back to the old
+> design"). What was done instead: a measuring harness and a battery on synthetic problems on four A100s, in
+> `dev/units/performance_options/design_session_2026-12/` (`findings.html`, `harness/`). Item 5 below (memory, the
+> compile share of a jitted fit) is answered there; item 3 (T3Polynomial on the branch) is unchanged.
+
 **Purpose.** Measured ground for every "no loss of performance" claim of the work since 2026.5.0 (the sampling engine,
 jets, the redesign), on CPU and GPU, with T3Polynomial (the main known consumer) running on the branch. The
 maintainer's rule: architecture is not settled by small CPU tests.

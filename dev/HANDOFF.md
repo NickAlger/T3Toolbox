@@ -12,7 +12,9 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
 - **Finished on 2026-12-22 and 23:** the boundary legs (U8), the messages at the ends of a chain (U9), degenerate points on the uniform layer (U14), the ruling that nothing is promised about
   padding (U7), and before them U2, U13, U16, U18 and the mechanical part of U17. What changed for a user: `CHANGELOG.md`, "Unreleased".
 - **U15 (shared factors) is on hold by the maintainer's word**, "after we work on other more straightforward units". His remark on where its trouble comes from is on its page; it is not a decision.
-- **Next: the maintainer's to choose.** Nothing is half done. Ready to start: U12, U17's rewrites (he sees two or three sketches first), or the performance group U5, U6 and U10.
+- **In progress since 2026-12-24: the performance work (U5, U6, U10).** Its plan, agreed with the maintainer after a design session and a battery of measurements on four GPUs, is
+  **`dev/units/performance_options/PLAN.md`**: read it first; it has the table of slices and where each stands. The work is done slice by slice by agents, each slice committed and pushed.
+- Ready to start beside it: U12, U17's rewrites (he sees two or three sketches first).
 
 ## The units of work
 
@@ -31,9 +33,9 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 |---|---|---|---|---|---|
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
-| Performance, with U6 and U10 | U5 The contraction interpreters: speed and layout | needs its plan agreed | nothing | plan, then build | `units/contractions/` |
-| Performance | U6 A benchmark against 2026.5.0 at scale | ready | nothing | a list (investigation) | `units/benchmark/` |
-| Performance | U10 Performance options (plan, chunking, sharding, traced masks, tuning, open legs) | not planned; his scope is larger than listed | U6 | with him, then build | `units/performance_options/` |
+| Performance, with U6 and U10 | U5 The contraction interpreters: speed and layout | planned 2026-12-24: slice 2 of `units/performance_options/PLAN.md` | nothing | independent, by slices | `units/contractions/` |
+| Performance | U6 A benchmark against 2026.5.0 at scale | replaced 2026-12-24 by a harness and a battery on four GPUs (`units/performance_options/design_session_2026-12/`) | nothing | done | `units/benchmark/` |
+| Performance | U10 Performance options (plan, chunking, sharding, tuning) | planned 2026-12-24, in progress: `units/performance_options/PLAN.md`. Traced masks and the padded rank ladder are a later arc | nothing | independent, by slices | `units/performance_options/` |
 | After the straightforward units | U15 Shared factors: what "tied" promises | arithmetic and counts fixed 2026-12-23; the rest waits | nothing | plan, then build | `units/shared_factors/` |
 | After U10's open legs | U11 Per-site data: the packed layout | not planned | U10, item 11 | with him, then build | `units/packed_layout/` |
 | Late | U19 The API surface and names | not started | U2, most building | with him | `units/api_surface/` |

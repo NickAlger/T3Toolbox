@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Performance: what the GPU session found, and the design after it</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+.num { text-align: right; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Performance: what the GPU session found, and the design after it</h1>
+<p class="meta">For Nick. 2026-12-24. The battery on four A100s, what it says about each open question, and the
+second draft of the design. It replaces sections C to G of <code>first_draft.html</code>. The plan that followed: <code>../PLAN.md</code>.</p>
+
+<p class="ask"><strong>What I need from you:</strong> the five questions in section F. Sections A to E are for
+reading.</p>
+
+<nav><a href="#A">A. What was run</a><a href="#B">B. Findings</a><a href="#C">C. Your questions</a><a href="#D">D.
+The design</a><a href="#E">E. Limits</a><a href="#F">F. Questions</a></nav>
+
+<h2>Summary</h2>
+<p>The battery measured the sampling operations of a fit on synthetic uniform T3s: about 2,200 engine cases and 2,800
+single-contraction cases, with two failures, both out of memory at the largest chunk of the largest ladder, as expected. The design of the first
+draft mostly stands, with three changes forced by the data: the contraction order needs a per-backend choice and
+fewest flops is not a safe default; one level of chunking is enough; and two settings outside the library (an XLA
+pass, and the GPU's reduced-precision float32) matter as much as any knob inside it. One result cuts against an
+assumption of yours: ragged ran faster than uniform in every case.</p>
+
+<h2 id="A">A. What was run</h2>
+<table>
+<tbody>
+<tr><th>Machine</th><td>4 × A100 80 GB, jax 0.10.2, float64 unless said; 01:15 to 09:06 UTC</td></tr>
+<tr><th>Problems</th><td>random T3 at an orthonormal frame, unit-norm samples; a base case (<code>d = 8, N = 256</code>,
+Tucker rank 16, TT rank 32, jet order 2, apply) with one dimension varied at a time, and corners (TT rank 128 with
+Tucker rank 8; TT rank 16 with Tucker rank 128); probe, apply, entries</td></tr>
+<tr><th>Operations</th><td>value and gradient in one call, gradient, Gauss-Newton product (held and not), exact product,
+the build; each one compiled program, timed per sample</td></tr>
+<tr><th>The harness's own test</th><td>every driver and every hook value gives the same numbers for the same problem:
+1e-15 in float64, on the laptop and on the GPUs</td></tr>
+<tr><th>Where</th><td><code>RESULTS_LOG.md</code> (every table, as it arrived), <code>results.tar.gz</code>
+(raw lines), <code>harness/</code> (the harness; <code>README.md</code> there)</td></tr>
+</tbody>
+</table>
+<p>Times below are microseconds per sample for one operation on one A100.</p>
+
+<h2 id="B">B. Findings</h2>
+
+<h3>The contraction order</h3>
+<table>
+<thead><tr><th>#</th><th>Finding</th><th>Numbers</th></tr></thead>
+<tbody>
+<tr><td>B1</td><td><strong>Fewest flops is not a safe rule.</strong> On whole Gauss-Newton products it is best or tied
+in 8 of 10 regimes and loses by 2.25x at TT rank 128 with jets. Smallest intermediate is within 1.22x everywhere
+tried.</td><td>TT 128, Tucker 8, order 2: 15.8 (fewest flops, today's jax) against 7.0</td></tr>
+<tr><td>B2</td><td><strong>The spread between orders is large.</strong> One contraction timed under each of its three
+orders, 135 cases: the slowest is a median 3.3x the fastest, 45x at most. As a rule, fewest flops is 3.5x off at
+worst, smallest intermediate 2.7x, flops with a charge for the intermediate 2.2x.</td><td>mean loss: 1.10, 1.07,
+1.04</td></tr>
+<tr><td>B3</td><td><strong>A multiplication has a price that depends on its kind.</strong> Fitted at order 0: on the
+A100 a multiplication inside a contraction batched over the samples costs about 28 of those inside one matrix
+product. A rule that prices the kinds picks within 1.6x at worst, 1.02 on average.</td><td>ns per multiplication:
+matrix product 0.00014, batched 0.0041</td></tr>
+<tr><td>B4</td><td><strong>The best order is not the same on numpy.</strong> There the dear kind is the product that
+sums nothing. Spread: median 8.9x, 1500x at most. Fewest flops is 1400x off in one block readout (17 s against 12
+ms); smallest intermediate 46x.</td><td>numpy with 16 BLAS threads, 129 cases</td></tr>
+<tr><td>B5</td><td><strong>The carried jet matters only with a stack of directions.</strong> With one direction (every
+optimizer) no difference. With <code>K = 8</code>, carrying the operand that has the stack is 1.26x faster on
+average, 3.7x at most.</td><td>trunk step, 36 cases</td></tr>
+</tbody>
+</table>
+
+<h3>Memory and chunks</h3>
+<table>
+<thead><tr><th>#</th><th>Finding</th><th>Numbers</th></tr></thead>
+<tbody>
+<tr><td>B6</td><td><strong>A scan over chunks costs no time.</strong> The same chunk alone or inside a scan takes the
+same time per sample. Scratch grows by one chunk's copy of the inputs.</td><td>ratio 0.93 to 1.07 in 22 of 24 cases; in the other two the scan was faster</td></tr>
+<tr><td>B7</td><td><strong>The chunk that keeps the GPU busy needs 1 to 4 GB of scratch, at every rank.</strong> Within
+10% of the best time per sample is reached at a chunk of 4,096 (TT rank 128) up to 262,144 (TT rank 8).</td><td>base,
+order 2: 5.4 (chunk 256), 2.3 (1,024), 1.6 (4,096), 1.5 (16,384)</td></tr>
+<tr><td>B8</td><td><strong>Two levels of chunking do not pay.</strong> Sweeps on a chunk of 16,384 with block readouts on
+sub-chunks used more scratch than one level at 16,384 and were no faster. In today's engine the sweeps need as much
+scratch as the readouts.</td><td>TT 128: 15.8 against 15.3; scratch 308 against 262 KB per sample</td></tr>
+<tr><td>B9</td><td><strong>XLA's own memory figures can be trusted.</strong> Where an operation set the peak, the real
+peak was scratch + arguments + outputs, as XLA reports them before running, to within 1 to 7%. Scratch is a fixed
+part plus a slope times the chunk.</td><td>7.69 GB predicted, 7.84 measured</td></tr>
+<tr><td>B10</td><td><strong>Holding the plain sweeps saves 14 to 18%</strong> of a Gauss-Newton product. That is the
+price of keeping nothing sized by the whole sample stack.</td><td>TT 128: 15.5 held, 18.1 not</td></tr>
+<tr><td>B11</td><td><strong>Sharding scales.</strong> <code>shard_map</code> with the scan inside each device and a
+<code>psum</code> on the sums: 3.9 to 4.0 times the throughput on four GPUs, at fixed total and at fixed samples per
+device; held variables stay on their device.</td><td>262,144 samples, TT 128: 4.11 s, 2.06 s, 1.03 s</td></tr>
+</tbody>
+</table>
+
+<h3>Settings outside the library</h3>
+<table>
+<thead><tr><th>#</th><th>Finding</th><th>Numbers</th></tr></thead>
+<tbody>
+<tr><td>B12</td><td><strong>An XLA pass slows jets down at small chunks.</strong> XLA merges matrix products that share
+an operand when the operands are under 32 MB. With jets the merged program is up to 1.7x slower and needs twice the
+scratch. <code>XLA_FLAGS=--xla_gpu_dot_merger_threshold_mb=0</code> turns it off. No effect at order 0.</td><td>chunk
+4,096: 2.58 to 1.50; scratch 95 to 48 KB per sample</td></tr>
+<tr><td>B13</td><td><strong>float32 on an A100 is not float32 by default.</strong> jax lets the GPU use TF32 for
+float32 matrix products. <code>newton_cg(use_jit=True)</code> converts to jax, which without x64 is float32, so a
+default jitted fit runs at three digits.</td><td>error against float64: 4e-4 (<code>d = 4</code>) to 6e-3
+(<code>d = 32</code>); with <code>jax_default_matmul_precision='highest'</code>, 2e-7 to 6e-6</td></tr>
+<tr><td>B14</td><td><strong>True float32 is 1.3x to 1.9x faster than float64</strong>, at half the memory. TF32 adds
+5 to 20% more in most cases. On these well-conditioned problems the float32 error grew tenfold from
+<code>d = 4</code> to 32 and not with the jet order; that is a floor, not what an ill-conditioned fit would
+see.</td><td>TT 128: 16.0, 8.6, 8.1</td></tr>
+</tbody>
+</table>
+
+<h3>Layout, sites, jets, compiling</h3>
+<table>
+<thead><tr><th>#</th><th>Finding</th><th>Numbers</th></tr></thead>
+<tbody>
+<tr><td>B15</td><td><strong>Ragged ran faster than uniform in every case, 1.1x to 3.2x</strong>, each as one compiled
+program. The gap is the share of end sites: at TT rank 128, Tucker rank 16, <code>d = 8</code> the true TT ranks are
+(1, 16, 128, …, 128, 16, 1), four of the eight sites are small, and uniform pads them to 128. One ragged program
+compiles 1.5x to 4x slower.</td><td>Gauss-Newton product, <code>d</code> = 8, 16, 32: 0.72 / 1.14, 1.79 / 2.29, 3.91
+/ 4.66 (uniform with sites at once); compile at most 8.7 s against 3.6 s</td></tr>
+<tr><td>B16</td><td><strong>Per-site maps all at once are 1.1x to 1.75x faster</strong> on uniform, most at small
+ranks, for 1.3x to 2x the scratch.</td><td>base: 1.48 to 1.23; scratch 47 to 96 KB</td></tr>
+<tr><td>B17</td><td><strong>Loop or scan over jet orders is a trade of run time against compile time.</strong> Where two
+full jets are multiplied (the probe kind) the loop is 5 to 35% faster with the same scratch; its program grows with
+the order. For apply with a line as input the two forms are the same program from order 2 up.</td><td>order 8, TT
+128: 64 against 75; compile 10.9 s against 3.6 s</td></tr>
+<tr><td>B18</td><td><strong>A small or medium jitted fit spends most of its time compiling.</strong> 200 to 340
+compiles per rank level, 58 to 89% of the wall time. Padding every level to the widths of the last one leaves 29 to
+38 compiles per later level, with today's library.</td><td>medium ladder, per level: 27 to 41 s, against 15.5 to 17 s
+padded alike; small ladder: 21 to 37 s against 5.2 s</td></tr>
+<tr><td>B19</td><td><strong>Padding costs what the padded size costs.</strong> A rank-16 problem padded to 32 takes the
+time of a rank-32 problem. Doubling the widths costs 2.3x to 3.7x.</td><td>Gauss-Newton product: 0.68 to 1.60</td></tr>
+<tr><td>B20</td><td><strong>One program per engine call compiles in 2 to 3 s</strong> (median; 13.5 s at most), on this
+host.</td><td>about 800 programs</td></tr>
+</tbody>
+</table>
+
+<h3>All together</h3>
+<p>Against today's defaults at a chunk of 4,096: a chunk of 16,384, the merger off, the best of three order rules and
+sites at once give 1.2x to 3.6x over 24 problem-operations; with true float32, 1.5x to 5.1x. Which knob does the
+work depends on the regime: the chunk at small and medium ranks, the order at large TT rank with jets, sites at once
+at small ranks. That is the case for a plan chosen per problem.</p>
+
+<h2 id="C">C. Your questions, with the data</h2>
+<table>
+<thead><tr><th>Question</th><th>What the data says</th><th>Where it leaves the decision</th></tr></thead>
+<tbody>
+<tr><td>(ii), 2. One chunk size or one per operation?</td><td>B6 to B8: a scan is free, the busy chunk always fits, and
+the two-level form was worse on both counts.</td><td>One level. The integer per rule stays expressible, and is not
+built.</td></tr>
+<tr><td>3. A flop count as the default order?</td><td>B1 to B4: your wariness was right, on the GPU by 2x and on numpy
+by three orders of magnitude.</td><td>Not fewest flops. Question 1 below.</td></tr>
+<tr><td>(iii). Precision</td><td>B13, B14: float32 is worth having, TF32 is a hazard, and synthetic problems cannot
+show ill-conditioning.</td><td>Outside the plan. Question 4 below.</td></tr>
+<tr><td>4. Memory first, compile time bounded</td><td>B18: compile time is already out of control for small fits today,
+and a user can fix most of it now by padding a ladder alike. B15 complicates "uniform is the fast layout".</td><td>Question
+3 below.</td></tr>
+<tr><td>"jax picks good orders"</td><td>B1: true except at large TT rank with jets.</td><td>The library chooses, on
+both backends.</td></tr>
+</tbody>
+</table>
+
+<h2 id="D">D. The design, second draft</h2>
+
+<h3>The knobs after the data</h3>
+<table>
+<thead><tr><th>Knob</th><th>Verdict</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Sample axes in sequence</td><td><strong>Build.</strong> One integer: how many trailing sample axes are
+contracted at once</td><td>B6, B7, B9. The memory control the branch lacks</td></tr>
+<tr><td>Chunk size per operation</td><td>Not built</td><td>B8</td></tr>
+<tr><td>Which pair first</td><td><strong>Build</strong>: a table by step, filled by a rule per backend or by
+measuring</td><td>B1 to B4</td></tr>
+<tr><td>Carried jet</td><td>A new default, no knob: carry the operand with the stack</td><td>B5: never worse</td></tr>
+<tr><td>Loop or scan over orders</td><td><strong>Build</strong> as a setting</td><td>B17: a real trade</td></tr>
+<tr><td>Sites at once</td><td><strong>Build</strong> as a setting</td><td>B16</td></tr>
+<tr><td>What a model holds</td><td><strong>Build</strong> as a setting; the first thing a memory policy gives up</td><td>B10:
+it buys 15%</td></tr>
+<tr><td>Sharding</td><td>Build after chunking; the same driver with <code>shard_map</code></td><td>B11. The sweeps' start
+values must be made to vary over devices (jax refuses them otherwise)</td></tr>
+<tr><td>Padded widths over a ladder</td><td>A how-do-I page now; traced masks later</td><td>B18, B19</td></tr>
+<tr><td>XLA's merger; matmul precision</td><td>Documented settings, and a check that reports them</td><td>B12, B13. They are
+process-wide, so they are the user's</td></tr>
+</tbody>
+</table>
+
+<h3>The interface</h3>
+<p>As agreed: the engine takes plain keywords, the batch stays plain data, and one frozen record lives in the
+optimization layer, unpacked where the batch is unpacked today.</p>
+<pre><code># the engine: plain keywords, each with today's behaviour as its default
+sampling_variables(kind, frame, sample, want, ...,
+                   at_once=None,          # trailing sample axes contracted at once; None: all. Earlier axes run in sequence
+                   first_pairs=None,      # {step string: (i, j)}; a step not in it follows the backend's rule
+                   over_orders=None,      # 'loop' | 'scan'; None: by layout, as today
+                   sites='scan')          # 'scan' | 'batch', uniform layout
+
+# the fitting layer: one record
+plan = fitting.Plan(chunk=16384, hold=('xi', 'mu', 'nu', 'eta', 'r'), over_orders='loop', sites='batch')
+x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch, x0, plan=plan)
+
+plan = fitting.plan_within(t3m.MANIFOLD, batch, x0, memory=60e9)       # from shapes and one or two compiles
+plan = fitting.measured_plan(t3m.MANIFOLD, batch, x0, memory=60e9)     # times the candidates on this machine</code></pre>
+
+<h3>How values are chosen</h3>
+<table>
+<thead><tr><th>Choice</th><th>Default</th><th><code>plan_within</code></th><th><code>measured_plan</code></th></tr></thead>
+<tbody>
+<tr><td>Chunk</td><td>all samples at once, as today</td><td>the largest power of two whose scratch fits, read from
+XLA at two sizes (B9); it stops growing at a few GB (B7)</td><td>a ladder of sizes, timed</td></tr>
+<tr><td>Hold</td><td>today's list</td><td>dropped first when the budget is short (B10)</td><td>the same</td></tr>
+<tr><td>First pair</td><td>the backend's rule (question 1)</td><td>the same</td><td>each distinct step shape timed under
+its three orders: about a second each on the GPU</td></tr>
+<tr><td>Loop or scan; sites</td><td>today's</td><td>today's</td><td>the Hessian product timed both ways</td></tr>
+</tbody>
+</table>
+<p>The harness in <code>harness/</code> is the core of <code>measured_plan</code>: it already times one operation under
+one setting, records XLA's memory figures and treats an out-of-memory failure as a result.</p>
+
+<h3>Order of work</h3>
+<table>
+<thead><tr><th>#</th><th>Step</th><th>Size</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Chunks: the engine's scan over leading sample axes, <code>at_once</code>, padding with samples that
+contribute nothing, the plan record and its path to <code>fit_variables</code>, the test that no call drops it</td><td>medium</td></tr>
+<tr><td>2</td><td>The order hook in <code>contract</code> and <code>jet_contract</code>, the per-backend rule, the new
+carried-jet default; closes U5's item 1 and the suite's expected failure</td><td>medium</td></tr>
+<tr><td>3</td><td><code>over_orders</code>, <code>sites</code>, <code>hold</code> as settings</td><td>small each</td></tr>
+<tr><td>4</td><td><code>plan_within</code>, then <code>measured_plan</code>, on the harness</td><td>medium</td></tr>
+<tr><td>5</td><td>Sharding</td><td>medium</td></tr>
+<tr><td>6</td><td>Compile time: phases as programs, masks as data inside them</td><td>large; its own design
+sitting</td></tr>
+<tr><td>Beside them</td><td>Two how-do-I pages that need no code: padding a rank ladder alike; the two GPU
+settings</td><td>small</td></tr>
+</tbody>
+</table>
+
+<h2 id="E">E. Limits of this evidence</h2>
+<table>
+<thead><tr><th>Limit</th><th>What it means</th></tr></thead>
+<tbody>
+<tr><td>One kind of GPU, one host</td><td>The prices of B3 and the busy chunk of B7 are an A100's. The framework (a table
+of orders, a measured ladder) is what transfers, not the numbers.</td></tr>
+<tr><td>Synthetic, well-conditioned problems</td><td>Nothing here speaks to float32 on an ill-conditioned fit, or to
+rounding over many iterations.</td></tr>
+<tr><td>Operations, not fits</td><td>The fits of B18 did not converge in the 15 steps allowed; they show where time goes.
+One oddity not looked into: ragged reached a relative error of 0.70 where uniform reached 0.97 in the same
+steps.</td></tr>
+<tr><td>Sizes</td><td>TT rank up to 128, <code>d</code> up to 32, jet order up to 8, one jet variable for most cases.</td></tr>
+<tr><td>Compile seconds</td><td>They varied by about 30% between identical runs on the shared host. Counts are
+solid.</td></tr>
+<tr><td>The price model</td><td>Fitted at order 0 only. With jets it needs how often each traced contraction runs, which
+I have not done.</td></tr>
+<tr><td>Not covered</td><td>Shared-factor geometries, corewise geometries, open legs, streaming, stacks of base
+points.</td></tr>
+</tbody>
+</table>
+
+<h2 id="F">F. Questions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>What is the default order rule?</strong> The table of orders and the measured mode are the
+same whatever the answer; this is only what an unlisted step does.</td><td>A rule per backend that prices the kinds of
+contraction (B3), with the prices as plain numbers in one place. Until it is validated with jets: smallest
+intermediate on jax, which is never more than 1.3x off on whole operations, and on numpy the fixed pair that had the
+best worst case.</td><td>Keep fewest flops on jax, as today, and fix only numpy. It is right in most regimes and 2x
+off in one.</td><td>Low: one function per backend.</td></tr>
+<tr><td>2</td><td><strong>One level of chunking, and no chunk size per operation?</strong></td><td>Yes. B8 measured
+the case you described and it was worse on both memory and time.</td><td>Build the per-rule integer anyway, in case
+a future step is much hungrier than the sweeps.</td><td>Low: the driver can be recursive later.</td></tr>
+<tr><td>3</td><td><strong>What to do about ragged being faster than uniform?</strong> The cause is known: uniform pads
+the end sites, whose true ranks are small (B15).</td><td>Now: say it in the docs, with the numbers, as a choice
+between run time (ragged, small <code>d</code>) and compile count over a ladder (uniform, padded alike). Then a
+short study of a uniform layout that does not pad its end sites: the ends ragged, the middle uniform.</td><td>Leave
+the layouts as they are and treat uniform as the layout that matters.</td><td>None for the docs. The study is its
+own decision.</td></tr>
+<tr><td>4</td><td><strong>Should the library act on TF32?</strong> Today a default <code>use_jit</code> fit on an A100
+silently runs at three digits (B13).</td><td>A warning when a fit runs in float32 on a GPU with the default matmul
+precision, naming the setting, and a how-do-I page. The setting is process-wide, so the library should not flip
+it.</td><td>The library sets <code>jax_default_matmul_precision='highest'</code> itself when it converts to
+float32.</td><td>Low.</td></tr>
+<tr><td>5</td><td><strong>Shall I start on step 1 (chunks)?</strong> It is the memory control you put first, and B6,
+B7 and B9 are the evidence that the simple form is the right one.</td><td>Yes: as a written slice plan for you
+first, since it changes the engine's signature.</td><td>Step 2 (the order hook) first: smaller, and it fixes the
+known numpy slowness.</td><td>None: an ordering.</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,142 @@
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "whole", "chunk": 32, "op": "fg", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "fg", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 16, "n_chunks": 2, "op": "fg", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "shard", "chunk": 8, "n_chunks": 2, "n_shards": 2, "op": "fg", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "whole", "chunk": 32, "op": "build", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "build", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "shard", "chunk": 8, "n_chunks": 1, "n_shards": 4, "op": "build", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "value", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "grad", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "shard", "chunk": 8, "n_chunks": 2, "n_shards": 2, "op": "grad", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan2", "chunk": 16, "n_chunks": 2, "inner": 4, "op": "grad", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "whole", "chunk": 32, "op": "gn", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "gn", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "shard", "chunk": 8, "n_chunks": 2, "n_shards": 2, "op": "gn", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan2", "chunk": 16, "n_chunks": 2, "inner": 4, "op": "gn", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "gn_nohold", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "whole", "chunk": 32, "op": "exact", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "shard", "chunk": 8, "n_chunks": 2, "n_shards": 2, "op": "exact", "kind": "probe", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "whole", "chunk": 32, "op": "fg", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "fg", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 16, "n_chunks": 2, "op": "fg", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "shard", "chunk": 8, "n_chunks": 2, "n_shards": 2, "op": "fg", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "whole", "chunk": 32, "op": "build", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "build", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "shard", "chunk": 8, "n_chunks": 1, "n_shards": 4, "op": "build", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "value", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "grad", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "shard", "chunk": 8, "n_chunks": 2, "n_shards": 2, "op": "grad", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan2", "chunk": 16, "n_chunks": 2, "inner": 4, "op": "grad", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "whole", "chunk": 32, "op": "gn", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "gn", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "shard", "chunk": 8, "n_chunks": 2, "n_shards": 2, "op": "gn", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan2", "chunk": 16, "n_chunks": 2, "inner": 4, "op": "gn", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "gn_nohold", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "whole", "chunk": 32, "op": "exact", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "shard", "chunk": 8, "n_chunks": 2, "n_shards": 2, "op": "exact", "kind": "apply", "order": [2]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "whole", "chunk": 32, "op": "fg", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "fg", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 16, "n_chunks": 2, "op": "fg", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "shard", "chunk": 8, "n_chunks": 2, "n_shards": 2, "op": "fg", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "whole", "chunk": 32, "op": "build", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "build", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "shard", "chunk": 8, "n_chunks": 1, "n_shards": 4, "op": "build", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "value", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "grad", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "shard", "chunk": 8, "n_chunks": 2, "n_shards": 2, "op": "grad", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan2", "chunk": 16, "n_chunks": 2, "inner": 4, "op": "grad", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "whole", "chunk": 32, "op": "gn", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "gn", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "shard", "chunk": 8, "n_chunks": 2, "n_shards": 2, "op": "gn", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan2", "chunk": 16, "n_chunks": 2, "inner": 4, "op": "gn", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "gn_nohold", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "whole", "chunk": 32, "op": "exact", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "drivers", "driver": "shard", "chunk": 8, "n_chunks": 2, "n_shards": 2, "op": "exact", "kind": "entries", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "whole", "chunk": 32, "op": "fg", "backend": "numpy", "kind": "probe", "order": [2], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "whole", "chunk": 32, "op": "exact", "backend": "numpy", "kind": "probe", "order": [2], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "fg", "kind": "probe", "order": [2], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "scan2", "chunk": 16, "n_chunks": 2, "inner": 4, "op": "grad", "kind": "probe", "order": [2], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "scan2", "chunk": 16, "n_chunks": 2, "inner": 4, "op": "gn", "backend": "numpy", "kind": "probe", "order": [2], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "whole", "chunk": 32, "op": "fg", "backend": "numpy", "kind": "apply", "order": [2], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "whole", "chunk": 32, "op": "exact", "backend": "numpy", "kind": "apply", "order": [2], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "fg", "kind": "apply", "order": [2], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "apply", "order": [2], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "scan2", "chunk": 16, "n_chunks": 2, "inner": 4, "op": "grad", "kind": "apply", "order": [2], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "scan2", "chunk": 16, "n_chunks": 2, "inner": 4, "op": "gn", "backend": "numpy", "kind": "apply", "order": [2], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "whole", "chunk": 32, "op": "fg", "backend": "numpy", "kind": "entries", "order": [], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "whole", "chunk": 32, "op": "exact", "backend": "numpy", "kind": "entries", "order": [], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "fg", "kind": "entries", "order": [], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "entries", "order": [], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "scan2", "chunk": 16, "n_chunks": 2, "inner": 4, "op": "grad", "kind": "entries", "order": [], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "ragged", "driver": "scan2", "chunk": 16, "n_chunks": 2, "inner": 4, "op": "gn", "backend": "numpy", "kind": "entries", "order": [], "layout": "ragged"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "backends", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "build", "kind": "probe", "order": [2], "backend": "numpy"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "backends", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "backend": "jax_eager"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "orders", "driver": "whole", "chunk": 32, "op": "exact", "kind": "probe", "order": [], "backend": "numpy"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "orders", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "orders", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "fg", "kind": "probe", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "orders", "driver": "whole", "chunk": 32, "op": "exact", "kind": "probe", "order": [1, 1], "backend": "numpy"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "orders", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [1, 1]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "orders", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "fg", "kind": "probe", "order": [1, 1]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "orders", "driver": "whole", "chunk": 32, "op": "exact", "kind": "apply", "order": [], "backend": "numpy"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "orders", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "apply", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "orders", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "fg", "kind": "apply", "order": []}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "orders", "driver": "whole", "chunk": 32, "op": "exact", "kind": "apply", "order": [1, 1], "backend": "numpy"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "orders", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "apply", "order": [1, 1]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "orders", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "fg", "kind": "apply", "order": [1, 1]}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "first_pair": "pair01"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "first_pair": "pair02"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "first_pair": "pair12"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "first_pair": "flops"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "first_pair": "small"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "first_pair": "flops_then_small"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "first_pair": "core_last"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "first_pair": "core_with_largest"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "first_pair": "core_with_smallest"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "carrier": "first"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "carrier": "last"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "carrier": "most_axes"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "carrier": "fewest_axes"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "form": "loop", "count_equations": true}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "form": "scan", "count_equations": true}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "sites": "scan", "count_equations": true}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "probe", "order": [2], "sites": "vmap", "count_equations": true}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "apply", "order": [2], "first_pair": "pair02", "carrier": "most_axes", "form": "loop", "sites": "vmap"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "hooks", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "exact", "kind": "apply", "order": [2], "layout": "ragged", "first_pair": "core_last", "form": "scan"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "float32", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "fg", "kind": "probe", "order": [2], "dtype": "float32", "compare_float64": true}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "float32", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "gn", "kind": "probe", "order": [2], "dtype": "float32", "compare_float64": true}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "float32", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "fg", "kind": "apply", "order": [2], "dtype": "float32", "compare_float64": true}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "float32", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "gn", "kind": "apply", "order": [2], "dtype": "float32", "compare_float64": true}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "float32", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "fg", "kind": "entries", "order": [], "dtype": "float32", "compare_float64": true}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "float32", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "gn", "kind": "entries", "order": [], "dtype": "float32", "compare_float64": true}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "float32", "driver": "whole", "chunk": 32, "op": "fg", "kind": "probe", "order": [2], "dtype": "float32"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "float32", "driver": "whole", "chunk": 32, "op": "fg", "kind": "apply", "order": [2], "dtype": "float32"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "float32", "driver": "whole", "chunk": 32, "op": "fg", "kind": "entries", "order": [], "dtype": "float32"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "float32", "driver": "whole", "chunk": 32, "op": "gn", "kind": "apply", "order": [2], "dtype": "float32", "matmul_precision": "highest"}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "padded", "driver": "scan", "chunk": 8, "n_chunks": 4, "op": "fg", "kind": "apply", "order": [2], "n_pad": 5, "r_pad": 6}
+{"d": 4, "N": 7, "n": 3, "r": 4, "min_time": 0.05, "min_reps": 2, "tag": "padded", "driver": "whole", "chunk": 32, "op": "fg", "kind": "apply", "order": [2], "n_pad": 5, "r_pad": 6, "backend": "numpy"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "sweep", "K": null, "order": [2], "backend": "numpy"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "sweep", "K": null, "order": [2], "first_pair": "default"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "sweep", "K": null, "order": [2], "first_pair": "pair01"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "sweep", "K": null, "order": [2], "first_pair": "pair02"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "sweep", "K": null, "order": [2], "first_pair": "pair12"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "sweep", "K": null, "order": [2], "carrier": "most_axes", "form": "loop", "first_pair": "flops"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "trunk", "K": 2, "order": [2], "backend": "numpy"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "trunk", "K": 2, "order": [2], "first_pair": "default"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "trunk", "K": 2, "order": [2], "first_pair": "pair01"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "trunk", "K": 2, "order": [2], "first_pair": "pair02"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "trunk", "K": 2, "order": [2], "first_pair": "pair12"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "trunk", "K": 2, "order": [2], "carrier": "most_axes", "form": "loop", "first_pair": "flops"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "readout", "K": 2, "order": [2], "backend": "numpy"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "readout", "K": 2, "order": [2], "first_pair": "default"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "readout", "K": 2, "order": [2], "first_pair": "pair01"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "readout", "K": 2, "order": [2], "first_pair": "pair02"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "readout", "K": 2, "order": [2], "first_pair": "pair12"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "readout", "K": 2, "order": [2], "carrier": "most_axes", "form": "loop", "first_pair": "flops"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "trunk", "K": null, "order": [1, 1]}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "trunk", "K": null, "order": [1, 1], "backend": "numpy", "first_pair": "flops"}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "sweep", "K": null, "order": []}
+{"W": 64, "a": 5, "n": 3, "b": 4, "min_time": 0.02, "min_reps": 2, "tag": "steps", "cls": "sweep", "K": null, "order": [], "first_pair": "core_last"}
