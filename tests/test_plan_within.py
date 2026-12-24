@@ -14,6 +14,7 @@ import contextlib
 import gc
 import io
 import math
+import os
 import re
 import tracemalloc
 import unittest
@@ -78,6 +79,8 @@ class TestThePrediction(tp.Case):
                                                                        hessian=hessian, plan=plan))
         self.assertLess(abs(account['total'] - peak), 0.15 * peak, (account, peak))
 
+    @unittest.skipIf(os.environ.get('T3TOOLBOX_TYPE_TEST_MODE'),
+                     "the type-test mode records every call's types, and that takes memory of its own")
     def test_against_the_peak_of_a_fit(self):
         """A model is freed before the next is built: where the hold list is kept, counting it twice would be outside the
         tolerance."""

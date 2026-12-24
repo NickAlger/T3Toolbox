@@ -1255,14 +1255,6 @@ def _measured_memory(
             tracemalloc.stop()
 
 
-def _first_in_chunks(
-        batch:  Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
-        n:      int,                                                 # how many samples; past the batch's own, they repeat
-        size:   int,
-) -> Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch']:
-    return batch.take(np.arange(n) % batch.n_measurements).chunked(size)
-
-
 def _query_memory(
         geom:         bgeo.GeometryOps,
         batch:        Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
@@ -1287,7 +1279,8 @@ def _query_memory(
         n = batch.n_measurements
         samples = 2 * size - int(n & (n - 1) != 0)   # the weight of the padding costs memory too: a chunk size, a power of 2,
                                                      #   leaves some unless it divides n
-    chunks = ft.partial(_first_in_chunks, n=samples, size=size)
+    # the first `samples` samples of the batch (past its own, they repeat), in chunks
+    chunks = lambda batch: batch.take(np.arange(samples) % batch.n_measurements).chunked(size)
     chunks = jax.eval_shape(chunks, batch) if use_jax else chunks(batch)
     query = _compiled_memory if use_jax else _measured_memory
     working = {}
@@ -1332,7 +1325,7 @@ def _chunked_bytes(
     padded = int(n % size != 0)
     stored = []
     for few in (4, 6):                                               # samples, in chunks of 2
-        small = ft.partial(_first_in_chunks, n=few - padded, size=2)
+        small = lambda batch, few=few: batch.take(np.arange(few - padded) % batch.n_measurements).chunked(2)
         small = jax.eval_shape(small, batch) if tree_contains_jax(batch.sample) else small(batch)
         stored.append(_stored_bytes((small.sample, small.y, small.block_weight, small.full_weight)))
     return stored[0] + (stored[1] - stored[0]) * (-(-n // size) * size - 4) // 2
