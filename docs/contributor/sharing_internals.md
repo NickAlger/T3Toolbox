@@ -96,7 +96,9 @@ embedding tied (SF-ETT §5.2, generalized):
    width `nD` (the `Ḋ` slot), zero-padding singleton blocks;
 3. replace the up core `U_i` by the companion's center `H_i`; the identity "`S_i`-absorbed `U_i` = `H_i`"
    makes this an exact rewrite of each Tucker term;
-4. truncate back to the frame's ranks with the grouped `t3svd`.
+4. balance the blocks: the size of the group's `H_i`, one power of 2 for each group, moves to `Ḋ`, and then the size of all the
+   coordinates moves to the last TT core. In a core whose blocks differ much in size, the truncation loses the smaller ones to rounding;
+5. truncate back to the frame's ranks with the grouped `t3svd`.
 
 ## Warm starts (zero-padded): which tangent channels are alive
 

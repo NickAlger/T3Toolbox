@@ -1851,7 +1851,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
     ]:  # m[i] = nD[i] + nU[i]; q[i] = rL[i] + rR[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
         """The vector's tensor as a uniform Tucker tensor train of doubled ranks, with stack ``K + C``.
 
-        The tensor ``x + v`` is ``(x.as_tangent() + v).to_ut3()``, with ``x`` the base point
+        The size of the coordinates is held in the last TT core, so the others hold blocks of comparable size, whatever the norm of the
+        vector. The tensor ``x + v`` is ``(x.as_tangent() + v).to_ut3()``, with ``x`` the base point
         (:py:func:`~t3toolbox.backend.algebra.utv_operations.utv_to_ut3`)."""
         tk, tt, shape, (tucker_mask, tt_mask) = utv_operations.utv_to_ut3(self.frame.data, self.coordinates)
         return ut3.UniformTuckerTensorTrain(tk, tt, shape, ut3.UT3Masks(tucker_mask, tt_mask))

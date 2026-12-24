@@ -1721,7 +1721,8 @@ class T3Tangent(_CoordinatesAtFrame):
     ]:  # m[i] = nD[i] + nU[i]; q[i] = rL[i] + rR[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
         """The vector's tensor as a Tucker tensor train of doubled ranks, with stack ``K + C``.
 
-        The tensor ``x + v`` is ``(x.as_tangent() + v).to_t3()``, with ``x`` the base point."""
+        The size of the coordinates is held in the last TT core, so the others hold blocks of comparable size, whatever the norm of the
+        vector. The tensor ``x + v`` is ``(x.as_tangent() + v).to_t3()``, with ``x`` the base point."""
         return t3.TuckerTensorTrain(*tv_operations.tv_to_t3(self.frame.data, self.coordinates))
 
     def to_dense(

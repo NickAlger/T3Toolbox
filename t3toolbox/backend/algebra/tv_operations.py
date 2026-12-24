@@ -27,6 +27,9 @@ from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, TypeMatch, match_types
 from t3toolbox.backend.algebra.algebra_types import FRAME, COORDINATES
 
+if jax_available:          # stop_gradient needs jax itself, not only jnp
+    import jax
+
 __all__ = [
     'tv_to_dense',
     'tv_to_t3',
@@ -253,6 +256,23 @@ def tv_oblique_gauge_projection(
     return tuple(tucker_vars), tuple(tt_vars)
 
 
+def _power_of_2_scale(
+        blocks:  Sequence[NDArray],                         # with the stack S in front
+        S:       Annotated[Sequence[int], Spec(value='S')],  # the stack
+) -> Annotated[NDArray, Spec(shape='S')]:
+    """The largest power of 2 that is at most the largest absolute entry of the blocks together, one for each stack element; 1
+    where they are all zero. A power of 2, so that dividing by it and multiplying back round nothing. The embeddings' tensor
+    does not depend on it, so jax does not differentiate it."""
+    xnp, _, _ = get_backend(False, tree_contains_jax(tuple(blocks)))
+    largest = [xnp.max(xnp.abs(b), axis=tuple(range(len(S), b.ndim)), initial=0.0) for b in blocks]   # a rank may be 0
+    largest = xnp.max(xnp.stack(largest), axis=0)
+    if is_jax_ndarray(largest):
+        largest = jax.lax.stop_gradient(largest)
+    _, exponent = xnp.frexp(largest)                                 # largest = m 2^exponent, 1/2 <= m < 1
+    one = xnp.ones((), dtype=largest.dtype)
+    return xnp.where(largest == 0, one, xnp.ldexp(one, exponent - 1))
+
+
 def tv_to_t3(
         frame: Annotated[
             Tuple[
@@ -283,9 +303,11 @@ def tv_to_t3(
     Its ranks are doubled: ``n[i] = nD[i] + nU[i]`` (``nD[i] + nD[i]`` at a tied mode), and ``r[i] = rL[i] + rR[i]``
     for ``0 < i < d``, with ``r[0] = rL[0]`` and ``r[d] = rR[d]``.
 
-    The Tucker cores become ``[D_i; V_i]`` (stacked along the Tucker-rank axis); the TT cores form
-    the standard block-bidiagonal embedding. Stack-aware. For the point plus the tangent, add ``Hc[d-1]`` to the
-    last TT coordinate first.
+    The Tucker cores become ``[D_i; V_i / s]`` (stacked along the Tucker-rank axis); the TT cores form
+    the standard block-bidiagonal embedding, with ``H_i / s`` in the coordinate slots, and the last one is multiplied by ``s``.
+    ``s`` is the size of the coordinates (a power of 2 near their largest entry, one for each tangent of the stack), so the blocks
+    of a core have comparable sizes, and a truncation of the result is accurate whatever the norm of the tensor.
+    Stack-aware. For the point plus the tangent, add ``Hc[d-1]`` to the last TT coordinate first.
 
     With ``shared_data`` (the frame's SF-T3 companion), the embedding is built TIED: per
     nontrivial group, the common gauged ambient direction ``Ddot`` is recovered from the (tied)
@@ -295,7 +317,8 @@ def tv_to_t3(
     the companion's center core ``H_i`` (the identity ``S_i``-absorbed-``U_i == H_i`` makes this
     an exact rewrite of each Tucker term). The naive ``[D_g; V_i]`` embedding is NOT tied (the
     ``V_i = S_i^T Ddot`` differ across a group in value, and in shape when the ``nU_i``
-    differ). Cf. the SF-ETT tangent representation, Molozhavenko & Rakhuba (2026) Sec. 5.2.
+    differ). ``H_i`` has the size of the point, not 1: that size ``c``, one for each group, moves to the direction, so the
+    blocks are ``c Ddot`` and ``H_i / c``. Cf. the SF-ETT tangent representation, Molozhavenko & Rakhuba (2026) Sec. 5.2.
     """
     s = match_types(tv_to_t3, locals())
     num_cores, K, KC = s['d'], s['K'], s['K'] + s['C']
@@ -309,15 +332,22 @@ def tv_to_t3(
         tucker_coordinates = list(tucker_coordinates)
         up_tt_cores = list(up_tt_cores)
         for gi, group in enumerate(sharing_module.nontrivial_groups(shared_data.groups)):
+            c = _power_of_2_scale(shared_data.centers[gi], s['C'])   # the size of the group's H_i, moved to Ddot
+            ddot = ddots[gi] * c[..., None, None]
             for jj, ii in enumerate(group):
-                tucker_coordinates[ii] = ddots[gi]                   # ONE array per group
-                up_tt_cores[ii] = shared_data.centers[gi][jj]        # H_i replaces U_i (exact)
+                tucker_coordinates[ii] = ddot                        # ONE array per group
+                up_tt_cores[ii] = shared_data.centers[gi][jj] / c[..., None, None, None]   # H_i replaces U_i (exact)
                 nV[ii] = nD[ii]                                      # Ddot and H_i have the rank nD[i]
         tucker_coordinates = tuple(tucker_coordinates)
         up_tt_cores = tuple(up_tt_cores)
 
     use_jax = tree_contains_jax((frame, coordinates))
     xnp, _, _ = get_backend(False, use_jax)
+
+    # The tensor is linear in the coordinates: their size goes to the last TT core, and every core is balanced inside.
+    size = _power_of_2_scale(tuple(tucker_coordinates) + tuple(tt_coordinates), KC)
+    tucker_coordinates = [V / size[..., None, None] for V in tucker_coordinates]
+    tt_coordinates = [H / size[..., None, None, None] for H in tt_coordinates]
 
     # The output is a single uniformly-stacked doubled-rank T3 (one per (v, g) pair). Its full stack
     # K+C comes from the coordinates; the frame cores carry only C (the shared base point), so broadcast
@@ -342,7 +372,7 @@ def tv_to_t3(
         H = tt_coordinates[0]
         U = up_tt_cores[0]
         G = xnp.concatenate([H, U], axis=-2)
-        return (x_tucker_cores[0],), (G,)
+        return (x_tucker_cores[0],), (G * size[..., None, None, None],)
 
     x_tt_cores = []
 
@@ -385,7 +415,7 @@ def tv_to_t3(
     G_top = xnp.concatenate([R, H], axis=-3)
     G_bot = xnp.concatenate([Z, U], axis=-3)
     G = xnp.concatenate([G_top, G_bot], axis=-2)
-    x_tt_cores.append(G)
+    x_tt_cores.append(G * size[..., None, None, None])
 
     return tuple(x_tucker_cores), tuple(x_tt_cores)
 

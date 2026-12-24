@@ -8,10 +8,11 @@ Three oracles, each independent of the kernel it checks:
 * **The block-sum oracle.** For a function ``F(theta) = <c, S(Phi(theta))>`` that is LINEAR in the
   tensor (a sampling transpose, or an inner product with a fixed ``Z``), the core-coordinate Hessian
   applied to ``theta_hat`` is the gradient of ``theta -> dF(theta)[theta_hat]``. Since
-  ``dPhi(theta)[theta_hat] = Phi(Y)`` for the doubled-rank T3 ``Y = tv_to_t3(t3_corewise_frame(theta),
-  theta_hat)`` and ``Y`` is linear in ``theta`` (each of its blocks is a core of ``theta``, of
+  ``dPhi(theta)[theta_hat] = Phi(Y)`` for the doubled-rank T3 ``Y`` of :py:func:`doubled`,
+  and ``Y`` is linear in ``theta`` (each of its blocks is a core of ``theta``, of
   ``theta_hat``, or zero), the Hessian is the ONE-HOLE gradient at ``Y`` read back onto the blocks where
-  ``theta``'s cores sit: :py:func:`blocksum`. It uses only the one-hole kernel and ``tv_to_t3``.
+  ``theta``'s cores sit: :py:func:`blocksum`. It uses only the one-hole kernel. (``tv_to_t3`` gives the
+  same tensor, but scales its blocks, so they are not the cores of ``theta``.)
 * **The dense multilinear Hessian.** ``theta -> <Z, Phi(theta)>`` is multilinear in the ``2d`` cores, so
   its Hessian has zero diagonal blocks and its off-diagonal blocks are exact: block ``a`` of ``H theta_hat``
   is ``sum_{b != a} grad_{theta_a} <Z, Phi(theta[b <- theta_hat_b])>``, and each gradient of a function
@@ -29,14 +30,23 @@ is the caller's (a seeded ``np.random.Generator``).
 """
 import numpy as np
 
-import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.t3_conversions as t3c
-import t3toolbox.backend.algebra.tv_operations as tv
 
 
 def doubled(theta, theta_hat):
-    """The doubled-rank T3 ``Y`` with ``Phi(Y) = dPhi(theta)[theta_hat]`` (stack: ``theta_hat``'s)."""
-    return tv.tv_to_t3(fvc.t3_corewise_frame(theta), theta_hat)
+    """The doubled-rank T3 ``Y`` with ``Phi(Y) = dPhi(theta)[theta_hat]`` (stack: ``theta_hat``'s): Tucker cores ``[B; Bdot]``;
+    TT cores ``[[G, 0], [Gdot, G]]`` in the slots of ``B`` and ``[[0, 0], [G, 0]]`` in those of ``Bdot``, of which the first
+    core keeps the second block row and the last core the first block column."""
+    d = len(theta[0])
+    yB = tuple(np.concatenate([np.broadcast_to(b, db.shape), db], axis=-2) for b, db in zip(theta[0], theta_hat[0]))
+    yG = []
+    for i, (g, dg) in enumerate(zip(theta[1], theta_hat[1])):
+        g, zero = np.broadcast_to(g, dg.shape), np.zeros(dg.shape)
+        block = lambda rows: np.concatenate([np.concatenate(row, axis=-1) for row in rows], axis=-3)
+        y = np.concatenate([block([[g, zero], [dg, g]]), block([[zero, zero], [g, zero]])], axis=-2)
+        y = y[..., g.shape[-3]:, :, :] if i == 0 else y
+        yG.append(y[..., :g.shape[-1]] if i == d - 1 else y)
+    return yB, tuple(yG)
 
 
 def blocksum(gY, theta):

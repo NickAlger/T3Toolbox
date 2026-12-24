@@ -300,9 +300,11 @@ def utv_to_ut3(
     """Doubled-rank uniform Tucker tensor train representing a uniform frame-coordinates tangent vector.
 
     The uniform mirror of :py:func:`tv_operations.tv_to_t3`.
-    The Tucker supercore becomes ``[D ; V]`` (concat along the
+    The Tucker supercore becomes ``[D ; V / s]`` (concat along the
     Tucker-rank axis); the TT supercore is the block-bidiagonal embedding, uniform-padded to bonds
-    ``rL+rR`` for every core with the **frame-inner ``[R, L]`` bond order** (mirroring the ragged build).
+    ``rL+rR`` for every core with the **frame-inner ``[R, L]`` bond order** (mirroring the ragged build), with ``H / s`` in the
+    coordinate slots and its last core multiplied by ``s``: the size of the coordinates' real entries, as in the ragged build, so that
+    the blocks of a core have comparable sizes.
     The doubled rank masks are concatenations of the existing masks (the appended boundary
     slots are masked ``False``: no content is there):
     ``tucker_mask = concat([down, up])``; ``tt_mask = concat([right_ext, left_ext])`` with
@@ -318,8 +320,8 @@ def utv_to_ut3(
     the ragged branch: per nontrivial group the common gauged ambient direction ``Ddot``
     (:py:func:`~t3toolbox.backend.algebra.sharing.fv_tied_ambient_directions` -- garbage-immune through the
     companion's masked ``U_M``) takes the coordinate slot at EVERY group mode, and the companion's
-    center core ``H_i`` replaces ``U_i`` (an exact rewrite of each Tucker term). ``Ddot`` has the DOWN
-    width, so the coordinate block is rebuilt at height ``nD``: singleton slices zero-pad from ``nU``
+    center core ``H_i`` replaces ``U_i`` (an exact rewrite of each Tucker term), the size of the group's ``H_i``
+    moved to ``Ddot``. ``Ddot`` has the DOWN width, so the coordinate block is rebuilt at height ``nD``: singleton slices zero-pad from ``nU``
     (block masks pad with False); group block masks are the frame's DOWN mask."""
     s = match_types(utv_to_ut3, locals())
     down_sc, up_sc, left_sc, right_sc, shape, frame_masks = frame_data
@@ -346,12 +348,14 @@ def utv_to_ut3(
         mode_slot = {ii: (gi, jj)
                      for gi, group in enumerate(sharing_module.nontrivial_groups(shared_data.groups))
                      for jj, ii in enumerate(group)}
+        sizes = [tv_operations._power_of_2_scale(HH, s['C']) for HH in shared_data.centers]   # of each group's H_i
         tkv_slices, up_slices, block_masks = [], [], []
         for ii in range(d0):
             if ii in mode_slot:
                 gi, jj = mode_slot[ii]
-                tkv_slices.append(rows(ddots[gi]))                             # ONE array per group, (K+C)+(nD, N)
-                up_slices.append(rows(shared_data.centers[gi][jj]))            # H_i replaces U_i, (C)+(rL, nD, rR)
+                c = sizes[gi]                                                  # moved from H_i to Ddot
+                tkv_slices.append(rows(ddots[gi] * c[..., None, None]))        # ONE array per group, (K+C)+(nD, N)
+                up_slices.append(rows(shared_data.centers[gi][jj] / c[..., None, None, None]))   # H_i replaces U_i, C+(rL, nD, rR)
                 block_masks.append(slots(down_mask_v[ii]))
             else:
                 tkv_slices.append(rows(tkv[ii]))
@@ -367,6 +371,13 @@ def utv_to_ut3(
     frame_stack = down_sc.shape[1:-2]                 # C
     ss = tkv.shape[1:-2]                              # K + C (the coordinate/output stack)
     n_K = len(ss) - len(frame_stack)
+
+    # The tensor is linear in the coordinates: their size (of the real entries) goes to the last TT core, and every core is
+    # balanced inside.
+    var_masks = (var_down_mask, var_up_mask, var_left_mask, var_right_mask)
+    real = _select_real_slots(lambda c: ufv_masking.ufv_apply_coordinates_masks(c, shape, var_masks), (tkv, ttv))
+    size = tv_operations._power_of_2_scale([xnp.moveaxis(a, 0, len(ss)) for a in real], ss)       # K+C: over the modes too
+    tkv, ttv = tkv / size[..., None, None], ttv / size[..., None, None, None]
 
     def bcast(sc):  # frame supercore (d,)+C+(core) -> (d,)+K+C+(core): insert |K| size-1 axes after d
         return xnp.broadcast_to(sc.reshape(sc.shape[:1] + (1,) * n_K + sc.shape[1:]),
@@ -409,7 +420,8 @@ def utv_to_ut3(
         G = xnp.concatenate([Z(1, rR, nD + nU, rR), G], axis=-3)               # (rR+rL, nD+nU, rR)
         return xnp.concatenate([G, Z(1, rR + rL, nD + nU, rL)], axis=-1)       # (rR+rL, nD+nU, rR+rL)
 
-    blocks = [only_core()] if d == 1 else [first_core()] + ([mid_cores()] if d > 2 else []) + [last_core()]
+    last = (only_core() if d == 1 else last_core()) * size[..., None, None, None]
+    blocks = ([first_core()] if d > 1 else []) + ([mid_cores()] if d > 2 else []) + [last]
     tt_supercore = xnp.concatenate(blocks, axis=0)                             # (d,)+ss+(rR+rL, nD+nU, rR+rL)
 
     # ---- Doubled rank masks (HOST numpy; carry K+C from the coordinate masks). The order respects the

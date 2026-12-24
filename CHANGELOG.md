@@ -591,6 +591,10 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **The manifold retraction is accurate at any norm.** Its relative error grew like `eps * |x|` (and like `eps / |x|` for a small tensor), on both layers, shared or not:
+  2e-8 at a norm of 1e8, and at 1e17 no digit was right, so a fit of a tensor of norm 3e17 took rounding noise for its trial points. The T3 of doubled ranks that represents
+  a tangent (`T3Tangent.to_t3`, `UT3Tangent.to_ut3`, backend `tv_to_t3`, `utv_to_ut3`) put blocks of size 1 beside blocks of the size of the tensor in one core. That size, a
+  power of 2, is now held in the last TT core. The tensor is the same; the cores differ from before by powers of 2.
 - **Arithmetic keeps shared Tucker factors tied.** `s * x`, `-x`, `x / s` and `x - y` multiplied one Tucker factor of the group, and `shared(...).base_point`, which averages untied
   factors, then gave another tensor (off by a fifth for `2 * x`). The number goes into the last TT core, on both layers.
 - **Degenerate points on the uniform layer.** A tensor whose every Tucker rank, or every TT rank, is 0 is padded to width 1 by default; a width of 0
