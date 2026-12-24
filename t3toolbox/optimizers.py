@@ -30,7 +30,9 @@ returned in the same representation as ``x0``.
 optimizer **auto-converts** ``x0`` and the batch onto jax and jit-compiles, so the result comes
 back **jax-backed** in jax's default float32 (enable jax x64 for float64); if jax is not installed it
 runs eager on numpy with a one-time warning (the jax-absent policy, ``backend.base.common.jax_or_warn``). See
-:py:func:`t3toolbox.backend.optimization.optimizers.newton_cg`.
+:py:func:`t3toolbox.backend.optimization.optimizers.newton_cg`. On some GPUs jax's default runs float32 matrix products
+in a reduced precision; a float32 fit on a GPU warns while that default is in place
+(:doc:`How do I run on a GPU? </howdoi/gpu>`).
 
     >>> # x_opt, stats = optimizers.newton_cg(MANIFOLD, batch, x0)       # ragged
     >>> # x_opt, stats = optimizers.newton_cg(MANIFOLD, batch, ux0)          # uniform
@@ -152,6 +154,38 @@ def _require_no_stack(
         raise ValueError('%s: x0 has the stack %s. %s' % (who, stack, bopt._NO_STACK['x0']))
 
 
+def _float32_is_reduced(
+        dtype:             Any,            # the dtype the fit runs in
+        platform:          str,            # of the device it runs on: 'cpu', 'gpu', 'tpu'
+        matmul_precision:  Optional[str],  # jax.config.jax_default_matmul_precision; None = jax's default
+) -> bool:
+    """Whether jax may run this dtype's matrix products in a reduced precision: float32, on a GPU, by default."""
+    return dtype == np.float32 and platform == 'gpu' and matmul_precision is None
+
+
+def _warn_if_float32_is_reduced(
+        x0_cores:  Any,   # the start's cores, as handed to the backend
+        batch:     Any,   # the batch, likewise
+        use_jit:   bool,
+        who:       str,   # the optimizer, for the message
+) -> None:
+    """Warn if :py:func:`_float32_is_reduced` for the fit about to run. The setting is process-wide, so it is the
+    user's to change. A fit on numpy arrays without ``use_jit`` returns at once."""
+    leaves = bopt._array_leaves((x0_cores, batch))
+    if not common.jax_available or not (use_jit or any(common.is_jax_ndarray(a) for a in leaves)):
+        return
+    import jax
+    import jax.numpy as jnp
+    dtype = jnp.result_type(*leaves)                          # as jax will compute: float32 without x64
+    device = next(iter(jnp.asarray(leaves[0]).devices()))     # where jax puts, or already holds, the first core
+    if _float32_is_reduced(dtype, device.platform, jax.config.jax_default_matmul_precision):
+        warnings.warn("%s: this fit runs in float32 on a GPU, and on some GPUs jax's default computes float32 matrix "
+                      "products in a reduced-precision format, to about three digits. For true float32: "
+                      "jax.config.update('jax_default_matmul_precision', 'highest'). For float64: "
+                      "jax.config.update('jax_enable_x64', True). Put the line at the start of the program; it applies "
+                      "to the whole process." % who, RuntimeWarning, stacklevel=3)
+
+
 def gradient_descent(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
 
@@ -227,6 +261,7 @@ def gradient_descent(
     """
     _require_no_stack(x0, 'gradient_descent')
     geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'gradient_descent')
+    _warn_if_float32_is_reduced(x0.data[:2], bbatch, False, 'gradient_descent')
     x_cores, stats = bopt.gradient_descent(geom, bbatch, x0.data[:2], regularizer,
                                            g0_reference=g0_reference, g0norm=g0norm, **kwargs)
     return _rewrap(x0, x_cores), stats
@@ -261,7 +296,7 @@ def mc_sgd(
         ] = None,  # draw(rng) -> (a batch, its scale); None = the flat draw
 
         use_jit: bool = False,  # jit the per-step kernel: auto-converts x0 and the batch to jax -> a jax-backed float32 result;
-                                #   warns + runs eager if jax absent
+                                #   warns + runs eager if jax absent; warns if a GPU may reduce float32
         **kwargs,               # forwarded to backend.optimization.optimizers.mc_sgd (max_iter, check_every, ...)
 ) -> Tuple[
     Union[
@@ -290,6 +325,7 @@ def mc_sgd(
     :py:func:`t3toolbox.backend.optimization.optimizers.mc_sgd`."""
     _require_no_stack(x0, 'mc_sgd')
     geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'mc_sgd')
+    _warn_if_float32_is_reduced(x0.data[:2], bbatch, use_jit, 'mc_sgd')
     x_cores, stats = bopt.mc_sgd(geom, bbatch, x0.data[:2], rng, batch_size, regularizer,
                                  draw=_frontend_draw(draw, batch, x0, 'mc_sgd'), use_jit=use_jit, **kwargs)
     return _rewrap(x0, x_cores), stats
@@ -324,7 +360,7 @@ def adam(
         ] = None,  # draw(rng) -> (a batch, its scale); None = the flat draw
 
         use_jit: bool = False,  # jit the per-step kernel: auto-converts x0 and the batch to jax -> a jax-backed float32 result;
-                                #   warns + runs eager if jax absent
+                                #   warns + runs eager if jax absent; warns if a GPU may reduce float32
         **kwargs,               # forwarded to backend.optimization.optimizers.adam (lr, max_iter, ...)
 ) -> Tuple[
     Union[
@@ -360,6 +396,7 @@ def adam(
                       "mc_sgd or newton_cg on a manifold geometry.", RuntimeWarning, stacklevel=3)
     _require_no_stack(x0, 'adam')
     geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'adam')
+    _warn_if_float32_is_reduced(x0.data[:2], bbatch, use_jit, 'adam')
     x_cores, stats = bopt.adam(geom, bbatch, x0.data[:2], rng, batch_size, regularizer,
                                draw=_frontend_draw(draw, batch, x0, 'adam'), use_jit=use_jit, **kwargs)
     return _rewrap(x0, x_cores), stats
@@ -397,7 +434,7 @@ def newton_cg(
         callback: Optional[Callable[[bopt.NewtonInfo], None]] = None,  # called each iteration (overrides `verbose`)
 
         use_jit: bool = False,  # jit the inner CG: auto-converts x0 and the batch to jax -> a jax-backed float32 result;
-                                #   warns + runs eager if jax absent
+                                #   warns + runs eager if jax absent; warns if a GPU may reduce float32
 
         g0_reference:   Optional[str] = None,    # which ‖g0‖: None = the geometry's own ('zero' on manifolds, 'warm_start'
                                                  #   on corewise); 'zero' | 'warm_start'
@@ -737,7 +774,8 @@ def newton_cg(
     (False, True)
 
     **Precision — jit runs in jax's default float32.** ``use_jit=True`` opts into jax world, whose default
-    dtype is float32. Fit a small exact-rank tensor three ways; the giveaway throughout is the returned
+    dtype is float32 (on some GPUs reduced further, with a warning: :doc:`How do I run on a GPU? </howdoi/gpu>`).
+    Fit a small exact-rank tensor three ways; the giveaway throughout is the returned
     core's dtype. First set up the problem:
 
     >>> import t3toolbox.manifold as t3m
@@ -785,6 +823,7 @@ def newton_cg(
         val_batch = handed
     geom, x0_reduced, run_batch, given = _fitting.prepare_fit(geometry, batch, x0, 'newton_cg', start_base_point)
     x0_cores = x0_reduced.data[:2]
+    _warn_if_float32_is_reduced(x0_cores, run_batch, use_jit, 'newton_cg')
     to_jax = bool(use_jit) and common.jax_available
     if to_jax:                                       # convert here, so the display holds the very batch the run uses
         x0_cores, run_batch = bopt._prepare_jit_inputs(True, x0_cores, run_batch)

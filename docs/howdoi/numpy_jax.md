@@ -512,6 +512,7 @@ The library has no device logic of its own: jax arrays live where jax puts them,
 is installed with GPU support. The uniform masks stay on the host as numpy arrays; under jit they
 become constants of the compiled program, so they cost nothing per call. Eager uniform operations
 on a GPU copy the small masks to the device each time, so jit them.
+[How do I run on a GPU?](gpu.md) covers the settings: some GPUs reduce the precision of float32 unless told not to.
 
 ## Backend: ragged cores
 
@@ -634,6 +635,7 @@ way and compiled once.
 
 - [How do I create a Tucker tensor train, read it back, and save it?](create.md): the constructors and `use_jax`.
 - [How do I check a result against the dense tensor, and compare two objects?](checking.md#float32-and-jax): float32 precision and tolerances.
+- [How do I run on a GPU?](gpu.md): true float32, and an XLA setting for jets.
 - [How do I turn the numerical safety checks on and off?](safety.md#jax-arrays-and-jit): the checks on jax arrays and under jit.
 - [How do I hand a T3 or a tangent vector to an outside tool?](outside_tools.md#pytrees-for-jax): the classes as pytrees, and optax.
 - [How do I make my results reproducible?](reproducible.md#jax-arrays): random jax arrays.

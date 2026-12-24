@@ -528,6 +528,12 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Added
 
+- **A warning when a fit runs in reduced-precision float32 on a GPU.** On some GPUs (measured on an NVIDIA A100) jax's
+  default computes float32 matrix products to about three digits. `newton_cg`, `mc_sgd`, `adam` and `gradient_descent`
+  now warn when a fit is about to run in float32 on a GPU with `jax_default_matmul_precision` unset, and name the two
+  remedies. The library does not change the setting, which applies to the whole process.
+- **Docs:** a new how-do-I page, "How do I run on a GPU?" (`docs/howdoi/gpu.md`), and a section "Which is faster" on the
+  ragged and uniform page (`docs/howdoi/ragged_uniform.md`).
 - **`sharing=`** on `minimal_ranks`, `has_minimal_ranks` and a frame's `tangent_space_dimension`, on both layers: the ranks and the dimension for Tucker factors tied
   within each group. In the backend, `ranks.has_minimal_ranks`. `frame_has_minimal_ranks` called the frame of a minimal shared T3 non-minimal where one mode alone cannot fill the
   shared rank.

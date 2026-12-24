@@ -12,7 +12,8 @@ object holds the same cores zero-padded to common sizes and stacked along a lead
 boolean **rank masks** that mark which slots are real. That layout suits `jit` and GPUs. Uniform
 operations compute exactly what the ragged ones do on the real slots
 ([the uniform equivalence contract](../uniform_equivalence_contract.md)), so convert at the
-boundary of your jitted code and convert back for what only the ragged layer has.
+boundary of your jitted code and convert back for what only the ragged layer has. Neither is always the faster one:
+[which is faster](#which-is-faster).
 
 **Frontend**: methods on the uniform classes.
 
@@ -597,6 +598,33 @@ print(t3w.T3Weights(*w2).allclose(weights), t3w.T3FrameWeights(*fw2).allclose(t3
 True True
 ```
 
+## Which is faster
+
+Compiled with jax on a GPU, the ragged form ran 1.3 to 3.6 times faster than the uniform one in every case we measured
+(`d` from 4 to 32, TT ranks 32 and 128). The uniform form compiles faster on long chains, and can compile less often
+while the ranks change.
+
+| | Ragged | Uniform |
+|---|---|---|
+| Run time of a Gauss-Newton product, microseconds per sample: `d = 8` | 0.72 | 1.36 |
+| `d = 16` | 1.79 | 2.72 |
+| `d = 32` | 3.91 | 5.46 |
+| Size of the compiled program | grows with `d` and the jet order | does not grow with `d` |
+| Time to compile it | about the same at `d = 4`, 1.5 to 5 times longer at `d = 32` | |
+| When the ranks change | every shape changes | shapes stay the same if you [pad to the largest ranks you will need](#choose-the-padded-sizes) |
+
+(Measured on one NVIDIA A100 with jax 0.10.2 in float64, December 2026: applies with two derivatives, TT rank 32, Tucker
+rank 16, 16,384 samples per call. Other machines and problems will differ.)
+
+The uniform form does more arithmetic because it pads every site to the largest ranks, and the sites near the ends of a
+chain have small ranks. With `d = 8`, TT rank 128 and Tucker rank 16, the TT ranks are
+`(1, 16, 128, ..., 128, 16, 1)`: four of the eight sites are small, and are padded to 128. The ends matter less as `d` grows.
+
+So for a long computation at fixed ranks, try ragged first. For many short ones at growing ranks, where compiling takes
+most of the time, try uniform, padded once to the final ranks. New ranks still recompile a function you jit yourself
+([uniform objects under jit](numpy_jax.md#uniform-objects-under-jit)), and padding costs run time: the work is that of
+the padded ranks. If it matters, time both on your problem ([how to time a jax call](numpy_jax.md#timing)).
+
 ## See also
 
 - [How do I do arithmetic with Tucker tensor trains?](arithmetic.md): what the uniform layer computes without converting.
@@ -604,6 +632,7 @@ True True
 - [How do I work with tangent vectors?](tangent_vectors.md#uniform-tangent-vectors): uniform tangent vectors.
 - [How do I weight a Tucker tensor train or a tangent vector?](weights.md#uniform-objects): uniform weights.
 - [How do I use NumPy or JAX arrays, and jit-compile my code?](numpy_jax.md#uniform-objects-under-jit): uniform objects under jit.
+- [How do I run on a GPU?](gpu.md): precision and settings.
 - [Entries, applies, and probes](../entries_apply_probe.md): the sampling methods and their per-mode arguments.
 - [The uniform equivalence contract](../uniform_equivalence_contract.md): what the uniform layer
   promises.

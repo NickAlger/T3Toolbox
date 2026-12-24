@@ -48,6 +48,7 @@ and backend), and every section is a complete program you can download and run.
 
 - [convert a T3 and convert it back](ragged_uniform.md#tucker-tensor-trains)
 - [choose the padded sizes](ragged_uniform.md#choose-the-padded-sizes)
+- [decide which of the two to use for speed](ragged_uniform.md#which-is-faster)
 - convert [stacked T3s](ragged_uniform.md#stacked-tucker-tensor-trains),
   [tangent vectors](ragged_uniform.md#tangent-vectors) or [weights](ragged_uniform.md#weights)
 - [pack the sample vectors and the entries index of the sampling methods](ragged_uniform.md#sample-vectors-and-indices)
@@ -207,6 +208,12 @@ and backend), and every section is a complete program you can download and run.
 - do it all with the backend functions, for [ragged cores](numpy_jax.md#backend-ragged-cores) or
   [uniform supercores](numpy_jax.md#backend-uniform-supercores)
 
+**... run on a GPU?** → [GPUs](gpu.md)
+
+- [put a fit on the GPU](gpu.md#put-the-work-on-the-gpu)
+- [get true float32, or float64](gpu.md#float32-on-a-gpu), and what each costs
+- [speed up fits to derivatives (jets)](gpu.md#an-xla-setting-for-jets)
+
 ## Check and troubleshoot
 
 **... check a result against the dense tensor, and compare two objects?** → [Checking](checking.md)
@@ -276,6 +283,7 @@ Tangent vectors <tangent_vectors>
 Weights <weights>
 Shared factors <shared_factors>
 NumPy and JAX <numpy_jax>
+GPUs <gpu>
 Checking <checking>
 Shape and rank errors <errors>
 Safety checks <safety>

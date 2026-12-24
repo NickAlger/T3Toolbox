@@ -20,7 +20,8 @@
 >
 > **on the masked ("real") parts only.** The padded parts are junk, explicitly don't-care.
 
-That is the whole thing. The uniform layer exists for GPU efficiency and `jit` (no loop unrolling); it
+That is the whole thing. The uniform layer exists for GPU efficiency and `jit` (no loop unrolling;
+[when it is the faster choice](howdoi/ragged_uniform.md#which-is-faster), and when ragged is); it
 introduces **no new semantics**. Anything a uniform op produces in the real blocks must match what the
 ragged op would have produced; anything in the padding is free.
 
