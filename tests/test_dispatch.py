@@ -1704,6 +1704,35 @@ class TestDispatch(unittest.TestCase):
             if unregister is not None:
                 unregister(listener)
 
+    def test_an_eager_call_in_sequence_makes_its_outputs_once(self):
+        """XLA's figures for the one program that the call runs: it is given the call's arguments and nothing else, and its scratch
+        is small beside the outputs. So at no time is there a second array of their size (zeros that they start from)."""
+        import test_samples_in_sequence as tis
+        import t3toolbox.backend.sampling.sampling_variables as sv
+        size = lambda tree: sum(a.nbytes for a in jax.tree_util.tree_leaves(tree))
+        make_program, programs = sv._program_in_sequence, []
+
+        def spy(call):
+            program = make_program(call)
+
+            def run(arrays):
+                programs.append((program, arrays))
+                return program(arrays)
+            return run
+        for make in tis.MAKERS:
+            case, frame, sample = make('probe', '_manifold', (500, 2))
+            frame = tuple(jax.tree_util.tree_map(jnp.asarray, tuple(frame[:4]))) + tuple(frame[4:])
+            sample = jax.tree_util.tree_map(jnp.asarray, sample)
+            with self.subTest(make=make.__name__), unittest.mock.patch.object(sv, '_program_in_sequence', spy):
+                programs.clear()
+                out = sv.sampling_variables('probe', frame, sample, ('mu', 'nu'), order=case.order, at_once=1)
+                (program, arrays), = programs
+                memory = program.lower(arrays).compile().memory_analysis()
+                self.assertLessEqual(memory.argument_size_in_bytes, size(frame[:4]) + size(sample))
+                self.assertLess(memory.temp_size_in_bytes, 0.1 * size(out))
+                self.assertLess(memory.output_size_in_bytes, 1.1 * size(out))
+        _release_jax_programs()
+
     # ---------------------------------------------------- jit bucket: the dense sampling functions
     def test_jit_dense_sampling_functions(self):
         """jit dense_probe and dense_apply with no jets, with the input jets of a line at (3,) and with input jets of
@@ -4287,10 +4316,38 @@ class TestPlanWithinOnJax(unittest.TestCase):
         self.assertEqual((account['batch'], account['held']), (tw.bytes_of_batch(chunks), held))
         scratch = lambda fn, *args: jax.jit(fn).lower(*args).compile().memory_analysis().temp_size_in_bytes
         g = model.gradient
-        queries = [scratch(build, chunks, cores) + held, scratch(lambda m: m.gradient, model), scratch(bfit.LocalModel.hvp, model, g)]
-        self.assertLess(abs(account['working'] - max(queries)), 0.15 * max(queries))
-        self.assertEqual(account['total'], account['batch'] + 2 * held + account['working'])
+        queries = [scratch(build, chunks, cores), scratch(lambda m: m.gradient, model), scratch(bfit.LocalModel.hvp, model, g)]
+        self.assertLess(abs(account['working'] - max(queries)), 0.01 * max(queries), (account, queries))
+        self.assertEqual(account['total'], account['batch'] + held + account['working'])
         return batch, x, chunks, plan
+
+    def test_what_does_not_fit_when_compiled(self):
+        """Where XLA's figure at the chosen size is more than the lines said, the next choice is taken; the account is that figure."""
+        import test_plan as tp
+        batch, x = jax.tree_util.tree_map(jnp.asarray, (tp.batch_of('apply', 1000, tp.point()), tp.point()))
+        lines = lambda *problem, use_jax: (0.0, {'product': lambda B: 100 * B})
+        compiled = []
+
+        def query(geom, batch, x_cores, regularizer, hessian, plan, size, use_jax, samples):
+            compiled.append((size, bool(plan.hold)))
+            return 0.0, {'product': 150 * size}
+        with unittest.mock.patch.multiple(bfit, _memory_lines=lines, _query_memory=query):
+            _, _, whole = fitting.plan_within(t3m.MANIFOLD, batch, x, 1e9)
+            plan, B, account = fitting.plan_within(t3m.MANIFOLD, batch, x, whole['batch'] + 100 * 1000 + 1)
+        self.assertEqual((B, account['working']), (512, 150 * 512))
+        self.assertEqual(compiled, [(1000, True), (1000, True), (1000, False), (512, True)])
+
+    def test_one_model_at_a_time(self):
+        import test_plan as tp
+        import test_plan_within as tw
+        batch, x = jax.tree_util.tree_map(jnp.asarray, tp.on_layer('uniform', tp.batch_of('probe', 200, tp.point()), tp.point()))
+        for use_jit, hessian in ((True, 'exact'), (False, 'gauss_newton')):
+            with self.subTest(use_jit=use_jit):
+                counts, _ = tw.models_alive(lambda: topt.newton_cg(
+                    t3m.MANIFOLD, batch.chunked(50), x, max_newton=3, cg_maxiter=5, hessian=hessian, use_jit=use_jit,
+                    plan=bfit.Plan(at_once=1)))
+                self.assertGreater(len(counts), 1)
+                self.assertEqual(counts, [0] * len(counts))
 
     def test_a_uniform_exact_fit_of_probes(self):
         self.check('probe', 'uniform', 'exact')

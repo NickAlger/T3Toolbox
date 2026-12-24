@@ -4,16 +4,20 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """A plan within a memory budget (``fitting.plan_within``).
 
-Two halves. What it predicts, against the memory a fit takes: numpy's own count of its allocations (``tracemalloc``)
+Three parts. What it predicts, against the memory a fit takes: numpy's own count of its allocations (``tracemalloc``)
 while the optimizer runs, and the sizes of the arrays a model holds. And what it chooses, given what the queries take: the
-measurement is replaced by simple lines, so that the choice is arithmetic, and is compared with a search over all choices.
+measurement is replaced by simple lines, so that the choice is arithmetic, and is compared with a search over all choices. And what the prediction
+rests on: a fit has one model in memory at a time.
 numpy; on jax, against XLA's figures, ``tests/test_dispatch.py``.
 """
+import contextlib
 import gc
+import io
 import math
 import re
 import tracemalloc
 import unittest
+import weakref
 from unittest import mock
 
 import numpy as np
@@ -75,8 +79,8 @@ class TestThePrediction(tp.Case):
         self.assertLess(abs(account['total'] - peak), 0.15 * peak, (account, peak))
 
     def test_against_the_peak_of_a_fit(self):
-        """The last model is alive while the next is built and used: where the hold list is kept, counting it once would be
-        outside the tolerance."""
+        """A model is freed before the next is built: where the hold list is kept, counting it twice would be outside the
+        tolerance."""
         for kind, layer, *case in (('probe', 'ragged', 'gauss_newton', 3), ('apply', 'uniform', 'exact'),
                                    ('entries', 'ragged', 'exact'), ('entries', 'uniform', 'gauss_newton', 9)):
             with self.subTest(kind=kind, layer=layer):
@@ -91,6 +95,54 @@ class TestThePrediction(tp.Case):
         self.assertLess(B, 500)
         fit = lambda batch, **kw: optimizers.newton_cg(t3m.MANIFOLD, batch, x, regularizer=regularizer, max_newton=2, **kw)[0].to_dense()
         self.assert_close(fit(batch.chunked(B), plan=plan), fit(batch), rtol=1e-9)
+
+
+def models_alive(run):
+    """How many of the models built before are still in memory, by the arrays they hold, at the start of each build of ``run()``;
+    and its value. Nothing is garbage collected here: a model must go when the last name for it does."""
+    build, held, counts = bfit._local_model_phases, [], []
+
+    def counted(*args, **kwargs):
+        counts.append(sum(any(ref() is not None for ref in refs) for refs in held))
+        model = build(*args, **kwargs)
+        held.append([weakref.ref(a) for a in tp.leaves([model.held[name] for name in model.held.keys()])])
+        return model
+    with mock.patch.object(bfit, '_local_model_phases', counted):
+        value = run()
+    return counts, value
+
+
+class TestOneModelAtATime(tp.Case):
+
+    def check(self, batch, x, optimizer=optimizers.newton_cg, **options):
+        fit = lambda **more: optimizer(t3m.MANIFOLD, batch, x, **options, **more)
+        counts, (got, stats) = models_alive(fit)
+        self.assertGreater(len(counts), 2)
+        self.assertEqual(counts, [0] * len(counts))
+        return counts, got, stats
+
+    def test_newton_cg(self):
+        """The three Hessian modes, with the display and the clock. A callback that keeps its models does keep them, so the count
+        sees a model that is alive; and the fit is the same."""
+        for kind, layer, options in (('probe', 'ragged', dict(hessian='gauss_newton', verbose=True)),
+                                     ('apply', 'uniform', dict(hessian='exact', timing=True)),
+                                     ('entries', 'ragged', dict(hessian='exact', tr_radius0=1e3, verbose=True)),
+                                     ('probe', 'uniform', dict(hessian='switch', switch_k=1))):
+            with self.subTest(kind=kind, layer=layer, **options), contextlib.redirect_stdout(io.StringIO()):
+                batch, x = tp.on_layer(layer, tp.batch_of(kind, 200, tp.point()), tp.point())
+                counts, got, stats = self.check(batch, x, max_newton=8, **options)
+                infos = []
+                options.pop('verbose', None)
+                kept, (again, stats_again) = models_alive(
+                    lambda: optimizers.newton_cg(t3m.MANIFOLD, batch, x, max_newton=8, callback=infos.append, **options))
+                self.assertEqual(kept, list(range(len(counts))))
+                self.assertEqual(stats['losses'], stats_again['losses'])
+                np.testing.assert_array_equal(got.to_dense(), again.to_dense())
+                if 'tr_radius0' in options:                           # a rejected step keeps its model for the next row
+                    self.assertGreater(stats['newton_steps'], stats['newton_accepted'])
+
+    def test_gradient_descent(self):
+        self.check(tp.batch_of('apply', 200, tp.point()), tp.point(), optimizers.gradient_descent, n_iter=4)
 
 
 class TestTheChoice(tp.Case):
@@ -124,7 +176,7 @@ class TestTheChoice(tp.Case):
         samples, at_once = batch.n_measurements, self.N if B is None else B
         query = {k: fixed + slope * at_once for k, (fixed, slope) in self.LINES[hold].items()}
         held = self.HELD * samples * hold
-        return bytes_of(batch.sample, batch.y) + weight + 2 * held + max(query.values())
+        return bytes_of(batch.sample, batch.y) + weight + held + max(query.values())
 
     def test_against_a_search(self):
         """The largest chunk that fits with either list, with the hold list where it fits; so more memory, no smaller a chunk."""

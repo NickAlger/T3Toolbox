@@ -557,6 +557,8 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **`plan_within` chooses the chunk size and the hold list for the memory you have**: `plan, B, account = fitting.plan_within(geometry, batch, x0, memory=60e9)`,
   then `newton_cg(geometry, batch.chunked(B), x0, plan=plan)`. It reads the working memory of the fit's queries from XLA on jax, without running
   them, and from small runs on numpy, and returns the memory it predicts (`docs/fitting_and_optimization.md` §2.7).
+- **A fit keeps one model in memory, not two**: `newton_cg` and `gradient_descent` free a model before they build the next. A `callback` that keeps the `info` it
+  is given keeps that model in memory. And on jax a call in sequence (`at_once=`) is one compiled program that makes its results in place, where it held them twice.
 - **A warning when a fit runs in reduced-precision float32 on a GPU.** On some GPUs (measured on an NVIDIA A100) jax's
   default computes float32 matrix products to about three digits. `newton_cg`, `mc_sgd`, `adam` and `gradient_descent`
   now warn when a fit is about to run in float32 on a GPU with `jax_default_matmul_precision` unset, and name the two

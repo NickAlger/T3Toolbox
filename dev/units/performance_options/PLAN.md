@@ -201,17 +201,9 @@ stable body exists, measure whole fits with `harness/fit_ledger.py`, and decide 
 
 ## Found while building, to do next
 
-- **`newton_cg` keeps the previous model alive while it builds the next** (through the last `NewtonInfo`), so what a
-  model holds is in memory twice. `plan_within` counts it twice (`total = batch + 2 * held + working`). Releasing the
-  old model before the build would halve it; then revisit that formula.
-- **On jax the build makes one more copy of what it holds.** The sequence driver (`_run_in_sequence`) creates its
-  zero-filled result arrays outside the compiled scan, so they and the scan's output exist together. Creating them
-  inside one compiled program removes it; this is also the first step of slice B.
-- **On jax 0.4.30, outside `jit`, the sequence driver's scan returns a copy of its unchanged arguments** (the batch and
-  the held arrays); jax 0.10 passes them as constants. `plan_within` does not count it.
-- `plan_within` measures at chunks of 256 and 1024, where XLA's dot merger doubles the scratch of jets (finding B12),
-  so with the merger on it may return half the chunk that fits: the safe side. Compiling once more at the chosen
-  chunk would remove it.
+- With XLA's dot merger on, chunks of 256 and 1024 take twice the scratch of large ones with jets (finding B12).
+  `plan_within` chooses `B` from those two sizes, so it may return half the chunk that fits: the safe side. (Its account is
+  the compiler's figure at the chosen size.)
 
 ## To revisit after this arc
 

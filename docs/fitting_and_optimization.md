@@ -354,16 +354,17 @@ The account is the prediction, in bytes:
 | `'batch'` | the batch in its chunks, with its padding |
 | `'held'` | what a model holds: `plan.hold`, for every sample |
 | `'working'` | the most that one query takes besides: building the model, the gradient, or a Hessian product |
-| `'total'` | `batch + 2 * held + working`; twice, since an optimizer keeps the last model while it builds and uses the next |
+| `'total'` | `batch + held + working`; an optimizer frees a model before it builds the next |
 | `'hold_given_up'` | 1 if the hold list was given up, else 0 |
 
-The batch and what is held are exact. The working memory is an estimate, from two small chunk sizes. **On jax arrays** the queries are compiled and
-not run, and XLA says what memory each needs; on a GPU its figures came within 7% of the real peak. **On numpy arrays** they are run on
+The batch and what is held are exact. The working memory is an estimate. **On jax arrays** the queries are compiled and not run, at two
+small chunk sizes and then at the one chosen, and XLA says what memory each needs; on a GPU its figures came within 7% of the real peak. **On numpy arrays** they are run on
 a few samples and their peak is measured. For a fit with `use_jit=True`, pass jax arrays. A call takes from seconds to a minute.
 
 What the account leaves out, and the budget should leave room for:
 
 - your other arrays, the batch before it was chunked among them, if you keep it;
+- the models that a `callback` of yours keeps (`info`, or `info.lm`): each holds `'held'` bytes for as long as it is kept;
 - arrays of the size of the point: its frame, and the vectors of CG;
 - other devices: it sizes one, with the whole batch on it;
 - jax's own reserve. By default jax takes most of a GPU's memory at the start, whatever the fit needs; that is

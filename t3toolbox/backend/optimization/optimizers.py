@@ -417,6 +417,7 @@ def gradient_descent(
     any_ls_failed = False
     f = None            # D9: the point-route objective of exactly the current x (the start's, then the accepted trial's)
     for it in range(n_iter):
+        lm = None                                           # free the last model before the next is built
         lm = bfit.local_model(geom, batch, x, regularizer, plan=plan)
         if f is None:
             f = float(bfit.point_objective(geom, batch, x, regularizer, plan))
@@ -1490,6 +1491,8 @@ def newton_cg(
     converged line) -- the hook for a live diagnostic display; it runs **host-side** (it reads concrete
     values), so it composes with ``use_jit`` (only the inner CG jits) but not with a hypothetical
     fully-jitted outer loop. Ready-made displays: :py:func:`t3toolbox.backend.optimization.optimizer_display.make_newton_display`.
+    A model is freed before the next is built, so what a model holds for every sample is in memory once; a callback that keeps
+    the ``info`` it was given, or its ``lm``, keeps that model in memory.
 
     ``stats`` is ``{'losses', 'newton_steps', 'newton_accepted', 'stop_reason', 'history'}``:
     ``newton_steps`` counts the CG solves (the history rows that took a step), ``newton_accepted`` the steps
@@ -1789,11 +1792,14 @@ def newton_cg(
             if callback is not None:
                 callback(info)
             history.append(_newton_scalar_record(info))
+            info = None                                                  # it has the model: see below
             if stop_now:
                 break
             if accepted:
                 newton_accepted += 1
-                x, lm, lm_track = x_trial, None, None                    # the next row linearizes at the new point
+                # the next row linearizes at the new point; the last references to this model go, so that what it holds
+                #   for every sample is freed before the next one is built
+                x, lm, lm_track = x_trial, None, None
                 scored = trial_scored                                    # ... and carries its scored value (D9)
         if switch is not None:
             extra.update(hessian='switch', switch_track=track, switched_at=switched_at)

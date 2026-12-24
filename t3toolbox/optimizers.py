@@ -547,7 +547,8 @@ def newton_cg(
     **Many samples in little memory** (``plan``). ``newton_cg(geometry, batch.chunked(1000), x0, plan=fitting.Plan(at_once=1))``
     is the same fit, contracting 1000 samples at a time (:doc:`/fitting_and_optimization` §2.5). A
     :py:class:`~t3toolbox.fitting.Plan` says how the engine runs every query of the fit, the display's included; it changes
-    memory and time, and the numbers only by rounding.
+    memory and time, and the numbers only by rounding. A model is freed before the next is built; a ``callback`` that keeps the
+    ``info`` it is given keeps that model in memory.
 
     **After a rank increase** (``start_base_point``). Rank continuation restarts Newton from ``x0`` = the previous
     level's ``x_old`` zero-padded to the new ranks. The orthonormal frame of such a point is arbitrary on the new slots,

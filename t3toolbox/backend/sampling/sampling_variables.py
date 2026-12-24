@@ -2054,8 +2054,8 @@ def _cast(value: Any, dtype: Any, xnp) -> Any:
 @dc.dataclass(frozen=True, eq=False)
 class _CallInParts(ValueHashedFields):
     '''A call run on parts of the sample, in sequence over ``W_seq`` or one on each device, but for its arrays: static, and
-    hashed by value, the masks included, so that equal calls share one scan body (:py:func:`_slice_body`) or one program
-    (:py:func:`_program_on_devices`).'''
+    hashed by value, the masks included, so that equal calls share one compiled program (:py:func:`_program_in_sequence`,
+    :py:func:`_program_on_devices`).'''
     W_seq:     Tuple[int, ...]                      # () where the parts are the devices'
     arrays:    Tuple[str, ...]                      # the arguments given as arrays, by name
     axes:      Tuple[Any, ...]                      # aligned with arrays: the axis where W starts, None where there is no W;
@@ -2201,27 +2201,25 @@ def _on_part(
 
 
 @functools.lru_cache(maxsize=None)
-def _slice_body(call: _CallInParts) -> Callable:
-    '''The scan body over the samples: one stable object per call. It closes over the statics; the arrays are in the carry,
-    unchanged, and indexed by the counter.'''
-    def body(carry, t):
+def _program_in_sequence(call: _CallInParts) -> Callable:       # the arrays, whole -> the outputs, whole
+    '''One stable compiled function per call: the zeros and the scan over the slices. The zeros are made inside it, so that the
+    outputs are in memory once, written into place; given to a compiled scan as its start, they would be there beside its result.
+    Inside a caller's trace it is a part of the caller's program (``inline``).'''
+    def body(carry, t):                             # closes over the statics alone: the arrays are in the carry, unchanged
         arrays, out = carry
         s = _multi_index(t, call.W_seq)
         part = _on_slice(call, arrays, s)
         return (arrays, _each(lambda how, a, p: _with_slice(how, a, p, s), call.combined, out, part)), None
-    return body
 
+    def program(arrays):
+        shapes = jax.eval_shape(lambda arrays: _on_slice(call, arrays, (0,) * len(call.W_seq)), arrays)
 
-@functools.lru_cache(maxsize=None)
-def _slice_shapes(
-        call:           _CallInParts,
-        tree:           Any,                        # the structure of the arrays, and the shape and dtype of each: with the
-        leaves:         Tuple[Tuple[Tuple[int, ...], Any], ...],                       # default precision, the key
-        default_float:  Any,
-) -> Tuple[Any, ...]:                               # a slice's outputs, as shapes and dtypes
-    '''What the call on one slice returns, without running it: traced once per key, so not again by a second eager call.'''
-    arrays = jax.tree_util.tree_unflatten(tree, [jax.ShapeDtypeStruct(shape, dtype) for shape, dtype in leaves])
-    return jax.eval_shape(lambda arrays: _on_slice(call, arrays, (0,) * len(call.W_seq)), arrays)
+        def start(how, part):       # inside shard_map all but a held sum, returned as it was given, differ from device to device
+            zeros = _nothing_yet(how, part, call.W_seq, jax.numpy)
+            return zeros if how == 'same' else vary_alike(zeros, arrays)
+        init = (arrays, _each(start, call.combined, shapes))
+        return jax.lax.scan(body, init, jax.numpy.arange(int(np.prod(call.W_seq))))[0][1]
+    return jax.jit(program, inline=True)
 
 
 def _run_in_sequence(
@@ -2229,24 +2227,15 @@ def _run_in_sequence(
         arrays:   Tuple[Any, ...],                  # aligned with call.arrays: the whole arguments
         use_jax:  bool,
 ) -> Tuple[Any, ...]:                               # aligned with want; a message as the tuple of its parts
-    '''The call on every slice, combined: a loop on numpy, one scan on jax.'''
-    xnp, _, _ = get_backend(False, use_jax)
-    n = int(np.prod(call.W_seq))
-    empty = lambda parts: _each(lambda how, part: _nothing_yet(how, part, call.W_seq, xnp), call.combined, parts)
+    '''The call on every slice, combined: a loop on numpy, one compiled program on jax.'''
     if use_jax:
-        leaves, tree = jax.tree_util.tree_flatten(arrays)
-        leaves = [xnp.asarray(leaf) for leaf in leaves]
-        shapes = _slice_shapes(call, tree, tuple((leaf.shape, leaf.dtype) for leaf in leaves), xnp.result_type(float))
-        arrays = jax.tree_util.tree_unflatten(tree, leaves)
-        # inside shard_map all but a held sum, returned as it was given, differ from device to device
-        zeros = _each(lambda how, a: a if how == 'same' else vary_alike(a, arrays), call.combined, empty(shapes))
-        init = (arrays, zeros)
-        return jax.lax.scan(_slice_body(call), init, xnp.arange(n))[0][1]
+        return _program_in_sequence(call)(arrays)
     out = None
-    for t in range(n):
+    for t in range(int(np.prod(call.W_seq))):
         s = _multi_index(t, call.W_seq)
         part = _on_slice(call, arrays, s)
-        out = empty(part) if out is None else out
+        if out is None:
+            out = _each(lambda how, p: _nothing_yet(how, p, call.W_seq, np), call.combined, part)
         out = _each(lambda how, a, p: _with_slice(how, a, p, s), call.combined, out, part)
     return out
 

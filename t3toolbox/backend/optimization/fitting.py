@@ -1270,8 +1270,9 @@ def _query_memory(
         regularizer:  Optional[Regularizer],
         hessian:      str,
         plan:         Plan,                                        # at_once = 1
-        size:         int,                                         # B; the queries are made on two chunks
+        size:         int,                                         # B
         use_jax:      bool,
+        samples:      Optional[int] = None,                        # how many; None: two chunks of them
 ) -> Tuple[
     float,           # the bytes a model holds per sample
     Dict[str, int],  # 'build', 'gradient', 'product' -> the working memory of the query
@@ -1282,10 +1283,11 @@ def _query_memory(
     def gradient(model):                             # with nothing held: as at the zero reference, the most it takes
         return dc.replace(model, held=sampling_variables.HeldVariables()).gradient
 
-    n = batch.n_measurements
-    padded = int(n & (n - 1) != 0)                   # the weight of the padding costs memory too: a chunk size, a power of 2,
+    if samples is None:
+        n = batch.n_measurements
+        samples = 2 * size - int(n & (n - 1) != 0)   # the weight of the padding costs memory too: a chunk size, a power of 2,
                                                      #   leaves some unless it divides n
-    chunks = ft.partial(_first_in_chunks, n=2 * size - padded, size=size)
+    chunks = ft.partial(_first_in_chunks, n=samples, size=size)
     chunks = jax.eval_shape(chunks, batch) if use_jax else chunks(batch)
     query = _compiled_memory if use_jax else _measured_memory
     working = {}
@@ -1297,7 +1299,7 @@ def _query_memory(
     if model.is_exact:                               # the build made it
         del working['gradient']
     working['product'], _ = query(LocalModel.hvp, model, g)
-    return held / (2 * size), working
+    return held / (-(-samples // size) * size), working
 
 
 def _memory_lines(
@@ -1367,15 +1369,15 @@ def plan_within(
 
     - ``'batch'``: the batch, in its chunks, with its padding.
     - ``'held'``: what a model holds (``plan.hold``). Exact, as is the batch.
-    - ``'working'``: the most that one query takes beside those two: the model's build, the gradient or the Hessian product. On jax the
-      build of a model on a chunked batch counts a second copy of what it holds, which the engine starts from.
-    - ``'total'``: ``batch + 2 * held + working``, at most ``memory``. Twice, since an optimizer still has the last model while it builds and
-      uses the next.
+    - ``'working'``: the most that one query takes beside those two: the model's build, the gradient or the Hessian product.
+    - ``'total'``: ``batch + held + working``, at most ``memory``. An optimizer frees a model before it builds the next, so what a model
+      holds counts once; a callback that keeps the models it is given keeps their memory too.
     - ``'hold_given_up'``: 1 if the hold list was given up, else 0.
 
     **How the working memory is known.** It is a fixed part plus a part proportional to ``B``, read for each query at two small sizes.
-    On jax arrays each query is compiled and not run, and XLA reports its scratch memory. On a GPU those reports came within 7% of the real
-    peak; with jets, chunks this small can take twice as much per sample as large ones there, so ``B`` can come out half of what
+    On jax arrays each query is compiled and not run, and XLA reports its scratch memory. The ``B`` chosen is compiled too: the account
+    has the figures of that size, and where they do not fit, the next choice is tried. On a GPU those reports came within 7% of the real
+    peak; with jets, the two small sizes can take twice as much per sample as large ones there, so ``B`` can come out half of what
     fits. On numpy the queries are run on a few samples and ``tracemalloc`` gives the peak, which is rougher. The arrays decide, so for a
     fit with ``use_jit=True`` pass jax arrays. A call takes from seconds to a minute.
 
@@ -1404,20 +1406,23 @@ def plan_within(
     use_jax = tree_contains_jax((x_cores, batch.sample, batch.y))
     n = batch.n_measurements
 
+    def problem(hold):
+        return geom, batch, x_cores, regularizer, 'exact' if exact else 'gauss_newton', dc.replace(given, at_once=1, hold=hold)
+
     @ft.lru_cache(maxsize=None)
     def lines(hold):
-        return _memory_lines(geom, batch, x_cores, regularizer, 'exact' if exact else 'gauss_newton',
-                             dc.replace(given, at_once=1, hold=hold), use_jax=use_jax)
+        return _memory_lines(*problem(hold), use_jax=use_jax)
 
-    def account(size, hold):
+    def account(size, hold, compiled=False):                      # the working memory by the lines, or XLA's for these very chunks
         per_sample, working = lines(hold)
         at_once, samples = (n, n) if size is None else (size, -(-n // size) * size)
+        working = (_query_memory(*problem(hold), at_once, True, samples=n)[1] if compiled else
+                   {name: line(at_once) for name, line in working.items()})
         held = math.ceil(per_sample * samples)
         out = dict(batch=_stored_bytes((batch.sample, batch.y, batch.block_weight, batch.full_weight)) if size is None
                    else _chunked_bytes(batch, size), held=held)
-        copy = held if use_jax and size is not None else 0         # the scan's start, zeros in the form of what the build returns
-        out['working'] = max(line(at_once) + copy * (name == 'build') for name, line in working.items())
-        out['total'] = out['batch'] + 2 * held + out['working']
+        out['working'] = max(working.values())
+        out['total'] = out['batch'] + held + out['working']
         out['hold_given_up'] = int(hold != given.hold)
         return out
 
@@ -1429,6 +1434,8 @@ def plan_within(
     for size in sizes:
         for hold in dict.fromkeys((given.hold, ())):
             predicted = account(size, hold)
+            if use_jax and predicted['total'] <= memory:
+                predicted = account(size, hold, compiled=True)
             if predicted['total'] <= memory:
                 return dc.replace(given, at_once=None if size is None else 1, hold=hold), size, predicted
             tried.append((predicted['total'], size))
