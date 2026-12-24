@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Performance options: what was built</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Performance options: what was built</h1>
+<p class="meta">For Nick. 2026-12-24. The report of the independent work on <code>PLAN.md</code> (this folder): slices
+1a to 5 and the docs slice, all on <code>graded-messages</code>.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing has to be decided today. Section D lists the choices you
+might have made differently; section F is what I would do next, which needs a GPU machine.</p>
+
+<nav><a href="#A">A. What was built</a><a href="#B">B. Seeing it work</a><a href="#C">C. In the code</a><a href="#D">D.
+Decisions</a><a href="#E">E. Left alone</a><a href="#F">F. Not done</a><a href="#G">G. How it was checked</a></nav>
+
+<h2>Summary</h2>
+<p>You asked for the plan to be carried out slice by slice. Every mechanism of the plan is now in the library: a fit
+can be run in bounded memory, split over devices, with the contraction order, the jet loops, the per-site maps and
+what a model holds all settable, and a function chooses the chunk and the hold list for a memory budget. Each setting
+is a choice among programs that compute the same numbers, and the test of each is that it gives the plain call's
+values to rounding. Nothing built here has been timed: the measurements are those of the design session, and what
+would need a GPU to judge (the measured plan, the default for compiling each engine call as one program) is not
+built.</p>
+
+<h2 id="A">A. What was asked, and what was built</h2>
+<table>
+<thead><tr><th>Slice</th><th>What a user can now say</th><th>The fact it rests on</th><th>Commit</th></tr></thead>
+<tbody>
+<tr><td>1a</td><td><code>sampling_variables(..., at_once=k)</code>: the last <code>k</code> axes of the sample stack
+<code>W</code> are contracted at once, the earlier ones run in sequence</td><td>a sum over samples is the sum of its
+parts, and nothing couples two samples</td><td><code>6ba269da7</code></td></tr>
+<tr><td>1b</td><td><code>fitting.Plan(...)</code> passed as <code>plan=</code> to an optimizer or a model reaches every
+engine call of the fit; <code>batch.chunked(B)</code> gives the sample stack the shape <code>(A, B)</code></td><td>the
+same; padded samples have weight zero</td><td><code>4fe033bfa</code></td></tr>
+<tr><td>2</td><td><code>contract(..., first=(i, j))</code>; <code>sampling_variables(..., first_pairs={step:
+pair})</code>; by default the pair with the smallest intermediate, on numpy and jax alike</td><td>contraction is
+associative</td><td><code>473d3e701</code></td></tr>
+<tr><td>3</td><td><code>over_orders</code> (loop or scan over jet orders), <code>sites_at_once</code> (per-site maps
+vectorized on uniform jax), <code>hold</code> (what a model computes once and gives back), all fields of the plan;
+<code>recomputed_names(model)</code></td><td>a product of jets is bilinear; per-site maps are independent; a variable
+is a function of the inputs</td><td><code>37f8c1346</code></td></tr>
+<tr><td>4a</td><td><code>plan, B, account = fitting.plan_within(geometry, batch, x0, memory=...)</code></td><td>what is
+held is exact from shapes; working memory is a fixed part plus a slope times <code>B</code>, read from the
+compiler</td><td><code>90ba40204</code></td></tr>
+<tr><td>5</td><td><code>sampling_variables(..., mesh=)</code> and <code>Plan(mesh=)</code>: the first axis of
+<code>W</code> split over devices; no sample is moved</td><td>the same as 1a, with the parts in parallel</td><td><code>74d867210</code></td></tr>
+<tr><td>Docs</td><td>a warning when a fit runs in float32 on a GPU at jax's default matmul precision;
+<code>docs/howdoi/gpu.md</code>; "Which is faster" for ragged and uniform</td><td>findings B12 to B15 of the design
+session</td><td><code>0811cec13</code></td></tr>
+<tr><td>Follow-ups</td><td>nothing new to say: <code>newton_cg</code> no longer keeps the previous model alive while it builds
+the next, and on jax a call in sequence makes its outputs once (it had a zero-filled copy beside them)</td><td>found by
+checking <code>plan_within</code>'s account against real runs</td><td><code>4144dfdfb</code></td></tr>
+</tbody>
+</table>
+<p>The plan itself and the record of the design session are commit <code>9fbaf7681</code>.</p>
+
+<h2 id="B">B. How to see it working</h2>
+<pre><code>import t3toolbox.fitting as fitting, t3toolbox.manifold as t3m, t3toolbox.optimizers as optimizers
+
+plan, B, account = fitting.plan_within(t3m.MANIFOLD, batch, x0, memory=8e9, hessian='exact')
+print(B, account)                       # the chunk size, and the bytes it predicts: batch, held, working, total
+chunks = batch.chunked(B)               # W = (A, B); padding of weight zero if B does not divide the sample count
+x, stats = optimizers.newton_cg(t3m.MANIFOLD, chunks, x0, hessian='exact', plan=plan)
+
+model = fitting.local_model(t3m.MANIFOLD, chunks, x, hessian='exact', plan=plan)
+print(fitting.recomputed_names(model))  # what an exact Hessian product computes again in every CG iteration</code></pre>
+<p>The runnable versions are in <code>docs/fitting_and_optimization.md</code>, sections 2.5 to 2.8. The tests that
+state each identity:</p>
+<pre><code>python -m pytest tests/test_samples_in_sequence.py tests/test_plan.py tests/test_sampling_first_pairs.py \
+    tests/test_sampling_settings.py tests/test_plan_within.py tests/test_samples_on_devices.py -q</code></pre>
+
+<h2 id="C">C. What looks different in the code</h2>
+<table>
+<thead><tr><th>Where</th><th>What</th></tr></thead>
+<tbody>
+<tr><td><code>backend/sampling/sampling_variables.py</code></td><td>Five new keywords of <code>sampling_variables</code>:
+<code>at_once</code>, <code>first_pairs</code>, <code>over_orders</code>, <code>sites_at_once</code>, <code>mesh</code>.
+Two new sections, "The samples in sequence" and "The samples in parts": the driver slices every argument that carries
+<code>W</code>, calls the engine on the slice, and adds up or writes into place. One frozen record of statics,
+<code>_CallInParts</code>.</td></tr>
+<tr><td><code>backend/sampling/sampling_steps.py</code></td><td>Every step takes one more static, <code>first_pairs</code>,
+and passes it to <code>jet_contract</code>. <code>THREE_OPERAND_STEPS</code> lists the 31 step strings a table may
+name; a test keeps it equal to the literals in the file.</td></tr>
+<tr><td><code>backend/base/contractions.py</code></td><td><code>contract(first=)</code>,
+<code>jet_contract(first_pairs=)</code>. Three operands always run as two pairwise contractions on an explicit path.
+The carried jet of a product is, among jets tied in slots, the one with the most axes. <code>_pairwise_path</code> and
+the unused <code>_grouped_einsum</code> are gone.</td></tr>
+<tr><td><code>backend/base/common.py</code></td><td><code>vary_alike</code>: marks the start of a scan as varying over
+devices, so that jax's check stays on inside <code>shard_map</code>.</td></tr>
+<tr><td><code>backend/optimization/fitting.py</code>, <code>t3toolbox/fitting.py</code></td><td><code>Plan</code> (frozen,
+hashed by value; six fields). <code>fit_variables</code> <strong>requires</strong> <code>plan</code> and takes
+<code>later=</code>. <code>LocalModel.plan</code>. <code>chunked</code> on the batch classes.
+<code>recomputed_names</code>, <code>plan_within</code>. The fixed <code>_HOLD_LIST</code> is gone.</td></tr>
+<tr><td><code>backend/optimization/optimizers.py</code>, <code>t3toolbox/optimizers.py</code></td><td><code>plan=</code>
+on the four optimizers and through the loop; the float32 warning.</td></tr>
+<tr><td><code>tests/</code></td><td>Seven new files: <code>test_samples_in_sequence</code>, <code>test_plan</code>,
+<code>test_sampling_first_pairs</code>, <code>test_sampling_settings</code>, <code>test_plan_within</code>,
+<code>test_samples_on_devices</code>, <code>test_reduced_float32</code>. The suite's one expected failure
+(<code>TestOrderInsideAStep</code>) is rewritten to state the order rule.</td></tr>
+<tr><td><code>docs/</code></td><td><code>howdoi/gpu.md</code> (new); <code>fitting_and_optimization.md</code> sections 2.5 to
+2.8; sections in <code>sampling_variables.md</code>, <code>grouped_contractions.md</code>,
+<code>contributor/contractions_internals.md</code>; glossary rows; the changelog.</td></tr>
+</tbody>
+</table>
+
+<h2 id="D">D. Decisions you might have made differently</h2>
+<table>
+<thead><tr><th>#</th><th>What I did</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>D1</td><td><strong>The names</strong>: <code>at_once</code>, <code>Plan</code>, <code>chunked</code>,
+<code>first</code> and <code>first_pairs</code>, <code>over_orders</code>, <code>sites_at_once</code>, <code>hold</code>,
+<code>mesh</code>, <code>recomputed_names</code>, <code>plan_within</code>. Each was checked against the glossary and
+has a row there.</td><td>Yours. I would look hardest at <code>at_once</code> (a count of trailing axes) and
+<code>recomputed_names</code>.</td><td>A mechanical rename each, cheap before the release.</td></tr>
+<tr><td>D2</td><td><strong><code>fit_variables</code> requires the plan</strong>, with no default, so that a call site
+that forgets it cannot run. About 60 test calls now pass <code>Plan()</code>.</td><td>A default of <code>None</code>,
+and only the test to catch a dropped plan.</td><td>One line.</td></tr>
+<tr><td>D3</td><td><strong>What <code>hold</code> means</strong>: the variables a model computes at its build and gives
+back. A name is skipped where the kind does not have it or no later query reads it; a name that is no variable
+raises. And every query whose held variables nobody keeps (a trial point, the zero reference, the display, the
+model's own methods) now asks the engine for none; before, each materialized arrays sized by the whole sample stack
+and discarded them.</td><td>Keep the old behaviour, where every query returned the hold list it happened to
+compute.</td><td>Low: one helper, <code>_keeping_nothing</code>.</td></tr>
+<tr><td>D4</td><td><strong><code>mesh</code> is refused on jax 0.4.30</strong>, a new limitation, stated in the
+docstring. That jax lacks the function that marks a value as varying over devices, and its older
+<code>shard_map</code> did not finish compiling some ragged calls with jets.</td><td>Support it there with jax's check
+switched off, as the session's prototype did.</td><td>Unknown: the compile hangs would have to be understood.</td></tr>
+<tr><td>D5</td><td><strong><code>plan_within</code> returns plain data and never reshapes</strong>: the plan, the chunk
+size and the predicted bytes (<code>batch + held + working</code>); the user writes <code>batch.chunked(B)</code>. It gives
+up the hold list before it shrinks the chunk, and stops growing the chunk at 4 GB of working memory, a default from
+one kind of GPU.</td><td>Return
+the chunked batch too; or shrink the chunk before giving up the hold list.</td><td>Low.</td></tr>
+<tr><td>D6</td><td><strong>No separate reviewer.</strong> I read each driver and its wiring myself. Each slice's test is
+the identity against the plain call over every variable, and two implementers broke lines on purpose to see that the
+tests notice.</td><td>A reviewer agent per slice.</td><td>A review can still be run on any commit.</td></tr>
+</tbody>
+</table>
+<p>Two you already ruled on, for the record: smallest intermediate as the default order on both backends; padding
+carried by the full weight until the weight on samples is revisited.</p>
+
+<h2 id="E">E. Noticed and left alone</h2>
+<table>
+<thead><tr><th>What</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>With <code>hessian='switch'</code> the default trust radius equals the length of the first Gauss-Newton CG step,
+so rounding decides whether the radius doubles. Changing only the contraction order moved the third loss by 8% in one
+test.</td><td>"The same fit, to rounding" can fail there. An algorithm matter: yours.</td></tr>
+<tr><td>Minibatch draws from a batch split over devices gather silently under <code>use_jit</code> or without a mesh
+(<code>batch.take</code> picks by global index).</td><td>Documented as unsupported. Per-device draws would change the
+stochastic optimizers.</td></tr>
+<tr><td><code>batch.chunked</code> on an already split batch gathers when the chunk count is not a multiple of the
+device count, or when it pads.</td><td>Documented: chunk first, split after.</td></tr>
+<tr><td>The session's harness (<code>design_session_2026-12/harness/</code>) sets prototype hooks and calls
+<code>fit_variables</code> without a plan.</td><td>It runs on the commit it was written for; porting it to the library's
+own settings is the first step of the measured plan.</td></tr>
+<tr><td>Stale or false text met on the way: <code>t3toolbox/optimizers.py</code> calls uniform "the speed path";
+<code>docs/user_guide.rst</code> describes <code>optimizers.least_squares_problem</code>, which does not exist; the
+glossary says the identity regularizer is scaled by <code>batch/n</code> in minibatch steps and the code does not;
+adam's manifold warning points one frame too high.</td><td>Small docs fixes, not made.</td></tr>
+<tr><td>From the design session, still open: ragged reached a relative error of 0.70 where uniform reached 0.97 in the
+same 15 Newton steps of one ledger run; the order rules were never measured on the exact Hessian
+product.</td><td>The first may be a real difference between the layers' warm starts.</td></tr>
+</tbody>
+</table>
+
+<h2 id="F">F. What is not done</h2>
+<table>
+<thead><tr><th>What</th><th>Why not</th><th>What it needs</th></tr></thead>
+<tbody>
+<tr><td>The measured plan (slice 4b)</td><td>Its value can only be judged by timing on real hardware.</td><td>A GPU
+machine; the harness ported first.</td></tr>
+<tr><td>One compiled program per engine call, as a default (slice B)</td><td>Run time is never worse, compile time is
+about the same, and a ladder padded alike would compile more until masks are data.</td><td>Whole-fit compile ledgers
+on a GPU.</td></tr>
+<tr><td>Running what was built on real GPUs</td><td>The pod was stopped before the building began.</td><td>An hour on
+the pod: <code>plan_within</code>'s account against real peaks; a sharded fit on four GPUs; the exact product under
+the order rules.</td></tr>
+<tr><td>The padded rank ladder and masks as data</td><td>Your decision: its own arc.</td><td></td></tr>
+<tr><td>A weight on the samples</td><td>Your decision: after this arc. <code>PLAN.md</code>, "To revisit".</td><td></td></tr>
+<tr><td>The typed sampling wrappers (<code>x.apply</code>, <code>t3_probe</code>, …) do not take the new
+keywords</td><td>Kept out so that ad hoc sampling stays as it is; the engine function takes them.</td><td>A mechanical
+slice, if wanted.</td></tr>
+</tbody>
+</table>
+
+<h2 id="G">G. How it was checked</h2>
+<table>
+<thead><tr><th>Slice</th><th>Its own test</th><th>The gate before its commit</th></tr></thead>
+<tbody>
+<tr><td>1a</td><td>every variable, every <code>k</code>, three kinds, both layouts, stacks, jets, held variables, open
+legs, messages: equal to the plain call</td><td>affected: 2,838 passed (one unrelated order-dependent test of mine
+failed and was fixed)</td></tr>
+<tr><td>1b</td><td>every call of <code>fit_variables</code> read from the source and reached by a fit; what each engine
+call received; the fit on a chunked batch equals the plain fit</td><td>affected: 636 passed; docs check clean</td></tr>
+<tr><td>2</td><td>every pair at every step gives the default's values; all 31 strings reached; numpy never runs three
+operands in one piece; a numpy regression check of 32 cases, none slower than before</td><td>affected: 1,860 passed;
+docs check clean</td></tr>
+<tr><td>3</td><td>both jet forms, sites at once, extended and empty hold lists: the same values; the sweeps saved per
+exact product counted through the engine's rows</td><td>affected: 1,022 passed, then 528 after the follow-up; docs
+check clean</td></tr>
+<tr><td>4a</td><td>predicted working memory within 15% of XLA's figure and of the measured numpy peak; held bytes
+exact</td><td>affected: 637 passed; docs check clean</td></tr>
+<tr><td>5</td><td>on four pretend CPU devices: every variable, values and where each array lives; no all-gather in the
+compiled program; short Newton fits</td><td>affected: 2,537 passed; docs check clean</td></tr>
+<tr><td>Follow-ups</td><td>the previous model's arrays are gone before the next build (weak references); peak growth of an
+eager call over its output size fell from 2.0 to 1.0; <code>plan_within</code>'s account within 1% of XLA's figure</td><td>affected:
+1,047 passed; docs check clean; the sharding tests rerun on the final tree</td></tr>
+</tbody>
+</table>
+<p>The full suite was not run after the last slice; CI runs it on each push. The implementers ran on Claude Opus 5.6
+and I planned, read and committed; the first three commits name only Fable 5.2 in their trailer, the later ones
+both.</p>
+
+</main>
+</body>
+</html>
