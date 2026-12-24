@@ -33,6 +33,72 @@ the slices built on 2026-12-24, with the choices the maintainer might have made 
 | B | One compiled program per engine call, as a setting | not started as a setting. A call in sequence and a call with a mesh are each one compiled program already (2026-12-24); the plain call is not. Decide the default from whole-fit ledgers on a GPU |
 | Docs | Ragged against uniform; the float32 warning and the two GPU settings | done 2026-12-24 (`docs/howdoi/gpu.md`, `ragged_uniform.md`, the warning in `t3toolbox/optimizers.py`) |
 
+## Next: decided by the maintainer on 2026-12-24, after the report
+
+He read `REPORT_2026-12-24.html` and answered it. In his order of work:
+
+1. **The measured plan (slice 4b): "Let's do this next."**
+2. **One compiled program per engine call (slice B): "Let's do this too."**
+3. **Run what was built on real GPUs.** He starts a runpod (the last one: four A100 80 GB, reached by ssh; ask him
+   for the command). What to run there: `plan_within`'s account against real peaks; a sharded fit on four GPUs; the
+   order rules on the exact Hessian product; whole-fit compile ledgers for slice B; then the measured plan itself.
+   The harness of `design_session_2026-12/harness/` must first be ported: it sets prototype hooks and calls
+   `fit_variables` without a plan; the library now has every setting as an argument.
+4. **The default trust radius: a little larger.** His words: "Make the default trust region radius a little larger,
+   like R=1.1*R0." Reason: today the default equals the length of the first Gauss-Newton CG step, so rounding decides
+   whether that step counts as reaching the boundary (see "Not measured, and noticed"). A change of a default of the
+   algorithm, his decision; not built yet. Then the test `tests/test_plan.py` that sets `tr_radius0` to stay off the
+   tie can go back to the default.
+5. **Why ragged reached 0.70 where uniform reached 0.97** (his question; the facts and his test are in the section
+   "The ledger question" below).
+6. **The name `at_once`.** He finds it possibly opaque and asked for options; `chunk_ndim`, `n_chunk_axes` and
+   `axes_at_once` were put to him, with `chunk_ndim` recommended. If he picks none, the name stays and the examples
+   teach it. A rename is mechanical: the engine keyword, the plan's field, docs, tests.
+7. **Noted for later, not now:** minibatch draws from a batch split over devices (they gather silently under
+   `use_jit`; per-device draws would change the stochastic optimizers); the stale or false text met on the way
+   (`t3toolbox/optimizers.py` calls uniform "the speed path"; `docs/user_guide.rst` describes
+   `optimizers.least_squares_problem`, which does not exist; the glossary says the identity regularizer is scaled by
+   `batch/n` in minibatch steps and the code does not; adam's manifold warning points one frame too high; the
+   `_parse_arguments` docstring says `fit_variables` calls it).
+
+His other answers: `fit_variables` requiring the plan, `mesh` refused on jax 0.4.30, `plan_within` returning plain
+data, and no separate reviewer: all "Ok". What `hold` means (D3 of the report) he asked to have explained with
+examples; that was answered in conversation, and he has not yet said whether it matches what he wants.
+
+**How to write about performance, his words:** "I want to be careful with phrases like 'Run time is never worse'.
+Other agents without your context may interpret this too harshly and reject any microscopic increase in run time.
+For example, if before it takes 1 second and after it takes 1.001 seconds, that is not a fail, that is noise. And
+even if it takes a little bit more time and the cost is real, if the difference is small it is probably not worth
+making an exception." So a note says what was measured and by how much, and a small cost is not a reason for a
+special case.
+
+### The ledger question
+
+One whole-fit run of the design session (`design_session_2026-12/harness/fit_ledger.py`, results in
+`results.tar.gz`: `ledger.jsonl`, `ledger_ragged.jsonl` and the other `ledger_*`), medium ladder:
+
+- **The problem:** a random T3 target, `d = 8`, every mode size 128, Tucker ranks 16, TT ranks (1, 16, ..., 16, 1);
+  apply kind without jets; 200,000 samples, each a unit-norm Gaussian vector per mode; data = the target's applies
+  plus noise of 1e-3 of their rms; seed 0. **The same target and the same data in every run.**
+- **The fit:** rank continuation over the levels 4, 8, 12, 16 (Tucker ranks all `r`, TT ranks (1, r, ..., r, 1)); the
+  first level starts at the zero tensor, each later one at the previous solution padded with zeros
+  (`X.resize`); `newton_cg(MANIFOLD, ..., max_newton=15, use_jit=True)`, Gauss-Newton, all other arguments default.
+  Every level used all 15 steps.
+- **The numbers are training errors** (rms of the residual over rms of the data, on the 200,000 samples fitted);
+  there was no validation set.
+- **Results, by level:** ragged 0.96, 0.90, 0.82, 0.70. Uniform 0.99, 0.98, 0.98, 0.97, and the same to two digits in
+  four uniform variants (padded per level, padded alike, true float32, and numpy on the CPU without jit). The small
+  ladder (`d = 6`, mode size 64, true rank 8, 20,000 samples, uniform only): 0.90, 0.80, 0.70, 0.57.
+- **What that already says:** the four uniform runs agree with each other on the same data, so the gap is between the
+  layers, not run-to-run noise; and it is there at the first level (0.96 against 0.99), which starts from zero with no
+  earlier level's solution, so it is not only the padded warm start. Nothing here separates "a different but
+  legitimate start frame at the zero tensor, in fits far from converged" from "a bug".
+- **His hypotheses:** the tensor is not compressible at these ranks and 0.7 is overfitting; natural variation;
+  differences in the warm start; a bug. **His test:** keep the problem, draw new random data, re-fit both ways, and
+  see whether the difference is within the variation. To add: a validation set; the same at one level from the zero
+  start only; more Newton steps, to see whether the two layers meet when converged; and the start frames of the two
+  layers at the zero tensor compared directly. It needs no GPU at a smaller size.
+
 ## What is settled
 
 The maintainer's words are quoted. Everything else on this page is the orchestrating session's, and is his to change.
@@ -128,7 +194,7 @@ and under `jit` (`tests/test_dispatch.py`).
 - `contract` takes the first pair of a three-operand contraction and always runs two pairwise contractions (never
   one multi-operand einsum: that was the 10 to 55 times slowdown on numpy in 2026-06).
 - `jet_contract` passes it on; a product of jets carries, among jets tied in slots, the operand with the most axes
-  (the one with a stack `K`): never worse, 3.7 times faster at most (B5).
+  (the one with a stack `K`): no difference with one direction, 3.7 times faster at most with a stack of 8 (B5).
 - The engine takes a table from step string to first pair; a step not in it follows the backend's rule.
 - The default rule: **smallest intermediate on both backends** (ties to fewer multiplications), approved by the
   maintainer on 2026-12-24 ("Smallest intermediate on both backends is good; approved"). He had first agreed to "the fixed pair with the best worst case" for numpy, which in the measurements was pair
@@ -178,7 +244,7 @@ The same driver with `shard_map` and a `psum` on the sums. Measured: 3.9 to 4.0 
 
 ### B. One compiled program per engine call
 
-Run time: never slower. Compile time: about the same as today's many small programs (one call compiles in 2 to 3 s,
+Run time: no slower in any case considered, and for small fits less (the per-operation dispatch goes). Compile time: about the same as today's many small programs (one call compiles in 2 to 3 s,
 B20; a rank level has eight or nine distinct engine calls and compiles for 15 to 28 s today, B18). One realistic
 loss: a program with the mask contents fixed in it recompiles when the ranks change at the same padded widths, where
 today's small programs are reused (about 30 compiles per level in place of 300). So: build it as a setting once 1a's

@@ -16,7 +16,8 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   **`dev/units/performance_options/PLAN.md`**: read it first; it has the table of slices and where each stands. Built and pushed: chunks (`at_once`, `Plan`, `batch.chunked`), the order of
   contractions (`first`, `first_pairs`; default: smallest intermediate), `over_orders`, `sites_at_once`, `hold`, `plan_within`, sharding (`mesh`), the float32 warning and the GPU page.
   The report of that work, with the choices the maintainer might have made differently: `dev/units/performance_options/REPORT_2026-12-24.html`.
-  **Not built, and needing a GPU machine to judge:** the measured plan (slice 4b) and the default for one compiled program per engine call (slice B); nothing built has been run on a GPU.
+  **Next, by the maintainer's word of 2026-12-24 (PLAN.md, section "Next"):** the measured plan (slice 4b), then one compiled program per engine call (slice B), with a runpod he starts;
+  a slightly larger default trust radius; and the question why ragged and uniform fits differed in one ledger run. Nothing built has been run on a GPU yet.
   Later arcs by his word: the padded rank ladder with masks as data; a weight on the samples.
 - Ready to start beside it: U12, U17's rewrites (he sees two or three sketches first).
 
