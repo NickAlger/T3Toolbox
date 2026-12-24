@@ -1,5 +1,6 @@
 """The warning of the frontend optimizers for float32 on a GPU at jax's default matmul precision. No GPU is needed: the
 condition takes the device kind and the setting as arguments, and what a fit passes to it is recorded."""
+import os
 import unittest
 import warnings
 from unittest import mock
@@ -82,7 +83,8 @@ class TestReducedFloat32(unittest.TestCase):
                         self.assertEqual(len(caught), 1)
                         self.assertTrue(str(caught[0].message).startswith(who + ':'))
                         self.assertIn('jax_enable_x64', str(caught[0].message))
-                        self.assertEqual(caught[0].filename, __file__)   # points at the caller's line
+                        if not os.environ.get('T3TOOLBOX_TYPE_TEST_MODE'):   # that mode wraps every function,
+                            self.assertEqual(caught[0].filename, __file__)   # which adds a frame: else the caller's line
         finally:
             jax.config.update('jax_default_matmul_precision', before)
             jax.config.update('jax_enable_x64', before_x64)

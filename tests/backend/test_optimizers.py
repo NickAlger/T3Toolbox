@@ -1122,7 +1122,9 @@ class TestTrustRegionNewton(unittest.TestCase):
         self.assertFalse(h[-1]['converged'])
         self.assertIs(h[-1]['tr_accepted'], False)
         self.assertTrue(all(row['tr_accepted'] for row in h[:-1]))                  # the floor fired at the FIRST rejection
-        self.assertLessEqual(abs(_pred(h[-1])), 10.0 * _resolution(problem, h[-1]))
+        # The library's resolution reads r at the model's frame; this one is by hand from the row. At the floor r is
+        # rounding noise, so the two agree to a factor, not to digits: twice the library's factor of 10.
+        self.assertLessEqual(abs(_pred(h[-1])), 2.0 * 10.0 * _resolution(problem, h[-1]))
 
     def test_floor_b_near_stationary_start(self):
         """(b) A misspecified fit already at its floor: the first trial is rejected and its predicted change is
