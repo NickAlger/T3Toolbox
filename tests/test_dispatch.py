@@ -1712,6 +1712,60 @@ class TestDispatch(unittest.TestCase):
                             self.assertLessEqual(norm(np.asarray(x) - y), 1e-11 * norm(y))
         _release_jax_programs()
 
+    @staticmethod
+    def _sampling_calls(x):
+        """(name, a function of ``x``, of the arrays it takes and of keywords) for every sampling method of ``x``, of its frame and of a
+        tangent; and the arrays. ``x`` in numpy, on either layer."""
+        rng = np.random.default_rng(4)
+        uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
+        ww = tuple(rng.standard_normal((3, N)) for N in x.shape)                        # W = (3,)
+        index = tuple(rng.integers(0, N, size=3) for N in x.shape)
+        ww, index = (ut3.PackedVectors.pack(ww), np.stack(index)) if uniform else (ww, index)
+        frame = t3m.MANIFOLD.base_point(x).frame
+        arrays = dict(x=x, v=t3m.MANIFOLD.randn(frame), directions=t3m.COREWISE.randn(x))
+        calls = []
+        for kind, sample in (('probe', ww), ('apply', ww), ('entries', index)):
+            arrays[kind], arrays['c_' + kind] = sample, getattr(x, kind)(sample)        # the c of the transposes: the values
+            for name, of, given in ((kind, 'x', ()), (kind + '_corewise_transpose', 'x', ('c_' + kind,)),
+                                    (kind + '_corewise_tangent', 'x', ('directions',)),
+                                    (kind + '_corewise_hessian', 'x', ('c_' + kind, 'directions')),
+                                    (kind, 'v', ()), (kind + '_transpose', 'frame', ('c_' + kind,))):
+                def run(a, name=name, of=of, given=(kind,) + given, **keywords):
+                    owner = a['v'].frame if of == 'frame' else a[of]
+                    return getattr(owner, name)(*(a[key] for key in given), **keywords)
+                calls.append((of + '.' + name, run))
+        return calls, arrays
+
+    def test_the_sampling_methods_take_compiled(self):
+        """Every one gives the keyword to the engine, and numpy ignores it. On jax: numpy's values either way, and no program with
+        ``compiled=False``."""
+        import t3toolbox.backend.sampling.sampling_variables as sv
+        on_jax_too = ('x.probe', 'x.apply', 'x.entries', 'x.probe_corewise_transpose', 'x.apply_corewise_transpose',
+                      'x.entries_corewise_transpose', 'v.probe', 'frame.apply_transpose')
+        for x in (self.x_np, ut3.UniformTuckerTensorTrain.from_t3(self.x_np)):
+            calls, arrays = self._sampling_calls(x)
+            self.assertEqual(len(calls), 18)
+            arrays_jax = jax.tree_util.tree_map(jnp.asarray, arrays)
+            for name, run in calls:
+                expected = jax.tree_util.tree_leaves(run(arrays))
+                with self.subTest(layer=type(x).__name__, name=name):
+                    for compiled in (True, False):
+                        with unittest.mock.patch.object(sv, 'sampling_variables', wraps=sv.sampling_variables) as engine:
+                            got = jax.tree_util.tree_leaves(run(arrays, compiled=compiled))
+                        self.assertEqual([call.kwargs['compiled'] for call in engine.call_args_list], [compiled])
+                        for a, b in zip(got, expected):
+                            np.testing.assert_array_equal(a, b)
+                    for compiled in (True, False) if name in on_jax_too else ():
+                        with unittest.mock.patch.object(sv, '_program_in_sequence', wraps=sv._program_in_sequence) as program:
+                            got = run(arrays_jax, compiled=compiled)
+                        self.assertEqual(program.call_count, int(compiled))
+                        self._leaves_all_jax(got)
+                        got = jax.tree_util.tree_leaves(got)
+                        self.assertEqual(len(got), len(expected))
+                        for a, b in zip(got, expected):
+                            self.assertLessEqual(norm(np.asarray(a) - b), 1e-11 * norm(b))
+        _release_jax_programs()
+
     def test_the_gradient_of_the_objective_through_the_engine(self):
         """``jax.grad`` of ``f`` with respect to the cores of a corewise point, eager and inside ``jax.jit``, is the engine's ``g``
         on numpy; the call is then a part of jax's trace, and makes no program of its own."""

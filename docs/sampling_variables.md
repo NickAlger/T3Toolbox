@@ -383,6 +383,9 @@ modes when the calls are few or keep changing shape, or when a ragged call on th
 - **Memory.** On one CPU (6 modes of size 40, rank 8, 300,000 samples, one run each) a ragged call as one program took 2.1 to 2.7 times
   the peak memory of `compiled=False`, and a uniform one 0.7 to 0.95 times. It has not been measured on a GPU.
 
+The sampling methods that call the engine (`probe`, `apply`, `entries`, their corewise derivatives, and the transposes of a frame) take the
+same keyword: `x.probe(ww, compiled=False)`.
+
 The setting concerns a call that contracts all its samples at once, on one device. A call in chunks or over several devices (the next two
 sections) is one program whatever it says, and numpy ignores it.
 

@@ -653,6 +653,8 @@ class T3Frame(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, tilde
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'T3Cotangent',
         Spec(frame='F'),
@@ -674,6 +676,9 @@ class T3Frame(common.ExplicitEquality):
         ``sum_over_samples=True`` the stack ``W`` is summed; with ``False`` each sample's covector is kept, a stack
         ``W + K``. The Riemannian gradient of a least-squares misfit with residual ``r`` is
         ``MANIFOLD.riesz(frame.probe_transpose(ww, r))``. See :doc:`/batching_and_stacking` §11.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
         Examples
         --------
@@ -697,7 +702,7 @@ class T3Frame(common.ExplicitEquality):
                         notes=packing._notes('ragged', None, ww=ww, c=c))
         packing._require_jet_slots(s['F_in'], 'ww', 'T3Frame.probe_transpose')
         V, H = probing.tv_probe_transpose(self.data, ww, c, order=order, sum_over_samples=sum_over_samples,
-                                          incoming_left=incoming_left, incoming_right=incoming_right)
+                                          incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
         return T3Cotangent(self, (V, H))
 
     def apply_transpose(
@@ -714,6 +719,8 @@ class T3Frame(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'T3Cotangent',
         Spec(frame='F'),
@@ -727,6 +734,9 @@ class T3Frame(common.ExplicitEquality):
         """The transpose ``Jᵀ c`` of :py:meth:`T3Tangent.apply` at this frame: a covector.
 
         As :py:meth:`probe_transpose`, for the all-modes contraction: ``(Jᵀ c).pair(v) = Σ c · v.apply(ww)``.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
         Examples
         --------
@@ -744,7 +754,7 @@ class T3Frame(common.ExplicitEquality):
                         notes=packing._notes('ragged', None, ww=ww))
         packing._require_jet_slots(s['F_in'], 'ww', 'T3Frame.apply_transpose')
         V, H = apply.tv_apply_transpose(self.data, ww, c, order=order, sum_over_samples=sum_over_samples,
-                                        incoming_left=incoming_left, incoming_right=incoming_right)
+                                        incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
         return T3Cotangent(self, (V, H))
 
     def entries_transpose(
@@ -763,6 +773,8 @@ class T3Frame(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'T3Cotangent',
         Spec(frame='F'),
@@ -776,10 +788,13 @@ class T3Frame(common.ExplicitEquality):
         """The transpose ``Jᵀ c`` of :py:meth:`T3Tangent.entries` at this frame: a covector.
 
         As :py:meth:`apply_transpose`, with unit vectors at ``index``: ``(Jᵀ c).pair(v) = Σ c · v.entries(index)``.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
         """
         match_types(T3Frame.entries_transpose, locals(), notes=packing._notes('ragged', None, index=index))
         V, H = entries.tv_entries_transpose(self.data, index, c, sum_over_samples=sum_over_samples,
-                                            incoming_left=incoming_left, incoming_right=incoming_right)
+                                            incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
         return T3Cotangent(self, (V, H))
 
 
@@ -1934,6 +1949,8 @@ class T3Tangent(_CoordinatesAtFrame):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         Tuple[NDArray, ...], Spec(name='z', space='P⊗V_i*', len='d', elm_shape='F+W+K+C+[(rL[0],)]+(N[i],)+[(rR[d],)]')
     ]:
@@ -1948,6 +1965,9 @@ class T3Tangent(_CoordinatesAtFrame):
 
         Raises ``TypeError`` if ``ww`` is not a tuple or list of ``d`` arrays, and ``ValueError`` if they are
         inconsistent with each other or with the shape.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
         Examples
         --------
@@ -1969,7 +1989,7 @@ class T3Tangent(_CoordinatesAtFrame):
                         notes=packing._notes('ragged', None, ww=ww))
         packing._require_jet_slots(s['F_in'], 'ww', 'T3Tangent.probe')
         return probing.tv_probe(self.frame.data, self.coordinates, ww, order=order,
-                                incoming_left=incoming_left, incoming_right=incoming_right)
+                                incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
 
     def apply(
             self,
@@ -1983,10 +2003,15 @@ class T3Tangent(_CoordinatesAtFrame):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')]:
         """Contract the vector's tensor with ``ww`` in every mode (``J v``); stacked ``W + K + C``.
 
         The tangent twin of :py:meth:`.TuckerTensorTrain.apply`; the adjoint is :py:meth:`T3Frame.apply_transpose`.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
         Examples
         --------
@@ -2004,7 +2029,7 @@ class T3Tangent(_CoordinatesAtFrame):
                         notes=packing._notes('ragged', None, ww=ww))
         packing._require_jet_slots(s['F_in'], 'ww', 'T3Tangent.apply')
         return apply.tv_apply(self.frame.data, self.coordinates, ww, order=order,
-                              incoming_left=incoming_left, incoming_right=incoming_right)
+                              incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
 
     def entries(
             self,
@@ -2019,10 +2044,15 @@ class T3Tangent(_CoordinatesAtFrame):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')]:
         """Entries of the vector's tensor at ``index`` (numpy's multi-index), without forming it; stacked
         ``W + K + C``. The tangent twin of :py:meth:`.TuckerTensorTrain.entries`; the adjoint is
         :py:meth:`T3Frame.entries_transpose`.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
         Examples
         --------
@@ -2037,7 +2067,7 @@ class T3Tangent(_CoordinatesAtFrame):
         """
         match_types(T3Tangent.entries, locals(), notes=packing._notes('ragged', None, index=index))
         return entries.tv_entries(self.frame.data, self.coordinates, index,
-                                  incoming_left=incoming_left, incoming_right=incoming_right)
+                                  incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
 
     # ---- augmented frames --------------------------------------------------------------------------------------------
     def align_augmented(

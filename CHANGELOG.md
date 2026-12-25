@@ -537,9 +537,10 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **On jax a call of the sampling engine is one compiled program**, where each of its operations was compiled by itself: `sampling_variables`, and the sampling functions,
   their transposes and Hessians, which call it. For one rank level of a fit, on one kind of GPU (NVIDIA A100), the engine calls outside CG compiled 5 programs in 2.9 s where
   they compiled 16 in 4.7 s (ragged), and 7 in 2.8 s where they compiled 31 in 5.0 s (uniform). A call at new shapes compiles again, and on the uniform layout also one
-  with new masks. `compiled=False`, of `sampling_variables` and of a `Plan`, runs the call operation by operation as before: for a ragged tensor with many modes whose calls
-  are few or keep changing shape (one CPU, probes with first-order jets: 22.7 s to compile at 64 modes, against about 5 s), or when a ragged call on the whole
-  sample stack must fit in memory (one CPU: 2.1 to 2.7 times the peak as one program). See `docs/sampling_variables.md`, "On jax a call is one compiled program".
+  with new masks. `compiled=False`, of `sampling_variables`, of the sampling functions and methods (`x.probe(ww, compiled=False)`) and of a `Plan`, runs the call
+  operation by operation as before: for a ragged tensor with many modes whose calls are few or keep changing shape (one CPU, probes with first-order jets: 22.7 s to
+  compile at 64 modes, against about 5 s), or when a ragged call on the whole sample stack must fit in memory (one CPU: 2.1 to 2.7 times the peak as one program). See
+  `docs/sampling_variables.md`, "On jax a call is one compiled program".
 - **`newton_cg(use_jit=True)` compiles each part of a step as one program**, where only CG was one: the frame at the new point, the gradient with its Riesz image, the inner
   products and quadratic forms, the curvature data, the retraction, the objective at a trial point and the frame of the zero reference. For one rank level of a Gauss-Newton fit (six modes of size 40, TT
   ranks 3 to 4, 20,000 applies; one CPU) jax compiled 14 programs where it compiled 138 (ragged; the level took 8.0 s instead of 13.6 s), and 14 where it compiled 280

@@ -1125,6 +1125,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+C+[(r[0],)]+[(r[d],)]')]:
         """Entry/entries of the represented dense tensor at ``index``, evaluated without forming it: the uniform twin of
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries` (one call of
@@ -1141,6 +1143,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         ``tuple(index)``, of shape ``W + C``. An index has no edge: nothing is padded, and a negative coordinate counts
         from its mode's own size, not from the padded ``N``. Every way of asking for entries, ragged and uniform:
         ``docs/entries_apply_probe.md``, "The ways of asking for entries". Precondition-free (exact for any cores).
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
         Raises
         ------
@@ -1172,7 +1177,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """
         match_types(UniformTuckerTensorTrain.entries, locals(),
                     notes=_sample_notes(self.shape, self.N, (), index=index))
-        return ut3_sampling.ut3_entries(self.data, index, incoming_left=incoming_left, incoming_right=incoming_right)
+        return ut3_sampling.ut3_entries(self.data, index, incoming_left=incoming_left, incoming_right=incoming_right,
+                                        compiled=compiled)
 
     def apply(
             self,
@@ -1189,6 +1195,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r[0],)]+[(r[d],)]')]:
         """Contract the represented tensor with vectors in **all** modes, without forming it: the uniform twin of
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply` (one call of
@@ -1201,6 +1209,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         ``ww`` is a :py:class:`~.PackedVectors` of this tensor's mode sizes and width ``N``: ``PackedVectors.pack(ww,
         N=x.N)`` from the ragged input jets (with ``order=order`` when their jet sizes differ by mode). Precondition-free
         (exact for any cores).
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
         Raises
         ------
@@ -1229,7 +1240,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.apply')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww))
         return ut3_sampling.ut3_apply(self.data, ww.array, order=order,
-                                      incoming_left=incoming_left, incoming_right=incoming_right)
+                                      incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
 
     def probe(
             self,
@@ -1246,6 +1257,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'PackedVectors',
         Spec(name='array',      space='P⊗V_i*', shape='(d,)+F+W+C+[(r[0],)]+(N,)', real='(N[i],)'),
@@ -1266,6 +1279,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         result is a ``PackedVectors`` of this tensor's mode sizes, ``(d,) + F + W + C + (N,)``; ``.unpack()`` gives the
         ``d`` arrays of the ragged method, ``F + W + C + (Ni,)``. The probe stack ``W``
         (on ``ww``) is frame-inner with the T3 stack ``C``. Precondition-free.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
         Raises
         ------
@@ -1299,7 +1315,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         _require_right_leg_closed(incoming_right, 'UniformTuckerTensorTrain.probe')
         return PackedVectors(ut3_sampling.ut3_probe(self.data, ww.array, order=order,
                                                     incoming_left=incoming_left,
-                                                    incoming_right=incoming_right), self.shape)
+                                                    incoming_right=incoming_right, compiled=compiled), self.shape)
 
     # --------------------------------------------------------- corewise (non-manifold) sampling transposes
     def apply_corewise_transpose(
@@ -1321,6 +1337,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
         Spec(name='coordinates.dB',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)',    real='(mn[i], N[i])'),
@@ -1343,6 +1361,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Gauss-Newton gradient when ``c = M r``); ``False`` keeps ``W`` as a leading stack. ``ww`` is refused as in
         :py:meth:`apply`; ``c`` given as a ``PackedVectors`` raises a ``TypeError`` (it has no mode axis: its ``.array``
         is meant).
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
         See Also
         --------
@@ -1373,7 +1394,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         return self._cotangent(ut3_sampling.ut3_apply_corewise_transpose(self.data, ww.array, c, order=order,
                                                                          sum_over_samples=sum_over_samples,
                                                                          incoming_left=incoming_left,
-                                                                         incoming_right=incoming_right))
+                                                                         incoming_right=incoming_right, compiled=compiled))
 
     def entries_corewise_transpose(
             self,
@@ -1388,6 +1409,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
         Spec(name='coordinates.dB',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)',    real='(mn[i], N[i])'),
@@ -1399,13 +1422,16 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """Corewise transpose of :py:meth:`entries`: the derivative of ``⟨c, entries(index)⟩`` in the supercores (the
         one-hot :py:meth:`apply_corewise_transpose`, scattering ``c`` at ``index``). ``index`` is one integer array
         ``(d,) + W``, as for :py:meth:`entries` (a tuple or a list is refused, naming ``packing.pack_index``); ``c`` one
-        array. See :py:meth:`apply_corewise_transpose` for what is returned and ``sum_over_samples``."""
+        array. See :py:meth:`apply_corewise_transpose` for what is returned and ``sum_over_samples``.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UniformTuckerTensorTrain.entries_corewise_transpose, locals(),
                     notes=_sample_notes(self.shape, self.N, (), index=index, c_array=c))
         return self._cotangent(ut3_sampling.ut3_entries_corewise_transpose(self.data, index, c,
                                                                            sum_over_samples=sum_over_samples,
                                                                            incoming_left=incoming_left,
-                                                                           incoming_right=incoming_right))
+                                                                           incoming_right=incoming_right, compiled=compiled))
 
     def probe_corewise_transpose(
             self,
@@ -1429,6 +1455,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, tilde
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
         Spec(name='coordinates.dB',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)',    real='(mn[i], N[i])'),
@@ -1442,7 +1470,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         :py:class:`~.PackedVectors` of this tensor's mode sizes and ``N`` (``c`` as :py:meth:`probe` returns it, or
         ``dataclasses.replace(z, array=...)`` of it), each refused as in :py:meth:`probe`.
         See :py:meth:`apply_corewise_transpose` for what is returned and ``sum_over_samples``, and for the boundary
-        legs; the right leg cannot be open here, as for :py:meth:`probe`."""
+        legs; the right leg cannot be open here, as for :py:meth:`probe`.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UniformTuckerTensorTrain.probe_corewise_transpose, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe_corewise_transpose')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww, c=c))
@@ -1450,7 +1481,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         return self._cotangent(ut3_sampling.ut3_probe_corewise_transpose(self.data, ww.array, c.array, order=order,
                                                                          sum_over_samples=sum_over_samples,
                                                                          incoming_left=incoming_left,
-                                                                         incoming_right=incoming_right))
+                                                                         incoming_right=incoming_right, compiled=compiled))
 
     def _cotangent(
             self,
@@ -1537,6 +1568,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'PackedVectors',
         Spec(name='array',      space='P⊗V_i*', shape='(d,)+F+W+K+C+[(r[0],)]+(N,)', real='(N[i],)'),
@@ -1555,14 +1588,18 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         shapes and masks. The uniform mirror of
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe_corewise_tangent`.
         ``ww`` is a :py:class:`~.PackedVectors`, as for :py:meth:`probe`, and the result is one: this
-        tensor's mode sizes, ``(d,) + F + W + K + C + (N,)``."""
+        tensor's mode sizes, ``(d,) + F + W + K + C + (N,)``.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UniformTuckerTensorTrain.probe_corewise_tangent, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe_corewise_tangent')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww))
         _require_right_leg_closed(incoming_right, 'UniformTuckerTensorTrain.probe_corewise_tangent')
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.probe_corewise_tangent')
         z = ut3_sampling.ut3_probe_corewise_tangent(self.data, ww.array, directions, order=order,
-                                                    incoming_left=incoming_left, incoming_right=incoming_right)
+                                                    incoming_left=incoming_left, incoming_right=incoming_right,
+                                                    compiled=compiled)
         return PackedVectors(z, self.shape)
 
     def probe_corewise_hessian(
@@ -1595,6 +1632,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot, tilde, tilde_dot
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
         Spec(name='coordinates.dB',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)',    real='(mn[i], N[i])'),
@@ -1612,7 +1651,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
         With a boundary leg open, ``c`` carries it as the value does, and the result contracts it; a closed leg takes
         its vector as the value does. The right leg cannot be open here, as for :py:meth:`probe`. See
-        :doc:`/boundary_legs`."""
+        :doc:`/boundary_legs`.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UniformTuckerTensorTrain.probe_corewise_hessian, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe_corewise_hessian')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww, c=c))
@@ -1621,7 +1663,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         return self._cotangent(ut3_sampling.ut3_probe_corewise_hessian(self.data, ww.array, c.array, directions, order=order,
                                                                        sum_over_samples=sum_over_samples,
                                                                        incoming_left=incoming_left,
-                                                                       incoming_right=incoming_right))
+                                                                       incoming_right=incoming_right, compiled=compiled))
 
     def apply_corewise_tangent(
             self,
@@ -1647,16 +1689,22 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[NDArray, Spec(name='J v', space='P', shape='F+W+K+C+[(r[0],)]+[(r[d],)]')]:
         """The corewise forward derivative of :py:meth:`apply` on supercores, as :py:meth:`probe_corewise_tangent`. The
         uniform mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_tangent`. ``ww``
-        is a :py:class:`~.PackedVectors`, as for :py:meth:`apply`."""
+        is a :py:class:`~.PackedVectors`, as for :py:meth:`apply`.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UniformTuckerTensorTrain.apply_corewise_tangent, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.apply_corewise_tangent')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww))
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.apply_corewise_tangent')
         return ut3_sampling.ut3_apply_corewise_tangent(self.data, ww.array, directions, order=order,
-                                                       incoming_left=incoming_left, incoming_right=incoming_right)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right,
+                                                       compiled=compiled)
 
     def apply_corewise_hessian(
             self,
@@ -1685,6 +1733,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
         Spec(name='coordinates.dB',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)',    real='(mn[i], N[i])'),
@@ -1696,7 +1746,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """The corewise Hessian of :py:meth:`apply` on supercores, as :py:meth:`probe_corewise_hessian`. ``ww`` is a
         :py:class:`~.PackedVectors`, as for :py:meth:`apply`; ``c`` one array (a ``PackedVectors`` there raises a
         ``TypeError``: it has no mode axis). It is the Hessian of ``phi_c(x) = <c, z(x)>``, not of a fit; at
-        ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
+        ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UniformTuckerTensorTrain.apply_corewise_hessian, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.apply_corewise_hessian')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww, c_array=c))
@@ -1704,7 +1757,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         return self._cotangent(ut3_sampling.ut3_apply_corewise_hessian(self.data, ww.array, c, directions, order=order,
                                                                        sum_over_samples=sum_over_samples,
                                                                        incoming_left=incoming_left,
-                                                                       incoming_right=incoming_right))
+                                                                       incoming_right=incoming_right, compiled=compiled))
 
     def entries_corewise_tangent(
             self,
@@ -1725,15 +1778,21 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[NDArray, Spec(name='J v', space='Y*', shape='W+K+C+[(r[0],)]+[(r[d],)]')]:
         """The corewise forward derivative of :py:meth:`entries` on supercores, as :py:meth:`probe_corewise_tangent`.
         The uniform mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries_corewise_tangent`.
-        ``index`` is one integer array ``(d,) + W``, as for :py:meth:`entries`."""
+        ``index`` is one integer array ``(d,) + W``, as for :py:meth:`entries`.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UniformTuckerTensorTrain.entries_corewise_tangent, locals(),
                     notes=_sample_notes(self.shape, self.N, (), index=index))
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.entries_corewise_tangent')
         return ut3_sampling.ut3_entries_corewise_tangent(self.data, index, directions,
-                                                         incoming_left=incoming_left, incoming_right=incoming_right)
+                                                         incoming_left=incoming_left, incoming_right=incoming_right,
+                                                         compiled=compiled)
 
     def entries_corewise_hessian(
             self,
@@ -1756,6 +1815,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'cv.UT3CorewiseCotangent',
         Spec(name='coordinates.dB',         space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)',    real='(mn[i], N[i])'),
@@ -1767,14 +1828,17 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """The corewise Hessian of :py:meth:`entries` on supercores, as :py:meth:`probe_corewise_hessian`. The uniform
         mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries_corewise_hessian`. ``index`` is
         one integer array ``(d,) + W``, as for :py:meth:`entries`; ``c`` one array. It is the Hessian of
-        ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
+        ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UniformTuckerTensorTrain.entries_corewise_hessian, locals(),
                     notes=_sample_notes(self.shape, self.N, (), index=index, c_array=c))
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.entries_corewise_hessian')
         return self._cotangent(ut3_sampling.ut3_entries_corewise_hessian(self.data, index, c, directions,
                                                                          sum_over_samples=sum_over_samples,
                                                                          incoming_left=incoming_left,
-                                                                         incoming_right=incoming_right))
+                                                                         incoming_right=incoming_right, compiled=compiled))
 
     def sum(
             self,

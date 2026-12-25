@@ -78,13 +78,19 @@ def ut3_entries(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+C+[(r[0],)]+[(r[d],)]')]:
     """Entries of a uniform Tucker tensor train at ``index``: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.entries.t3_entries`, one call of the engine on ``x`` wanting ``z``. ``index`` is one
-    integer array ``(d,) + W`` (numpy's multi-index packed: :py:func:`~t3toolbox.backend.sampling.packing.pack_index`)."""
+    integer array ``(d,) + W`` (numpy's multi-index packed: :py:func:`~t3toolbox.backend.sampling.packing.pack_index`).
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(ut3_entries, locals(), notes=packing._notes('uniform', 'entries.t3_entries', x=x, index=index))
     (z,) = sampling_variables.sampling_variables('entries', x, index, ('z',),
-                                                 incoming_left=incoming_left, incoming_right=incoming_right)
+                                                 incoming_left=incoming_left, incoming_right=incoming_right,
+                                                 compiled=compiled)
     return z
 
 
@@ -111,14 +117,20 @@ def ut3_apply(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r[0],)]+[(r[d],)]')]:
     """Contract a uniform Tucker tensor train with the input jets in all modes: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.apply.t3_apply`, one call of the engine on ``x`` wanting ``z`` (``ww`` packed; one
-    array per sample comes out)."""
+    array per sample comes out).
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(ut3_apply, locals(), given={'F': packing._box(order, 'ut3_apply')},
                 notes=packing._notes('uniform', 'apply.t3_apply', order=order, x=x, ww=ww))
     (z,) = sampling_variables.sampling_variables('apply', x, ww, ('z',), order=order,
-                                                 incoming_left=incoming_left, incoming_right=incoming_right)
+                                                 incoming_left=incoming_left, incoming_right=incoming_right,
+                                                 compiled=compiled)
     return z
 
 
@@ -145,16 +157,22 @@ def ut3_probe(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[NDArray, Spec(name='z', space='P⊗V_i*', shape='(d,)+F+W+C+[(r[0],)]+(N,)+[(r[d],)]', real='(N[i],)')]:  # packed
     """Probe a uniform Tucker tensor train (all modes but one contracted, for each mode in turn): the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.probing.t3_probe`, one call of the engine on ``x`` wanting ``z``. ``ww`` is packed,
     and so is the result: :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with
     ``x[2]`` gives the ragged twin's ``d`` arrays. With an open right leg the mode axis is not the last: move the leg
-    first, ``np.moveaxis(z, -1, 1)``."""
+    first, ``np.moveaxis(z, -1, 1)``.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(ut3_probe, locals(), given={'F': packing._box(order, 'ut3_probe')},
                 notes=packing._notes('uniform', 'probing.t3_probe', order=order, x=x, ww=ww))
     (z,) = sampling_variables.sampling_variables('probe', x, ww, ('z',), order=order,
-                                                 incoming_left=incoming_left, incoming_right=incoming_right)
+                                                 incoming_left=incoming_left, incoming_right=incoming_right,
+                                                 compiled=compiled)
     return z
 
 
@@ -218,17 +236,23 @@ def ut3_apply_corewise_tangent(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[NDArray, Spec(name='J x_dot', space='P', shape='F+W+K+C+[(r[0],)]+[(r[d],)]')]:
     """The corewise forward derivative on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.apply.t3_apply_corewise_tangent`, ``J x_dot`` along ``core_directions``. One call
-    of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's masks."""
+    of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's masks.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(ut3_apply_corewise_tangent, locals(),
                 given={'F': packing._box(order, 'ut3_apply_corewise_tangent')},
                 notes=packing._notes('uniform', 'apply.t3_apply_corewise_tangent', order=order, x=x,
                                      core_directions=core_directions, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('apply', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions,
-                                                   incoming_left=incoming_left, incoming_right=incoming_right)
+                                                   incoming_left=incoming_left, incoming_right=incoming_right,
+                                                   compiled=compiled)
     return Jp
 
 
@@ -257,6 +281,8 @@ def ut3_apply_corewise_transpose(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Tuple[
     Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)', real='(mn[i], N[i])')],
     Annotated[
@@ -267,7 +293,10 @@ def ut3_apply_corewise_transpose(
     :py:func:`~t3toolbox.backend.sampling.apply.t3_apply_corewise_transpose`, the gradient of ``<c, z(x)>`` in the cores (``c``
     an element of ``Y``, with no metric, as there). The engine's ``JtJp`` with the flip of ``c``
     (:py:func:`~t3toolbox.backend.sampling.jets.apply_flip_jet_axes`) held as its seed, ``JtJp_seed``; the output is
-    masked by the point's masks."""
+    masked by the point's masks.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(ut3_apply_corewise_transpose, locals(),
                 given={'F': packing._box(order, 'ut3_apply_corewise_transpose')},
                 notes=packing._notes('uniform', 'apply.t3_apply_corewise_transpose', c_per_mode=False, order=order, x=x,
@@ -275,7 +304,8 @@ def ut3_apply_corewise_transpose(
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
-                                                       incoming_left=incoming_left, incoming_right=incoming_right)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right,
+                                                       compiled=compiled)
     return blocks
 
 
@@ -304,17 +334,23 @@ def ut3_entries_corewise_tangent(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[NDArray, Spec(name='J x_dot', space='Y*', shape='W+K+C+[(r[0],)]+[(r[d],)]')]:
     """The corewise forward derivative on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.entries.t3_entries_corewise_tangent`, ``J x_dot`` along ``core_directions``. One
     call of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's
-    masks."""
+    masks.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(ut3_entries_corewise_tangent, locals(),
                 notes=packing._notes('uniform', 'entries.t3_entries_corewise_tangent', x=x,
                                      core_directions=core_directions, index=index))
     (Jp,) = sampling_variables.sampling_variables('entries', x, index, ('Jp',),
                                                    core_directions=core_directions,
-                                                   incoming_left=incoming_left, incoming_right=incoming_right)
+                                                   incoming_left=incoming_left, incoming_right=incoming_right,
+                                                   compiled=compiled)
     return Jp
 
 
@@ -342,6 +378,8 @@ def ut3_entries_corewise_transpose(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Tuple[
     Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)', real='(mn[i], N[i])')],
     Annotated[
@@ -351,14 +389,18 @@ def ut3_entries_corewise_transpose(
     """The corewise transpose on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.entries.t3_entries_corewise_transpose`, the gradient of ``<c, z(x)>`` in the cores
     (``c`` an element of ``Y``, with no metric, as there). The engine's ``JtJp`` with ``c`` held as its seed,
-    ``JtJp_seed`` (no jet axes: ``c`` is its own flip); the output is masked by the point's masks."""
+    ``JtJp_seed`` (no jet axes: ``c`` is its own flip); the output is masked by the point's masks.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(ut3_entries_corewise_transpose, locals(),
                 notes=packing._notes('uniform', 'entries.t3_entries_corewise_transpose', c_per_mode=False, x=x,
                                      index=index, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('JtJp',), held=held,
                                                        sum_over_samples=sum_over_samples,
-                                                       incoming_left=incoming_left, incoming_right=incoming_right)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right,
+                                                       compiled=compiled)
     return blocks
 
 
@@ -389,20 +431,26 @@ def ut3_probe_corewise_tangent(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[
     NDArray, Spec(name='J x_dot', space='P⊗V_i*', shape='(d,)+F+W+K+C+[(r[0],)]+(N,)+[(r[d],)]', real='(N[i],)')
 ]:  # packed
     """The corewise forward derivative on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.probing.t3_probe_corewise_tangent`, ``J x_dot`` along ``core_directions``. One call
     of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's masks.
-    Packed in, packed out, as :py:func:`ut3_probe`."""
+    Packed in, packed out, as :py:func:`ut3_probe`.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(ut3_probe_corewise_tangent, locals(),
                 given={'F': packing._box(order, 'ut3_probe_corewise_tangent')},
                 notes=packing._notes('uniform', 'probing.t3_probe_corewise_tangent', order=order, x=x,
                                      core_directions=core_directions, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('probe', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions,
-                                                   incoming_left=incoming_left, incoming_right=incoming_right)
+                                                   incoming_left=incoming_left, incoming_right=incoming_right,
+                                                   compiled=compiled)
     return Jp
 
 
@@ -431,6 +479,8 @@ def ut3_probe_corewise_transpose(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, tilde
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Tuple[
     Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)', real='(mn[i], N[i])')],
     Annotated[
@@ -441,14 +491,18 @@ def ut3_probe_corewise_transpose(
     :py:func:`~t3toolbox.backend.sampling.probing.t3_probe_corewise_transpose`, the gradient of ``<c, z(x)>`` in the cores (``c``
     an element of ``Y``, with no metric, as there). The engine's ``JtJp`` with the flip of ``c``
     (:py:func:`~t3toolbox.backend.sampling.jets.probe_flip_jet_axes`) held as its seed, ``JtJp_seed`` (``ww`` and
-    ``c`` packed); the output is masked by the point's masks."""
+    ``c`` packed); the output is masked by the point's masks.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(ut3_probe_corewise_transpose, locals(),
                 given={'F': packing._box(order, 'ut3_probe_corewise_transpose')},
                 notes=packing._notes('uniform', 'probing.t3_probe_corewise_transpose', order=order, x=x, ww=ww, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 1))
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
-                                                       incoming_left=incoming_left, incoming_right=incoming_right)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right,
+                                                       compiled=compiled)
     return blocks
 
 
@@ -486,6 +540,8 @@ def ut3_probe_corewise_hessian(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot, tilde, tilde_dot
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Tuple[
     Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)', real='(mn[i], N[i])')],
     Annotated[
@@ -499,6 +555,9 @@ def ut3_probe_corewise_hessian(
     the engine's seed ``w_tilde``. ``theta`` is masked with its masks, ``theta_hat`` with the SAME masks, ``c`` and
     ``ww`` packed, and the output re-masked; per stack element the real block is the ragged two-hole of the real blocks,
     whatever the padding holds.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
     Examples
     --------
@@ -533,7 +592,8 @@ def ut3_probe_corewise_hessian(
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
                                                        sum_over_samples=sum_over_samples,
-                                                       incoming_left=incoming_left, incoming_right=incoming_right)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right,
+                                                       compiled=compiled)
     return blocks
 
 
@@ -566,6 +626,8 @@ def ut3_apply_corewise_hessian(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Tuple[
     Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)', real='(mn[i], N[i])')],
     Annotated[
@@ -574,7 +636,10 @@ def ut3_apply_corewise_hessian(
 ]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.apply.t3_apply_corewise_hessian` (``theta`` and ``theta_hat``
     masked with ``theta``'s masks, ``ww`` packed, the flip of ``c`` held as ``w_tilde``, the output re-masked), as
-    :py:func:`ut3_probe_corewise_hessian`: the Hessian of ``phi_c``, not of a fit."""
+    :py:func:`ut3_probe_corewise_hessian`: the Hessian of ``phi_c``, not of a fit.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(ut3_apply_corewise_hessian, locals(),
                 given={'F': packing._box(order, 'ut3_apply_corewise_hessian')},
                 notes=packing._notes('uniform', 'apply.t3_apply_corewise_hessian', c_per_mode=False, order=order, x=x,
@@ -583,7 +648,8 @@ def ut3_apply_corewise_hessian(
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
                                                        sum_over_samples=sum_over_samples,
-                                                       incoming_left=incoming_left, incoming_right=incoming_right)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right,
+                                                       compiled=compiled)
     return blocks
 
 
@@ -615,6 +681,8 @@ def ut3_entries_corewise_hessian(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Tuple[
     Annotated[NDArray, Spec(name='dB', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(n, N)', real='(mn[i], N[i])')],
     Annotated[
@@ -623,7 +691,10 @@ def ut3_entries_corewise_hessian(
 ]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.entries.t3_entries_corewise_hessian` (``index`` one integer
     array ``(d,) + W``; the one-hot vectors are never formed: the kernel gathers and scatters columns; ``c`` held as
-    ``w_tilde``, its own flip), as :py:func:`ut3_apply_corewise_hessian`: the Hessian of ``phi_c``, not of a fit."""
+    ``w_tilde``, its own flip), as :py:func:`ut3_apply_corewise_hessian`: the Hessian of ``phi_c``, not of a fit.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(ut3_entries_corewise_hessian, locals(),
                 notes=packing._notes('uniform', 'entries.t3_entries_corewise_hessian', c_per_mode=False, x=x,
                                      core_directions=core_directions, index=index, c=c))
@@ -631,6 +702,7 @@ def ut3_entries_corewise_hessian(
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('Kp',), held=held,
                                                        core_directions=core_directions,
                                                        sum_over_samples=sum_over_samples,
-                                                       incoming_left=incoming_left, incoming_right=incoming_right)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right,
+                                                       compiled=compiled)
     return blocks
 

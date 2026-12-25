@@ -77,19 +77,25 @@ def utv_probe(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[
     NDArray, Spec(name='Jp', space='P⊗V_i*', shape='(d,)+F+W+K+C+[(rL[0],)]+(N,)+[(rR[d],)]', real='(N[i],)')
 ]:  # packed
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.probing.tv_probe` (the bare ``J``, no gauge projector): one
     call of the engine on the frame wanting ``Jp``. The coordinates are masked by the frame's gauge-shifted masks.
-    ``ww`` is packed, and so is the result."""
+    ``ww`` is packed, and so is the result.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(utv_probe, locals(),
                 given={'F': packing._box(order, 'utv_probe')},
                 notes=packing._notes('uniform', 'probing.tv_probe', order=order, frame=frame, coordinates=coordinates,
                                      ww=ww))
     (Jp,) = sampling_variables.sampling_variables('probe', frame, ww, ('Jp',), order=order,
                                                    coordinates=tuple(coordinates),
-                                                   incoming_left=incoming_left, incoming_right=incoming_right)
+                                                   incoming_left=incoming_left, incoming_right=incoming_right,
+                                                   compiled=compiled)
     return Jp
 
 
@@ -124,16 +130,22 @@ def utv_apply(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[NDArray, Spec(name='Jp', space='P', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.apply.tv_apply` (the bare ``J``, no gauge projector): one
-    call of the engine on the frame wanting ``Jp``. The coordinates are masked by the frame's gauge-shifted masks."""
+    call of the engine on the frame wanting ``Jp``. The coordinates are masked by the frame's gauge-shifted masks.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(utv_apply, locals(),
                 given={'F': packing._box(order, 'utv_apply')},
                 notes=packing._notes('uniform', 'apply.tv_apply', order=order, frame=frame, coordinates=coordinates,
                                      ww=ww))
     (Jp,) = sampling_variables.sampling_variables('apply', frame, ww, ('Jp',), order=order,
                                                    coordinates=tuple(coordinates),
-                                                   incoming_left=incoming_left, incoming_right=incoming_right)
+                                                   incoming_left=incoming_left, incoming_right=incoming_right,
+                                                   compiled=compiled)
     return Jp
 
 
@@ -166,16 +178,22 @@ def utv_entries(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[NDArray, Spec(name='Jp', space='Y*', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.entries.tv_entries` (the bare ``J``, no gauge projector):
     one call of the engine on the frame wanting ``Jp``. The coordinates are masked by the frame's gauge-shifted
-    masks."""
+    masks.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(utv_entries, locals(),
                 notes=packing._notes('uniform', 'entries.tv_entries', frame=frame, coordinates=coordinates,
                                      index=index))
     (Jp,) = sampling_variables.sampling_variables('entries', frame, index, ('Jp',),
                                                    coordinates=tuple(coordinates),
-                                                   incoming_left=incoming_left, incoming_right=incoming_right)
+                                                   incoming_left=incoming_left, incoming_right=incoming_right,
+                                                   compiled=compiled)
     return Jp
 
 
@@ -271,6 +289,8 @@ def utv_probe_transpose(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, tilde
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Tuple[
     Annotated[NDArray, Spec(name='V', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(nU, N)', real='(mnU[i], N[i])')],
     Annotated[
@@ -281,14 +301,17 @@ def utv_probe_transpose(
     projector; ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with the flip of ``c``
     (:py:func:`~t3toolbox.backend.sampling.jets.probe_flip_jet_axes`) held as its seed, ``JtJp_seed`` (``ww`` and
     ``c`` packed), then the output re-masked with the frame's gauge masks broadcast over the new tangent stack
-    ``K_new`` (``W+K`` if ``sum_over_samples=False``, else ``K``)."""
+    ``K_new`` (``W+K`` if ``sum_over_samples=False``, else ``K``).
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(utv_probe_transpose, locals(), given={'F': packing._box(order, 'utv_probe_transpose')},
                 notes=packing._notes('uniform', 'probing.tv_probe_transpose', order=order, frame=frame, ww=ww, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 1))
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('probe', frame, ww, ('JtJp',), order=order, held=held,
                                                                    sum_over_samples=sum_over_samples,
                                                                    incoming_left=incoming_left,
-                                                                   incoming_right=incoming_right)
+                                                                   incoming_right=incoming_right, compiled=compiled)
     return _remasked_transpose_output(frame, V_tilde, H_tilde)
 
 
@@ -321,6 +344,8 @@ def utv_apply_transpose(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Tuple[
     Annotated[NDArray, Spec(name='V', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(nU, N)', real='(mnU[i], N[i])')],
     Annotated[
@@ -331,7 +356,10 @@ def utv_apply_transpose(
     ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with the flip of ``c``
     (:py:func:`~t3toolbox.backend.sampling.jets.apply_flip_jet_axes`) held as its seed, ``JtJp_seed``, then the
     output re-masked with the frame's gauge masks broadcast over the new tangent stack ``K_new`` (``W+K`` if
-    ``sum_over_samples=False``, else ``K``)."""
+    ``sum_over_samples=False``, else ``K``).
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(utv_apply_transpose, locals(), given={'F': packing._box(order, 'utv_apply_transpose')},
                 notes=packing._notes('uniform', 'apply.tv_apply_transpose', c_per_mode=False, order=order, frame=frame,
                                      ww=ww, c=c))
@@ -339,7 +367,7 @@ def utv_apply_transpose(
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('apply', frame, ww, ('JtJp',), order=order, held=held,
                                                                    sum_over_samples=sum_over_samples,
                                                                    incoming_left=incoming_left,
-                                                                   incoming_right=incoming_right)
+                                                                   incoming_right=incoming_right, compiled=compiled)
     return _remasked_transpose_output(frame, V_tilde, H_tilde)
 
 
@@ -371,6 +399,8 @@ def utv_entries_transpose(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Tuple[
     Annotated[NDArray, Spec(name='V', space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(nU, N)', real='(mnU[i], N[i])')],
     Annotated[
@@ -380,7 +410,10 @@ def utv_entries_transpose(
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.entries.tv_entries_transpose` (the bare ``J^T``, no gauge
     projector; ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with ``c`` held as its seed,
     ``JtJp_seed`` (no jet axes: ``c`` is its own flip), then the output re-masked with the frame's gauge masks
-    broadcast over the new tangent stack ``K_new`` (``W+K`` if ``sum_over_samples=False``, else ``K``)."""
+    broadcast over the new tangent stack ``K_new`` (``W+K`` if ``sum_over_samples=False``, else ``K``).
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(utv_entries_transpose, locals(),
                 notes=packing._notes('uniform', 'entries.tv_entries_transpose', c_per_mode=False, frame=frame,
                                      index=index, c=c))
@@ -388,6 +421,6 @@ def utv_entries_transpose(
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('entries', frame, index, ('JtJp',), held=held,
                                                                    sum_over_samples=sum_over_samples,
                                                                    incoming_left=incoming_left,
-                                                                   incoming_right=incoming_right)
+                                                                   incoming_right=incoming_right, compiled=compiled)
     return _remasked_transpose_output(frame, V_tilde, H_tilde)
 

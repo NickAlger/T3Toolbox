@@ -659,6 +659,8 @@ class UT3Frame(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, tilde; not 'open': PackedVectors has no place for an open right leg, a limitation
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'UT3Cotangent',
         Spec(frame='F'),
@@ -684,6 +686,9 @@ class UT3Frame(common.ExplicitEquality):
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the frame's mode sizes and ``N``, refused
         otherwise as in :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.probe`.
 
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
+
         Examples
         --------
         >>> import numpy as np
@@ -706,7 +711,8 @@ class UT3Frame(common.ExplicitEquality):
                            'incoming_right': ut3._NO_OPEN_RIGHT_LEG})
         coordinates = utv_sampling.utv_probe_transpose(self.data, ww.array, c.array, order=order,
                                                        sum_over_samples=sum_over_samples,
-                                                       incoming_left=incoming_left, incoming_right=incoming_right)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right,
+                                                       compiled=compiled)
         return UT3Cotangent(self, tuple(coordinates))
 
     def apply_transpose(
@@ -726,6 +732,8 @@ class UT3Frame(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'UT3Cotangent',
         Spec(frame='F'),
@@ -742,12 +750,16 @@ class UT3Frame(common.ExplicitEquality):
         Spec(name='coordinates.H',                space='X*', shape='(d,)+[W if not sum_over_samples]+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')
     ]:
         """The transpose ``Jᵀ c`` of :py:meth:`UT3Tangent.apply` at this frame: a covector,
-        ``(Jᵀ c).pair(v) = Σ c · v.apply(ww)``. As :py:meth:`probe_transpose`."""
+        ``(Jᵀ c).pair(v) = Σ c · v.apply(ww)``. As :py:meth:`probe_transpose`.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UT3Frame.apply_transpose, locals(), given={'F': packing._box(order, 'UT3Frame.apply_transpose')},
                     notes=ut3._sample_notes(self.shape, self.N, order, ww=ww, c_array=c))
         coordinates = utv_sampling.utv_apply_transpose(self.data, ww.array, c, order=order,
                                                        sum_over_samples=sum_over_samples,
-                                                       incoming_left=incoming_left, incoming_right=incoming_right)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right,
+                                                       compiled=compiled)
         return UT3Cotangent(self, tuple(coordinates))
 
     def entries_transpose(
@@ -763,6 +775,8 @@ class UT3Frame(common.ExplicitEquality):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'UT3Cotangent',
         Spec(frame='F'),
@@ -780,11 +794,15 @@ class UT3Frame(common.ExplicitEquality):
     ]:
         """The transpose ``Jᵀ c`` of :py:meth:`UT3Tangent.entries` at this frame: a covector,
         ``(Jᵀ c).pair(v) = Σ c · v.entries(index)``. ``index`` is one integer array, as for
-        :py:meth:`UT3Tangent.entries`."""
+        :py:meth:`UT3Tangent.entries`.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UT3Frame.entries_transpose, locals(),
                     notes=ut3._sample_notes(self.shape, self.N, (), index=index, c_array=c))
         coordinates = utv_sampling.utv_entries_transpose(self.data, index, c, sum_over_samples=sum_over_samples,
-                                                         incoming_left=incoming_left, incoming_right=incoming_right)
+                                                         incoming_left=incoming_left, incoming_right=incoming_right,
+                                                         compiled=compiled)
         return UT3Cotangent(self, tuple(coordinates))
 
 
@@ -2065,6 +2083,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             incoming_right: Union[
                 Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot; not 'open': PackedVectors has no place for an open right leg, a limitation
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'ut3.PackedVectors',
         Spec(name='array',      space='P⊗V_i*', shape='(d,)+F+W+K+C+[(rL[0],)]+(N,)', real='(N[i],)'),
@@ -2081,6 +2101,9 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         leg cannot be open here (a ``ValueError``): a :py:class:`~.PackedVectors` keeps the edge last, and the leg
         would follow it; the backend's :py:func:`~t3toolbox.backend.sampling.ut3_sampling.ut3_probe` returns it. See
         :doc:`/boundary_legs`.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
         Examples
         --------
@@ -2102,7 +2125,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
                     notes={**ut3._sample_notes(self.shape, self.frame.N, order, ww=ww),
                            'incoming_right': ut3._NO_OPEN_RIGHT_LEG})
         z = utv_sampling.utv_probe(self.frame.data, self.coordinates, ww.array, order=order,
-                                   incoming_left=incoming_left, incoming_right=incoming_right)
+                                   incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
         return ut3.PackedVectors(z, self.shape)
 
     def apply(
@@ -2120,10 +2143,15 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')]:
         """Contract the vector's tensor with ``ww`` in every mode (``J v``); stacked ``W + K + C``. The uniform twin
         of :py:meth:`T3Tangent.apply <t3toolbox.tangent_vectors.T3Tangent.apply>`, ``ww`` packed as for
         :py:meth:`probe`. The adjoint is :py:meth:`UT3Frame.apply_transpose`.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
         Examples
         --------
@@ -2141,7 +2169,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         match_types(UT3Tangent.apply, locals(), given={'F': packing._box(order, 'UT3Tangent.apply')},
                     notes=ut3._sample_notes(self.shape, self.frame.N, order, ww=ww))
         return utv_sampling.utv_apply(self.frame.data, self.coordinates, ww.array, order=order,
-                                      incoming_left=incoming_left, incoming_right=incoming_right)
+                                      incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
 
     def entries(
             self,
@@ -2153,10 +2181,15 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             incoming_right: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
+
+            compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')]:
         """Entries of the vector's tensor at ``index`` (one integer array ``(d,) + W``, as for
         :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.entries`), without forming it. The
         adjoint is :py:meth:`UT3Frame.entries_transpose`.
+
+        ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a
+        caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
         Examples
         --------
@@ -2172,7 +2205,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         """
         match_types(UT3Tangent.entries, locals(), notes=ut3._sample_notes(self.shape, self.frame.N, (), index=index))
         return utv_sampling.utv_entries(self.frame.data, self.coordinates, index,
-                                        incoming_left=incoming_left, incoming_right=incoming_right)
+                                        incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
 
     # ---- augmented frames --------------------------------------------------------------------------------------------
     def align_augmented(

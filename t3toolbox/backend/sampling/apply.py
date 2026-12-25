@@ -64,11 +64,16 @@ def t3_apply(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r[0],)]+[(r[d],)]')]:
     '''Apply a Tucker tensor train in every mode to the input jets: one number per sample and slot.
 
     One call of :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` wanting ``z`` on the point ``x``
     (a corewise call). Taylor coefficients on the jet shape ``order`` (``()`` for none).
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
     See Also
     --------
@@ -91,7 +96,8 @@ def t3_apply(
     match_types(t3_apply, locals(), given={'F': packing._box(order, 't3_apply')},
                 notes=packing._notes('ragged', 'ut3_sampling.ut3_apply', x=x, ww=ww))
     (z,) = sampling_variables.sampling_variables('apply', x, ww, ('z',), order=order,
-                                                 incoming_left=incoming_left, incoming_right=incoming_right)
+                                                 incoming_left=incoming_left, incoming_right=incoming_right,
+                                                 compiled=compiled)
     return z
 
 
@@ -185,10 +191,15 @@ def tv_apply(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[NDArray, Spec(name='Jp', space='P', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')]:
     '''The apply of a tangent vector: ``J p``, the derivative along the direction ``coordinates`` at ``frame``.
 
     One call of :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` wanting ``Jp``.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
     See Also
     --------
@@ -211,7 +222,8 @@ def tv_apply(
     match_types(tv_apply, locals(), given={'F': packing._box(order, 'tv_apply')},
                 notes=packing._notes('ragged', 'utv_sampling.utv_apply', frame=frame, coordinates=coordinates, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('apply', frame, ww, ('Jp',), order=order, coordinates=coordinates,
-                                                  incoming_left=incoming_left, incoming_right=incoming_right)
+                                                  incoming_left=incoming_left, incoming_right=incoming_right,
+                                                  compiled=compiled)
     return Jp
 
 
@@ -234,6 +246,8 @@ def tv_apply_transpose(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Tuple[
     Annotated[
         Tuple[NDArray, ...], Spec(name='V', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(nU[i], N[i])')
@@ -253,6 +267,9 @@ def tv_apply_transpose(
     ``JtJp_seed``. The blocks are summed over the samples by default. For repeated calls at one frame (inside an
     iterative solver), call :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` with
     ``held=``: the frame's sweeps are then computed once.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
     See Also
     --------
@@ -282,7 +299,8 @@ def tv_apply_transpose(
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', frame, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
-                                                       incoming_left=incoming_left, incoming_right=incoming_right)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right,
+                                                       compiled=compiled)
     return blocks
 
 
@@ -305,6 +323,8 @@ def t3_apply_corewise_tangent(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[NDArray, Spec(name='J x_dot', space='P', shape='F+W+K+C+[(r[0],)]+[(r[d],)]')]:
     '''The corewise forward derivative: ``J x_dot``, the derivative of ``z(x)`` (:py:func:`t3_apply`) along
     ``core_directions = (B_dot, G_dot)``, of the type of ``z`` with the stack of directions ``K`` after ``W``.
@@ -317,6 +337,9 @@ def t3_apply_corewise_tangent(
     ``(B, G, G, G)``. For repeated calls at one point, call
     :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` with ``held=``: the point's sweeps are then
     computed once.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
     See Also
     --------
@@ -346,7 +369,8 @@ def t3_apply_corewise_tangent(
                                      core_directions=core_directions, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('apply', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions,
-                                                   incoming_left=incoming_left, incoming_right=incoming_right)
+                                                   incoming_left=incoming_left, incoming_right=incoming_right,
+                                                   compiled=compiled)
     return Jp
 
 
@@ -367,6 +391,8 @@ def t3_apply_corewise_transpose(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Tuple[
     Annotated[
         Tuple[NDArray, ...], Spec(name='dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])')
@@ -388,6 +414,9 @@ def t3_apply_corewise_transpose(
     the samples by default. For repeated calls at one frame (inside an iterative solver), call
     :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` with ``held=``: the frame's sweeps are
     then computed once.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
     See Also
     --------
@@ -415,7 +444,8 @@ def t3_apply_corewise_transpose(
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
-                                                       incoming_left=incoming_left, incoming_right=incoming_right)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right,
+                                                       compiled=compiled)
     return blocks
 
 
@@ -440,6 +470,8 @@ def t3_apply_corewise_hessian(
         incoming_right: Union[
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
+
+        compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Tuple[
     Annotated[
         Tuple[NDArray, ...], Spec(name='dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])')
@@ -463,6 +495,9 @@ def t3_apply_corewise_hessian(
     For repeated calls at one frame (inside an iterative solver), call
     :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` with ``held=``: the frame's sweeps are
     then computed once.
+
+    ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
+    trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`).
 
     See Also
     --------
@@ -493,7 +528,8 @@ def t3_apply_corewise_hessian(
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
                                                        sum_over_samples=sum_over_samples,
-                                                       incoming_left=incoming_left, incoming_right=incoming_right)
+                                                       incoming_left=incoming_left, incoming_right=incoming_right,
+                                                       compiled=compiled)
     return blocks
 
 
