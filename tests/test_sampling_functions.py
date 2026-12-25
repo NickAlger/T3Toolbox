@@ -456,8 +456,9 @@ class TestTheRaggedFunctions(unittest.TestCase):
 
     def test_the_signatures(self):
         """The object first, then the sample, the residual, the directions; ``order`` keyword-defaulted ``()``
-        (none for entries); the transposes sum by default, the ambient transposes do not; the boundary arguments last,
-        defaulted ``'ones'`` (the ambient transposes take none)."""
+        (none for entries); the transposes sum by default, the ambient transposes do not; then the boundary arguments,
+        defaulted ``'ones'``, and ``compiled`` last, defaulted ``True`` (the ambient transposes make no engine call and take
+        neither)."""
         for kind in KINDS:
             module = MODULES[kind]
             sample = 'index' if kind == 'entries' else 'ww'
@@ -480,8 +481,8 @@ class TestTheRaggedFunctions(unittest.TestCase):
                     owner = ut3s if name.startswith('ut3') else utvs if name.startswith('utv') else module
                     sig = inspect.signature(getattr(owner, name % kind))
                     names = [p for p in sig.parameters if p != 'order']
-                    self.assertEqual(names, params + ['incoming_left', 'incoming_right'])
-                    self.assertEqual([sig.parameters[p].default for p in names[-2:]], ['ones', 'ones'])
+                    self.assertEqual(names, params + ['incoming_left', 'incoming_right', 'compiled'])
+                    self.assertEqual([sig.parameters[p].default for p in names[-3:]], ['ones', 'ones', True])
                     self.assertEqual('order' in sig.parameters, kind != 'entries')
                     if kind != 'entries':
                         self.assertEqual(sig.parameters['order'].default, ())
