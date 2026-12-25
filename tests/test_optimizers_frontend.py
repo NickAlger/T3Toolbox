@@ -1533,7 +1533,10 @@ class TestNewtonTailsRegularizedAndShared(unittest.TestCase):
                 b = batch.pack(N=xx.N) if uniform else batch
                 _, stats = topt.newton_cg(geometry, b, xx, max_newton=40,
                                           regularizer=topt.IdentityRegularizer(lam))
-                self.assertEqual(stats['stop_reason'], 'gradient')
+                rows = stats['history']                    # on a failure, the run: |g|/|g0| and the backtracks, row by row
+                trail = ' '.join('%.1e/%s' % (row['gnorm'] / row['g0norm'], row['ls_steps']) for row in rows)
+                self.assertEqual(stats['stop_reason'], 'gradient', 'f = %.15e; |g|/|g0| / backtracks by row: %s'
+                                 % (rows[-1]['objective'], trail))
                 self._check_rows(stats)
 
     def test_regularized_verbose_run(self):
