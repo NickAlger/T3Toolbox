@@ -312,6 +312,34 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
                     self.assertTrue(ux2.is_left_orthogonal().all())   # always left-orthogonal
                     self.assertEqual(self._first_elem_ranks(ux2, ss), (x2.tucker_ranks, x2.tt_ranks))
 
+    def test_t3svd_at_any_norm(self):
+        # t3svd(c x) = c t3svd(x), its singular values times c, also where the square of c is not representable. The
+        # ground truth is the ragged t3svd of x, whose ranks vary, so that there is padding.
+        rng = np.random.default_rng(0)
+        shape, n, r = (6, 6, 5, 7), (3, 3, 2, 4), (1, 3, 4, 2, 1)
+        caps = dict(max_tt_ranks=2, max_tucker_ranks=2)
+        cases = [(np.float32, 1e-4, (1e-30, 1e-20, 1.0, 1e20, 1e25, 1e30)), (np.float64, 1e-12, (1e-200, 1e-150, 1e150, 1e200))]
+        for C, options in (((), {}), ((3,), {}), ((3,), caps), ((3,), dict(caps, sharing=(0, 0, 1, 2)))):
+            tucker = [rng.standard_normal(C + (n[i], shape[i])) for i in range(4)]
+            tucker[1] = tucker[0]
+            tt = [rng.standard_normal(C + (r[i], n[i], r[i + 1])) for i in range(4)]
+            tt[0] = tt[0] / norm(t3.TuckerTensorTrain(tuple(tucker), tuple(tt)).to_dense())
+            y, ss_tucker, ss_tt = t3.TuckerTensorTrain(tuple(tucker), tuple(tt)).t3svd(**options)
+            truth = y.to_dense()
+            for dtype, rtol, scales in cases:
+                for c in scales:
+                    with self.subTest(C=C, options=options, dtype=dtype.__name__, c=c):
+                        x = t3.TuckerTensorTrain(tuple(B.astype(dtype) for B in tucker), tuple(G.astype(dtype) for G in [c * tt[0]] + tt[1:]))
+                        uy, uss_tucker, uss_tt = ut3.UniformTuckerTensorTrain.from_t3(x).t3svd(**options)
+                        supercore = uy.tt_supercore.astype(np.float64)
+                        supercore[-1] /= c                          # the scale is in the last core
+                        dense = ut3.UniformTuckerTensorTrain(uy.tucker_supercore, supercore, uy.shape, uy.masks).to_dense()
+                        self.assertLess(norm(dense - truth), rtol * norm(truth))
+                        for uss, ss in ((uss_tucker, ss_tucker), (uss_tt, ss_tt)):
+                            for us, s in zip(uss, ss):              # the padding of a spectrum is zero
+                                us = us.astype(np.float64) / c
+                                self.assertLess(norm(us[..., :s.shape[-1]] - s), rtol * norm(s))
+
     def test_rank_adjustment_sweep(self):
         # rank_adjustment_sweep minimizes a (left-orthogonal) t3svd output via 'right_to_left'; uniform
         # matches ragged in tensor, ranks, AND gauge. Composing both directions gives minimal left-orth.

@@ -85,6 +85,17 @@ def pad_or_truncate(
     return xnp.pad(sliced_A, pad, mode=mode, **kwargs)
 
 
+def _largest_magnitude(
+        A:       NDArray,  # a stack of arrays
+        n_axes:  int,      # the number of axes of one array, the last ones
+) -> NDArray:  # as A, the last n_axes axes of size 1
+    """``max |A|`` over the last ``n_axes`` axes, kept broadcastable against ``A``; 1 where ``A`` is zero, so that it can be
+    divided by. A norm is taken of ``A`` divided by it: a plain sum of squares overflows from ``1.8e19`` in float32."""
+    xnp, _, _ = get_backend(False, is_jax_ndarray(A))
+    largest = xnp.max(xnp.abs(A), axis=tuple(range(-n_axes, 0)), keepdims=True, initial=0.0)   # an axis may have size 0
+    return xnp.where(largest > 0, largest, xnp.ones_like(largest))
+
+
 ######################################
 ########    Truncated SVD    #########
 ######################################
@@ -236,8 +247,10 @@ def truncated_svd(
                 'truncated_svd for each matrix.' % (s['stack'], A.shape))
         rtol1 = 0.0 if rtol is None else rtol
         atol1 = 0.0 if atol is None else atol
-        total_fronorm = xnp.sqrt(xnp.sum(ss0**2))
-        tail_fronorms = xnp.sqrt(xnp.cumsum(ss0[::-1]**2))[::-1]
+        largest = _largest_magnitude(ss0, 1)
+        scaled = ss0 / largest                              # squared in place of ss0, whose squares may overflow
+        total_fronorm = largest[0] * xnp.sqrt(xnp.sum(scaled**2))
+        tail_fronorms = largest * xnp.sqrt(xnp.cumsum(scaled[::-1]**2))[::-1]
         tol = xnp.maximum(total_fronorm * rtol1, atol1)
         K = int(xnp.sum(tail_fronorms >= tol))
         if rtol1 > 0 and float(total_fronorm) == 0.0:      # the zero matrix: no tail is below a fraction of zero, and none is needed
@@ -714,7 +727,9 @@ def pad_safe_svd(
 
     # -- one SVD of the small augmented core (static (M, 2M)) -------------------------------------
     B_xm = xnp.einsum('...nx,...nm->...xm', Q_nx, A)                # surplus rows bitwise zero
-    normA = xnp.sqrt(xnp.sum(A * A, axis=(-2, -1)))
+    largest = _largest_magnitude(A, 2)
+    scaled = A / largest                                            # squared in place of A, whose squares may overflow
+    normA = largest[..., 0, 0] * xnp.sqrt(xnp.sum(scaled * scaled, axis=(-2, -1)))
     c = xnp.asarray(4.0 * normA + (normA == 0.0), dtype=A.dtype)    # 4x margin -- load-bearing, see above
     pin_block = c[..., None, None] * (t_x[..., :, None] * xnp.eye(M, dtype=A.dtype))
     W1_xk, Sa_k, _ = _svd(xnp, xnp.concatenate([B_xm, pin_block], axis=-1))

@@ -2692,6 +2692,34 @@ class TestTuckerTensorTrain(unittest.TestCase):
                     self.assertEqual(min_tucker_ranks, x2.tucker_ranks)
                     self.assertEqual(min_tt_ranks, x2.tt_ranks)
 
+    def test_t3svd_at_any_norm(self):
+        # t3svd(c x) = c t3svd(x), its singular values times c, also where the square of c is not representable
+        rng = np.random.default_rng(0)
+        shape, n, r = (6, 6, 5, 7), (3, 3, 2, 4), (1, 3, 4, 2, 1)
+        cases = [(np.float32, 1e-4, (1e-30, 1e-20, 1e20, 1e30)), (np.float64, 1e-12, (1e-200, 1e-150, 1e150, 1e200))]
+        for C, options in (((), {}), ((), dict(rtol=1e-2)), ((), dict(atol=1e-2)), ((), dict(rtol=1e-2, sharing=(0, 0, 1, 2))),
+                           ((3,), dict(max_tt_ranks=2, max_tucker_ranks=2))):
+            tucker = [rng.standard_normal(C + (n[i], shape[i])) for i in range(4)]
+            tucker[1] = tucker[0]
+            tt = [rng.standard_normal(C + (r[i], n[i], r[i + 1])) * 10.0 ** -np.arange(r[i + 1]) for i in range(4)]   # decaying
+            tt[0] = tt[0] / norm(t3.TuckerTensorTrain(tuple(tucker), tuple(tt)).to_dense())
+
+            def svd(c, dtype):   # the ranks kept, the dense tensor over c, the singular values over c, in double precision
+                x = t3.TuckerTensorTrain(tuple(B.astype(dtype) for B in tucker), tuple(G.astype(dtype) for G in [c * tt[0]] + tt[1:]))
+                y, ss_tucker, ss_tt = x.t3svd(**dict(options, **({'atol': c * options['atol']} if 'atol' in options else {})))
+                last = y.tt_cores[-1].astype(np.float64) / c        # the scale is in the last core
+                dense = t3.TuckerTensorTrain(y.tucker_cores, y.tt_cores[:-1] + (last,)).to_dense()
+                return y.ranks, dense, np.concatenate([s.astype(np.float64) / c for s in ss_tucker + ss_tt], axis=-1)
+
+            for dtype, rtol, scales in cases:
+                ranks, dense, ss = svd(1.0, np.float64)
+                for c in scales:
+                    with self.subTest(C=C, options=options, dtype=dtype.__name__, c=c):
+                        ranks_c, dense_c, ss_c = svd(c, dtype)
+                        self.assertEqual(ranks_c, ranks)
+                        self.assertLess(norm(dense_c - dense), rtol * norm(dense))
+                        self.assertLess(norm(ss_c - ss), rtol * norm(ss))
+
     def test_t3svd_scalar_max_ranks(self):
         # A scalar max-rank caps every position; result is identical to the broadcast list.
         import t3toolbox.backend.algebra.ranks as ranks

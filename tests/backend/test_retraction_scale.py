@@ -121,6 +121,25 @@ class TestScale(unittest.TestCase):
                     with self.subTest(layer=name, tied=tied, c=c):
                         self.assert_close(retract(c), c * retract(1.0), 1e-9)
 
+    def test_uniform_retraction_in_single_precision(self):   # the squares of the entries are not representable
+        for tied in (False, True):
+            frame, centers, companion, p = _point_and_step(tied=tied)
+            truth = t3c.t3_to_dense(tvo.tv_retract(frame, centers, p, companion))
+
+            def single(pair):
+                return tuple(tuple(a.astype(np.float32) for a in part) for part in pair)
+
+            uframe = ufc.t3frame_to_ut3frame(tuple(single(frame)), **WIDTHS)
+            for c in (1e-30, 1e25, 1e30):
+                with self.subTest(tied=tied, c=c):
+                    uc, up = _uniform(single(_scaled(c, centers))), _uniform(single(_scaled(c, p)))
+                    ucompanion = companion and sharing.ufv_shared_frame_data(uframe, uc, companion.groups)
+                    tucker, tt, shape, masks = utvo.utv_retract(uframe, uc, up, ucompanion)
+                    self.assertEqual(tt.dtype, np.float32)
+                    tt = tt.astype(np.float64)
+                    tt[-1] /= c                                      # the scale is in the last core
+                    self.assert_close(ut3c.ut3_to_dense((tucker, tt, shape, masks)), truth, 1e-4)
+
     def test_zero(self):
         for tied in (False, True):
             frame, centers, companion, p = _point_and_step(tied=tied)

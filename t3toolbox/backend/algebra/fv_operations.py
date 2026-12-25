@@ -502,17 +502,6 @@ def _with_legs_in_the_modes(
     return tuple(cores)
 
 
-def _largest_magnitude(
-        A:            NDArray,  # shape=C+(core axes)
-        n_core_axes:  int,      # the number of trailing core axes
-) -> NDArray:  # shape=C+(1,)*n_core_axes: max |A| over the core axes, 1 where A is zero there
-    """The largest magnitude of each stack element's core, kept broadcastable against it; 1 for a zero core, so
-    that it can be divided by."""
-    xnp, _, _ = get_backend(False, tree_contains_jax(A))
-    largest = xnp.max(xnp.abs(A), axis=tuple(range(-n_core_axes, 0)), keepdims=True)
-    return xnp.where(largest > 0, largest, xnp.ones_like(largest))
-
-
 def _tt_left_orthogonal_norm(
         tt_cores: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')],  # left-orthogonal, end bonds 1
 ) -> Annotated[NDArray, Spec(shape='C')]:
@@ -524,7 +513,7 @@ def _tt_left_orthogonal_norm(
     Twin: ``geometry.t3_left_orthogonal_norm_sq`` (the square, by a plain sum of squares)."""
     last_aib = tt_cores[-1]
     xnp, _, _ = get_backend(False, tree_contains_jax(last_aib))
-    largest = _largest_magnitude(last_aib, 3)                    # 1 for a zero core, whose norm is then 0
+    largest = linalg._largest_magnitude(last_aib, 3)             # 1 for a zero core, whose norm is then 0
     scaled_aib = last_aib / largest
     return largest[..., 0, 0, 0] * xnp.sqrt(xnp.sum(scaled_aib * scaled_aib, axis=(-3, -2, -1)))
 
@@ -643,7 +632,7 @@ def _centers_residual_of(
             # (each brought to unit scale first and the scale given back after: a factorization is backward stable
             # in the norm of the whole matrix, and Vc[i] has the scale of the tensor where D[i] has scale one)
             nU = Vc[ii].shape[-2]
-            scale_V, scale_D = _largest_magnitude(Vc[ii], 2), _largest_magnitude(DD[ii], 2)   # C+(1, 1)
+            scale_V, scale_D = linalg._largest_magnitude(Vc[ii], 2), linalg._largest_magnitude(DD[ii], 2)   # C+(1, 1)
             R_xk = _tucker_down_factors((xnp.concatenate([Vc[ii] / scale_V, DD[ii] / scale_D], axis=-2),))[0]
             U_axb = xnp.einsum('...aub,...xu->...axb', UU[ii], R_xk[..., :nU]) * scale_V[..., None]
             P_axb = xnp.einsum('...aib,...xi->...axb', point_tt[ii], R_xk[..., nU:]) * scale_D[..., None]
