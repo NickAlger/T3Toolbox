@@ -577,6 +577,9 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **`plan_within` chooses the chunk size and the hold list for the memory you have**: `plan, B, account = fitting.plan_within(geometry, batch, x0, memory=60e9)`,
   then `newton_cg(geometry, batch.chunked(B), x0, plan=plan)`. It reads the working memory of the fit's queries from XLA on jax, without running
   them, and from small runs on numpy, and returns the memory it predicts (`docs/fitting_and_optimization.md` §2.7).
+- **`measured_plan` chooses a plan by timing it**: `plan, B, table = fitting.measured_plan(geometry, batch, x0, memory=60e9)` starts from `plan_within`'s answer
+  and times the fit's own Hessian product with other chunk sizes, jets by loop or scan, the sites at once and a longer hold list, one setting at a
+  time, each only where it fits the memory. The table has the time and the memory of every candidate (`docs/fitting_and_optimization.md` §2.7).
 - **`plan_within` raises where it returned a tiny chunk**: it returns none below the smallest it measures, 256 samples on jax and 16 on numpy. With an odd
   number of samples and a budget that held the batch and not its padding, it returned `B = 1`, and a Gauss-Newton product then took 340 times as long as at 4,096
   (NVIDIA A100, with jets). The `ValueError` gives the numbers, the padding's among them, and the ways out.

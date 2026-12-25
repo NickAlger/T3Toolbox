@@ -290,7 +290,8 @@ value is zero, and zero data. They add zero to the objective and its derivatives
   `n = batch.n_measurements`, padding included, `n / b` keeps the estimate unbiased.
 - **What is not bounded:** the batch itself, and what a model holds for each sample, stay in memory. `Plan(hold=())` holds
   nothing, and each product then computes it again.
-- **Which `B`:** [`plan_within`](#27-the-chunk-size-and-the-hold-list-for-the-memory-you-have) chooses it for a memory budget.
+- **Which `B`:** [`plan_within`](#27-the-chunk-size-and-the-hold-list-for-the-memory-you-have) chooses it for a memory budget, and
+  [`measured_plan`](#27-the-chunk-size-and-the-hold-list-for-the-memory-you-have) by timing.
 
 ### 2.6 The settings of a plan
 
@@ -374,6 +375,48 @@ What the account leaves out, and the budget should leave room for:
 - other devices: it sizes one, with the whole batch on it;
 - jax's own reserve. By default jax takes most of a GPU's memory at the start, whatever the fit needs; that is
   [jax's setting](https://docs.jax.dev/en/latest/gpu_memory_allocation.html), and yours to change.
+
+#### A plan chosen by timing
+
+`plan_within` predicts; `measured_plan` starts from its answer and times the fit's own Hessian product under other settings, one setting
+at a time. It takes the same arguments, and its plan and `B` are used the same way:
+
+```python
+>>> some = fitting.ApplyBatch((), [np.random.randn(1000, N) for N in A.shape], np.random.randn(1000))
+>>> plan, B, table = fitting.measured_plan(t3m.MANIFOLD, some, x0, memory=40e6, hessian='exact')
+>>> print(plan.over_orders, plan.sites_at_once, plan.compiled)       # no jets, and not uniform: nothing to try
+None False True
+>>> print(len(table), list(table[0]))
+3 ['setting', 'value', 'seconds', 'memory', 'kept']
+>>> print([row['setting'] for row in table])
+['start', 'chunk', 'hold']
+>>> chunks = some if B is None else some.chunked(B)                  # then newton_cg(..., hessian='exact', plan=plan)
+
+```
+
+It tries, in this order:
+
+| Setting | What is tried | When |
+|---|---|---|
+| `chunk` | half, double and four times `B` | where the batch allows the size |
+| `over_orders` | the other of `'loop'` and `'scan'` | with jets |
+| `sites_at_once` | the other value | uniform, on jax |
+| `hold` | the plan's list with what `recomputed_names` adds | if it adds anything; also the plan's own list, if `plan_within` gave it up |
+| `first_pairs` | every pair at each step of three operands | only with `pairs=True` |
+
+A candidate that does not fit in `memory`, by the account above, is not run. A change is kept if it saves more than `margin` of the
+time, 3% by default; repeated timings differ by a percent or two. Each row of the table is one candidate: the seconds of one product, the
+memory in bytes, and whether it is in the plan returned. With `hessian='switch'` the exact product is timed.
+
+- **What it costs.** On jax, about four compiled programs for each candidate: three for XLA's figures of its memory, and the product. Ten searches
+  (`d = 6`, ranks 6) took 22 to 51 programs, those of `plan_within` included, and 10 to 110 seconds on a CPU with four cores.
+- **When it is worth it.** Before a long fit, or for the top level of a rank ladder. For a short fit, use `plan_within`.
+- **`pairs=True` can take very long.** It adds three candidates for each of 6 to 24 steps, and on a GPU some of them took XLA minutes to compile.
+  A compile cannot be interrupted from inside the process.
+- **Leave room for a second batch.** Timing puts a copy of the batch, in its chunks, beside the one you gave, and the account does not count it. Give a
+  numpy batch with a jax start (`x0.to_jax()`), and only the copy is on the GPU.
+- **Set XLA's flag first.** [The setting for jets](howdoi/gpu.md#an-xla-setting-for-jets) changes which chunk is fastest, and jax reads it when it
+  starts, so `measured_plan` cannot try it.
 
 ### 2.8 A fit on several devices
 

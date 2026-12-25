@@ -69,6 +69,7 @@ __all__ = [
     'local_model',
     'recomputed_names',
     'plan_within',
+    'measured_plan',
     'point_objective',
     'flat_draw',
     'ragged_minimal',
@@ -1282,6 +1283,35 @@ def _chunked_bytes(
     return stored[0] + (stored[1] - stored[0]) * (-(-n // size) * size - 4) // 2
 
 
+def _chunk_sizes(
+        batch:    Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
+        use_jax:  bool,
+) -> List[Optional[int]]:  # the chunk sizes a plan may take, largest first; None: the whole batch at once
+    n = batch.n_measurements
+    return [None] + [2 ** k for k in reversed(range(n.bit_length()))
+                     if _SMALLEST_CHUNK[use_jax] <= 2 ** k < n and (n % 2 ** k == 0 or batch._has_a_zero_sample)]
+
+
+def _account(
+        *problem:  Any,            # the arguments of _query_memory before size
+        size:      Optional[int],  # B; None: the whole batch at once
+        lines:     Optional[Tuple[float, Dict[str, Callable[[int], int]]]] = None,   # _memory_lines of the problem; None: jax only,
+                                                                                    #   XLA's figures for these very chunks
+) -> Dict[str, int]:  # 'batch', 'held', 'working', 'total'
+    '''The memory of a fit of ``batch.chunked(size)``, as :py:func:`plan_within` states it.'''
+    batch = problem[1]
+    n = batch.n_measurements
+    chunk_size, samples = (n, n) if size is None else (size, -(-n // size) * size)
+    if lines is None:
+        per_sample, working = _query_memory(*problem, chunk_size, True, samples=n)
+    else:
+        per_sample, working = lines[0], {name: line(chunk_size) for name, line in lines[1].items()}
+    out = dict(batch=_stored_bytes((batch.sample, batch.y, batch.block_weight, batch.full_weight)) if size is None
+               else _chunked_bytes(batch, size), held=round(per_sample * samples), working=max(working.values()))
+    out['total'] = sum(out.values())
+    return out
+
+
 def plan_within(
         geom: bgeo.GeometryOps,
         batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
@@ -1366,21 +1396,11 @@ def plan_within(
         return _memory_lines(*problem(hold), use_jax=use_jax)
 
     def account(size, hold, compiled=False):                      # the working memory by the lines, or XLA's for these very chunks
-        per_sample, working = lines(hold)
-        chunk_size, samples = (n, n) if size is None else (size, -(-n // size) * size)
-        working = (_query_memory(*problem(hold), chunk_size, True, samples=n)[1] if compiled else
-                   {name: line(chunk_size) for name, line in working.items()})
-        held = math.ceil(per_sample * samples)
-        out = dict(batch=_stored_bytes((batch.sample, batch.y, batch.block_weight, batch.full_weight)) if size is None
-                   else _chunked_bytes(batch, size), held=held)
-        out['working'] = max(working.values())
-        out['total'] = out['batch'] + held + out['working']
-        out['hold_given_up'] = int(hold != given.hold)
-        return out
+        return dict(_account(*problem(hold), size=size, lines=None if compiled else lines(hold)),
+                    hold_given_up=int(hold != given.hold))
 
     smallest = _SMALLEST_CHUNK[use_jax]
-    sizes = [None] + [2 ** k for k in reversed(range(n.bit_length()))                                  # largest first
-                      if smallest <= 2 ** k < n and (n % 2 ** k == 0 or batch._has_a_zero_sample)]
+    sizes = _chunk_sizes(batch, use_jax)
     if enough is not None:
         most = lambda size: max(line(n if size is None else size) for line in lines(given.hold)[1].values())
         sizes = [size for size in sizes if most(size) <= enough] or sizes[-1:]
@@ -1403,6 +1423,179 @@ def plan_within(
         + ' Give it a larger memory. Smaller chunks than {} are not tried: they are slow.'.format(smallest)
         + ('' if batch._has_a_zero_sample else ' This batch cannot be padded, so only the powers of 2 that divide its {:,} samples '
                                                'are tried.'.format(n)))
+
+
+def _product_seconds(
+        model:    LocalModel,
+        p:        Tuple[RaggedOrUniform, RaggedOrUniform],  # a vector at its frame
+        repeats:  int,
+) -> float:  # the median time of model.hvp(p), after one call that is not timed; on jax the product is one program
+    on_jax = tree_contains_jax(p)
+    product = jax.jit(LocalModel.hvp) if on_jax else LocalModel.hvp
+    ready = jax.block_until_ready if on_jax else lambda value: value
+    ready(product(model, p))
+    times = []
+    for _ in range(repeats):
+        start = time.perf_counter()
+        ready(product(model, p))
+        times.append(time.perf_counter() - start)
+    return float(np.median(times))
+
+
+def _three_operand_strings(
+        model:  LocalModel,                                 # numpy: a compiled call would hide its steps
+        p:      Tuple[RaggedOrUniform, RaggedOrUniform],    # a vector at its frame
+) -> List[str]:  # the strings of sampling_steps.THREE_OPERAND_STEPS that model.hvp(p) contracts, in the order of their first use
+    used, plain = {}, contractions.jet_contract
+
+    def recording(string, *args, **kwargs):
+        used[string] = None
+        return plain(string, *args, **kwargs)
+    contractions.jet_contract = recording
+    try:
+        model.hvp(p)
+    finally:
+        contractions.jet_contract = plain
+    return [string for string in used if string in sampling_variables.sampling_steps.THREE_OPERAND_STEPS]
+
+
+def measured_plan(
+        geom: bgeo.GeometryOps,
+        batch: Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
+        x_cores: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # the start of the fit (uniform: the bare supercore pair)
+        memory:       Union[int, float],                    # bytes, for the batch and the fit
+        regularizer:  Optional[Regularizer] = None,
+        hessian:      str = 'gauss_newton',                 # or 'exact' or 'switch' (case-insensitive): newton_cg's
+        plan:         Optional[Plan] = None,                # where to start, as plan_within's; None = Plan()
+        pairs:        bool = False,                         # also try which two operands each step contracts first; slow
+        margin:       float = 0.03,                         # a change is kept if it saves more than this fraction of the time
+        repeats:      int = 5,                              # the timed products, of which the median counts
+) -> Tuple[
+    Plan,                  # the plan
+    Optional[int],         # B: fit batch.chunked(B); None: fit the batch as it is
+    List[Dict[str, Any]],  # what was timed, a row each: 'setting', 'value', 'seconds', 'memory', 'kept'
+]:
+    """A plan, and a chunk size ``B``, for a fit within ``memory`` bytes, chosen by timing the fit's Hessian product on this machine. Use
+    them as those of :py:func:`plan_within`, which chooses by its prediction of the memory alone: fit ``batch.chunked(B)``, or the batch
+    as it is where ``B`` is ``None``, with the plan. No fit is run.
+
+    **The search.** It starts from the answer of :py:func:`plan_within` and tries one setting at a time, in this order:
+
+    - ``'chunk'``: half, double and four times ``B``, of the sizes that :py:func:`plan_within` may return. (Four times, since the time can
+      hold still over one doubling and drop at the next: an exact product with jets took 491, 464 and 309 ms at 8,192, 16,384 and
+      32,768 samples a chunk, on an NVIDIA A100.)
+    - ``'over_orders'``: ``'loop'`` or ``'scan'``, whichever is not in force; for a batch with jets.
+    - ``'sites_at_once'``: on the uniform layout with jax arrays.
+    - ``'hold'``: the list of ``plan`` and what :py:func:`recomputed_names` adds to it; also ``plan``'s own, if the start gave it up.
+    - ``'first_pairs'``, only with ``pairs=True``: at each step of three operands that the product has, each first pair, step after step. On
+      a GPU some pairs took XLA minutes to compile, and a compile cannot be interrupted.
+
+    The fastest value of a setting is kept if it saves more than the fraction ``margin`` of the time before; the default, 3%, is above
+    the percent or two by which repeated timings differ. A candidate whose memory does not fit is not run and has no row. The other
+    settings of ``plan``, ``compiled`` among them, are kept.
+
+    **What is timed**: the model's :py:meth:`LocalModel.hvp` at ``x_cores`` along a fixed random direction, on the whole batch in its chunks,
+    padding included; on jax compiled, as CG runs it. It is the product of the ``hessian`` mode, and for ``'switch'`` the exact one, which
+    costs more and is what :py:func:`plan_within` sizes.
+
+    **The rows** of the table: the first is the start (``'setting'`` is ``'start'``, ``'value'`` its ``B``). ``'seconds'`` is the time of a product,
+    ``'memory'`` the ``'total'`` of :py:func:`plan_within`'s account for that candidate, ``'kept'`` whether it is in the plan returned.
+
+    **What it costs.** On jax each candidate compiles the build, the gradient and the product for XLA's figure of their memory, and the
+    product again to run it. Ten searches (``d = 6``, ranks 6, applies and probes with jets) took 22 to 51 compiled programs, those of
+    :py:func:`plan_within` among them, and 10 to 110 seconds on a CPU with four cores; ``pairs=True`` adds three candidates for each of 6 to 24
+    steps. On numpy a candidate's memory is read from small runs, some seconds each. It is worth it before a long fit.
+
+    Timing a candidate puts a copy of the batch, in its chunks, beside the batch given, which the account does not count. A numpy
+    batch with a jax start keeps the one given off the device.
+
+    What :py:func:`plan_within` refuses is refused here, a ``mesh`` among it. XLA's setting for jets on a GPU changes which chunk is fastest;
+    it is read when jax starts, so set it before (:doc:`/howdoi/gpu`).
+
+    >>> import numpy as np
+    >>> import t3toolbox.backend.optimization.fitting as bfit
+    >>> from t3toolbox.backend.optimization.geometry import ManifoldGeometryOps
+    >>> from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
+    >>> np.random.seed(0)
+    >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> batch = bfit.ApplyBatch((), [np.random.randn(1000, N) for N in (4, 5, 6)], np.random.randn(1000))
+    >>> plan, B, table = bfit.measured_plan(ManifoldGeometryOps(), batch, x, memory=40e6, hessian='exact')
+    >>> print([(row['setting'], row['value']) for row in table[:2]], table[-1]['setting'])
+    [('start', None), ('chunk', 512)] hold
+    >>> model = bfit.local_model(ManifoldGeometryOps(), batch if B is None else batch.chunked(B), x, hessian='exact', plan=plan)
+    """
+    match_types(measured_plan, locals(), given=_jets_given(batch), first=('x_cores',))
+    if repeats < 1:
+        raise ValueError('measured_plan: repeats, the number of timed products, is at least 1; got %r' % (repeats,))
+    given = Plan() if plan is None else plan
+    start, B, predicted = plan_within(geom, batch, x_cores, memory, regularizer, hessian, given)
+    hessian = 'gauss_newton' if hessian.lower() == 'gauss_newton' else 'exact'
+    use_jax, uniform = tree_contains_jax((x_cores, batch.sample, batch.y)), is_ndarray(x_cores[1])
+
+    # a model of two samples in numpy: which names and steps its product has, and the shapes of a direction
+    few = batch.take(np.arange(2) % batch.n_measurements), x_cores
+    small = local_model(geom, *(jax.tree_util.tree_map(np.asarray, few) if use_jax else few), regularizer, hessian,
+                        plan=dc.replace(start, chunk_ndim=None))
+    random = np.random.default_rng(0)
+    direction = cw.corewise_map(lambda a: random.standard_normal(a.shape).astype(a.dtype), small.gradient)
+
+    def seconds(plan, size):
+        data = batch if size is None else batch.chunked(size), x_cores, direction
+        if use_jax:
+            data = jax.tree_util.tree_map(lambda a: jax.device_put(a) if is_ndarray(a) else a, data)
+        chunks, x, v = data
+        model = _local_model_phases(geom, chunks, x, regularizer, hessian, None, None, plan, None, compiled=use_jax)
+        return _product_seconds(model, bgeo._member(geom, use_jax, 'riesz', model.frame, v, model.geom_aux), repeats)
+
+    @ft.lru_cache(maxsize=None)
+    def lines(plan):
+        return _memory_lines(geom, batch, x_cores, regularizer, hessian, plan, use_jax=use_jax)
+
+    def total(plan, size):                                            # on jax XLA's figure for these very chunks
+        plan = dc.replace(plan, chunk_ndim=1)
+        return _account(geom, batch, x_cores, regularizer, hessian, plan, size=size, lines=None if use_jax else lines(plan))['total']
+
+    table = [dict(setting='start', value=B, seconds=seconds(start, B), memory=predicted['total'], kept=True)]
+
+    def fastest(setting, candidates, best):                           # candidates: (value, plan, B); best: (plan, B, seconds)
+        tried = []
+        for value, plan, size in candidates:
+            needed = total(plan, size)
+            if needed <= memory:
+                tried.append((plan, size, seconds(plan, size)))
+                table.append(dict(setting=setting, value=value, seconds=tried[-1][2], memory=needed, kept=False))
+        if tried:
+            k = min(range(len(tried)), key=lambda k: tried[k][2])
+            if tried[k][2] < (1 - margin) * best[2]:
+                table[k - len(tried)]['kept'] = True
+                return tried[k]
+        return best
+
+    best = start, B, table[0]['seconds']
+    sizes = _chunk_sizes(batch, use_jax)                              # largest first, each half of the one before
+    i = sizes.index(B)
+    best = fastest('chunk', [(size, dc.replace(start, chunk_ndim=None if size is None else 1), size)
+                             for size in sizes[i + 1:i + 2] + sizes[max(i - 2, 0):i][::-1]], best)
+
+    def changed(setting, values, best):
+        return fastest(setting, [(value, dc.replace(best[0], **{setting: value}), best[1]) for value in values], best)
+
+    if any(batch.order):
+        now = start.over_orders or ('scan' if uniform else 'loop')
+        best = changed('over_orders', ['scan' if now == 'loop' else 'loop'], best)
+    if uniform and use_jax:
+        best = changed('sites_at_once', [not start.sites_at_once], best)
+    longer = given.hold + tuple(name for name in recomputed_names(small) if name not in given.hold)
+    best = changed('hold', [hold for hold in dict.fromkeys((given.hold, longer)) if hold != start.hold], best)
+    if pairs:
+        for string in _three_operand_strings(small, small.riesz(direction)):
+            table_of_pairs = dict(best[0].first_pairs)
+            best = changed('first_pairs', [{**table_of_pairs, string: pair} for pair in ((0, 1), (0, 2), (1, 2))
+                                           if table_of_pairs.get(string) != pair], best)
+    return best[0], best[1], table
 
 
 def _require_closed(

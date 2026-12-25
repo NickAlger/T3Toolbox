@@ -525,6 +525,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **perturbation vectors** (`pp`; also: directions `P`, perturbation directions). The `d` vectors along which the
   derivatives are taken, one direction per sample, on the same stack `W` as `ww` or `index`.
   [Symmetric directional derivatives](entries_apply_probe.md#symmetric-directional-derivatives-a-fourth-dimension)
+- **`measured_plan`**. Chooses a plan and a chunk size `B` as `plan_within` does, then improves them by timing the fit's Hessian product on the
+  machine, and returns them with a table of what it timed. [By timing](fitting_and_optimization.md#27-the-chunk-size-and-the-hold-list-for-the-memory-you-have)
 - **plan** (`Plan`, `plan=`). How the engine runs the queries of a fit: settings that change its memory and time, and its
   numbers only by rounding, as one record that the optimizers and `local_model` take.
   [The settings of a plan](fitting_and_optimization.md#26-the-settings-of-a-plan)
