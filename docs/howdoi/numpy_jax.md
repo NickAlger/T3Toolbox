@@ -636,6 +636,7 @@ way and compiled once.
 - [How do I create a Tucker tensor train, read it back, and save it?](create.md): the constructors and `use_jax`.
 - [How do I check a result against the dense tensor, and compare two objects?](checking.md#float32-and-jax): float32 precision and tolerances.
 - [How do I run on a GPU?](gpu.md): true float32, and an XLA setting for jets.
+- [How do I control the memory and speed of a fit?](plans.md): compiled or operation by operation, and several GPUs.
 - [How do I turn the numerical safety checks on and off?](safety.md#jax-arrays-and-jit): the checks on jax arrays and under jit.
 - [How do I hand a T3 or a tangent vector to an outside tool?](outside_tools.md#pytrees-for-jax): the classes as pytrees, and optax.
 - [How do I make my results reproducible?](reproducible.md#jax-arrays): random jax arrays.

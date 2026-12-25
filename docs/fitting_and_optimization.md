@@ -295,6 +295,8 @@ value is zero, and zero data. They add zero to the objective and its derivatives
 
 ### 2.6 The settings of a plan
 
+(Task by task, with programs to copy: [How do I control the memory and speed of a fit?](howdoi/plans.md))
+
 A plan says how a fit is computed, and never what: every setting gives the same numbers, to rounding.
 
 | Field | What it chooses | Default | A reason to change it |

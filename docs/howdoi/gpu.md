@@ -109,6 +109,7 @@ versions. A jax that does not know it stops the program with `Unknown flag in XL
 
 ## See also
 
+- [How do I control the memory and speed of a fit?](plans.md): chunks of samples, a memory budget, several GPUs.
 - [How do I use NumPy or JAX arrays, and jit-compile my code?](numpy_jax.md): converting, float64, and what recompiles.
 - [How do I convert between ragged and uniform representations?](ragged_uniform.md#which-is-faster): which form is faster on a GPU.
 - [How do I check a result against the dense tensor, and compare two objects?](checking.md#float32-and-jax): tolerances in float32.

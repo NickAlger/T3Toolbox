@@ -214,6 +214,16 @@ and backend), and every section is a complete program you can download and run.
 - [get true float32, or float64](gpu.md#float32-on-a-gpu), and what each costs
 - [speed up fits to derivatives (jets)](gpu.md#an-xla-setting-for-jets)
 
+**... control the memory and speed of a fit?** → [Plans](plans.md)
+
+- [fit more samples than fit in memory at once](plans.md#more-samples-than-fit-at-once)
+- [have the chunk size chosen for the memory you have](plans.md#a-plan-for-the-memory-you-have)
+- [get the last speed out of a long fit](plans.md#the-last-speed-for-a-long-fit)
+- [hold more for an exact Hessian](plans.md#hold-more-for-an-exact-hessian)
+- [use several GPUs](plans.md#several-gpus)
+- [run without compiling each call](plans.md#run-without-compiling)
+- do it with the [backend functions](plans.md#backend)
+
 ## Check and troubleshoot
 
 **... check a result against the dense tensor, and compare two objects?** → [Checking](checking.md)
@@ -284,6 +294,7 @@ Weights <weights>
 Shared factors <shared_factors>
 NumPy and JAX <numpy_jax>
 GPUs <gpu>
+Plans <plans>
 Checking <checking>
 Shape and rank errors <errors>
 Safety checks <safety>

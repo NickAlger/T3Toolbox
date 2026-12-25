@@ -633,6 +633,7 @@ the padded ranks. If it matters, time both on your problem ([how to time a jax c
 - [How do I weight a Tucker tensor train or a tangent vector?](weights.md#uniform-objects): uniform weights.
 - [How do I use NumPy or JAX arrays, and jit-compile my code?](numpy_jax.md#uniform-objects-under-jit): uniform objects under jit.
 - [How do I run on a GPU?](gpu.md): precision and settings.
+- [How do I control the memory and speed of a fit?](plans.md): chunks of samples, and the settings of a plan.
 - [Entries, applies, and probes](../entries_apply_probe.md): the sampling methods and their per-mode arguments.
 - [The uniform equivalence contract](../uniform_equivalence_contract.md): what the uniform layer
   promises.
