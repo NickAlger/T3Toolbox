@@ -14,6 +14,7 @@ from the data) cannot be jitted, so they get a weaker jax-in -> jax-out output c
 numerical smoke tests guard against subtle backend divergence on the most complex ops.
 """
 import dataclasses as dc
+import itertools
 import math
 import os
 import sys
@@ -1663,9 +1664,78 @@ class TestDispatch(unittest.TestCase):
             with self.subTest(chunk_ndim=k), self.assertRaises(IndexError):
                 sv.sampling_variables('entries', frame, tuple(member + 9 for member in sample), ('w',), chunk_ndim=k)
 
-    def test_an_eager_call_in_sequence_twice_traces_nothing_the_second_time(self):
-        """One scan body per statics, the masks by their contents: a second call, its masks rebuilt, traces and compiles
-        nothing (``jax.monitoring``), runs the engine's Python once, and uses its own numbers."""
+    def test_a_call_on_jax_has_numpys_values(self):
+        """The plain call on jax arrays, one compiled program: blocks that keep ``W`` with held variables (once also operation by
+        operation, with ``compiled=False`` and under ``jax.disable_jit()``, which make no program); a vector for each sample; open legs;
+        messages; every variable of an entries call. Every variable of the other kinds: the two tests of the settings above."""
+        import test_samples_in_sequence as tis
+        import t3toolbox.backend.sampling.sampling_variables as sv
+        rng = np.random.default_rng(3)
+        for make, kind, call in ((tis.ragged_case, 'probe', '_manifold'), (tis.uniform_case, 'apply', '_manifold'),
+                                 (tis.ragged_case, 'entries', '_corewise')):
+            case, frame, sample = make(kind, call, (4, 2))
+            given = case.arguments()
+            order = given.pop('order')
+            if call == '_corewise':
+                calls = [(tuple(sv._names(kind, call)), given, {})]
+            else:
+                left, right = case.ends['left'][0], case.ends['right'][0]
+                names = ('xi', 'mu', 'r', 'V_tilde')
+                held = dict(zip(names, sv.sampling_variables(kind, frame, sample, names, order=order, sum_over_samples=False,
+                                                             **given)))
+                along = {name: value for name, value in given.items() if name != 'core_directions'}
+                no_data = {name: value for name, value in along.items() if name not in ('y', 'full_weight')}
+                message = lambda side: tis.TestTheBoundary.message(self, rng, case, side, 'plain dot tilde')
+                calls = [
+                    (('f', 'g', 'JtJp', 'mu'), dict(given, held=sv.HeldVariables(**held)), dict(sum_over_samples=False)),
+                    (('f', 'g', 'Jp'), dict(given, incoming_left=rng.standard_normal((4, 2) + case.C + (left,)),
+                                            incoming_right=rng.standard_normal(right)), {}),
+                    (('z', 'mu', 'Jp'), no_data, dict(incoming_left='open', incoming_right='open')),
+                    (('z', 'g', 'Jp', 'outgoing_left', 'outgoing_right'),
+                     dict(along, incoming_left=message('left'), incoming_right=message('right')), {})]
+            stores, tail = (tuple(frame[:-2]), frame[-2:]) if make is tis.uniform_case else (frame, ())
+            for k, (want, arrays, words) in enumerate(calls):
+                run = lambda stores, sample, arrays, **options: sv.sampling_variables(
+                    kind, tuple(stores) + tail, sample, want, order=order, **arrays, **words, **options)
+                expected = jax.tree_util.tree_leaves(run(stores, sample, arrays))
+                on_jax = jax.tree_util.tree_map(jnp.asarray, (stores, sample, arrays))
+                for how in ('compiled', 'not compiled', 'disable_jit') if (kind, k) == ('apply', 0) else ('compiled',):
+                    with self.subTest(make=make.__name__, kind=kind, call=call, k=k, how=how):
+                        with unittest.mock.patch.object(sv, '_program_in_sequence', wraps=sv._program_in_sequence) as program:
+                            with jax.disable_jit(how == 'disable_jit'):
+                                got = run(*on_jax, compiled=how != 'not compiled')
+                        self.assertEqual(program.call_count, int(how == 'compiled'))
+                        self._leaves_all_jax(got)
+                        got = jax.tree_util.tree_leaves(got)
+                        self.assertEqual([(x.shape, x.dtype) for x in got], [(y.shape, y.dtype) for y in expected])
+                        for x, y in zip(got, expected):
+                            self.assertLessEqual(norm(np.asarray(x) - y), 1e-11 * norm(y))
+        _release_jax_programs()
+
+    def test_the_gradient_of_the_objective_through_the_engine(self):
+        """``jax.grad`` of ``f`` with respect to the cores of a corewise point, eager and inside ``jax.jit``, is the engine's ``g``
+        on numpy; the call is then a part of jax's trace, and makes no program of its own."""
+        import test_samples_in_sequence as tis
+        import t3toolbox.backend.sampling.sampling_variables as sv
+        for make in tis.MAKERS:
+            case, frame, sample = make('apply', '_corewise', (4, 2))
+            stores, tail = (tuple(frame[:-2]), frame[-2:]) if make is tis.uniform_case else (frame, ())
+            arguments = {name: value for name, value in case.arguments().items() if name != 'core_directions'}
+            g, = sv.sampling_variables('apply', frame, sample, ('g',), **arguments)
+
+            def f(stores):
+                return sv.sampling_variables('apply', tuple(stores) + tail, sample, ('f',), **arguments)[0].sum()
+            for how, gradient in (('eager', jax.grad(f)), ('jit', jax.jit(jax.grad(f)))):
+                with self.subTest(make=make.__name__, how=how), unittest.mock.patch.object(
+                        sv, '_program_in_sequence', side_effect=AssertionError('a program of its own')):
+                    got = gradient(jax.tree_util.tree_map(jnp.asarray, stores))
+                for x, y in zip(*map(jax.tree_util.tree_leaves, (got, g))):
+                    self.assertLessEqual(norm(np.asarray(x) - y), 1e-11 * norm(y))
+
+    def test_an_eager_call_twice_traces_nothing_the_second_time(self):
+        """All the samples at once and in sequence: a first call compiles a handful of programs, not one for each operation; a
+        second, its masks rebuilt, traces and compiles nothing (``jax.monitoring``), runs the engine's Python once, and uses its
+        own numbers."""
         import jax.monitoring as monitoring
         import test_samples_in_sequence as tis
         import t3toolbox.backend.sampling.sampling_variables as sv
@@ -1676,24 +1746,30 @@ class TestDispatch(unittest.TestCase):
                 events.append(name)
         monitoring.register_event_duration_secs_listener(listener)
         try:
-            for make in tis.MAKERS:
+            for make, chunk_ndim in itertools.product(tis.MAKERS, (None, 1)):
                 case, frame, sample = make('probe', '_manifold', (4, 2))
                 to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
                 arguments = to_jax({name: value for name, value in case.arguments().items() if name != 'order'})
 
-                def call(scale):
+                def prepared(scale):
                     at = to_jax(tuple(frame[:4]))
                     if make is tis.uniform_case:
                         at += (frame[4], tuple(mask.copy() for mask in frame[5]))
-                    given = dict(arguments, y=jax.tree_util.tree_map(lambda y: scale * y, arguments['y']))
-                    return sv.sampling_variables('probe', at, to_jax(sample), ('f', 'z', 'y_norm_sq'), order=case.order,
-                                                 chunk_ndim=1, **given)
-                first = call(1.0)
+                    return at, to_jax(sample), dict(arguments, y=jax.tree_util.tree_map(lambda y: scale * y, arguments['y']))
+
+                def call(at, sample, given):
+                    return sv.sampling_variables('probe', at, sample, ('f', 'z', 'y_norm_sq'), order=case.order,
+                                                 chunk_ndim=chunk_ndim, **given)
+                args = prepared(1.0)
+                start = len(events)
+                first = call(*args)
+                compiled = sum('backend_compile' in name for name in events[start:])
                 count = lambda: sum('compile' in name or 'trace' in name for name in events)
                 before = count()
-                with unittest.mock.patch.object(sv, '_on_slice', side_effect=AssertionError('traced again')):
-                    second = call(2.0)
-                with self.subTest(make=make.__name__):
+                with unittest.mock.patch.object(sv, '_on_part', side_effect=AssertionError('traced again')):
+                    second = call(*prepared(2.0))
+                with self.subTest(make=make.__name__, chunk_ndim=chunk_ndim):
+                    self.assertLess(compiled, 10)
                     self.assertEqual(count(), before)
                     self.assertLess(norm(np.asarray(second[2] - 4.0 * first[2])), 1e-12 * norm(np.asarray(second[2])))
             if not events:
@@ -4218,6 +4294,21 @@ class TestPlanUnderJit(unittest.TestCase):
                 self.assertLess(norm(np.asarray(got.to_dense()) - want.to_dense()), 1e-8 * norm(want.to_dense()))
                 self.assertLess(norm(np.subtract(stats['losses'], expected['losses'])), 1e-8 * norm(expected['losses']))
                 self.check_compiles(lambda: self.programs(bopt._cg_core, (4,)), lambda plan: run(plan, use_jit=True))
+
+    def test_a_plan_that_is_not_compiled(self):
+        """``Plan(compiled=)`` reaches the engine from a fit on jax: with ``False`` no query makes a program."""
+        import test_plan as tp
+        import t3toolbox.backend.sampling.sampling_variables as sv
+        batch, x = tp.batch_of('apply', 30, tp.point(), noise=0.05), tp.point()
+        run = lambda batch, x, plan: topt.newton_cg(t3m.MANIFOLD, batch, x, max_newton=1, plan=plan)[0].to_dense()
+        want = run(batch, x, None)
+        on_jax = dc.replace(batch, sample=tuple(map(jnp.asarray, batch.sample)), y=jnp.asarray(batch.y))
+        for compiled in (True, False):
+            with self.subTest(compiled=compiled):
+                with unittest.mock.patch.object(sv, '_program_in_sequence', wraps=sv._program_in_sequence) as program:
+                    got = run(on_jax, x.to_jax(), bfit.Plan(compiled=compiled))
+                self.assertEqual(program.call_count > 0, compiled)
+                self.assertLess(norm(np.asarray(got) - want), 1e-8 * norm(want))
 
     def test_all_settings_together(self):
         """Every setting away from its default, eager and under ``use_jit``: the steps of the plain numpy fit."""

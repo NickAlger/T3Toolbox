@@ -359,6 +359,44 @@ tilde variable the others, since its seed carries both legs and an end its netwo
 The data `y`, a full weight and a held value carry them as `z` does. With a leg open the engine holds only values and
 sums. A held variable depends on the boundary data it was computed with.
 
+## On jax a call is one compiled program
+
+A call on jax arrays is compiled as a whole the first time, and a later call of the same kind runs that program. It is compiled
+again for other shapes or dtypes, another `want`, `order` or set of held names, and other settings. On the uniform layout the
+masks are part of the program, so a change of ranks at the same padded widths compiles the call again too.
+
+`compiled=False` runs the call operation by operation instead. Each operation is then a small program of its own, which jax keeps, so
+sites of equal shape and different calls share them. The result is the same, to rounding. Turn it off for a ragged tensor with many
+modes when the calls are few or keep changing shape, or when a ragged call on the whole sample stack must fit in memory:
+
+- **Compile time grows with the number of modes.** Rough figures, on one CPU that was also running tests: a first call for `f` and `g`,
+  ragged, rank 4, 500 samples.
+
+  | Modes | Probes with first-order jets: one program | the same with `compiled=False` | Applies without jets: one program | the same with `compiled=False` |
+  | --- | --- | --- | --- | --- |
+  | 4 | 2.6 s | about 5 s | | |
+  | 16 | 4.9 s | about 5 s | | |
+  | 32 | 10.1 s | about 5 s | 1.6 s | 1.9 s |
+  | 64 | 22.7 s | about 5 s | 2.3 s | 2.1 s |
+
+  A later call with the same shapes was about 15 times faster as one program (probes, 64 modes: 0.23 s against 3.6 s).
+- **Memory.** On one CPU (6 modes of size 40, rank 8, 300,000 samples, one run each) a ragged call as one program took 2.1 to 2.7 times
+  the peak memory of `compiled=False`, and a uniform one 0.7 to 0.95 times. It has not been measured on a GPU.
+
+The setting concerns a call that contracts all its samples at once, on one device. A call in chunks or over several devices (the next two
+sections) is one program whatever it says, and numpy ignores it.
+
+`jax.disable_jit()`, jax's own switch, also runs the call operation by operation, a call in chunks included, for example to look at a value
+in a debugger:
+
+```text
+with jax.disable_jit():
+    f, g = sampling_variables('apply', frame, ww, ('f', 'g'), y=y, centers=centers)
+```
+
+Inside your own `jax.jit` the call is a part of your program. Under `jax.grad` or `jax.vmap` with no `jit` around them it runs
+operation by operation: put the `jit` outside, `jax.jit(jax.grad(...))`.
+
 ## Many samples: some at once, the rest in sequence
 
 The working memory of a call grows with the number of samples it contracts at once. With `chunk_ndim=k`, a chunk is
@@ -368,7 +406,7 @@ added up, and what keeps `W` is written into its place. So a sample with `W = (A
 `B` samples. `None`, the default, contracts all at once, and `0` takes one sample at a time.
 
 The result is the plain call's, to rounding, whatever `k` is; only the memory and the time differ. It works with every
-other argument. On jax the chunks are one `lax.scan`.
+other argument. On jax the chunks are one `lax.scan` in the compiled program.
 
 A fit passes this setting, and those of the next three sections, to every call it makes through its plan:
 [The settings of a plan](fitting_and_optimization.md#26-the-settings-of-a-plan).

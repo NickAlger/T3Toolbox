@@ -78,7 +78,7 @@ def on_layer(layer, batch, x):
 
 def all_settings():
     """Every setting of a plan away from its default."""
-    return Plan(chunk_ndim=1, first_pairs={MU: (1, 2), NU: (0, 1)}, over_orders='loop', sites_at_once=True,
+    return Plan(chunk_ndim=1, first_pairs={MU: (1, 2), NU: (0, 1)}, over_orders='loop', sites_at_once=True, compiled=False,
                 hold=Plan().hold + ('w_tilde', 'xi_tilde', 'mu_tilde', 'nu_L', 'nu_L_tilde'))
 
 
@@ -139,7 +139,7 @@ def recorded():
 
 class TestEveryQueryRunsUnderThePlan(Case):
     PLAN = Plan(chunk_ndim=7,     # more than any batch has: one call of the engine for each query
-                first_pairs={MU: (1, 2)}, over_orders='scan', sites_at_once=True,
+                first_pairs={MU: (1, 2)}, over_orders='scan', sites_at_once=True, compiled=False,
                 hold=sv.HeldVariables.slots())
 
     def runs(self, layer, plan):
@@ -206,7 +206,7 @@ class TestEveryQueryRunsUnderThePlan(Case):
                 with recorded() as (queries, engine, wants), contextlib.redirect_stdout(io.StringIO()):
                     run()
                 self.check_only_a_build_asks_for_more(queries, wants)
-                self.assertEqual(set(engine), {(None, (), None, False, None)})
+                self.assertEqual(set(engine), {(None, (), None, False, True, None)})
 
     def test_the_plan_is_required_where_it_could_be_dropped(self):
         for function in (bfit.fit_variables, bfit.LocalModel, bfit._local_model_phases, bfit._point_objective_parts):
@@ -219,7 +219,7 @@ class TestEveryQueryRunsUnderThePlan(Case):
         one, two = Plan(first_pairs={MU: (1, 2), NU: (0, 1)}), Plan(first_pairs={NU: (0, 1), MU: (1, 2)})
         self.assertEqual((one, hash(one), one.first_pairs), (two, hash(two), two.first_pairs))
         self.assertEqual(Plan(hold=['mu', 'xi']), Plan(hold=('mu', 'xi')))
-        for name, value in dict(first_pairs={MU: (0, 1)}, over_orders='loop', sites_at_once=True, hold=()).items():
+        for name, value in dict(first_pairs={MU: (0, 1)}, over_orders='loop', sites_at_once=True, compiled=False, hold=()).items():
             self.assertNotEqual(Plan(**{name: value}), Plan())
         with self.assertRaises(dc.FrozenInstanceError):
             Plan().chunk_ndim = 1

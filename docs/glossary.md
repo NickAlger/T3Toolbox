@@ -472,6 +472,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **chunked batch** (`batch.chunked(B)`). A batch whose samples are folded into `W = (A, B)`, the last chunk filled up with
   zero samples, which add nothing to a fit. Under `Plan(chunk_ndim=1)` a fit contracts `B` of them at a time.
   [Many samples in little memory](fitting_and_optimization.md#25-many-samples-in-little-memory)
+- **`compiled`** (of `sampling_variables` and `Plan`). Whether a call on jax arrays is one compiled program, or runs operation by
+  operation. [On jax a call is one compiled program](sampling_variables.md#on-jax-a-call-is-one-compiled-program)
 - **containment** (`probe ⊃ apply ⊃ entries`). `apply` is `probe` with the free mode contracted too; `entries` is
   `apply` with one-hot vectors. [How they relate](entries_apply_probe.md#2-how-they-relate-the-containment-hierarchy)
 - **corewise transpose** (`*_corewise_transpose`). The derivative of a sampling operation with respect to a T3's own

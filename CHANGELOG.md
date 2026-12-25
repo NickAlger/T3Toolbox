@@ -533,6 +533,14 @@ All notable changes to T3Toolbox are documented here. The format follows
   the length of the first Gauss-Newton CG step, so rounding decided whether that step reached the boundary. The steps of a trust-region fit
   (`hessian='exact'` or `'switch'`, or `step_control='trust_region'`) can differ a little; a `tr_radius0` you give is used as before.
 
+### Changed
+- **On jax a call of the sampling engine is one compiled program**, where each of its operations was compiled by itself: `sampling_variables`, and the sampling functions,
+  their transposes and Hessians, which call it. For one rank level of a fit, on one kind of GPU (NVIDIA A100), the engine calls outside CG compiled 5 programs in 2.9 s where
+  they compiled 16 in 4.7 s (ragged), and 7 in 2.8 s where they compiled 31 in 5.0 s (uniform). A call at new shapes compiles again, and on the uniform layout also one
+  with new masks. `compiled=False`, of `sampling_variables` and of a `Plan`, runs the call operation by operation as before: for a ragged tensor with many modes whose calls
+  are few or keep changing shape (one CPU, probes with first-order jets: 22.7 s to compile at 64 modes, against about 5 s), or when a ragged call on the whole
+  sample stack must fit in memory (one CPU: 2.1 to 2.7 times the peak as one program). See `docs/sampling_variables.md`, "On jax a call is one compiled program".
+
 ### Added
 
 - **`sampling_variables` can split its samples over several devices**: with `mesh=mesh`, a `jax.sharding.Mesh`, the first axis of the

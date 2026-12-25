@@ -382,7 +382,12 @@ stay sequential. The values are the same to rounding.
 (a slice of the sample along ``W_seq``), one after another, and the chunks are combined: the sums over samples (``f``, the
 norms, the blocks) add up, and what keeps ``W`` is written into place. Every reduction over the samples is a plain sum and
 nothing couples two samples, so this is the same function. A chunk is an ordinary call, so it holds for everything on this
-page. numpy runs a loop; jax one ``lax.scan``, its body memoized on the call's statics, the masks by their contents.
+page. numpy runs a loop; jax one ``lax.scan``.
+
+**One compiled program for a call on jax arrays**, in sequence or not, memoized on the call's statics, the masks by their
+contents (``_program_in_sequence``); jax compiles it again for other shapes and dtypes. A call with all its samples at once and
+no mesh runs operation by operation with ``compiled=False``, under ``jax.disable_jit()``, and where it is given a traced array:
+it is then already a part of the caller's program (or, under an eager ``jax.grad`` or ``jax.vmap``, of its trace).
 
 **Samples on several devices** (``mesh``). By the same identity the first axis of ``W`` may be split over the devices of a
 ``jax.sharding.Mesh``: inside ``jax.shard_map`` each device makes the call on its own samples (``chunk_ndim`` applies to them),
@@ -2054,10 +2059,10 @@ def _cast(value: Any, dtype: Any, xnp) -> Any:
 
 @dc.dataclass(frozen=True, eq=False)
 class _CallInParts(ValueHashedFields):
-    '''A call run on parts of the sample, in sequence over ``W_seq`` or one on each device, but for its arrays: static, and
+    '''A call on jax, or run on parts of the sample (in sequence over ``W_seq``, or one on each device), but for its arrays: static, and
     hashed by value, the masks included, so that equal calls share one compiled program (:py:func:`_program_in_sequence`,
     :py:func:`_program_on_devices`).'''
-    W_seq:     Tuple[int, ...]                      # () where the parts are the devices'
+    W_seq:     Tuple[int, ...]                      # (): the samples all at once, or the parts are the devices'
     arrays:    Tuple[str, ...]                      # the arguments given as arrays, by name
     axes:      Tuple[Any, ...]                      # aligned with arrays: the axis where W starts, None where there is no W;
                                                     #   or a tuple of these over the argument's members
@@ -2200,11 +2205,12 @@ def _on_part(
     return tuple(tuple(value.parts) if isinstance(value, BoundaryMessage) else value for value in out)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=512)       # bounded: on the uniform layout every new set of masks is a new program
 def _program_in_sequence(call: _CallInParts) -> Callable:       # the arrays, whole -> the outputs, whole
     '''One stable compiled function per call: the zeros and the scan over the slices. The zeros are made inside it, so that the
     outputs are in memory once, written into place; given to a compiled scan as its start, they would be there beside its result.
-    Inside a caller's trace it is a part of the caller's program (``inline``).'''
+    With all the samples at once it is the call itself, with no zeros and no scan. Inside a caller's trace it is a part of the
+    caller's program (``inline``).'''
     def body(carry, t):                             # closes over the statics alone: the arrays are in the carry, unchanged
         arrays, out = carry
         s = _multi_index(t, call.W_seq)
@@ -2212,6 +2218,8 @@ def _program_in_sequence(call: _CallInParts) -> Callable:       # the arrays, wh
         return (arrays, _each(lambda how, a, p: _with_slice(how, a, p, s), call.combined, out, part)), None
 
     def program(arrays):
+        if not call.W_seq:
+            return _on_part(call, arrays)
         shapes = jax.eval_shape(lambda arrays: _on_slice(call, arrays, (0,) * len(call.W_seq)), arrays)
 
         def start(how, part):       # inside shard_map all but a held sum, returned as it was given, differ from device to device
@@ -2689,6 +2697,7 @@ def computed_names(
         first_pairs:    Any = None,                                # not read
         over_orders:    Optional[Literal['loop', 'scan']] = None,  # not read
         sites_at_once:  bool = False,                              # not read
+        compiled:       bool = True,                               # not read
 ) -> FrozenSet[str]:  # the public names the call would compute
     '''The names of the variables a call of :py:func:`sampling_variables` with these arguments would compute: a pure
     query, which computes nothing. Its arguments are exactly an engine call's, so ``computed_names(*args, **kwargs)``
@@ -3088,6 +3097,7 @@ def sampling_variables(
         ] = None,  # string of a step -> the two operands contracted first; or its items, which are hashable; None = {}
         over_orders:    Optional[Literal['loop', 'scan']] = None,  # products of jets; None = 'scan' if uniform, else 'loop'
         sites_at_once:  bool = False,  # the per-site maps on the uniform layout with jax arrays; elsewhere nothing changes
+        compiled:       bool = True,  # the plain call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Tuple[Any, ...]:  # aligned with want; the form and shape of each variable: the table _SHAPES
     """The sampling variables ``want`` of a Tucker tensor train at a frame, sampled at input jets.
 
@@ -3219,6 +3229,12 @@ def sampling_variables(
         How the uniform layout with jax arrays computes what each site makes on its own, such as ``xi``, ``eta`` and the
         blocks: one site after another, or with ``True`` all at once, faster and with more working memory. The sweeps (``mu``,
         ``nu``) go site by site either way. On the ragged layout, whose sites differ in shape, and on numpy it changes nothing.
+    compiled: bool
+        How a call on jax arrays runs: ``True``, compiled as one program; ``False``, operation by operation, each a small program
+        that jax keeps and other calls share. One program compiles slowly for a ragged tensor with many modes, and can take more
+        working memory on the ragged layout; a later call with the same shapes runs faster. A call in sequence (``chunk_ndim``) or
+        over devices (``mesh``) is one program either way. On numpy, inside a caller's trace and under ``jax.disable_jit()`` it
+        changes nothing.
 
     Returns
     -------
@@ -3394,7 +3410,6 @@ def sampling_variables(
     setting = _read_setting(s, kind, call, order, graph, frame_dot=core_directions is None,
                             keep_W=not sum_over_samples, masks=masks, legs=legs,
                             held_seed=None if seed_name is None else held[seed_name], held_seed_name=seed_name)
-    given_directions = core_directions
     if uniform:                                         # what the parse does not compare on the uniform layout
         _check_padded_widths(setting, sample, centers, coordinates, core_directions)
         for side, size, boundary in zip(('left', 'right'), sizes, boundaries):
@@ -3403,16 +3418,10 @@ def sampling_variables(
                                  "mask's): on the uniform layout a boundary vector has the leg's real length, not its "
                                  'padded width' % (side, tuple(np.shape(boundary)), size,
                                                    'slot' if size == 1 else 'slots'))
-        if call == '_manifold' and core_directions is not None:     # from ufv_point_cores' layout
-            core_directions = (core_directions[0], _in_the_left_width(core_directions[1], frame, 'G_dot'))
         if kind == 'entries':                           # its range, by the real mode sizes
             sample = _uniform_index(sample, frame[-2])
     elif kind == 'entries':                             # kept as a tuple
         sample = tuple(sample)
-    if call == '_corewise':                             # a point: its TT cores are G, and L for the shared rows
-        stores['G'] = stores['L']
-    elif 'G' in read:                                   # the point's TT cores, from the frame and the centers
-        stores['G'] = _point_cores(frame, centers, uniform)
     for given, what in ((y, 'the data y'), (full_weight, 'the full weight')):
         if given is not None:                           # packing's rule core, its words, on both layouts
             _check_data_space(setting, given, what)
@@ -3431,13 +3440,17 @@ def sampling_variables(
     held_values = {name: held[name] for name in held_names}
     given = tuple(part for message in boundaries for part in (message if isinstance(message, tuple) else (message,))
                   if is_ndarray(part))
-    use_jax = tree_contains_jax((frame, sample, y, block_weight, full_weight, coordinates, core_directions, centers,
-                                 tuple(held_values.values()), given))
+    given_arrays = (frame, sample, y, block_weight, full_weight, coordinates, core_directions, centers,
+                    tuple(held_values.values()), given)
+    use_jax = tree_contains_jax(given_arrays)
     xnp, xmap, xscan = get_backend(uniform, use_jax)
     W_seq = () if chunk_ndim is None else _axes_in_sequence(chunk_ndim, setting.W)
+    W_seq = () if 0 in W_seq else W_seq                 # no samples: no slice to run
     if mesh is not None:
         _check_mesh(mesh, setting.W)
-    if (mesh is not None or (W_seq and 0 not in W_seq)) and (rules or held_names):   # the same call on each part, combined
+    compiled = compiled and use_jax and not jax.config.jax_disable_jit and not any(     # a traced call is in the caller's program
+        isinstance(x, jax.core.Tracer) for x in _leaves(given_arrays))
+    if (mesh is not None or W_seq or compiled) and (rules or held_names):   # the same call on each part, combined; or compiled
         slice_want = tuple(name for name in want if not (name == 'w' and w_given))      # the sample is returned as given
         for side, boundary in zip(('left', 'right'), boundaries):       # what a run checks after this point
             for k, name in enumerate(_BOUNDARY[side]) if isinstance(boundary, tuple) else ():
@@ -3458,7 +3471,7 @@ def sampling_variables(
         arrays = dict(frame=(tuple(frame[:-2]) if uniform else tuple(frame), None),     # argument: (its arrays, W's axis)
                       sample=(sample, _sample_axis('w', setting)), y=(y, axis_z), full_weight=(full_weight, None),
                       block_weight=(block_weight, None), coordinates=(coordinates, None),
-                      core_directions=(given_directions, None), centers=(centers, None),
+                      core_directions=(core_directions, None), centers=(centers, None),
                       held=(tuple(held_values[name] for name in names),
                             tuple(_sample_axis(name, setting) for name in names)), **incoming)
         call_in_parts = _CallInParts(
@@ -3474,6 +3487,12 @@ def sampling_variables(
         echo = _mask_variable('w', sample, setting) if uniform and w_given and 'w' in want else sample
         return tuple(echo if name == 'w' and w_given else BoundaryMessage(*next(parts)) if name in messages else
                      next(parts) for name in want)
+    if call == '_corewise':                             # a point: its TT cores are G, and L for the shared rows
+        stores['G'] = stores['L']
+    elif 'G' in read:                                   # the point's TT cores, from the frame and the centers
+        stores['G'] = _point_cores(frame, centers, uniform)
+    if uniform and call == '_manifold' and core_directions is not None:     # from ufv_point_cores' layout
+        core_directions = (core_directions[0], _in_the_left_width(core_directions[1], frame, 'G_dot'))
     # the full weight is the same for every sample: an axis of 1 for each of W, which the rows broadcast
     at_W = (1 if uniform and kind == 'probe' else 0) + len(order)
     full_weight = _with_axes_of_1(full_weight, at_W, len(setting.W))

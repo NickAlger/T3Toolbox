@@ -303,6 +303,7 @@ A plan says how a fit is computed, and never what: every setting gives the same 
 | `first_pairs` | [which two operands a step contracts first](sampling_variables.md#which-two-operands-are-contracted-first) | the smallest intermediate result | speed, where you have measured it |
 | `over_orders` | [how jets are multiplied](sampling_variables.md#loops-over-the-jet-orders-and-over-the-sites): `'loop'` or `'scan'` | by layout | jets on a uniform fit: run time against compile time |
 | `sites_at_once` | [per-site work all at once](sampling_variables.md#loops-over-the-jet-orders-and-over-the-sites), on the uniform layer with jax | no | speed, for more working memory |
+| `compiled` | [each query on jax as one compiled program](sampling_variables.md#on-jax-a-call-is-one-compiled-program), or operation by operation | yes | a ragged fit with many modes whose ranks keep changing (compile time), or one whose whole batch at once must fit in memory |
 | `mesh` | [the devices over which the samples are split](#28-a-fit-on-several-devices) | none | several GPUs |
 
 The default `hold` is enough for a Gauss-Newton product. An exact Hessian product also reads variables that do not depend on its
@@ -361,7 +362,8 @@ The account is the prediction, in bytes:
 | `'hold_given_up'` | 1 if the hold list was given up, else 0 |
 
 The batch and what is held are exact. The working memory is an estimate. **On jax arrays** the queries are compiled and not run, at two
-small chunk sizes and then at the one chosen, and XLA says what memory each needs; on a GPU its figures came within 7% of the real peak. **On numpy arrays** they are run on
+small chunk sizes and then at the one chosen, and XLA says what memory each needs; on a GPU its figures came within 7% of the real peak.
+They are the figures of compiled queries also where the plan has `compiled=False`. **On numpy arrays** they are run on
 a few samples and their peak is measured. For a fit with `use_jit=True`, pass jax arrays. A call takes from seconds to a minute.
 
 What the account leaves out, and the budget should leave room for:
