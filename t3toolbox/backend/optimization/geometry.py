@@ -62,7 +62,7 @@ own masks -- shared (``groups``) included, through the uniform tied lift
 (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors`).
 """
 import dataclasses as dc
-from typing import Annotated, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -1283,8 +1283,9 @@ class UniformManifoldGeometryOps(GeometryOps):
                        'backend.optimization.fitting.uniform_minimal(x0_data, sharing), the same tensor. A local model at a '
                        'point of other ranks builds its geometry with from_frame.'})
         shape, base_masks = x0_data[2:]
-        frame, _centers = ufv_conversions.ut3_orthogonal_representations(x0_data)
-        return cls(tuple(shape), readonly_mask_copies(base_masks),
+        structure = (np.zeros(x0_data[0].shape), np.zeros(x0_data[1].shape), shape, base_masks)
+        frame, _centers = ufv_conversions.ut3_orthogonal_representations(structure)   # only its masks are read, and they do
+        return cls(tuple(shape), readonly_mask_copies(base_masks),                    #   not depend on the numbers
                    readonly_mask_copies(ufv_masking.ufv_coordinate_masks(frame[5])), canonical_groups(sharing, tuple(shape)))
 
     @classmethod
@@ -2437,8 +2438,47 @@ class UniformCorewiseGeometryOps(GeometryOps):
         return None
 
 
+# --------------------------------------------------------------------------------------------------
+# A member as one compiled program
+# --------------------------------------------------------------------------------------------------
+@dc.dataclass(frozen=True)
+class _RawData:
+    """Raw backend data as one jax pytree: the arrays are its leaves, the shape integers and the host masks static, as
+    :py:func:`~t3toolbox.backend.base.common.partition_static` splits them (in a bare tuple jax would trace the masks). What
+    a compiled member takes and returns: a uniform frame comes out of its program with its masks."""
+    data: Any
+
+
+def _member_program(
+        geom:     GeometryOps,                  # static
+        member:   str,                          # static: its name
+        options:  Tuple[Tuple[str, Any], ...],  # static: keyword arguments that are not arrays
+        data:     _RawData,                     # the positional arguments
+) -> _RawData:
+    return _RawData(getattr(geom, member)(*data.data, **dict(options)))
+
+
+def _member(
+        geom:       GeometryOps,
+        compiled:   bool,   # as one program, or as it stands
+        member:     str,    # its name: 'base_point', 'riesz', ...
+        *data:      Any,    # its arguments that hold arrays
+        **options:  Any,    # the others, hashable: a new value is a new program
+) -> Any:                   # what the member returns
+    """``geom.member(*data, **options)``, under ``compiled`` as one jax program. Its key is the geometry, the name, the
+    options and the static structure of the data (the masks, the shape), all by value, and the shapes of the arrays: a
+    step at another point of the same ranks runs the same program."""
+    if not compiled:
+        return getattr(geom, member)(*data, **options)
+    program = augmented_frames._jitted(_member_program, (0, 1, 2))
+    return program(geom, member, tuple(options.items()), _RawData(data)).data
+
+
 if jax_available:
     import jax
+
+    jax.tree_util.register_pytree_node(_RawData, lambda raw: partition_static(raw.data),
+                                       lambda skeleton, children: _RawData(rebuild_static(children, skeleton)))
 
     # The curvature data is a jax pytree whose arrays are all LEAVES (the lift factors, the point's cores, grad f's
     # doubled-rank cores and its sweep, sigma_min); the aux is the value-hashed static skeleton of `partition_static`, which

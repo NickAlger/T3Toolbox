@@ -166,8 +166,8 @@ mode is derived from `curvature`, so is its pytree structure.
   on a repeat, none for a `switch_tau=0` run after a Gauss-Newton trust-region run).
 - **The tracking product** is the exact build's `curvature_quadratic(p)`, the term alone, reported as
   `switch_pKp` and never added to the row's `pHp`. So the display's `κ = pKp / (pHp − pKp)`, which
-  assumes `pHp` contains `pKp`, is unaffected. The build and the product run eagerly in the host loop, as
-  exact mode's build and `pᵀHp` do.
+  assumes `pHp` contains `pKp`, is unaffected. The host loop calls the build and the product as it calls
+  exact mode's build and `pᵀHp`: under `use_jit` each is a compiled program of its own.
 
 ### Masking from the frame (uniform)
 

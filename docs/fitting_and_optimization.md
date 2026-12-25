@@ -303,7 +303,7 @@ A plan says how a fit is computed, and never what: every setting gives the same 
 | `first_pairs` | [which two operands a step contracts first](sampling_variables.md#which-two-operands-are-contracted-first) | the smallest intermediate result | speed, where you have measured it |
 | `over_orders` | [how jets are multiplied](sampling_variables.md#loops-over-the-jet-orders-and-over-the-sites): `'loop'` or `'scan'` | by layout | jets on a uniform fit: run time against compile time |
 | `sites_at_once` | [per-site work all at once](sampling_variables.md#loops-over-the-jet-orders-and-over-the-sites), on the uniform layer with jax | no | speed, for more working memory |
-| `compiled` | [each query on jax as one compiled program](sampling_variables.md#on-jax-a-call-is-one-compiled-program), or operation by operation | yes | a ragged fit with many modes whose ranks keep changing (compile time), or one whose whole batch at once must fit in memory |
+| `compiled` | [each query on jax as one compiled program](sampling_variables.md#on-jax-a-call-is-one-compiled-program), and in `newton_cg(use_jit=True)` each part of a step around CG as one, or operation by operation (CG is one program under `use_jit` either way) | yes | a ragged fit with many modes whose ranks keep changing (compile time), or one whose whole batch at once must fit in memory |
 | `mesh` | [the devices over which the samples are split](#28-a-fit-on-several-devices) | none | several GPUs |
 
 The default `hold` is enough for a Gauss-Newton product. An exact Hessian product also reads variables that do not depend on its
@@ -487,8 +487,9 @@ samples, and is what the default draw uses; a draw that builds its own smaller b
 
 The numpy/jax dispatch is inferred from the input array types at the lowest level (no `use_jax`
 threading), so a single kernel runs numpy-eager, jax-eager, or jit-compiled. **`use_jit=True`** (on
-`mc_sgd`/`adam`/`newton_cg`) jits the per-step kernel — gradient → step → retract, or the inner CG
-loop as one `lax.while_loop`. Asking for jit is opting into "jax world": the optimizer
+`mc_sgd`/`adam`/`newton_cg`) compiles the per-step kernel — gradient → step → retract — as one program; in `newton_cg`
+it compiles the inner CG loop as one `lax.while_loop`, and each other part of a step (the frame at the new point, the
+Riesz map, the retraction, ...) as one program too, unless the plan says [`compiled=False`](#26-the-settings-of-a-plan). Asking for jit is opting into "jax world": the optimizer
 **auto-converts** the inputs (`x0` and the batch) onto jax, so a `use_jit=True` call on numpy
 data **returns a jax-backed result** in jax's default **float32** (enable `jax.config.update(
 "jax_enable_x64", True)` first if you need float64), and, if jax is not installed, **warns and runs eager on numpy** — the
@@ -982,13 +983,14 @@ level CG takes 66 % of the rows' time.
 run, and where it sits tells jit from eager.
 
 - **`use_jit=True`**: CG is one program, compiled on its first call, so row 0's `cg` carries it and a second run at
-  the same structure compiles nothing (`compile 0` on every row). The phases around CG stay eager and compile their
-  operations the first time they run: mostly on row 0, but also later (row 1's first `geom.base_point` when row 0
-  started from a given frame, and the display's first error table in `cb`).
+  the same structure compiles nothing (`compile 0` on every row). The phases around CG are a few programs, one for each
+  part, compiled the first time they run: mostly on row 0, but also later (row 1's first `geom.base_point` when row 0
+  started from a given frame, and the display's first error table in `cb`). With `Plan(compiled=False)` they run operation by
+  operation, and compile as eager jax does.
 - **Eager jax** compiles every operation of a new structure on first use, spread over the phases that run them; a
   rerun at the same structure compiles nothing, but every operation is dispatched one by one.
 
-The cold runs, in seconds (compile = the sum of the compile column, its four largest cells beside it, then `cg`'s
+The cold runs, in seconds, measured when only CG was one program, as with `Plan(compiled=False)` now (compile = the sum of the compile column, its four largest cells beside it, then `cg`'s
 when it is not among them), and the same call again at the same structure:
 
 | case | layer | backend | cold run | compile | the four largest compile cells; `cg` | rerun |
@@ -998,7 +1000,7 @@ when it is not among them), and the same call again at the same structure:
 | | ragged | eager | 21 | 11 | `gradient` 3.7, `trial_retraction` 2.7, `frame` 1.4, `sweep` 1.4; `cg` 1.0 | 9.6 |
 | | uniform | eager | 18 | 16 | `frame` 5.5, `trial_retraction` 5.5, `gradient` 1.4, `reference` 1.2; `cg` 1.1 | 1.3 |
 
-The warm split is what the timing is for: at small sizes the eager phases around a jitted CG can cost more on jax than
+The warm split is what the timing is for: at small sizes the phases around a compiled CG can cost more on jax than
 on numpy. An augmented start's alignment is outside the run and reports its own seconds; see
 [Jit or eager](aligned_augmented_frame.md#jit-or-eager) for its compiles and memory.
 

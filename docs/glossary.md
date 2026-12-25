@@ -472,7 +472,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **chunked batch** (`batch.chunked(B)`). A batch whose samples are folded into `W = (A, B)`, the last chunk filled up with
   zero samples, which add nothing to a fit. Under `Plan(chunk_ndim=1)` a fit contracts `B` of them at a time.
   [Many samples in little memory](fitting_and_optimization.md#25-many-samples-in-little-memory)
-- **`compiled`** (of `sampling_variables` and `Plan`). Whether a call on jax arrays is one compiled program, or runs operation by
+- **`compiled`** (of `sampling_variables` and `Plan`). Whether a call on jax arrays, and in a `Plan` each part of a
+  `newton_cg(use_jit=True)` step around CG too, is one compiled program, or runs operation by
   operation. [On jax a call is one compiled program](sampling_variables.md#on-jax-a-call-is-one-compiled-program)
 - **containment** (`probe ⊃ apply ⊃ entries`). `apply` is `probe` with the free mode contracted too; `entries` is
   `apply` with one-hot vectors. [How they relate](entries_apply_probe.md#2-how-they-relate-the-containment-hierarchy)
@@ -864,7 +865,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   layer or level, or a reference implementation of it. [Naming conventions](naming_conventions.md)
 - **`use_jax`**. The flag on pure constructors with no array input (`randn`, `zeros`, `ones`, `load` and backend
   twins), choosing the output type; operations infer instead. [NumPy and JAX](user_guide.rst)
-- **`use_jit`**. Opt in to jit on `mc_sgd`, `adam`, `newton_cg` (its inner CG and alignments) and the alignment
+- **`use_jit`**. Opt in to jit on `mc_sgd`, `adam`, `newton_cg` (CG and the other parts of a step) and the alignment
   loops: numpy inputs move to jax (float32 unless x64) and the result is jax-backed. Without jax it warns and runs eager.
   [jit composes](fitting_and_optimization.md#45-jit-composes-for-free-the-draw-stays-outside-the-compiled-kernel)
 - **value-hashed** (`ValueHashedFields`, `ValueHashedMasks`; jit cache key). Hashing and equality by content, so a

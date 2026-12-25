@@ -11,7 +11,7 @@ once and calls the same backend functions (design: ``docs/contributor/fitting_in
 Because the numerical safety preconditions live only in the frontend, this layer is **check-free** of
 them (structural shape guards inside the backend functions remain, and are jit-safe). So ``jit`` needs no
 ``unsafe()`` wrapping; the ``use_jit`` machinery is a thin jax-only layer on top of the ordinary
-numpy/jax dispatch (the per-step kernels jit via ``_jitted``; the inner CG runs as a
+numpy/jax dispatch (the per-step kernels, and the parts of a Newton step, jit via ``_jitted``; the inner CG runs as a
 ``lax.while_loop`` -- eager-vs-jit agreement is covered in ``tests/backend/test_optimizers.py``).
 
 The optimizers fit T3s to sampling data by least squares. They see a fit through its model at a point, and reach T3s
@@ -162,9 +162,17 @@ def _jitted(fn, static_argnums=()):
     return jax.jit(fn, static_argnums=static_argnums)
 
 
+def _one_program(
+        compiled:  bool,
+        fn:        Callable,  # module-level, of pytrees
+) -> Callable:  # fn, or its compiled program
+    return _jitted(fn) if compiled else fn
+
+
 # The phases (TARGET_DECISIONS 8.3): build (local_model), gradient (_model_gradient), CG solve (_cg_core), trial
-# (point_objective) and the stochastic steps below -- module-level functions of pytrees and statics, so a phase can
-# be compiled as one program; with use_jit the CG solve and the stochastic step are, as before P16.
+# (point_objective) and the stochastic steps below -- module-level functions of pytrees and statics. With use_jit the CG
+# solve and the stochastic step are each one compiled program; so are, in newton_cg with Plan(compiled=True), the
+# functions of the model (_one_program) and the members of the geometry (geometry._member) that the other phases call.
 def _model_gradient(
         lm: bfit.LocalModel,
 ) -> Tuple[
@@ -297,7 +305,8 @@ def _zero_reference_gnorm(
             Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='(nU[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ],  # its centers there: zeros (geom.zero_base_point(frame)[1])
-        plan: bfit.Plan,
+        plan:      bfit.Plan,
+        compiled:  bool,  # the Riesz map and the inner product as the programs a Newton step runs
 ) -> float:  # ‖riesz(𝒥ᵀ ω² r(0))‖ at frame0 -- the zero reference
     """The gradient norm at the zero tensor of the frame's ranks, evaluated at the canonical zero-point frame.
 
@@ -305,8 +314,9 @@ def _zero_reference_gnorm(
     centers are zero, so the point is the zero tensor exactly and the residual there is ``z(0) - y = -y``. A regularizer is not included: its gradient vanishes at the zero tensor, so the
     reference is the data-gradient scale alone."""
     (g,), _ = bfit.fit_variables(frame0, batch, ('g',), plan=bfit._keeping_nothing(plan), centers=centers0)
-    g = geom.riesz(frame0, g, aux=geom.precompute(frame0, centers0))
-    return float(geom.inner(frame0, g, g)) ** 0.5
+    member = ft.partial(bgeo._member, geom, compiled)
+    g = member('riesz', frame0, g, member('precompute', frame0, centers0))
+    return float(member('inner', frame0, g, g)) ** 0.5
 
 
 def _resolve_g0_reference(
@@ -324,6 +334,7 @@ def _resolve_g0_reference(
         who:           str,                                      # the optimizer name, for the messages
         hint:          str,                                      # what to pass instead, for the explicit-zero ValueError
         plan:          bfit.Plan,
+        compiled:      bool = False,                             # as _zero_reference_gnorm
 ) -> Tuple[
     Optional[Literal['zero', 'warm_start']],  # None: nothing to resolve (compute=False)
     Optional[float],                          # the zero reference when resolved to 'zero' and computed, else None
@@ -349,7 +360,7 @@ def _resolve_g0_reference(
         return 'warm_start', None
     if not compute:
         return 'zero', None
-    zero_ref = _zero_reference_gnorm(geom, batch, *base0, plan)
+    zero_ref = _zero_reference_gnorm(geom, batch, *base0, plan, compiled)
     if zero_ref > 0.0:
         return 'zero', zero_ref
     if explicit:
@@ -1186,13 +1197,15 @@ def _initial_radius(
             Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='(nU[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
         ],  # the Riesz image of its gradient
-        gnorm: float,  # ‖g‖ > 0
+        gnorm:     float,         # ‖g‖ > 0
+        compiled:  bool = False,  # the two calls as the programs a Newton step runs
 ) -> float:  # Δ0 > 0
     """The default initial trust-region radius: 1.1 times the length of the Gauss-Newton Cauchy step,
     ``‖g‖³ / ⟨H_GN g, g⟩`` (the minimizer of the GN model along ``−g``), whatever the Hessian; ``‖g‖`` when
     that is not a positive finite number (a vanishing or non-finite ``⟨g, H_GN g⟩``). The Cauchy step is the first
     CG step of a Gauss-Newton model: at 1.1 it is inside the region, at 1 rounding would decide."""
-    q = float(lm.gn_quadratic(lm.riesz(g)))               # <H_GN Π g, Π g>, as the step's quadratic forms read
+    g = bgeo._member(lm.geom, compiled, 'riesz', lm.frame, g, lm.geom_aux)
+    q = float(_one_program(compiled, bfit.LocalModel.gn_quadratic)(lm, g))   # <H_GN Π g, Π g>, as the step's quadratic forms read
     radius0 = _TR_RADIUS0_REL * (gnorm * gnorm * gnorm) / max(q, _TINY)   # products, not **: inf, never OverflowError
     return radius0 if (math.isfinite(radius0) and radius0 > 0.0) else gnorm
 
@@ -1341,7 +1354,7 @@ def newton_cg(
                                                  #   Newton reference
 
         cg_forcing_power:  float = 0.5,   # η = min(0.5, (‖g‖/‖g0‖)**power); larger => tighter CG, fewer Newton steps
-        use_jit:           bool = False,  # jit the inner CG (lax.while_loop) when the inputs are jax; else eager
+        use_jit:           bool = False,  # compile CG, and with Plan(compiled=True) the rest of a step, when the inputs are jax
 
         callback: Optional[Callable[[NewtonInfo], None]] = None,  # called each iteration (host-side; e.g. a display)
         *,
@@ -1369,8 +1382,10 @@ def newton_cg(
 ]:
     """Inexact Riemannian Newton-CG -- the manifold workhorse. Each Newton step builds the local model once,
     solves ``H p = −g`` by (Steihaug) CG to an inexact forcing-term tolerance (the inner loop -- jit-able via
-    :py:func:`_cg_solve`), then controls the step by a line search or a trust region. ``use_jit`` jits only
-    the inner CG (the outer loop, step control, and convergence test stay on the host), auto-converting
+    :py:func:`_cg_solve`), then controls the step by a line search or a trust region. ``use_jit`` compiles the CG solve and,
+    unless the plan says ``compiled=False``, each other part of a step (the frame at the new point, the gradient and its
+    Riesz image, the quadratic forms, the retraction, the objective at a trial point), so that a step at unchanged ranks
+    compiles nothing; the outer loop, step control, and convergence test stay on the host. It auto-converts
     numpy inputs to jax first (:py:func:`_prepare_jit_inputs`) -- so a ``use_jit=True`` call on numpy data
     returns a jax-backed result (jax's default float32 unless x64 is enabled); if jax is not installed it
     runs eager with a warning.
@@ -1492,7 +1507,7 @@ def newton_cg(
 
     ``callback``, if given, is called with a :py:class:`NewtonInfo` each iteration (including the final
     converged line) -- the hook for a live diagnostic display; it runs **host-side** (it reads concrete
-    values), so it composes with ``use_jit`` (only the inner CG jits) but not with a hypothetical
+    values), so it composes with ``use_jit`` (the loop stays on the host) but not with a hypothetical
     fully-jitted outer loop. Ready-made displays: :py:func:`t3toolbox.backend.optimization.optimizer_display.make_newton_display`.
     A model is freed before the next is built, so what a model holds for every sample is in memory once; a callback that keeps
     the ``info`` it was given, or its ``lm``, keeps that model in memory.
@@ -1584,6 +1599,9 @@ def newton_cg(
     if start_base_point is not None:
         bfit._require_base_point(start_base_point, 'newton_cg: start_base_point')
     x0, batch = _prepare_jit_inputs(use_jit, x0, batch)                 # auto-convert to jax when jitting
+    compiled = plan.compiled and _jit_engaged(use_jit, x0, batch)       # each part of a step as one program, beside CG
+    member = ft.partial(bgeo._member, geom, compiled)                   # member('inner', ...) is geom.inner(...)
+    scale = _one_program(compiled, cw.corewise_scale)
     clock = None                                                        # timing: the phase clock
     if timing:
         tree_block_until_ready((x0, batch))
@@ -1621,22 +1639,23 @@ def newton_cg(
             if lm is None:                                              # a new point: build its model there (fresh held)
                 _mark(clock)
                 lm = bfit._local_model_phases(geom, batch, x, regularizer, model_hessian, curvature_damping,
-                                              start_base_point, plan, None if clock is None else clock.lap)
+                                              start_base_point, plan, None if clock is None else clock.lap,
+                                              compiled=compiled)
                 if switch is not None and not switched:                 # the GN phase: the exact build tracks, and
                     lm_track, lm = lm, _gauss_newton_view(lm)           #   CG, the step and the row use its GN view
                 start_base_point = None                                 # iteration 0 only
                 _mark(clock)
-                g = _model_gradient(lm if lm_track is None else lm_track)   # T*; GN view: the exact build's g, read
-                g_vec = lm.riesz(g)                                     # T: the Riemannian gradient
-                gnorm = float(geom.inner(lm.frame, g_vec, g_vec)) ** 0.5  # ‖g‖ = <g, riesz(g)>^½
+                g = _one_program(compiled, _model_gradient)(lm if lm_track is None else lm_track)   # T*; GN view: the
+                g_vec = member('riesz', lm.frame, g, lm.geom_aux)       #   exact build's g, read. T: the Riemannian gradient
+                gnorm = float(member('inner', lm.frame, g_vec, g_vec)) ** 0.5  # ‖g‖ = <g, riesz(g)>^½
                 lift_sigma_min, lift_eps = _lift_diagnostics(lm)
                 _lap(clock, 'gradient')
             if newton_ref is None:                                       # iteration 0: resolve the references
                 _mark(clock)
-                scored = bfit._scored(geom, batch, x, regularizer, plan)  # the start's point-route objective (D9)
+                scored = bfit._scored(geom, batch, x, regularizer, plan, compiled)  # the start's point-route objective (D9)
                 ref, zero_ref = _resolve_g0_reference(geom, batch, lm.frame, ref_selector,
                                                       g0norm_newton is None, 'newton_cg',
-                                                      "g0_reference='warm_start' or g0norm_newton", plan)
+                                                      "g0_reference='warm_start' or g0norm_newton", plan, compiled)
                 if g0norm_newton is not None:
                     newton_ref, g0_ref_kind = g0norm_newton, 'override'
                 elif ref == 'zero':
@@ -1672,10 +1691,10 @@ def newton_cg(
             power = switch_power if switched else cg_forcing_power      # switch mode: the exact phase's power
             eta = min(0.5, (gnorm / cg_ref) ** power)                    # inexact-Newton (Eisenstat-Walker) forcing term
             cg_tol = eta * gnorm
-            neg_g = cw.corewise_scale(g, -1.0)
+            neg_g = scale(g, -1.0)
             if trust_region and radius is None:                          # the first step: the initial radius
                 _mark(clock)
-                radius0 = float(tr_radius0) if tr_radius0 is not None else _initial_radius(lm, g_vec, gnorm)
+                radius0 = float(tr_radius0) if tr_radius0 is not None else _initial_radius(lm, g_vec, gnorm, compiled)
                 radius, radius_max = radius0, _TR_RADIUS_MAX_REL * radius0
                 _lap(clock, 'forms')
             tr_radius = radius if trust_region else None                 # the radius THIS trial is bounded by
@@ -1688,22 +1707,21 @@ def newton_cg(
             cg_truncated = (not cg_converged) and (not cg_ok) and (not cg_boundary)
             on_boundary = cg_boundary                                    # the step was limited by Δ
             _mark(clock)
-            slope = float(geom.inner(lm.frame, g_vec, p))                # <g, p> = <Π g, p>: p is gauged
+            slope = float(member('inner', lm.frame, g_vec, p))           # <g, p> = <Π g, p>: p is gauged
             fallback = (not math.isfinite(slope)) or slope >= 0.0
             if fallback:                                                 # ensure a descent direction: -riesz(g)
                 if trust_region:                                         #   ... inside the region
-                    scale = min(1.0, radius / gnorm)
-                    p, slope, on_boundary = cw.corewise_scale(g_vec, -scale), -scale * gnorm * gnorm, scale < 1.0
+                    t = min(1.0, radius / gnorm)
+                    p, slope, on_boundary = scale(g_vec, -t), -t * gnorm * gnorm, t < 1.0
                 else:
-                    p, slope = cw.corewise_scale(g_vec, -1.0), -gnorm * gnorm
-            p_gauged = lm.riesz(p)                                       # Π p: the quadratic forms read <Π p, H Π p>
+                    p, slope = scale(g_vec, -1.0), -gnorm * gnorm
+            p_gauged = member('riesz', lm.frame, p, lm.geom_aux)         # Π p: the quadratic forms read <Π p, H Π p>
+            pHp, pKp = _one_program(compiled, bfit.LocalModel.gn_quadratic)(lm, p_gauged), None   # ‖𝒥p‖² (+ reg)
             if exact or switched:                                        # pᵀHp = GN part + curvature part (once each)
-                pKp = lm.curvature_quadratic(p_gauged)
-                pHp = float(lm.gn_quadratic(p_gauged) + pKp)             # == lm.quadratic(p_gauged)
-                pKp = float(pKp)
-            else:
-                pHp, pKp = float(lm.quadratic(p_gauged)), None           # pᵀHp = ‖𝒥p‖² (+ reg) (for ρ)
-            p_norm = float(geom.inner(lm.frame, p, p)) ** 0.5
+                pKp = _one_program(compiled, bfit.LocalModel.curvature_quadratic)(lm, p_gauged)
+                pHp, pKp = pHp + pKp, float(pKp)
+            pHp = float(pHp)                                             # == lm.quadratic(p_gauged) (for ρ)
+            p_norm = float(member('inner', lm.frame, p, p)) ** 0.5
             _lap(clock, 'forms', p)
             stop_now = False
             if not trust_region:                                         # ---- Armijo line search
@@ -1712,9 +1730,9 @@ def newton_cg(
                 ls_failed = True
                 for bt in range(40):                                     # Armijo backtracking
                     _mark(clock)
-                    x_trial = lm.retract(cw.corewise_scale(p, alpha))
+                    x_trial = member('retract', lm.frame, lm.centers, scale(p, alpha), lm.geom_aux)
                     retraction = _lap(clock, 'trial_retraction', x_trial)
-                    trial_scored = bfit._scored(geom, batch, x_trial, regularizer, plan)      # policy a
+                    trial_scored = bfit._scored(geom, batch, x_trial, regularizer, plan, compiled)      # policy a
                     f_new = trial_scored[2]
                     _lap(clock, 'trial_objective')
                     if f_new <= f + c_armijo * alpha * slope:
@@ -1733,9 +1751,9 @@ def newton_cg(
             else:                                                        # ---- trust region: one trial at α = 1
                 alpha, ls_steps, ls_failed = 1.0, None, None
                 _mark(clock)
-                x_trial = lm.retract(p)
+                x_trial = member('retract', lm.frame, lm.centers, p, lm.geom_aux)
                 retraction = _lap(clock, 'trial_retraction', x_trial)
-                trial_scored = bfit._scored(geom, batch, x_trial, regularizer, plan)          # policy a
+                trial_scored = bfit._scored(geom, batch, x_trial, regularizer, plan, compiled)          # policy a
                 f_new = trial_scored[2]
                 _lap(clock, 'trial_objective')
                 trials = 1
@@ -1763,7 +1781,7 @@ def newton_cg(
                 e_gn, e_n, pKp_track, hit = abs(delta_f - predicted), None, None, False
                 if countable or track == 'all':                          # the tracked rows: one curvature product
                     _mark(clock)
-                    pKp_track = float(lm_track.curvature_quadratic(p_gauged))
+                    pKp_track = float(_one_program(compiled, bfit.LocalModel.curvature_quadratic)(lm_track, p_gauged))
                     _lap(clock, 'tracking')
                     floor = _SWITCH_ROUNDING * _TR_RESOLUTION_FACTOR * _objective_resolution(lm, reg_val)
                     e_gn, e_n, _, hit = _switch_sample(delta_f, predicted, 0.5 * alpha * alpha * pKp_track, floor, tau)
@@ -1772,7 +1790,7 @@ def newton_cg(
                     switched, switched_at = True, it + 1
                 switch_fields = dict(switch_pKp=pKp_track, switch_e_gn=e_gn, switch_e_n=e_n, switch_count=count,
                                      switch_fired=switched)
-            x_norm = float(geom.point_norm_sq(x)) ** 0.5                # in the geometry's metric, as p_norm; real entries only
+            x_norm = float(member('point_norm_sq', x)) ** 0.5           # in the geometry's metric, as p_norm; real entries only
             step_rel = (alpha * p_norm / x_norm) if x_norm > 0 else float('nan')
             last_row = stop_now or it == max_newton - 1
             t_now = time.perf_counter()

@@ -2643,12 +2643,12 @@ class TestSwitchNewton(unittest.TestCase):
 
         @functools.wraps(real_build)                    # the member parses: its annotations stay readable
         def build(*args, **more):
-            builds.append(args)
+            builds.append(more['curvature_damping'])
             return real_build(*args, **more)
         with unittest.mock.patch.object(bgeo.ManifoldGeometryOps, 'curvature_precompute', build):
             problem.newton_cg(x0, max_newton=9, hessian='switch', curvature_damping=1e-3)
         self.assertGreater(len(builds), 7)                                                  # both phases' builds
-        self.assertTrue(all(args[5] == 1e-3 for args in builds))
+        self.assertEqual(set(builds), {1e-3})
         with self.assertRaisesRegex(ValueError, "local_model: hessian must be 'gauss_newton' or 'exact'"):
             problem.local_model(x0, hessian='switch')
 

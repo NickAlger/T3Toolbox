@@ -540,6 +540,11 @@ All notable changes to T3Toolbox are documented here. The format follows
   with new masks. `compiled=False`, of `sampling_variables` and of a `Plan`, runs the call operation by operation as before: for a ragged tensor with many modes whose calls
   are few or keep changing shape (one CPU, probes with first-order jets: 22.7 s to compile at 64 modes, against about 5 s), or when a ragged call on the whole
   sample stack must fit in memory (one CPU: 2.1 to 2.7 times the peak as one program). See `docs/sampling_variables.md`, "On jax a call is one compiled program".
+- **`newton_cg(use_jit=True)` compiles each part of a step as one program**, where only CG was one: the frame at the new point, the gradient with its Riesz image, the inner
+  products and quadratic forms, the curvature data, the retraction and the objective at a trial point. For one rank level of a Gauss-Newton fit (six modes of size 40, TT
+  ranks 3 to 4, 20,000 applies; one CPU) jax compiled 17 programs where it compiled 138 (ragged; the level took 8.0 s instead of 13.6 s), and 42 where it compiled 280
+  (uniform; 16.6 s instead of 27.9 s). A second fit at the same ranks compiles nothing, as before. `Plan(compiled=False)` leaves only CG as one program. A regularizer of
+  your own is traced by jax in its `value` and `gradient` too, as it was in its `hessian`.
 
 ### Added
 

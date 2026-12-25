@@ -458,8 +458,9 @@ class Plan(ValueHashedFields):
       uniform layout does its per-site work all at once. They are the engine's arguments of these names
       (:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`).
     - ``compiled``: the engine's argument of this name: whether a query on jax arrays that contracts all its samples at once is one
-      compiled program, or runs operation by operation. ``False`` suits a ragged fit with many modes whose ranks keep changing. What an
-      optimizer compiles itself (CG, under ``use_jit=True``) it does not change.
+      compiled program, or runs operation by operation. It also governs ``newton_cg(use_jit=True)``: whether each part of a Newton
+      step around CG (the frame at the new point, the Riesz map, the quadratic forms, the retraction, ...) is one compiled program.
+      CG is one in either case. ``False`` suits a ragged fit with many modes whose ranks keep changing.
     - ``mesh``: the devices (a ``jax.sharding.Mesh``) over which the first axis of ``W`` is split, in every batch of the fit; ``None``:
       not split. Split each batch's arrays over them first, and no sample is moved. Minibatches are not supported: a draw
       takes samples by their number in the whole batch (``take``), so it moves them between devices.
@@ -1080,18 +1081,21 @@ def _local_model_phases(
 
         lap:           Optional[Callable[[str, Any], None]],                                 # lap(phase, outputs)
         misfit_scale:  Optional[Annotated[Union[NDArray, float], Spec(shape='()')]] = None,  # gamma; None = 1
+        compiled:      bool = False,                                                         # each part as one jax program
 ) -> LocalModel:
     """:py:func:`local_model`'s body (the build phase), each part reported to ``lap(phase, outputs)`` in run order:
     ``frame``, ``fit_variables`` (the one query of :py:func:`fit_variables`), ``companion`` and, in exact mode, ``gradient`` (the Riesz image of the
     build's ``g``) then ``curvature``. ``local_model`` calls it with ``lap=None``: the same operations in the same order,
-    nothing else; ``newton_cg(timing=True)`` passes its clock's ``lap``."""
+    nothing else; ``newton_cg(timing=True)`` passes its clock's ``lap``. ``compiled`` makes each member of the geometry one
+    program (:py:func:`~t3toolbox.backend.optimization.geometry._member`); the query is the engine's own, as ``plan`` says."""
+    member = ft.partial(bgeo._member, geom, compiled)
     exact = _check_hessian(hessian, 'local_model') == 'exact'
     if curvature_damping is not None and not exact:
         raise ValueError("local_model: curvature_damping is only meaningful with hessian='exact'")
     if regularizer is not None:
         require_regularizer(regularizer, 'local_model')
     if base_point is None:
-        frame, centers = geom.base_point(x_cores)
+        frame, centers = member('base_point', x_cores)
     else:
         _require_base_point(base_point, 'local_model: base_point')
         frame, centers = base_point
@@ -1105,13 +1109,16 @@ def _local_model_phases(
     else:
         (f,), held = fit_variables(frame, batch, ('f',), plan=plan, centers=centers, later=('g', 'JtJp'))
     _lap(lap, 'fit_variables', (f, held))
-    geom_aux = geom.precompute(frame, centers)    # None when the geometry has no companion
+    geom_aux = member('precompute', frame, centers)    # None when the geometry has no companion
     _lap(lap, 'companion', geom_aux)
     curvature = None
     if exact:                                     # the build's g (LocalModel.gradient reads it); its Riesz image
-        riesz_g = geom.riesz(frame, g, aux=geom_aux)   #   is the gradient the curvature data holds
+        riesz_g = member('riesz', frame, g, geom_aux)   #   is the gradient the curvature data holds
         _lap(lap, 'gradient', riesz_g)
-        curvature = CurvatureState(g, geom.curvature_precompute(frame, centers, riesz_g, geom_aux, curvature_damping))
+        if compiled and curvature_damping is not None:
+            curvature_damping = float(curvature_damping)   # static in the program: the member checks its value
+        curvature = CurvatureState(g, member('curvature_precompute', frame, centers, riesz_g, geom_aux,
+                                             curvature_damping=curvature_damping))
         _lap(lap, 'curvature', curvature)
     return LocalModel(geom, batch, plan, frame, centers, held, f, regularizer, geom_aux, curvature, misfit_scale)
 
@@ -1475,6 +1482,7 @@ def _scored(
         ],  # as point_objective; no stack: a limitation
         regularizer: Optional[Regularizer],
         plan:        Plan,
+        compiled:    bool,  # both terms as one jax program
 ) -> Tuple[
     float,            # misfit
     Optional[float],  # regularization; None without a regularizer
@@ -1483,7 +1491,8 @@ def _scored(
     """The point-route objective of ``x_cores`` as host floats ``(misfit, regularization, objective)``
     (``regularization`` ``None`` without a regularizer; ``objective = misfit + regularization``): what the step
     acceptance of ``newton_cg`` compares and carries (D9)."""
-    f, rho = _point_objective_parts(geom, batch, x_cores, regularizer, plan)
+    parts = augmented_frames._jitted(_point_objective_parts, (0, 3, 4)) if compiled else _point_objective_parts
+    f, rho = parts(geom, batch, x_cores, regularizer, plan)
     misfit, reg = float(f), (None if rho is None else float(rho))
     return misfit, reg, misfit + (reg or 0.0)
 

@@ -4397,6 +4397,111 @@ class TestPlanUnderJit(unittest.TestCase):
                 self.assertLess(norm(np.subtract(got, run(None))), 1e-8)
 
 
+_COMPILED = []                                    # jax's backend compiles so far, once a test below listens
+
+
+def _count_compiles(run):
+    """``(the programs jax compiled during run(), its value)``. The listener stays registered: jax 0.4.30 cannot remove one."""
+    if not _COMPILED:
+        _COMPILED.append('listening')
+        jax.monitoring.register_event_duration_secs_listener(
+            lambda event, seconds, **kw: _COMPILED.append(event) if 'backend_compile' in event else None)
+    before = len(_COMPILED)
+    value = run()
+    return len(_COMPILED) - before, value
+
+
+@unittest.skipUnless(HAS_JAX, "jax not available")
+class TestNewtonStepInPrograms(unittest.TestCase):
+    """``newton_cg(use_jit=True)`` runs each part of a step as one compiled program (``Plan(compiled=True)``): a second run at one
+    structure compiles nothing, ``compiled=False`` compiles many more, and the numbers are the numpy fit's."""
+
+    def setUp(self):
+        np.random.seed(0)
+        self.addCleanup(_release_jax_programs)
+
+    @staticmethod
+    def case(layer, shape=(4, 5, 6), sharing=None):
+        """A fit to noisy applies along lines, and its start, on numpy."""
+        import test_plan as tp
+        target, x = (tp.point(shape, ((2, 2, 2), (1, 2, 2, 1))) for _ in range(2))
+        if sharing is not None:
+            x = t3.TuckerTensorTrain(*_tied(x.data, sharing))
+        return tp.on_layer(layer, tp.batch_of('apply', 40, target, noise=0.05), x)
+
+    def assert_same_run(self, got, want, rtol):
+        (x, stats), (y, expected) = got, want
+        x, y = np.asarray(x.to_dense()), np.asarray(y.to_dense())
+        self.assertLess(norm(x - y), rtol * norm(y))
+        self.assertLess(norm(np.subtract(stats['losses'], expected['losses'])), rtol * norm(expected['losses']))
+
+    def test_a_second_run_compiles_nothing(self):
+        for layer in ('ragged', 'uniform'):
+            batch, x = self.case(layer)
+            for name, geometry in (('manifold', t3m.MANIFOLD), ('corewise', t3m.COREWISE)):
+                run = lambda compiled=True: topt.newton_cg(geometry, batch, x.to_jax(), max_newton=3, use_jit=True,
+                                                           plan=bfit.Plan(compiled=compiled))
+                with self.subTest(layer=layer, geometry=name):
+                    _release_jax_programs()
+                    first, result = _count_compiles(run)
+                    self.assertGreater(first, 0)
+                    self.assertEqual(_count_compiles(run)[0], 0)
+                    _release_jax_programs()
+                    by_operation, other = _count_compiles(lambda: run(compiled=False))
+                    self.assertLess(first, by_operation / 2)
+                    self.assert_same_run(result, other, 1e-9)
+
+    def test_the_steps_are_the_numpy_fits(self):
+        """Every geometry on both layers, over the three Hessian modes, the two step controls, a regularizer, the clock and a
+        given start. The callback finds the model's masks on the host."""
+        labels, equal = ('a', 'b', 'a'), (5, 4, 5)
+        reg = bopt.IdentityRegularizer(1e-3)
+        cases = (('manifold', t3m.MANIFOLD, None, dict(regularizer=reg, timing=True)),
+                 ('manifold, exact, a start', t3m.MANIFOLD, None, dict(hessian='exact', curvature_damping=1e-5, start=True)),
+                 ('shared manifold, exact', t3m.shared(t3m.MANIFOLD, labels), labels, dict(hessian='exact', regularizer=reg)),
+                 ('shared manifold, switch', t3m.shared(t3m.MANIFOLD, labels), labels, dict(hessian='switch', switch_track='all')),
+                 ('corewise, exact', t3m.COREWISE, None, dict(hessian='exact', timing=True)),
+                 ('shared corewise', t3m.shared(t3m.COREWISE, labels), labels, dict(regularizer=reg)))
+        for layer in ('ragged', 'uniform'):
+            for name, geometry, sharing, options in cases:
+                options = dict(options)
+                batch, x = self.case(layer, equal, sharing)
+                if options.pop('start', False):
+                    options['start_base_point'] = geometry.base_point(x)
+                seen = []
+                run = lambda **kw: topt.newton_cg(geometry, batch, x, max_newton=3, callback=seen.append, **options, **kw)
+                with self.subTest(layer=layer, case=name):
+                    want = run()
+                    seen.clear()
+                    got = run(use_jit=True)
+                    self.assertTrue(common.is_jax_ndarray(got[0].data[0][0]))
+                    self.assert_same_run(got, want, 1e-7)
+                    self.assertEqual(len(seen), len(got[1]['history']))
+                    if layer == 'uniform':
+                        self.assertTrue(all(isinstance(m, np.ndarray) for m in seen[-1].lm.frame[-1]))
+                    if 'timing' in options:
+                        phases = seen[0].timing.seconds
+                        for phase in ('frame', 'fit_variables', 'companion', 'gradient', 'reference', 'cg', 'forms',
+                                      'trial_retraction', 'trial_objective'):
+                            self.assertGreater(getattr(phases, phase), 0.0, phase)
+
+    def test_a_refusal_inside_a_program(self):
+        """A value a member refuses is refused with the same words from inside its program, and is part of its key."""
+        for layer in ('ragged', 'uniform'):
+            batch, x = self.case(layer)
+            run = lambda damping, **kw: topt.newton_cg(t3m.MANIFOLD, batch, x, max_newton=1, hessian='exact',
+                                                       curvature_damping=damping, **kw)[1]['history'][0]['lift_eps']
+            with self.subTest(layer=layer):
+                messages = []
+                for use_jit in (False, True):
+                    with self.assertRaises(ValueError) as caught:
+                        run(-1.0, use_jit=use_jit)
+                    messages.append(str(caught.exception))
+                self.assertEqual(*messages)
+                for damping in (1e-6, 1e-3):
+                    self.assertAlmostEqual(run(damping, use_jit=True) / run(damping), 1.0, delta=1e-9)
+
+
 @unittest.skipUnless(HAS_JAX, "jax not available")
 class TestPlanWithinOnJax(unittest.TestCase):
     """``fitting.plan_within`` on jax arrays: what it predicts for the chunk size it returns, against XLA's own figures for each

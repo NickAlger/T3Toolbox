@@ -442,7 +442,7 @@ def newton_cg(
 
         callback: Optional[Callable[[bopt.NewtonInfo], None]] = None,  # called each iteration (overrides `verbose`)
 
-        use_jit: bool = False,  # jit the inner CG: auto-converts x0 and the batch to jax -> a jax-backed float32 result;
+        use_jit: bool = False,  # compile the steps: auto-converts x0 and the batch to jax -> a jax-backed float32 result;
                                 #   warns + runs eager if jax absent; warns if a GPU may reduce float32
 
         g0_reference:   Optional[str] = None,    # which ‖g0‖: None = the geometry's own ('zero' on manifolds, 'warm_start'
@@ -688,8 +688,8 @@ def newton_cg(
 
     *The compile column.* On a jax run each phase also carries jax's compile wait (``compile_seconds``: tracing, lowering
     and backend compilation, from ``jax.monitoring``). With ``use_jit=True`` CG is one program, compiled on its first
-    call (row 0's ``cg``), and a second run at the same structure compiles nothing; the eager phases around CG compile
-    their operations the first time they run. Eager jax compiles every operation of a new structure on first use. The
+    call (row 0's ``cg``), each other part of a step is one too (operation by operation with ``Plan(compiled=False)``), and a
+    second run at the same structure compiles nothing. Eager jax compiles every operation of a new structure on first use. The
     column is ``None`` on numpy and on a jax whose ``jax.monitoring`` cannot unregister a listener (jax 0.4.30). The
     listener is process-global: compiles in other threads, or in a timed run inside a callback, are counted too.
 
