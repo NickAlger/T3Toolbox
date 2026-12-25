@@ -16,8 +16,13 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   **`dev/units/performance_options/PLAN.md`**: read it first; it has the table of slices and where each stands. Built and pushed: chunks (`chunk_ndim`, `Plan`, `batch.chunked`), the order of
   contractions (`first`, `first_pairs`; default: smallest intermediate), `over_orders`, `sites_at_once`, `hold`, `plan_within`, sharding (`mesh`), the float32 warning and the GPU page.
   The report of that work, with the choices the maintainer might have made differently: `dev/units/performance_options/REPORT_2026-12-24.html`.
-  **Next, by the maintainer's word of 2026-12-24 (PLAN.md, section "Next"):** the measured plan (slice 4b), then one compiled program per engine call (slice B), with a runpod he starts;
-  a slightly larger default trust radius; and the question why ragged and uniform fits differed in one ledger run. Nothing built has been run on a GPU yet.
+  **Since then (2026-12-24 evening and 2026-12-25; PLAN.md, section "State on 2026-12-25"):** the settings were run on four GPUs
+  (`gpu_validation_2026-12-24/`), and the rest of the list was built: the measured plan (`measured_plan`), one compiled program per
+  engine call and per part of an optimizer's step under `use_jit` (the setting `compiled`), the default trust radius at 1.1 times
+  the Cauchy length. Weights that depend on the sample were removed by the maintainer's decision (a zero sample pads a chunk; a
+  rescaled sample is a weighted one). Faults found on the way and fixed: the retraction's loss of accuracy with the tensor's norm,
+  a ragged fit with six modes, norms taken by squaring at extreme sizes. **What remains: one GPU session (five measurements listed
+  there) and three small questions to the maintainer.** The page he read on 2026-12-24: `REPORT_2026-12-24_evening.html`.
   Later arcs by his word: the padded rank ladder with masks as data; a weight on the samples.
 - Ready to start beside it: U12, U17's rewrites (he sees two or three sketches first).
 
@@ -40,7 +45,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | Performance, with U6 and U10 | U5 The contraction interpreters: speed and layout | items 1 and 3 done 2026-12-24 (the order is the library's rule and can be given; the expected failure is gone); the layout items 2 and 4 to 8 are open | nothing | plan, then build | `units/contractions/` |
 | Performance | U6 A benchmark against 2026.5.0 at scale | replaced 2026-12-24 by a harness and a battery on four GPUs (`units/performance_options/design_session_2026-12/`) | nothing | done | `units/benchmark/` |
-| Performance | U10 Performance options (plan, chunking, sharding, tuning) | slices 1a to 5 built 2026-12-24 (`units/performance_options/PLAN.md`, `REPORT_2026-12-24.html`); open: the measured plan and slice B, with a GPU. Traced masks and the padded rank ladder are a later arc | a GPU machine | with him, then build | `units/performance_options/` |
+| Performance | U10 Performance options (plan, chunking, sharding, tuning) | built 2026-12-24 and 2026-12-25 (`units/performance_options/PLAN.md`): slices 1a to 5, the measured plan, compiled programs; run on GPUs once. Open: a last GPU session and three small questions. Traced masks and the padded rank ladder are a later arc | a GPU machine | measure, then the closing report | `units/performance_options/` |
 | After the straightforward units | U15 Shared factors: what "tied" promises | arithmetic and counts fixed 2026-12-23; the rest waits | nothing | plan, then build | `units/shared_factors/` |
 | After U10's open legs | U11 Per-site data: the packed layout | not planned | U10, item 11 | with him, then build | `units/packed_layout/` |
 | Late | U19 The API surface and names | not started | U2, most building | with him | `units/api_surface/` |

@@ -30,8 +30,50 @@ the slices built on 2026-12-24, with the choices the maintainer might have made 
 | 4a | Choosing values: a plan within a memory budget | done 2026-12-24: `plan_within(geometry, batch, x0, memory=)` returns the plan, the chunk size and the memory it predicts; tests `tests/test_plan_within.py`. Run on a GPU the same day: see "Run on real GPUs" below |
 | 4b | Choosing values: a measured plan | done 2026-12-25: `measured_plan(geometry, batch, x0, memory=)` starts from `plan_within`'s answer, times the fit's Hessian product one setting at a time (the chunk at half, double and four times) and returns the plan, the chunk and the table; tests `tests/test_measured_plan.py`. Not yet run on a GPU: `compile_ledger_2026-12-25/measured_plan_gpu.py` |
 | 5 | Sharding | done 2026-12-24: `sampling_variables(mesh=)`, `Plan(mesh=)`; the start of a scan is marked by `common.vary_alike`; not on jax 0.4.30; tests `tests/test_samples_on_devices.py` (four virtual CPU devices; they pass on four real GPUs) |
-| B | One compiled program: every jax call of the engine, and the optimizers' retraction and frame under `use_jit` | not started; decided 2026-12-24 as both, with no setting (item 3 of "Run on real GPUs" below). A call in sequence and a call with a mesh are each one compiled program already |
+| B | One compiled program: every jax call of the engine, and the parts of an optimizer's step under `use_jit` | done 2026-12-25: the setting `compiled` (engine call and `Plan`, default on; `0eba4be03`), the geometry's members and the model's functions as programs under `use_jit` (`17fa38ae8`, `aa579af3f`). One rank level of the small ladder on one CPU: 138 compiles became 14 on ragged, 280 became 14 on uniform; a second run compiles nothing. Not yet measured on a GPU |
 | Docs | Ragged against uniform; the float32 warning and the two GPU settings | done 2026-12-24 (`docs/howdoi/gpu.md`, `ragged_uniform.md`, the warning in `t3toolbox/optimizers.py`) |
+
+## State on 2026-12-25: built, waiting for one GPU session
+
+Everything the maintainer asked for after the report of 2026-12-24 is built and pushed, and CI is green on it. What
+remains is a GPU session and three small questions. The sections below this one are the record of how it got here.
+
+**To run on a GPU machine** (four A100 80 GB were used before; the maintainer starts it; scripts in
+`compile_ledger_2026-12-25/` and `gpu_validation_2026-12-24/`):
+
+1. `measured_plan` on the large problems (`measured_plan_gpu.py`): its table, and the product's time under its plan
+   against `plan_within`'s.
+2. Peak device memory of a plain ragged call, compiled against eager (`jax.disable_jit()` runs the same call
+   eagerly). On one CPU the compiled ragged call held 2.1 to 2.7 times the eager peak; uniform 0.7 to 0.95 times. If
+   ragged is about twice on a GPU too, the choices are to leave the default as it is and say so, or to make the
+   plain ragged call eager by default: the maintainer's.
+3. The compile ledger of whole ladders again (`gpu_validation_2026-12-24/v4_ledger.py`), to compare with the
+   2026-12-24 numbers (500 to 1,300 compiles a ladder; compiling 70 to 80% of the wall time of the small and medium
+   ladders).
+4. `plan_within` again on the cases with jets: with zero-sample padding the hold list should no longer be given up
+   and no case should come out at the smallest chunk.
+5. A ragged fit with many modes and jets (d = 32, 64), `compiled` on and off: without jets the two were level cold at
+   d = 64 on a CPU; a single engine call with jets was 22.7 s against about 5 s to compile.
+
+**Asked of the maintainer, not yet answered:**
+
+- Should `x.apply`, `x.probe`, `x.entries`, their transposes and the backend wrappers take `compiled=`? On jax they
+  are now always one program; the only ways out are `jax.disable_jit()` or calling `sampling_variables`.
+- Should `MANIFOLD.norm` of a tangent (`corewise_stack_norm`) and the gauge residuals behind `is_gauged()` get the
+  same fix as the other norms at extreme sizes? (inf at 1e20 and 0 at 1e-25 in float32; the residuals 0 and 5e6.)
+- `Plan(compiled=False)` also turns off the optimizers' programs outside CG: one switch, my choice; a second switch
+  on the optimizer is the alternative.
+
+**Built on 2026-12-25, beyond the list of 2026-12-24:** the norms of T3 linear algebra at extreme sizes
+(`t3_even_out`, `norm`, the plain zipper of `inner`: `29ef556f4`; T3-SVD: `8c4190c15`; the end cores of an orthogonal
+representation: `99b8618ed`), each approved by him when found. Known and stated in docstrings:
+`norm(use_orthogonalization=False)` is right only where the square of the norm is representable.
+
+**Noticed and left alone:** `tests/test_t3m.py::test_wide_legs` (unseeded; its bound of 2 fails for about one seed
+in eight); `tests/test_augmented_frame.py::TestStepInvariances::test_float32` (intermittent "SVD did not converge");
+the relative misfit weight `1/|y|` is gone for probes with the sample-dependent weights; `measured_plan(pairs=True)`
+finds the steps a product uses by replacing `contractions.jet_contract` for one tiny product (not thread-safe);
+section 4.13 of the fitting docs lists old phase names and a compile table from before the compile work.
 
 ## Next: decided by the maintainer on 2026-12-24, after the report
 
