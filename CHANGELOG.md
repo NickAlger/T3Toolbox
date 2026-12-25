@@ -613,6 +613,11 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **The T3-SVD works at norms whose square is not representable**, above about `1e19` in float32 and `1e154` in float64. The uniform `t3svd` and `retract` returned nan
   there under jax, and raised `LinAlgError` in numpy; the ragged `t3svd` with `rtol` or `atol` kept the wrong ranks, also for small tensors, of norm
   below about `1e-20` in float32 and `1e-155` in float64. The norms inside `truncated_svd` and `pad_safe_svd` are now taken of the matrix divided by its largest entry.
+- **`x - y`, `allclose` and `norm` are right at norms whose square is not representable**, on both layers. In numpy, `x - y` could come out as the zero tensor and
+  `x.allclose(2 * x)` was `True` for a norm above about `1e19` in float32 and `1e154` in float64 (under jax also nan); `allclose` was also `True` for any two tensors of norm
+  below about `1e-23` in float32 (`1e-19` under jax) and `1e-162` in float64, and `norm` returned inf or 0 there. The norms inside `t3_even_out`, `t3_norm` and their uniform twins are now taken
+  of a core divided by its largest entry. `inner` and `norm` with `use_orthogonalization=False` returned nan or 0 for a tensor of ordinary norm with a very large and a very small core;
+  they now even the cores out first. With that option `norm` still squares the norm, so it is limited to norms whose square is representable.
 - **Arithmetic keeps shared Tucker factors tied.** `s * x`, `-x`, `x / s` and `x - y` multiplied one Tucker factor of the group, and `shared(...).base_point`, which averages untied
   factors, then gave another tensor (off by a fifth for `2 * x`). The number goes into the last TT core, on both layers.
 - **Degenerate points on the uniform layer.** A tensor whose every Tucker rank, or every TT rank, is 0 is padded to width 1 by default; a width of 0

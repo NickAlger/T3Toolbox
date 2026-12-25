@@ -21,6 +21,7 @@ import t3toolbox.backend.algebra.t3_operations as t3_operations
 import t3toolbox.backend.algebra.t3_linalg as t3_linalg
 import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.base.contractions as contractions
+import t3toolbox.backend.base.linalg as linalg
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
@@ -75,7 +76,10 @@ def ut3_even_out(
     s = match_types(ut3_even_out, locals())
     xnp, _, _ = get_backend(True, tree_contains_jax(x[:2]))
     tk, tt = ut3_masking.ut3_apply_masks(x)
-    norms = xnp.concatenate([xnp.sqrt(xnp.sum(tk * tk, axis=(-2, -1))), xnp.sqrt(xnp.sum(tt * tt, axis=(-3, -2, -1)))])
+    largest_tk, largest_tt = linalg._largest_magnitude(tk, 2), linalg._largest_magnitude(tt, 3)
+    scaled_tk, scaled_tt = tk / largest_tk, tt / largest_tt      # squared in place of tk, tt, whose squares may overflow
+    norms = xnp.concatenate([largest_tk[..., 0, 0] * xnp.sqrt(xnp.sum(scaled_tk * scaled_tk, axis=(-2, -1))),
+                             largest_tt[..., 0, 0, 0] * xnp.sqrt(xnp.sum(scaled_tt * scaled_tt, axis=(-3, -2, -1)))])
     f = t3_linalg._evening_factors(norms)
     d = s['d']
     return f[:d][..., None, None] * tk, f[d:][..., None, None, None] * tt, x[2], x[3]
@@ -494,8 +498,9 @@ def ut3_norm_orthogonalized(
 
     _, mtt = ut3_masking.ut3_apply_masks(x)
     Gf = mtt[-1]                                   # last TT core, stack+(r, n, r)
-    norm_sq = (Gf * Gf).sum(axis=(-3, -2, -1))     # over all its legs; keep the stack
-    return xnp.sqrt(xnp.abs(norm_sq))
+    largest = linalg._largest_magnitude(Gf, 3)
+    scaled = Gf / largest                          # squared in place of Gf, whose squares may overflow
+    return largest[..., 0, 0, 0] * xnp.sqrt((scaled * scaled).sum(axis=(-3, -2, -1)))   # over all its legs; keep the stack
 
 
 def _ut3_left_orthogonalized(
@@ -542,13 +547,13 @@ def _ut3_left_orthogonalized(
 # the norm of its last core). Differentiating THROUGH that path is not an option: jax's SVD JVP carries
 # 1/(s_i^2 - s_j^2) terms, and a padded uniform train has several exactly-zero singular values, so every
 # gradient came out NaN. The derivative is instead the exact multilinear rule
-#     d<T(x), T(x)> = 2 <T(x), dT>,   d<T(x), T(y)> = <dT_x, T(y)> + <T(x), dT_y>,
+#     d||T(x)|| = <T(x) / ||T(x)||, dT>,   d<T(x), T(y)> = <dT_x, T(y)> + <T(x), dT_y>,
 # with dT the directional derivative of the represented tensor along the core perturbation, obtained by
 # jax.jvp of the zipper inner product with the ORTHOGONALIZED other side held fixed: the zipper is plain
 # einsums (exact derivative), one operand is orthonormal (well conditioned), and the SVD only ever sees
 # primals. Eigenvalue-sensitivity-based derivatives are future work.
 # --------------------------------------------------------------------------------------------------
-def _norm_sq_value(
+def _norm_value(
         x: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
@@ -561,9 +566,8 @@ def _norm_sq_value(
                 Spec(name='masks')
             ],
         ],
-) -> Annotated[NDArray, Spec(shape='C')]:  # ‖T(x)‖², precise path
-    n = ut3_norm_orthogonalized(_ut3_left_orthogonalized(x))
-    return n * n
+) -> Annotated[NDArray, Spec(shape='C')]:  # ‖T(x)‖, precise path
+    return ut3_norm_orthogonalized(_ut3_left_orthogonalized(x))
 
 
 def _inner_value(
@@ -595,26 +599,28 @@ def _inner_value(
     return ut3_inner_product(_ut3_left_orthogonalized(x), _ut3_left_orthogonalized(y), 'open', 'open')
 
 
-def _norm_sq_jax(
+def _norm_jax(
         shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
         masks: Tuple[
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
 ) -> Callable[[NDArray, NDArray], NDArray]:
-    """``(tk, tt) -> ‖T‖²`` as a jax custom_jvp closing over the static structure (shape ints, host masks)."""
+    """``(tk, tt) -> ‖T‖`` as a jax custom_jvp closing over the static structure (shape ints, host masks)."""
     @jax.custom_jvp
     def f(tk, tt):
-        return _norm_sq_value((tk, tt, shape, masks))
+        return _norm_value((tk, tt, shape, masks))
 
     @f.defjvp
     def f_jvp(primals, tangents):
         tk, tt = primals
         dtk, dtt = tangents
         xo = _ut3_left_orthogonalized((tk, tt, shape, masks))                 # primals only: no SVD derivative
-        _, d_inner = jax.jvp(lambda a, b: ut3_inner_product(xo, (a, b, shape, masks), 'open', 'open'),
-                             (tk, tt), (dtk, dtt))
-        return _norm_sq_value((tk, tt, shape, masks)), 2.0 * d_inner
+        n = ut3_norm_orthogonalized(xo)
+        unit = ut3_scale(xo, 1.0 / n)
+        _, d_norm = jax.jvp(lambda a, b: ut3_inner_product(unit, (a, b, shape, masks), 'open', 'open'),
+                            (tk, tt), (dtk, dtt))
+        return n, d_norm
     return f
 
 
@@ -680,10 +686,11 @@ def ut3_norm(
     tk, tt, shape, masks = x
     xnp, _, _ = get_backend(True, tree_contains_jax((tk, tt)))
     if not use_orthogonalization:
+        x = ut3_even_out(x)         # the products along the zipper then lie between 1 and ||x||^2, up to the sizes
         return xnp.sqrt(xnp.abs(ut3_inner_product(x, x, 'open', 'open')))
     if jax_available and tree_contains_jax((tk, tt)):
-        return xnp.sqrt(xnp.abs(_norm_sq_jax(shape, masks)(tk, tt)))
-    return xnp.sqrt(xnp.abs(_norm_sq_value(x)))
+        return _norm_jax(shape, masks)(tk, tt)
+    return _norm_value(x)
 
 
 def _absorb_boundary_matrices(x, y, left_boundary, right_boundary):  # uniform T3 data; two boundary arguments
@@ -754,8 +761,8 @@ def ut3_inner(
     x, y, left_boundary, right_boundary = _absorb_boundary_matrices(x, y, left_boundary, right_boundary)
     x = ut3_operations.ut3_squash_tails(x, left_boundary, right_boundary)
     y = ut3_operations.ut3_squash_tails(y, left_boundary, right_boundary)
-    if not use_orthogonalization:
-        return ut3_inner_product(x, y, 'open', 'open')
+    if not use_orthogonalization:   # evened out, the products along the zipper lie between 1 and ||x|| ||y||, up to the sizes
+        return ut3_inner_product(ut3_even_out(x), ut3_even_out(y), 'open', 'open')
     if jax_available and tree_contains_jax((x[:2], y[:2])):
         return _inner_jax(x[2], x[3], y[2], y[3])(x[0], x[1], y[0], y[1])
     return _inner_value(x, y)

@@ -274,9 +274,12 @@ def t3_even_out(
     s = match_types(t3_even_out, locals())
     xnp, _, _ = get_backend(False, tree_contains_jax(x))
     tucker_cores, tt_cores = x
-    norms = xnp.stack([xnp.sqrt(xnp.sum(B * B, axis=(-2, -1))) for B in tucker_cores]
-                      + [xnp.sqrt(xnp.sum(G * G, axis=(-3, -2, -1))) for G in tt_cores])
-    f = _evening_factors(norms)
+    norms = []
+    for A, n_axes in [(B, 2) for B in tucker_cores] + [(G, 3) for G in tt_cores]:
+        largest = linalg._largest_magnitude(A, n_axes)
+        scaled = A / largest                                    # squared in place of A, whose squares may overflow
+        norms.append(largest.reshape(s['C']) * xnp.sqrt(xnp.sum(scaled * scaled, axis=tuple(range(-n_axes, 0)))))
+    f = _evening_factors(xnp.stack(norms))
     d = s['d']
     return (tuple(f[i][..., None, None] * B for i, B in enumerate(tucker_cores)),
             tuple(f[d + i][..., None, None, None] * G for i, G in enumerate(tt_cores)))
@@ -411,6 +414,8 @@ def t3_inner_product(
     if use_orthogonalization:
         x = ragged_orth.t3_left_orthogonalize(x)
         y = ragged_orth.t3_left_orthogonalize(y)
+    else:   # evened out, the products along the zipper lie between 1 and ||x|| ||y||, up to the sizes
+        x, y = t3_even_out(x), t3_even_out(y)
 
     tucker_cores_x, tt_cores_x = x
     tucker_cores_y, tt_cores_y = y
@@ -453,11 +458,12 @@ def t3_norm(
     if use_orthogonalization:
         x = ragged_orth.t3_left_orthogonalize(x)    # orthonormal as 3-tensors, the left leg included
         Gf = x[1][-1]
-        norm_sq = (Gf*Gf).sum(axis=(-3,-2,-1)) # Don't sum over stacked axes
-    else:   # honor the flag: the raw zipper; the closed ends have size 1 now
-        norm_sq = t3_inner_product(x, x, 'open', 'open', use_orthogonalization=False)
+        largest = linalg._largest_magnitude(Gf, 3)
+        scaled = Gf / largest                       # squared in place of Gf, whose squares may overflow
+        return largest[..., 0, 0, 0] * xnp.sqrt((scaled * scaled).sum(axis=(-3, -2, -1)))   # Don't sum over stacked axes
 
-    return xnp.sqrt(xnp.abs(norm_sq))
+    # honor the flag: the raw zipper; the closed ends have size 1 now
+    return xnp.sqrt(xnp.abs(t3_inner_product(x, x, 'open', 'open', use_orthogonalization=False)))
 
 
 def t3_mult(

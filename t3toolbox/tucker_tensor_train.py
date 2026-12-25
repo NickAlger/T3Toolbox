@@ -2898,7 +2898,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ----------
         use_orthogonalization: bool, optional
             If True, compute norm by orthogonalizing (more stable).
-            If False, compute norm with conventional zippering (faster, more suited for automatic differentiation).
+            If False, compute norm with conventional zippering (faster, more suited for automatic differentiation):
+            the root of ``<x, x>``, so it is right only where the square of the norm is representable in the dtype
+            (in float32, a norm between about 1e-19 and 1e19).
             Default: ``use_orthogonalization=True``.
 
         Returns

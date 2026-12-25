@@ -410,6 +410,109 @@ class TestTheFrontend(unittest.TestCase):
                 f()
 
 
+class TestNormsWhoseSquareIsNotRepresentable(unittest.TestCase):
+    """``norm``, ``x - y``, ``allclose`` and ``t3_even_out`` at any norm that is itself representable. The ground truth is the dense
+    tensor of the same cores at norm 1, in double precision."""
+    SCALES = ((np.float32, 1e-4, (1e-30, 1e-25, 1e-20, 1.0, 1e18, 1e20, 1e25, 1e30)), (np.float64, 1e-11, (1e-170, 1e-160, 1.0, 1e155, 1e160)))
+
+    @staticmethod
+    def scaled(cs, dtype, C=(), seed=0):  # a T3 of norm 1, its cores (B0, B1, B2, G0, G1, G2) times the six numbers cs
+        rng = np.random.default_rng(seed)
+        tucker = [rng.standard_normal(C + s) for s in ((3, 5), (2, 4), (4, 6))]
+        tt = [rng.standard_normal(C + s) for s in ((1, 3, 3), (3, 2, 2), (2, 4, 1))]
+        X = T3(tuple(tucker), tuple(tt)).to_dense()
+        tt[0] = tt[0] / np.sqrt(np.sum(X ** 2, axis=(-3, -2, -1), keepdims=True))
+        cores = tuple((c * A).astype(dtype) for c, A in zip(cs, tucker + tt))
+        return T3(cores[:3], cores[3:])
+
+    def cases(self):  # (what the case is, dtype, tolerance, c, x of norm c on either layer, the dense tensor x / c)
+        for dtype, rtol, scales in self.SCALES:
+            for C in ((), (3,)):
+                X = self.scaled((1.0,) * 6, np.float64, C).to_dense()
+                for c in scales:
+                    for cs in ((c, 1, 1, 1, 1, 1), (1, 1, 1, 1, 1, c), (c ** (1 / 6),) * 6):
+                        x = self.scaled(cs, dtype, C)
+                        for y in (x, UT3.from_t3(x, n=5, r=4)):
+                            yield dict(dtype=dtype.__name__, c=c, C=C, cs=cs, layer=type(y).__name__), dtype, rtol, c, y, X
+
+    @staticmethod
+    def dense(x, c):  # x / c as a dense tensor, in double precision
+        if isinstance(x, UT3):
+            return UT3(x.tucker_supercore.astype(np.float64), x.tt_supercore.astype(np.float64), x.shape, x.masks).to_dense() / c
+        return T3(*(tuple(A.astype(np.float64) for A in part) for part in x.data)).to_dense() / c
+
+    def test_norm(self):
+        for case, dtype, rtol, c, x, X in self.cases():
+            with self.subTest(**case):
+                n = x.norm()
+                self.assertEqual(n.dtype, dtype)
+                np.testing.assert_allclose(n.astype(np.float64) / c, np.ones(x.stack_shape), rtol=rtol)
+
+    def test_difference_and_allclose(self):
+        for case, dtype, rtol, c, x, X in self.cases():
+            with self.subTest(**case):
+                self.assertLess(np.linalg.norm(self.dense(x - 2 * x, c) + X), rtol * np.linalg.norm(X))
+                self.assertFalse(np.any(x.allclose(2 * x)))
+                self.assertTrue(np.all(x.allclose(x)))
+
+    def test_even_out(self):
+        for case, dtype, rtol, c, x, X in self.cases():
+            with self.subTest(**case):
+                if isinstance(x, UT3):
+                    tucker, tt = ut3_linalg.ut3_even_out(x.data)[:2]
+                    even, cores = UT3(tucker, tt, x.shape, x.masks), tuple(tucker) + tuple(tt)
+                else:
+                    even = T3(*t3_linalg.t3_even_out(x.data))
+                    cores = even.tucker_cores + even.tt_cores
+                self.assertLess(np.linalg.norm(self.dense(even, c) - X), rtol * np.linalg.norm(X))
+                norms = np.array([np.linalg.norm(A.astype(np.float64).reshape(x.stack_shape + (-1,)), axis=-1) for A in cores])
+                self.assertLess(np.max(norms.max(axis=0) / norms.min(axis=0)), 4.0)                        # powers of 2: nearly even
+
+    def test_zero(self):
+        for x in (0.0 * self.scaled((1,) * 6, np.float32, (2,)), T3.zeros((4, 5, 6), (2, 0, 2), (1, 0, 0, 1))):
+            for y in (x, UT3.from_t3(x)):
+                with self.subTest(ranks=x.ranks, layer=type(y).__name__):
+                    for orth in (True, False):
+                        np.testing.assert_array_equal(y.norm(use_orthogonalization=orth), np.zeros(x.stack_shape))
+                    self.assertTrue(np.all((y - y).norm() == 0) and np.all(y.allclose(y)))
+
+    def test_inner(self):
+        def pair(cx, cy):  # their inner product in single precision over the true one, on each layer and by each algorithm
+            truth = np.sum(self.scaled(cx, np.float64).to_dense() * self.scaled(cy, np.float64, seed=1).to_dense())
+            x, y = self.scaled(cx, np.float32), self.scaled(cy, np.float32, seed=1)
+            return [f(x).inner(f(y), use_orthogonalization=orth) / truth for f in (lambda z: z, UT3.from_t3) for orth in (True, False)]
+        one = (1,) * 6
+        for cx, cy in (((1e30,) + one[1:], one[1:] + (1e-30,)),                          # a large tensor against a small one
+                       ((1e25,) + one[2:] + (1e-25,),) * 2, ((1e-25,) + one[2:] + (1e25,),) * 2):   # norm 1, large or small on the way
+            with self.subTest(cx=cx, cy=cy):
+                np.testing.assert_allclose(pair(cx, cy), np.ones(4), rtol=1e-3)
+        x = self.scaled((1e25,) + one[2:] + (1e-25,), np.float32)
+        for y in (x, UT3.from_t3(x)):
+            np.testing.assert_allclose([y.norm(), y.norm(use_orthogonalization=False)], [1, 1], rtol=1e-4)
+
+    def test_inner_of_a_tensor_with_itself_is_the_square(self):   # 1e40 is not representable in float32: inf is the rounded value
+        x = self.scaled((1e20, 1, 1, 1, 1, 1), np.float32)
+        for y in (x, UT3.from_t3(x)):
+            with np.errstate(over='ignore'):
+                self.assertEqual(y.inner(y), np.inf)
+
+    def test_jax(self):   # under jit; and the gradient of the norm does not depend on the scale
+        try:
+            import jax
+        except ImportError:
+            self.skipTest('jax')
+        for c in (1e-25, 1e25):
+            x, one = (self.scaled((1, 1, 1, 1, 1, s), np.float32).to_jax() for s in (c, 1.0))
+            for y, y1 in ((x, one), (UT3.from_t3(x), UT3.from_t3(one))):
+                with self.subTest(c=c, layer=type(y).__name__):
+                    np.testing.assert_allclose(np.float64(jax.jit(lambda z: z.norm())(y)) / c, 1.0, rtol=1e-4)
+                    self.assertFalse(bool(jax.jit(lambda z: z.allclose(2 * z))(y)))
+                    self.assertTrue(bool(jax.jit(lambda z: z.allclose(z))(y)))
+                    if isinstance(y, UT3):   # (the ragged norm is differentiated through its SVDs)
+                        g, g1 = (jax.grad(lambda G, z=z: UT3(z.tucker_supercore, G, z.shape, z.masks).norm())(z.tt_supercore)[-1] for z in (y, y1))
+                        np.testing.assert_allclose(g, g1, rtol=1e-3, atol=1e-4)
+
+
 class TestTangents(unittest.TestCase):
     def setUp(self):
         np.random.seed(0)

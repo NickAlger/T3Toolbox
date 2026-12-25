@@ -1094,7 +1094,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         the non-stack axes: a closed leg is contracted with its vector, an open leg (``'open'``) is an axis
         (:doc:`/boundary_legs`). Orthogonalizes first by default (stable); ``jax.grad`` through it is finite on
         any padded train (the derivative never goes through the SVD --
-        :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_norm`).
+        :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_norm`). With ``use_orthogonalization=False`` it is the
+        root of ``<x, x>``, right only where the square of the norm is representable in the dtype (in float32, a norm
+        between about 1e-19 and 1e19).
 
         Examples
         --------
