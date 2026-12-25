@@ -1988,8 +1988,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
     def coordinate_norm(self) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The bare norm of the coordinates' real entries, per vector (the tensor's norm when gauged at an orthonormal
         frame)."""
-        xnp, _, _ = get_backend(True, self.contains_jax)
-        return xnp.sqrt(self._coordinate_dot(self))
+        return utv_operations._utv_corewise_norm(self.coordinates, self.frame.shape, self._coordinate_masks,
+                                                 len(self.stack_shape))
 
     def normalized(
             self: Annotated['UT3Tangent', Spec(frame='F', properties='orthonormal frame')],

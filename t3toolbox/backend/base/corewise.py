@@ -12,6 +12,7 @@ included) to a scalar; the ``corewise_stack_*`` variants keep a leading stack.
 from typing import Annotated, Callable, List, Optional, Sequence, Tuple, Union
 import numpy as np
 
+import t3toolbox.backend.base.linalg as linalg
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec
 
@@ -371,8 +372,8 @@ def corewise_stack_norm(
     '''Like :py:func:`corewise_norm`, but vectorized over the leading ``n_stack`` (stack) axes.
 
     Returns an array of shape equal to the common leading stack shape -- one norm per stack slice
-    (a scalar when ``n_stack == 0``, matching :py:func:`corewise_norm`). It is the ``sqrt`` of the
-    per-slice :py:func:`corewise_stack_dot` of ``X`` with itself. Use this (not
+    (a scalar when ``n_stack == 0``, matching :py:func:`corewise_norm`). It is right wherever the norm is
+    representable, also where its square, the :py:func:`corewise_stack_dot` of ``X`` with itself, is not. Use this (not
     :py:func:`corewise_norm`, which collapses *every* axis including the stack) for a vectorized norm.
     With ``mask``, over the entries inside it only.
 
@@ -386,7 +387,19 @@ def corewise_stack_norm(
     '''
     use_jax = tree_contains_jax(X)
     xnp, _, _ = get_backend(False, use_jax)
-    return xnp.sqrt(xnp.abs(corewise_stack_dot(X, X, n_stack, mask)))
+
+    def rows(x, m):  # the leaves below x, each flattened behind its stack
+        if isinstance(x, (list, tuple)):
+            return [row for child, m_child in zip(x, _mask_children(x, m)) for row in rows(child, m_child)]
+        stack, core = xnp.shape(x)[:n_stack], xnp.shape(x)[n_stack:]
+        return [xnp.reshape(_selected(x, m), stack + (int(np.prod(core)),))]
+    leaves = rows(X, mask)
+    if not leaves:
+        return 0.0
+    row = xnp.concatenate(leaves, axis=-1)
+    largest = linalg._largest_magnitude(row, 1)
+    scaled = row / largest                          # squared in place of row, whose squares may overflow
+    return largest[..., 0] * xnp.sqrt(xnp.sum(scaled * scaled, axis=-1))
 
 
 def corewise_err(

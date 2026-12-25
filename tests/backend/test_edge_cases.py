@@ -1,5 +1,6 @@
 """Backend functions on inputs that used to be answered wrongly without a word, or refused though they make sense. Found by the
 signature audit (2026-12-22)."""
+import dataclasses
 import functools
 import unittest
 
@@ -511,6 +512,89 @@ class TestNormsWhoseSquareIsNotRepresentable(unittest.TestCase):
                     if isinstance(y, UT3):   # (the ragged norm is differentiated through its SVDs)
                         g, g1 = (jax.grad(lambda G, z=z: UT3(z.tucker_supercore, G, z.shape, z.masks).norm())(z.tt_supercore)[-1] for z in (y, y1))
                         np.testing.assert_allclose(g, g1, rtol=1e-3, atol=1e-4)
+
+
+class TestTangentsWhoseNormSquaredIsNotRepresentable(unittest.TestCase):
+    """The norm and the gauge conditions of a tangent at any norm that is itself representable. The ground truth: ``v`` of norm 1 in
+    double precision, its norm that of its dense tensor and its residual from the definition; then ``c v``, rounded."""
+    SCALES = ((np.float32, 1e-4, 1e-5, (1e-30, 1e-25, 1.0, 1e20, 1e25, 1e30)), (np.float64, 1e-10, 1e-9, (1e-170, 1.0, 1e160)))
+
+    @staticmethod
+    def tangents(layer, C=()):   # K = (2,): not gauged, and gauged; each of norm 1, in double precision
+        np.random.seed(0)
+        x = T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1), stack_shape=C)
+        frame = M.base_point(x if layer == 'ragged' else UT3.from_t3(x, n=4, r=3)).frame
+        v = M.randn(frame, (2,), entrywise=True)
+        out = []
+        for w in (v, v.gauged()):
+            n = np.sqrt(np.sum(w.to_dense() ** 2, axis=(-3, -2, -1)))
+            ax = (Ellipsis, None, None)
+            out.append(type(w)(frame, (tuple(V / n[ax] for V in w.coordinates[0]), tuple(H / n[ax + (None,)] for H in w.coordinates[1]))
+                               if layer == 'ragged' else (w.coordinates[0] / n[ax], w.coordinates[1] / n[ax + (None,)])))
+        return out
+
+    @staticmethod
+    def scaled(v, c, dtype):   # c v, c one number for each of the two of K, the frame and the coordinates rounded to dtype
+        C = v.frame.stack_shape
+        def go(A, n_core):
+            return (A * np.reshape(c, (2,) + (1,) * (len(C) + n_core))).astype(dtype)
+        V, H = v.coordinates
+        if isinstance(V, tuple):
+            frame = type(v.frame)(*(tuple(A.astype(dtype) for A in cores) for cores in v.frame.data))
+            return type(v)(frame, (tuple(go(A, 2) for A in V), tuple(go(A, 3) for A in H)))
+        frame = dataclasses.replace(v.frame, **{name: getattr(v.frame, name).astype(dtype) for name in (
+            'down_tucker_supercore', 'up_tt_supercore', 'left_tt_supercore', 'right_tt_supercore')})
+        return type(v)(frame, (go(V, 2), go(H, 3)))
+
+    def test_at_any_norm(self):
+        for layer in ('ragged', 'uniform'):
+            for C in ((), (3,)):
+                v, g = self.tangents(layer, C)
+                residual = v.gauge_residual()
+                self.assertTrue(np.all(residual > 0.05))
+                for dtype, rtol, atol, scales in self.SCALES:
+                    for c in scales:
+                        with self.subTest(layer=layer, C=C, dtype=dtype.__name__, c=c):
+                            each = np.array([c, -1.0])                                      # beside one of norm 1 in the stack
+                            size = np.abs(each).reshape((2,) + (1,) * len(C))
+                            cv, cg = self.scaled(v, each, dtype), self.scaled(g, each, dtype)
+                            for w in (cv, cg):
+                                n = M.norm(w)
+                                self.assertEqual(n.dtype, dtype)
+                                np.testing.assert_allclose(n / size, np.ones((2,) + C), rtol=rtol)
+                                np.testing.assert_allclose(M.norm(w.normalized()), np.ones((2,) + C), rtol=rtol)
+                                self.assertTrue(np.all(w.allclose(w)) and not np.any(w.allclose(2 * w)))
+                            np.testing.assert_allclose(cv.gauge_residual(), residual, rtol=rtol)
+                            self.assertFalse(np.any(cv.is_gauged()))
+                            self.assertLess(np.max(cg.gauge_residual()), atol)
+                            self.assertTrue(np.all(cg.is_gauged()))
+
+    def test_the_residual_is_its_definition(self):   # at norm 1; the coordinate norm of an ungauged tangent is not its tensor's
+        v = self.tangents('ragged')[0]
+        (D, _, L, _), (V, H) = v.frame.data, v.coordinates
+        for k in range(2):
+            grams = [D[i] @ V[i][k].T for i in range(3)] + [np.einsum('abi,abj->ij', L[i], H[i][k]) for i in range(2)]
+            norm = np.sqrt(sum(np.sum(A[k] ** 2) for A in V + H))
+            np.testing.assert_allclose(v.gauge_residual()[k], max(np.abs(A).max() for A in grams) / norm, rtol=1e-12)
+
+    def test_zero(self):
+        for layer in ('ragged', 'uniform'):
+            z = 0.0 * self.tangents(layer)[0]
+            np.testing.assert_array_equal([M.norm(z), z.gauge_residual()], np.zeros((2, 2)))
+            self.assertTrue(np.all(z.is_gauged()))
+
+    def test_jit(self):
+        try:
+            import jax
+        except ImportError:
+            self.skipTest('jax')
+        for layer in ('ragged', 'uniform'):
+            for c in (1e-25, 1e25):
+                with self.subTest(layer=layer, c=c):
+                    v, g = (self.scaled(w, np.array([c, 1.0]), np.float32).to_jax() for w in self.tangents(layer))
+                    norm, gauged = jax.jit(lambda w: (M.norm(w), w.is_gauged()))(g)
+                    np.testing.assert_allclose(np.asarray(norm, dtype=np.float64) / [c, 1.0], 1.0, rtol=1e-4)
+                    self.assertTrue(np.all(gauged) and not np.any(jax.jit(lambda w: w.is_gauged())(v)))
 
 
 class TestTangents(unittest.TestCase):

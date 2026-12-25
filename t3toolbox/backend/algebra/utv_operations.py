@@ -34,6 +34,7 @@ import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.tv_operations as tv_operations
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.base.contractions as contractions
+import t3toolbox.backend.base.corewise as corewise
 import t3toolbox.backend.base.linalg as linalg
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import _supercore_real_slots, _select_real_slots
@@ -599,6 +600,27 @@ def utv_corewise_inner(
     return V_part + H_part
 
 
+def _utv_corewise_norm(
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', shape='(d,)+S+(nU, N)',      real='(mnU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', shape='(d,)+S+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+        ],
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='down',  tags='HOST bool', shape='(d,)+S+(nD,)', value='mnD')],
+            Annotated[NDArray, Spec(name='up',    tags='HOST bool', shape='(d,)+S+(nU,)', value='mnU')],
+            Annotated[NDArray, Spec(name='left',  tags='HOST bool', shape='(d,)+S+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='right', tags='HOST bool', shape='(d,)+S+(rR,)', value='mrR[i+1]')],
+        ],  # of the legs of the coordinates
+        n_stack: int,  # how many leading stack axes are kept
+) -> Annotated[NDArray, Spec(shape='stack')]:  # the leading n_stack axes of S
+    """The norm of :py:func:`utv_corewise_inner`, right also where its square is not representable: the real entries' norm."""
+    xnp, _, _ = get_backend(True, tree_contains_jax(coordinates))
+    real = _supercore_real_slots(lambda c: ufv_masking.ufv_apply_coordinates_masks(c, shape, masks), coordinates)
+    return corewise.corewise_stack_norm(tuple(xnp.moveaxis(sc, 0, n_stack) for sc in coordinates), n_stack,    # the sites after S
+                                        mask=tuple(np.moveaxis(m, 0, n_stack) for m in real))
+
+
 def utv_orthogonal_gauge_projection(
         frame_data: Annotated[
             Tuple[
@@ -876,13 +898,12 @@ def utv_gauge_residual(
     g_tt = xnp.einsum('d...abi,d...abj->d...ij', left_sc, ttv)                 # (L^L)^T H^L,   (d,)+stack+(rL, rR)
     dev_tt = xnp.max(xnp.abs(g_tt), axis=(-2, -1))                             # (d,)+stack
     # the tangent's coordinate norm per stack element (all cores): the scale the grams are relative to
-    norm_sq = xnp.sum(tkv * tkv, axis=(0, -2, -1)) + xnp.sum(ttv * ttv, axis=(0, -3, -2, -1))
-    if scale is None:
-        denominator = xnp.maximum(xnp.sqrt(norm_sq), np.finfo(norm_sq.dtype).tiny)
-    else:
-        own_norm = xnp.sqrt(norm_sq)
+    own_norm = _utv_corewise_norm(coordinates, frame_data[4], _coordinate_masks_at(frame_data, coordinates),
+                                  len(s['K'] + s['C']))
+    denominator = xnp.maximum(own_norm, np.finfo(own_norm.dtype).tiny)
+    if scale is not None:
         tv_operations._check_gauge_scale_shape(scale, own_norm.shape, 'utv_gauge_residual')
-        denominator = xnp.maximum(xnp.maximum(own_norm, scale), np.finfo(norm_sq.dtype).tiny)   # the operands' floor
+        denominator = xnp.maximum(denominator, scale)                                           # the operands' floor
 
     devs = xnp.concatenate([dev_tk, dev_tt[:-1]], axis=0)                      # d Tucker + (d-1) interior TT
     return xnp.max(devs, axis=0) / denominator                                 # max over checks, keep the stack; relative

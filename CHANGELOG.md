@@ -638,6 +638,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   `L[d-1]` and `R[0]`, were 0 for a norm above about `1e19` in float32 and `1e154` in float64, so the frame was not orthonormal. For a norm below about `1e-23` in float32
   (`1e-19` under jax) and `1e-162` in float64 they were a unit core that had nothing to do with the tensor, and `is_orthogonal` was `True`. The centers were right. The core is now
   divided by its largest entry before it is normalized.
+- **`MANIFOLD.norm` and `is_gauged` of a tangent are right at norms whose square is not representable**, on both layers, and with them `coordinate_norm`, `normalized`, `allclose` and
+  `gauge_residual` of a tangent. Above about `1e19` in float32 and `1e154` in float64 the norm was inf, and `is_gauged` was `True` for every tangent; below about `1e-23` and
+  `1e-162` the norm was 0, and `is_gauged` was `False` for a gauged one. The backend's `corewise_stack_norm`, `tv_gauge_residual` and `utv_gauge_residual` had the fault. The norm is now
+  taken of the coordinates divided by their largest entry.
 - **Arithmetic keeps shared Tucker factors tied.** `s * x`, `-x`, `x / s` and `x - y` multiplied one Tucker factor of the group, and `shared(...).base_point`, which averages untied
   factors, then gave another tensor (off by a fifth for `2 * x`). The number goes into the last TT core, on both layers.
 - **Degenerate points on the uniform layer.** A tensor whose every Tucker rank, or every TT rank, is 0 is padded to width 1 by default; a width of 0

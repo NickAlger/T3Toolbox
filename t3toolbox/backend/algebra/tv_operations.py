@@ -17,6 +17,7 @@ import numpy as np
 import t3toolbox.backend.algebra.t3_conversions as t3_conversions
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.base.contractions as contractions
+import t3toolbox.backend.base.corewise as corewise
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.t3_linalg as t3_linalg
@@ -1011,14 +1012,11 @@ def tv_gauge_residual(
     tucker_coordinates, tt_coordinates = coordinates
     xnp, _, _ = get_backend(False, tree_contains_jax((frame, coordinates, scale)))
     # the tangent's coordinate norm per stack element (all cores), the scale the grams are relative to
-    norm_sq = sum(xnp.sum(V * V, axis=(-2, -1)) for V in tucker_coordinates) \
-        + sum(xnp.sum(H * H, axis=(-3, -2, -1)) for H in tt_coordinates)
-    if scale is None:
-        denominator = xnp.maximum(xnp.sqrt(norm_sq), np.finfo(norm_sq.dtype).tiny)
-    else:
-        own_norm = xnp.sqrt(norm_sq)
+    own_norm = corewise.corewise_stack_norm(coordinates, len(s['K'] + s['C']))
+    denominator = xnp.maximum(own_norm, np.finfo(own_norm.dtype).tiny)
+    if scale is not None:
         _check_gauge_scale_shape(scale, s['K'] + s['C'], 'tv_gauge_residual')
-        denominator = xnp.maximum(xnp.maximum(own_norm, scale), np.finfo(norm_sq.dtype).tiny)   # the operands' floor
+        denominator = xnp.maximum(denominator, scale)                                           # the operands' floor
     devs = []
     for D, V in zip(down_tucker_cores, tucker_coordinates):
         g = xnp.einsum('...ia,...ja->...ij', D, V)
