@@ -2,7 +2,7 @@
 
 _A note to raise when Part 2 (performance) is planned (`08_ROADMAP.md`, section 4). Written 2026-12-14 at the
 maintainer's request, in the redesign of frames, tangents and geometries; moved here when that work was closed out.
-Related notes for Part 2: `dev/units/performance_options/IDEA_traced_masks_for_part2.md` (no recompile when uniform ranks change), and
+Related notes for Part 2: `dev/archive/performance_2026-12-25/IDEA_traced_masks_for_part2.md` (no recompile when uniform ranks change), and
 the roadmap's item on sites scanned or vectorized._
 
 ## What is in the code

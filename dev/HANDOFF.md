@@ -8,24 +8,24 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
 
 - **Released:** 2026.5.0 (tag `v2026.5.0`, 2026-11-15; on PyPI). Nothing since. `main` changes only by pull request.
 - **Branches:** work goes on `graded-messages`; `matcher-arc` was merged into it on 2026-12-23 and deleted. The draft pull request #26 (`graded-messages` into `main`) exists so CI runs on
-  every push; it is not merged. The full suite passed on CI, both environments, at `aaa98cf6d` (2026-12-23); after it only notes.
+  every push; it is not merged. The full suite passed on CI, both environments, at `b628b3c74` (2026-12-25), the last change to the library; after it only notes.
 - **Finished on 2026-12-22 and 23:** the boundary legs (U8), the messages at the ends of a chain (U9), degenerate points on the uniform layer (U14), the ruling that nothing is promised about
   padding (U7), and before them U2, U13, U16, U18 and the mechanical part of U17. What changed for a user: `CHANGELOG.md`, "Unreleased".
 - **U15 (shared factors) is on hold by the maintainer's word**, "after we work on other more straightforward units". His remark on where its trouble comes from is on its page; it is not a decision.
-- **The performance work (U5, U6, U10): its mechanisms are built (2026-12-24).** The plan, agreed with the maintainer after a design session and a battery of measurements on four GPUs, is
-  **`dev/units/performance_options/PLAN.md`**: read it first; it has the table of slices and where each stands. Built and pushed: chunks (`chunk_ndim`, `Plan`, `batch.chunked`), the order of
-  contractions (`first`, `first_pairs`; default: smallest intermediate), `over_orders`, `sites_at_once`, `hold`, `plan_within`, sharding (`mesh`), the float32 warning and the GPU page.
-  The report of that work, with the choices the maintainer might have made differently: `dev/units/performance_options/REPORT_2026-12-24.html`.
-  **The arc was closed on 2026-12-25** (PLAN.md, section "State on 2026-12-25"; the closing page for the maintainer:
-  `dev/units/performance_options/REPORT_2026-12-25.html`). Built after the first report: the measured plan (`measured_plan`), compiled
-  programs for every jax call of the engine and every part of an optimizer's step under `use_jit` (the setting `compiled`), the default
-  trust radius at 1.1 times the Cauchy length, a how-do-I page (`docs/howdoi/plans.md`). Weights that depend on the sample were removed
-  by the maintainer's decision. Measured on four GPUs twice (`gpu_validation_2026-12-24/`, `gpu_closing_2026-12-25/`): a rank ladder
-  compiles 56 to 70 programs where it compiled 500 to 1,300. Faults found on the way and fixed: the retraction's loss of accuracy with
-  the tensor's norm, a ragged fit with six modes, norms taken by squaring at extreme sizes, a finished model's arrays not freed under
-  `use_jit`. What was left for later is listed in that section of PLAN.md.
-  Later arc by his word: the padded rank ladder with masks as data, which he is planning (`dev/unbundled_masks_recon/`).
-- Ready to start beside it: U12, U17's rewrites (he sees two or three sketches first).
+- **The performance arc (U5, U6, U10) is closed and archived (2026-12-25): `dev/archive/performance_2026-12-25/`**, read its
+  `ARCHIVED.md` first. A user has: chunks (`batch.chunked`, `Plan(chunk_ndim=1)`), which pair a step contracts first (default: the
+  smallest intermediate), jets by loop or scan, the sites at once, what a model holds, a batch split over devices (`mesh`), compiled
+  programs for every jax call of the engine and every part of an optimizer's step under `use_jit` (`compiled`), a plan from a memory
+  budget (`plan_within`) and one timed on the machine (`measured_plan`). The page for users is `docs/howdoi/plans.md`. Measured on
+  four GPUs twice: a rank ladder compiles 56 to 70 programs where it compiled 500 to 1,300. Decided on the way: weights that depend
+  on the sample were removed (a rescaled sample is a weighted one; a zero sample pads a chunk); the first trust radius is 1.1 times
+  the Cauchy length. Faults found and fixed: the retraction's loss of accuracy with the tensor's norm, a ragged fit with six modes,
+  norms taken by squaring at extreme sizes, a finished model's arrays not freed under `use_jit`. What it left open is one unit,
+  **U24** (`dev/units/performance_followups/`).
+- **Traced masks and the padded rank ladder are the next arc, and the maintainer is planning it himself** in
+  `dev/unbundled_masks_recon/`. That folder, `dev/als_cg_recon/` and `dev/test_tensors_recon/` are his reconnaissance from parallel
+  sessions: not units yet, and not to be changed by a session that was not asked to.
+- Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
 
 ## The units of work
 
@@ -38,29 +38,28 @@ right"), given by the dependencies; units with him run one at a time, the indepe
 Kinds of session: **with him** (interactive throughout); **plan, then build** (a planning session with him, then
 independent work); **a ruling / a decision, then a list**; **a list** (independent work through small items).
 
-**Open, 11:**
+**Open, 9:**
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
-| Performance, with U6 and U10 | U5 The contraction interpreters: speed and layout | items 1 and 3 done 2026-12-24 (the order is the library's rule and can be given; the expected failure is gone); the layout items 2 and 4 to 8 are open | nothing | plan, then build | `units/contractions/` |
-| Performance | U6 A benchmark against 2026.5.0 at scale | replaced 2026-12-24 by a harness and a battery on four GPUs (`units/performance_options/design_session_2026-12/`) | nothing | done | `units/benchmark/` |
-| Performance | U10 Performance options (plan, chunking, sharding, tuning) | closed 2026-12-25 (`units/performance_options/PLAN.md`, `REPORT_2026-12-25.html`): the settings, `plan_within`, `measured_plan`, compiled programs; measured on GPUs twice. Traced masks and the padded rank ladder are a later arc | nothing | done | `units/performance_options/` |
 | After the straightforward units | U15 Shared factors: what "tied" promises | arithmetic and counts fixed 2026-12-23; the rest waits | nothing | plan, then build | `units/shared_factors/` |
-| After U10's open legs | U11 Per-site data: the packed layout | not planned | U10, item 11 | with him, then build | `units/packed_layout/` |
+| Beside the others | U24 After the performance arc: follow-ups | opened 2026-12-25: small faults of the kind the arc fixed, things to measure on a GPU, engine efficiencies listed and not built, stale text | nothing (a GPU machine for its part B) | a list; two questions for him | `units/performance_followups/` |
+| When he chooses | U11 Per-site data: the packed layout | not planned; its first item is the answer on open legs, which came from U10 | nothing | with him, then build | `units/packed_layout/` |
 | Late | U19 The API surface and names | not started | U2, most building | with him | `units/api_surface/` |
 | Late, by page | U21 How-do-I pages | the sampling pages can be written now | the unit each page names | writer and critic, then him | `units/howdoi/` |
 | Late | U22 Release documentation (P19) | not started | every interface-changing unit | with him | `units/release_docs/` |
 | Last | U23 Release mechanics | — | everything | one more check, then his go-ahead | `units/release/` |
 
-**Done and archived, 12** (each folder's `ARCHIVED.md` says how every item ended and where the rest went):
+**Done and archived, 15** (each folder's `ARCHIVED.md` says how every item ended and where the rest went):
 
 | Unit | What | `dev/archive/` |
 |---|---|---|
 | U1 | Fitting layers | `fitting_layers_2026-12-21/` |
 | U2 | Annotations and the type language | `annotations_2026-12-22/` |
 | U3, U4, U20 | Docs corrections, bug list, CI and tests | `docs_bugs_ci_2026-12-21/` |
+| U5, U6, U10 | The performance arc: the contraction order, measurements on GPUs, the performance options | `performance_2026-12-25/` |
 | U7 | What padding may hold | `padding_2026-12-23/` |
 | U8 | Boundary conventions across the library | `boundary_conventions_2026-12-23/` |
 | U9 | The engine at its boundaries: messages | `engine_boundaries_2026-12-23/` |
@@ -69,7 +68,6 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 | U16 | Weights and regularizers: the experimental folder | `weights_2026-12-22/` |
 | U18 | Gaps between the layers | `layer_gaps_2026-12-22/` |
 
-**U5, U6 and U10 are one chunk of work on performance** (the maintainer, 2026-12-22): "the decisions made in U5 will inform what we can do in U10, and things we may want to do in U10 might require U5 work".
 
 **Before building from a unit's page, talk its items through with him.** The lists were checked on 2026-12-20, and in the units done since, many items turned out to be out of date or already settled.
 
@@ -84,6 +82,21 @@ Beside the units: `dev/paper/` (the math notes' deferred glossary rows and the r
 - Read `docs/contributor/boundary_internals.md` before touching boundary legs, a frame's end cores or where the engine's
   sweeps start. Forcing boundary size 1, or closing a leg inside a function to make a caller work, has been refused by
   the maintainer many times.
+- The gate's `affected` step chooses tests by coverage, so it cannot see a test that inspects signatures or scans the source. Run
+  these by hand after a change to a signature or a docstring: `tests/test_sampling_functions.py` (it lists the sampling functions'
+  parameters), `tests/test_signature_comment_ratchet.py`, `tests/test_import_graph.py`, `tests/test_howdoi.py`, and
+  `python tools/check_signature_columns.py`. CI also checks signature comments against the values the tests pass
+  (`T3TOOLBOX_TYPE_TEST_MODE=FOLDER` while running tests, then `python tools/signature_comments.py check-findings FOLDER`): a new
+  test that calls a function with an input its signature does not state fails there and nowhere else.
+- Two tests fail now and then, for reasons not in the code under change: `tests/test_t3m.py::test_wide_legs` (it draws unseeded
+  tensors, and its bound of 2 fails for about one seed in eight; whether 2 is the right bound is the maintainer's) and
+  `tests/test_augmented_frame.py::TestStepInvariances::test_float32` ("SVD did not converge"). Rerun before reading anything into them.
+- A test of a fit asserts what the fit claims (its stop, its answer), not how many steps it took, and leaves a tolerance room above
+  the floor rounding sets: the path of an optimization differs by rounding between machines (the maintainer, 2026-12-25).
+- Measurements at scale need a GPU machine, which the maintainer rents and starts; the scripts and how to rerun them are in
+  `dev/archive/performance_2026-12-25/gpu_closing_2026-12-25/README.md`. No conclusion from small timings on a CPU. A synthetic
+  target is scaled to norm about 1 and given a decaying spectrum, and its effective sample count `(sum y^2)^2 / sum y^4` is looked at
+  before a fit that does not converge is read.
 - One commit on `graded-messages` does not import (`61687421`; the next completes it): a bisect should skip it.
 - `tools/signature_comments.py` writes its reports (`report`, `check-report`) to the git-ignored `tool_reports/` at the
   repository root.

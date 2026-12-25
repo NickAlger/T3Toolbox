@@ -3,10 +3,10 @@
 **Purpose.** Decide what per-site data is as an object: `PackedVectors` (the frontend's per-mode vectors, padded into
 one array with the mode axis last) as a typed object or a plain packed array; and per-site data that carries axes
 after the mode axis ("PackedTensors", the maintainer's idea of 2026-12-14, "not thought through"), which an open right
-leg on the uniform `probe` needs. The third unit of the graded boundary messages, after the answer on open legs (U10, item 11).
+leg on the uniform `probe` needs. The third unit of the graded boundary messages, after the answer on open legs (item 0 below; it was U10's item 11 until that unit closed on 2026-12-25).
 
 **Kind of session.** Interactive design with the maintainer, then independent work. **Size:** medium. **Depends on:**
-U10, item 11 (open legs as sample axes or as a letter). U9 is done and left this open.
+item 0 (open legs as sample axes or as a letter), which nothing else waits on. U9 is done and left this open.
 
 ## Items
 
@@ -17,6 +17,7 @@ Sources: `GBM` = `dev/archive/engine_boundaries_2026-12-23/graded_boundary_messa
 
 | # | What | Came from | Checked | Kind |
 |---|---|---|---|---|
+| 0 | Open legs: as extra sample axes (today: the engine widens `W`, so every sweep costs a factor `r0 * rd`) or as a leg letter in each step's string; how the leaves broadcast. It waited for measurements at scale: the performance arc measured closed chains only, so this is still unmeasured. The messages of U9 do not touch the step strings, so it stands alone | U10, item 11 (`dev/archive/performance_2026-12-25/unit_pages/U10_performance_options_README.md`); `IDEA_open_leg_leaves.md` (this folder) | read | D |
 | 1 | T5: `PackedVectors`, a typed object or a plain packed array (simplification question 4) | SR T5 | read `uniform_tucker_tensor_train.py:60` | D |
 | 2 | "PackedTensors": per-site data with axes after the mode axis. To settle: how the mode axis is located once axes follow it; whether trailing axes are the same for every site; which consumers accept them; the name (`PackedVectors` is in no release) | GBM | — | D |
 | 3 | An open right leg on the uniform frontend's `probe`, its transposes and Hessian products raises only because `PackedVectors` keeps the mode axis last (a stated limitation; `_require_right_leg_closed`) | GBM | read | B after D |

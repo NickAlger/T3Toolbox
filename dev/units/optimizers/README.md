@@ -29,6 +29,9 @@ Sources: `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `LF` 
 | 13 | Scoring a fit in derivative form takes three calls (`affine_jet`, `probe(order=)`, `probe_taylor_to_derivatives`), where 2026.5.0 had one method | U18, item 15 | ran | D |
 | 14 | The validation batch of a derivative fit is built by hand beside the training one, with the block weight repeated and a second `.pack(N=)` | U18, item 16 | ran | D |
 | 15 | The regularizer refuses a stacked point with a reason no longer true (LF S12) | U16, item 4 | read | message/D |
+| 16 | Trial-point policies (b) and (c), decided in principle and not built (09 A15) | U10, item 4 (`dev/archive/performance_2026-12-25/unit_pages/U10_performance_options_README.md` and `U10_carried_over.md`) | partly read | D |
+| 17 | Several MC-SGD steps in one compiled program (the same) | U10, item 4 | no | D then B |
+| 18 | Minibatch draws from a batch split over devices: `take` draws by a sample's number in the whole batch, so under `use_jit` a draw gathers samples across devices silently. `Plan(mesh=)` says minibatches are not supported; draws per device would change the stochastic optimizers (the maintainer, 2026-12-24: "Note for work later") | `dev/archive/performance_2026-12-25/PLAN.md`, slice 5 | read | D then B |
 
 ## Records not to plan from
 
