@@ -28,9 +28,9 @@ the slices built on 2026-12-24, with the choices the maintainer might have made 
 | 2 | The order hook: which pair first, a rule per backend, the carried jet's new default | done 2026-12-24: `contract(first=)`, `jet_contract(first_pairs=)`, `sampling_variables(first_pairs=)`, `sampling_steps.THREE_OPERAND_STEPS`; tests `tests/test_sampling_first_pairs.py` |
 | 3 | Three settings: loop or scan over jet orders; sites at once; what a model holds | done 2026-12-24: `sampling_variables(over_orders=, sites_at_once=)`; `Plan` has `first_pairs`, `over_orders`, `sites_at_once`, `hold`; `recomputed_names(model)`; tests `tests/test_sampling_settings.py`, `tests/test_plan.py` |
 | 4a | Choosing values: a plan within a memory budget | done 2026-12-24: `plan_within(geometry, batch, x0, memory=)` returns the plan, the chunk size and the memory it predicts; tests `tests/test_plan_within.py`. Run on a GPU the same day: see "Run on real GPUs" below |
-| 4b | Choosing values: a measured plan | not started; needs a GPU machine to judge it. The harness (`design_session_2026-12/harness/`) is its core and must first be ported to the library's own settings (it sets prototype hooks and calls `fit_variables` without a plan) |
+| 4b | Choosing values: a measured plan | not started; its shape was agreed on 2026-12-24 (item 4 of "Run on real GPUs" below); after the removal of sample-dependent weights |
 | 5 | Sharding | done 2026-12-24: `sampling_variables(mesh=)`, `Plan(mesh=)`; the start of a scan is marked by `common.vary_alike`; not on jax 0.4.30; tests `tests/test_samples_on_devices.py` (four virtual CPU devices; they pass on four real GPUs) |
-| B | One compiled program per engine call, as a setting | not started as a setting. A call in sequence and a call with a mesh are each one compiled program already (2026-12-24); the plain call is not. Decide the default from whole-fit ledgers on a GPU |
+| B | One compiled program: every jax call of the engine, and the optimizers' retraction and frame under `use_jit` | not started; decided 2026-12-24 as both, with no setting (item 3 of "Run on real GPUs" below). A call in sequence and a call with a mesh are each one compiled program already |
 | Docs | Ragged against uniform; the float32 warning and the two GPU settings | done 2026-12-24 (`docs/howdoi/gpu.md`, `ragged_uniform.md`, the warning in `t3toolbox/optimizers.py`) |
 
 ## Next: decided by the maintainer on 2026-12-24, after the report
@@ -78,12 +78,51 @@ the page for the maintainer `REPORT_2026-12-24_evening.html`):
 - Faults found and fixed the same day: a ragged fit with exactly six modes failed (`4b17aa2e5`); `plan_within`
   could return a chunk of one sample, raised an opaque error with a mesh, and the batch was held twice on the device
   (see the commit after `4b17aa2e5` that names them).
-- **Put to the maintainer, not yet answered:** (1) do the compile work where the compiles are: the retraction and
-  the frame at the new point as one program each under `use_jit=True`, in place of the setting of slice B; (2) the
-  weight on the samples now, since the padding's weight cost 41.1 GB in place of 27.4 GB on a probe batch, made
-  `plan_within` give up the hold list in every case with jets, and caused the chunk of one sample (see "To revisit
-  after this arc"); (3) the measured plan as: start from `plan_within`, time the fit's own Hessian product under the
-  chunk at half, same and double, jets by loop or scan, sites at once, the longer hold list; pairs only on request.
+- **Put to the maintainer and answered the same evening.** The work that follows from his answers, in order:
+
+  1. **T3-SVD in float32 at large norms** (`ut3svd` gives nan at about 1e25). His words: "Can we apply a simple
+     scaling to fix this problem (in both the uniform and ragged layers), similar to how we dealt with the embeding of
+     a tangent vector as a doubled ranks T3? If it is easy let's do it."
+  2. **Weights that depend on the sample are removed.** His words: "It's a rather un-natural operation since the
+     weights are properly understood as defining a certain kind of data space inner product, and the inner product
+     shouldn't depend on the sample. ... we are seeing the downsides of putting an experimental feature which hasn't
+     been fully thought out into the library. So I say just remove it. Other dimensions of weighting remain." And for
+     entries: "Remove sample-dependent weights and go with the first option (chunked(B) asks for a sample count where
+     needed)." What takes its place, which he asked about ("To what degree can the current functionality of
+     per-sample weights be simulated without actually having the feature?"):
+     - The measured value is homogeneous in the sample's vectors, jets included: degree d for an apply, degree d-1
+       for each probed vector. So a weight `s >= 0` on a sample is that sample rescaled: for an apply, one vector
+       times `s` (or each times `s^(1/d)`) and the data times `s`; for a probe with `d >= 2`, every vector times
+       `s^(1/(d-1))` and the data times `s` (one weight per sample and mode works too). The objective, the gradient,
+       both Hessian products and the block sums are then those of the weighted problem; only what keeps the sample
+       axes (the residual, `Jp`) comes out multiplied by `s`. It belongs in `data_preparation`, beside the
+       rescaling of modes, as a recipe.
+     - Not simulated: entries (the sample is an index; only by writing an entry as an apply of unit vectors), the
+       probe of a one-mode tensor (it does not depend on the sample), and a weight that varies inside one probed
+       vector from sample to sample.
+     - A zero weight is a zero sample. So `chunked(B)` pads an apply batch, and a probe batch with `d >= 2`, with
+       zero vectors and zero data: they add exactly zero to every sum, and no weight is needed. For an entries
+       batch and the probe of a one-mode tensor it asks for a number of samples that is a multiple of `B`: a stated
+       limitation. (The alternative he did not take: an index one past the end read as the zero vector.)
+  3. **Compiling: both places.** His words: "How about we do both? Compiling the bigger chunks of work in the
+     optimization functions under use_jit is definitely something we should do. But jitting at the sampling engine
+     seam under jax is useful for anyone using it, not just the fitters." So: every jax call of the engine is one
+     compiled program (as a call in sequence and a call with a mesh already are), with no new setting, since
+     `jax.disable_jit()` switches it off; and under `use_jit=True` the optimizers compile the retraction and the frame
+     at the new point (and the smaller pieces around them) as one program each. Known cost: on uniform the masks are
+     static, so a change of ranks at the same padded widths compiles a call again.
+  4. **The measured plan**, as recommended: start from `plan_within`; time the fit's own Hessian product with the
+     chunk at half, the same and double (where memory allows), jets by loop or scan, the sites at once (uniform),
+     the longer hold list (where memory allows); return the fastest plan, the chunk and the table. Which pair first
+     is searched only on request (some pairs take XLA minutes to compile, and a compile cannot be interrupted from
+     inside the process). Built after item 2, since the padding changes the memory it reasons about.
+  5. **Tests do not rely on the exact path of an optimization.** His words: "Optimization paths naturally can easily
+     deviate from each other based on very small differences, even numerical rounding differences from computer to
+     computer, and this is fine. The issue is the test relying on exact repetition of an optimization path." Two
+     tests changed for it (`762951a63`): a cap of 40 steps on a fit that takes 36 here and more on CI, and two
+     pinned step counts. Not looked at: `tests/test_t3m.py::test_wide_legs`, which draws unseeded tensors and asserts
+     a truncated product's error is at most twice the T3-SVD's; over 300 seeds the ratio was above 2 in 35 (most
+     3.54). Whether 2 is the right bound is his.
 
 His other answers: `fit_variables` requiring the plan, `mesh` refused on jax 0.4.30, `plan_within` returning plain
 data, and no separate reviewer: all "Ok". What `hold` means (D3 of the report) was explained to him with code on
@@ -339,7 +378,9 @@ stable body exists, measure whole fits with `harness/fit_ledger.py`, and decide 
 
 ## To revisit after this arc
 
-- **A weight on the samples.** `batch.chunked(B)` pads with samples of weight zero, carried by the batch's full
+- **A weight on the samples: decided otherwise on 2026-12-24.** Weights that depend on the sample are removed and
+  padding is by zero samples (see "Run on real GPUs", item 2). The paragraph below is the question as it stood.
+- (As it stood.) `batch.chunked(B)` pads with samples of weight zero, carried by the batch's full
   weight. The full weight is typed like the data `y` (the engine's entry check lets only its sample and stack axes be
   1, though the formula that applies it, `jets._metric`, broadcasts any axis), so on jax the padding's weight is as
   large as `y`; on numpy it is a broadcast view; a `B` that divides the sample count pads nothing. What padding needs
