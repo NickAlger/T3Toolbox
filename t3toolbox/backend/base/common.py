@@ -17,7 +17,7 @@ import os
 import numpy as np
 import warnings
 from types import ModuleType
-from typing import Annotated, Any, BinaryIO, Callable, Dict, Hashable, Optional, Sequence, Tuple, TypeVar, Union
+from typing import Annotated, Any, BinaryIO, Callable, Dict, Hashable, Iterator, Optional, Sequence, Tuple, TypeVar, Union
 import functools as ft
 import dataclasses as dc
 import weakref
@@ -815,17 +815,36 @@ def partition_static(
 
     Round-trips exactly through :py:func:`rebuild_static`."""
     dynamic = []
-
-    def walk(node):
-        if isinstance(node, (tuple, list)):
-            return ('list' if type(node) is list else 'tuple', tuple(walk(e) for e in node))
-        if _is_static_leaf(node):
-            return ('static', node)
-        dynamic.append(node)
-        return ('dynamic', None)
-
-    skeleton = walk(tree)                  # must run BEFORE tuple(dynamic) -- it is what fills it
+    skeleton = _split_static(tree, dynamic)    # must run BEFORE tuple(dynamic) -- it is what fills it
     return tuple(dynamic), StaticSkeleton(skeleton)
+
+
+# The two walks are module functions that take their state as an argument, and not closures: a nested function that
+# calls itself holds itself, and with it the list of arrays, in a reference cycle, which only Python's collector
+# frees. A model's arrays then outlived the model (seen on a GPU: fits over their memory budget).
+def _split_static(
+        node:     Any,   # a tuple/list tree, or a leaf
+        dynamic:  list,  # the dynamic leaves met so far; appended to
+) -> Tuple[str, Any]:    # the skeleton of node
+    if isinstance(node, (tuple, list)):
+        return ('list' if type(node) is list else 'tuple', tuple(_split_static(e, dynamic) for e in node))
+    if _is_static_leaf(node):
+        return ('static', node)
+    dynamic.append(node)
+    return ('dynamic', None)
+
+
+def _join_static(
+        node:    Tuple[str, Any],  # a skeleton, as _split_static makes it
+        leaves:  Iterator[Any],    # the dynamic leaves, in traversal order; advanced
+) -> Any:                          # the tree
+    tag, payload = node
+    if tag == 'static':
+        return payload
+    if tag == 'dynamic':
+        return next(leaves)
+    rebuilt = [_join_static(e, leaves) for e in payload]
+    return rebuilt if tag == 'list' else tuple(rebuilt)
 
 
 def rebuild_static(
@@ -833,18 +852,7 @@ def rebuild_static(
         skeleton:  StaticSkeleton,  # the matching skeleton
 ) -> Any:  # the tuple/list tree
     """Reassemble the tuple tree :py:func:`partition_static` split, substituting ``dynamic`` in order."""
-    it = iter(dynamic)
-
-    def walk(node):
-        tag, payload = node
-        if tag == 'static':
-            return payload
-        if tag == 'dynamic':
-            return next(it)
-        rebuilt = [walk(e) for e in payload]
-        return rebuilt if tag == 'list' else tuple(rebuilt)
-
-    return walk(skeleton.tree)
+    return _join_static(skeleton.tree, iter(dynamic))
 
 
 def require_concrete_masks(

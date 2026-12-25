@@ -639,6 +639,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   `L[d-1]` and `R[0]`, were 0 for a norm above about `1e19` in float32 and `1e154` in float64, so the frame was not orthonormal. For a norm below about `1e-23` in float32
   (`1e-19` under jax) and `1e-162` in float64 they were a unit core that had nothing to do with the tensor, and `is_orthogonal` was `True`. The centers were right. The core is now
   divided by its largest entry before it is normalized.
+- **A finished model's arrays are freed when the model is.** Under `use_jit=True` what each earlier model of a fit held stayed in memory until Python's garbage collector ran:
+  the two helpers that split raw data into traced arrays and static structure (`partition_static`, `rebuild_static`) were closures that call themselves, and such a function
+  holds its arrays in a reference cycle. On a GPU three fits went over a 16 GB budget (17.3, 19.0 and 19.5 GB); with the fix their peaks are 1.01 to 1.02 times `plan_within`'s
+  prediction. The two walks are now plain functions.
 - **`MANIFOLD.norm` and `is_gauged` of a tangent are right at norms whose square is not representable**, on both layers, and with them `coordinate_norm`, `normalized`, `allclose` and
   `gauge_residual` of a tangent. Above about `1e19` in float32 and `1e154` in float64 the norm was inf, and `is_gauged` was `True` for every tangent; below about `1e-23` and
   `1e-162` the norm was 0, and `is_gauged` was `False` for a gauged one. The backend's `corewise_stack_norm`, `tv_gauge_residual` and `utv_gauge_residual` had the fault. The norm is now
