@@ -156,8 +156,8 @@ f, H = sampling_variables('apply', ((I,), (P,)), (xi_i,), ('f', 'H_tilde'), orde
 </tbody></table>
 
 <h2>To see it working</h2>
-<pre><code>cd dev/als_cg_recon;  export PYTHONPATH=/home/nick/repos/T3Toolbox
-PY=/home/nick/miniconda3/envs/t3toolbox/bin/python
+<pre><code>cd dev/als_cg_recon;  export PYTHONPATH=$(git rev-parse --show-toplevel)
+PY=python                                # the env Python of the project
 $PY check_one_core.py 8 64 10 10 100     # the operation table          (out_check_larger.txt)
 $PY als_sweep.py apply 0                 # the sweep: KIND SEED         (out_apply.txt, out_probe.txt, out_entries.txt)
 $PY overhead.py                          # timings, and CG under jit    (out_overhead.txt)</code></pre>
