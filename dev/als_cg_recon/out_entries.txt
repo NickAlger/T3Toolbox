@@ -1,0 +1,4 @@
+entries seed 0: d=5 N=12 n=3 r=4 W=5000, dof 239, numbers measured 5000
+ALS-CG     half sweeps 12 | ops 1.44e+08 |   3.2 s | CG per core 2.1 | train 1.1e-03 | validation 1.9e-03
+   train error by half sweep: 2e-01 1e-01 6e-02 4e-02 2e-02 1e-02 9e-03 6e-03 4e-03 2e-03 2e-03 1e-03
+newton_cg  iterations        9 | ops 2.23e+08 |   3.1 s |                 | train 9.8e-05 | validation 2.2e-05

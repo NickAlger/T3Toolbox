@@ -1,0 +1,12 @@
+d=6 N=12 n=4 r=5 W=40
+kind     jets   core       rel err    whole chain       one site   ratio
+apply    ()     TT         3.9e-16         137200          10600    12.9 
+apply    ()     Tucker     3.7e-16         137200           7200    19.1 
+apply    (3,)   TT         2.2e-16         379440          32400    11.7 
+apply    (3,)   Tucker     3.1e-16         379440          17200    22.1 
+entries  ()     TT         6.6e-16         109120          10600    10.3 
+entries  ()     Tucker     3.0e-16         109120           2400    45.5 
+probe    ()     TT         2.5e-16         404000          33440    12.1   Grams, once: 184480 (both sweeps)
+probe    ()     Tucker     3.2e-16         404000          20200    20.0   Grams, once: 25200 (this edge)
+probe    (3,)   TT         2.8e-16        1498440         140240    10.7   Grams, once: 5030400 (both sweeps)
+probe    (3,)   Tucker     2.7e-16        1498440          90000    16.6   Grams, once: 1752000 (this edge)

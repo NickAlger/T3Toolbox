@@ -1,0 +1,6 @@
+ms per product by J'MJ for one TT core, n = r = 10 (median of 30; a shared laptop CPU, one BLAS thread: indicative only)
+ samples   numpy bare numpy engine  jax bare, jit jax engine, jit
+      10        0.121        2.058          0.241          0.283
+     300        1.184        2.516          0.457          0.838
+    3000       10.861        8.538          5.363          5.065
+jitted CG, 3000 samples: first call (compiles) 0.79 s, later 65.1 ms for 10 steps; error after 40 steps 3e-07

@@ -1,0 +1,12 @@
+apply seed 0: d=5 N=12 n=3 r=4 W=3000, dof 239, numbers measured 3000
+ALS-CG     half sweeps 30 | ops 4.67e+08 |   8.1 s | CG per core 3.2 | train 4.3e-04 | validation 6.7e-04
+   train error by half sweep: 9e-01 8e-01 8e-01 8e-01 7e-01 7e-01 6e-01 5e-01 4e-01 4e-01 3e-01 2e-01 2e-01 1e-01 6e-02 3e-02 2e-02 1e-02 1e-02 7e-03 5e-03 4e-03 3e-03 2e-03 2e-03 1e-03 1e-03 7e-04 6e-04 4e-04
+newton_cg  iterations       24 | ops 6.20e+08 |   5.9 s |                 | train 9.4e-05 | validation 3.7e-05
+apply seed 1: d=5 N=12 n=3 r=4 W=3000, dof 239, numbers measured 3000
+ALS-CG     half sweeps 30 | ops 4.86e+08 |   5.6 s | CG per core 3.4 | train 8.8e-04 | validation 1.8e-03
+   train error by half sweep: 8e-01 7e-01 6e-01 5e-01 4e-01 4e-01 3e-01 3e-01 2e-01 2e-01 2e-01 2e-01 1e-01 6e-02 4e-02 3e-02 2e-02 1e-02 1e-02 7e-03 6e-03 4e-03 4e-03 3e-03 2e-03 2e-03 2e-03 1e-03 1e-03 9e-04
+newton_cg  iterations       30 | ops 7.36e+08 |   5.4 s |                 | train 4.1e-04 | validation 7.3e-04
+apply seed 2: d=5 N=12 n=3 r=4 W=3000, dof 239, numbers measured 3000
+ALS-CG     half sweeps 30 | ops 4.50e+08 |   5.5 s | CG per core 3.0 | train 1.2e-02 | validation 1.8e-02
+   train error by half sweep: 9e-01 8e-01 8e-01 8e-01 8e-01 8e-01 8e-01 8e-01 7e-01 7e-01 7e-01 7e-01 7e-01 7e-01 7e-01 6e-01 5e-01 4e-01 3e-01 3e-01 3e-01 3e-01 2e-01 2e-01 2e-01 9e-02 4e-02 3e-02 2e-02 1e-02
+newton_cg  iterations       30 | ops 6.23e+08 |   5.8 s |                 | train 9.7e-05 | validation 3.1e-05

@@ -1,0 +1,8 @@
+probe seed 0: d=5 N=12 n=3 r=4 W=80, dof 239, numbers measured 4800
+ALS-CG     half sweeps 30 | ops 4.65e+07 |  12.7 s | CG per core 4.6 | train 7.1e-04 | validation 1.1e-03
+   train error by half sweep: 9e-01 8e-01 7e-01 6e-01 5e-01 4e-01 4e-01 3e-01 2e-01 2e-01 2e-01 1e-01 8e-02 5e-02 4e-02 3e-02 2e-02 1e-02 1e-02 8e-03 6e-03 4e-03 3e-03 3e-03 2e-03 2e-03 1e-03 1e-03 9e-04 7e-04
+newton_cg  iterations       28 | ops 7.56e+07 |   8.8 s |                 | train 9.8e-05 | validation 1.9e-05
+probe seed 1: d=5 N=12 n=3 r=4 W=80, dof 239, numbers measured 4800
+ALS-CG     half sweeps 30 | ops 4.83e+07 |   8.4 s | CG per core 4.8 | train 1.2e-03 | validation 3.0e-03
+   train error by half sweep: 9e-01 7e-01 5e-01 4e-01 3e-01 3e-01 2e-01 2e-01 1e-01 9e-02 7e-02 5e-02 3e-02 3e-02 2e-02 2e-02 1e-02 1e-02 9e-03 7e-03 6e-03 5e-03 4e-03 4e-03 3e-03 2e-03 2e-03 2e-03 1e-03 1e-03
+newton_cg  iterations       29 | ops 9.01e+07 |  12.8 s |                 | train 9.7e-05 | validation 5.3e-05

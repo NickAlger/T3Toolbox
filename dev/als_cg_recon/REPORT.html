@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ALS-CG on the sampling engine: reconnaissance</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>ALS-CG on the sampling engine: reconnaissance</h1>
+<p class="meta">For Nick. 2026-12-25. What the engine offers for fitting one core at a time with conjugate gradients (CG), what is missing, and what I would build. Nothing in the library was changed. Tested against commit <code>29ef556f4</code>, numpy unless said.</p>
+
+<p class="ask"><strong>What I need from you:</strong> three decisions, in the last table. None is urgent.</p>
+
+<h2>Summary</h2>
+<p>Your intuition about segments is right, and most of the machinery is already there. A one-core problem is a sampling problem on a <strong>chain of one site</strong>, whose two ends receive what the rest of the chain contributes. The engine takes exactly that (<code>incoming_left</code>, <code>incoming_right</code>).</p>
+<table>
+<thead><tr><th>Kind</th><th>Verdict</th><th>Missing</th></tr></thead>
+<tbody>
+<tr><td>apply, entries</td><td>Efficient today, with no engine change. One product by a core's normal matrix is one engine call, 18 to 175 times fewer operations than using the whole chain.</td><td>The sweep around it, and a small CG.</td></tr>
+<tr><td>probe</td><td>Works, but one new recurrence is needed to be efficient: a small symmetric matrix per sample on each bond, called the <em>Gram message</em> below.</td><td>That recurrence. With jets it is large in memory.</td></tr>
+</tbody></table>
+
+<h2>The idea</h2>
+<figure>
+<svg viewBox="0 0 640 190" width="640" role="img" aria-label="A chain cut to one site, with mu arriving from the left, nu from the right and xi from below">
+<g font-family="system-ui" font-size="15" text-anchor="middle" stroke-width="1.5">
+<g stroke="#999" fill="none"><path d="M40 60H180M460 60H600" stroke-dasharray="5 4"/><path d="M180 60H460M320 60V150" stroke="#1c1c1c"/></g>
+<g fill="#eeeee8" stroke="#999"><rect x="50" y="42" width="44" height="36"/><rect x="118" y="42" width="44" height="36"/><rect x="478" y="42" width="44" height="36"/><rect x="546" y="42" width="44" height="36"/></g>
+<rect x="294" y="38" width="52" height="44" fill="#fff7dc" stroke="#b08a00"/>
+<g fill="#1c1c1c" stroke="none"><text x="72" y="65">L</text><text x="140" y="65">L</text><text x="500" y="65">R</text><text x="568" y="65">R</text><text x="320" y="65">P</text>
+<text x="226" y="50">mu[i]</text><text x="414" y="50">nu[i]</text><text x="350" y="125">xi[i]</text><text x="320" y="172">the unknown core P is the only one in the call</text></g></g></svg>
+<figcaption>Fitting TT core <code>i</code>. The left part has become <code>mu[i]</code>, the right part <code>nu[i]</code>, the Tucker core <code>xi[i]</code>: one vector each per sample.</figcaption>
+</figure>
+<table>
+<thead><tr><th>Point</th><th>Why it helps</th></tr></thead>
+<tbody>
+<tr><td>With the other cores fixed, <code>z</code> is <strong>linear</strong> in the unknown core.</td><td>No direction and no dot variable are needed. With data <code>y = 0</code>, the gradient at <code>P</code> <em>is</em> the product <code>JᵀMJ P</code>, and <code>2f</code> is <code>⟨P, JᵀMJ P⟩</code>. One call gives both numbers CG needs.</td></tr>
+<tr><td>A frame's <code>mu</code>, <code>nu</code>, <code>xi</code>, <code>eta</code> are the surroundings of <code>H[i]</code> and <code>V[i]</code>.</td><td>They are in orthonormal bases already: <code>L</code> on the left, <code>R</code> on the right, <code>D</code> below. That is the well-conditioned form of ALS.</td></tr>
+<tr><td>Moving to the next site is one QR and one step of <code>mu</code>.</td><td>The <code>nu</code> of the sites ahead stay valid. On the way back the stored <code>mu</code> play the part of <code>nu</code>, so no sweep is ever recomputed.</td></tr>
+<tr><td>A Tucker core is the same problem with an identity as its TT core, and <code>eta[i]</code> arriving from the left.</td><td>The trunk is then contracted once and not at every CG step.</td></tr>
+</tbody></table>
+<pre><code># the product by J'MJ for a TT core: apply and entries, jets included
+f, H = sampling_variables('apply', ((I,), (P,)), (xi_i,), ('f', 'H_tilde'), order=order, y=zeros,
+                          incoming_left=BoundaryMessage(mu_i), incoming_right=BoundaryMessage(nu_i))</code></pre>
+
+<h2>Is it efficient?</h2>
+<p>Your concern is justified for the direct route: a direction that is zero in all cores but one still makes the engine sweep the whole chain, at every CG step. Below, the multiply-adds of one product, that way and on one site. The two agree to rounding (relative difference at most 1.1e-15) in every row.</p>
+<table>
+<thead><tr><th>Kind</th><th>Jet order</th><th>Core</th><th>Whole chain</th><th>One site</th><th>Ratio</th></tr></thead>
+<tbody>
+<tr><td rowspan="4">apply</td><td rowspan="2">none</td><td>TT</td><td>4.93 M</td><td>0.208 M</td><td>24</td></tr><tr><td>Tucker</td><td>4.93 M</td><td>0.152 M</td><td>32</td></tr>
+<tr><td rowspan="2">3</td><td>TT</td><td>11.5 M</td><td>0.526 M</td><td>22</td></tr><tr><td>Tucker</td><td>11.5 M</td><td>0.316 M</td><td>37</td></tr>
+<tr><td rowspan="2">entries</td><td rowspan="2">none</td><td>TT</td><td>3.85 M</td><td>0.208 M</td><td>19</td></tr><tr><td>Tucker</td><td>3.85 M</td><td>0.022 M</td><td>175</td></tr>
+<tr><td rowspan="4">probe, with Gram messages</td><td rowspan="2">none</td><td>TT</td><td>14.7 M</td><td>0.642 M</td><td>23</td></tr><tr><td>Tucker</td><td>14.7 M</td><td>0.444 M</td><td>33</td></tr>
+<tr><td rowspan="2">3</td><td>TT</td><td>47.4 M</td><td>2.24 M</td><td>21</td></tr><tr><td>Tucker</td><td>47.4 M</td><td>1.60 M</td><td>30</td></tr>
+</tbody></table>
+<p class="meta">d = 8, N about 64, n and r about 10, 100 samples; the cost is proportional to the samples. The probe rows leave out making the Gram messages (next section).</p>
+<p>The whole-chain product also is one Gauss-Newton product for <em>all</em> cores. So a pass over all 16 cores with 4 CG steps each costs about 11.5 M for apply, or 2 to 3 Gauss-Newton products, plus the messages.</p>
+<table>
+<thead><tr><th>Time of one TT-core product (ms)</th><th>10 samples</th><th>300</th><th>3000</th></tr></thead>
+<tbody>
+<tr><td>numpy, contractions written by hand</td><td>0.12</td><td>1.2</td><td>10.9</td></tr>
+<tr><td>numpy, engine</td><td>2.1</td><td>2.5</td><td>8.5</td></tr>
+<tr><td>jax under jit, by hand</td><td>0.24</td><td>0.46</td><td>5.4</td></tr>
+<tr><td>jax under jit, engine</td><td>0.28</td><td>0.84</td><td>5.1</td></tr>
+</tbody></table>
+<p>So an engine call costs about 2 ms of checking in plain Python, which mostly disappears when the CG loop is compiled. That works today: a jitted <code>while_loop</code> around the engine call compiled in 0.8 s and solved a core. These timings are from your laptop while other jobs ran, so they are indicative only.</p>
+
+<h2>Probe: the missing piece</h2>
+<p>With probes, a change in core <code>i</code> changes the outputs of <em>every</em> mode, so the vectors <code>mu</code> and <code>nu</code> are not enough. But all that the modes to the right contribute to <code>JᵀMJ</code> is a quadratic form in what crosses the bond. Let <code>A</code> be the map, for one sample, from bond <code>i</code> to the outputs of modes <code>i .. d-1</code>. The Gram message is <code>S[i] = Aᵀ M A</code>, of size r × r, and one sweep makes them all:</p>
+<pre><code>S[i] = E (D[i] M D[i]ᵀ) Eᵀ + T S[i+1] Tᵀ        T = R[i] over xi[i]   (a, b): what passes on
+                                                E = R[i] with nu[i]   (a, n): what mode i sees</code></pre>
+<p>A product by <code>JᵀMJ</code> is then two one-site calls: ask what <code>P</code> sends out, multiply by <code>S</code>, and hand the result back as the <code>tilde</code> part of the incoming messages. This too runs on the present engine; only the recurrence for <code>S</code> is new.</p>
+<table>
+<thead><tr><th></th><th>No jets</th><th>Jets of order 3</th></tr></thead>
+<tbody>
+<tr><td>All Gram messages for a pass over the cores</td><td>11.6 M, under one whole-chain product</td><td>496 M, about 10 whole-chain products</td></tr>
+<tr><td>A pass with 4 CG steps per core, with Grams</td><td>46 M</td><td>620 M</td></tr>
+<tr><td>The same with whole-chain products</td><td>942 M</td><td>3030 M</td></tr>
+<tr><td>Memory per sample and bond, against the data's per mode</td><td>r² = 100 against N = 64</td><td>(4r)² = 1600 against 4N = 256</td></tr>
+</tbody></table>
+<p>Pass totals are added up from the counts above. My recurrence with jets is a plain loop that does not use the symmetry of <code>S</code>, so its cost can come down; its memory can at best be halved.</p>
+
+<h2>Does the whole algorithm run?</h2>
+<p>Yes. A prototype of about 100 lines sweeps back and forth, solving each core to a tenth of its starting residual (at most 10 CG steps). The misfit never rose. Small problems: d = 5, N = 12, n = 3, r = 4, noise 1e-4.</p>
+<table>
+<thead><tr><th>Kind, seed</th><th>ALS-CG: sweeps</th><th>Operations</th><th>Training error</th><th>newton_cg: iterations</th><th>Operations</th><th>Training error</th></tr></thead>
+<tbody>
+<tr><td>apply 0</td><td>30</td><td>4.7e8</td><td>4.3e-4</td><td>24</td><td>6.2e8</td><td>9.4e-5</td></tr>
+<tr><td>apply 1</td><td>30</td><td>4.9e8</td><td>8.8e-4</td><td>30</td><td>7.4e8</td><td>4.1e-4</td></tr>
+<tr><td>apply 2</td><td>30</td><td>4.5e8</td><td>1.2e-2</td><td>30</td><td>6.2e8</td><td>9.7e-5</td></tr>
+<tr><td>probe 0</td><td>30</td><td>4.7e7</td><td>7.1e-4</td><td>28</td><td>7.6e7</td><td>9.8e-5</td></tr>
+<tr><td>probe 1</td><td>30</td><td>4.8e7</td><td>1.2e-3</td><td>29</td><td>9.0e7</td><td>9.7e-5</td></tr>
+<tr><td>entries 0, started near the target</td><td>12</td><td>1.4e8</td><td>1.1e-3</td><td>9</td><td>2.2e8</td><td>9.8e-5</td></tr>
+</tbody></table>
+<p>One sweep is left to right <em>or</em> right to left. This shows feasibility and does not rank the methods. ALS stopped at its cap, short of <code>newton_cg</code>'s error in every row, and near the solution it gains a steady factor per sweep where Newton speeds up. For entries from a random start, both stalled at an error near 0.6.</p>
+
+<h2>What would need to be built</h2>
+<table>
+<thead><tr><th>Piece</th><th>What</th><th>Size and risk</th></tr></thead>
+<tbody>
+<tr><td>1. One-core products</td><td>The two calls above, as backend functions.</td><td>Small. Prototype checked to rounding.</td></tr>
+<tr><td>2. The sweep</td><td>Solve, QR, step the message, for ragged T3s. Keeps <code>nu</code> ahead and <code>mu</code> behind: d·r numbers per sample.</td><td>Moderate. The CG in <code>optimizers.py</code> is written for a whole tangent vector, so a short one of its own is simpler.</td></tr>
+<tr><td>3. Compilation on jax</td><td>One compiled solve per distinct core shape, reused by later sweeps.</td><td>Small for ragged. On the uniform layout the masks are part of the program, so sites of different ranks compile separately; your idea of masks as data would remove that. I did not test uniform.</td></tr>
+<tr><td>4. Gram messages</td><td>The recurrence, for probe.</td><td>Moderate; decision 2.</td></tr>
+<tr><td>5. Ridge regularization</td><td><code>λP</code> added to the product. With the other cores orthonormal this is exactly <code>½λ‖X‖²</code>.</td><td>Trivial. Not tested.</td></tr>
+</tbody></table>
+<h3>Savings the engine does not have (from the formulas, not tested)</h3>
+<table>
+<thead><tr><th>Where</th><th>Saving</th></tr></thead>
+<tbody>
+<tr><td>entries, TT core</td><td>Samples with the same index in mode <code>i</code> share the matrix <code>P</code> over <code>xi</code>. Forming it once per index value, N of them, leaves r² per sample where it is now r²n: up to n times fewer operations.</td></tr>
+<tr><td>entries, Tucker core</td><td>The columns decouple: N separate n × n systems, which can be solved directly without CG.</td></tr>
+<tr><td>Very small ranks</td><td>Forming the r²n × r²n matrix and solving directly may beat CG.</td></tr>
+</tbody></table>
+<h3>Limits</h3>
+<table>
+<thead><tr><th>Case</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td>Shared Tucker factors</td><td>A factor used at several sites does not enter linearly, so its subproblem is not least squares. The TT cores are unaffected.</td></tr>
+<tr><td>Probe with a full weight (one per entry of a mode)</td><td>The mode's own output no longer reduces to the Tucker edge. My probe code assumes one weight per mode and order.</td></tr>
+<tr><td>Changing ranks</td><td>One-core ALS keeps them. A two-site variant could adapt them; I did not look into it.</td></tr>
+<tr><td><code>chunk_ndim</code>, <code>mesh</code></td><td>The one-site call accepts both. Not tested here.</td></tr>
+</tbody></table>
+
+<h2>Decisions for you</h2>
+<table>
+<thead><tr><th>Question</th><th>What I would do</th><th>Alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1. Which kinds first?</td><td>Apply and entries, on ragged T3s: no new mathematics in the library, and it shows whether ALS earns its place.</td><td>Wait for probe and do all three together, if probe is the case you care about.</td><td>None: probe adds to the same sweep.</td></tr>
+<tr><td>2. Where does the Gram message live?</td><td>A function beside the ALS code at first. It is quadratic in the network, so it is not one of the engine's variables, which are each one contraction of a piece of the chain.</td><td>A new part of the engine, with its own name and jets. Right if something else needs it, such as a preconditioner for Newton-CG.</td><td>Low from function to engine; high the other way, once the name is public.</td></tr>
+<tr><td>3. Library or research repository?</td><td>Research repository until it has been compared with <code>newton_cg</code> on a problem you care about. It needs only public backend functions.</td><td><code>optimization/als.py</code> in the library straight away.</td><td>Low: moving it in later is mostly tests and documentation.</td></tr>
+</tbody></table>
+
+<h2>To see it working</h2>
+<pre><code>cd dev/als_cg_recon;  export PYTHONPATH=/home/nick/repos/T3Toolbox
+PY=/home/nick/miniconda3/envs/t3toolbox/bin/python
+$PY check_one_core.py 8 64 10 10 100     # the operation table          (out_check_larger.txt)
+$PY als_sweep.py apply 0                 # the sweep: KIND SEED         (out_apply.txt, out_probe.txt, out_entries.txt)
+$PY overhead.py                          # timings, and CG under jit    (out_overhead.txt)</code></pre>
+<p>The one-core products are in <code>one_core.py</code>. Operations are counted by <code>count_ops.py</code>, which leaves out the orthogonalizations.</p>
+</main></body></html>
