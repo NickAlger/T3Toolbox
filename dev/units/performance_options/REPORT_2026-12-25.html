@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Performance options: closing report</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Performance options: closing report</h1>
+<p class="meta">2026-12-25. Branch <code>graded-messages</code>, through commit <code>932f37992</code> and this page.
+Measured on four NVIDIA A100 80 GB, jax 0.10.2, float64, on 2026-12-24 and 2026-12-25. Records:
+<code>gpu_validation_2026-12-24/</code>, <code>gpu_closing_2026-12-25/</code>, <code>layers_check_2026-12-24/</code>.
+The plan with every decision in your words: <code>PLAN.md</code>.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing has to be decided. Section F lists the choices you
+might have made differently, and section G what was noticed and left for later.</p>
+
+<nav><a href="#a">A. Asked and built</a><a href="#b">B. What it bought</a><a href="#c">C. Faults fixed</a><a href="#d">D. See it working</a><a href="#e">E. In the code</a><a href="#f">F. Decisions</a><a href="#g">G. Left alone</a></nav>
+
+<h2 id="a">A. What was asked, and what was built</h2>
+
+<p>You asked for the performance architecture of the sampling engine and the fitting loop: the settings, how a user
+sets them, and how to choose their values, judged by time to solution including compiling, and by memory. A setting
+here is a choice among programs that compute the same mathematical function; every one gives the plain call's
+values to rounding, and that is what its tests check.</p>
+
+<table>
+<tr><th>What a user has</th><th>What it does</th><th>Based on</th></tr>
+<tr><td><code>batch.chunked(B)</code> with <code>Plan(chunk_ndim=1)</code></td><td>Contracts <code>B</code> samples at a time and sums. Padding is zero samples, which add exactly zero.</td><td>Every sum over samples is a plain sum, and nothing couples two samples.</td></tr>
+<tr><td><code>Plan(hold=...)</code>, <code>recomputed_names(model)</code></td><td>What a model computes once at its build and hands to every Hessian product.</td><td>A variable that does not depend on the direction is the same in every product.</td></tr>
+<tr><td><code>Plan(first_pairs=...)</code></td><td>Which two operands a three-operand step contracts first. Default: the smallest intermediate, on both backends.</td><td>Contraction is associative. Fewest multiplications was up to 2.25 times off; this rule within 1.3 times.</td></tr>
+<tr><td><code>Plan(over_orders=...)</code>, <code>Plan(sites_at_once=...)</code></td><td>Jets by loop or by scan; on uniform, the per-site maps all at once.</td><td>Jets are bilinear; the per-site maps are independent.</td></tr>
+<tr><td><code>Plan(mesh=...)</code></td><td>The first sample axis split over devices. The library never moves a sample.</td><td>The same plain sums, taken across devices.</td></tr>
+<tr><td><code>Plan(compiled=...)</code>, and <code>compiled=</code> on the sampling methods</td><td>On jax, each engine call and each part of an optimizer's step as one compiled program. On by default.</td><td>A tradeoff, so an option, as you decided.</td></tr>
+<tr><td><code>plan_within(geometry, batch, x0, memory=)</code></td><td>A chunk and a hold list from a memory budget, with the account it predicts.</td><td>What is held is exact from the shapes; scratch is XLA's own figure.</td></tr>
+<tr><td><code>measured_plan(geometry, batch, x0, memory=)</code></td><td>Starts from <code>plan_within</code> and times the fit's own Hessian product, one setting at a time. The tool for the last speed on one problem.</td><td>The chunk's time is not monotone, and the best pair differs by backend.</td></tr>
+</table>
+
+<p>Removed on the way, by your decision: weights that depend on the sample. A weight on a sample is that sample
+rescaled, since the measured value is homogeneous in the sample's vectors; the recipe is in the fitting docs,
+section 4.6.</p>
+
+<h2 id="b">B. What it bought</h2>
+
+<h3>B1. Whole rank ladders (apply, <code>newton_cg(MANIFOLD, use_jit=True)</code>, 15 steps a level)</h3>
+<p>"Before" is the library of 2026-12-24 morning. The second machine compiled 1.6 to 2 times faster than the first,
+so the old library was rerun on it for the small and medium ladders.</p>
+<table>
+<tr><th>Ladder</th><th>Compiles, before → now</th><th>First fit, old library → now</th><th>Steady fit, old library → now</th></tr>
+<tr><td>small ragged</td><td>643 → 70</td><td>61.0 s → 25.0 s</td><td>10.9 s → 2.4 s</td></tr>
+<tr><td>small uniform</td><td>1330 → 70</td><td>98.8 s → 34.7 s</td><td>13.3 s → 2.8 s</td></tr>
+<tr><td>medium ragged</td><td>507 → 56</td><td>48.3 s → 22.2 s</td><td>9.4 s → 3.7 s</td></tr>
+<tr><td>medium uniform</td><td>1014 → 56</td><td>76.9 s → 30.7 s</td><td>12.8 s → 4.6 s</td></tr>
+<tr><td>large ragged</td><td>510 → 56</td><td>241 s on the first machine → 179 s</td><td>160 s → 154 s</td></tr>
+<tr><td>large uniform</td><td>1043 → 56</td><td>359 s on the first machine → 244 s</td><td>231 s → 212 s</td></tr>
+</table>
+<p>A rank level now compiles 14 programs on both layouts, and a second run at the same structure compiles nothing.
+Training errors per level are within 0.8% of the day before.</p>
+
+<h3>B2. The other measurements</h3>
+<table>
+<tr><th>What</th><th>Result</th></tr>
+<tr><td><code>plan_within</code>'s account against the real peak of device memory</td><td>0.999 to 1.064 times the prediction in 33 of 36 fits; the other three were fault C5, and are 1.01 to 1.02 with its fix.</td></tr>
+<tr><td><code>measured_plan</code></td><td>1.68 times per product on a ragged exact product with jets at 60 GB (a chunk of 32,768 in place of 8,192, and the longer hold list); 1.06 to 1.23 in the other cases. The pairs gained 1.47 times on a medium apply fit in 190 s, and nothing on a medium exact fit with jets in 20 minutes.</td></tr>
+<tr><td>A fit split over four GPUs against one</td><td>3.98 and 4.21 times per Hessian product; 3.8 and 4.0 times per warm fit; the same objectives to 1e-13.</td></tr>
+<tr><td>Peak memory of one call, compiled over not</td><td>Ragged 0.62 to 1.06 times, except a Gauss-Newton product called on its own (1.1 to 2.5 times). Uniform 0.48 to 0.68 times.</td></tr>
+<tr><td>A ragged fit with 64 modes and jets, compiled against not</td><td>First run 58.1 s against 59.4 s; second run 1.35 s against 20.5 s.</td></tr>
+</table>
+
+<h2 id="c">C. Faults found on the way, all fixed</h2>
+
+<table>
+<tr><th></th><th>Fault</th><th>How it showed</th><th>Commit</th></tr>
+<tr><td>C1</td><td>The retraction lost accuracy in proportion to the norm of the tensor (about <code>eps·‖x‖</code>, and <code>eps/‖x‖</code>).</td><td>Your question: ragged at 0.70 where uniform was at 0.97. At norm 3e17 a fit's trial points were rounding noise.</td><td><code>cf6565cd0</code></td></tr>
+<tr><td>C2</td><td>A ragged fit with exactly six modes failed: six Tucker cores were taken for a uniform frame's six fields.</td><td>An error under <code>jit</code>; a false refusal in numpy.</td><td><code>4b17aa2e5</code></td></tr>
+<tr><td>C3</td><td>Norms taken by squaring, out of range above about 1.8e19 in float32 (1.3e154 in float64) and below about 1e-20.</td><td>T3-SVD: nan on uniform, wrong ranks with a tolerance on ragged. <code>x − 2x</code> exactly zero and <code>x.allclose(2x)</code> true. A frame that was not orthonormal, or orthonormal and unrelated to the tensor. <code>is_gauged()</code> true for an ungauged tangent.</td><td><code>8c4190c15</code>, <code>29ef556f4</code>, <code>99b8618ed</code>, <code>5c8a59628</code></td></tr>
+<tr><td>C4</td><td><code>plan_within</code> could return a chunk of one sample, gave an opaque error with a mesh, and the batch was held twice on the device while it moved there.</td><td>A product 340 times slower; a real peak of 23.6 GB for a budget of 16.</td><td><code>70e753ca1</code></td></tr>
+<tr><td>C5</td><td>Under <code>use_jit</code> a finished model's arrays stayed in memory until Python's collector ran: two helpers were closures that call themselves, which holds their arrays in a reference cycle.</td><td>Three fits at 17.3, 19.0 and 19.5 GB for a budget of 16.</td><td><code>48cc846c7</code></td></tr>
+<tr><td>C6</td><td>Tests that relied on the exact path of an optimization.</td><td>A CI failure on one Python version after a change of rounding. Three tests changed, as you directed.</td><td><code>762951a63</code>, <code>3fe650f40</code></td></tr>
+</table>
+
+<h2 id="d">D. How to see it working</h2>
+
+<p>The new how-do-I page is the shortest way in: <code>docs/howdoi/plans.md</code>, "How do I control the memory and
+speed of a fit?". Each task there has a program that runs, saved as <code>examples/howdoi/plans_*.py</code>.</p>
+
+<pre><code>import t3toolbox.fitting as fitting, t3toolbox.optimizers as optimizers, t3toolbox.manifold as t3m
+
+plan, B, account = fitting.plan_within(t3m.MANIFOLD, batch, x0, memory=16e9)   # a chunk and a hold list for 16 GB
+print(B, account)                                                              # what it predicts: batch, held, working, total
+x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch.chunked(B), x0, plan=plan, use_jit=True)
+
+plan, B, table = fitting.measured_plan(t3m.MANIFOLD, batch, x0, memory=16e9)   # timed on this machine; slow, read its docstring</code></pre>
+
+<p>To rerun a measurement on a GPU machine: the <code>README.md</code> of <code>gpu_closing_2026-12-25/</code>.</p>
+
+<h2 id="e">E. What looks different in the code</h2>
+
+<table>
+<tr><th>Where</th><th>What</th></tr>
+<tr><td><code>backend/sampling/sampling_variables.py</code></td><td>Keywords <code>chunk_ndim</code>, <code>first_pairs</code>, <code>over_orders</code>, <code>sites_at_once</code>, <code>mesh</code>, <code>compiled</code>. The full weight has no sample axes.</td></tr>
+<tr><td><code>backend/optimization/fitting.py</code>, <code>t3toolbox/fitting.py</code></td><td><code>Plan</code>; <code>fit_variables</code> requires it; <code>chunked</code>; <code>recomputed_names</code>; <code>plan_within</code>; <code>measured_plan</code>.</td></tr>
+<tr><td><code>backend/optimization/geometry.py</code>, <code>optimizers.py</code></td><td>Under <code>use_jit</code> the geometry's members and the model's functions run as compiled programs, keyed on the geometry by value and the static structure of their data.</td></tr>
+<tr><td><code>backend/base/contractions.py</code></td><td><code>contract(first=)</code>, <code>jet_contract(first_pairs=)</code>; three operands are always two pairwise contractions.</td></tr>
+<tr><td><code>backend/algebra/tv_operations.py</code>, <code>utv_operations.py</code></td><td>The doubled embedding of a tangent holds the coordinates' size, a power of 2, in its last TT core.</td></tr>
+<tr><td>The sampling methods</td><td><code>compiled=</code> as the last keyword of 72 functions.</td></tr>
+<tr><td>Renamed</td><td><code>at_once</code> is <code>chunk_ndim</code>.</td></tr>
+<tr><td>Changed default</td><td>The first trust radius is 1.1 times the Gauss-Newton Cauchy length.</td></tr>
+</table>
+
+<h2 id="f">F. Decisions you might have made differently</h2>
+
+<table>
+<tr><th>Decision</th><th>What I did</th><th>The alternative</th><th>Cost to reverse</th></tr>
+<tr><td><code>compiled=</code> on every sampling function</td><td>All 72 that end in one engine call, backend and frontend, about 500 lines of signature and docstring.</td><td>Only the plain <code>apply</code>, <code>probe</code>, <code>entries</code>.</td><td>Mechanical.</td></tr>
+<tr><td>The test of converging tails</td><td>It now asks for a gradient tolerance of 1e-6, two orders above the floor rounding sets for that fit, where the default 1e-8 sat on the floor.</td><td>Keep 1e-8 and accept either stop reason.</td><td>One line.</td></tr>
+<tr><td>How <code>measured_plan</code> finds the steps a product uses</td><td>It replaces the contraction function for one tiny product and records the strings. Contained, restored, not thread-safe.</td><td>A declared table from each rule to its step strings.</td><td>Small; the table would need a test that it matches the code.</td></tr>
+<tr><td>The memo of compiled engine programs</td><td>Bounded at 512, a number chosen by judgement; it was unbounded.</td><td>Another bound, or none.</td><td>One number.</td></tr>
+<tr><td>The recipe for a weight on a sample</td><td>A worked example in the docs, no new functions.</td><td>A pair of functions in <code>data_preparation</code>.</td><td>Small.</td></tr>
+</table>
+
+<h2 id="g">G. Noticed and left alone</h2>
+
+<table>
+<tr><th>What</th><th>Why it matters</th></tr>
+<tr><td>The default pair for the two sweep steps of an apply product on jax</td><td>The pairs search gained 1.47 times there on a GPU. A different default for those steps would give most of that without a search.</td></tr>
+<tr><td>Norms still taken by squaring: <code>COREWISE.norm</code> of a corewise tangent, <code>corewise_norm</code> with <code>corewise_err</code> and <code>corewise_relerr</code>, <code>allclose</code> of frames and base points</td><td>The same fault as C3 at extreme sizes; each is a one-line fix now. <code>norm(use_orthogonalization=False)</code> is limited by design and its docstring says so.</td></tr>
+<tr><td><code>tests/test_t3m.py::test_wide_legs</code></td><td>Unseeded; its bound of 2 fails for about one seed in eight. Whether 2 is the right bound is yours.</td></tr>
+<tr><td><code>tests/test_augmented_frame.py</code>, the float32 step test</td><td>Intermittent "SVD did not converge"; the matrix probably holds nan or inf, which does not fit the older note that blames LAPACK.</td></tr>
+<tr><td>The relative misfit weight <code>1/|y|</code></td><td>Gone for probes and per jet slot with the sample-dependent weights; available for applies without jets through the recipe.</td></tr>
+<tr><td>The measured plan after its last change</td><td>The quarter-size candidate was added after the GPU run and has only run on a CPU.</td></tr>
+<tr><td>Section 4.13 of the fitting docs</td><td>Lists old phase names and a compile table from before this work.</td></tr>
+<tr><td>From earlier</td><td>Minibatch draws from a batch split over devices; the stale text list; traced masks and the padded rank ladder, which you are planning.</td></tr>
+</table>
+
+<p>Not measured: entries batches, stacks of base points, float32 and budgets above 60 GB on a GPU; one GPU type;
+synthetic problems with a decaying spectrum.</p>
+
+</main>
+</body>
+</html>
