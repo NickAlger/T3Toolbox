@@ -1531,7 +1531,9 @@ class TestNewtonTailsRegularizedAndShared(unittest.TestCase):
             with self.subTest(case=name):
                 xx = ut3.UniformTuckerTensorTrain.from_t3(x) if uniform else x
                 b = batch.pack(N=xx.N) if uniform else batch
-                _, stats = topt.newton_cg(geometry, b, xx, max_newton=40,
+                # the cap is far above the steps a run takes (36 or 37 on three machines; over 40 on a fourth): the path of a
+                # fit differs by rounding from machine to machine, and the claim is the stop, not the count
+                _, stats = topt.newton_cg(geometry, b, xx, max_newton=100,
                                           regularizer=topt.IdentityRegularizer(lam))
                 rows = stats['history']                    # on a failure, the run: |g|/|g0| and the backtracks, row by row
                 trail = ' '.join('%.1e/%s' % (row['gnorm'] / row['g0norm'], row['ls_steps']) for row in rows)

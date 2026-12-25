@@ -2081,11 +2081,12 @@ class TestExactNewtonFromNonMinimalPoints(unittest.TestCase):
     the first local model's frame is the slack one ``t3_orthogonal_representations`` gives -- and converges on the
     gradient test in the same number of outer (and accepted) steps as the same run from the tensor reduced to its
     minimal ranks, along the same trajectory (the objective row by row to 1e-8; observed <= 2.2e-9). (The final
-    ‖g‖/‖g₀‖ sits at round-off, 1e-12, so it is compared only through the stop.) Observed: Tucker slack 11
-    outer / 1 rejected, both starts, and curvature_damping 0 the same; TT slack 25 / 6.
+    ‖g‖/‖g₀‖ sits at round-off, 1e-12, so it is compared only through the stop.) Observed on one machine, and not
+    asserted, since a path differs by rounding from machine to machine: Tucker slack 11 outer / 1 rejected, both starts,
+    and curvature_damping 0 the same; TT slack 25 / 6.
     (Gauss-Newton's behaviour from a TT-slack start is a property of the problem, not of the frame: E11.)"""
 
-    def _check(self, problem, x0, down, up, left, right, outer, curvature_dampings=(None,)):
+    def _check(self, problem, x0, down, up, left, right, curvature_dampings=(None,)):
         frame = problem.local_model(x0.data, hessian='exact').frame
         reference = fvc.t3_orthogonal_representations(x0.data)[0]
         self.assertEqual([a.shape for a in sum(map(tuple, frame), ())], [a.shape for a in sum(map(tuple, reference), ())])
@@ -2101,8 +2102,7 @@ class TestExactNewtonFromNonMinimalPoints(unittest.TestCase):
                 _, stats = problem.newton_cg(start, max_newton=80, hessian='exact', curvature_damping=cd)
                 self.assertEqual(stats['stop_reason'], 'gradient', (name, cd))
                 runs[name, cd] = stats
-        reference = runs['slack', None]
-        self.assertEqual(reference['newton_steps'], outer)
+        reference = runs['slack', None]                # how many steps it takes is not asserted: that differs between machines
         for key, stats in runs.items():
             with self.subTest(run=key):
                 self.assertEqual((stats['newton_steps'], stats['newton_accepted']),
@@ -2112,12 +2112,12 @@ class TestExactNewtonFromNonMinimalPoints(unittest.TestCase):
 
     def test_tucker_slack(self):
         problem, x0 = _slack_problem(100, 1, ((4, 4, 4), (1, 2, 2, 1)))
-        self._check(problem, x0, down=[4, 4, 4], up=[2, 4, 2], left=[1, 2, 2, 1], right=[1, 2, 2, 1], outer=11,
+        self._check(problem, x0, down=[4, 4, 4], up=[2, 4, 2], left=[1, 2, 2, 1], right=[1, 2, 2, 1],
                     curvature_dampings=(None, 0.0))
 
     def test_tt_slack(self):
         problem, x0 = _slack_problem(200, 0, ((4, 4, 4), (1, 9, 9, 1)))
-        self._check(problem, x0, down=[4, 4, 4], up=[4, 4, 4], left=[1, 4, 9, 1], right=[1, 4, 4, 1], outer=25)
+        self._check(problem, x0, down=[4, 4, 4], up=[4, 4, 4], left=[1, 4, 9, 1], right=[1, 4, 4, 1])
 
 
 # ---------------------------------------------------------------------------------------------------
