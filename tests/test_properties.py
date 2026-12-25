@@ -258,14 +258,17 @@ class TestWhatShapesAndMasksDecide(unittest.TestCase):
                 Annotated[typing.Sequence[np.ndarray], Spec(name='tt_cores', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ], Spec(limitations='squashed')]):
             return match_types(raw, locals())
-        for legs in ((1, 1), (3, 1), (1, 2)):
+        # d = 6: a T3's six Tucker cores are not a uniform frame's six fields (large entries: a core read as masks shows)
+        for legs, d in [(legs, 3) for legs in ((1, 1), (3, 1), (1, 2))] + [((1, 1), 6), ((2, 1), 6)]:
             for stack in ((), (2,)):
-                x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (legs[0], 2, 2, legs[1]), stack_shape=stack)
+                shape, n = (5, 6, 7, 4, 5, 6)[:d], (2, 3, 2, 2, 3, 2)[:d]
+                x = t3.TuckerTensorTrain.randn(shape, n, (legs[0],) + (2,) * (d - 1) + (legs[1],), stack_shape=stack)
+                x = t3.TuckerTensorTrain(tuple(100.0 * B for B in x.data[0]), x.data[1])
                 p = t3m.MANIFOLD.base_point(x)
                 ux, up = ut3.UniformTuckerTensorTrain.from_t3(x), ubv.UT3BasePoint.from_t3basepoint(p)
                 for call in (lambda: f(x), lambda: f(p), lambda: f(p.frame), lambda: f(ux), lambda: f(up), lambda: f(up.frame),
                              lambda: raw(x.data), lambda: raw(tuple(map(list, x.data)))):
-                    with self.subTest(legs=legs, stack=stack), safety.unsafe():
+                    with self.subTest(legs=legs, d=d, stack=stack), safety.unsafe():
                         if legs == (1, 1):
                             call()
                         else:

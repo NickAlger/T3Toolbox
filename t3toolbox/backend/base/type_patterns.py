@@ -1147,7 +1147,10 @@ def _above_minimal(fields: typ.Sequence, sharing: typ.Optional[typ.Sequence]) ->
 def _wide_legs(fields: typ.Sequence, sharing=None) -> typ.Optional[str]:
     """Says which sizes the boundary legs of a T3 or a frame have, or of an object that holds a frame first; ``None`` if both
     are 1 (0 for a rank-0 end)."""
-    if isinstance(fields[0], (tuple, list)) and (len(fields[0]) == 6 or isinstance(fields[0][0], (tuple, list))):
+    # an object that holds a frame first: a ragged frame is tuples of cores; a uniform one has six fields, its masks last (the six
+    # Tucker cores of a T3 with d = 6 are arrays to the last)
+    if isinstance(fields[0], (tuple, list)) and (isinstance(fields[0][0], (tuple, list))
+                                                 or (len(fields[0]) == 6 and isinstance(fields[0][-1], (tuple, list)))):
         return _wide_legs(fields[0])
     first, last = (fields[1], fields[1]) if len(fields) == 2 or len(fields[3]) == 2 else (fields[2], fields[3])
     if len(fields) in (2, 4) and isinstance(first, (tuple, list)):                # ragged

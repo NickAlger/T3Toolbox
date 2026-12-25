@@ -594,6 +594,9 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **A ragged T3 with exactly six modes is no longer taken for a uniform frame** by the check that an argument is squashed (boundary legs of size 1).
+  The six Tucker cores were read as a uniform frame's six fields, so `local_model`, `plan_within` and the optimizers refused a ragged point with `d = 6` when its
+  entries were large ("its boundary legs have sizes 70 and 40"), and raised `TracerArrayConversionError` under `jit`. Other `d` were not affected.
 - **The manifold retraction is accurate at any norm.** Its relative error grew like `eps * |x|` (and like `eps / |x|` for a small tensor), on both layers, shared or not:
   2e-8 at a norm of 1e8, and at 1e17 no digit was right, so a fit of a tensor of norm 3e17 took rounding noise for its trial points. The T3 of doubled ranks that represents
   a tangent (`T3Tangent.to_t3`, `UT3Tangent.to_ut3`, backend `tv_to_t3`, `utv_to_ut3`) put blocks of size 1 beside blocks of the size of the tensor in one core. That size, a
