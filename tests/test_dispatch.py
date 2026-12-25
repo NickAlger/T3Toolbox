@@ -4457,9 +4457,9 @@ class TestSwitchNewton(unittest.TestCase):
         """T9 at one structure: jax in, jax out; after a pure Gauss-Newton trust-region run there, a switch_tau=0 run
         compiles no CG program (the Gauss-Newton view's structure is a Gauss-Newton model's), a firing run at most one
         (the exact phase's), a second firing run none; and (ragged) the eager-jax run equals the jit run: the same
-        switch row, the objectives to 1e-9 relative. Every run starts at the test module's ``_untied_radius``, not the
-        default Δ0: there row 0's boundary stop is a rounding tie, which eager and jit broke differently on some CI
-        machines (switched_at 6 against 7)."""
+        switch row, the objectives to 1e-9 relative. Every run starts at the test module's ``_untied_radius``, where
+        row 0 stops on the boundary by a factor: at the Cauchy length itself rounding decides, and eager and jit differed
+        on some CI machines (switched_at 6 against 7)."""
         cg = bopt._jitted(bopt._cg_core, (4,))
         if not hasattr(cg, '_cache_size'):
             self.skipTest("this jax has no jit _cache_size()")

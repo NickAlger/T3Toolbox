@@ -44,11 +44,9 @@ He read `REPORT_2026-12-24.html` and answered it. In his order of work:
    order rules on the exact Hessian product; whole-fit compile ledgers for slice B; then the measured plan itself.
    The harness of `design_session_2026-12/harness/` must first be ported: it sets prototype hooks and calls
    `fit_variables` without a plan; the library now has every setting as an argument.
-4. **The default trust radius: a little larger.** His words: "Make the default trust region radius a little larger,
-   like R=1.1*R0." Reason: today the default equals the length of the first Gauss-Newton CG step, so rounding decides
-   whether that step counts as reaching the boundary (see "Not measured, and noticed"). A change of a default of the
-   algorithm, his decision; not built yet. Then the test `tests/test_plan.py` that sets `tr_radius0` to stay off the
-   tie can go back to the default.
+4. **The default trust radius: a little larger: done 2026-12-24.** It is 1.1 times the Gauss-Newton Cauchy length, so
+   that the first Gauss-Newton CG step is inside the region; `tests/test_plan.py` is back on the default. His words: "Make
+   the default trust region radius a little larger, like R=1.1*R0."
 5. **Why ragged reached 0.70 where uniform reached 0.97: answered 2026-12-24** (the section "The ledger question"
    below). Not a difference between the layers: a bug in the retraction, shared by both and fixed, and a test problem
    with too few effective samples.
@@ -333,11 +331,11 @@ stable body exists, measure whole fits with `harness/fit_ledger.py`, and decide 
 - One GPU type; synthetic, well-conditioned problems; operations, not converged fits.
 - In the whole-fit ledger, ragged reached a relative error of 0.70 where uniform reached 0.97. Answered on
   2026-12-24: see "The ledger question".
-- With `hessian='switch'` (and probably any Gauss-Newton trust-region fit) the default trust radius is the length of
-  the Gauss-Newton Cauchy step, which is also the length of the first CG step, so rounding decides whether that step
-  counts as reaching the boundary and whether the radius doubles. Changing only `first_pairs` moved the third loss by
-  8% in one test case (slice 3's implementer; its combined test sets `tr_radius0` to stay off the tie). It predates
-  this work and is an algorithm matter: the maintainer's.
+- With `hessian='switch'` (and probably any Gauss-Newton trust-region fit) the default trust radius was the length of
+  the Gauss-Newton Cauchy step, which is also the length of the first CG step, so rounding decided whether that step
+  counted as reaching the boundary and whether the radius doubled. Changing only `first_pairs` moved the third loss by
+  8% in one test case (slice 3's implementer; its combined test set `tr_radius0` to stay off the tie). Answered
+  on 2026-12-24 by the default of 1.1 times that length (item 4 of "Next").
 - From the scouts, none acted on: `uniform_minimal` changed padded widths in one run although its docstring says they
   are kept; `_ZEROS` in `sampling_variables.py` is undefined in a dormant error path; the validation batch is not
   converted to jax under `use_jit`; a regularizer's strength is a compiled constant; the comment in `contractions.py`

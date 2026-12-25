@@ -1111,6 +1111,7 @@ _TR_SHRINK_BELOW = 0.25        # ρ below this, or non-finite: Δ ← _TR_SHRINK
 _TR_SHRINK = 0.25
 _TR_EXPAND_ABOVE = 0.75        # ρ above this on a boundary step: Δ ← min(_TR_EXPAND·Δ, Δ_max)
 _TR_EXPAND = 2.0
+_TR_RADIUS0_REL = 1.1         # the default Δ0 = this·(the Gauss-Newton Cauchy length)
 _TR_RADIUS_MAX_REL = 1e4       # Δ_max = this·Δ0
 _TR_RESOLUTION_FACTOR = 10     # objective_floor iff |pred| ≤ this·ε·(‖y‖_M·‖r‖_M + |f|)  (rejection only)
 _TR_RADIUS_FLOOR_REL = 1e-12   # trust_region_floor iff Δ < this·Δ0                         (rejection only)
@@ -1187,11 +1188,12 @@ def _initial_radius(
         ],  # the Riesz image of its gradient
         gnorm: float,  # ‖g‖ > 0
 ) -> float:  # Δ0 > 0
-    """The default initial trust-region radius: the length of the Gauss-Newton Cauchy step,
+    """The default initial trust-region radius: 1.1 times the length of the Gauss-Newton Cauchy step,
     ``‖g‖³ / ⟨H_GN g, g⟩`` (the minimizer of the GN model along ``−g``), whatever the Hessian; ``‖g‖`` when
-    that is not a positive finite number (a vanishing or non-finite ``⟨g, H_GN g⟩``)."""
+    that is not a positive finite number (a vanishing or non-finite ``⟨g, H_GN g⟩``). The Cauchy step is the first
+    CG step of a Gauss-Newton model: at 1.1 it is inside the region, at 1 rounding would decide."""
     q = float(lm.gn_quadratic(lm.riesz(g)))               # <H_GN Π g, Π g>, as the step's quadratic forms read
-    radius0 = (gnorm * gnorm * gnorm) / max(q, _TINY)     # products, not **: inf, never OverflowError
+    radius0 = _TR_RADIUS0_REL * (gnorm * gnorm * gnorm) / max(q, _TINY)   # products, not **: inf, never OverflowError
     return radius0 if (math.isfinite(radius0) and radius0 > 0.0) else gnorm
 
 
@@ -1328,7 +1330,7 @@ def newton_cg(
                                                      #   geometry's default
         step_control:       Optional[str] = None,    # None = 'line_search' (GN) / 'trust_region' (exact, switch); either
                                                      #   works with either
-        tr_radius0:         Optional[float] = None,  # trust region only: Δ0 > 0; None = the GN Cauchy length
+        tr_radius0:         Optional[float] = None,  # trust region only: Δ0 > 0; None = 1.1 x the GN Cauchy length
                                                      #   ‖g‖³/⟨g, H_GN g⟩
 
         g0_reference:   Optional[str] = None,    # which ‖g0‖: None = the geometry's own ('zero' on manifolds, 'warm_start'
@@ -1424,7 +1426,8 @@ def newton_cg(
       would leave the region), then **one** trial ``retract(p)``, accepted iff the ratio of the actual to the
       model's predicted change ``ρ = Δf / (gᵀp + ½ pᵀHp)`` exceeds ``0.1``. ``Δ ← ¼‖p‖`` when ``ρ < 0.25`` (or
       not finite); ``Δ ← min(2Δ, 10⁴Δ0)`` when ``ρ > 0.75`` on a boundary step. ``Δ0 = tr_radius0``, by
-      default the Gauss-Newton Cauchy length ``‖g‖³ / ⟨g, H_GN g⟩``. A rejected trial keeps ``x`` -- and the
+      default 1.1 times the Gauss-Newton Cauchy length ``‖g‖³ / ⟨g, H_GN g⟩``: a little more, so that the first
+      Gauss-Newton CG step is inside the region and not on its edge by rounding. A rejected trial keeps ``x`` -- and the
       local model, which is rebuilt only after an accepted step -- emits its own history row
       (``tr_accepted=False``) and counts toward ``max_newton``. Two **floors**, checked only after a rejection
       (an accepted step never stops the run): ``'objective_floor'`` when the predicted change is below the

@@ -715,7 +715,7 @@ True
 |---|---|---|
 | `hessian` | `'gauss_newton'` | `'exact'` for the exact Riemannian Hessian (case-insensitive) |
 | `step_control` | `None` | `'line_search'` (Armijo along the retraction; the Gauss-Newton default) or `'trust_region'` (the exact default, since the exact Hessian is indefinite away from a minimizer); either works with either Hessian |
-| `tr_radius0` | `None` | the initial trust radius `Δ0`; `None` is the Gauss-Newton Cauchy step length `‖g‖³/⟨g, H_GN g⟩` |
+| `tr_radius0` | `None` | the initial trust radius `Δ0`; `None` is 1.1 times the Gauss-Newton Cauchy step length `‖g‖³/⟨g, H_GN g⟩`: a little more, so that the first Gauss-Newton CG step is inside the region and not on its edge by rounding |
 | `curvature_damping` | `None` | the lift's damping `ε`, relative to `‖X‖_HS`; `None` is the geometry's default `1e-6` |
 
 An option where it would have no effect raises (structural): `tr_radius0` with the line search,

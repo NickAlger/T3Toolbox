@@ -463,7 +463,7 @@ def newton_cg(
         hessian:            str = 'gauss_newton',    # or 'exact' | 'switch' (GN, then exact); case-insensitive
         curvature_damping:  Optional[float] = None,  # exact, switch: lift damping, relative to ‖X‖; None = the default
         step_control:       Optional[str] = None,    # None = 'line_search' (GN) / 'trust_region' (exact, switch)
-        tr_radius0:         Optional[float] = None,  # trust region only: Δ0 > 0; None = the GN Cauchy length
+        tr_radius0:         Optional[float] = None,  # trust region only: Δ0 > 0; None = 1.1 x the GN Cauchy length
         *,
         plan: Optional[bfit.Plan] = None,  # how the engine runs, for memory and time; None = fitting.Plan()
 

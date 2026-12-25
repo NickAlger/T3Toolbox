@@ -707,7 +707,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   the row's `pHp`. Its seconds are the `tracking` phase.
   [The switch](fitting_and_optimization.md#414-starting-with-gauss-newton-and-switching-to-the-exact-hessian)
 - **trust region** (Steihaug–Toint CG; `tr_radius0` = `Δ0`; ratio `ρ`). CG inside `‖p‖ ≤ Δ`, then one trial
-  retraction accepted iff `ρ = Δf / (⟨g, p⟩ + ½⟨Hp, p⟩) > 0.1`; `Δ0` defaults to the Gauss-Newton Cauchy length.
+  retraction accepted iff `ρ = Δf / (⟨g, p⟩ + ½⟨Hp, p⟩) > 0.1`; `Δ0` defaults to 1.1 times the Gauss-Newton
+  Cauchy length.
   [The exact Hessian](fitting_and_optimization.md#412-the-exact-hessian-and-the-trust-region)
 - **uniform continuation**. Growing every Tucker rank and TT bond together; the baseline the condition-number scheme
   improves on. Unrelated to the uniform layer. [Why not grow every rank together?](rank_continuation.md#why-not-just-grow-every-rank-together)

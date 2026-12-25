@@ -1026,8 +1026,8 @@ class TestTrustRegionNewton(unittest.TestCase):
 
     def test_radius_rules(self):
         """Δ ← ¼‖p‖ when ρ < 0.25 (or not finite); Δ ← min(2Δ, Δ_max) when ρ > 0.75 on a boundary step;
-        unchanged otherwise. Δ_max = 1e4·Δ0 caps a long run of expansions from a tiny Δ0; the default Δ0 is the
-        Gauss-Newton Cauchy length ‖g‖³/⟨g, H_GN g⟩."""
+        unchanged otherwise. Δ_max = 1e4·Δ0 caps a long run of expansions from a tiny Δ0; the default Δ0 is
+        1.1 times the Gauss-Newton Cauchy length ‖g‖³/⟨g, H_GN g⟩."""
         problem = _pd_problem(0)
         x0 = _rank2_start()
         lm = problem.local_model(x0)
@@ -1041,7 +1041,7 @@ class TestTrustRegionNewton(unittest.TestCase):
                 _, stats = problem.newton_cg(x0, max_newton=18 if name == 'tiny' else 10, hessian='exact',
                                          callback=seen.append, **kw)
                 self.check_bookkeeping(stats)
-                r0 = kw.get('tr_radius0', cauchy)
+                r0 = kw.get('tr_radius0', 1.1 * cauchy)
                 self.assertAlmostEqual(seen[0].tr_radius, r0, delta=1e-12 * r0)
                 rules = set()
                 for a, b in zip(seen, seen[1:]):
@@ -1061,6 +1061,19 @@ class TestTrustRegionNewton(unittest.TestCase):
                     self.assertEqual(stats['newton_accepted'], len(seen))
                     self.assertEqual(seen[-1].tr_radius, 1e4 * r0)
                     self.assertTrue(all(b.tr_radius == 2.0 * a.tr_radius for a, b in zip(seen[:13], seen[1:14])))
+
+    def test_first_gauss_newton_step_is_inside_the_default_radius(self):
+        """CG's first Gauss-Newton iterate is the Cauchy step, of length ‖g‖³/‖𝒥g‖²; the default Δ0 is 1.1 times that, so
+        the step is not on the boundary."""
+        problem, x0 = _pd_problem(0), _rank2_start()
+        lm = problem.local_model(x0)
+        g = lm.riesz(lm.gradient)
+        cauchy = float(problem.geom.inner(lm.frame, g, g)) ** 1.5 / float(lm.gn_quadratic(g))
+        _, stats = problem.newton_cg(x0, max_newton=1, cg_maxiter=1, step_control='trust_region')
+        row = stats['history'][0]
+        self.assertAlmostEqual(row['tr_radius'], 1.1 * cauchy, delta=1e-12 * cauchy)
+        self.assertAlmostEqual(row['step_rel'] * _tensor_norm(x0), cauchy, delta=1e-10 * cauchy)
+        self.assertFalse(row['cg_boundary'])
 
     def test_descent_guard(self):
         """If CG returns a non-descent direction, the trust-region step is −g scaled into the region:
@@ -2255,14 +2268,13 @@ def _objective_stub_at(n, change):
 
 
 def _untied_radius(problem, x0):
-    """Half the default ``tr_radius0`` (the Gauss-Newton Cauchy length ``‖g‖³ / ⟨g, H_GN g⟩``), for a trust-region run
-    whose rows a test depends on. Under Gauss-Newton the default is a TIE: CG's first iterate is the Cauchy point, whose
-    length IS the default radius, so whether row 0 stops on the boundary (and so whether the radius doubles for row 1)
-    is decided by rounding -- it differs between machines (BLAS kernels) and between eager and jit, and the whole
-    trajectory with it. At half the default that iterate is twice the radius: a boundary stop by a factor of 2."""
+    """Half the Gauss-Newton Cauchy length ``‖g‖³ / ⟨g, H_GN g⟩``, for a trust-region run whose first rows must stop on
+    the boundary: CG's first Gauss-Newton iterate is the Cauchy point, twice this radius, so row 0 stops there by a
+    factor of 2. (At the Cauchy length itself rounding decides, and the trajectory differs between machines and between
+    eager and jit.)"""
     lm = problem.local_model(x0)
     g = lm.gradient
-    return 0.5 * opt._initial_radius(lm, g, float(problem.geom.inner(lm.frame, g, g)) ** 0.5)
+    return 0.5 * float(problem.geom.inner(lm.frame, g, g)) ** 1.5 / float(lm.gn_quadratic(lm.riesz(g)))
 
 
 class TestSwitchNewton(unittest.TestCase):
@@ -2403,7 +2415,7 @@ class TestSwitchNewton(unittest.TestCase):
         rejection), an Armijo backtrack (CG's second step quadrupled), the -g fallback under each step control (CG's
         second step an ascent), a forced 'accept' (Armijo cannot be met) and a countable step that CG stopped on the
         trust-region boundary. Each event is driven, not found on a trajectory: the trust-region runs start at
-        ``_untied_radius`` (half the default Δ0), so rows 0 and 1 stop on the boundary by a factor, not by rounding."""
+        ``_untied_radius`` (half the Cauchy length), so rows 0 and 1 stop on the boundary by a factor, not by rounding."""
         base, x0 = _pd_problem(0), _rank2_start()
         f0, radius = float(base.objective(x0)), _untied_radius(base, x0)
         run = lambda **more: base.newton_cg(x0, hessian='switch', **more, **kw)[1]

@@ -326,9 +326,7 @@ class TestAllSettingsTogether(Case):
         for kind, layer, hessian in itertools.product(KINDS, LAYERS, ('exact', 'switch')):
             with self.subTest(kind=kind, layer=layer, hessian=hessian):
                 batch, x = on_layer(layer, batch_of(kind, 90, point(), noise=0.05), point())
-                # a radius of our own: the default one is the length of the first Gauss-Newton step, a tie that rounding decides
-                run = lambda b, plan: optimizers.newton_cg(t3m.MANIFOLD, b, x, hessian=hessian, max_newton=3, plan=plan,
-                                                           tr_radius0=100.0)
+                run = lambda b, plan: optimizers.newton_cg(t3m.MANIFOLD, b, x, hessian=hessian, max_newton=3, plan=plan)
                 (x1, one), (x2, two) = run(batch, None), run(batch.chunked(16), all_settings())
                 self.assert_close(np.array(two['losses']), np.array(one['losses']), 1e-8)
                 self.assert_close(x2.to_dense(), x1.to_dense(), 1e-8)

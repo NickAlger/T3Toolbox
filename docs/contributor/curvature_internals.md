@@ -286,8 +286,8 @@ nonpositive curvature or when the next iterate would leave the region; a boundar
 truncation (`cg_truncated` excludes it).
 
 Each row makes one trial `retract(p)`, accepted when `ρ > 0.1`. The radius rules and constants (0.1,
-0.25, 0.75; `¼‖p‖`; `2Δ`; `Δ_max = 10⁴Δ0`; `Δ0` the Gauss-Newton Cauchy length `‖g‖³/⟨g, H_GN g⟩`) are the
-module constants `_TR_*` in `backend/optimization/optimizers.py`. `‖g‖` is the norm of the gradient's Riesz
+0.25, 0.75; `¼‖p‖`; `2Δ`; `Δ_max = 10⁴Δ0`; `Δ0` 1.1 times the Gauss-Newton Cauchy length
+`‖g‖³/⟨g, H_GN g⟩`) are the module constants `_TR_*` in `backend/optimization/optimizers.py`. `‖g‖` is the norm of the gradient's Riesz
 image, and the descent guard steps along `−riesz(g)`. A descent-guard step with scale < 1
 counts as a boundary step for the `2Δ` rule. `pHp` is `gn_quadratic(Π p) + curvature_quadratic(Π p)` with one
 two-hole (`== lm.quadratic(Π p)`), the step's form read at its projection as CG's products are.

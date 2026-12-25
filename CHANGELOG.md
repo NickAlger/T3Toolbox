@@ -525,6 +525,9 @@ All notable changes to T3Toolbox are documented here. The format follows
   `ut3_boundary_vector`, `require_unstacked_for_regularizer`, `normalize_max_ranks`, `tree_depth`, `get_first_leaf`
   and `trees_have_same_structure` are no longer in their modules' `__all__` (so not in a star import, nor in the API
   reference); they are still importable by name.
+- **The default trust radius of `newton_cg` is 1.1 times the Gauss-Newton Cauchy length** (`tr_radius0=None`); it was that length itself, which is also
+  the length of the first Gauss-Newton CG step, so rounding decided whether that step reached the boundary. The steps of a trust-region fit
+  (`hessian='exact'` or `'switch'`, or `step_control='trust_region'`) can differ a little; a `tr_radius0` you give is used as before.
 
 ### Added
 

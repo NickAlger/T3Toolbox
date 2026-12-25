@@ -2080,9 +2080,9 @@ class TestExactNewtonFromNonMinimalPoints(unittest.TestCase):
     """T25 (I-23, F28 / F38, ragged): exact newton_cg runs from a NON-minimal point with no minimal reduction --
     the first local model's frame is the slack one ``t3_orthogonal_representations`` gives -- and converges on the
     gradient test in the same number of outer (and accepted) steps as the same run from the tensor reduced to its
-    minimal ranks, along the same trajectory (the objective row by row to 1e-8; observed <= 3.6e-10). (The final
-    ‖g‖/‖g₀‖ sits at round-off, 1e-12, so it is compared only through the stop.) Observed (S5): Tucker slack 14
-    outer / 1 rejected, both starts, and curvature_damping 0 the same; TT slack 22 / 6.
+    minimal ranks, along the same trajectory (the objective row by row to 1e-8; observed <= 2.2e-9). (The final
+    ‖g‖/‖g₀‖ sits at round-off, 1e-12, so it is compared only through the stop.) Observed: Tucker slack 11
+    outer / 1 rejected, both starts, and curvature_damping 0 the same; TT slack 25 / 6.
     (Gauss-Newton's behaviour from a TT-slack start is a property of the problem, not of the frame: E11.)"""
 
     def _check(self, problem, x0, down, up, left, right, outer, curvature_dampings=(None,)):
@@ -2108,16 +2108,16 @@ class TestExactNewtonFromNonMinimalPoints(unittest.TestCase):
                 self.assertEqual((stats['newton_steps'], stats['newton_accepted']),
                                  (reference['newton_steps'], reference['newton_accepted']))
                 worst = max(abs(a - b) / abs(b) for a, b in zip(stats['losses'], reference['losses']))
-                self.assertLess(worst, 1e-8)                                # the same trajectory (observed <= 3.6e-10)
+                self.assertLess(worst, 1e-8)                                # the same trajectory (observed <= 2.2e-9)
 
     def test_tucker_slack(self):
         problem, x0 = _slack_problem(100, 1, ((4, 4, 4), (1, 2, 2, 1)))
-        self._check(problem, x0, down=[4, 4, 4], up=[2, 4, 2], left=[1, 2, 2, 1], right=[1, 2, 2, 1], outer=14,
+        self._check(problem, x0, down=[4, 4, 4], up=[2, 4, 2], left=[1, 2, 2, 1], right=[1, 2, 2, 1], outer=11,
                     curvature_dampings=(None, 0.0))
 
     def test_tt_slack(self):
         problem, x0 = _slack_problem(200, 0, ((4, 4, 4), (1, 9, 9, 1)))
-        self._check(problem, x0, down=[4, 4, 4], up=[4, 4, 4], left=[1, 4, 9, 1], right=[1, 4, 4, 1], outer=22)
+        self._check(problem, x0, down=[4, 4, 4], up=[4, 4, 4], left=[1, 4, 9, 1], right=[1, 4, 4, 1], outer=25)
 
 
 # ---------------------------------------------------------------------------------------------------
