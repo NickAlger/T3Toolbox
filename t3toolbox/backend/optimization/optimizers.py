@@ -108,7 +108,7 @@ def _prepare_jit_inputs(
 ]:
     """When ``use_jit``, move the optimizer inputs onto jax so the jit path actually engages -- the
     **auto-convert** contract: asking for jit is opting into "jax world" (device residency + jax's default
-    float32), so we ``jnp.asarray`` ``x0`` and every array of the ``batch`` (any pytree: its sample, data and weights)
+    float32), so we ``jax.device_put`` ``x0`` and every array of the ``batch`` (any pytree: its sample, data and weights)
     rather than silently dropping the request. The geometry and the regularizer (and any uniform masks
     they hold) are left untouched -- masks stay host-numpy per the uniform jit recipe. Returns ``(x0, batch)``
     unchanged when ``use_jit`` is False.
@@ -121,13 +121,13 @@ def _prepare_jit_inputs(
     if not jax_or_warn('use_jit=True'):
         return x0, batch
     import jax
-    import jax.numpy as jnp
 
     def converted(tree):                     # an already-jax tree is returned AS IS: the same object (a caller that
         leaves = jax.tree_util.tree_leaves(tree)   # converted first, e.g. to hand a display this very batch, keeps it)
         if all(is_jax_ndarray(a) or not is_ndarray(a) for a in leaves):
             return tree
-        return jax.tree_util.tree_map(lambda a: jnp.asarray(a) if is_ndarray(a) else a, tree)
+        return jax.tree_util.tree_map(      # device_put: on a GPU, jnp.asarray holds the array twice while it moves
+            lambda a: jax.device_put(a) if is_ndarray(a) and not is_jax_ndarray(a) else a, tree)
     return converted(x0), converted(batch)
 
 

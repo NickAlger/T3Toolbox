@@ -27,6 +27,7 @@ import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.fitting as fitting
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as optimizers
+from t3toolbox.backend.base.common import jax_available
 from t3toolbox.backend.optimization.regularization import IdentityRegularizer
 from t3toolbox.fitting import Plan
 
@@ -183,7 +184,7 @@ class TestTheChoice(tp.Case):
 
     def test_against_a_search(self):
         """The largest chunk that fits with either list, with the hold list where it fits; so more memory, no smaller a chunk."""
-        choices = [(B, hold) for B in [None] + [2 ** k for k in range(9, -1, -1)] for hold in (True, False)]
+        choices = [(B, hold) for B in [None] + [2 ** k for k in range(9, 3, -1)] for hold in (True, False)]
         last, seen = 0, set()
         for memory in np.linspace(min(self.total(*c) for c in choices) + 1, 1.05 * self.total(None, True), 60):
             want = next(c for c in choices if self.total(*c) <= memory)
@@ -206,17 +207,44 @@ class TestTheChoice(tp.Case):
     def test_enough(self):
         self.assertEqual(self.choose(INF, enough=500 + 60 * 256)[1], 256)
         self.assertEqual(self.choose(INF, enough=500 + 60 * 256 - 1)[1], 128)
-        self.assertEqual(self.choose(INF, enough=0)[1], 1)
+        self.assertEqual(self.choose(INF, enough=0)[1], 16)                  # the smallest it returns, on numpy
         self.assertEqual(self.choose(INF, enough=None)[1], None)
 
     def test_too_little_memory(self):
-        batch, least = bytes_of(self.batch.sample, self.batch.y), self.total(1, False)
+        batch, least = bytes_of(self.batch.sample, self.batch.y), self.total(16, False)
         with self.assertRaises(ValueError) as caught:
             self.choose(1000)
         numbers = [int(a.replace(',', '')) for a in re.findall(r'\d[\d,]*\d|\d', str(caught.exception))]
-        self.assertEqual(numbers, [1000, batch, 1, least])
+        padding = least - (700 + 80 * 16) - batch                    # 1000 samples in chunks of 16: 8 more, and a weight
+        self.assertEqual(numbers, [1000, batch, 16, least, 16, padding, 16])
+        self.assertNotIn('multiple', str(caught.exception))          # the batch alone is too large, padded or not
         with self.assertRaisesRegex(ValueError, 'plan_within: hessian must be'):
             self.choose(INF, hessian='newton')
+
+    def test_only_the_padding_does_not_fit(self):
+        """An odd number of samples, and a budget that holds the batch and not its padding: no chunk of one sample. The way out that
+        the message names works."""
+        def alone():
+            return bytes_of(self.batch.sample, self.batch.y)
+        self.batch = tp.batch_of('apply', 1001, self.x)
+        memory, padding = alone() + 1000, self.total(16, False) - (700 + 80 * 16) - alone()
+        self.assertLess(self.total(1, False), memory)                 # B = 1 would fit
+        with self.assertRaises(ValueError) as caught:
+            self.choose(memory)
+        for part in ('no plan fits in {:,} bytes'.format(memory), 'batch alone takes {:,}'.format(alone()),
+                     'in chunks of 16, would take {:,}'.format(int(self.total(16, False))), 'chunks of 16 adds {:,}'.format(int(padding)),
+                     'a larger memory, or a number of samples that is a multiple of a chunk size'):
+            self.assertIn(part, str(caught.exception))
+        self.batch = self.batch.take(np.arange(992))                  # 31 chunks of 32
+        self.assertEqual(self.choose(memory)[1], 32)
+
+    @unittest.skipUnless(jax_available, 'needs jax')
+    def test_a_mesh_is_refused(self):
+        import jax
+        mesh = jax.sharding.Mesh(np.array(jax.devices()[:1]), ('w',))
+        with self.assertRaisesRegex(ValueError, "plans for one device.*without the mesh.*multiple of the number of devices"):
+            self.choose(INF, plan=Plan(mesh=mesh))
+        self.assertEqual(self.plans, [])                              # before anything is measured
 
 
 if __name__ == '__main__':

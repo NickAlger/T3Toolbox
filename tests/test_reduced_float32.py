@@ -31,6 +31,11 @@ def _fits(use_jit):  # one step of each optimizer that takes use_jit
     }
 
 
+def _on_cpu():  # jax's default device is a CPU inside, on a machine with a GPU too
+    import jax
+    return jax.default_device(jax.devices('cpu')[0])
+
+
 def _reduced_warnings(fit):  # the messages of this warning that a fit emits
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
@@ -60,7 +65,7 @@ class TestReducedFloat32(unittest.TestCase):
     @unittest.skipUnless(jax_available, 'needs jax')
     def test_cpu_fit_does_not_warn(self):
         for who, fit in _fits(use_jit=True).items():
-            with self.subTest(who):
+            with self.subTest(who), _on_cpu():
                 self.assertEqual(_reduced_warnings(fit), [])
 
     @unittest.skipUnless(jax_available, 'needs jax')
@@ -76,7 +81,7 @@ class TestReducedFloat32(unittest.TestCase):
             for setting in (None, 'highest'):
                 jax.config.update('jax_default_matmul_precision', setting)
                 for who, fit in fits.items():
-                    with self.subTest(who, setting=setting), \
+                    with self.subTest(who, setting=setting), _on_cpu(), \
                             mock.patch.object(topt, '_float32_is_reduced', return_value=True) as condition:
                         caught = _reduced_warnings(fit)
                         condition.assert_called_once_with(np.dtype('float32'), 'cpu', setting)

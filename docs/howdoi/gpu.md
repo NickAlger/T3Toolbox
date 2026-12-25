@@ -13,7 +13,7 @@ class and for the backend functions. Put them at the top of the program.
 |---|---|
 | Compute in float64 | `jax.config.update('jax_enable_x64', True)` ([more](numpy_jax.md#float32-and-float64)) |
 | [Compute in true float32](#float32-on-a-gpu) | `jax.config.update('jax_default_matmul_precision', 'highest')` |
-| [Speed up jets at small sample counts](#an-xla-setting-for-jets) | `XLA_FLAGS=--xla_gpu_dot_merger_threshold_mb=0`, in the environment |
+| [Speed up jets](#an-xla-setting-for-jets) | `XLA_FLAGS=--xla_gpu_dot_merger_threshold_mb=0`, in the environment |
 
 The measurements on this page are from one machine (NVIDIA A100 80 GB, jax 0.10.2, December 2026).
 
@@ -102,7 +102,9 @@ From Python, set `os.environ['XLA_FLAGS']` before jax is first imported.
 | 4,096 | 1.7 times faster | about half |
 | 16,384 | no change | no change |
 
-(TT rank 32, Tucker rank 16, `d = 8`.) Without derivatives it made no difference. It is a debug option of XLA and may change between
+(TT rank 32, Tucker rank 16, `d = 8`.) An exact Hessian product with one derivative (all ranks 16, mode size 128, `d = 8`) gained at larger
+counts too: at 8,192 samples per chunk it was 1.4 times faster on the ragged layout and 1.7 times on the uniform one, at 16,384 it was 1.4 and 1.5
+times, and at 32,768 there was no change. Without derivatives the setting made no difference. It is a debug option of XLA and may change between
 versions. A jax that does not know it stops the program with `Unknown flag in XLA_FLAGS`; jax 0.4.30 is one.
 
 ## See also

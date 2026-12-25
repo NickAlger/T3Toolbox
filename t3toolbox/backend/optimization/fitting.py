@@ -1295,6 +1295,9 @@ def _query_memory(
     return held / (-(-samples // size) * size), working
 
 
+_SMALLEST_CHUNK = {True: 256, False: 16}   # on jax, or on numpy: the smallest chunk plan_within measures, and the smallest it returns
+
+
 def _memory_lines(
         *problem:  Any,   # the arguments of _query_memory before size
         use_jax:   bool,
@@ -1305,7 +1308,7 @@ def _memory_lines(
     '''The working memory of each query as a line in the chunk size ``B``, through the readings at two sizes, one four times the other.
     On numpy a small run is mostly what does not depend on ``B``, so the sizes grow until four times the samples take nearly four
     times the memory in every query.'''
-    size = 256 if use_jax else 16
+    size = _SMALLEST_CHUNK[use_jax]
     (_, low), (held, high) = (_query_memory(*problem, b, use_jax) for b in (size, 4 * size))
     while not use_jax and size < 1024 and any(high[name] < 3.4 * low[name] for name in low):
         size, low = 4 * size, high
@@ -1351,12 +1354,14 @@ def plan_within(
     """A plan, and a chunk size ``B``, for a fit within ``memory`` bytes. Fit ``batch.chunked(B)`` with the plan; where ``B`` is
     ``None`` the whole batch fits at once: fit it as it is. The batch is not changed here, and no fit is run.
 
-    **How it chooses.** ``B`` is the largest that fits, of the powers of 2 below the number of samples (few sizes, so few compiled
-    programs) and the whole batch. The hold list is ``plan``'s where it fits at that ``B``, else ``()``: the list goes before the
-    chunk shrinks, since holding nothing costs a Gauss-Newton product about a sixth more time and a small chunk can cost several times
-    as much. So more memory never gives a smaller ``B``. ``B`` does not grow past ``enough`` bytes of working memory, where a larger
-    chunk no longer saved time; the default was measured on one kind of GPU (NVIDIA A100). ``chunk_ndim`` is chosen here, and the other
-    settings of ``plan`` are kept, and in force where memory is measured. If nothing fits, a ``ValueError`` gives the numbers.
+    **How it chooses.** ``B`` is the largest that fits, of the whole batch and the powers of 2 below the number of samples (few sizes,
+    so few compiled programs), from 256 up on jax and 16 on numpy, the smallest size it measures. The hold list is ``plan``'s where it
+    fits at that ``B``, else ``()``: the list goes before the chunk shrinks, since holding nothing costs a Gauss-Newton product about a
+    sixth more time and a small chunk can cost several times as much. So more memory never gives a smaller ``B``. ``B`` does not grow
+    past ``enough`` bytes of working memory, where a larger chunk no longer saved time; the default was measured on one kind of GPU
+    (NVIDIA A100). ``chunk_ndim`` is chosen here, and the other settings of ``plan`` are kept, and in force where memory is measured. If
+    nothing fits, a ``ValueError`` gives the numbers. The padding of a batch (:py:meth:`ApplyBatch.chunked`) can be what does not fit; a
+    number of samples that is a multiple of a chunk size has none.
 
     **What it predicts**, in bytes:
 
@@ -1374,8 +1379,10 @@ def plan_within(
     fits. On numpy the queries are run on a few samples and ``tracemalloc`` gives the peak, which is rougher. The arrays decide, so for a
     fit with ``use_jit=True`` pass jax arrays. A call takes from seconds to a minute.
 
-    It covers one device, and the batch and the model on it. Not counted: the arrays of the size of the point (its frame, the vectors of
-    CG), the batch before it was chunked, if it is kept, and whatever else is in memory.
+    It plans for one device, a limitation: a ``plan`` with a ``mesh`` raises. For several, call it without the mesh on one device's
+    share of the batch and that device's memory, then put the mesh on the plan returned; the number of chunks must be a multiple of the
+    number of devices. Not counted: the arrays of the size of the point (its frame, the vectors of CG), the batch before it was chunked,
+    if it is kept, and whatever else is in memory.
 
     >>> import numpy as np
     >>> import t3toolbox.backend.optimization.fitting as bfit
@@ -1396,6 +1403,10 @@ def plan_within(
     match_types(plan_within, locals(), given=_jets_given(batch), first=('x_cores',))
     exact = _check_hessian(hessian, 'plan_within', _HESSIAN_MODES + ('switch',)) != 'gauss_newton'     # 'switch' builds exact models
     given = Plan() if plan is None else plan
+    if given.mesh is not None:
+        raise ValueError("plan_within: the plan has a mesh, and plan_within plans for one device, a limitation. Call it without the mesh, on one "
+                         "device's share of the batch and that device's memory; then put the mesh on the plan it returns "
+                         "(dataclasses.replace(plan, mesh=mesh)), and split a number of chunks that is a multiple of the number of devices.")
     use_jax = tree_contains_jax((x_cores, batch.sample, batch.y))
     n = batch.n_measurements
 
@@ -1419,7 +1430,8 @@ def plan_within(
         out['hold_given_up'] = int(hold != given.hold)
         return out
 
-    sizes = [None] + [2 ** k for k in reversed(range(n.bit_length())) if 2 ** k < n]       # largest first
+    smallest = _SMALLEST_CHUNK[use_jax]
+    sizes = [None] + [2 ** k for k in reversed(range(n.bit_length())) if smallest <= 2 ** k < n]       # largest first
     if enough is not None:
         most = lambda size: max(line(n if size is None else size) for line in lines(given.hold)[1].values())
         sizes = [size for size in sizes if most(size) <= enough] or sizes[-1:]
@@ -1433,9 +1445,16 @@ def plan_within(
                 return dc.replace(given, chunk_ndim=None if size is None else 1, hold=hold), size, predicted
             tried.append((predicted['total'], size))
     total, size = min(tried, key=lambda t: t[0])
-    raise ValueError('plan_within: no plan fits in {:,} bytes. The batch alone takes {:,}; the smallest plan, {}, would take {:,}.'.format(
-        int(memory), account(None, given.hold)['batch'],
-        'on the whole batch at once' if size is None else 'in chunks of %d' % size, total))
+    alone = account(None, given.hold)['batch']
+    padding = 0 if sizes[-1] is None else _chunked_bytes(batch, sizes[-1]) - alone
+    raise ValueError(
+        'plan_within: no plan fits in {:,} bytes. The batch alone takes {:,}; the smallest plan, {}, would take {:,}.'.format(
+            int(memory), alone, 'on the whole batch at once' if size is None else 'in chunks of %d' % size, total)
+        + (' Padding the batch to whole chunks of {} adds {:,}.'.format(sizes[-1], padding) if padding else '')
+        + ' Give it a larger memory'
+        + (', or a number of samples that is a multiple of a chunk size (a power of 2, at least {}), so that nothing is padded'.format(
+            smallest) if padding and alone < memory else '')
+        + '. Smaller chunks than {} are not tried: they are slow.'.format(smallest))
 
 
 def _require_closed(

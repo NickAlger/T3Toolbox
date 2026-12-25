@@ -340,7 +340,10 @@ True True
 
 Give it what the fit will be given: the geometry, the start, the regularizer and the `hessian=` mode. `plan=` is where to start: its
 `hold` is kept if there is room, its other settings always. `B` is `None` when the whole batch fits at once; then fit the batch as
-it is. If nothing fits, it raises, with the memory of the batch alone and of the smallest plan.
+it is. If nothing fits, it raises, with the memory of the batch alone, of its padding and of the smallest plan. It returns no chunk smaller than
+the smallest it measures, 256 samples on jax and 16 on numpy: small chunks are slow (on an NVIDIA A100, one Gauss-Newton product
+with jets took 2394 ms one sample at a time, 28 ms at 256 and 7 ms at 4,096). On jax the padding can be what does not fit; a number of samples
+that is a multiple of a chunk size has none.
 
 `B` is the largest that fits. The hold list is given up (`hold=()`) before the chunk shrinks: on a GPU, holding
 nothing made a Gauss-Newton product about a sixth slower, and a small chunk made it several times slower. `B` stops growing where the
@@ -391,6 +394,8 @@ it. The tensor and the sums are on every device. It is the same fit, to rounding
 [the engine](sampling_variables.md#samples-on-several-devices).
 
 - **Pack and chunk first, then split.** Packed vectors have the modes in front, so their sample axis is one later.
+- **`plan_within` plans for one device**, a limitation: with a mesh in its `plan` it raises. Call it without the mesh, on one device's share of
+  the batch and that device's memory; then put the mesh on the plan it returns, and split a number of chunks that is a multiple of the number of devices.
 - **Every batch of the fit is split**, a validation batch included: its first sample axis is a multiple of the number of devices.
 - **Minibatches are not supported.** A draw picks samples by their number in the whole batch, which moves them between devices.
 

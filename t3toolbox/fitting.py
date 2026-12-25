@@ -1412,6 +1412,10 @@ def plan_within(
     for an optimizer's arguments. The arrays decide what is measured: for a fit with ``use_jit=True`` pass jax arrays
     (``x0.to_jax()``, and a batch made of them).
 
+    It plans for one device, a limitation: a ``plan`` with a ``mesh`` raises. For several, call it without the mesh on one device's share
+    of the batch and that device's memory, then put the mesh on the plan returned; the number of chunks must be a multiple of the
+    number of devices.
+
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.manifold as t3m

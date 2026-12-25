@@ -2760,6 +2760,23 @@ class TestDispatch(unittest.TestCase):
         if n_compiled is not None:
             self.assertEqual(cg._cache_size(), n_compiled, "a new radius recompiled the CG")
 
+    def test_inputs_moved_for_jit(self):
+        """Numpy arrays become jax arrays of the dtype jax's x64 setting gives; a jax array among them is the same object."""
+        x0, on_jax = (np.arange(3.0), np.arange(4.0)), jnp.ones(3)
+        before = jax.config.read('jax_enable_x64')
+        try:
+            for x64, dtype in ((False, 'float32'), (True, 'float64')):
+                jax.config.update('jax_enable_x64', x64)
+                (a, b), (c, e, none) = bopt._prepare_jit_inputs(True, x0, (on_jax, np.arange(5.0), None))
+                self.assertIs(c, on_jax)
+                self.assertIsNone(none)
+                for got, want in ((a, x0[0]), (b, x0[1]), (e, np.arange(5.0))):
+                    self.assertIsInstance(got, jnp.ndarray)
+                    self.assertEqual(got.dtype, dtype)
+                    np.testing.assert_array_equal(np.asarray(got), want)
+        finally:
+            jax.config.update('jax_enable_x64', before)
+
     def test_exact_newton_cg_jit_compiles_the_cg_once_and_floors_at_float32(self):
         """Exact newton_cg(use_jit=True) with x64 OFF (the auto-convert makes the problem float32):
 
