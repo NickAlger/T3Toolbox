@@ -366,8 +366,9 @@ again for other shapes or dtypes, another `want`, `order` or set of held names, 
 masks are part of the program, so a change of ranks at the same padded widths compiles the call again too.
 
 `compiled=False` runs the call operation by operation instead. Each operation is then a small program of its own, which jax keeps, so
-sites of equal shape and different calls share them. The result is the same, to rounding. Turn it off for a ragged tensor with many
-modes when the calls are few or keep changing shape, or when a ragged call on the whole sample stack must fit in memory:
+sites of equal shape and different calls share them. The result is the same, to rounding. It is for a ragged tensor with many modes
+whose single calls are few or keep changing shape, and for a ragged Gauss-Newton product on the whole sample stack that must fit in
+memory. In whole fits on a GPU it did not pay (the last item). What was measured:
 
 - **Compile time grows with the number of modes.** Rough figures, on one CPU that was also running tests: a first call for `f` and `g`,
   ragged, rank 4, 500 samples.
@@ -380,8 +381,15 @@ modes when the calls are few or keep changing shape, or when a ragged call on th
   | 64 | 22.7 s | about 5 s | 2.3 s | 2.1 s |
 
   A later call with the same shapes was about 15 times faster as one program (probes, 64 modes: 0.23 s against 3.6 s).
-- **Memory.** On one CPU (6 modes of size 40, rank 8, 300,000 samples, one run each) a ragged call as one program took 2.1 to 2.7 times
-  the peak memory of `compiled=False`, and a uniform one 0.7 to 0.95 times. It has not been measured on a GPU.
+- **Memory.** On one kind of GPU (NVIDIA A100; 48 calls, 6 and 8 modes, 300,000 and 1,000,000 samples) a ragged call as one program
+  took 0.62 to 1.06 times the peak memory of `compiled=False` for the sweeps, the values, and the objective with its gradient, with and
+  without jets. A ragged Gauss-Newton product called on its own took 1.1 to 1.6 times at the smaller size and 1.7 to 2.5 times at the
+  larger. A uniform call took 0.48 to 0.68 times. On one CPU (6 modes of size 40, rank 8, 300,000 samples, one run each) the ragged
+  figure was 2.1 to 2.7 times and the uniform one 0.7 to 0.95.
+- **A whole fit with many modes, on that GPU.** Ragged, probes with first-order jets, a few Newton steps with `use_jit=True`: at 64
+  modes the first run took 58.1 s with the default and 59.4 s with `Plan(compiled=False)`, and a second run 1.35 s against 20.5 s; at
+  32 modes 28.0 s against 34.5 s, and 0.70 s against 10.7 s. Compiling cost more (46.5 s against 32.6 s at 64 modes), and running
+  operation by operation cost more than that difference.
 
 The sampling methods that call the engine (`probe`, `apply`, `entries`, their corewise derivatives, and the transposes of a frame) take the
 same keyword: `x.probe(ww, compiled=False)`.

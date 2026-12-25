@@ -277,8 +277,9 @@ it with `dataclasses.replace(plan, mesh=mesh)`.
 
 Complete program: [plans_compiled.py](../../examples/howdoi/plans_compiled.py)
 
-On jax arrays each query of a fit is one compiled program. The first call compiles, and a call with other shapes or ranks compiles again. With many
-modes, ragged cores and ranks that keep changing, the compiling can take longer than it saves. `Plan(compiled=False)` runs operation by operation:
+On jax arrays each query of a fit is one compiled program. The first call compiles, and a call with other shapes or ranks compiles again. For single
+calls on a ragged tensor with many modes, whose shapes keep changing, the compiling can take longer than it saves; in whole fits measured on a GPU it
+did not, up to 64 modes. `Plan(compiled=False)` runs operation by operation:
 
 ```python
 import jax

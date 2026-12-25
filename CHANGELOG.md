@@ -539,7 +539,7 @@ All notable changes to T3Toolbox are documented here. The format follows
   they compiled 16 in 4.7 s (ragged), and 7 in 2.8 s where they compiled 31 in 5.0 s (uniform). A call at new shapes compiles again, and on the uniform layout also one
   with new masks. `compiled=False`, of `sampling_variables`, of the sampling functions and methods (`x.probe(ww, compiled=False)`) and of a `Plan`, runs the call
   operation by operation as before: for a ragged tensor with many modes whose calls are few or keep changing shape (one CPU, probes with first-order jets: 22.7 s to
-  compile at 64 modes, against about 5 s), or when a ragged call on the whole sample stack must fit in memory (one CPU: 2.1 to 2.7 times the peak as one program). See
+  compile at 64 modes, against about 5 s), or when a ragged Gauss-Newton product on the whole sample stack must fit in memory (one kind of GPU: 1.7 to 2.5 times the peak as one program at 8 modes, other ragged calls 0.62 to 1.06 times, uniform 0.48 to 0.68). See
   `docs/sampling_variables.md`, "On jax a call is one compiled program".
 - **`newton_cg(use_jit=True)` compiles each part of a step as one program**, where only CG was one: the frame at the new point, the gradient with its Riesz image, the inner
   products and quadratic forms, the curvature data, the retraction, the objective at a trial point and the frame of the zero reference. For one rank level of a Gauss-Newton fit (six modes of size 40, TT
