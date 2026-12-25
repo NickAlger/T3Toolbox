@@ -392,7 +392,7 @@ class TestPackBatchPacksARaggedBatchOnce(unittest.TestCase):
         self.shape, self.W = (4, 6, 3), (2,)
         self.ww = [rng.standard_normal(self.W + (n,)) for n in self.shape]
         self.y = [rng.standard_normal(self.W + (n,)) for n in self.shape]
-        self.full = [0.5 + rng.random((1, n)) for n in self.shape]
+        self.full = [0.5 + rng.random(n) for n in self.shape]
 
     def padded(self, arrays, N):
         out = np.zeros((len(arrays),) + arrays[0].shape[:-1] + (N,))

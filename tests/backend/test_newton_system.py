@@ -6,7 +6,7 @@ Newton-CG solves it on the tangent space as the sandwiched system ``R H R p = -R
 
 The ground truth uses none of the library's projections, gauges, lifts or sampling. The tangent space is the span of
 ``D``, the derivatives of the core parametrization ``θ -> X(θ)`` (a shared factor perturbed in every mode of its group),
-as dense tensors; ``A`` is the apply kind's sampling map on dense tensors (an einsum); ``M = diag(full_weight²)``. The
+as dense tensors; ``A`` is the apply kind's sampling map on dense tensors (an einsum); ``M = full_weight² I``. The
 exact Hessian's truth is the Hessian of the Lagrangian ``θ -> F(X(θ)) - <G, X(θ)>`` with ``G`` the Riemannian gradient
 (the projection of the ambient gradient onto span ``D``), from the exact second derivatives of the multilinear
 parametrization. ``to_dense`` of a tangent is the one library call used, to read the code's coordinates as a tensor.
@@ -92,7 +92,7 @@ def _first_and_second_derivatives(x, sharing):
 
 
 def _problem(layer, sharing, lam=0.0, hessian='gauss_newton', seed=0):
-    """A local model of an apply fit with a per-sample full weight, and its dense pieces."""
+    """A local model of an apply fit with a full weight, and its dense pieces."""
     rng = np.random.default_rng(seed)
     np.random.seed(seed)
     x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
@@ -100,7 +100,7 @@ def _problem(layer, sharing, lam=0.0, hessian='gauss_newton', seed=0):
         x = t3.TuckerTensorTrain(bsharing.tucker_tie_factors(x.tucker_cores, sharing), x.tt_cores)
     ww = [rng.standard_normal((60, N)) for N in SHAPE]
     y = rng.standard_normal(60)
-    fw = rng.uniform(0.5, 2.0, 60)
+    fw = np.array(1.7)
     batch = ApplyBatch((), ww, y, full_weight=fw)
     if layer == 'ragged':
         geom = bgeo.ManifoldGeometryOps()
@@ -115,7 +115,7 @@ def _problem(layer, sharing, lam=0.0, hessian='gauss_newton', seed=0):
     lm = bfit.local_model(geom, batch, cores, hessian=hessian,
                           regularizer=bopt.IdentityRegularizer(lam) if lam else None, **kw)
     A = np.einsum('wi,wj,wk->wijk', *ww).reshape(60, -1)                  # the apply map on dense tensors
-    M = np.diag(fw ** 2)
+    M = fw ** 2 * np.eye(60)
     X = np.ravel(x.to_dense())
     return lm, _Coordinates(lm, layer), A, M, A @ X - y, X, x
 

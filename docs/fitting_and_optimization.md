@@ -135,7 +135,7 @@ True
   `prepare_apply_derivative_data`). A derivative of entries is an `ApplyBatch` at the one-hot jet
   (`index_to_one_hot`).
 - **`block_weight`, `full_weight`** (optional, fields of the batch, §4.6): one number per block (a mode at
-  a jet slot for probe), and one per measured number; they multiply in the misfit `½ Σ b² f² r²`.
+  a jet slot for probe), and one per measured number of one sample; they multiply in the misfit `½ Σ b² f² r²`.
 - **`regularizer`** (optional, see §4.9) adds a term `ρ(x)` to the objective; `IdentityRegularizer(λ)`
   is `½λ‖x‖²`, and composes with every optimizer / geometry / kind.
 - **`draw`** (`mc_sgd`, `adam`): your own minibatches (§2.3).
@@ -272,20 +272,20 @@ Each batch is run by its own shape, so with the same plan a validation batch or 
 contracted all at once; chunk the validation batch too if it is large. `local_model` and `augmented_start` take `plan=` as
 well.
 
-When `B` does not divide the number of samples, the last chunk is filled up with copies of the last sample, of weight
-zero:
+When `B` does not divide the number of samples, the last chunk is filled up with zero samples: zero vectors, whose measured
+value is zero, and zero data. They add zero to the objective and its derivatives:
 
 ```python
->>> print(chunks.n_measurements, chunks.full_weight[2, 18:23])
-150 [1. 1. 0. 0. 0.]
+>>> print(chunks.n_measurements, chunks.y[2, 18:23] == 0)
+150 [False False  True  True  True]
 >>> r = fitting.local_model(t3m.MANIFOLD, chunks, x_ch).residual    # one number per sample, padding included
 >>> print(r.shape, r.reshape(-1)[:120].shape)
 (3, 50) (120,)
 
 ```
 
-- **What the padding costs.** A batch without a full weight gets one: next to nothing on numpy, as much memory as `y` on
-  jax. A `B` that divides the number of samples adds none.
+- **Entries, and probes of a tensor with one mode**, have no zero sample: there `B` must divide the number of samples, a
+  limitation, and `chunked` raises otherwise.
 - **Minibatches** may be drawn from a chunked batch. `batch.take(indices)` returns one sample axis, and with
   `n = batch.n_measurements`, padding included, `n / b` keeps the estimate unbiased.
 - **What is not bounded:** the batch itself, and what a model holds for each sample, stay in memory. `Plan(hold=())` holds
@@ -340,10 +340,10 @@ True True
 
 Give it what the fit will be given: the geometry, the start, the regularizer and the `hessian=` mode. `plan=` is where to start: its
 `hold` is kept if there is room, its other settings always. `B` is `None` when the whole batch fits at once; then fit the batch as
-it is. If nothing fits, it raises, with the memory of the batch alone, of its padding and of the smallest plan. It returns no chunk smaller than
+it is. If nothing fits, it raises, with the memory of the batch alone, of its padding and of the smallest plan. For a batch that cannot be
+padded (§2.5) it tries only the chunk sizes that divide its number of samples. It returns no chunk smaller than
 the smallest it measures, 256 samples on jax and 16 on numpy: small chunks are slow (on an NVIDIA A100, one Gauss-Newton product
-with jets took 2394 ms one sample at a time, 28 ms at 256 and 7 ms at 4,096). On jax the padding can be what does not fit; a number of samples
-that is a multiple of a chunk size has none.
+with jets took 2394 ms one sample at a time, 28 ms at 256 and 7 ms at 4,096).
 
 `B` is the largest that fits. The hold list is given up (`hold=()`) before the chunk shrinks: on a GPU, holding
 nothing made a Gauss-Newton product about a sixth slower, and a small chunk made it several times slower. `B` stops growing where the
@@ -385,7 +385,7 @@ m = len(batch.order)                                              # the jet axes
 split = NamedSharding(mesh, PartitionSpec(*[None] * m, 'w'))
 batch = batch.chunked(1000)                                       # W = (A, 1000): A must be a multiple of 4
 batch = dataclasses.replace(batch, sample=[jax.device_put(w, split) for w in batch.sample],
-                            y=jax.device_put(batch.y, split))     # a full weight as y; for probes, y is a list too
+                            y=jax.device_put(batch.y, split))     # for probes, y is a list too; the weights stay as they are
 x, stats = newton_cg(MANIFOLD, batch, x0, use_jit=True, plan=Plan(chunk_ndim=1, mesh=mesh))
 ```
 
@@ -511,14 +511,14 @@ this page `ω` stands for the two together, `ω = b f`.
 | | one number per | its shape, exactly: probe | apply | entries |
 |---|---|---|---|---|
 | **block weight** `b` | block: a mode at a jet slot (probe), a jet slot (apply), all of the data (entries) | `(d,) + F` | `F` | `()` |
-| **full weight** `f` | measured number: the shape of `z` | `d` arrays, `F + W + C + (Nᵢ,)` | `F + W + C` | `W + C` |
+| **full weight** `f` | measured number of one sample: the shape of `z` without `W` | `d` arrays, `F + C + (Nᵢ,)` | `F + C` | `C` |
 
 `F` is the box of jet slots (`order` plus one on each axis), `W` the samples, `C` the stack of base points
-(§4.10). Each axis of `W` and of `C` in a full weight may be its size or 1, meaning the same for every
-sample, or for every model of the stack. The mode, the jet slots and the mode edge are the parts of one
-measurement: a size of 1 there is refused, since a weight per mode or per slot is a block weight. A probe
-full weight's `d` arrays share one pattern of 1s, so that they pack into one array: a limitation of packing,
-not of the mathematics (write a shared axis out with `np.broadcast_to`).
+(§4.10). The weights define an inner product on the data of one sample, the same for every sample. Each axis of `C`
+in a full weight may be its size or 1, meaning the same for every model of the stack. The mode, the jet slots
+and the mode edge are the parts of one measurement: a size of 1 there is refused, since a weight per mode or per slot
+is a block weight. A probe full weight's `d` arrays share one pattern of 1s, so that they pack into one array: a
+limitation of packing, not of the mathematics (write a shared axis out with `np.broadcast_to`).
 
 **The block weight** is what the library's own scaling builds: `equalizing_weight` (every mode and order
 counts about equally), the `k!` factors of derivative data (`prepare_probe_derivative_data`,
@@ -528,10 +528,8 @@ mode of a probe is tiled to the block shape, `np.tile(per_order, (d, 1))`. A wei
 inverse-noise weight `1/σᵢ` when the modes are measured at very different precisions; see
 [`examples/fit_per_mode_weight_probes.py`](https://github.com/NickAlger/T3Toolbox/blob/main/examples/fit_per_mode_weight_probes.py).
 
-**The full weight** weighs each measured number: a weight per coordinate of a mode, the same for every
-sample, is `F + (1,)*len(W) + (1,)*len(C) + (Nᵢ,)`; `1 / abs(y)` gives the relative misfit. The two
-weights multiply, so a relative full weight can ride beside the `k!` block weight
-([`jets`](#t3toolbox.backend.sampling.jets) says how the two combine on derivative data).
+**The full weight** weighs each measured number of a sample: a weight per coordinate of a mode is
+`F + (1,)*len(C) + (Nᵢ,)`.
 
 ```python
 >>> # probe_derivatives: down-weight the noisy high orders AND discount a coarse mode, independently:
@@ -546,7 +544,7 @@ weights multiply, so a relative full weight can ride beside the `k!` block weigh
 (3, 4)
 >>> # plain probe: a block weight of one number per mode, and a full weight of one per coordinate:
 >>> b = np.array([0.5, 1.0, 2.0])                                               # (d,)
->>> f = [np.linspace(1.0, 2.0, N)[None, :] for N in shape]                      # (1,) + (Ni,): the same for every sample
+>>> f = [np.linspace(1.0, 2.0, N) for N in shape]                               # (Ni,): the same for every sample
 >>> batch = fitting.ProbeBatch((), ww, pdata, block_weight=b, full_weight=f)
 >>> model = fitting.local_model(t3m.MANIFOLD, batch, x)
 >>> r = [zi - yi for zi, yi in zip(x.probe(ww), pdata)]
@@ -559,14 +557,52 @@ A batch checks itself when it is made, before there is a tensor: the data and th
 refusal names the two fields and the axis:
 
 ```python
->>> per_sample = [np.ones((120, 1)) for N in shape]                             # an edge of 1: refused
->>> fitting.ProbeBatch((), ww, pdata, full_weight=per_sample)                   # doctest: +ELLIPSIS
+>>> per_mode = [np.ones(1) for N in shape]                                      # an edge of 1: refused
+>>> fitting.ProbeBatch((), ww, pdata, full_weight=per_mode)                     # doctest: +ELLIPSIS
 Traceback (most recent call last):
     ...
 ValueError: ProbeBatch: self.full_weight[0] and self.sample[0] disagree on N[0].
 ...
 
 ```
+
+#### A weight on a sample: rescale the sample
+
+No weight of a batch depends on the sample. A weight `s ≥ 0` on a sample is that sample rescaled, since the measured value is
+linear in each of its vectors:
+
+| | multiply the vectors by | multiply the data by |
+|---|---|---|
+| **apply** | `s`, one of them (or `s^(1/d)`, each) | `s` |
+| **probe**, `d ≥ 2` | `s^(1/(d-1))`, each | `s` |
+
+The residual of the sample is then multiplied by `s`, so the objective, the gradient and the Hessian products are those of
+the weighted misfit `½ Σ_w s_w² ‖r_w‖²`. With jets, multiply every slot of the vector's jet, and every slot of the data.
+
+```python
+>>> s = np.random.rand(120)                                                     # a weight for each sample ...
+>>> s[:20] = 0.0                                                                # ... and 20 samples left out
+>>> T = x.to_dense()                                                            # the weighted misfits, written out:
+>>> r = np.einsum('ijk,wi,wj,wk->w', T, *ww) - data
+>>> f_apply = 0.5 * np.sum(s ** 2 * r ** 2)
+>>> r = [np.einsum('ijk,wj,wk->wi', T, ww[1], ww[2]) - pdata[0],
+...      np.einsum('ijk,wi,wk->wj', T, ww[0], ww[2]) - pdata[1],
+...      np.einsum('ijk,wi,wj->wk', T, ww[0], ww[1]) - pdata[2]]
+>>> f_probe = 0.5 * sum(np.sum((s[:, None] * ri) ** 2) for ri in r)
+>>> batch = fitting.ApplyBatch((), [s[:, None] * ww[0], ww[1], ww[2]], s * data)
+>>> bool(np.isclose(fitting.local_model(t3m.MANIFOLD, batch, x).objective_value, f_apply))
+True
+>>> batch = fitting.ProbeBatch((), [s[:, None] ** (1 / 2) * w for w in ww],     # d - 1 = 2
+...                            [s[:, None] * yi for yi in pdata])
+>>> bool(np.isclose(fitting.local_model(t3m.MANIFOLD, batch, x).objective_value, f_probe))
+True
+
+```
+
+What keeps the sample axes, such as the model's `residual`, comes out multiplied by `s`. For applies, `s = 1 / abs(y)` gives the
+relative misfit. Not available this way: a weight on an entry, whose sample is an index; on a probe of a tensor with one
+mode, which does not depend on the sample; and a weight that varies from sample to sample within one probed vector, or
+between the jet slots.
 
 ### 4.7 The corewise gradient is hand-rolled — and outperforms autodiff
 

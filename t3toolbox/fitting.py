@@ -277,18 +277,19 @@ class _Batch(common.ExplicitEquality):
         flattened, of ``n`` samples becomes ``(A, B)`` with ``B = size`` and ``A = ceil(n / B)``, and a fit with
         ``plan=Plan(chunk_ndim=1)`` (:py:class:`Plan`) contracts ``B`` samples at a time. The fit is the same, to rounding.
 
-        When ``B`` does not divide ``n`` the last ``A B - n`` samples are padding, copies of the last sample with full weight
-        zero (a batch with no full weight gets one). They show in what keeps the sample axes, such as a model's
-        ``residual``, and they count in ``n_measurements``, as a draw needs: ``chunked`` of the backend batch
-        (:py:meth:`t3toolbox.backend.optimization.fitting.ProbeBatch.chunked`) has the details. In memory it is best
-        called on a packed batch: ``batch.pack().chunked(B)``.
+        When ``B`` does not divide ``n`` the last ``A B - n`` samples are padding, zero vectors with zero data, which add zero to
+        every sum over the samples. An entries batch, and a probe batch of a tensor with one mode, have no such sample: there
+        ``B`` must divide ``n``, a limitation (a ``ValueError`` otherwise). The padded samples show in what keeps the sample
+        axes, such as a model's ``residual``, and they count in ``n_measurements``, as a draw needs: ``chunked`` of the
+        backend batch (:py:meth:`t3toolbox.backend.optimization.fitting.ProbeBatch.chunked`) has the details. In memory it is
+        best called on a packed batch: ``batch.pack().chunked(B)``.
 
         >>> import numpy as np
         >>> from t3toolbox.fitting import ApplyBatch
         >>> batch = ApplyBatch((), [np.ones((5, N)) for N in (4, 5, 6)], np.arange(5.0))     # W = (5,)
         >>> chunks = batch.pack().chunked(3)                                                   # W = (2, 3)
-        >>> print(chunks.sample.array.shape, chunks.y.tolist(), chunks.full_weight.tolist())
-        (3, 2, 3, 6) [[0.0, 1.0, 2.0], [3.0, 4.0, 4.0]] [[1.0, 1.0, 1.0], [1.0, 1.0, 0.0]]
+        >>> print(chunks.sample.array.shape, chunks.y.tolist())
+        (3, 2, 3, 6) [[0.0, 1.0, 2.0], [3.0, 4.0, 0.0]]
         """
         packed = isinstance(self.sample, ut3.PackedVectors)
         return self._from_data(self.data.chunked(size), self.sample.mode_sizes if packed else None)
@@ -310,9 +311,11 @@ class ProbeBatch(_Batch):
     - ``sample``: the input jets ``ww`` the tensor was probed with.
     - ``y``: the data, of the type of ``x.probe(ww, order)``. A ``C`` axis (the stack of ``x``) may be 1, data shared by
       the stack.
-    - ``block_weight``: one number per mode and jet slot. ``full_weight``: one number per measured number, in ``y``'s
-      form, each ``W`` and ``C`` axis its size or 1. They multiply, and ``None`` is ones: the data metric, your inner
-      product on the data space, is ``M = block_weight**2 * full_weight**2`` (:py:meth:`data_metric`).
+    - ``block_weight``: one number per mode and jet slot. ``full_weight``: one number per measured number of
+      one sample, in ``y``'s form without the sample axes ``W``, each ``C`` axis its size or 1. They are the same for every
+      sample (a weight on a sample is that sample rescaled: ``docs/fitting_and_optimization.md``, section 4.6). They
+      multiply, and ``None`` is ones: the data metric, your inner product on the data space, is
+      ``M = block_weight**2 * full_weight**2`` (:py:meth:`data_metric`).
 
     **Two forms.** Make a batch ragged, from tuples or lists of ``d`` arrays, for a
     :py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain`, and pack it once with :py:meth:`pack` for a
@@ -373,10 +376,10 @@ class ProbeBatch(_Batch):
 
     block_weight:  Optional[Annotated[NDArray, Spec(shape='(d,)+F')]] = None   # None = ones
     full_weight: Optional[Union[
-        Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+~C+(N[i],)')],
+        Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~C+(N[i],)')],
         Annotated[
             ut3.PackedVectors,
-            Spec(name='array',      shape='(d,)+F+~W+~C+(N,)', real='(N[i],)'),
+            Spec(name='array',      shape='(d,)+F+~C+(N,)', real='(N[i],)'),
             Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
         ],
     ]] = None  # None = ones
@@ -460,7 +463,7 @@ class ApplyBatch(_Batch):
     y:  Optional[Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+W+~C')]] = None
 
     block_weight:  Optional[Annotated[Union[NDArray, float], Spec(shape='F')]] = None         # None = ones
-    full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='F+~W+~C')]] = None   # None = ones
+    full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='F+~C')]] = None   # None = ones
 
     _backend = fb.ApplyBatch
     _per_mode = ('sample',)
@@ -488,9 +491,9 @@ class EntriesBatch(_Batch):
     ``EntriesBatch(sample, y, *, block_weight=None, full_weight=None)``. Each sample is one position of the tensor.
 
     ``sample`` is the index, numpy's multi-index: ``d`` integer arrays of one shape ``W`` (packed: one array
-    ``(d,) + W``). ``y`` is of the type of ``x.entries(index)``; it and the full weight have one number per sample, and
-    the block weight is one number. There are no jets: a derivative of entries is an :py:class:`ApplyBatch` at the
-    one-hot jet (:py:func:`index_to_one_hot`). For the rest see :py:class:`ProbeBatch`.
+    ``(d,) + W``). ``y`` is of the type of ``x.entries(index)``, one number per sample, and the weights are one number
+    (the full weight one per model of a stack ``C``). There are no jets: a derivative of entries is an :py:class:`ApplyBatch`
+    at the one-hot jet (:py:func:`index_to_one_hot`). For the rest see :py:class:`ProbeBatch`.
 
     Examples
     --------
@@ -508,7 +511,7 @@ class EntriesBatch(_Batch):
     y:       Optional[Annotated[Union[NDArray, float], Spec(space='Y*', shape='W+~C')]] = None
 
     block_weight:  Optional[Annotated[Union[NDArray, float], Spec(shape='()')]] = None      # None = 1
-    full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='~W+~C')]] = None   # None = ones
+    full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='~C')]] = None   # None = ones
 
     _backend = fb.EntriesBatch
 

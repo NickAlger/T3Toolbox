@@ -143,7 +143,7 @@ class TestTheIdentity(InSequence):
 class TestWhatIsSliced(InSequence):
 
     def test_data_shared_by_a_stack_and_by_the_samples(self):
-        """Axes of 1 that broadcast: a ``C`` axis of ``y``; ``W`` and ``C`` axes of the full weight, one at a time."""
+        """Axes of 1 that broadcast: a ``C`` axis of ``y`` and of the full weight, which has no sample axes."""
         W = (4, 2)
         for make in MAKERS:
             for kind in KINDS:
@@ -154,7 +154,7 @@ class TestWhatIsSliced(InSequence):
                 def ones(value, *axes):
                     cut = lambda a: a[tuple(slice(0, 1) if j in axes else slice(None) for j in range(a.ndim))]
                     return [cut(a) for a in value] if isinstance(value, (list, tuple)) else cut(value)
-                for y_axes, weight_axes in (((2,), (0,)), ((), (1,)), ((2,), (0, 1)), ((), (0, 1, 2))):
+                for y_axes, weight_axes in (((2,), ()), ((), (0,)), ((2,), (0,))):
                     with self.subTest(make=make.__name__, kind=kind, y=y_axes, full_weight=weight_axes):
                         shared = dict(arguments, y=ones(arguments['y'], *(first + j for j in y_axes)),
                                       full_weight=ones(arguments['full_weight'], *(first + j for j in weight_axes)))
@@ -261,7 +261,7 @@ class TestWhatIsRefused(InSequence):
             case, frame, sample = make('apply', '_corewise', (4, 2))
             arguments = case.arguments()
             size = stacked.rL[0] if make is ragged_case else uniform.rL[0]
-            for what, wrong in (('y', dict(y=case.y[:, :1])), ('weight', dict(full_weight=case.weight[:, :3])),
+            for what, wrong in (('y', dict(y=case.y[:, :1])), ('weight', dict(full_weight=case.y)),
                                 ('message', dict(incoming_left=BoundaryMessage(np.ones((3, 1, 2, 2, size))))),
                                 ('held', dict(held=HeldVariables(r=case.y[:, :1])))):
                 with self.subTest(make=make.__name__, what=what):

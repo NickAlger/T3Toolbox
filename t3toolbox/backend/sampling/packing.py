@@ -53,12 +53,11 @@ names in :py:mod:`~t3toolbox.backend.sampling.sampling_types`:
 every slot of the padding exactly zero. The unpackers return
 one array per mode: on numpy, views of the packed array (copy one before writing into it).
 
-**The rule of the data and the full weight**: each array has exactly the shape of ``z`` there, but that an axis of a
-stack may be 1, meaning the same for every instance of the stack: for ``y`` an axis of ``C`` (data shared by the models
-of a stack), for the full weight an axis of ``W`` or ``C`` (a weight the same for every sample). The mode, the jet axes
-and the edge are the parts of one measurement and are exact; the rank is exact, so neither carries the stack of
-directions ``K``. The ``d`` arrays of a probe object have one pattern of size-1 axes, so that they pack into one array:
-a limitation of packing, not of the rule.
+**The rule of the data and the full weight**: each array of ``y`` has exactly the shape of ``z`` there, and each of the full
+weight that shape without the sample axes ``W`` (a weight is the same for every sample), but that an axis of ``C`` may be 1,
+meaning the same for every model of the stack. The mode, the jet axes and the edge are the parts of one measurement and are
+exact; the rank is exact, so neither carries the stack of directions ``K``. The ``d`` arrays of a probe object have one
+pattern of size-1 axes, so that they pack into one array: a limitation of packing, not of the rule.
 
 **Errors**, the rule of the sampling layer: a wrong container is a ``TypeError`` (a packed array where the ragged
 form is due, or the reverse; a tuple or a list, or any other object, where one array is due, a number excepted, which
@@ -526,8 +525,8 @@ def _notes(
 _STACK = 'stack_shape is C, the stack of base points of the model the data are for: () for an unstacked model.'
 _Y_RULE = ('y has the shape of z there, but that each axis of C may be 1 (data shared by the models of a stack); it '
            'never has the stack of directions K.')
-_WEIGHT_RULE = ('The full weight has the shape of z there, but that each axis of W and of C may be 1 (the same for '
-                'every sample, or for every model of a stack); it never has the stack of directions K.')
+_WEIGHT_RULE = ('The full weight has the shape of z there without the sample axes W, but that each axis of C may be 1 (the '
+                'same for every model of a stack); it never has the stack of directions K.')
 
 
 def _check_against_z(
@@ -535,32 +534,29 @@ def _check_against_z(
         value:     Union[Sequence[NDArray], NDArray, numbers.Number],   # y or the full weight: probe len=d (read mode
                                                                         #   by mode) or packed (read whole); else one
                                                                         #   array
-        expected:  Union[Tuple[int, ...], Sequence[Tuple[int, ...]]],   # z's shape: one (read whole), or d, one per
+        expected:  Union[Tuple[int, ...], Sequence[Tuple[int, ...]]],   # its shape: one (read whole), or d, one per
                                                                         #   probe mode
         loose:     Tuple[int, ...],                                     # the axes of each shape that may be 1: those
-                                                                        #   of the stacks in size_one
-        size_one:  Tuple[str, ...],                                     # those stacks: ('C',) for y, ('W', 'C') for
-                                                                        #   the full weight
-        what:      str,                                                 # 'the data y' or 'the full weight'
-        describe:  str,                                                 # what z's shape is made of, '(F = ..., ...)'
+                                                                        #   of C
+        what:      Literal['the data y', 'the full weight'],
+        describe:  str,                                                 # what the shape is made of, '(F = ..., ...)'
 ) -> None:
     '''The rule of a data-space object, ``y`` or the full weight, against ``z``'s shape: its statement for the engine.
 
-    **Each array has exactly the shape of** ``z`` **there, its rank included, but that an axis of a stack named in**
-    ``size_one`` **may be 1.** The stacks, ``W`` (the samples) and ``C`` (the base points), are collections of
-    independent instances, and a size of 1 there means the same for every instance; the structural axes (the mode,
-    the jet slots, the edge) are the parts of one measurement and are never broadcast. ``y`` names ``C`` only (data
-    the same for every sample are not a dataset); the full weight names ``W`` and ``C``. The rank is exact, so neither
-    carries the stack of directions ``K``. The ``d`` arrays of a probe object read mode by mode have one pattern of
-    size-1 axes, so that they pack into one array (the refusal names ``np.broadcast_to``).
+    **Each array of** ``y`` **has exactly the shape of** ``z`` **there, and each of the full weight that shape without the
+    sample axes** ``W`` **, but that an axis of the stack** ``C`` **of base points may be 1**, the same for every model. The
+    structural axes (the mode, the jet slots, the edge) are the parts of one measurement and are never broadcast. The
+    rank is exact, so neither carries the stack of directions ``K``. The ``d`` arrays of a probe object read mode by mode
+    have one pattern of size-1 axes, so that they pack into one array (the refusal names ``np.broadcast_to``).
 
     ``expected`` says how ``value`` is read: one shape, ``value`` one array read whole (apply; entries; a probe object
-    packed for a uniform frame, against ``(d,) + F + W + C + (N,)``); ``d`` shapes, a probe object read mode by mode, a
+    packed for a uniform frame, against ``(d,) + F + W + C + (N,)`` for ``y``); ``d`` shapes, a probe object read mode by mode, a
     tuple or a list of exactly ``d`` arrays, each mode against its own edge. The engine reads the shapes off the frame. A wrong container is a ``TypeError`` (one array where
     the ``d`` arrays are read mode by mode, naming :py:func:`unpack_vectors`; a tuple or a list where one array is read
     whole), anything else a ``ValueError`` naming the mode and the shapes. The engine calls it too, on both layouts
     (:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`).'''
     per_mode = len(expected) > 0 and isinstance(expected[0], (tuple, list))
+    stacks = 'W+C' if what == 'the data y' else 'C'
     if per_mode:                                            # a probe object read mode by mode
         d = len(expected)
         if not isinstance(value, (tuple, list)):
@@ -569,27 +565,25 @@ def _check_against_z(
         if len(value) != d:
             raise ValueError('%s of the probe kind has exactly d = %d arrays, one per mode: a tuple or a list of '
                              'length d; got %d arrays' % (what, d, len(value)))
-        pairs = [(' (mode %d)' % i, value[i], tuple(expected[i]), 'F+W+C+(N_%d,)' % i) for i in range(d)]
+        pairs = [(' (mode %d)' % i, value[i], tuple(expected[i]), 'F+%s+(N_%d,)' % (stacks, i)) for i in range(d)]
     else:                                                   # one array read whole
         if isinstance(value, (tuple, list)):
             raise TypeError('%s of the %s kind is one array, of the type of z; got a %s of length %d'
                              % (what, kind, type(value).__name__, len(value)))
-        form = {'probe': '(d,)+F+W+C+(N,)', 'apply': 'F+W+C', 'entries': 'W+C'}[kind]
+        form = {'probe': '(d,)+F+%s+(N,)', 'apply': 'F+%s', 'entries': '%s'}[kind] % stacks
         pairs = [('', value, tuple(expected), form)]
-    stacks = ' and each '.join(size_one)
-    rule = ('exactly that shape, but that each %s axis may be 1 (%s); never the stack of directions K'
-            % (stacks, 'data shared by a stack' if size_one == ('C',)
-               else 'the same for every sample, or for every model of a stack'))
+    of_z, shared = (('it is of the type of z, whose array there has shape', 'data shared by a stack') if stacks == 'W+C' else
+                    ('it has no sample axes: it is of the type of z without W, of shape', 'the same for every model of a stack'))
     for where, array, shape, form in pairs:
         got = tuple(np.shape(array))
         if len(got) != len(shape) or any(a != b and not (k in loose and a == 1)
                                          for k, (a, b) in enumerate(zip(got, shape))):
-            raise ValueError('%s of the %s kind%s has shape %s; it is of the type of z, whose array there has shape %s '
-                             '= %s %s: %s' % (what, kind, where, got, form, shape, describe, rule))
+            raise ValueError('%s of the %s kind%s has shape %s; %s %s = %s %s: exactly that shape, but that each C axis may '
+                             'be 1 (%s); never the stack of directions K'
+                             % (what, kind, where, got, of_z, form, shape, describe, shared))
     patterns = [tuple(np.shape(array)[k] for k in loose) for _, array, _, _ in pairs]
     for i, pattern in enumerate(patterns):
         if pattern != patterns[0]:
-            names = ' and '.join(size_one)
-            raise ValueError('%s of the probe kind: the d arrays have one pattern of size-1 %s axes; mode 0 has the %s '
+            raise ValueError('%s of the probe kind: the d arrays have one pattern of size-1 C axes; mode 0 has the C '
                              'axes %s, mode %d %s; write the shared ones out with np.broadcast_to'
-                             % (what, names, names, patterns[0], i, pattern))
+                             % (what, patterns[0], i, pattern))

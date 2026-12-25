@@ -410,73 +410,30 @@ class TestMakeNewtonDisplay(unittest.TestCase):
                         np.testing.assert_allclose(err, ref, rtol=1e-8)
                     self.assertNotIn('unwt', text)
 
-    def test_a_zero_weighted_outlier_counts_in_neither_sum(self):
-        """M3: the errors are ``‖ω⊙r_b‖ / ‖ω⊙y_b‖``, so a sample weighted zero is in neither sum. Exact data with one
-        sample corrupted by ``1e3 ‖y‖`` and weighted zero: each row's errors are the plain dense ratio on the batch
-        with that sample DELETED (``np.delete``, no weight anywhere), and the probe fit, exact on the rest, ends near 0
-        while the plain ratio, outlier included, stays near 1 (it would dominate an unweighted table)."""
-        bad = 7
-        for kind, order in (('apply', ()), ('probe', (1,))):
-            with self.subTest(kind=kind, order=order):
-                m = len(order)
-                batch = _batch(kind, order, 40, self.rng, self.target)
-                ys = [np.array(a) for a in (batch.y if kind == 'probe' else [batch.y])]
-                for a in ys:
-                    a[(slice(None),) * m + (bad,)] += 1e3 * np.linalg.norm(a)
-                F = tuple(n + 1 for n in order)                              # K1 part 4: a full weight per sample,
-                omega = [np.ones(F + (40, N)) for N in SH] if kind == 'probe' else np.ones((40,))   # written out
-                for a in (omega if kind == 'probe' else [omega]):
-                    a[(slice(None),) * m + (bad,)] = 0.0
-                batch = batch_of(bfit, kind, order, batch.sample, ys if kind == 'probe' else ys[0],
-                                          full_weight=omega)
-                _, records, _, infos = self.run_display(batch, max_newton=12)
-                for rec, info in zip(records, infos):
-                    z = getattr(t3.TuckerTensorTrain(*info.x_cores), kind)(batch.sample, order)
-                    zs = list(z) if kind == 'probe' else [z]
-                    kept = [(np.delete(zi - yi, bad, axis=m), np.delete(yi, bad, axis=m)) for zi, yi in zip(zs, ys)]
-                    ref = np.array([[np.linalg.norm(r[slot]) / np.linalg.norm(y[slot])
-                                     for slot in np.ndindex(*r.shape[:m])]
-                                    for r, y in kept]).reshape(np.shape(rec['train_err']))
-                    np.testing.assert_allclose(rec['train_err'], ref, rtol=1e-8, atol=1e-12)   # atol: the rounding
-                plain = max(np.linalg.norm(zi - yi) / np.linalg.norm(yi) for zi, yi in zip(zs, ys))
-                self.assertGreater(plain, 0.5)                               # the outlier, were it counted
-                if kind == 'probe':
-                    self.assertLess(float(np.max(records[-1]['train_err'])), 1e-6)
-
     def test_each_table_is_under_its_own_batch_weight(self):
         """M3 (the design review's finding 1, ruled (a)): the training cells are under the run's weight, the validation
         cells under ``val_batch``'s own weight (here none), each against the dense ratio. The two weights give
         different numbers here, so a display that lent the training weight to the validation batch would fail."""
-        for kind in ('apply', 'probe'):
-            with self.subTest(kind=kind):
-                omega = 0.2 + 2.0 * self.rng.random(40)                    # one weight per sample
-                batch = _batch(kind, (), 40, self.rng, self.target)
-                batch = dc.replace(batch, y=_perturb(batch.y, 0.2, self.rng),        # the edge written out (K1)
-                                   full_weight=[np.broadcast_to(omega[:, None], (40, N)).copy() for N in SH]
-                                   if kind == 'probe' else omega)
-                val_batch = _batch(kind, (), 40, self.rng, self.target)
-                val_batch = dc.replace(val_batch, y=_perturb(val_batch.y, 0.2, self.rng))
-                _, records, _, infos = self.run_display(batch, val_batch, max_newton=2)
-                dense = (lambda T, b: _dense_probe(T, b.sample)) if kind == 'probe' else \
-                    (lambda T, b: [_dense_apply(T, b.sample)])
-                as_list = (lambda y: list(y)) if kind == 'probe' else (lambda y: [y])
-                for rec, info in zip(records, infos):
-                    T = t3.TuckerTensorTrain(*info.x_cores).to_dense()
-                    w2 = (omega ** 2)[:, None] if kind == 'probe' else omega ** 2
-                    train = [math.sqrt(np.sum(w2 * (z - y) ** 2) / np.sum(w2 * y ** 2))
-                             for z, y in zip(dense(T, batch), as_list(batch.y))]
-                    val = [np.linalg.norm(z - y) / np.linalg.norm(y) for z, y in zip(dense(T, val_batch),
-                                                                                       as_list(val_batch.y))]
-                    lent = [math.sqrt(np.sum(w2 * (z - y) ** 2) / np.sum(w2 * y ** 2))
-                            for z, y in zip(dense(T, val_batch), as_list(val_batch.y))]
-                    np.testing.assert_allclose(rec['train_err'], np.reshape(train, np.shape(rec['train_err'])),
-                                               rtol=1e-8)
-                    np.testing.assert_allclose(rec['val_err'], np.reshape(val, np.shape(rec['val_err'])), rtol=1e-8)
-                    self.assertGreater(float(np.max(np.abs(np.array(lent) - np.array(val)) / np.array(val))), 1e-3)
+        omega = [0.2 + 2.0 * self.rng.random(N) for N in SH]               # one weight per coordinate
+        batch = _batch('probe', (), 40, self.rng, self.target)
+        batch = dc.replace(batch, y=_perturb(batch.y, 0.2, self.rng), full_weight=omega)
+        val_batch = _batch('probe', (), 40, self.rng, self.target)
+        val_batch = dc.replace(val_batch, y=_perturb(val_batch.y, 0.2, self.rng))
+        _, records, _, infos = self.run_display(batch, val_batch, max_newton=2)
+        for rec, info in zip(records, infos):
+            T = t3.TuckerTensorTrain(*info.x_cores).to_dense()
+            train = [np.linalg.norm(w * (z - y)) / np.linalg.norm(w * y)
+                     for w, z, y in zip(omega, _dense_probe(T, batch.sample), batch.y)]
+            val = [np.linalg.norm(z - y) / np.linalg.norm(y) for z, y in zip(_dense_probe(T, val_batch.sample), val_batch.y)]
+            lent = [np.linalg.norm(w * (z - y)) / np.linalg.norm(w * y)
+                    for w, z, y in zip(omega, _dense_probe(T, val_batch.sample), val_batch.y)]
+            np.testing.assert_allclose(rec['train_err'], np.reshape(train, np.shape(rec['train_err'])), rtol=1e-8)
+            np.testing.assert_allclose(rec['val_err'], np.reshape(val, np.shape(rec['val_err'])), rtol=1e-8)
+            self.assertGreater(float(np.max(np.abs(np.array(lent) - np.array(val)) / np.array(val))), 1e-3)
 
     def test_no_unwt_figure_on_any_run(self):
         """M3: no row prints an ``(unwt …)`` figure: weighted, regularized, or on a drawn batch."""
-        weighted = dc.replace(_batch('apply', (), 40, self.rng, self.target), full_weight=0.5 + self.rng.random(40))
+        weighted = dc.replace(_batch('apply', (), 40, self.rng, self.target), full_weight=np.array(0.7))
         runs = [dict(batch=weighted), dict(batch=weighted, newton=dict(regularizer=IdentityRegularizer(1e-2))),
                 dict(batch=weighted.take(np.arange(0, 40, 2)))]
         for i, run in enumerate(runs):

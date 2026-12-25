@@ -2,13 +2,12 @@
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
 """The least-squares oracle's batch on the data-space rule with its two weights (the data-metric arc, M2 part 4;
-K1 part 4): ``y`` is exactly ``z``'s shape but that each ``C`` axis may be 1; the full weight ``z``'s shape but that
-each ``W`` and ``C`` axis may be 1; the block weight one number per block, exactly the block shape.
+K1 part 4): ``y`` is exactly ``z``'s shape but that each ``C`` axis may be 1; the full weight that shape without the
+sample axes ``W``; the block weight one number per block, exactly the block shape.
 
 - the batch's ``check(shape, stack_shape)`` passes the stack to every checker, and refuses each wrong part (both
   weights);
-- ``take`` draws ``y`` and the full weight against explicit index loops (a full weight full on one ``W`` axis only, one
-  constant over ``W``; probe ragged and packed) and passes the block weight through;
+- ``take`` draws ``y`` against explicit index loops (probe ragged and packed) and passes both weights through;
 - ``pack_batch`` packs ``y`` and the full weight by ``pack_vectors``, against loops, after its three refusals; finite
   garbage in the packed padding of the sample, ``y`` and the full weight changes nothing;
 - ``f_resolution`` is ``eps (sqrt(<y, M y>) sqrt(2 f) + |f|)`` with ``<y, M y>`` summed over ``z``'s shape, per element of
@@ -18,10 +17,9 @@ each ``W`` and ``C`` axis may be 1; the block weight one number per block, exact
   packed ``y`` and full weight read by nothing, and the engine's rule applied when the engine is not asked
   (``y_block_norm_sq`` alone): a size-1 ``W``, jet or edge axis of ``y``, a block weight of another shape, a ragged mode
   wider than its ``N_i`` beside a packed sample;
-- the named oracles of the M2 design note, at the oracle, with no block weight and with one: **a sample with full
-  weight zero and a nonzero residual gives the ``f``, ``g`` and ``JtJp`` of the batch without it**; **per-element
+- the named oracles of the M2 design note, at the oracle, with no block weight and with one: **per-element
   stacked data give the separate fits**; **the drawn ``f`` and ``g`` are unbiased**, by exact enumeration of every
-  subset, with a full weight full on one ``W`` axis only, against the dense misfit (``tests/oracle_sweeps/oracle.py``)
+  subset, with a full weight, against the dense misfit (``tests/oracle_sweeps/oracle.py``)
   and a central difference of it.
 
 K1 part 4: the size-1 patterns these tests drew on ``y``'s ``W``, jet and edge axes, and on the full weight's jet and
@@ -102,10 +100,16 @@ def patterned(rng, shapes, keeps, positive=False):
 
 def written_out(arrays, shapes, size_one_axes=()):
     """Each array written out to its shape in ``shapes`` by ``np.broadcast_to`` (a copy), on every axis but those in
-    ``size_one_axes``: the values identical (K1: ``y`` exact but its ``C`` axes, the full weight but its ``W`` and ``C``
-    axes)."""
+    ``size_one_axes``: the values identical (K1: ``y`` and the full weight are exact but their ``C`` axes)."""
     return [np.array(np.broadcast_to(a, tuple(a.shape[k] if k in size_one_axes else n for k, n in enumerate(s))))
             for a, s in zip(arrays, shapes)]
+
+
+def over_the_samples(kind, weight, m, n_W):
+    """A full weight as the dense oracle takes it, of the rank of ``z``: an axis of 1 for each of the samples' axes."""
+    if weight is None:
+        return None
+    return of_type(kind, [np.expand_dims(a, tuple(range(m, m + n_W))) for a in leaves(weight)])
 
 
 def block_of(kind, rng, order):
@@ -162,27 +166,30 @@ class TestCheckBatch(Base):
             full = z_shapes(kind, order, W, C)
             shared_y = of_type(kind, patterned(self.rng, full, [[True] * (m + 1) + [False] + [True] * (len(s) - m - 2)
                                                                 for s in full]))
-            per_element = of_type(kind, patterned(self.rng, full, [[True] * len(s) for s in full], positive=True))
-            unstacked = of_type(kind, patterned(self.rng, z_shapes(kind, order, W, ()),
-                                                [[True] * len(s) for s in z_shapes(kind, order, W, ())]))
+            exact = lambda W, C: of_type(kind, [0.5 + self.rng.random(s) for s in z_shapes(kind, order, W, C)])
+            per_element, unstacked = exact(W, C), exact(W, ())
             with self.subTest(kind=kind, case='good'):
-                check_batch(kind, order, sample, shared_y, SHAPE, C, full_weight=per_element)
+                check_batch(kind, order, sample, shared_y, SHAPE, C, full_weight=exact((), C))
                 check_batch(kind, order, sample, per_element, SHAPE, C)
                 check_batch(kind, order, sample, unstacked, SHAPE)   # default (): unstacked
-            three = of_type(kind, patterned(self.rng, z_shapes(kind, order, W, (3,)),
-                                            [[True] * len(s) for s in z_shapes(kind, order, W, (3,))], positive=True))
             bad = {'y full in C, no stack_shape':
                        (per_element, None, ()),
                    'full weight full in C, no stack_shape':
-                       (unstacked, per_element, ()),
+                       (unstacked, exact((), C), ()),
                    'a stacked y against C = ()':
                        (shared_y, None, ()),
                    'y with C = 3 against C = 2':
-                       (three, None, C),
+                       (exact(W, (3,)), None, C),
                    'full weight with C = 3 against C = 2':
-                       (shared_y, three, C),
+                       (shared_y, exact((), (3,)), C),
                    'an unstacked full weight against C = 2':
-                       (shared_y, unstacked, C)}
+                       (shared_y, exact((), ()), C),
+                   'a full weight per sample':
+                       (shared_y, per_element, C),
+                   'a full weight with a W of 1':
+                       (shared_y, exact((1,), C), C),
+                   'an unstacked full weight per sample':
+                       (unstacked, exact(W, ()), ())}
             for label, (y, full_weight, stack) in bad.items():
                 with self.subTest(kind=kind, case=label):
                     with self.assertRaisesRegex(ValueError, r'\b(y|full_weight)\b|stack|\bC\b'):
@@ -190,8 +197,8 @@ class TestCheckBatch(Base):
 
 
     def test_each_part_wrong_with_both_weights(self):
-        """K1 part 4: both weights good (the block weight of the block shape; a full weight per sample, its ``C`` and
-        ``W``'s axis 1 of 1, with ``W = (3, 4)`` and ``C = (2,)``: sizes distinct); then each part wrong, alone: a ``y``
+        """K1 part 4: both weights good (the block weight of the block shape; a full weight with its ``C`` of 1, with
+        ``W = (3, 4)`` and ``C = (2,)``: sizes distinct); then each part wrong, alone: a ``y``
         with a ``W`` axis of 1, a full weight with a jet axis or an edge of 1 (structural), a block weight of another
         shape, a block weight as a tuple (a ``TypeError``)."""
         C, W = (2,), (3, 4)
@@ -201,8 +208,9 @@ class TestCheckBatch(Base):
             sample = sample_of(kind, self.rng, order, W)
             shapes = z_shapes(kind, order, W, C)
             y = of_type(kind, [self.rng.standard_normal(s) for s in shapes])
-            per_sample = [[True] * m + [True, False, False] + [True] * (kind == 'probe') for _ in shapes]
-            full = patterned(self.rng, shapes, per_sample, positive=True)
+            one_sample = z_shapes(kind, order, (), C)
+            full = patterned(self.rng, one_sample, [[True] * m + [False] + [True] * (kind == 'probe') for _ in shapes],
+                             positive=True)
             block = block_of(kind, self.rng, order)
             with self.subTest(kind=kind, case='good'):
                 check_batch(kind, order, sample, y, SHAPE, C, block_weight=block, full_weight=of_type(kind, full))
@@ -214,10 +222,10 @@ class TestCheckBatch(Base):
                    'a block weight as a tuple': (TypeError, dict(block_weight=tuple(np.atleast_1d(block))))}
             if m:
                 bad['a full weight with a jet axis of 1'] = ('full_weight', dict(full_weight=of_type(
-                    kind, patterned(self.rng, shapes, [[False] + [True] * (len(s) - 1) for s in shapes], True))))
+                    kind, patterned(self.rng, one_sample, [[False] + [True] * (len(s) - 1) for s in one_sample], True))))
             if kind == 'probe':
                 bad['a full weight with an edge of 1'] = ('full_weight', dict(full_weight=patterned(
-                    self.rng, shapes, [[True] * (len(s) - 1) + [False] for s in shapes], True)))
+                    self.rng, one_sample, [[True] * (len(s) - 1) + [False] for s in one_sample], True)))
             good = dict(y=y, block_weight=block, full_weight=of_type(kind, full))
             for label, (raised, change) in bad.items():
                 with self.subTest(kind=kind, case=label):
@@ -228,82 +236,30 @@ class TestCheckBatch(Base):
 class TestTake(Base):
 
     W = (2, 3)
-    W_KEEPS = [(True, False), (False, True), (False, False), (True, True)]   # full on W's axis 0 only, ..., all full
 
-    def expected(self, array, start, indices):
-        """``array`` drawn by an explicit loop: element t of the drawn axis is the sample at flat index indices[t]
-        (read at 0 on a W axis of size 1); a W all of size 1 becomes one axis of 1."""
-        a = np.asarray(array)
-        n_w = len(self.W)
-        sizes = a.shape[start:start + n_w]
-        lead, tail = (slice(None),) * start, a.shape[start + n_w:]
-        if all(s == 1 for s in sizes):
-            return a.reshape(a.shape[:start] + (1,) + tail)
-        out = []
-        for k in indices:
-            at = tuple(i if s > 1 else 0 for i, s in zip(np.unravel_index(int(k), self.W), sizes))
-            out.append(a[lead + at])
-        return np.stack(out, axis=start)
-
-    def test_y_and_the_weight_against_index_loops(self):
-        """``y`` and the full weight drawn against index loops, each full weight pattern on ``W`` (one axis of 1, both,
-        none) with ``y`` full or constant over ``W``; probe ragged and packed. K1 part 4: the random size-1 patterns
-        of the jet axes and the edge, and ``y``'s on ``W``, are written out (``written_out``, the values identical):
-        ``y`` is exactly ``z``'s shape, the full weight ``z``'s shape but its ``W`` axes; the block weight passes
-        through (the same object)."""
+    def test_y_against_index_loops(self):
+        """``y`` drawn against index loops; probe ragged and packed. The two weights, the same for every sample, pass
+        through (the same objects)."""
         indices = np.array([4, 0, 5, 1])
         for kind in ('probe', 'apply', 'entries'):
             for order in ORDERS[kind]:
                 m = len(order)
                 sample = sample_of(kind, self.rng, order, self.W)
-                full = z_shapes(kind, order, self.W, ())
-                for wk in self.W_KEEPS:
-                    for yk in ((True, True), (False, False)):          # y full, or constant over W
-                        rest = lambda s, keepW: [bool(self.rng.integers(2)) for _ in range(m)] + list(keepW) + \
-                            [bool(self.rng.integers(2)) for _ in range(len(s) - m - len(self.W))]
-                        y = written_out(patterned(self.rng, full, [rest(s, yk) for s in full]), full)
-                        w = written_out(patterned(self.rng, full, [rest(s, wk) for s in full], positive=True), full,
-                                        range(m, m + len(self.W)))
-                        block = block_of(kind, self.rng, order)
-                        forms = [('ragged', sample, of_type(kind, y), of_type(kind, w), m)]
-                        if kind == 'probe':
-                            forms.append(('packed', pack_vectors(sample, NPACK, len_P=m), pack_vectors(y, NPACK), pack_vectors(w, NPACK), 1 + m))
-                        for form, sv_, yv, wv, start in forms:
-                            with self.subTest(kind=kind, order=order, weight_W=wk, y_W=yk, form=form):
-                                sub = batch_of(bfit, kind, order, sv_, yv, block_weight=block, full_weight=wv).take(indices)
-                                self.assertIs(sub.block_weight, block)
-                                for got, given in ((sub.y, yv), (sub.full_weight, wv)):
-                                    if form == 'ragged' and kind == 'probe':
-                                        self.assertIsInstance(got, list)
-                                        pairs = zip(got, given)
-                                    else:
-                                        pairs = [(got, given)]
-                                    for g, a in pairs:
-                                        e = self.expected(a, start, indices)
-                                        self.assertEqual(np.shape(g), e.shape)
-                                        self.assertTrue(np.array_equal(g, e))
-
-    def test_a_mode_leading_weight_is_drawn_after_its_mode_axis(self):
-        """A probe full weight given packed, mode first, per sample on W's axis 1; the block weight passes through.
-        (K1 part 4: before, a weight placed by ``blocks_to_weight``, mode first with edges of 1: the block weight
-        now; an edge of 1 is refused, so the packed full weight has the edge ``N``.)"""
-        order = (1,)
-        sample = pack_vectors(sample_of('probe', self.rng, order, self.W), NPACK, len_P=1)
-        w = 0.5 + self.rng.random((3, 2, 1, 3, NPACK))             # (d,) + F + W + (N,), full on W's axis 1
-        block = 0.5 + self.rng.random((3, 2))
-        sub = ProbeBatch(order, sample, None, block_weight=block, full_weight=w).take(np.array([5, 2]))
-        self.assertEqual(sub.full_weight.shape, (3, 2, 2, NPACK))
-        self.assertTrue(np.array_equal(sub.full_weight, self.expected(w, 2, [5, 2])))
-        self.assertIs(sub.block_weight, block)
-
-    def test_an_object_without_the_W_axes_raises(self):
-        """A full weight that is not of the type of ``z`` (one value per block: its W axes are missing) is refused when
-        the batch is made, so a draw never reads its jet axes in W's place."""
-        sample = sample_of('apply', self.rng, (1,), self.W)
-        for label, w in (('blocks', np.ones(2)), ('a W of another size', np.ones((2, 4, 3)))):
-            with self.subTest(case=label):
-                with self.assertRaisesRegex(ValueError, 'full_weight'):
-                    ApplyBatch((1,), sample, None, full_weight=w)
+                y = [self.rng.standard_normal(s) for s in z_shapes(kind, order, self.W, ())]
+                w = [0.5 + self.rng.random(s) for s in z_shapes(kind, order, (), ())]
+                block = block_of(kind, self.rng, order)
+                forms = [('ragged', sample, of_type(kind, y), of_type(kind, w), m)]
+                if kind == 'probe':
+                    forms.append(('packed', pack_vectors(sample, NPACK, len_P=m), pack_vectors(y, NPACK), pack_vectors(w, NPACK), 1 + m))
+                for form, sv_, yv, wv, start in forms:
+                    with self.subTest(kind=kind, order=order, form=form):
+                        sub = batch_of(bfit, kind, order, sv_, yv, block_weight=block, full_weight=wv).take(indices)
+                        self.assertIs(sub.block_weight, block)
+                        self.assertIs(sub.full_weight, wv)
+                        self.assertEqual(isinstance(sub.y, list), form == 'ragged' and kind == 'probe')
+                        for got, given in zip(leaves(sub.y), leaves(yv)):
+                            at = [(slice(None),) * start + np.unravel_index(int(k), self.W) for k in indices]
+                            self.assertTrue(np.array_equal(got, np.stack([given[k] for k in at], axis=start)))
 
 
 class TestPacking(Base):
@@ -319,7 +275,7 @@ class TestPacking(Base):
 
     def test_pack_batch_packs_the_weight_by_the_rule_of_y(self):
         """``pack_batch`` packs a probe ``y`` and full weight by ``pack_vectors``, against loops: a full weight per
-        entry, and one with its ``W`` and ``C`` axes of 1 (kept of 1); the block weight, the scale and the draw pass
+        element of ``C``, and one with its ``C`` axis of 1 (kept of 1); the block weight, the scale and the draw pass
         through; a packed batch is refused. Apply and entries: nothing packed. (K1 part 4: before, ``pack_data``'s
         join across the modes and its edges of 1, both gone: an edge of 1 is refused, and modes that disagree are
         refused by ``pack_batch``, ``test_pack_batch_refuses_what_packing_would_hide``.)"""
@@ -327,9 +283,9 @@ class TestPacking(Base):
         sample = sample_of('probe', self.rng, order, W)
         full = z_shapes('probe', order, W, C)
         block = block_of('probe', self.rng, order)
-        cases = {'per entry': [[True] * 5] * 3, 'W and C of 1': [[True, False, False, True]] * 3}
+        cases = {'per element': [[True] * 3] * 3, 'C of 1': [[True, False, True]] * 3}
         for label, keeps in cases.items():
-            w = patterned(self.rng, full, keeps, positive=True)
+            w = patterned(self.rng, z_shapes('probe', order, (), C), keeps, positive=True)
             y = [self.rng.standard_normal(s) for s in full]
             with self.subTest(case=label):
                 packed = pack_batch(ProbeBatch(order, sample, y, block_weight=block, full_weight=w),
@@ -344,7 +300,7 @@ class TestPacking(Base):
             s = sample_of(kind, self.rng, order, W)
             (shape,) = z_shapes(kind, order, W, C)
             (y,) = patterned(self.rng, [shape], [[True] * len(shape)])
-            (w,) = patterned(self.rng, [shape], [[True] * len(shape)], positive=True)
+            (w,) = [0.5 + self.rng.random(s) for s in z_shapes(kind, order, (), C)]
             block = block_of(kind, self.rng, order)
             with self.subTest(kind=kind):
                 packed = pack_batch(batch_of(bfit, kind, order, s, y, block_weight=block, full_weight=w), NPACK)
@@ -362,13 +318,14 @@ class TestPacking(Base):
         y = [self.rng.standard_normal(s) for s in shapes]
         wide = list(y)
         wide[1] = self.rng.standard_normal(shapes[1][:-1] + (SHAPE[1] + 1,))          # 6 = N: within N
-        disagreeing = [np.ones(s) for s in shapes]
-        disagreeing[2] = np.ones(shapes[2][:1] + (1,) + shapes[2][2:])                 # W of 1 on mode 2 only
+        stacked_y = [np.zeros(s) for s in z_shapes('probe', order, W, (2,))]
+        disagreeing = [np.ones(s) for s in z_shapes('probe', order, (), (2,))]
+        disagreeing[2] = disagreeing[2][:, :1]                                         # C of 1 on mode 2 only
         cases = (("a y mode wider than the sample's", lambda: ProbeBatch(order, sample, wide),
                   r'y\[1\] and self\.sample\[1\] disagree on N\[1\]'),
                  ('a y of another mode count', lambda: ProbeBatch(order, sample, y[:2]), 'disagree on d'),
                  ('full-weight modes disagreeing before the edge',
-                  lambda: pack_batch(ProbeBatch(order, sample, y, full_weight=disagreeing), NPACK), 'pack_vectors: '),
+                  lambda: pack_batch(ProbeBatch(order, sample, stacked_y, full_weight=disagreeing), NPACK), 'pack_vectors: '),
                  ('N too small', lambda: pack_batch(ProbeBatch(order, sample, y), max(SHAPE) - 1),
                   'N = 4 is below the largest mode size, 5'))
         for label, call, words in cases:
@@ -384,11 +341,9 @@ class TestPacking(Base):
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=NPACK, n=4, r=4)
         sample = sample_of('probe', self.rng, order, W)
         y = self.data('probe', self.target, sample, order)
-        full = z_shapes('probe', order, W, ())
-        weights = {'per entry': patterned(self.rng, full, [[True] * len(s) for s in full], positive=True),
-                   'edge 1, per sample': patterned(self.rng, full, [[False, True, False]] * 3, positive=True),
-                   'mixed edges': patterned(self.rng, full, [[True, True, True], [True, False, False],
-                                                              [False, True, True]], positive=True)}
+        full = z_shapes('probe', order, (), ())
+        weights = {'per measured number': patterned(self.rng, full, [[True] * len(s) for s in full], positive=True),
+                   'mixed edges': patterned(self.rng, full, [[True, True], [True, False], [False, True]], positive=True)}
         weights = {label: (None, written_out(w, full)) for label, w in weights.items()}
         weights['both weights'] = (block_of('probe', self.rng, order), weights['mixed edges'][1])
         want = ('f', 'f_resolution', 'r_block_norm_sq', 'g')
@@ -421,7 +376,7 @@ class TestFResolution(Base):
         block weight placed by a loop, ``y`` and the full weight written out to ``z``'s shape by ``np.repeat``): ``y``
         shared by the stack counts once per entry of ``z``, as ``f`` does. On a manifold frame, a corewise point, and
         packed on the uniform layout. K1 part 4: the random size-1 patterns are kept on the stacks only, drawn once
-        for the ``d`` modes (one pattern across the modes: ``C`` for ``y``, ``W`` and ``C`` for the full weight),
+        for the ``d`` modes (one pattern across the modes: ``C``),
         every other axis written out (``y`` constant over ``W`` is refused); a fifth trial has both weights."""
         W = (3,)
         eps = np.finfo(float).eps
@@ -435,20 +390,21 @@ class TestFResolution(Base):
                     sample = sample_of(kind, self.rng, order, W)
                     full = z_shapes(kind, order, W, C)
                     stacks_y = range(m + len(W), m + len(W) + len(C))          # y's C axes
-                    stacks_w = range(m, m + len(W) + len(C))                   # the full weight's W and C axes
+                    one_sample = z_shapes(kind, order, (), C)                  # the full weight's
+                    stacks_w = range(m, m + len(C))                            # its C axes
                     for trial in range(5):
                         ky = [[bool(self.rng.integers(2)) for _ in full[0]]] * len(full)     # one pattern, d modes
-                        kw = [[bool(self.rng.integers(2)) for _ in full[0]]] * len(full)
+                        kw = [[bool(self.rng.integers(2)) for _ in one_sample[0]]] * len(full)
                         if trial == 0:                                        # shared by the stack
                             ky = [[True] * m + [False] * (len(s) - m - (kind == 'probe')) + [True] * (kind == 'probe')
                                   for s in full]
                         y = of_type(kind, written_out(patterned(self.rng, full, ky), full, stacks_y))
                         w = None if trial == 1 else of_type(kind, written_out(
-                            patterned(self.rng, full, kw, positive=True), full, stacks_w))
+                            patterned(self.rng, one_sample, kw, positive=True), one_sample, stacks_w))
                         block = block_of(kind, self.rng, order) if trial == 4 else None
                         batch = batch_of(bfit, kind, order, sample, y, block_weight=block, full_weight=w)
                         weighted = dense_oracle.weighted_two(kind, of_type(kind, [np.zeros(s) for s in full]), y,
-                                                             block, w)
+                                                             block, over_the_samples(kind, w, m, len(W)))
                         expected_yMy = np.zeros(C)
                         for c in np.ndindex(*C):
                             at = (slice(None),) * (m + len(W)) + c
@@ -500,7 +456,9 @@ class TestTheDataSums(Base):
             ('y with a W of 1', good, dict(y=draw(lambda N: F + (1,) + (N,))), ValueError),
             ('y with a jet axis of 1', good, dict(y=draw(lambda N: (1,) + W + (N,))), ValueError),
             ('y with an edge of 1', good, dict(y=draw(lambda N: F + W + (1,))), ValueError),
-            ('a full weight with an edge of 1', good, dict(full_weight=[np.ones(F + W + (1,))] * 3), ValueError),
+            ('a full weight with an edge of 1', good, dict(full_weight=[np.ones(F + (1,))] * 3), ValueError),
+            ('a full weight per sample', good, dict(full_weight=draw(lambda N: F + W + (N,))), ValueError),
+            ('packed: a full weight per sample', packed, dict(full_weight=packed.y), ValueError),
             ('a (d,) block weight at (2,)', good, dict(block_weight=0.5 + self.rng.random(3)), ValueError),
             ('a packed y in a ragged batch', good, dict(y=packed.y), TypeError),
             ('packed: a (d,) block weight at (2,)', packed, dict(block_weight=0.5 + self.rng.random(3)), ValueError),
@@ -510,78 +468,6 @@ class TestTheDataSums(Base):
             with self.subTest(case=label):
                 with self.assertRaisesRegex(error, r'\b%s\b' % next(iter(change))):
                     dc.replace(batch, **change)
-
-
-class TestAZeroWeightDeletesASample(Base):
-
-    def test_f_g_and_JtJp_are_those_of_the_batch_without_it(self):
-        """A per-sample full weight with a zero at sample ``j``, whose residual is not zero: ``f``, ``g`` and ``JtJp``
-        equal those of the batch with sample ``j`` deleted; with full weight 1 there, ``f`` is visibly another, by
-        the block-weighted ``|r_j|^2 / 2``. Three kinds, on a manifold frame (ragged) and the uniform frame (packed);
-        with no block weight and with one (K1 part 4: the two weights; the full weight written out on its jet axes and
-        edge, the values identical)."""
-        W, j = (5,), 2
-        frame = t3m.MANIFOLD.base_point(self.x).frame
-        self.centers = t3_orthogonal_representations(self.x.data)[1]          # the point at frame
-        v = t3m.MANIFOLD.randn(frame, entrywise=True).coordinates
-        xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=NPACK, n=4, r=4)
-        uframe = t3m.MANIFOLD.base_point(xu).frame
-        self.ucenters = tuple(ut3_orthogonal_representations(xu.data)[1][:2])  # the point at uframe
-        uv = t3m.MANIFOLD.randn(uframe, entrywise=True).coordinates
-        want = ('f', 'g', 'JtJp')
-        for kind in ('probe', 'apply', 'entries'):
-            for order in ORDERS[kind]:
-                m = len(order)
-                sample = sample_of(kind, self.rng, order, W)
-                y = self.data(kind, self.target, sample, order)
-                full = z_shapes(kind, order, W, ())
-                keep = [[False] * m + [True] + [False] * (len(s) - m - 1) for s in full]      # per sample
-                w = written_out(patterned(self.rng, full, keep, positive=True), full, (m,))
-                for a in w:
-                    a[(slice(None),) * m + (j,)] = 0.0
-                weight = of_type(kind, w)
-                rest = np.array([k for k in range(W[0]) if k != j])
-                cut = lambda a, start: np.take(a, rest, axis=start)
-                if kind == 'entries':
-                    sample_cut = tuple(a[rest] for a in sample)
-                else:
-                    sample_cut = [cut(a, m) for a in sample]
-                y_cut = [cut(a, m) for a in y] if kind == 'probe' else cut(y, m)
-                w_cut = [cut(a, m) for a in w] if kind == 'probe' else cut(weight, m)
-                for block in (None, block_of(kind, self.rng, order)):
-                    self.assert_deletes(kind, order, m, j, frame, v, uframe, uv, want, sample, y, w, weight,
-                                        sample_cut, y_cut, w_cut, block)
-
-    def assert_deletes(self, kind, order, m, j, frame, v, uframe, uv, want, sample, y, w, full, sample_cut, y_cut,
-                       w_cut, block):
-        """One block weight (``None`` or a table) on the batch with the zero, the batch without the sample, and the
-        batch with full weight 1 there."""
-        with_zero = batch_of(bfit, kind, order, sample, y, block_weight=block, full_weight=full)
-        deleted = batch_of(bfit, kind, order, sample_cut, y_cut, block_weight=block, full_weight=w_cut)
-        # the residual at j is not zero (the deletion is visible)
-        (r,), _ = bfit.fit_variables(frame.data, with_zero, ('r',), bfit.Plan(), centers=self.centers)
-        r_j = [np.take(a, j, axis=m) for a in r] if kind == 'probe' else np.take(r, j, axis=m)
-        self.assertGreater(min(float(np.max(np.abs(a))) for a in leaves(r_j)), 1e-3)
-        calls = [('ragged', frame.data, self.centers, v, with_zero, deleted),
-                 ('uniform', uframe.data, self.ucenters, uv, pack_batch(with_zero, NPACK),
-                  pack_batch(deleted, NPACK))]
-        for label, fr, centers, dirs, a_batch, b_batch in calls:
-            with self.subTest(kind=kind, order=order, layout=label, blocks=block is not None):
-                got, _ = bfit.fit_variables(fr, a_batch, want, bfit.Plan(), coordinates=dirs, centers=centers)
-                ref, _ = bfit.fit_variables(fr, b_batch, want, bfit.Plan(), coordinates=dirs, centers=centers)
-                for name, p, q in zip(want, got, ref):
-                    self.assertLess(relerr(p, q), 1e-13, name)
-                w_one = [a.copy() for a in w]
-                for a in w_one:
-                    a[(slice(None),) * m + (j,)] = 1.0
-                one = batch_of(bfit, kind, order, sample, y, block_weight=block,
-                                        full_weight=of_type(kind, w_one))
-                one = one if label == 'ragged' else pack_batch(one, NPACK)
-                (f_one,), _ = bfit.fit_variables(fr, one, ('f',), bfit.Plan(), centers=centers)
-                b_r_j = dense_oracle.weighted_two(kind, r_j, r_j, block, None)    # the block row placed by loops
-                term_j = 0.5 * sum(float(np.sum(a ** 2)) for a in leaves(b_r_j))  # full weight 1 at j
-                self.assertGreater(term_j, 1e-6 * float(got[0]))
-                self.assertLess(abs(float(f_one) - float(got[0]) - term_j), 1e-9 * term_j)
 
 
 class TestStackedDataAreSeparateFits(Base):
@@ -605,8 +491,7 @@ class TestStackedDataAreSeparateFits(Base):
                 axis = m + len(W)                                       # the C axis of each array
                 sample = sample_of(kind, self.rng, order, W)
                 y = self.data(kind, target, sample, order)              # F+W+C(+(N_i,)): one dataset per element
-                full = z_shapes(kind, order, W, C)
-                weight = of_type(kind, patterned(self.rng, full, [[True] * len(s) for s in full], positive=True))
+                weight = of_type(kind, [0.5 + self.rng.random(s) for s in z_shapes(kind, order, (), C)])
                 for block in (None, block_of(kind, self.rng, order)):
                     stacked, _ = bfit.fit_variables(frame, batch_of(bfit, kind, order, sample, y, block_weight=block,
                                                                        full_weight=weight), want, bfit.Plan(), coordinates=v,
@@ -615,7 +500,7 @@ class TestStackedDataAreSeparateFits(Base):
                     for c in range(C[0]):
                         with self.subTest(kind=kind, order=order, element=c, blocks=block is not None):
                             b_c = batch_of(bfit, kind, order, sample, element(kind, y, axis, c), block_weight=block,
-                                                    full_weight=element(kind, weight, axis, c))
+                                                    full_weight=element(kind, weight, m, c))
                             single, _ = bfit.fit_variables(tree_at(frame, c), b_c, want, bfit.Plan(), coordinates=tree_at(v, c),
                                                      centers=tree_at(centers, c))
                             f_elements.append(float(single[0]))
@@ -626,7 +511,7 @@ class TestStackedDataAreSeparateFits(Base):
                             # the other element's data give another f (a mix-up of the elements would show)
                             other = batch_of(bfit, kind, order, sample, element(kind, y, axis, 1 - c),
                                                       block_weight=block,
-                                                      full_weight=element(kind, weight, axis, 1 - c))
+                                                      full_weight=element(kind, weight, m, 1 - c))
                             (f_other,), _ = bfit.fit_variables(tree_at(frame, c), other, ('f',), bfit.Plan(), centers=tree_at(centers, c))
                             self.assertGreater(abs(float(f_other) - float(single[0])), 1e-3 * float(single[0]))
                     with self.subTest(kind=kind, order=order, layout='uniform', blocks=block is not None):
@@ -643,13 +528,13 @@ class TestStackedDataAreSeparateFits(Base):
 
 class TestUnbiasedOverEverySubset(Base):
 
-    def test_with_a_partly_broadcast_weight(self):
-        """``W = (2, 3)``, the full weight full on ``W``'s axis 0 only (and per slot), ``y`` constant over ``W`` or
+    def test_with_a_full_weight(self):
+        """``W = (2, 3)``, a full weight per slot and coordinate, ``y`` constant over ``W`` or
         full, with no block weight and with a block weight per slot: over every subset of two of the six samples
         (``take``), the mean of the drawn ``f`` and ``g`` is the full batch's, and the full ``f`` is the dense misfit
         (``weighted_residual_two``) while ``<g, p>`` is its central difference along a direction ``p`` in one Tucker
         core (exact: the misfit is quadratic along it). At the corewise point, whose ``g`` is the gradient in the
-        cores. K1 part 4: the full weight's edge of 1 and the ``y`` constant over ``W`` are written out (the values
+        cores. K1 part 4: the ``y`` constant over ``W`` is written out (the values
         identical; a ``y`` with a ``W`` of 1 is refused)."""
         W = (2, 3)
         n_w = len(W)
@@ -665,8 +550,7 @@ class TestUnbiasedOverEverySubset(Base):
                 else:
                     dense_sample = sample
                 full = z_shapes(kind, order, W, ())
-                keeps = [[True] * m + [True, False] + [False] * (kind == 'probe') for _ in full]
-                w = of_type(kind, written_out(patterned(self.rng, full, keeps, positive=True), full, (m + 1,)))
+                w = of_type(kind, [0.5 + self.rng.random(s) for s in z_shapes(kind, order, (), ())])
                 z_target = self.data(kind, self.target, sample, order)
                 ys = {'y full': z_target,
                       'y constant over W': of_type(kind, written_out(patterned(
@@ -675,7 +559,8 @@ class TestUnbiasedOverEverySubset(Base):
                 X = self.x.to_dense()
                 block = block_of(kind, self.rng, order)
                 misfit = lambda X, y, b: 0.5 * dense_oracle.sumsq(dense_oracle.weighted_residual_two(
-                    kind, dense_oracle.S_taylor(kind, X, dense_sample, order), y, b, w))
+                    kind, dense_oracle.S_taylor(kind, X, dense_sample, order), y, b,
+                    over_the_samples(kind, w, m, n_w)))
                 for (label, y), b in itertools.product(ys.items(), (None, block)):
                     with self.subTest(kind=kind, order=order, y=label, blocks=b is not None):
                         batch = batch_of(bfit, kind, order, sample, y, block_weight=b, full_weight=w)

@@ -390,8 +390,8 @@ f, g, mu = sampling_variables('probe', frame, ww, ('f', 'g', 'mu'), y=y, centers
 
 | | Where it is |
 | --- | --- |
-| Arguments with sample axes: the sample, `y`, a full weight, held variables, vectors and messages given for each sample | split along the first axis of `W`, wherever that sits in the array; one whose first sample axis is 1 is on every device |
-| The frame, the centers, the directions, the block weight | a copy on every device, which jax makes |
+| Arguments with sample axes: the sample, `y`, held variables, vectors and messages given for each sample | split along the first axis of `W`, wherever that sits in the array; one whose first sample axis is 1 is on every device |
+| The frame, the centers, the directions, the two weights | a copy on every device, which jax makes |
 | `f`, the norms, the blocks summed over the samples | on every device |
 | Whatever keeps `W` | split as the sample is |
 

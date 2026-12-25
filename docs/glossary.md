@@ -470,7 +470,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   `W`: they are contracted at once, and the axes before them are run in sequence, in less memory.
   [Many samples](sampling_variables.md#many-samples-some-at-once-the-rest-in-sequence)
 - **chunked batch** (`batch.chunked(B)`). A batch whose samples are folded into `W = (A, B)`, the last chunk filled up with
-  samples of weight zero. Under `Plan(chunk_ndim=1)` a fit contracts `B` of them at a time.
+  zero samples, which add nothing to a fit. Under `Plan(chunk_ndim=1)` a fit contracts `B` of them at a time.
   [Many samples in little memory](fitting_and_optimization.md#25-many-samples-in-little-memory)
 - **containment** (`probe ⊃ apply ⊃ entries`). `apply` is `probe` with the free mode contracted too; `entries` is
   `apply` with one-hot vectors. [How they relate](entries_apply_probe.md#2-how-they-relate-the-containment-hierarchy)
@@ -540,8 +540,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **residual** (`r`). `r = S(x) − y`, unweighted; a list of `d` arrays for probe kinds, jets for derivative kinds. Not a
   checker's `_residual`. [Measurement spaces](entries_apply_probe.md#5-measurement-spaces-for-fitting)
 - **residual weight** (`block_weight=`, `full_weight=`; `ω = b f`). The two weights of a fit, which multiply in the
-  misfit `½ Σ b² f² r²`: one number per block (a mode at a jet slot, for probe), and one per measured number. Unrelated to
-  edge weights (`weights`, `*Weights`).
+  misfit `½ Σ b² f² r²`: one number per block (a mode at a jet slot, for probe), and one per measured number of one
+  sample. They are the same for every sample; a weight on a sample is that sample rescaled. Unrelated to edge weights
+  (`weights`, `*Weights`).
   [The weights](fitting_and_optimization.md#46-the-weights-a-block-weight-and-a-full-weight)
 - **sample** (`sample=`; also: measurement). The measurement inputs: the input jets `ww`, one per mode (probe, apply;
   `affine_jet(ww, pp)` for the derivatives along `w + s p`), or the index (entries). Their stack is `W`.

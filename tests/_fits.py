@@ -21,7 +21,7 @@ The builders:
   both take the two weights by name (K1): ``block_weight``, **one value per block** (probe ``(d,)+F``, apply ``F``,
   entries ``()``: the form the tests were written in, a weight per mode and slot), passed straight in (``fit``) or
   converted with the data, ``k!`` times it, the ``k!`` table itself with none (``derivative_fit``); ``full_weight``
-  (``fit`` only), one value per measured number, ``z``'s shape with each ``W`` and ``C`` axis 1 or full;
+  (``fit`` only), one value per measured number of one sample, ``z``'s shape without ``W``, each ``C`` axis 1 or full;
 - :func:`shared_over` -- the same fit for a model stacked over ``C`` whose data are shared by every element: ``y`` and
   the full weight with size-1 ``C`` axes (a stacked model's data carry ``C``; the elements' models use the fit as
   built; a block weight has no ``C`` and is left as it is); :func:`at_element` the inverse, a stacked fit's data at one
@@ -125,7 +125,7 @@ def fit(
         regularizer=None,
         block_weight=None,                           # one value per block: probe (d,)+F, apply F, entries ();
                                                      #   None = ones
-        full_weight=None,                            # z's shape, each W and C axis 1 or full; None = ones
+        full_weight=None,                            # z's shape without W, each C axis 1 or full; None = ones
         order:        typ.Tuple[int, ...] = (),
 ) -> Fit:
     order = tuple(order)

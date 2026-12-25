@@ -7,6 +7,10 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **A full weight has no sample axes.** It is one number per measured number of one sample, the same for every sample: `F + C + (N_i,)` for a probe, `F + C` for an
+  apply, `C` for entries, in the batches, `sampling_variables` and the data metrics. Weights that differ from sample to sample are removed: rescale the sample instead,
+  for an apply one of its vectors and its data by `s`, for a probe with `d >= 2` every vector by `s^(1/(d-1))` and its data by `s`
+  (`docs/fitting_and_optimization.md` §4.6). A weight written with axes of 1 for the samples loses them.
 - **The sampling functions take `incoming_left=` and `incoming_right=`** in place of `left_boundary=` and `right_boundary=`: `entries`, `apply`, `probe`,
   their transposes and Hessians, on both layers, and `sampling_variables`. `to_dense`, `norm` and the others keep the old names. Besides `'ones'`,
   `'open'` and a vector, each takes a `BoundaryMessage`: its `plain`, `dot`, `tilde` and `tilde_dot` parts, as a neighbouring piece sends it. So a piece of a
@@ -548,7 +552,7 @@ All notable changes to T3Toolbox are documented here. The format follows
   at once, as before (`docs/sampling_variables.md`, "Many samples").
 - **A fit of many samples in little memory**: `newton_cg(geometry, batch.chunked(1000), x0, plan=fitting.Plan(chunk_ndim=1))` contracts 1000 samples at a time.
   `Plan` is a record of how the engine runs a fit; `newton_cg`, `mc_sgd`, `adam`, `gradient_descent`, `local_model` and `augmented_start` take it, and it reaches
-  every query, the display's included. `chunked` folds a batch's samples into `W = (A, B)` and fills the last chunk with samples of weight zero. In the backend
+  every query, the display's included. `chunked` folds a batch's samples into `W = (A, B)` and fills the last chunk with zero samples. In the backend
   `fit_variables` requires a `plan`: `Plan()` for the defaults (`docs/fitting_and_optimization.md` §2.5).
 - **Two more settings of `sampling_variables`**, which change its time and memory and not its result: `over_orders='loop'` or `'scan'`, how jets are
   multiplied (the default is by layout, as before), and `sites_at_once=True`, the per-site maps of the uniform layout on jax all at once

@@ -250,7 +250,7 @@ class TestTheJetLaw(Fixture):
 
 
 class TestTheGradientOfAWeightedFit(unittest.TestCase):
-    """On a drawn batch (``take``) with a weight per entry, zeros included: the corewise
+    """On a drawn batch (``take``) with a full weight, zeros included: the corewise
     transpose of ``batch.data_metric(r)`` is the gradient of the dense misfit ``1/2 sum omega**2 r**2``. Checked
     along a direction in one core at a time, where the misfit is quadratic in ``t`` (the tensor is linear in each
     core), so the central difference is exact to rounding."""
@@ -268,9 +268,11 @@ class TestTheGradientOfAWeightedFit(unittest.TestCase):
                 sample = [np.stack([rng.standard_normal(Wn + (n,)), rng.standard_normal(Wn + (n,))]) for n in SHAPE]
             shapes = [F + Wn + (n,) for n in SHAPE] if kind == 'probe' else [(F + Wn) if kind == 'apply' else Wn]
             y = [rng.standard_normal(s) for s in shapes]
-            weight = [0.5 + rng.random(s) for s in shapes]
+            m = len(order)
+            weight = [0.5 + rng.random(s[:m] + s[m + 1:]) for s in shapes]              # no sample axis
             for w in weight:
-                w.reshape(-1)[::5] = 0.0
+                w.reshape(-1)[::5] = 0.0 if kind != 'entries' else 0.7
+            over_W = [np.expand_dims(w, m) for w in weight]                             # as the dense oracle takes it
             y, weight = (y, weight) if kind == 'probe' else (y[0], weight[0])
             drawn = batch_of(bfit, kind, order, sample, y, full_weight=weight).take(indices)
             forward = (lambda T: T.entries(drawn.sample)) if kind == 'entries' else \
@@ -284,7 +286,7 @@ class TestTheGradientOfAWeightedFit(unittest.TestCase):
 
             def misfit(cores):
                 X = t3.TuckerTensorTrain(*cores).to_dense()
-                return dense_oracle.misfit_full(kind, X, dense_sample, drawn.y, drawn.full_weight, order)
+                return dense_oracle.misfit_full(kind, X, dense_sample, drawn.y, over_W if kind == 'probe' else over_W[0], order)
 
             for family, blocks in ((0, gB), (1, gG)):
                 for i in range(len(SHAPE)):

@@ -65,8 +65,8 @@ class TestThePrediction(tp.Case):
     """On numpy, for the plan and the chunk size returned."""
 
     def check(self, kind, layer, hessian, times_the_batch=None):
-        weights = tp.weights_of(kind, 20000)                         # with a full weight of its own, chunking adds no view
-        batch, x = tp.on_layer(layer, tp.batch_of(kind, 20000, tp.point(), **weights), tp.point())
+        n = tp.samples(kind, 20000, 16384)
+        batch, x = tp.on_layer(layer, tp.batch_of(kind, n, tp.point(), **tp.weights_of(kind)), tp.point())
         holds = times_the_batch is None                              # the memory binds, or only the cap on the working memory
         memory, enough = (1e9, 5e6) if holds else (times_the_batch * bytes_of_batch(batch), None)
         plan, B, account = fitting.plan_within(t3m.MANIFOLD, batch, x, memory, hessian=hessian, enough=enough)
@@ -175,12 +175,10 @@ class TestTheChoice(tp.Case):
     def total(self, B, hold):
         """The memory of a fit, written out."""
         batch = self.batch if B is None else self.batch.chunked(B)
-        weight = 0 if batch.full_weight is None or self.batch.full_weight is not None else \
-            bytes_of(batch.full_weight) // batch.full_weight.shape[0]      # the padding's weight: a view, the same for each jet order
         samples, chunk_size = batch.n_measurements, self.N if B is None else B
         query = {k: fixed + slope * chunk_size for k, (fixed, slope) in self.LINES[hold].items()}
         held = self.HELD * samples * hold
-        return bytes_of(batch.sample, batch.y) + weight + held + max(query.values())
+        return bytes_of(batch.sample, batch.y) + held + max(query.values())
 
     def test_against_a_search(self):
         """The largest chunk that fits with either list, with the hold list where it fits; so more memory, no smaller a chunk."""
@@ -215,28 +213,38 @@ class TestTheChoice(tp.Case):
         with self.assertRaises(ValueError) as caught:
             self.choose(1000)
         numbers = [int(a.replace(',', '')) for a in re.findall(r'\d[\d,]*\d|\d', str(caught.exception))]
-        padding = least - (700 + 80 * 16) - batch                    # 1000 samples in chunks of 16: 8 more, and a weight
+        padding = least - (700 + 80 * 16) - batch                    # 1000 samples in chunks of 16: 8 more
         self.assertEqual(numbers, [1000, batch, 16, least, 16, padding, 16])
-        self.assertNotIn('multiple', str(caught.exception))          # the batch alone is too large, padded or not
         with self.assertRaisesRegex(ValueError, 'plan_within: hessian must be'):
             self.choose(INF, hessian='newton')
 
     def test_only_the_padding_does_not_fit(self):
-        """An odd number of samples, and a budget that holds the batch and not its padding: no chunk of one sample. The way out that
-        the message names works."""
+        """An odd number of samples, and a budget with room for the smallest plan but for the padded samples: refused, with no chunk of
+        one sample; and with no padding it fits."""
         def alone():
             return bytes_of(self.batch.sample, self.batch.y)
         self.batch = tp.batch_of('apply', 1001, self.x)
-        memory, padding = alone() + 1000, self.total(16, False) - (700 + 80 * 16) - alone()
+        query = 700 + 80 * 16
+        padding = self.total(16, False) - query - alone()             # 7 samples
+        self.assertEqual(padding, 7 * alone() / 1001)
+        memory = int(alone() + query + padding // 2)
         self.assertLess(self.total(1, False), memory)                 # B = 1 would fit
         with self.assertRaises(ValueError) as caught:
             self.choose(memory)
         for part in ('no plan fits in {:,} bytes'.format(memory), 'batch alone takes {:,}'.format(alone()),
-                     'in chunks of 16, would take {:,}'.format(int(self.total(16, False))), 'chunks of 16 adds {:,}'.format(int(padding)),
-                     'a larger memory, or a number of samples that is a multiple of a chunk size'):
+                     'in chunks of 16, would take {:,}'.format(int(self.total(16, False))), 'chunks of 16 adds {:,}'.format(int(padding))):
             self.assertIn(part, str(caught.exception))
-        self.batch = self.batch.take(np.arange(992))                  # 31 chunks of 32
-        self.assertEqual(self.choose(memory)[1], 32)
+        self.batch = self.batch.take(np.arange(992))                  # 62 chunks of 16
+        self.assertIsNotNone(self.choose(memory)[1])
+
+    def test_a_batch_that_cannot_be_padded(self):
+        """Entries: of the chunk sizes only those that divide the number of samples, and a refusal that says so."""
+        self.batch = tp.batch_of('entries', 992, self.x)              # 992 = 31 * 32
+        seen = {self.choose(memory)[1] for memory in np.linspace(self.total(16, False), self.total(None, True), 60)}
+        self.assertEqual(seen, {16, 32, None})
+        self.batch = self.batch.take(np.arange(991))
+        with self.assertRaisesRegex(ValueError, 'on the whole batch at once.*powers of 2 that divide its 991 samples'):
+            self.choose(1000)
 
     @unittest.skipUnless(jax_available, 'needs jax')
     def test_a_mesh_is_refused(self):

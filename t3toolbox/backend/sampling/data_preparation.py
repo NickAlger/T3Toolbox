@@ -36,6 +36,9 @@ Three kinds of preparation, in the order in which they are usually applied:
   data (one block per mode and slot for the probe kind, per slot for the others), and a weight that is the
   filtered inverse of those norms, so that every block counts about equally in the misfit. Only the loss changes.
 
+A weight on a sample, by which some samples count more than others or not at all, needs no function: it is that sample
+rescaled (``docs/fitting_and_optimization.md``, section 4.6, "A weight on a sample").
+
 The block norms are also the diagnostic: norms that fall or grow by a constant factor from one order to the next
 say that the directions are too short or too long. Rescale the lengths first and equalize after: the floor of the
 equalizing weight is relative to the largest block, so it can only tell a block that is zero from a block that is

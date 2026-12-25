@@ -916,7 +916,8 @@ def _numpy_set(out: NDArray, where: Tuple[NDArray, ...], values: NDArray) -> NDA
 # of a value of the type of z (one per mode of a tuple, or the one packed array whole, its mode axis leading), each
 # with its block row (the whole table for a packed array), its full weight's array, the number of mode-edge axes
 # after its stacks and the number of mode axes before its jets; _with_K places the stack of directions K in the full
-# weight, which never carries it (the block weight needs no placement: K comes after W, behind its axes). Every
+# weight, which never carries it (the block weight needs no placement: K comes after W, behind its axes). The full
+# weight reaches a step with an axis of 1 for each of W, put there by the engine, and an open leg's axis among them. Every
 # product of a weight is jets._metric's.
 
 def _modes(
@@ -971,17 +972,8 @@ def _with_K(
     (a probe full weight packed, or given as one array) and 0 for each array of a tuple or a list and for apply and
     entries. A weight is constant over the directions; ``K`` is the engine's to place, never the caller's. The block
     weight is not placed: it sits on the leading axes, before ``W`` and ``K``.'''
-    if full_weight is None or lens.K == 0:
-        return full_weight
-
-    def placed(omega, lead):
-        shape = tuple(np.shape(omega))
-        at = lead + lens.P + lens.W
-        xnp, _, _ = get_backend(False, tree_contains_jax(omega))
-        return xnp.reshape(omega, shape[:at] + (1,) * lens.K + shape[at:])
-    if kind == 'probe' and isinstance(full_weight, (tuple, list)):
-        return tuple(placed(omega, 0) for omega in full_weight)
-    return placed(full_weight, 1 if kind == 'probe' else 0)
+    lead = 1 if kind == 'probe' and not isinstance(full_weight, (tuple, list)) else 0
+    return jets._with_axes_of_1(full_weight, lead + lens.P + lens.W, lens.K)
 
 
 def _weighted_sum(

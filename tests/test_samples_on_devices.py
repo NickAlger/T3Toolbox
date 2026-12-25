@@ -76,7 +76,7 @@ class OnDevices(unittest.TestCase):
         order = arguments.pop('order')
         frame, tail = (tuple(frame[:-2]), tuple(frame[-2:])) if packed else (tuple(frame), ())
         m = len(order)
-        axes = dict(sample=m + packed, y=m + (packed and kind == 'probe'), full_weight=m + (packed and kind == 'probe'))
+        axes = dict(sample=m + packed, y=m + (packed and kind == 'probe'))
         return case, tail, order, axes, dict(arguments, frame=frame, sample=sample)
 
     def put(self, mesh, axes, arrays):
@@ -159,20 +159,6 @@ class TestTheIdentity(OnDevices):
                     self.check('probe', tail, order, axes, arrays, ('f', 'z', 'g', 'JtJp', 'Kp', 'Jp'),
                                axis_of_W('probe', make, order), ((self.four, 'eager', dict(chunk_ndim=0)),))
 
-    def test_a_weight_shared_by_the_samples(self):
-        """A first sample axis of 1 is not split; the second may be 1 too."""
-        for make in MAKERS:
-            for kind in KINDS:
-                for which in ((0,), (0, 1)):
-                    with self.subTest(make=make.__name__, kind=kind, axes_of_size_1=which):
-                        case, tail, order, axes, arrays = self.case(make, kind, '_manifold')
-                        at = axes['full_weight']
-                        cut = lambda a: a[(slice(None),) * at + tuple(slice(0, 1) if j in which else slice(None) for j in (0, 1))]
-                        weight = arrays['full_weight']
-                        arrays['full_weight'] = tuple(map(cut, weight)) if isinstance(weight, (tuple, list)) else cut(weight)
-                        self.check(kind, tail, order, axes, arrays, ('f', 'g', 'JtJp'), lambda name: None,
-                                   ((self.four, 'eager', dict(chunk_ndim=1)),))
-
     def test_held_variables(self):
         """Split when they come out, split when they go back in, eager and jitted; a held sum comes back as it was given."""
         names = ('xi', 'mu', 'nu', 'eta', 'r', 'V_tilde', 'f')
@@ -254,20 +240,12 @@ class TestNoSampleMoves(OnDevices):
                     ('numpy', r'sample', dict(sample=arrays['sample'])),
                     ('on one device', r'sample', dict(sample=on_one(arrays['sample']))),
                     ('split along the second sample axis', r'y', dict(y=put(arrays['y'], W + 1))),
-                    ('a copy on every device', r'full_weight', dict(full_weight=put(arrays['full_weight'], None))),
+                    ('a copy on every device', r'y', dict(y=put(arrays['y'], None))),
                     ('split over two devices', r'y', dict(y=self.place(self.two, arrays['y'], W))),
                     ('held, on one device', r"held\['mu'\]", dict(held=HeldVariables(mu=on_one(mu)))),
                     ('one vector per sample', r'incoming_left', dict(incoming_left=jnp.ones((4, 4) + tis.C + (case.ends['left'][0],))))):
                 with self.subTest(make=make.__name__, what=what), self.assertRaisesRegex(ValueError, ': ' + name + '.*device_put'):
                     run(**changes)
-
-    def test_a_weight_of_one_sample_split_along_the_next_axis(self):
-        case, tail, order, axes, arrays = self.case(uniform_case, 'apply', '_manifold', (4, 4))
-        weight = arrays['full_weight'][:, :1]
-        placed = self.put(self.four, axes, arrays)
-        with self.assertRaisesRegex(ValueError, 'full_weight.*same on every device'):
-            self.call('apply', tail, order, ('f',), dict(placed, full_weight=jax.device_put(weight, split_at(self.four, 2))),
-                      mesh=self.four)
 
     def test_a_mesh_that_does_not_fit(self):
         for W in ((6, 2), ()):
@@ -299,7 +277,7 @@ class TestAFit(OnDevices):
     def split_batch(self, layer, batch, mesh):
         m = len(batch.order)
         lead = layer == 'uniform'
-        W = dict(sample=m + lead, y=m + (lead and batch.kind == 'probe'), full_weight=m + (lead and batch.kind == 'probe'))
+        W = dict(sample=m + lead, y=m + (lead and batch.kind == 'probe'))
         put = lambda value, axis: jax.tree_util.tree_map(lambda a: jax.device_put(jnp.asarray(a), split_at(mesh, axis)), value)
         return tp.dc.replace(batch, **{name: put(getattr(batch, name), axis) for name, axis in W.items()
                                        if getattr(batch, name) is not None})
@@ -312,7 +290,7 @@ class TestAFit(OnDevices):
             with self.subTest(layer=layer, kind=kind, hessian=hessian, use_jit=use_jit):
                 np.random.seed(0)
                 target, x = tp.point(), tp.point()
-                batch, x = tp.on_layer(layer, tp.batch_of(kind, 32, target, noise=0.05, **tp.weights_of(kind, 32)), x)
+                batch, x = tp.on_layer(layer, tp.batch_of(kind, 32, target, noise=0.05, **tp.weights_of(kind)), x)
                 batch = batch.chunked(4)                                                             # W = (8, 4)
                 fit = lambda batch, **options: optimizers.newton_cg(t3m.MANIFOLD, batch, x, max_newton=2, hessian=hessian, **options)
                 want, expected = fit(batch)

@@ -314,17 +314,17 @@ def _refusal_rows():
          TypeError, 'y'),
         ('the engine, probe full weight', 'one array',
          lambda: sv.sampling_variables('probe', fr.data, ww, ('r',), y=[np.zeros((2, N)) for N in SHAPE],
-                                       full_weight=np.ones((3, 1, 6)), centers=var), TypeError, 'full weight'),
+                                       full_weight=np.ones((3, 6)), centers=var), TypeError, 'full weight'),
         ('the engine, apply y', 'a tuple', lambda: sv.sampling_variables('apply', fr.data, ww, ('r',),
                                                                          y=[np.zeros(2)], centers=var), TypeError, 'y'),
         ('the engine, entries y', 'a list', lambda: sv.sampling_variables('entries', fr.data, idx, ('r',),
                                                                           y=[np.zeros(7)], centers=var), TypeError, 'y'),
         ('the batch', 'a packed probe y', lambda: ProbeBatch((), ww, np.ones((3, 2, 6))), TypeError, 'y'),
         ('_check_against_z', 'a probe object as one array',
-         lambda: packing._check_against_z('probe', np.ones((3, 2, 4)), ((2, 4), (2, 5), (2, 6)), (0,), ('W',),
+         lambda: packing._check_against_z('probe', np.ones((3, 2, 4)), ((2, 4), (2, 5), (2, 6)), (0,),
                                           'the full weight', ''), TypeError, 'full weight'),
         ('_check_against_z', 'an apply object as a list',
-         lambda: packing._check_against_z('apply', [np.ones(2)], (2,), (0,), ('W',), 'the full weight', ''),
+         lambda: packing._check_against_z('apply', [np.ones(2)], (2,), (0,), 'the full weight', ''),
          TypeError, 'full weight'),
         ('t3_probe_ambient_transpose', 'ww one packed array',
          lambda: probing.t3_probe_ambient_transpose(packed_ww, [np.ones((2, 4))] * 3), TypeError, 'ww'),
@@ -710,7 +710,7 @@ class TestTheUniformBackend(unittest.TestCase):
 
     def test_E3_E4_the_data_and_the_full_weight(self):
         packed_ww = packing.pack_vectors(self.ww, N=7)
-        full = [0.5 + self.rng.random(self.W + (n,)) for n in self.SHAPE]
+        full = [0.5 + self.rng.random(n) for n in self.SHAPE]
         (want,) = sv.sampling_variables('probe', self.x.data, self.ww, ('f',), y=self.y, full_weight=full)
         packed = dict(y=packing.pack_vectors(self.y, N=7), full_weight=packing.pack_vectors(full, N=7))
         for name, named, ragged in (('y', 'y', self.y), ('full_weight', 'full weight', full)):
@@ -1175,7 +1175,7 @@ class TestTheUniformBackend(unittest.TestCase):
 
     # -------------------------------------------------------------------- pack_batch, the oracle, the batch: B, O, W
     def test_B1_B2_pack_batch(self):
-        y, full = list(self.y), [0.5 + self.rng.random(self.W + (n,)) for n in self.SHAPE]
+        y, full = list(self.y), [0.5 + self.rng.random(n) for n in self.SHAPE]
         good = dict(sample=list(self.ww), y=y, full_weight=full)
         for member in ('sample', 'y', 'full_weight'):
             arguments = dict(good, **{member: packing.pack_vectors(good[member], N=7)})
@@ -1190,7 +1190,7 @@ class TestTheUniformBackend(unittest.TestCase):
         ragged = ProbeBatch((), list(self.ww), list(self.y))
         want = bfit.fit_variables(self.x.data, ragged, ('y_block_norm_sq',), bfit.Plan())[0][0]
         for member in ('y', 'full_weight'):
-            value = list(self.y) if member == 'y' else [np.ones(self.W + (n,)) for n in self.SHAPE]
+            value = list(self.y) if member == 'y' else [np.ones(n) for n in self.SHAPE]
             with self.subTest(member=member):
                 self.refused(TypeError, member, lambda: dc.replace(packed, **{member: value}))
         got = bfit.fit_variables(self.u.data, pack_batch(ragged, 7), ('y_block_norm_sq',), bfit.Plan())[0][0]           # the fix, run

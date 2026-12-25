@@ -1077,7 +1077,7 @@ class TestDispatch(unittest.TestCase):
         """Shapes are static, so the checkers of a sample, its data and its two weights run on tracers: a good input
         passes inside a jitted function, a wrong one raises its ``ValueError`` while the function is traced. Input
         jets at ``(2,)`` for probe and apply; an index with no jets for entries. Since K1 part 4 the batch's ``check``
-        (``check_weight`` is deleted): a full weight per sample and a block weight, each refused at a wrong shape."""
+        (``check_weight`` is deleted): a full weight and a block weight, each refused at a wrong shape."""
         import t3toolbox.backend.sampling.jets as jets
         from t3toolbox.backend.optimization.fitting import ProbeBatch
         rng = np.random.default_rng(0)
@@ -1088,7 +1088,7 @@ class TestDispatch(unittest.TestCase):
         index = tuple(jnp.asarray(np.stack([rng.integers(0, n, size=W) for n in shape])))
         y_probe = [jnp.zeros((3,) + W + (n,)) for n in shape]
         y_apply = jnp.zeros((3,) + W)
-        w_probe, w_apply = [jnp.ones((3, 1, n)) for n in shape], jnp.ones((3, 1))   # full weights: W of 1
+        w_probe, w_apply = [jnp.ones((3, n)) for n in shape], jnp.ones(3)      # full weights: no W
         blocks = {'probe': jnp.ones((3, 3)), 'apply': jnp.ones(3), 'entries': jnp.ones(())}
         bad_y = {'probe': [jnp.zeros((3, 5, n)) for n in shape], 'apply': jnp.zeros((3, 5)), 'entries': jnp.zeros(5)}
 
@@ -1097,7 +1097,7 @@ class TestDispatch(unittest.TestCase):
             return jnp.zeros(())
 
         for kind, order, sample, y, weight in (('probe', (2,), line, y_probe, w_probe), ('apply', (2,), line, y_apply, w_apply),
-                                               ('entries', (), index, jnp.zeros(W), jnp.ones((1,)))):
+                                               ('entries', (), index, jnp.zeros(W), jnp.ones(()))):
             with self.subTest(kind=kind):
                 b = blocks[kind]
                 jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, full, b))(sample, y, weight, b)
@@ -1106,7 +1106,7 @@ class TestDispatch(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, r'y(\[0\])? and sample\[0\] disagree on W'):
                     jax.jit(lambda sample, y, full, b: check(kind, order, sample, bad_y[kind], full, b))(
                         sample, y, weight, b)
-                bad_full = [jnp.ones((3,))] * 3 if kind == 'probe' else jnp.ones((3,))    # probe: d arrays
+                bad_full = y                                                 # one per sample (probe: d arrays)
                 with self.assertRaisesRegex(ValueError, 'full_weight'):
                     jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, bad_full, b))(
                         sample, y, weight, b)
@@ -2878,17 +2878,17 @@ class TestDispatch(unittest.TestCase):
                 self.assertLess(norm(np.asarray(a) - np.asarray(b)), 1e-10 * max(norm(np.asarray(b)), 1.0))
 
         # ... and the weight's SHAPE is structure (M2, the data-metric plan section 4): the same weight given as a full
-        # weight written out full on W (K1 part 4: the block weight's numbers, in place of the block weight), where the
-        # block weight had no W, is a new program (with the same numbers); another value of that shape is not.
-        def build_on_W(seed, scale):
+        # weight written out on the edge (K1 part 4: the block weight's numbers, in place of the block weight), is a new
+        # program (with the same numbers); another value of that shape is not.
+        def build_on_the_edge(seed, scale):
             np.random.seed(seed)
             x = t3.TuckerTensorTrain.randn(SH, TK, TT)
             x = t3.TuckerTensorTrain(tuple(jnp.asarray(c) for c in x.data[0]),
                                      tuple(jnp.asarray(c) for c in x.data[1]))
             y = [jnp.asarray(np.random.randn(*np.shape(z))) for z in dd.forward(x, 'probe', ww, pp, ORDER)]
             batch = F.old_vocabulary('probe_derivatives', (ww, pp), y, tuple(x.shape), ORDER, weight)
-            b = jnp.asarray(batch.block_weight)                           # (d,) + F: the block weight, no W
-            full = [scale * jnp.broadcast_to(b[i][:, None, None], np.shape(y_i)) for i, y_i in enumerate(batch.y)]
+            b = jnp.asarray(batch.block_weight)                           # (d,) + F: the block weight
+            full = [scale * jnp.broadcast_to(b[i][:, None], (ORDER + 1, n)) for i, n in enumerate(SH)]
             return fitting.local_model(t3m.MANIFOLD, F.frontend_batch(dc.replace(batch, block_weight=None, full_weight=full), x), x)
 
         traces = [0]
@@ -2899,9 +2899,9 @@ class TestDispatch(unittest.TestCase):
         block = build(1, weight)
         p = t3m.MANIFOLD.randn(block.frame)
         on_block = Hmatvec3(block, p)
-        on_W = Hmatvec3(build_on_W(1, 1.0), p)
+        on_W = Hmatvec3(build_on_the_edge(1, 1.0), p)
         self.assertEqual(traces[0], 2, 'a weight full on W where it had size 1 is a new shape: one new program')
-        jax.block_until_ready(Hmatvec3(build_on_W(1, 2.0), p).tucker_coordinates[0])
+        jax.block_until_ready(Hmatvec3(build_on_the_edge(1, 2.0), p).tucker_coordinates[0])
         self.assertEqual(traces[0], 2, 'a new value of the same weight shape recompiled')
         for a, b in zip(jax.tree_util.tree_leaves(on_W.coordinates), jax.tree_util.tree_leaves(on_block.coordinates)):
             self.assertLess(norm(np.asarray(a) - np.asarray(b)), 1e-10 * max(norm(np.asarray(b)), 1.0))
@@ -4271,7 +4271,7 @@ class TestPlanUnderJit(unittest.TestCase):
         import test_plan as tp
         for kind in tp.KINDS:
             for layer in tp.LAYERS:
-                batch, _ = tp.on_layer(layer, tp.batch_of(kind, 11, tp.point()), tp.point())
+                batch, _ = tp.on_layer(layer, tp.batch_of(kind, tp.samples(kind, 11, 4), tp.point()), tp.point())
                 on_jax = jax.tree_util.tree_map(jnp.asarray, batch)
                 want = jax.tree_util.tree_leaves(batch.chunked(4))
                 for how, chunked in (('eager', lambda b: b.chunked(4)), ('jit', jax.jit(lambda b: b.chunked(4)))):
@@ -4315,7 +4315,7 @@ class TestPlanWithinOnJax(unittest.TestCase):
     def check(self, kind, layer, hessian, times_the_batch=None):
         import test_plan as tp
         import test_plan_within as tw
-        batch, x = tp.on_layer(layer, tp.batch_of(kind, 3000, tp.point()), tp.point())
+        batch, x = tp.on_layer(layer, tp.batch_of(kind, tp.samples(kind, 3000, 1024), tp.point()), tp.point())
         on_jax = jax.tree_util.tree_map(jnp.asarray, (batch, x))
         holds = times_the_batch is None                              # the memory binds, or only the cap on the working memory
         memory, enough = (1e9, 3e6) if holds else (times_the_batch * tw.bytes_of_batch(batch), None)
@@ -5035,7 +5035,7 @@ class TestTheProgramIsTheSameInD(unittest.TestCase):
             y = (packing.pack_vectors([rng.standard_normal((2, 3, n)) for n in shape], self.N) if kind == 'probe'
                  else rng.standard_normal((2, 3)))
             block = rng.standard_normal((d, 2) if kind == 'probe' else (2,))
-            full = (packing.pack_vectors([rng.standard_normal((2, 1, n)) for n in shape], self.N)
+            full = (packing.pack_vectors([rng.standard_normal((2, n)) for n in shape], self.N)
                     if kind == 'probe' else None)
         return frame_data, V, H, (Vc, Hc), sample, y, block, full, order
 

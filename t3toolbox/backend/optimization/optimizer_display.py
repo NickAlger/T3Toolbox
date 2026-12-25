@@ -28,7 +28,7 @@ The relative-error table is ``‖ω⊙r_b‖ / ‖ω⊙y_b‖`` per block ``b``,
 ``<y, M y>`` (``r_block_norm_sq`` at the model's frame with its ``held``, ``y_block_norm_sq``), ``M`` the data metric: the
 per-block recovery error under the fit's own weights. A draw's scale is in both sums and cancels, and so does the block
 weight, one number per block (a block weighted zero shows ``—``); a full weight constant within each block cancels too
-(the plain ``‖r_b‖ / ‖y_b‖``); a sample weighted zero counts in neither. The errors have
+(the plain ``‖r_b‖ / ‖y_b‖``); a zero sample counts in neither. The errors have
 the block shape: ``(d,) + F`` for probe (modes, then the jet axes ``F``), ``F`` for apply, ``()`` for entries; the
 records keep them in that shape. The printed layout follows the jet shape ``order`` (D4: given, never read off the
 model): with at most one jet variable it is one table: modes in rows and the orders in columns

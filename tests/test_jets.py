@@ -120,13 +120,13 @@ TO_DERIVATIVES = {'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply
 
 def dual_by_loops(jet, block, full, order):
     """``dual[k] = block[order - k]**2 * full[order - k]**2 * jet[order - k]`` by a loop over every index of one array
-    (the full weight read at 0 on its axes of 1): the definition of the dual jet, written out."""
+    (the full weight, ``F`` and the edge, read there): the definition of the dual jet, written out."""
     m = len(order)
     out = np.empty(np.shape(jet))
     for idx in np.ndindex(np.shape(jet)):
         src = tuple(n - k for n, k in zip(order, idx[:m])) + tuple(idx[m:])
         b = 1.0 if block is None else float(block[src[:m]])
-        f = 1.0 if full is None else float(full[tuple(0 if s == 1 else i for s, i in zip(full.shape, src))])
+        f = 1.0 if full is None else float(full[src[:len(order)] + src[len(order) + jet.ndim - full.ndim:]])
         out[idx] = b * b * f * f * jet[src]
     return out
 
@@ -159,7 +159,7 @@ def assert_refused(test, error, words, call):
 class TestDualJet(unittest.TestCase):
     """K1 part 3: the four converters (``probe_jet_to_dual_jet``, ``apply_jet_to_dual_jet`` and their inverses), each
     against the definition written out by loops, with a block weight drawn at random (no two slots of a jet axis
-    equal: a weight applied after the flip would show) and a full weight with ``W`` and ``K`` axes of 1; sizes distinct
+    equal: a weight applied after the flip would show) and a full weight, the same over ``W`` and ``K``; sizes distinct
     and coinciding; the pairing law; the round trip; a zero weight; the refusals of the design note's §4.5."""
 
     CASES = (((2,), (4,), (2,), (5, 6, 7)), ((2, 1), (3,), (), (4, 5)), ((2,), (3,), (3,), (3, 3, 3)),
@@ -169,7 +169,7 @@ class TestDualJet(unittest.TestCase):
         F = F_of(order)
         jet = [rng.standard_normal(F + W + K + (N,)) for N in Ns]
         block = 0.5 + rng.random((len(Ns),) + F)
-        full = [0.5 + rng.random(F + (1,) * len(W) + (1,) * len(K) + (N,)) for N in Ns]
+        full = [0.5 + rng.random(F + (N,)) for N in Ns]
         return jet, block, full
 
     def test_the_dual_jet_is_the_weights_then_the_flip(self):
@@ -289,9 +289,6 @@ class TestDualJet(unittest.TestCase):
             'a probe full weight of a lower rank, sizes coinciding (it would broadcast on the edge)':
                 (ValueError, 'full weight', lambda: jets.probe_jet_to_dual_jet(
                     (2,), [rng.standard_normal((3, 4, 3))] * 2, None, [np.ones(3)] * 2)),
-            'an apply full weight of a lower rank, sizes coinciding (it would broadcast on W)':
-                (ValueError, 'full weight', lambda: jets.apply_jet_to_dual_jet(
-                    (2,), rng.standard_normal((3, 3)), None, np.ones(3))),
         }
         for label, (error, words, call) in cases.items():
             with self.subTest(case=label):
@@ -423,20 +420,20 @@ class TestTheDerivativeBlockWeight(unittest.TestCase):
         for kind, d, Ns in (('apply', None, None), ('probe', 2, (5, 6))):
             if kind == 'apply':
                 z_t, y_d = [rng.standard_normal(F + W)], [rng.standard_normal(F + W)]
-                b_d, full = 0.5 + rng.random(F), [0.5 + rng.random(F + W)]
+                b_d, full = 0.5 + rng.random(F), [0.5 + rng.random(F)]
                 y_t, b_t, _ = jets.prepare_apply_derivative_data(order, y_d[0], b_d)
                 y_t, rows_d, rows_t = [y_t], [b_d], [b_t]
             else:
                 z_t = [rng.standard_normal(F + W + (N,)) for N in Ns]
                 y_d = [rng.standard_normal(F + W + (N,)) for N in Ns]
-                b_d, full = 0.5 + rng.random((d,) + F), [0.5 + rng.random(F + (1,) + (N,)) for N in Ns]
+                b_d, full = 0.5 + rng.random((d,) + F), [0.5 + rng.random(F + (N,)) for N in Ns]
                 y_t, b_t, _ = jets.prepare_probe_derivative_data(order, y_d, b_d)
                 rows_d, rows_t = list(b_d), list(b_t)
             in_derivatives = in_taylor = 0.0
             for i in range(len(z_t)):
                 for idx in np.ndindex(z_t[i].shape):
                     k = idx[:len(order)]
-                    f = full[i][tuple(0 if s == 1 else j for s, j in zip(full[i].shape, idx))]
+                    f = full[i][k + idx[len(order) + len(W):]]
                     in_derivatives += (rows_d[i][k] * f * (fact[k] * z_t[i][idx] - y_d[i][idx])) ** 2
                     in_taylor += (rows_t[i][k] * f * (z_t[i][idx] - y_t[i][idx])) ** 2
             with self.subTest(kind=kind):
@@ -808,7 +805,7 @@ class TestTheCarriedRefusals(unittest.TestCase):
         order, F = (2,), (3,)
         y = [rng.standard_normal(F + (7, N)) for N in SHAPE]                       # probe data, F + W + (Ni,)
         ya = rng.standard_normal(F + (7,))                                          # apply data, F + W
-        full = [np.ones(F + (1, N)) for N in SHAPE]                                 # a full weight, a W of 1
+        full = [np.ones(F + (N,)) for N in SHAPE]                                    # a full weight
         ww = [rng.standard_normal((7, N)) for N in SHAPE]
         packed, pv = packing.pack_vectors(y), ut3.PackedVectors.pack(y)
         unpack = '; for one packed array use packing.unpack_vectors(packed, mode_sizes); got one array (uniform)'

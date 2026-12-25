@@ -357,7 +357,7 @@ class TestTheOracle(Fixture):
         F = box(order)
         shapes = [F + Wn + (n,) for n in SHAPE] if kind == 'probe' else [(F + Wn) if kind == 'apply' else Wn]
         y = [self.rng.standard_normal(s) for s in shapes]
-        weight = [0.5 + self.rng.random(s) for s in shapes]          # per entry: a full edge for probe
+        weight = [0.5 + self.rng.random(F + s[len(F) + len(Wn):]) for s in shapes]     # no samples; a full edge for probe
         return (y, weight) if kind == 'probe' else (y[0], weight[0])
 
     def query(self, kind, order, base, centers, sample, y, weight, directions):
@@ -387,8 +387,8 @@ class TestTheOracle(Fixture):
 
     def test_the_input_law(self):
         law, blocks = self.law, lambda pair: (self.law.tucker_dual(pair[0]), tuple(pair[1]))
-        for kind, base_name in itertools.product(KINDS, ('frame', 'point')):
-            order = () if kind == 'entries' else (2,)
+        for kind, base_name in itertools.product(('probe', 'apply'), ('frame', 'point')):     # not entries: there the law
+            order = (2,)                                                                       #   weighs each sample
             sample = self.full_sample(kind, order)
             y, weight = self.data(kind, order, (6,))
             base = self.frame if base_name == 'frame' else self.x.data
@@ -396,12 +396,8 @@ class TestTheOracle(Fixture):
             centers = self.centers if base_name == 'frame' else None
             moved_centers = law.coordinates(centers) if base_name == 'frame' else None
             directions = self.directions(base_name)
-            drawn_index = None if kind != 'entries' else tuple(m[self.INDICES] for m in sample)
-            meas = self.measurement(kind, drawn_index)
-            dual = law.V if kind == 'probe' else ((lambda c: c) if kind == 'apply' else
-                                                   (lambda c: law.entries_dual(c, sample)))
-            moved_y = law.V_star(y) if kind == 'probe' else (y if kind == 'apply' else law.entries(y, sample))
-            moved_weight = dual(weight)
+            meas = self.measurement(kind, None)
+            moved_y, moved_weight = (law.V_star(y), law.V(weight)) if kind == 'probe' else (y, weight)
 
             def move_out(out):
                 f, g, JtJp, Jp_norm_sq, Kp, Jp, r, rb, yb, fres = out
@@ -410,7 +406,7 @@ class TestTheOracle(Fixture):
                 with safety.unsafe():
                     assert_law(self, lambda b, c, s, y, w, dd: self.query(kind, order, b, c, s, y, w, dd),
                                (base, centers, sample, y, weight, directions),
-                               (moved_base, moved_centers, sample if kind == 'entries' else law.inputs(sample), moved_y, moved_weight,
+                               (moved_base, moved_centers, law.inputs(sample), moved_y, moved_weight,
                                 self.moved_directions(law, directions)), move_out, rtol=1e-11)
 
     def test_the_jet_law(self):
@@ -495,7 +491,7 @@ class TestTheEngineTypeColumn(Fixture):
             sample = self.sample(kind, order)
             y = [self.rng.standard_normal(F + W + (n,)) for n in SHAPE] if kind == 'probe' else \
                 self.rng.standard_normal(F + W)
-            weight = jax_free_like(self.rng, y)
+            weight = full_weight_for(self.rng, F, y)
             base = self.frame if base_name == 'frame' else self.x.data
             centers = self.centers if base_name == 'frame' else None
             out = run(base, centers, sample, y, weight, dd)
@@ -515,7 +511,7 @@ class TestTheEngineTypeColumn(Fixture):
             sample = self.sample(kind, order)
             y = [self.rng.standard_normal(F + W + (n,)) for n in SHAPE] if kind == 'probe' else \
                 self.rng.standard_normal(F + W)
-            weight = jax_free_like(self.rng, y)
+            weight = full_weight_for(self.rng, F, y)
             meas = law.V_star if kind == 'probe' else (lambda v: v)
             dual = law.V if kind == 'probe' else (lambda v: v)
             base = self.frame if base_name == 'frame' else self.x.data
@@ -542,7 +538,7 @@ class TestTheEngineTypeColumn(Fixture):
             sample = self.sample(kind, order)
             y = [self.rng.standard_normal(F + W + (n,)) for n in SHAPE] if kind == 'probe' else \
                 self.rng.standard_normal(F + W)
-            weight = jax_free_like(self.rng, y)
+            weight = full_weight_for(self.rng, F, y)
             with self.subTest(kind=kind, order=order):
                 assert_law(self, lambda s, y, w: run(self.x.data, None, s, y, w, dd), (sample, y, weight),
                            (law.inputs(sample), law.P(y), law.P_star(weight)), lambda v: v, rtol=1e-11)
@@ -787,11 +783,11 @@ class TestTheLegs(unittest.TestCase):
         self.assertEqual(words, TestTheEngineTypeColumn.VOCABULARY)
 
 
-def jax_free_like(rng, y):
-    """A positive weight per entry, of ``y``'s structure."""
+def full_weight_for(rng, F, y):
+    """A positive full weight, one number per measured number of one sample of ``y``."""
     if isinstance(y, (list, tuple)):
-        return [0.5 + rng.random(np.shape(a)) for a in y]
-    return 0.5 + rng.random(np.shape(y))
+        return [0.5 + rng.random(F + np.shape(a)[-1:]) for a in y]
+    return 0.5 + rng.random(F)
 
 
 def _rel(a, b):

@@ -379,7 +379,8 @@ stable body exists, measure whole fits with `harness/fit_ledger.py`, and decide 
 ## To revisit after this arc
 
 - **A weight on the samples: decided otherwise on 2026-12-24.** Weights that depend on the sample are removed and
-  padding is by zero samples (see "Run on real GPUs", item 2). The paragraph below is the question as it stood.
+  padding is by zero samples (see "Run on real GPUs", item 2): removed on 2026-12-24. The paragraph below is the question as
+  it stood.
 - (As it stood.) `batch.chunked(B)` pads with samples of weight zero, carried by the batch's full
   weight. The full weight is typed like the data `y` (the engine's entry check lets only its sample and stack axes be
   1, though the formula that applies it, `jets._metric`, broadcasts any axis), so on jax the padding's weight is as

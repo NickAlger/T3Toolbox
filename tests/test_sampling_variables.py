@@ -433,7 +433,7 @@ class TestResultDtype(unittest.TestCase):
         problem = defs.small()
         case = defs.LINE_1
         y, block = problem.blocks('probe', case)
-        full = [0.5 + np.random.default_rng(0).random(np.shape(y_i)) for y_i in y]
+        full = [0.5 + np.random.default_rng(0).random(case.box + np.shape(y_i)[-1:]) for y_i in y]
         sample = problem.input_jets(case)
         frame32 = tuple(tuple(G.astype(np.float32) for G in store) for store in problem.frame)
         centers32 = tuple(tuple(G.astype(np.float32) for G in part) for part in problem.centers)

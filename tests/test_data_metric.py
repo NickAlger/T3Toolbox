@@ -6,10 +6,11 @@
 ``entries_data_metric``) and the batch's method (``data_metric``): graded messages, the data-metric
 sub-arc, M1, and K1 (the two weights).
 
-1. **Values with a full weight** (`TestValues`): against an explicit loop over every index, ``omega[k]**2 * r[k]`` with the weight read at index 0 on its axes of size 1 (no broadcasting in the oracle). Probe ragged, probe
+1. **Values with a full weight** (`TestValues`): against an explicit loop over every index, ``omega[k]**2 * r[k]`` with the weight read without the
+   sample's index, and at 0 on its axes of size 1 (no broadcasting in the oracle). Probe ragged, probe
    packed, apply, entries; the stack ``C`` empty or not; the sizes of ``F``, ``W``, ``C`` distinct, and all equal
-   (where a transposed axis cannot fail by shape); every full weight the rule allows (per entry, a ``W`` of 1, a
-   ``C`` of 1, every stack axis 1). A probe full weight in the other form
+   (where a transposed axis cannot fail by shape); every full weight the rule allows (full in ``C``, a
+   ``C`` of 1). A probe full weight in the other form
    than ``r``'s, or with a mode axis of 1, is refused.
 2. **The precision** (`TestPrecision`): the lower floating precision of ``r`` and the full weight.
 3. **The block weight is the old block weighting** (`TestTheBlockWeighting`): the kind's metric with the blocks as its
@@ -37,16 +38,20 @@ from t3toolbox.backend.optimization.fitting import ProbeBatch, ApplyBatch, Entri
 TOL = 1e-15
 
 
-def metric_loop(r, omega, gamma):
-    """The definition, by an explicit loop: ``gamma * omega[k]**2 * r[k]`` with omega read at 0 on its size-1 axes."""
+def weight_at(omega, idx, at):
+    """The full weight at the index ``idx`` of ``r``: the samples' (and ``K``'s) part of it, from ``at`` on, left out, and 0
+    read on an axis of size 1."""
+    omega = np.asarray(omega, dtype=float)
+    idx = idx[:at] + idx[at + len(idx) - omega.ndim:]
+    return float(omega[tuple(0 if n == 1 else i for n, i in zip(omega.shape, idx))])
+
+
+def metric_loop(r, omega, gamma, at):
+    """The definition, by an explicit loop: ``gamma * omega**2 * r[k]``, the samples' axes of ``r`` starting at ``at``."""
     r = np.asarray(r, dtype=float)
     out = np.empty(r.shape)
     for idx in np.ndindex(*r.shape):
-        if omega is None:
-            w2 = 1.0
-        else:
-            w = np.asarray(omega, dtype=float)
-            w2 = w[tuple(0 if w.shape[a] == 1 else idx[a] for a in range(r.ndim))] ** 2
+        w2 = 1.0 if omega is None else weight_at(omega, idx, at) ** 2
         out[idx] = (1.0 if gamma is None else float(gamma)) * w2 * r[idx]
     return out
 
@@ -62,14 +67,9 @@ SIZES = {'distinct': ((3,), (4,), (2,), (5, 6, 7)),
          'no stack': ((2, 3), (4,), (), (5, 6, 7))}
 
 
-def weight_forms(rng, F, W, C, edge):
-    """The full weights the rule allows for one array of shape F+W+C+edge (the jet axes and the edge exact, each
-    stack axis 1 or full): per entry, a W of 1, a C of 1, every stack axis 1."""
-    w, c = len(W), len(C)
-    forms = {'per entry': F + W + C + edge,
-             'W of 1': F + (1,) * w + C + edge,
-             'C of 1': F + W + (1,) * c + edge,
-             'every stack axis 1': F + (1,) * (w + c) + edge}
+def weight_forms(rng, F, C, edge):
+    """The full weights the rule allows for one array of shape F+W+C+edge: F+C+edge, and with a C of 1."""
+    forms = {'full in C': F + C + edge, 'C of 1': F + (1,) * len(C) + edge}
     return {name: 0.5 + rng.random(shape) for name, shape in forms.items()}
 
 
@@ -80,15 +80,15 @@ class TestValues(unittest.TestCase):
         for (label, (F, W, C, _)), gamma in itertools.product(SIZES.items(), (None,)):
             order = tuple(n - 1 for n in F)
             r_apply = rng.standard_normal(F + W + C)
-            for name, omega in weight_forms(rng, F, W, C, ()).items():
+            for name, omega in weight_forms(rng, F, C, ()).items():
                 with self.subTest(kind='apply', sizes=label, weight=name, gamma=repr(gamma)):
                     self.assertLessEqual(relerr(jets.apply_data_metric(order, r_apply, None, omega),
-                                                metric_loop(r_apply, omega, gamma)), TOL)
+                                                metric_loop(r_apply, omega, gamma, len(F))), TOL)
             r_entries = rng.standard_normal(W + C)
-            for name, omega in weight_forms(rng, (), W, C, ()).items():
+            for name, omega in weight_forms(rng, (), C, ()).items():
                 with self.subTest(kind='entries', sizes=label, weight=name, gamma=repr(gamma)):
                     self.assertLessEqual(relerr(jets.entries_data_metric(r_entries, None, omega),
-                                                metric_loop(r_entries, omega, gamma)), TOL)
+                                                metric_loop(r_entries, omega, gamma, 0)), TOL)
 
     def test_probe_ragged_with_a_tuple_and_with_an_array_weight(self):
         """A ragged ``r`` takes a full weight in its form, a tuple or a list of ``d`` arrays; one array, the mode first,
@@ -97,16 +97,16 @@ class TestValues(unittest.TestCase):
         for (label, (F, W, C, N)), gamma in itertools.product(SIZES.items(), (None,)):
             order = tuple(n - 1 for n in F)
             r = tuple(rng.standard_normal(F + W + C + (n,)) for n in N)
-            per_mode = [weight_forms(rng, F, W, C, (n,)) for n in N]
+            per_mode = [weight_forms(rng, F, C, (n,)) for n in N]
             for name in per_mode[0]:
                 omega = tuple(forms[name] for forms in per_mode)
                 with self.subTest(sizes=label, weight=name + ' (a tuple)', gamma=repr(gamma)):
                     got = jets.probe_data_metric(order, list(r), None, list(omega))   # a list in, a tuple out
                     self.assertIs(type(got), tuple)
                     for got_i, r_i, w_i in zip(got, r, omega):
-                        self.assertLessEqual(relerr(got_i, metric_loop(r_i, w_i, gamma)), TOL)
+                        self.assertLessEqual(relerr(got_i, metric_loop(r_i, w_i, gamma, len(F))), TOL)
             # one array, the mode first: the packed form, refused against a tuple
-            omega = 0.5 + rng.random((len(N),) + F + (1,) * (len(W) + len(C)) + (max(N),))
+            omega = 0.5 + rng.random((len(N),) + F + C + (max(N),))
             with self.subTest(sizes=label, weight='a d-leading array', gamma=repr(gamma)):
                 with self.assertRaises(TypeError):
                     jets.probe_data_metric(order, r, None, omega)
@@ -119,22 +119,22 @@ class TestValues(unittest.TestCase):
         for label, (F, W, C, N) in SIZES.items():
             d, n_pad, order = len(N), max(N), tuple(n - 1 for n in F)
             r = rng.standard_normal((d,) + F + W + C + (n_pad,))
-            for name, omega in {'full edge': 0.5 + rng.random((d,) + F + W + C + (n_pad,)),
-                                'every stack axis 1': 0.5 + rng.random((d,) + F + (1,) * (len(W) + len(C)) + (n_pad,))
+            for name, omega in {'full in C': 0.5 + rng.random((d,) + F + C + (n_pad,)),
+                                'C of 1': 0.5 + rng.random((d,) + F + (1,) * len(C) + (n_pad,))
                                 }.items():
                 with self.subTest(sizes=label, weight=name):
                     got = jets.probe_data_metric(order, r, None, omega)
                     self.assertIs(type(got), np.ndarray)
-                    self.assertLessEqual(relerr(got, metric_loop(r, omega, None)), TOL)
+                    self.assertLessEqual(relerr(got, metric_loop(r, omega, None, 1 + len(F))), TOL)
             with self.subTest(sizes=label, weight='a mode axis of 1'):
                 with self.assertRaises(ValueError):
-                    jets.probe_data_metric(order, r, None, 0.5 + rng.random((1,) + F + W + C + (n_pad,)))
+                    jets.probe_data_metric(order, r, None, 0.5 + rng.random((1,) + F + C + (n_pad,)))
 
 
 class TestPrecision(unittest.TestCase):
 
     def test_the_lower_precision(self):
-        r64, omega64 = np.ones((3, 4)), np.full((3, 1), 2.0)
+        r64, omega64 = np.ones((3, 4)), np.full(3, 2.0)
         for r_dtype, w_dtype in itertools.product((np.float32, np.float64), repeat=2):
             expected = np.float32 if np.float32 in (r_dtype, w_dtype) else np.float64
             with self.subTest(r=r_dtype.__name__, weight=w_dtype.__name__):
@@ -220,15 +220,15 @@ class TestBatchMethod(unittest.TestCase):
         ``apply_data_metric``, ``entries_data_metric``) with the batch's order, block weight and full weight,
         checked bitwise against that call and against ``two_weight_loop``, for no weight, either and both. Sizes
         distinct (``d = 2``, ``F = (3,)``, ``W = (4,)``, ``N_i = 5, 6``); the block tables asymmetric; the full weight
-        per sample (``z``'s shape)."""
+        one number per measured number of a sample."""
         rng = np.random.default_rng(11)
         y_probe = tuple(rng.standard_normal((3, 4, n)) for n in (5, 6))
         r_probe = tuple(rng.standard_normal((3, 4, n)) for n in (5, 6))
         y_apply, r_apply = rng.standard_normal((3, 4)), rng.standard_normal((3, 4))
         cases = (('probe', (2,), y_probe, r_probe, 0.5 + rng.random((2, 3)),
-                  [0.5 + rng.random((3, 4, n)) for n in (5, 6)], 1, 1),
-                 ('apply', (2,), y_apply, r_apply, 0.5 + rng.random(3), 0.5 + rng.random((3, 4)), 1, 0),
-                 ('entries', (), y_apply[0], r_apply[0], np.asarray(0.5 + rng.random()), 0.5 + rng.random(4), 0, 0))
+                  [0.5 + rng.random((3, n)) for n in (5, 6)], 1, 1),
+                 ('apply', (2,), y_apply, r_apply, 0.5 + rng.random(3), 0.5 + rng.random(3), 1, 0),
+                 ('entries', (), y_apply[0], r_apply[0], np.asarray(0.5 + rng.random()), np.asarray(0.5 + rng.random()), 0, 0))
         metrics = {'probe': jets.probe_data_metric, 'apply': jets.apply_data_metric}
         jet = [np.ones((3, 4, n)) for n in (5, 6)]
         samples = {'probe': jet, 'apply': jet, 'entries': (np.zeros(4, dtype=int),) * 2}
@@ -267,11 +267,11 @@ class TestBatchMethod(unittest.TestCase):
 # ------------------------------------------------------------------------------------------------- K1 part 3
 def two_weight_loop(r, block, full, gamma, m, lead):
     """``gamma * block[k]**2 * full[idx]**2 * r[idx]`` by a loop over every index of one array of ``r``: ``k`` the
-    ``lead`` leading axes (a packed mode axis) and the ``m`` jet axes; the full weight read at 0 on its axes of 1."""
+    ``lead`` leading axes (a packed mode axis) and the ``m`` jet axes; the full weight as ``weight_at`` reads it."""
     out = np.empty(np.shape(r))
     for idx in np.ndindex(np.shape(r)):
         b = 1.0 if block is None else float(np.asarray(block)[idx[:lead + m]])
-        f = 1.0 if full is None else float(full[tuple(0 if s == 1 else i for s, i in zip(full.shape, idx))])
+        f = 1.0 if full is None else weight_at(full, idx, lead + m)
         out[idx] = (1.0 if gamma is None else gamma) * b * b * f * f * r[idx]
     return out
 
@@ -279,7 +279,7 @@ def two_weight_loop(r, block, full, gamma, m, lead):
 class TestTheThreeMetrics(unittest.TestCase):
     """K1 part 3: ``probe_data_metric``, ``apply_data_metric``, ``entries_data_metric`` against loops over every index
     (no broadcasting in the oracle), with both weights, either and neither; probe ragged and packed; a stack of
-    directions ``K`` (the full weight with an axis of 1 there) and ``C``; sizes distinct and all equal (``d = 3 = n +
+    directions ``K`` (which the full weight has not) and ``C``; sizes distinct and all equal (``d = 3 = n +
     1`` at ``(2,)``, ``W = K = C = (3,)``, every ``N_i = 3``); block tables drawn at random (asymmetric on every jet
     axis). Then the refusals of the design note's §4.4 table, and the dtype rule."""
 
@@ -292,7 +292,7 @@ class TestTheThreeMetrics(unittest.TestCase):
             body = F + W + K + C
             r = [rng.standard_normal(body + (N,)) for N in Ns]
             block = 0.5 + rng.random((d,) + F)
-            full = [0.5 + rng.random(F + (1,) * len(W) + (1,) * len(K) + C + (N,)) for N in Ns]   # W and K of 1
+            full = [0.5 + rng.random(F + C + (N,)) for N in Ns]
             yield label, order, m, d, r, block, full, Ns
 
     def test_probe_ragged_and_packed_against_loops(self):
@@ -320,7 +320,7 @@ class TestTheThreeMetrics(unittest.TestCase):
             F, m = tuple(n + 1 for n in order), len(order)
             r = rng.standard_normal(F + W + K + C)
             block = 0.5 + rng.random(F)
-            full = 0.5 + rng.random(F + (1,) * len(W) + (1,) * len(K) + C)
+            full = 0.5 + rng.random(F + C)
             for weights, (b, f) in (('neither', (None, None)), ('block', (block, None)), ('full', (None, full)),
                                     ('both', (block, full))):
                 with self.subTest(case=label, weights=weights):
@@ -347,7 +347,7 @@ class TestTheThreeMetrics(unittest.TestCase):
         r = [rng.standard_normal((3, 4, N)) for N in (5, 6, 7)]                 # d = 3 = n + 1 at (2,): E3b
         block = 0.5 + rng.random((3, 3))
         a = rng.standard_normal((3, 4))
-        r3, a3 = [rng.standard_normal((3, 4, 3)) for _ in range(3)], rng.standard_normal((3, 3))   # sizes coincide
+        r3 = [rng.standard_normal((3, 4, 3)) for _ in range(3)]                 # sizes coincide
         cases = {
             'probe: the block weight per slot, (n+1,), against d = n+1 modes (E3b)':
                 (ValueError, lambda: jets.probe_data_metric((2,), r, np.ones(3), None)),
@@ -363,7 +363,7 @@ class TestTheThreeMetrics(unittest.TestCase):
             'probe: a full weight with a jet axis of 1': (ValueError, lambda: jets.probe_data_metric(
                 (2,), r, None, [np.ones((1, 4, x.shape[-1])) for x in r])),
             'probe: a full weight of another rank': (ValueError, lambda: jets.probe_data_metric(
-                (2,), r, None, [np.ones(x.shape[:1] + x.shape[2:]) for x in r])),
+                (2,), r, None, [np.ones(x.shape[:2] + (1,) + x.shape[2:]) for x in r])),
             'probe: a full weight of another mode count': (ValueError, lambda: jets.probe_data_metric(
                 (2,), r, None, [np.ones(x.shape) for x in r[:2]])),
             'probe: a packed full weight with a ragged r': (TypeError, lambda: jets.probe_data_metric(
@@ -386,18 +386,14 @@ class TestTheThreeMetrics(unittest.TestCase):
             'apply: a full weight with a jet axis of 1': (ValueError, lambda: jets.apply_data_metric(
                 (2,), a, None, np.ones((1, 4)))),
             'apply: a full weight of another rank': (ValueError, lambda: jets.apply_data_metric(
-                (2,), a, None, np.ones(3))),
+                (2,), a, None, np.ones((3, 4, 1)))),
             'apply: a full weight a list': (TypeError, lambda: jets.apply_data_metric(
                 (2,), a, None, [np.ones((3, 4))])),
-            'apply: a full weight of a lower rank, F against F + W with W = (3,): it would broadcast on W':
-                (ValueError, lambda: jets.apply_data_metric((2,), a3, None, np.ones(3))),
             'entries: the block weight of shape (1,)': (ValueError, lambda: jets.entries_data_metric(
                 np.ones(4), np.ones(1), None)),
             'entries: a full weight of another size': (ValueError, lambda: jets.entries_data_metric(
                 np.ones(4), None, np.ones(3))),
             'entries: r a list': (TypeError, lambda: jets.entries_data_metric([np.ones(4)], None, None)),
-            'entries: a full weight of rank 0, which would broadcast': (ValueError, lambda: jets.entries_data_metric(
-                np.ones(4), None, np.ones(()))),
             # a weight never grows r: an r with a stack axis of 1 against a full weight of the full size there
             'apply: an r with a W of 1, a full weight with W of 4': (ValueError, lambda: jets.apply_data_metric(
                 (2,), a[:, :1], None, np.ones((3, 4)))),
@@ -452,7 +448,7 @@ class TestTheThreeMetrics(unittest.TestCase):
             with self.subTest(case=label, applied='nothing'):
                 self.assertTrue(all(x is y for x, y in zip(got, given)))
         new = {'probe, a block weight': (jets.probe_data_metric((2,), r, np.ones((2, 3)), None), r),
-               'apply, a full weight': ([jets.apply_data_metric((2,), a, None, np.ones((3, 1)))], [a]),
+               'apply, a full weight': ([jets.apply_data_metric((2,), a, None, np.ones(3))], [a]),
                'entries, integer data': ([jets.entries_data_metric(np.arange(4), None, None)], [np.arange(4)])}
         for label, (got, given) in new.items():
             with self.subTest(case=label, applied='something'):
@@ -464,7 +460,7 @@ class TestTheThreeMetrics(unittest.TestCase):
         rng = np.random.default_rng(35)
         r64 = [rng.standard_normal((3, 4, N)) for N in (5, 6)]
         b32 = (0.5 + rng.random((2, 3))).astype(np.float32)
-        f32 = [(0.5 + rng.random((3, 1, N))).astype(np.float32) for N in (5, 6)]
+        f32 = [(0.5 + rng.random((3, N))).astype(np.float32) for N in (5, 6)]
         a64, ab32, af32 = rng.standard_normal((3, 4)), b32[0], f32[0][..., 0]
         cases = {'probe, a float32 block weight': (jets.probe_data_metric((2,), r64, b32, None),
                                                    np.float32),

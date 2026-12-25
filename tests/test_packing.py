@@ -514,7 +514,7 @@ class TestTheDataOfABatch(unittest.TestCase):
 
 
 class TestTheFullWeightOfABatch(unittest.TestCase):
-    """The full weight of each kind: two legal rows (a ``W`` of 1), 17 refusals; and the good weights."""
+    """The full weight of each kind: two legal rows (one number), 21 refusals, those with a ``W`` among them; and the good weights."""
 
     def setUp(self):
         rng = np.random.default_rng(12)
@@ -534,10 +534,10 @@ class TestTheFullWeightOfABatch(unittest.TestCase):
                     F = tuple(n + 1 for n in order) if kind != 'entries' else ()
                     sample = self.sample(kind, order)
                     if kind == 'probe':
-                        forms = {'z': [np.ones(F + self.W + C + (N,)) for N in SHAPE],
-                                 'stacks of 1': [np.ones(F + (1,) + (1,) * len(C) + (N,)) for N in SHAPE]}
+                        forms = {'exact': [np.ones(F + C + (N,)) for N in SHAPE],
+                                 'C of 1': [np.ones(F + (1,) * len(C) + (N,)) for N in SHAPE]}
                     else:
-                        forms = {'z': np.ones(F + self.W + C), 'stacks of 1': np.ones(F + (1,) + (1,) * len(C))}
+                        forms = {'exact': np.ones(F + C), 'C of 1': np.ones(F + (1,) * len(C))}
                     for label, full in forms.items():
                         with self.subTest(kind=kind, order=order, C=C, form=label):
                             self.assertIsNone(full_check(kind, full, sample, order, C))
@@ -554,10 +554,12 @@ class TestTheFullWeightOfABatch(unittest.TestCase):
             ('apply', (n,), np.ones((1, n + 1)), 'shape'), ('apply', (n,), np.ones((D, n + 1)), 'shape'),
             ('apply', (n,), np.ones(1), 'shape'), ('apply', (n,), np.ones(()), 'shape'),
             ('apply', (1, 2), np.ones(3), 'shape'),
-            ('apply', (), np.ones(1), None), ('entries', (), np.ones(1), None),
+            ('apply', (), np.ones(()), None), ('entries', (), np.ones(()), None),
+            ('apply', (), np.ones(1), 'shape'), ('entries', (), np.ones(1), 'shape'),                 # a W of 1
+            ('apply', (n,), np.ones((n + 1, 7)), 'shape'), ('entries', (), np.ones(7), 'shape'),      # one per sample
             ('entries', (), np.ones((1, n + 1)), 'shape'),
         ]
-        self.assertEqual(17, sum(reason is not None for *_, reason in cases))
+        self.assertEqual(21, sum(reason is not None for *_, reason in cases))
         for kind, order, weight, reason in cases:
             with self.subTest(kind=kind, order=order, shape=weight.shape):
                 sample = self.sample(kind, order)
@@ -572,23 +574,23 @@ class TestTheFullWeightOfABatch(unittest.TestCase):
 
 
 # The rule of the data and the full weight, written out (the plan's §2.2; reviewer 10's cases): for each kind and jet
-# shape, with and without a stack C, a change of z's shape and the verdict for y and for the full weight. A row's
-# change is a name: 'exact'; 'W1 of 1' (the second W axis 1); 'all W of 1'; 'a K axis' (one axis more, after W);
-# 'C of 1'; 'no C'; 'jet of 1' (the first jet axis 1); 'edge of 1' (probe); 'd - 1 modes' (probe); 'modes disagree on
-# W' and 'on C' (probe: mode 1 alone has a size-1 axis there). The same verdict and exception type is asked of the
-# batch and of the engine on a ragged frame.
+# shape, with and without a stack C, a change of the exact shape and the verdict for y (exact: z's shape) and for the full
+# weight (exact: z's shape without W). A row's change is a name: 'exact'; 'with W' (the full weight of z's shape); 'W1
+# of 1' (the second W axis 1); 'all W of 1'; 'a K axis' (one axis more, after W); 'C of 1'; 'no C'; 'jet of 1' (the
+# first jet axis 1); 'edge of 1' (probe); 'd - 1 modes' (probe); 'modes disagree on C' (probe: mode 1 alone has a
+# size-1 axis there). The same verdict and exception type is asked of the batch and of the engine on a ragged frame.
 RULE = [
     # change,              y,            full weight,  when
     ('exact',              'ACCEPT',     'ACCEPT',     'always'),
-    ('W1 of 1',            'ValueError', 'ACCEPT',     'always'),
-    ('all W of 1',         'ValueError', 'ACCEPT',     'always'),
+    ('with W',             None,         'ValueError', 'always'),
+    ('W1 of 1',            'ValueError', 'ValueError', 'always'),
+    ('all W of 1',         'ValueError', 'ValueError', 'always'),
     ('a K axis',           'ValueError', 'ValueError', 'always'),
     ('C of 1',             'ACCEPT',     'ACCEPT',     'C'),
     ('no C',               'ValueError', 'ValueError', 'C'),
     ('jet of 1',           'ValueError', 'ValueError', 'jets'),
     ('edge of 1',          'ValueError', 'ValueError', 'probe'),
     ('d - 1 modes',        'ValueError', 'ValueError', 'probe'),
-    ('modes disagree on W', None,        'ValueError', 'probe'),
     ('modes disagree on C', 'ValueError', 'ValueError', 'probe and C'),
 ]
 RULE_SETTINGS = (('probe', ()), ('probe', (2,)), ('probe', (1,)), ('apply', (2,)), ('apply', (1, 1)), ('entries', ()))
@@ -599,6 +601,7 @@ def _changed(change, s, i, w0, c0):
     """z's shape s (of mode i for probe) after a change of the table; None drops the mode."""
     set_axis = lambda shape, k, v: shape[:k] + (v,) + shape[k + 1:]
     return {'exact': lambda: s,
+            'with W': lambda: s,
             'W1 of 1': lambda: set_axis(s, w0 + 1, 1),
             'all W of 1': lambda: s[:w0] + (1,) * len(RULE_W) + s[c0:],
             'a K axis': lambda: s[:c0] + (2,) + s[c0:],
@@ -607,7 +610,6 @@ def _changed(change, s, i, w0, c0):
             'jet of 1': lambda: set_axis(s, 0, 1),
             'edge of 1': lambda: s[:-1] + (1,),
             'd - 1 modes': lambda: None if i == D - 1 else s,
-            'modes disagree on W': lambda: set_axis(s, w0, 1) if i == 1 else s,
             'modes disagree on C': lambda: set_axis(s, c0, 1) if i == 1 else s}[change]()
 
 
@@ -634,9 +636,14 @@ class TestTheRuleAgreesWithTheEngine(unittest.TestCase):
                 c0 = w0 + len(RULE_W)
                 z = ([F + RULE_W + C + (N,) for N in SHAPE] if kind == 'probe' else
                      (F + RULE_W + C if kind == 'apply' else RULE_W + C))
-                make = lambda change: ([rng.random(s) + 0.5 for s in (_changed(change, zi, i, w0, c0)
-                                                                     for i, zi in enumerate(z)) if s is not None]
-                                       if kind == 'probe' else rng.random(_changed(change, z, None, w0, c0)) + 0.5)
+                def make(change, which='y'):
+                    drop = which == 'full' and 'W' not in change            # a full weight: no W
+                    base = lambda s: s[:w0] + s[c0:] if drop else s
+                    at_C = w0 if drop else c0
+                    if kind != 'probe':
+                        return rng.random(_changed(change, base(z), None, w0, at_C)) + 0.5
+                    shapes = (_changed(change, base(zi), i, w0, at_C) for i, zi in enumerate(z))
+                    return [rng.random(s) + 0.5 for s in shapes if s is not None]
                 y_good = make('exact')
                 for change, for_y, for_full, when in RULE:
                     applies = {'always': True, 'C': bool(C), 'jets': bool(m), 'probe': kind == 'probe',
@@ -646,7 +653,7 @@ class TestTheRuleAgreesWithTheEngine(unittest.TestCase):
                     for which, expected in (('y', for_y), ('full', for_full)):
                         if expected is None:
                             continue
-                        obj = make(change)
+                        obj = make(change, which)
                         y, full = (obj, None) if which == 'y' else (y_good, obj)
                         checker = (lambda: data_check(kind, y, ragged, order, C)) if which == 'y' else \
                             (lambda: full_check(kind, full, ragged, order, C))
@@ -658,7 +665,7 @@ class TestTheRuleAgreesWithTheEngine(unittest.TestCase):
                                              _verdict(checker))
                             self.assertEqual(expected, _verdict(engine))
                         count += 1
-        self.assertEqual(172, count)
+        self.assertEqual(178, count)
 
 
 def _verdict(function):

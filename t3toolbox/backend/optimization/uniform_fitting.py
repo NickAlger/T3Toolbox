@@ -28,7 +28,7 @@ __all__ = [
 
 # --------------------------------------------------------------------------------------------------
 # Packing a batch. Packs a ragged batch's LOOP-INVARIANT sample and data ONCE (the input jets to the supercore mode
-# width N; the probe y and full weight, d-lists -> packed (d,)+F+W+C+(N,) arrays; the entries index (d,)+W), so the
+# width N; the probe y, d-list -> packed (d,)+F+W+C+(N,), and full weight, -> (d,)+F+C+(N,); the entries index (d,)+W), so the
 # backend LocalModel/optimizers run FULLY
 # PACKED -- no per-matvec pack/unpack (the whole point of the uniform layer). the entries index packed with
 # packing.pack_index (no edge, so no padding); apply/entries data and the block weight need none. The optimizer's state
@@ -42,10 +42,11 @@ def pack_batch(
     """Pack a ragged batch once for the uniform layout: the input jets with
     :py:func:`~t3toolbox.backend.sampling.packing.pack_vectors` and ``len_P=len(order)``,
     which brings each jet axis to its largest size across the modes by writing zero coefficients (data, not padding:
-    an input jet is zero beyond its slots), and a probe ``y`` and full weight with the same packer, each to
-    ``(d,)+F+W+C+(N,)`` with zero padding; the entries index with :py:func:`~t3toolbox.backend.sampling.packing.pack_index`,
-    ``(d,) + W`` (it has no edge: nothing is padded and ``N`` does not apply). The data and the full weight of apply
-    and entries (one array, no edge) and the block weight are the same in both forms.
+    an input jet is zero beyond its slots), and a probe ``y`` and full weight with the same packer, to
+    ``(d,)+F+W+C+(N,)`` and ``(d,)+F+C+(N,)`` with zero padding; the entries index with
+    :py:func:`~t3toolbox.backend.sampling.packing.pack_index`, ``(d,) + W`` (it has no edge: nothing is padded and ``N`` does
+    not apply). The data and the full weight of apply and entries (one array, no edge) and the block weight are the same in
+    both forms.
 
     Raises a ``TypeError`` for a batch packed already; a ``ValueError`` for an ``N`` below the largest mode size, and
     for a probe ``y`` or full weight whose ``d`` arrays differ in anything but the edge (write the shared axes out with
@@ -56,10 +57,10 @@ def pack_batch(
     >>> from t3toolbox.backend.optimization.uniform_fitting import pack_batch
     >>> ww = [np.ones((2, 3, 4)), np.ones((1, 3, 5))]                 # jet sizes 2 and 1, W = (3,)
     >>> y = [np.zeros((3, 3, 4)), np.zeros((3, 3, 5))]                # F = (3,): order (2,)
-    >>> full = [np.ones((3, 1, 4)), np.ones((3, 1, 5))]               # one per coordinate, the same for every sample
+    >>> full = [np.ones((3, 4)), np.ones((3, 5))]                     # F + (Ni,): the same for every sample
     >>> packed = pack_batch(ProbeBatch((2,), ww, y, full_weight=full), 6)
     >>> print(packed.sample.shape, packed.y.shape, packed.full_weight.shape)
-    (2, 2, 3, 6) (2, 3, 3, 6) (2, 3, 1, 6)
+    (2, 2, 3, 6) (2, 3, 3, 6) (2, 3, 6)
 
     An entries index is packed, ``(d,) + W``:
 

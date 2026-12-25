@@ -440,7 +440,7 @@ class TestTheFrontendBatch(unittest.TestCase):
         self.x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
         self.ww = jets(self.x.shape, (10,), (), self.rng)
         self.y = self.x.probe(self.ww)
-        self.full = [self.rng.uniform(1, 2, (10, n)) for n in self.x.shape]
+        self.full = [self.rng.uniform(1, 2, n) for n in self.x.shape]
         self.bw = self.rng.uniform(1, 2, 3)
         self.batch = fitting.ProbeBatch((), self.ww, self.y, block_weight=self.bw,
                                                full_weight=self.full)

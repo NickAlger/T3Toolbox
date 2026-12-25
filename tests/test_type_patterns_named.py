@@ -408,9 +408,9 @@ class TestSamplingObjects(_Objects):
         s = match_types('f', y=(y, S.PROBE_DATA), ya=(np.ones(F + W + (1,)), S.APPLY_DATA),
                         ye=(np.ones(W + C), S.ENTRIES_DATA),
                         block=(np.ones((3,) + F), S.PROBE_BLOCK_WEIGHT), block_a=(np.ones(F), S.APPLY_BLOCK_WEIGHT),
-                        full=([np.ones(F + (1, 1, Ni)) for Ni in N], S.PROBE_FULL_WEIGHT),
-                        full_a=(np.ones(F + W + (1,)), S.APPLY_FULL_WEIGHT),
-                        full_e=(np.ones((1, 8)), S.ENTRIES_FULL_WEIGHT), **known)
+                        full=([np.ones(F + (1, Ni)) for Ni in N], S.PROBE_FULL_WEIGHT),
+                        full_a=(np.ones(F + (1,)), S.APPLY_FULL_WEIGHT),
+                        full_e=(np.ones(8), S.ENTRIES_FULL_WEIGHT), **known)
         self.assertEqual((s['C'], s['W'], s['F'], s['d']), (C, W, F, 3))
         self.refused(ValueError, r'y\[0\] and ww\[0\] disagree on W', **known,
                      y=([zi[:, :, :1] for zi in z], S.PROBE_DATA))
@@ -420,10 +420,11 @@ class TestSamplingObjects(_Objects):
                      block=(np.ones((4,) + F), S.PROBE_BLOCK_WEIGHT))
         self.refused(ValueError, r'block_a and given disagree on F', **known,
                      block_a=(np.ones((3, 3)), S.APPLY_BLOCK_WEIGHT))
-        self.refused(ValueError, r'full\[0\] has shape \(3, 2, 4, 1, 10\)', **known,
-                     full=([np.ones(F + (4, 1, Ni)) for Ni in N], S.PROBE_FULL_WEIGHT))
-        self.refused(ValueError, r'full_a has shape \(3, 2, 6\)', **known, full_a=(np.ones(F + W), S.APPLY_FULL_WEIGHT))
-        self.refused(ValueError, r'full_e has shape \(2, 8\)', **known, full_e=(np.ones((2, 8)), S.ENTRIES_FULL_WEIGHT))
+        self.refused(ValueError, r'full\[0\] has shape \(3, 2, 6, 8, 10\)', **known,      # a full weight per sample
+                     full=([np.ones(F + W + C + (Ni,)) for Ni in N], S.PROBE_FULL_WEIGHT))
+        self.refused(ValueError, r'full_a has shape \(3, 2\)', **known, full_a=(np.ones(F), S.APPLY_FULL_WEIGHT))
+        self.refused(ValueError, r'full_e and x.tucker_cores\[0\] disagree on the number of axes of C', **known,
+                     full_e=(np.ones((2, 8)), S.ENTRIES_FULL_WEIGHT))
 
 
 class TestWorkedExamples(_Objects):

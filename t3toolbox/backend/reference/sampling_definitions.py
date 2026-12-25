@@ -120,14 +120,13 @@ of the residual, or ``w_tilde`` for a seed of your own; ``w_tilde`` wins where b
 - ``block_weight``: one number per block, a mode at a slot (probe, ``shape=(d,)+F``), a slot (apply, ``F``) or all
   of the data (entries, ``()``), exactly that shape; it enters squared, on the leading axes (row ``i`` on the jet
   axes of mode ``i``). ``None`` is ones.
-- ``full_weight``: one number per measured number, of the type of ``z``, with ``z``'s shape except that each
-  sample axis ``W`` may be 1 (the same for every sample); it enters squared, entry by entry. ``None`` is ones.
+- ``full_weight``: one number per measured number of one sample, the same for every sample: ``z``'s shape without the
+  sample axes ``W`` (probe ``len=d``, ``elm_shape=F+(Ni,)``; apply ``F``; entries ``()``); it enters squared, entry by
+  entry. ``None`` is ones.
 
-``y`` and the full weight are **data-space objects**, of the type of ``z``: for probe exactly ``d`` arrays, a tuple or a
-list (one array is a ``TypeError``), each of the rank of ``z``'s array. ``y`` has ``z``'s shape exactly; the full weight
-has its jet axes and its mode edge exactly, its sample axes 1 or full. A size of 1 elsewhere (a jet axis, the edge)
-raises a ``ValueError``: a weight per slot or per mode is a block weight. They are read by position, with no reshape.
-The two weights multiply: the misfit is ``1/2 sum b**2 f**2 r**2``.
+``y`` and the full weight of the probe kind are exactly ``d`` arrays, a tuple or a list (one array is a ``TypeError``).
+Another shape than the one stated raises a ``ValueError``: a weight per slot or per mode is a block weight.
+The two weights multiply: the misfit is ``1/2 sum_w sum b**2 f**2 r_w**2``, a sum over the samples ``w``.
 
 - ``w_tilde``: a seed, of the type of ``z``, stored flipped.
 - ``incoming_left``, ``incoming_right``: what closes bond 0 (the leg ``rL[0]``) and bond ``d`` (``rR[d]``):
@@ -335,10 +334,10 @@ def _checked_data(
     arrays = _modes_of_data(S, value, what)
     if S.kind != 'probe':
         arrays = np.asarray(arrays) if not hasattr(arrays, 'shape') else arrays
-        _check_data_space(what, None, np.shape(arrays), _shape_of_z(S, None), ())
+        _check_data_space(what, None, np.shape(arrays), _shape_of_z(S, None))
         return arrays
     for i, array in enumerate(arrays):
-        _check_data_space(what, i, np.shape(array), _shape_of_z(S, i), ())
+        _check_data_space(what, i, np.shape(array), _shape_of_z(S, i))
     return arrays
 
 
@@ -964,7 +963,7 @@ def _r(
     '''``r = z - y``: the residual, of the type of ``z``, in forward order. ``y`` is of the type of ``z``, with ``z``'s
     shape exactly (checked, `_check_data_space`).'''
     def residual(i, z_TX, y_TX):
-        _check_data_space('the data y', i, np.shape(y_TX), np.shape(z_TX), ())
+        _check_data_space('the data y', i, np.shape(y_TX), np.shape(z_TX))
         return z_TX - y_TX
     return _map_type_of_z(S, residual, _z(S, sample), _modes_of_data(S, y, 'the data y'))
 
@@ -1003,22 +1002,17 @@ def _modes_of_data(
 
 
 def _check_data_space(
-        what:        str,
-        i:           Optional[int],    # the mode (probe), None otherwise
-        shape:       Tuple[int, ...],  # the data-space array's shape
-        of_shape:    Tuple[int, ...],  # the shape of the array of z it goes with
-        may_be_one:  Tuple[int, ...],  # the axes where 1 is allowed too: the full weight's W; () for y
+        what:      str,
+        i:         Optional[int],    # the mode (probe), None otherwise
+        shape:     Tuple[int, ...],  # the data-space array's shape
+        of_shape:  Tuple[int, ...],  # the shape it must have: that of z's array; for the full weight, without W
 ) -> None:
-    '''The rule of a data-space object (``y``, the full weight): the rank of ``z``'s array, each axis ``z``'s size,
-    except at ``may_be_one`` (the full weight's sample axes), where 1 is allowed too. A structural ``ValueError``
-    otherwise.'''
+    '''A data-space object (``y``, a seed, the full weight) has exactly the shape stated for it. A structural
+    ``ValueError`` otherwise.'''
     where = '' if i is None else ' (mode %d)' % i
-    if len(shape) != len(of_shape) or any(a != b and not (a == 1 and axis in may_be_one)
-                                          for axis, (a, b) in enumerate(zip(shape, of_shape))):
-        rule = ('each sample axis 1 or its size, the jet axes and the mode edge exactly' if may_be_one else
-                'exactly that shape')
-        raise ValueError('%s%s has shape %s; it is of the type of z, whose array here has shape %s: the same rank, %s'
-                         % (what, where, tuple(shape), tuple(of_shape), rule))
+    if tuple(shape) != tuple(of_shape):
+        raise ValueError('%s%s has shape %s; here it has exactly the shape %s'
+                         % (what, where, tuple(shape), tuple(of_shape)))
 
 
 def _check_block_weight(
@@ -1044,16 +1038,16 @@ def _weight_squared(
         ],  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ],  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ],  # one number per measured number of one sample; None = ones
 
         i:      Optional[int],    # the mode (probe), None otherwise
         shape:  Tuple[int, ...],  # the shape of the array of the type of z it will multiply
 ) -> Union[NDArray, float]:  # b**2 * f**2, of the rank of `shape`, an axis it does not vary along 1; no weight: 1.0
     '''``b**2 f**2`` for one array of the type of ``z`` (mode ``i`` for probe): the block row of the mode (or the
-    table, apply; the number, entries) reshaped onto the leading jet axes, times the full weight's square read by
-    position. ``1.0`` for a factor that is ``None``. No reshape of the full weight.'''
+    table, apply; the number, entries) reshaped onto the leading jet axes, times the full weight's square, the
+    same for every sample: an axis of 1 for each of ``W``, after the jet axes. ``1.0`` for a factor that is ``None``.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((block_weight, full_weight)))
     m = len(S.order)
     squared = 1.0
@@ -1064,8 +1058,9 @@ def _weight_squared(
     if full_weight is not None:
         f_X = _modes_of_data(S, full_weight, 'the full weight')
         f_X = xnp.asarray(f_X if i is None else f_X[i])
-        _check_data_space('the full weight', i, f_X.shape, shape, tuple(range(m, len(S.M))))   # the sample axes W
-        squared = squared * f_X ** 2
+        n_W = len(S.M) - m
+        _check_data_space('the full weight', i, f_X.shape, shape[:m] + shape[m + n_W:])        # no sample axes
+        squared = squared * xnp.reshape(f_X, shape[:m] + (1,) * n_W + shape[m + n_W:]) ** 2
     return squared
 
 
@@ -1089,9 +1084,9 @@ def _dual_jet(
         ],  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ],  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ],  # one number per measured number of one sample; None = ones
 ) -> Union[
     Annotated[Tuple[NDArray, ...], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
     Annotated[NDArray, Spec(space='Y flipped', shape='F+W+[(rL[0],)]+[(rR[d],)]')],
@@ -1116,9 +1111,9 @@ def _the_seed(
         ],  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ],  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ],  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -1368,9 +1363,9 @@ def w(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -1476,9 +1471,9 @@ def w_tilde(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -1611,9 +1606,9 @@ def xi(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -1696,9 +1691,9 @@ def mu(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -1820,9 +1815,9 @@ def nu(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -1907,9 +1902,9 @@ def eta(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -1996,9 +1991,9 @@ def nu_L(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -2088,9 +2083,9 @@ def eta_D(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -2186,9 +2181,9 @@ def xi_U_dot(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -2274,9 +2269,9 @@ def mu_R_dot(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -2375,9 +2370,9 @@ def nu_L_dot(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -2529,9 +2524,9 @@ def eta_D_dot(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -2646,9 +2641,9 @@ def xi_dot(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -2734,9 +2729,9 @@ def mu_dot(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -2851,9 +2846,9 @@ def xi_tilde(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -2957,9 +2952,9 @@ def mu_tilde(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -3067,9 +3062,9 @@ def nu_tilde(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -3195,9 +3190,9 @@ def eta_tilde(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -3302,9 +3297,9 @@ def nu_L_tilde(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -3413,9 +3408,9 @@ def eta_D_tilde(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -3530,9 +3525,9 @@ def xi_tilde_dot(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -3634,9 +3629,9 @@ def mu_tilde_dot(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -3753,9 +3748,9 @@ def nu_L_tilde_dot(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -3873,9 +3868,9 @@ def eta_D_tilde_dot(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -3997,9 +3992,9 @@ def z(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -4141,9 +4136,9 @@ def r(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -4228,9 +4223,9 @@ def Jp(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -4328,9 +4323,9 @@ def g(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -4430,9 +4425,9 @@ def JtJp_seed(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -4524,9 +4519,9 @@ def JtJp(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -4563,8 +4558,7 @@ def JtJp(
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> V = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # a direction at the frame: (V, H)
     >>> H = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
-    >>> per_sample = 0.5 + rng.random((3, 7, 1))                          # one number per mode and sample ...
-    >>> full = [np.broadcast_to(per_sample[i], (7, n)) for i, n in enumerate(N)]   # ... written out on the edge
+    >>> full = [0.5 + rng.random(n) for n in N]                           # the full weight: one per coordinate
     >>> p = dict(coordinates=(V, H), full_weight=full)
     >>> JtJp_V, JtJp_H = sdef.JtJp('probe', frame, ww, **p)
     >>> print([b.shape for b in JtJp_V], [b.shape for b in JtJp_H])
@@ -4616,9 +4610,9 @@ def Kp(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -4724,9 +4718,9 @@ def V_tilde(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -4820,9 +4814,9 @@ def H_tilde(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -4920,9 +4914,9 @@ def V_tilde_dot(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -5021,9 +5015,9 @@ def H_tilde_dot(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -5138,9 +5132,9 @@ def f(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -5174,21 +5168,21 @@ def f(
     >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
-    >>> full = [0.5 + rng.random((7, n)) for n in N]                      # the full weight: one per entry
+    >>> full = [0.5 + rng.random(n) for n in N]                           # the full weight: one per coordinate
     >>> r = sdef.r('probe', frame, ww, y=y, centers=centers)
     >>> f = sdef.f('probe', frame, ww, y=y, full_weight=full, centers=centers)
     >>> print(bool(np.allclose(f, 0.5 * sum(np.sum(full[i] ** 2 * r[i] ** 2) for i in range(3)))))
     True
 
-    One value per mode is a block weight, ``(d,)`` with no jets. Given as a full weight with size-1 sample and edge
-    axes it raises: the edge is part of the measurement, never 1:
+    One value per mode is a block weight, ``(d,)`` with no jets. Given as a full weight with an edge axis of 1 it
+    raises: the edge is part of the measurement, never 1:
 
     >>> per_mode = np.array([1.0, 2.0, 3.0])
-    >>> one_each = tuple(per_mode.reshape(3, 1, 1))                       # d arrays, each of shape (1, 1)
+    >>> one_each = tuple(per_mode.reshape(3, 1))                          # d arrays, each of shape (1,)
     >>> sdef.f('probe', frame, ww, y=y, full_weight=one_each, centers=centers)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    ValueError: the full weight (mode 0) has shape (1, 1); ... the mode edge exactly ...
+    ValueError: the full weight (mode 0) has shape (1,); here it has exactly the shape (4,)
     >>> print(bool(np.allclose(sdef.f('probe', frame, ww, y=y, block_weight=per_mode, centers=centers),
     ...                        0.5 * sum(per_mode[i] ** 2 * np.sum(r[i] ** 2) for i in range(3)))))
     True
@@ -5239,9 +5233,9 @@ def r_block_norm_sq(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -5286,14 +5280,13 @@ def r_block_norm_sq(
     >>> print(bool(np.allclose(sums[1, 2], np.sum(r[1][2] ** 2))))
     True
 
-    Weighted, one full weight per sample (written out on the slots and the edge): a zero drops the sample from every
-    block.
+    Weighted, one full weight per slot and coordinate: a zero drops coordinate 3 from every block.
 
-    >>> full = [np.ones((3, 7, n)) for n in N]                            # F + W + (Ni,)
+    >>> full = [np.ones((3, n)) for n in N]                               # F + (Ni,)
     >>> for omega in full:
-    ...     omega[:, 3, :] = 0.0
+    ...     omega[:, 3] = 0.0
     >>> sums = sdef.r_block_norm_sq('probe', frame, line, order=(2,), centers=centers, y=y, full_weight=full)
-    >>> print(bool(np.allclose(sums[1, 2], np.sum(np.delete(r[1][2], 3, axis=0) ** 2))))
+    >>> print(bool(np.allclose(sums[1, 2], np.sum(np.delete(r[1][2], 3, axis=1) ** 2))))
     True
 
     A block weight scales its block: ``block[i, k]**2`` times the block's sum.
@@ -5353,9 +5346,9 @@ def y_norm_sq(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -5437,9 +5430,9 @@ def y_block_norm_sq(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -5524,9 +5517,9 @@ def Jp_norm_sq(
         ] = None,  # one number per block; D: probe (d,), else (); None = ones
         full_weight: Union[
             None,
-            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
-            Annotated[Union[NDArray, float], Spec(shape='F+~W+[(rL[0],)]+[(rR[d],)]')],
-        ] = None,  # z's shape, each W axis its size or 1; None = ones
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
+            Annotated[Union[NDArray, float], Spec(shape='F+[(rL[0],)]+[(rR[d],)]')],
+        ] = None,  # one number per measured number of one sample; None = ones
         w_tilde: Union[
             None,
             Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+W+[(rL[0],)]+(N[i],)+[(rR[d],)]')],
@@ -5558,8 +5551,7 @@ def Jp_norm_sq(
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> V = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # a direction at the frame: (V, H)
     >>> H = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
-    >>> per_sample = 0.5 + rng.random((3, 7, 1))                          # one number per mode and sample ...
-    >>> full = [np.broadcast_to(per_sample[i], (7, n)) for i, n in enumerate(N)]   # ... written out on the edge
+    >>> full = [0.5 + rng.random(n) for n in N]                           # the full weight: one per coordinate
     >>> Jp = sdef.Jp('probe', frame, ww, coordinates=(V, H))
     >>> Jp_norm_sq = sdef.Jp_norm_sq('probe', frame, ww, coordinates=(V, H), full_weight=full)
     >>> print(bool(np.allclose(Jp_norm_sq, sum(np.sum(full[i] ** 2 * Jp[i] ** 2) for i in range(3)))))

@@ -183,7 +183,7 @@ with warnings.catch_warnings():
         sample = index if kind == 'entries' else (jets.affine_jet(ww, pp) if len(order) == 1 else jets.affine_jet(ww, pp, qq))
         y = [rng.standard_normal(F + W + (n,)) for n in shape] if kind == 'probe' else rng.standard_normal(F + W)
         blocks = 0.5 + rng.random(((3,) if kind == 'probe' else ()) + F)
-        full = [0.5 + np.abs(a) for a in y] if kind == 'probe' else 0.5 + np.abs(y)   # a batch checks itself
+        full = [0.5 + rng.random(F + (n,)) for n in shape] if kind == 'probe' else 0.5 + rng.random(F)   # a batch checks itself
         make = {'probe': fitting.ProbeBatch, 'apply': fitting.ApplyBatch}.get(kind)
         (make(order, sample, y, block_weight=blocks, full_weight=full) if make else
          fitting.EntriesBatch(sample, y, block_weight=blocks, full_weight=full))

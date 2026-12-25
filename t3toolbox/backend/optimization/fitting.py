@@ -79,8 +79,7 @@ __all__ = [
 
 # --------------------------------------------------------------------------------------------------
 # The flat draw over the sample stack W: flatten W's axes into one and gather the drawn positions. The
-# batch's `take` uses it for the sample (and, through `_take_W`, for y and the full weight), wherever W sits in
-# the array. A USER-supplied draw bypasses it entirely.
+# batch's `take` uses it for the sample and for y, wherever W sits in the array. A USER-supplied draw bypasses it entirely.
 # --------------------------------------------------------------------------------------------------
 def _flat_gather(
         arr:      Annotated[NDArray, Spec(shape='before+W+after')],
@@ -146,11 +145,7 @@ class _Batch(ExplicitEquality):
         member by member and returned as a tuple (numpy's multi-index; a ragged sample of input jets keeps its
         container).
 
-        ``y`` is gathered at ``indices``. The full weight is drawn like ``y``, or
-        kept as it is when every one of its ``W`` axes is 1 (the same for every sample: one axis of 1 in their place,
-        no gather); a full weight with some ``W`` axes of 1 is broadcast to the batch's ``W`` first. The block weight
-        is constant over the samples and passes through unchanged. So a weight per sample is drawn with its samples,
-        and a weight per slot stays one per slot.
+        ``y`` is gathered at ``indices``. The two weights are the same for every sample and pass through unchanged.
 
         >>> import numpy as np
         >>> from t3toolbox.backend.optimization.fitting import ApplyBatch, EntriesBatch
@@ -158,17 +153,6 @@ class _Batch(ExplicitEquality):
         >>> sub = batch.take(np.array([0, 3]))
         >>> print(sub.y.shape, sub.y.tolist())
         (2,) [0.0, 3.0]
-
-        A full weight per sample is drawn with the samples; one constant over the samples keeps its axis of 1; the
-        block weight passes through:
-
-        >>> per_sample = dc.replace(batch, full_weight=np.arange(10.0))
-        >>> print(per_sample.take(np.array([0, 3])).full_weight)
-        [0. 3.]
-        >>> print(dc.replace(batch, full_weight=np.full((1,), 2.0)).take(np.array([0, 3])).full_weight)
-        [2.]
-        >>> print(dc.replace(batch, block_weight=0.5).take(np.array([0, 3])).block_weight)
-        0.5
 
         An entries batch at numpy's multi-index draws each member:
 
@@ -179,8 +163,7 @@ class _Batch(ExplicitEquality):
         '''
         match_types('take', indices=(indices, 'int, shape=(b,)'))
         W = self.validate()['W']
-        return self._over_W(lambda array, w_start: _flat_gather(array, w_start, len(W), indices),
-                            lambda array, w_start: _take_W(array, w_start, W, indices))
+        return self._over_W(lambda array, w_start: _flat_gather(array, w_start, len(W), indices))
 
     def chunked(
             self,
@@ -190,11 +173,13 @@ class _Batch(ExplicitEquality):
         with ``B = size`` and ``A = ceil(n / B)``. A fit with ``Plan(chunk_ndim=1)`` (:py:class:`Plan`) then contracts ``B``
         samples at a time, in less memory. The objective and its derivatives are this batch's, to rounding, with any plan.
 
-        When ``B`` does not divide ``n``, the last ``A B - n`` samples are padding: copies of the last sample, with full
-        weight zero, so that they contribute nothing. (A zero sample would not do: an entries index must be valid, and
-        the probe of a tensor with one mode does not depend on the sample.) A batch with no full weight then gets one,
-        of ones and zeros in the form of ``y``. On numpy it is a broadcast view of one number per sample; on jax, and once a ragged
-        batch is packed, it is as large as ``y``. When ``B`` divides ``n`` nothing is added.
+        When ``B`` does not divide ``n``, the last ``A B - n`` samples are padding: every vector zero, its jets included, and the
+        data zero. The measured value is multilinear in the vectors of a sample, so a zero sample measures zero, whatever the
+        tensor, and adds exactly zero to every sum over the samples: the objective, the gradient, the Hessian products.
+
+        **A limitation**: in two cases there is no zero sample, and ``B`` must divide ``n`` (a ``ValueError`` otherwise). An entries
+        index cannot be zero (position 0 is a position like any other), and the probe of a tensor with one mode does not depend
+        on the sample.
 
         What keeps the sample axes, such as a model's ``residual``, has the shape ``(A, B)``, padding included; flattened,
         its first ``n`` samples are this batch's. ``n_measurements`` is ``A B``, padding included, which is the ``n`` a
@@ -205,43 +190,42 @@ class _Batch(ExplicitEquality):
         >>> from t3toolbox.backend.optimization.fitting import ApplyBatch
         >>> batch = ApplyBatch((), [np.ones((5, N)) for N in (4, 5, 6)], np.arange(5.0))     # W = (5,)
         >>> chunks = batch.chunked(3)                                                          # W = (2, 3)
-        >>> print(chunks.sample[0].shape, chunks.y.tolist(), chunks.full_weight.tolist())
-        (2, 3, 4) [[0.0, 1.0, 2.0], [3.0, 4.0, 4.0]] [[1.0, 1.0, 1.0], [1.0, 1.0, 0.0]]
-        >>> print(batch.chunked(5).y.shape, batch.chunked(5).full_weight)                      # nothing to pad
-        (1, 5) None
+        >>> print(chunks.sample[0][..., 0].tolist(), chunks.y.tolist())                      # the last sample is padding
+        [[1.0, 1.0, 1.0], [1.0, 1.0, 0.0]] [[0.0, 1.0, 2.0], [3.0, 4.0, 0.0]]
         '''
         if size < 1:
             raise ValueError('%s.chunked: size, the samples in a chunk, is at least 1; got %r' % (type(self).__name__, size))
         W, n = self.validate()['W'], self.n_measurements
-        n_chunks = -(-n // size)
-        batch = self
-        if n_chunks * size != n:
-            W = (n_chunks * size,)
-            batch = self.take(np.minimum(np.arange(W[0]), n - 1))
-            batch = dc.replace(batch, full_weight=_zero_after(batch, n))
-        fold = lambda array, w_start: _fold_W(array, w_start, W, (n_chunks, size))
-        return batch._over_W(fold, fold)
+        if n % size and not self._has_a_zero_sample:
+            raise ValueError('%s.chunked: %d samples do not divide into chunks of %d, and this batch cannot be padded: a zero sample '
+                             'adds nothing to a fit, and %s. Choose a size that divides the number of samples, or leave some '
+                             'samples out (batch.take)'
+                             % (type(self).__name__, n, size, 'an entries index cannot be zero' if self.kind == 'entries' else
+                                'the probe of a tensor with one mode does not depend on the sample'))
+        return self._over_W(lambda array, w_start: _chunked_W(array, w_start, len(W), (-(-n // size), size)))
+
+    @property
+    def _has_a_zero_sample(self) -> bool:            # whether zero vectors measure zero, whatever the tensor
+        return self.kind == 'apply' or (self.kind == 'probe' and len(self.sample) > 1)
 
     def _over_W(
             self,
-            of_sample:  Callable[[NDArray, int], NDArray],   # (array, the axis where its W begins) -> array
-            of_data:    Callable[[NDArray, int], NDArray],   # the same, for y and the full weight
+            change:  Callable[[NDArray, int], NDArray],   # (array, the axis where its W begins) -> array
     ) -> Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch']:
-        '''This batch with every array that has sample axes changed. The ``W`` axes start at ``m``, the number of jet axes,
-        in each of ``d`` arrays and in apply or entries data, and at ``1 + m`` in one packed array.'''
+        '''This batch with every array that has sample axes changed, the sample and ``y``. The ``W`` axes start at ``m``, the
+        number of jet axes, in each of ``d`` arrays and in apply or entries data, and at ``1 + m`` in one packed array.'''
         m = len(self.order)
 
-        def per_mode(value, change):
+        def per_mode(value):
             if isinstance(value, (tuple, list)):
                 return [change(member, m) for member in value]
             return change(value, 1 + m)
 
-        sample = per_mode(self.sample, of_sample)
+        sample = per_mode(self.sample)
         if self.kind == 'entries' and isinstance(sample, list):                   # a tuple: numpy's index
             sample = tuple(sample)
-        data = {name: per_mode(value, of_data) if self.kind == 'probe' else of_data(value, m)
-                for name, value in (('y', self.y), ('full_weight', self.full_weight)) if value is not None}
-        return dc.replace(self, sample=sample, **data)
+        y = None if self.y is None else per_mode(self.y) if self.kind == 'probe' else change(self.y, m)
+        return dc.replace(self, sample=sample, y=y)
 
 
 @dataclass(frozen=True, eq=False, init=False, repr=False)
@@ -256,9 +240,11 @@ class ProbeBatch(_Batch):
       (:py:func:`~t3toolbox.backend.optimization.uniform_fitting.pack_batch`).
     - ``y``: the data, of the type of the probe ``z``. A ``C`` axis (the stack of base points) may be 1, data shared by
       the stack. Data the same for every sample are not a dataset.
-    - ``block_weight``: one number per mode and jet slot. ``full_weight``: one number per measured number, in ``y``'s
-      form, each ``W`` and ``C`` axis its size or 1. They multiply, and ``None`` is ones: the data metric, the user's
-      inner product on the data space, is ``M = block_weight**2 * full_weight**2`` (:py:meth:`data_metric`).
+    - ``block_weight``: one number per mode and jet slot. ``full_weight``: one number per measured number of
+      one sample, in ``y``'s form without the sample axes ``W``, each ``C`` axis its size or 1. They are the same for every
+      sample (a weight on a sample is that sample rescaled: ``docs/fitting_and_optimization.md``, section 4.6). They
+      multiply, and ``None`` is ones: the data metric, the user's inner product on the data space, is
+      ``M = block_weight**2 * full_weight**2`` (:py:meth:`data_metric`).
 
     The two weights are keyword-only, so that no positional call puts one in the place of the other. The batch checks
     itself when it is made: the shapes of its fields fit together. Whether it fits a tensor is checked where the two
@@ -287,7 +273,7 @@ class ProbeBatch(_Batch):
     y:       Optional[Annotated[RaggedOrUniform, Spec(space='Y*', len='d', elm_shape='F+W+~C+(N[i],)')]] = None
 
     block_weight:  Optional[Annotated[NDArray, Spec(shape='(d,)+F')]] = None                                   # None = ones
-    full_weight:   Optional[Annotated[RaggedOrUniform, Spec(len='d', elm_shape='F+~W+~C+(N[i],)')]] = None   # None = ones
+    full_weight:   Optional[Annotated[RaggedOrUniform, Spec(len='d', elm_shape='F+~C+(N[i],)')]] = None   # None = ones
 
     kind = 'probe'
 
@@ -304,8 +290,7 @@ class ProbeBatch(_Batch):
     ) -> Annotated[RaggedOrUniform, Spec(space='Y', len='d', elm_shape='F+W+K+C+(N[i],)')]:  # M r
         """The data metric of this batch, ``M r = block_weight**2 * full_weight**2 * r``:
         :py:func:`~t3toolbox.backend.sampling.jets.probe_data_metric` with the batch's order and weights, which checks
-        ``r``. The full weight has no axis for a stack of directions ``K``, so an ``r`` with one raises when there is a
-        full weight. It holds no masks: it computes on the padded slots like any others."""
+        ``r``. It holds no masks: it computes on the padded slots like any others."""
         return jets.probe_data_metric(self.order, r, self.block_weight, self.full_weight)
 
 
@@ -325,18 +310,16 @@ class ApplyBatch(_Batch):
     >>> from t3toolbox.backend.optimization.fitting import ApplyBatch
     >>> ww = [np.ones((4, N)) for N in (4, 5, 6)]                             # W = (4,)
     >>> jet = [np.stack([w, w]) for w in ww]                                  # F_in = (2,)
-    >>> per_sample = np.broadcast_to(np.array([2.0, 1.0, 1.0, 1.0]), (3, 4))  # F + W: sample 0 weighs 2
-    >>> batch = ApplyBatch((2,), jet, np.ones((3, 4)), block_weight=np.array([1.0, 2.0, 3.0]), full_weight=per_sample)
-    >>> Mr = batch.data_metric(batch.y)                                       # the two weights multiply
-    >>> print(Mr[:, 0].tolist(), Mr[:, 1].tolist())
-    [4.0, 16.0, 36.0] [1.0, 4.0, 9.0]
+    >>> batch = ApplyBatch((2,), jet, np.ones((3, 4)), block_weight=np.array([1.0, 2.0, 3.0]))    # one per jet slot
+    >>> print(batch.data_metric(batch.y)[:, 0].tolist())                      # M r for sample 0
+    [1.0, 4.0, 9.0]
     """
     order:   Tuple[int, ...]                                                       # the jet shape; F = order + 1; static
     sample:  Annotated[RaggedOrUniform, Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')]   # input jets
     y:       Optional[Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+W+~C')]] = None
 
     block_weight:  Optional[Annotated[Union[NDArray, float], Spec(shape='F')]] = None         # None = ones
-    full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='F+~W+~C')]] = None   # None = ones
+    full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='F+~C')]] = None   # None = ones
 
     kind = 'apply'
 
@@ -353,8 +336,7 @@ class ApplyBatch(_Batch):
     ) -> Annotated[NDArray, Spec(space='Y', shape='F+W+K+C')]:  # M r
         """The data metric of this batch, ``M r = block_weight**2 * full_weight**2 * r``:
         :py:func:`~t3toolbox.backend.sampling.jets.apply_data_metric` with the batch's order and weights, which checks
-        ``r``. The full weight has no axis for a stack of directions ``K``, so an ``r`` with one raises when there is a
-        full weight."""
+        ``r``."""
         return jets.apply_data_metric(self.order, r, self.block_weight, self.full_weight)
 
 
@@ -365,8 +347,8 @@ class EntriesBatch(_Batch):
     ``EntriesBatch(sample, y, *, block_weight=None, full_weight=None)``. Each sample is one position of the tensor.
 
     ``sample`` is the index, numpy's multi-index: ``d`` integer arrays of one shape ``W``, or packed, one array
-    ``(d,) + W``. ``y`` and the full weight have one number per sample, and the block weight is one number. There are no
-    jets: a derivative of entries is an :py:class:`ApplyBatch` at the one-hot jet. For the rest see
+    ``(d,) + W``. ``y`` has one number per sample, and the weights are one number (the full weight one per model of a stack
+    ``C``). There are no jets: a derivative of entries is an :py:class:`ApplyBatch` at the one-hot jet. For the rest see
     :py:class:`ProbeBatch`.
 
     Examples
@@ -381,7 +363,7 @@ class EntriesBatch(_Batch):
     y:       Optional[Annotated[Union[NDArray, float], Spec(space='Y*', shape='W+~C')]] = None
 
     block_weight:  Optional[Annotated[Union[NDArray, float], Spec(shape='()')]] = None      # None = 1
-    full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='~W+~C')]] = None   # None = ones
+    full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='~C')]] = None   # None = ones
 
     kind = 'entries'
 
@@ -446,62 +428,20 @@ def _same_leaves(
     return False
 
 
-def _take_W(
-        array:    Annotated[NDArray, Spec(shape='before+~W+after')],   # one array of a data-space object
-        w_start:  int,                                                 # m (an apply or entries array, a ragged probe
-                                                                       #   mode); 1 + m (mode-leading)
-        W:        Annotated[Tuple[int, ...], Spec(value='W')],         # the batch's sample stack
-        indices:  Annotated[NDArray, Spec(tags='int', shape='(b,)')],  # flat positions over W
-) -> NDArray:  # W replaced by one axis: of 1 if every W axis was 1, else of b
-    '''One array of ``y`` or the full weight, drawn: its ``W`` axes kept as one axis of 1 when every one is 1, else
-    broadcast to ``W``, flattened and gathered at ``indices``.'''
-    n_w, shape = len(W), tuple(np.shape(array))
-    xnp, _, _ = get_backend(False, is_jax_ndarray(array))
-    if all(a == 1 for a in shape[w_start:w_start + n_w]):
-        return xnp.reshape(array, shape[:w_start] + (1,) + shape[w_start + n_w:])
-    full = xnp.broadcast_to(array, shape[:w_start] + W + shape[w_start + n_w:])
-    return _flat_gather(full, w_start, n_w, indices)
-
-
-def _fold_W(
-        array:    Annotated[NDArray, Spec(shape='before+~W+after')],   # one array of a sample or a data-space object
-        w_start:  int,                                                 # as _take_W
-        W:        Annotated[Tuple[int, ...], Spec(value='W')],
-        folded:   Annotated[Tuple[int, int], Spec(value='(A, B)')],    # A B = prod(W)
-) -> NDArray:  # W replaced by (A, B), or by (1, 1) if every W axis was 1
+def _chunked_W(
+        array:    Annotated[NDArray, Spec(shape='before+W+after')],    # one array of a sample or of y
+        w_start:  int,                                                 # the axis where W begins
+        n_w:      int,                                                 # the number of its axes
+        chunks:   Annotated[Tuple[int, int], Spec(value='(A, B)')],    # A B >= prod(W)
+) -> Annotated[NDArray, Spec(shape='before+(A, B)+after')]:            # zero on the samples past prod(W)
     shape = tuple(np.shape(array))
-    before, after = shape[:w_start], shape[w_start + len(W):]
+    before, n, after = shape[:w_start], math.prod(shape[w_start:w_start + n_w]), shape[w_start + n_w:]
     xnp, _, _ = get_backend(False, is_jax_ndarray(array))
-    if all(a == 1 for a in shape[w_start:w_start + len(W)]):
-        return xnp.reshape(array, before + (1, 1) + after)
-    if shape[w_start:w_start + len(W)] != W:
-        array = xnp.broadcast_to(array, before + W + after)
-    return xnp.reshape(array, before + folded + after)
-
-
-def _zero_after(
-        batch:  Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],   # W = (b,)
-        n:      int,                                                 # n <= b
-) -> Union[List[NDArray], NDArray]:  # the batch's full weight (None: ones), zero on the samples n, ..., b - 1
-    m, probe, ragged = len(batch.order), batch.kind == 'probe', isinstance(batch.sample, (tuple, list))
-    b = batch.n_measurements
-    kept = np.arange(b) < n
-
-    def cut(weight, w_start):
-        return weight * kept.reshape((b,) + (1,) * (np.ndim(weight) - w_start - 1))
-
-    if batch.full_weight is not None:
-        return batch._over_W(lambda array, w_start: array, cut).full_weight
-    like = batch.sample if batch.y is None else batch.y
-    first = like[0] if isinstance(like, (tuple, list)) else like
-    xnp, _, _ = get_backend(False, is_jax_ndarray(first))
-    lead = (len(batch.sample),) if probe and not ragged else ()
-    C = () if batch.y is None else (1,) * (np.ndim(first) - len(lead) - m - 1 - probe)   # y's C axes, each of size 1
-    ones = lambda edge: xnp.broadcast_to(xnp.asarray(kept.reshape((b,) + C + (1,) * len(edge)), dtype=first.dtype),
-                                         lead + batch._box + (b,) + C + edge)
-    if not probe:
-        return ones(())
-    return [ones((w.shape[-1],)) for w in batch.sample] if ragged else ones((batch.sample.shape[-1],))
+    padding = math.prod(chunks) - n
+    if padding:
+        array = xnp.reshape(array, before + (n,) + after)
+        array = xnp.concatenate([array, xnp.zeros(before + (padding,) + after, dtype=array.dtype)], axis=w_start)
+    return xnp.reshape(array, before + chunks + after)
 
 
 @dataclass(frozen=True, eq=False)
@@ -1276,9 +1216,7 @@ def _query_memory(
         return dc.replace(model, held=sampling_variables.HeldVariables()).gradient
 
     if samples is None:
-        n = batch.n_measurements
-        samples = 2 * size - int(n & (n - 1) != 0)   # the weight of the padding costs memory too: a chunk size, a power of 2,
-                                                     #   leaves some unless it divides n
+        samples = 2 * size
     # the first `samples` samples of the batch (past its own, they repeat), in chunks
     chunks = lambda batch: batch.take(np.arange(samples) % batch.n_measurements).chunked(size)
     chunks = jax.eval_shape(chunks, batch) if use_jax else chunks(batch)
@@ -1323,12 +1261,11 @@ def _memory_lines(
 def _chunked_bytes(
         batch:  Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         size:   int,
-) -> int:  # what batch.chunked(size) takes, read off two small batches with padding if it has padding
+) -> int:  # what batch.chunked(size) takes, its padding included, read off two small batches
     n = batch.n_measurements
-    padded = int(n % size != 0)
     stored = []
     for few in (4, 6):                                               # samples, in chunks of 2
-        small = lambda batch, few=few: batch.take(np.arange(few - padded) % batch.n_measurements).chunked(2)
+        small = lambda batch, few=few: batch.take(np.arange(few) % batch.n_measurements).chunked(2)
         small = jax.eval_shape(small, batch) if tree_contains_jax(batch.sample) else small(batch)
         stored.append(_stored_bytes((small.sample, small.y, small.block_weight, small.full_weight)))
     return stored[0] + (stored[1] - stored[0]) * (-(-n // size) * size - 4) // 2
@@ -1360,12 +1297,12 @@ def plan_within(
     sixth more time and a small chunk can cost several times as much. So more memory never gives a smaller ``B``. ``B`` does not grow
     past ``enough`` bytes of working memory, where a larger chunk no longer saved time; the default was measured on one kind of GPU
     (NVIDIA A100). ``chunk_ndim`` is chosen here, and the other settings of ``plan`` are kept, and in force where memory is measured. If
-    nothing fits, a ``ValueError`` gives the numbers. The padding of a batch (:py:meth:`ApplyBatch.chunked`) can be what does not fit; a
-    number of samples that is a multiple of a chunk size has none.
+    nothing fits, a ``ValueError`` gives the numbers. A batch that cannot be padded (entries, and the probe of a tensor with one mode:
+    :py:meth:`EntriesBatch.chunked`) is offered the sizes that divide its number of samples only.
 
     **What it predicts**, in bytes:
 
-    - ``'batch'``: the batch, in its chunks, with its padding.
+    - ``'batch'``: the batch, in its chunks, with its padding, the samples that fill the last chunk.
     - ``'held'``: what a model holds (``plan.hold``). Exact, as is the batch.
     - ``'working'``: the most that one query takes beside those two: the model's build, the gradient or the Hessian product.
     - ``'total'``: ``batch + held + working``, at most ``memory``. An optimizer frees a model before it builds the next, so what a model
@@ -1431,7 +1368,8 @@ def plan_within(
         return out
 
     smallest = _SMALLEST_CHUNK[use_jax]
-    sizes = [None] + [2 ** k for k in reversed(range(n.bit_length())) if smallest <= 2 ** k < n]       # largest first
+    sizes = [None] + [2 ** k for k in reversed(range(n.bit_length()))                                  # largest first
+                      if smallest <= 2 ** k < n and (n % 2 ** k == 0 or batch._has_a_zero_sample)]
     if enough is not None:
         most = lambda size: max(line(n if size is None else size) for line in lines(given.hold)[1].values())
         sizes = [size for size in sizes if most(size) <= enough] or sizes[-1:]
@@ -1451,10 +1389,9 @@ def plan_within(
         'plan_within: no plan fits in {:,} bytes. The batch alone takes {:,}; the smallest plan, {}, would take {:,}.'.format(
             int(memory), alone, 'on the whole batch at once' if size is None else 'in chunks of %d' % size, total)
         + (' Padding the batch to whole chunks of {} adds {:,}.'.format(sizes[-1], padding) if padding else '')
-        + ' Give it a larger memory'
-        + (', or a number of samples that is a multiple of a chunk size (a power of 2, at least {}), so that nothing is padded'.format(
-            smallest) if padding and alone < memory else '')
-        + '. Smaller chunks than {} are not tried: they are slow.'.format(smallest))
+        + ' Give it a larger memory. Smaller chunks than {} are not tried: they are slow.'.format(smallest)
+        + ('' if batch._has_a_zero_sample else ' This batch cannot be padded, so only the powers of 2 that divide its {:,} samples '
+                                               'are tried.'.format(n)))
 
 
 def _require_closed(
@@ -1556,8 +1493,9 @@ def flat_draw(
     ``gamma = n / b``, the scale that makes the drawn misfit an unbiased estimate of the full one under this uniform
     draw. Returns ``draw(rng) -> (batch, gamma)``, which calls ``rng.choice(n, size=b, replace=False)`` once per draw.
     A user may pass **any** ``draw`` instead (slice ``W``, importance-sample, ...), returning a batch of the same kind
-    and jet shape as the full batch and the scale of its estimate; a weight per sample (importance sampling) goes in
-    the drawn batch's full weight. The backend does not check it (the frontend optimizers do). Host numpy indices; on
+    and jet shape as the full batch and the scale of its estimate; a weight per sample (importance sampling) is each drawn
+    sample rescaled (``docs/fitting_and_optimization.md``, section 4.6). The backend does not check it (the frontend
+    optimizers do). Host numpy indices; on
     a jax batch the gather runs on device (the optimizer never compiles the draw, only the step)."""
     n = batch.n_measurements
     size = min(batch_size, n)

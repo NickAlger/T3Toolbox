@@ -57,14 +57,19 @@ def batch_of(kind, n, x, noise=0.3, **weights):
     return ProbeBatch((1,), line, [noisy(z) for z in x.probe(line, (1,))], **weights)
 
 
-def weights_of(kind, n):
-    """A block weight and a full weight per sample, both generic."""
+def samples(kind, n, size):
+    """``n``, or for entries, which cannot be padded, the next multiple of ``size``: a count that ``chunked(size)`` takes."""
+    return -(-n // size) * size if kind == 'entries' else n
+
+
+def weights_of(kind):
+    """A block weight and a full weight, both generic."""
     d = len(SHAPE)
     if kind == 'probe':
-        return dict(block_weight=np.random.rand(d, 2) + 0.5, full_weight=[np.random.rand(2, n, N) + 0.5 for N in SHAPE])
+        return dict(block_weight=np.random.rand(d, 2) + 0.5, full_weight=[np.random.rand(2, N) + 0.5 for N in SHAPE])
     if kind == 'apply':
-        return dict(block_weight=np.random.rand(2) + 0.5, full_weight=np.random.rand(2, n) + 0.5)
-    return dict(block_weight=np.array(0.7), full_weight=np.random.rand(n) + 0.5)
+        return dict(block_weight=np.random.rand(2) + 0.5, full_weight=np.random.rand(2) + 0.5)
+    return dict(block_weight=np.array(0.7), full_weight=np.array(1.3))
 
 
 def on_layer(layer, batch, x):
@@ -246,7 +251,7 @@ class TestWhatAModelHolds(Case):
     def cases(self):
         for kind, layer, geometry in itertools.product(KINDS, LAYERS, (t3m.MANIFOLD, t3m.COREWISE)):
             with self.subTest(kind=kind, layer=layer, geometry=type(geometry).__name__):
-                batch, x = on_layer(layer, batch_of(kind, 6, point(), **weights_of(kind, 6)), point())
+                batch, x = on_layer(layer, batch_of(kind, 6, point(), **weights_of(kind)), point())
                 yield kind, geometry, lambda hessian, **plan: fitting.local_model(geometry, batch, x, hessian=hessian,
                                                                                  plan=Plan(**plan))
 
@@ -325,7 +330,7 @@ class TestAllSettingsTogether(Case):
     def test_newton(self):
         for kind, layer, hessian in itertools.product(KINDS, LAYERS, ('exact', 'switch')):
             with self.subTest(kind=kind, layer=layer, hessian=hessian):
-                batch, x = on_layer(layer, batch_of(kind, 90, point(), noise=0.05), point())
+                batch, x = on_layer(layer, batch_of(kind, samples(kind, 90, 16), point(), noise=0.05), point())
                 run = lambda b, plan: optimizers.newton_cg(t3m.MANIFOLD, b, x, hessian=hessian, max_newton=3, plan=plan)
                 (x1, one), (x2, two) = run(batch, None), run(batch.chunked(16), all_settings())
                 self.assert_close(np.array(two['losses']), np.array(one['losses']), 1e-8)
@@ -337,45 +342,44 @@ class TestAllSettingsTogether(Case):
 # --------------------------------------------------------------------------------------------------
 class TestChunked(Case):
 
-    def test_the_samples_and_the_weight(self):
-        """Flattened, the first ``n`` samples are the batch's; the rest have a valid sample and full weight zero."""
-        for kind, layer, weighted in itertools.product(KINDS, LAYERS, (False, True)):
-            batch, _ = on_layer(layer, batch_of(kind, 11, point(), **(weights_of(kind, 11) if weighted else {})), point())
+    def test_the_samples_and_the_weights(self):
+        """Flattened, the first ``n`` samples are the batch's; the rest are zero, sample and data. The weights are the batch's."""
+        for kind, layer in itertools.product(KINDS, LAYERS):
+            batch, _ = on_layer(layer, batch_of(kind, 11, point(), **weights_of(kind)), point())
             for size, W in ((4, (3, 4)), (1, (11, 1)), (11, (1, 11)), (16, (1, 16))):
-                with self.subTest(kind=kind, layer=layer, weighted=weighted, size=size):
+                pad = W[0] * W[1] - 11
+                if pad and kind == 'entries':
+                    continue
+                with self.subTest(kind=kind, layer=layer, size=size):
                     chunks = batch.chunked(size)
                     self.assertIs(type(chunks), type(batch))
                     self.assertEqual((chunks.validate()['W'], chunks.n_measurements), (W, W[0] * W[1]))
-                    self.assertIs(chunks.block_weight, batch.block_weight)
-                    pad = W[0] * W[1] - 11
-                    self.assertEqual(chunks.full_weight is None, not weighted and not pad)
+                    self.assert_close((chunks.block_weight, chunks.full_weight), (batch.block_weight, batch.full_weight), 0.0)
                     back = chunks.take(np.arange(11))
                     self.assert_close((back.sample, back.y), (batch.sample, batch.y), 0.0)
                     if pad:
-                        ones = [np.ones_like(a) for a in leaves(batch.y)]
-                        self.assert_close(leaves(back.full_weight), leaves(batch.full_weight) if weighted else ones, 0.0)
                         tail = chunks.take(np.arange(11, 11 + pad))
-                        self.assertTrue(all(np.all(a == 0) for a in leaves(tail.full_weight)))
-                        self.assert_close(tail.sample, batch.take(np.full(pad, 10)).sample, 0.0)
+                        self.assertTrue(all(np.all(a == 0) for a in leaves((tail.sample, tail.y))))
 
-    def test_a_weight_constant_over_the_samples(self):
-        batch = batch_of('probe', 6, point(), full_weight=[np.random.rand(2, 1, N) for N in SHAPE])
-        self.assertEqual([a.shape for a in batch.chunked(3).full_weight], [(2, 1, 1, N) for N in SHAPE])
-        padded = batch.chunked(4)
-        self.assert_close(padded.take(np.arange(6)).full_weight,
-                          [np.broadcast_to(a, (2, 6, a.shape[-1])) for a in batch.full_weight], 0.0)
-
-    def test_the_new_weight_is_a_view_on_numpy(self):
-        """The memory the docstring claims: a number for each sample, however large ``y`` is."""
-        for layer in LAYERS:
-            chunks = on_layer(layer, batch_of('probe', 11, point()), point())[0].chunked(4)
-            for weight in leaves(chunks.data.full_weight):
-                with self.subTest(layer=layer):
-                    self.assertEqual(sum(stride != 0 for stride in weight.strides), 2)     # only along W = (3, 4)
+    def test_a_batch_with_no_zero_sample(self):
+        """Entries, and probes of a tensor with one mode: a size that does not divide the number of samples is refused, with the
+        reason; one that does gives the plain fit."""
+        x = point((4,), ((1,), (1, 1)))
+        one_mode = ProbeBatch((), [np.random.randn(6, 4)], [np.random.randn(6, 4)])
+        for batch, x, why in ((batch_of('entries', 6, point()), point(), 'an entries index cannot be zero'),
+                              (one_mode, x, 'one mode does not depend on the sample')):
+            for layer in LAYERS:
+                b, u = on_layer(layer, batch, x)
+                with self.subTest(kind=batch.kind, layer=layer):
+                    with self.assertRaisesRegex(ValueError, 'chunked: 6 samples do not divide into chunks of 4.*' + why):
+                        b.chunked(4)
+                    flat, chunked = (fitting.local_model(t3m.MANIFOLD, c, u, plan=Plan(chunk_ndim=1)) for c in (b, b.chunked(3)))
+                    self.assert_close((chunked.objective_value, chunked.gradient.coordinates),
+                                      (flat.objective_value, flat.gradient.coordinates))
 
     def test_packing_and_chunking_commute(self):
         for kind in KINDS:
-            batch = batch_of(kind, 11, point())
+            batch = batch_of(kind, samples(kind, 11, 4), point())
             one, two = batch.pack().chunked(4), batch.chunked(4).pack()
             with self.subTest(kind=kind):
                 self.assert_close((one.sample, one.y), (two.sample, two.y), 0.0)
@@ -385,19 +389,18 @@ class TestChunked(Case):
 
     def test_a_stack_of_several_axes_is_flattened(self):
         batch = batch_of('apply', 12, point())
-        grid = ApplyBatch((1,), [w.reshape(2, 3, 4, -1) for w in batch.sample], batch.y.reshape(2, 3, 4),
-                          full_weight=np.random.rand(2, 1, 4))
-        flat = dc.replace(batch, full_weight=np.broadcast_to(grid.full_weight, (2, 3, 4)).reshape(2, 12))
+        grid = ApplyBatch((1,), [w.reshape(2, 3, 4, -1) for w in batch.sample], batch.y.reshape(2, 3, 4))
         for size in (5, 6):
-            got, want = grid.chunked(size), flat.chunked(size)
-            self.assert_close((got.sample, got.y, got.full_weight), (want.sample, want.y, want.full_weight), 0.0)
+            got, want = grid.chunked(size), batch.chunked(size)
+            self.assert_close((got.sample, got.y), (want.sample, want.y), 0.0)
 
     def test_a_batch_with_no_data(self):
-        for kind, layer in itertools.product(KINDS, LAYERS):
+        for kind, layer in itertools.product(('probe', 'apply'), LAYERS):
             batch, _ = on_layer(layer, batch_of(kind, 11, point()), point())
             with self.subTest(kind=kind, layer=layer):
-                got = leaves(dc.replace(batch, y=None).chunked(4).full_weight)
-                self.assert_close(got, leaves(batch.chunked(4).full_weight), 0.0)
+                got = dc.replace(batch, y=None).chunked(4)
+                self.assertIsNone(got.y)
+                self.assert_close(got.sample, batch.chunked(4).sample, 0.0)
 
     def test_size_is_at_least_one(self):
         for size in (0, -2):
@@ -411,7 +414,7 @@ class TestTheFitOnTheChunkedBatch(Case):
         """The objective, the gradient, both Hessian products and the quadratic forms; and what keeps the samples, whose
         first ``n`` are the flat batch's."""
         for kind, layer, geometry, weighted in itertools.product(KINDS, LAYERS, (t3m.MANIFOLD, t3m.COREWISE), (False, True)):
-            batch, x = on_layer(layer, batch_of(kind, 11, point(), **(weights_of(kind, 11) if weighted else {})), point())
+            batch, x = on_layer(layer, batch_of(kind, samples(kind, 11, 4), point(), **(weights_of(kind) if weighted else {})), point())
             flat = fitting.local_model(geometry, batch, x, hessian='exact')
             p = geometry.randn(flat.frame if geometry is t3m.MANIFOLD else x)
             for plan in (Plan(chunk_ndim=1), Plan(chunk_ndim=0), None):
@@ -428,23 +431,23 @@ class TestTheFitOnTheChunkedBatch(Case):
                             w = jets + packed                                   # where W = (3, 4) begins
                             self.assertEqual(a.shape[w:w + 2], (3, 4))
                             a = a.reshape(a.shape[:w] + (12,) + a.shape[w + 2:])
-                            self.assert_close(np.take(a, range(11), axis=w), b)
+                            self.assert_close(np.take(a, range(batch.n_measurements), axis=w), b)
 
     def test_newton_steps(self):
         for kind, layer, hessian in itertools.product(KINDS, LAYERS, ('gauss_newton', 'exact')):
             with self.subTest(kind=kind, layer=layer, hessian=hessian):
-                batch, x = on_layer(layer, batch_of(kind, 90, point(), noise=0.05), point())
+                batch, x = on_layer(layer, batch_of(kind, samples(kind, 90, 16), point(), noise=0.05), point())
                 run = lambda b, **kw: optimizers.newton_cg(t3m.MANIFOLD, b, x, hessian=hessian, max_newton=3, **kw)
                 (x1, one), (x2, two) = run(batch), run(batch.chunked(16), plan=Plan(chunk_ndim=1))
                 self.assert_close(np.array(two['losses']), np.array(one['losses']), 1e-8)
                 self.assert_close(x2.to_dense(), x1.to_dense(), 1e-8)
 
     def test_a_stack_of_points(self):
-        """The new weight has an axis of 1 for each stack axis of ``y``, whether ``y`` is one per point or shared."""
+        """The padding of ``y`` has its stack axes, whether ``y`` is one per point or shared."""
         for kind, shared in itertools.product(KINDS, (False, True)):
             with self.subTest(kind=kind, shared=shared):
                 x, target = point(stack=(2,)), point(stack=(2,))
-                batch = batch_of(kind, 7, target)
+                batch = batch_of(kind, samples(kind, 7, 3), target)
                 if shared:
                     cut = lambda a: a[..., :1, :] if kind == 'probe' else a[..., :1]
                     batch = dc.replace(batch, y=[cut(a) for a in batch.y] if kind == 'probe' else cut(batch.y))
@@ -453,19 +456,10 @@ class TestTheFitOnTheChunkedBatch(Case):
                     fitting.local_model(t3m.MANIFOLD, batch.chunked(3), x, plan=Plan(chunk_ndim=1))))
                 self.assert_close(g, f)
 
-    def test_the_padding_is_inert_with_one_mode(self):
-        """At ``d = 1`` the probe is the tensor itself, whatever the sample, so a zero sample would still count."""
-        x, target = (point((4,), ((1,), (1, 1))) for _ in range(2))
-        for layer in LAYERS:
-            batch, u = on_layer(layer, ProbeBatch((), [np.random.randn(5, 4)], [np.random.randn(5, 4)]), x)
-            flat, chunked = (fitting.local_model(t3m.MANIFOLD, b, u) for b in (batch, batch.chunked(4)))
-            self.assert_close((chunked.objective_value, chunked.gradient.coordinates),
-                              (flat.objective_value, flat.gradient.coordinates))
-
     def test_a_draw_is_unbiased(self):
         """The mean of ``gamma f(drawn)`` over all the draws of one sample, padding included, is ``f`` of the batch."""
         for kind in KINDS:
-            batch, x = batch_of(kind, 11, point()), point()
+            batch, x = batch_of(kind, samples(kind, 11, 4), point()), point()
             chunks, geom = batch.chunked(4), fitting.backend_geometry(t3m.MANIFOLD, x)
             f = lambda b: float(bfit.point_objective(geom, b.data, x.data))
             n = chunks.n_measurements

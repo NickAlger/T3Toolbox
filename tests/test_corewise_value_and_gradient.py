@@ -125,10 +125,10 @@ class TestValueAndGradient(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER_RANKS, TT_RANKS, stack_shape=(2,))
         sample, y = _sample('apply', (2,))
         self._check_against_dense(x, 'apply', sample, y, block_weight=1.7,
-                                  full_weight=np.random.uniform(0.5, 2.0, (W, 2)))
+                                  full_weight=np.random.uniform(0.5, 2.0, 2))
         sample, y = _sample('probe', (2,))
         self._check_against_dense(x, 'probe', sample, y, block_weight=np.array([0.6, 1.3, 2.1]),
-                                  full_weight=[np.random.uniform(0.5, 2.0, (W, 2, N)) for N in SHAPE])
+                                  full_weight=[np.random.uniform(0.5, 2.0, (2, N)) for N in SHAPE])
 
     def test_jets_against_dense(self):
         # apply along the lines w + s p, jet shape (2,): the coefficients of s^0, s^1, s^2, block-weighted

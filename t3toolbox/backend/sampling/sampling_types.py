@@ -88,15 +88,15 @@ ENTRIES_DATA = type_pattern('y: Y*, shape=W+~C')
 
 ###############################################################################
 # The weights of a fit. A block weight is a number per mode and jet slot (probe) or per jet slot (apply); the
-# entries kind's is one number. A full weight has the shape of z, each W and C axis its size or 1.
+# entries kind's is one number. A full weight has the shape of z without the sample axes W, each C axis its size or 1.
 ###############################################################################
 
 PROBE_BLOCK_WEIGHT = type_pattern('shape=(d,)+F')
 APPLY_BLOCK_WEIGHT = type_pattern('shape=F')
 
-PROBE_FULL_WEIGHT = type_pattern('ragged or uniform, len=d, elm_shape=F+~W+~C+(N[i],)')
-APPLY_FULL_WEIGHT = type_pattern('shape=F+~W+~C')
-ENTRIES_FULL_WEIGHT = type_pattern('shape=~W+~C')
+PROBE_FULL_WEIGHT = type_pattern('ragged or uniform, len=d, elm_shape=F+~C+(N[i],)')
+APPLY_FULL_WEIGHT = type_pattern('shape=F+~C')
+ENTRIES_FULL_WEIGHT = type_pattern('shape=~C')
 
 
 ###############################################################################

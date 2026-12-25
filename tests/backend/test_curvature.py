@@ -990,15 +990,18 @@ def _K_r(lm, theta_hat):
 
 def _w2r(lm):
     """``omega^2 r``, of the type of z, from the model's residual: the batch's block weight (one value per block, on
-    the leading jet axes) and its full weight (of the type of z, by position) squared, the two multiplied (K1 part
+    the leading jet axes) and its full weight (F + C and the edge, the same over W) squared, the two multiplied (K1 part
     4)."""
     r, b, f = lm.residual, lm.batch.block_weight, lm.batch.full_weight
 
-    def one(a, b_i, f_i):                                              # b_i on the leading jet axes, f_i by position
+    def one(a, b_i, f_i):                                              # b_i on the leading jet axes
         if b_i is not None:
             b_i = np.asarray(b_i)
             a = b_i.reshape(b_i.shape + (1,) * (np.ndim(a) - b_i.ndim)) ** 2 * a
-        return a if f_i is None else np.asarray(f_i) ** 2 * a
+        if f_i is None:
+            return a
+        m = len(lm.batch.order)
+        return np.expand_dims(f_i, tuple(range(m, m + np.ndim(a) - np.ndim(f_i)))) ** 2 * a
     if isinstance(r, (tuple, list)):                                   # probe: the block weight is (d,) + F
         return [one(a, None if b is None else b[i], None if f is None else f[i]) for i, a in enumerate(r)]
     return one(r, b, f)
@@ -1243,7 +1246,7 @@ class TestExactLocalModel(unittest.TestCase):
 
     def test_stacked_with_a_full_weight_equals_per_element(self):
         """K1 part 4 (review r1, finding 3): the harness's ``shared_over`` places, and ``at_element`` picks, ``C`` on a
-        full weight (a block weight has no ``C``). A plain probe fit whose data carry a full weight per entry and a
+        full weight (a block weight has no ``C``). A plain probe fit whose data carry a full weight and a
         block weight, shared over ``C = (2,)``: the full weight gains its size-1 ``C`` axis and loses it again; each
         element of the stacked exact model's gradient, hvp and quadratic is the element's model, and that is the
         unstacked fit's on the same arrays. (Before K1 every weighted stacked harness fit took that branch.)"""
@@ -1252,11 +1255,11 @@ class TestExactLocalModel(unittest.TestCase):
         x, other = _unit_point(_MINIMAL, C), _unit_point(_MINIMAL)
         ww = [rng.standard_normal(W + (N,)) for N in _MINIMAL[0]]
         data = [np.asarray(z) + 0.1 * rng.standard_normal(np.shape(z)) for z in probing.t3_probe(other, ww)]
-        full = [0.5 + rng.random(np.shape(a)) for a in data]                   # per entry, z's shape
+        full = [0.5 + rng.random(N) for N in _MINIMAL[0]]                      # one per coordinate
         block = 0.5 + rng.random(len(_MINIMAL[0]))
         unstacked = F.fit(_MANIFOLD, 'probe', ww, data, block_weight=block, full_weight=full)
         prob = F.shared_over(unstacked, C)
-        self.assertEqual([np.shape(a) for a in prob.batch.full_weight], [W + (1, N) for N in _MINIMAL[0]])
+        self.assertEqual([np.shape(a) for a in prob.batch.full_weight], [(1, N) for N in _MINIMAL[0]])
         self.assertIs(prob.batch.block_weight, unstacked.batch.block_weight)
         lm = prob.local_model(x, hessian='exact')
         p = _unit_tangent(prob.geom, lm.frame, C=C)

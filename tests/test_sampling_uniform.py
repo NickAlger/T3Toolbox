@@ -145,12 +145,12 @@ class UniformCase:
             return prefix_mask(ranks, pad)
         self.masks = (family(lambda r: r[0], d, pads['D'][0]), family(lambda r: r[1], d, pads['U'][1]),
                       family(lambda r: r[2], d + 1, pads['L'][0]), family(lambda r: r[3], d + 1, pads['R'][0]))
-        # the sample, the data and the weight; y and the weight of the type of z, one per entry and per element of
-        # the stack C (the data-metric rule): each element's ragged twin gets its own slice
+        # the sample, the data and the weight; y of the type of z, the weight without the samples, one per
+        # element of the stack C: each element's ragged twin gets its own slice
         if kind == 'entries':
             self.index = np.stack([rng.integers(-N[i], N[i], size=W) for i in range(d)])
             self.ragged_sample, self.sample = tuple(self.index), self.index
-            self.y, self.weight = rng.standard_normal(W + C), 0.5 + rng.random(W + C)
+            self.y, self.weight = rng.standard_normal(W + C), 0.5 + rng.random(C)
             self.ragged_weight = self.weight
         else:
             sizes = [(F_in if F_in is None or isinstance(F_in[0], int) else F_in[i]) or () for i in range(d)]
@@ -163,12 +163,12 @@ class UniformCase:
             self.sample = packed
             if kind == 'probe':                         # packed, finite garbage in the mode padding of both
                 self.ragged_y = [rng.standard_normal(self.box + W + C + (N[i],)) for i in range(d)]
-                self.ragged_weight = [0.5 + rng.random(self.box + W + C + (N[i],)) for i in range(d)]
+                self.ragged_weight = [0.5 + rng.random(self.box + C + (N[i],)) for i in range(d)]
                 self.y, self.weight = (self.garbage_padded(ragged, rng, name)
                                        for name, ragged in (('y', self.ragged_y), ('full_weight', self.ragged_weight)))
             else:
                 self.ragged_y = self.y = rng.standard_normal(self.box + W + C)
-                self.ragged_weight = self.weight = 0.5 + rng.random(self.box + W + C)
+                self.ragged_weight = self.weight = 0.5 + rng.random(self.box + C)
         if kind == 'entries':
             self.ragged_y = self.y
         # the block weight (K1): one number per block, the same object on both layouts (it has no edge, no padding);
@@ -186,12 +186,10 @@ class UniformCase:
             packed[i, ..., N[i]:] = self.junk_for(name, rng, packed[i, ..., N[i]:].shape)
         return packed
 
-    def at_element(self, value, c):
-        """Element ``c`` of a data-space object of the type of ``z``: its ``C`` axes (after ``F + W``) taken."""
-        where = (slice(None),) * (self.m + len(self.W)) + tuple(c)
-        if self.kind == 'probe':
-            return [v[where] for v in value]
-        return value[(slice(None),) * len(self.W) + tuple(c)] if self.kind == 'entries' else value[where]
+    def at_element(self, value, c, W=None):
+        """Element ``c`` of a data-space object: its ``C`` axes (after ``F + W``; a full weight has no ``W``) taken."""
+        where = (slice(None),) * (self.m + len(self.W if W is None else W)) + tuple(c)
+        return [v[where] for v in value] if self.kind == 'probe' else value[where]
 
     def packed(self, ragged_of, pad, K, rng, name=None):
         """A supercore ``(d,) + K + C + pad`` of the ragged cores, garbage in every slot they do not fill."""
@@ -225,7 +223,7 @@ class UniformCase:
     def ragged_arguments(self, k, c):
         r = self.ragged[k, c]
         arguments = dict(order=self.order, y=self.at_element(self.ragged_y, c), block_weight=self.block_weight,
-                         full_weight=self.at_element(self.ragged_weight, c), core_directions=(r['D_dot'], r['L_dot']))
+                         full_weight=self.at_element(self.ragged_weight, c, W=()), core_directions=(r['D_dot'], r['L_dot']))
         if self.call == '_manifold':
             arguments.update(coordinates=(r['V'], r['H']), centers=(self.ragged[c]['Vc'], self.ragged[c]['Hc']),
                              core_directions=(r['D_dot'], r['G_dot']))
@@ -569,7 +567,7 @@ class TestAgainstTheDenseReference(unittest.TestCase):
             for c in case.elements:
                 r = case.ragged[k, c]
                 arguments = dict(coordinates=(r['V'], r['H']), y=case.at_element(case.ragged_y, c),
-                                 block_weight=case.block_weight, full_weight=case.at_element(case.ragged_weight, c),
+                                 block_weight=case.block_weight, full_weight=case.at_element(case.ragged_weight, c, W=()),
                                  centers=(case.ragged[c]['Vc'], case.ragged[c]['Hc']))
                 frame, sample = case.ragged_frame(c), case.ragged_sample
                 with self.subTest(order=repr(case.order), k=repr(k), c=repr(c)):

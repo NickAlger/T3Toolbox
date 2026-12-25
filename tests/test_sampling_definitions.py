@@ -582,11 +582,6 @@ class TestOutputsAgainstDense(unittest.TestCase):
                     self.check(a, b)
 
 
-def at(a, index):
-    """``a`` at ``index``, read at 0 on every size-1 axis of ``a``: the rule of a data-space object, by hand."""
-    return a[tuple(0 if n == 1 else k for n, k in zip(a.shape, index))]
-
-
 def distinct():     # F, W, d and every N_i different at a line at (3,): F = (4,), W = (2,), d = 3, N = (5, 6, 7)
     return Problem(7, (5, 6, 7), (2, 3, 2), (3, 2, 3), (1, 2, 3, 1), (1, 3, 2, 1), (2,))
 
@@ -594,7 +589,7 @@ def distinct():     # F, W, d and every N_i different at a line at (3,): F = (4,
 class TestTheTwoWeights(unittest.TestCase):
     """The reference's reading of the two weights and the data (K1, part 1): a block weight ``b``, one number per
     block (probe ``(d,) + F``, apply ``F``, entries ``()``), entering squared on the leading jet axes; a full weight
-    ``f`` of the type of ``z``, of ``z``'s shape but that each sample axis may be 1, entering squared entry by entry;
+    ``f``, of ``z``'s shape without the sample axes, the same for every sample, entering squared entry by entry;
     the two multiply. ``y`` has ``z``'s shape exactly. Pinned here against brute force, before the engine is switched
     to the same rule.
 
@@ -602,13 +597,13 @@ class TestTheTwoWeights(unittest.TestCase):
     tensor and the dense tangent tensor sampled by the tests' own route (`sample_dense_jet`), and the residual, the
     seed, ``f``, ``r_block_norm_sq``, ``Jp_norm_sq`` and the pairings ``<g, p> = sum b**2 f**2 r Jp(p)`` and
     ``<JtJp(p), q> = sum b**2 f**2 Jp(p) Jp(q)`` are explicit loops over every entry (``np.ndindex``), the block weight
-    read at the entry's slot and the full weight at the entry itself, at 0 on its size-1 axes (`at`): no
+    read at the entry's slot and the full weight at the entry, its sample index left out: no
     broadcasting. The cases: neither weight; a block weight alone (random, so no two slots are equal along any jet
-    axis); a full weight alone, per entry, per slot written out on ``W`` and the edge, and with its ``W`` axes 1;
+    axis); a full weight alone, per measured number and per slot written out on the edge;
     both. The sizes of ``F``, ``W``, ``d`` and ``N_i`` distinct (`distinct`, a line at ``(3,)``) and equal (a curve at
     ``(2,)`` on ``small``: ``F = W = (3,)``, ``d = N_1 = 3``)."""
 
-    PATTERNS = ('neither', 'block alone', 'full per entry', 'full per slot, written out', 'full with W of 1', 'both')
+    PATTERNS = ('neither', 'block alone', 'full per measured number', 'full per slot, written out', 'both')
 
     def check(self, got, expected, tol=TOL):
         self.assertLessEqual(abs(float(got) - float(expected)), tol * max(abs(float(expected)), 1.0))
@@ -621,13 +616,11 @@ class TestTheTwoWeights(unittest.TestCase):
             block = 0.5 + rng.random(((d,) if kind == 'probe' else ()) + box)
             if kind == 'entries':
                 block = float(block)                                    # a Python number
-        sample_axes = set(range(m, m + n_W))
-        if pattern == 'full per entry':
+        shapes = [sh[:m] + sh[m + n_W:] for sh in shapes]               # one sample's
+        if pattern in ('full per measured number', 'both'):
             full = [0.5 + rng.random(sh) for sh in shapes]
         elif pattern == 'full per slot, written out':
             full = [np.broadcast_to(0.5 + rng.random(sh[:m] + (1,) * (len(sh) - m)), sh) for sh in shapes]
-        elif pattern in ('full with W of 1', 'both'):
-            full = [0.5 + rng.random(tuple(1 if a in sample_axes else n for a, n in enumerate(sh))) for sh in shapes]
         if full is not None and kind != 'probe':
             full = full[0]
         return block, full
@@ -662,7 +655,7 @@ class TestTheTwoWeights(unittest.TestCase):
                                   (np.asarray(block)[index[:m]] if kind == 'apply' else block)) ** 2
                         f2 = 1.0
                         if full is not None:
-                            f2 = at(np.asarray(full[i] if kind == 'probe' else full), index) ** 2
+                            f2 = np.asarray(full[i] if kind == 'probe' else full)[index[:m] + index[m + n_W:]] ** 2
                         return b2 * f2
 
                     f = pair_g = pair_JtJp = norm_Jp = 0.0
@@ -720,7 +713,7 @@ class TestTheTwoWeights(unittest.TestCase):
                     flipped = tuple(n - k for n, k in zip(case.order, index[:m])) + index[m:]
                     b = (block[i][flipped[:m]] if kind == 'probe' else
                          (block[flipped[:m]] if kind == 'apply' else block))
-                    f = at(np.asarray(full[i] if kind == 'probe' else full), flipped)
+                    f = np.asarray(full[i] if kind == 'probe' else full)[flipped[:m] + flipped[m + len(P.W):]]
                     seed_i[index] = b ** 2 * f ** 2 * (z_i[flipped] - y_i[flipped])
                 seed.append(seed_i)
             common_args = dict(coordinates=(P.V, P.H), core_directions=(P.D_dot, P.G_dot), centers=P.centers)
@@ -744,29 +737,26 @@ class TestTheTwoWeights(unittest.TestCase):
             y, blocks = P.blocks(kind, case)
             z = modes_of(kind, sdef.z(kind, P.frame, sample, order=case.order,
                                                 centers=P.centers))
-            full = [0.5 + rng.random(a.shape) for a in z]                         # per entry: z's shape
-            of_kind = (lambda arrays: arrays) if kind == 'probe' else (lambda arrays: arrays[0])
             d, F, m = P.d, case.box, case.m
-            ones_but = lambda shape, keep: tuple(n if a in keep else 1 for a, n in enumerate(shape))
+            one = [a.shape[:m] + a.shape[m + len(P.W):] for a in z]                 # one sample's shape
+            full = [0.5 + rng.random(s) for s in one]
+            of_kind = (lambda arrays: arrays) if kind == 'probe' else (lambda arrays: arrays[0])
             bad_block = {'another rank': np.ones(np.shape(blocks) + (1,)),
                          'the old full form (blocks_to_weight)': P.data(kind, case)[1]}
             if kind != 'entries':
                 bad_block['a slot more'] = np.ones(np.shape(blocks)[:-1] + (np.shape(blocks)[-1] + 1,))
-            bad_full = {'another rank': of_kind([np.ones(a.shape + (1,)) for a in z]),
-                        'an axis neither 1 nor its size': of_kind([np.ones(a.shape[:-1] + (a.shape[-1] + 1,))
-                                                                   for a in z])}
-            if kind != 'entries':                       # a structural axis to be 1: the jets, the edge
-                bad_full['one per sample, the rest 1'] = of_kind([np.ones(ones_but(a.shape, range(m, m + 1)))
-                                                                  for a in z])
+            bad_full = {'another rank': of_kind([np.ones(s + (1,)) for s in one]),
+                        'one per sample': of_kind([np.ones(a.shape) for a in z]),
+                        'sample axes of 1': of_kind([np.ones(s[:m] + (1,) * len(P.W) + s[m:]) for s in one])}
             if kind == 'probe':
-                bad_full['the edge of 1'] = [np.ones(a.shape[:-1] + (1,)) for a in z]
+                bad_full['the edge of 1'] = [np.ones(s[:-1] + (1,)) for s in one]
                 bad_full['one per mode, (d,) + (1,) + (1,) + (1,)'] = np.ones((d,) + (1,) * z[0].ndim)
                 bad_full['a mode axis of 1'] = np.ones((1,) + z[0].shape)
                 bad_full['d - 1 arrays'] = full[:d - 1]
             else:
                 bad_full['a tuple'] = (full[0],)
             if m:
-                bad_full['a jet axis of 1'] = of_kind([np.ones((1,) + a.shape[1:]) for a in z])
+                bad_full['a jet axis of 1'] = of_kind([np.ones((1,) + s[1:]) for s in one])
             for label, weight in bad_block.items():
                 with self.subTest(kind=kind, block_weight=label):
                     with self.assertRaises(ValueError):
@@ -797,8 +787,8 @@ class TestTheTwoWeights(unittest.TestCase):
 
     def test_an_object_larger_than_z_where_z_has_a_size_of_one_raises(self):
         # "each axis z's size" where z's own axis is 1: a one-sample batch (W = (1,)) and the jet axis of the
-        # order (0,). An object larger than z there would be broadcast up and change z's shape: f on a one-sample
-        # batch with a weight of 3 samples counts the sample 3 times (the review of part 1, its mutant R1).
+        # order (0,). An object larger than z there would be broadcast up and change z's shape (the review of part 1,
+        # its mutant R1). A weight has no sample axes: the jet axis alone.
         one_sample = Problem(6, (4, 3, 5), (2, 3, 2), (3, 2, 3), (1, 2, 3, 1), (1, 3, 2, 1), (1,))
         order_0 = JetCase('a line at (0,)', (0,), 'line')
         for label, P, case, axis in (('W = (1,)', one_sample, NO_JETS, 0), ('order (0,)', small(), order_0, 0)):
@@ -809,13 +799,14 @@ class TestTheTwoWeights(unittest.TestCase):
                 self.assertEqual({a.shape[axis] for a in z}, {1})             # z's axis is 1 there
                 y = [a + 1.0 for a in z] if kind == 'probe' else z[0] + 1.0   # data of z's own shape
                 larger = lambda a: np.repeat(np.asarray(a), 3, axis=axis)       # the same object, 3 there
-                weight = [np.ones(a.shape) for a in z]
-                with self.subTest(what='the weight', where=label, kind=kind):
-                    good = weight if kind == 'probe' else weight[0]
-                    sdef.f(kind, P.frame, sample, **P.at(case), y=y, full_weight=good)    # z's own shape: fine
-                    bad = [larger(w) for w in weight] if kind == 'probe' else larger(weight[0])
-                    with self.assertRaises(ValueError):
-                        sdef.f(kind, P.frame, sample, order=case.order, centers=P.centers, y=y, full_weight=bad)
+                if case.m:
+                    weight = [np.ones(a.shape[:1] + a.shape[1 + len(P.W):]) for a in z]
+                    with self.subTest(what='the weight', where=label, kind=kind):
+                        good = weight if kind == 'probe' else weight[0]
+                        sdef.f(kind, P.frame, sample, **P.at(case), y=y, full_weight=good)
+                        bad = [larger(w) for w in weight] if kind == 'probe' else larger(weight[0])
+                        with self.assertRaises(ValueError):
+                            sdef.f(kind, P.frame, sample, order=case.order, centers=P.centers, y=y, full_weight=bad)
                 with self.subTest(what='the data y', where=label, kind=kind):
                     bad_y = [larger(y_i) for y_i in y] if kind == 'probe' else larger(y)
                     with self.assertRaises(ValueError):

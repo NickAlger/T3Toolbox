@@ -483,8 +483,9 @@ class TestTheBatch(Fixture):
         for kind in ('probe', 'apply', 'entries'):
             order = ORDERS[kind][-1]
             good = self.batch(kind, order)
-            z_shaped = [np.ones(np.shape(a)) for a in good.y] if kind == 'probe' else np.ones(np.shape(good.y))
-            dc.replace(good, full_weight=z_shaped)                              # both weights, each of its shape
+            F = tuple(n + 1 for n in order)
+            one_sample = [np.ones(F + (N,)) for N in SHAPE] if kind == 'probe' else np.ones(F)
+            dc.replace(good, full_weight=one_sample)                            # both weights, each of its shape
             bad = {'block weight': dict(block_weight=np.ones(7)),
                    'full weight': dict(full_weight=np.ones(7))}
             if kind == 'entries':
@@ -507,7 +508,7 @@ class TestTheBatch(Fixture):
         except ImportError:
             self.skipTest('jax is not installed')
         b = self.batch('probe', (2,))
-        b = dc.replace(b, full_weight=[0.5 + np.abs(a) for a in b.y])   # both weights
+        b = dc.replace(b, full_weight=[0.5 + self.rng.random((3, N)) for N in SHAPE])   # both weights
         leaves_, treedef = jax.tree_util.tree_flatten(b)
         back = jax.tree_util.tree_unflatten(treedef, leaves_)
         self.assertIs(type(back), ProbeBatch)
@@ -561,7 +562,7 @@ class TestTheBatchConstructor(unittest.TestCase):
             ApplyBatch((), ww, np.zeros(4), np.ones(4))
         with self.assertRaises(TypeError):
             ApplyBatch((), ww, np.zeros(4), np.ones(()), np.ones(4))     # both weights, positional
-        b = ApplyBatch((), ww, np.zeros(4), block_weight=np.ones(()), full_weight=np.ones(4))
+        b = ApplyBatch((), ww, np.zeros(4), block_weight=np.ones(()), full_weight=np.ones(()))
         r = dc.replace(b, block_weight=None)                           # replace passes every field by keyword
         self.assertEqual((r.kind, r.order, r.block_weight), ('apply', (), None))
 
