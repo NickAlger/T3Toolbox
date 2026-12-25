@@ -843,8 +843,8 @@ def ufv_zero_point_frame(
     ragged construction's exactly, and the zero-tensor reference built on it is the same number on both
     layers. The output masks are the template's; the padding is zero.
 
-    **Host-side and eager by design**: it reads the masks (host numpy) to unpack, so it is never traced. The
-    optimizers call it once per ``newton_cg`` / ``gradient_descent`` run, outside any jit. A stacked
+    It reads the masks to unpack, so under a jit they are static (host numpy), as everywhere on the uniform layer; the draws
+    are then constants of the program. The optimizers call it once per ``newton_cg`` / ``gradient_descent`` run. A stacked
     template raises ``ValueError``, as the ragged function does.
 
     Examples

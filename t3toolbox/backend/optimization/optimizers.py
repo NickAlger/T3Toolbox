@@ -350,7 +350,7 @@ def _resolve_g0_reference(
     if g0_reference is None and not compute:
         return None, None                   # the overrides fix both references: nothing to resolve
     explicit = g0_reference == 'zero'
-    base0 = geom.zero_base_point(frame)
+    base0 = bgeo._member(geom, compiled, 'zero_base_point', frame)
     if base0 is None:
         if explicit:
             raise ValueError("%s: g0_reference='zero' has no meaning on %s, which defines no zero-point frame "
