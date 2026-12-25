@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Performance options on real GPUs, and what was found on the way</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Performance options on real GPUs, and what was found on the way</h1>
+<p class="meta">2026-12-24, evening. Branch <code>graded-messages</code>. Four NVIDIA A100 80 GB, jax 0.10.2, float64.
+Full tables: <code>gpu_validation_2026-12-24/RESULTS.md</code>. The plan and the record of the day: <code>PLAN.md</code>.</p>
+
+<p class="ask"><strong>What I need from you:</strong> three decisions, in section E. Two of them change what I build
+next. Everything in sections A to D is for reading.</p>
+
+<nav><a href="#a">A. What ran</a><a href="#b">B. Faults found</a><a href="#c">C. The numbers</a><a href="#d">D. What they say</a><a href="#e">E. Decisions</a></nav>
+
+<h2 id="a">A. What ran today</h2>
+
+<table>
+<tr><th>Piece</th><th>Result</th></tr>
+<tr><td>The settings' own tests on a GPU</td><td>All pass: the samples in sequence, the plan, which pair first, the three settings, <code>plan_within</code>, and the split over devices on four real GPUs (14 tests). One test of mine assumed a CPU; being corrected.</td></tr>
+<tr><td><code>plan_within</code>'s account against the real peak of device memory, 39 fits</td><td>Ragged: the real peak was 1.000 to 1.064 times the prediction (at most 0.4 GB more). Uniform: 1.02 to 1.57 times, from fault B4 below.</td></tr>
+<tr><td>A fit split over four GPUs against one</td><td>3.95 and 4.18 times faster per Hessian product; 3.1 to 3.2 times for a whole warm Newton step. The same objectives to 1e-13.</td></tr>
+<tr><td>Compile counts of whole rank ladders</td><td>500 to 1,300 compiles a ladder. Running each engine call as one program removes about a tenth. Three quarters of the compiles are not in the engine at all (section C).</td></tr>
+<tr><td>Which pair first, on the exact Hessian product</td><td>With jets, nothing beat the default rule by more than 7%. Without jets (apply, ragged), two steps gained 24% together.</td></tr>
+<tr><td>Your question: ragged 0.70 against uniform 0.97</td><td>Answered. A fault in the retraction shared by both layers, now fixed, and a test problem with too few effective samples. With either removed the layers agree and the fit does what you expected.</td></tr>
+</table>
+
+<h2 id="b">B. Faults found, and where each stands</h2>
+
+<table>
+<tr><th></th><th>Fault</th><th>How it showed</th><th>State</th></tr>
+<tr><td>B1</td><td><strong>The retraction lost accuracy in proportion to the norm of the tensor.</strong> Relative error about <code>eps·‖x‖</code>, and <code>eps/‖x‖</code> for a small tensor.</td><td>At norm 3e17 the trial points of a fit were rounding noise; two layers and two backends took four different first steps from one start.</td><td>Fixed in the doubled embedding, as you chose (<code>cf6565cd0</code>). After: 3.8e-13 at every norm from 1e-17 to 1e17, and the two layers identical to 13 digits on the unscaled full-size fit.</td></tr>
+<tr><td>B2</td><td><strong>A ragged fit with exactly six modes failed.</strong> A check told a uniform frame by "six fields"; six Tucker cores have that length too.</td><td>Under <code>jit</code>: an error. In numpy: a false refusal ("its boundary legs have sizes 70 and 40") when entries were large. Other <code>d</code> were fine.</td><td>Fixed (<code>4b17aa2e5</code>), with a test at <code>d = 6</code>.</td></tr>
+<tr><td>B3</td><td><strong><code>plan_within</code> could return a chunk of one sample</strong>, when the batch fits the budget and the padded batch does not.</td><td>A product at one sample a chunk took 340 times as long as at 4,096.</td><td>Being fixed now: a floor on the chunk, and a refusal that states the numbers.</td></tr>
+<tr><td>B4</td><td><strong>A numpy batch is held twice on the device</strong> while the optimizer moves it there.</td><td>Uniform peak up to 1.57 times the prediction; once over the budget (23.6 GB for 16).</td><td>Being fixed now.</td></tr>
+<tr><td>B5</td><td><strong><code>plan_within</code> with a mesh in the plan</strong> raises an error about its own trial size.</td><td>Opaque message.</td><td>Being made a clear refusal: it plans for one device.</td></tr>
+<tr><td>B6</td><td><strong>The padding's weight is as large as the data.</strong> Known; you said to revisit it after this arc.</td><td>41.1 GB in place of 27.4 GB to pad 824,007 probe samples. It causes B3, and it made <code>plan_within</code> give up the hold list in every case with jets.</td><td>Yours: question 2.</td></tr>
+<tr><td>B7</td><td><strong>One CI failure after B1's fix</strong>, on Python 3.11 only: a shared uniform fit asserted to stop within 40 steps ran out of them.</td><td>It takes 36 steps on the laptop and on the GPU machine, the same as ragged; 37 before the fix. A thin margin at the resolution of the objective.</td><td>Open. I am watching whether it repeats on the next runs before touching the test.</td></tr>
+<tr><td>B8</td><td><code>ut3svd</code> in float32 returns nan at a norm of about 1e25; ragged is fine to 1e30.</td><td>Seen while testing B1.</td><td>Noted in the plan, not traced.</td></tr>
+</table>
+
+<p>Also changed today: <code>at_once</code> is now <code>chunk_ndim</code> (<code>0d5ff1e6e</code>), and the default trust
+radius is 1.1 times the Gauss-Newton Cauchy length (<code>639002523</code>). Two pinned step counts of small
+exact-Hessian fits moved (14 to 11, and 22 to 25); the second now stops at a nearby minimum 0.08% higher. Over 16
+sample counts of that problem the final objective was the same in 12, higher in 3 and lower in 1, so I read it as
+chance and kept the change.</p>
+
+<h2 id="c">C. The numbers</h2>
+
+<h3>C1. Your question, in one table</h3>
+<p>Smaller flat-spectrum problem (<code>d = 8</code>, mode size 32, true rank 6, manifold dimension 2,364), target at
+norm 1. Training error, then validation error on fresh samples without noise.</p>
+<table>
+<tr><th>Samples</th><th>Rank 2</th><th>Rank 4</th><th>Rank 6 (true)</th></tr>
+<tr><td>12,500, noise 1e-3</td><td>0.76, 1.30</td><td>0.60, 1.40</td><td>0.44, 1.60: no recovery in 200 steps</td></tr>
+<tr><td>200,000, noise 1e-3</td><td>0.96, 1.01</td><td>0.77, 0.84</td><td>9.9e-4, 1.1e-4: converged in 12 to 14 steps, both layers identical</td></tr>
+<tr><td>1,000,000, no noise</td><td>0.95, 0.97</td><td>0.79, 0.83</td><td>3e-14: converged in 13 steps</td></tr>
+<tr><td>T3-SVD truncation of the target</td><td>0.97</td><td>0.81</td><td>0</td></tr>
+</table>
+<p>The first row fails for the reason you gave. For a flat target, (Σy²)²/Σy⁴ is 6% of the sample count (kurtosis
+17); with every mode scaled by diag(1/i²) it is 0.1% (kurtosis 930).</p>
+
+<h3>C2. One GPU against four</h3>
+<table>
+<tr><th>Fit</th><th>Samples</th><th>Hessian product, 1 GPU</th><th>4 GPUs</th><th>Ratio</th><th>Warm Newton step</th><th>Peak memory per GPU</th></tr>
+<tr><td>apply, Gauss-Newton</td><td>4.2 M</td><td>921 ms</td><td>233 ms</td><td>3.95</td><td>6.45 s to 2.03 s</td><td>45.2 GB to 13.3 GB</td></tr>
+<tr><td>probes with jets, exact</td><td>786 k</td><td>2750 ms</td><td>659 ms</td><td>4.18</td><td>10.5 s to 3.4 s</td><td>51.0 GB to 18.3 GB</td></tr>
+</table>
+<p>What was awkward for a user: each of the sample, the data and the weight is placed on the devices by hand; the
+number of chunks has to be a multiple of the number of GPUs and nothing helps choose it.</p>
+
+<h3>C3. What compiles in one rank level</h3>
+<p>Small ladder, ranks 3 to 4, 20,000 samples. Number of compiles, then seconds.</p>
+<table>
+<tr><th>Where</th><th>Ragged, today</th><th>Ragged, one program per engine call</th><th>Uniform, today</th><th>Uniform, one program per engine call</th></tr>
+<tr><td>all</td><td>138, 16.3 s</td><td>127, 14.2 s</td><td>291, 26.5 s</td><td>269, 24.4 s</td></tr>
+<tr><td>engine calls outside CG</td><td>16, 4.7 s</td><td>5, 2.9 s</td><td>31, 5.0 s</td><td>7, 2.8 s</td></tr>
+<tr><td>the CG solve</td><td>1, 1.3 s</td><td>1, 1.3 s</td><td>1, 0.9 s</td><td>1, 0.9 s</td></tr>
+<tr><td><strong>the retraction</strong></td><td>58, 5.2 s</td><td>58, 5.0 s</td><td>105, 8.9 s</td><td>105, 8.7 s</td></tr>
+<tr><td><strong>the frame at the new point</strong></td><td>33, 2.9 s</td><td>33, 2.8 s</td><td>108, 9.4 s</td><td>108, 9.3 s</td></tr>
+<tr><td>the rest (gauge projection, inner products, the zero reference)</td><td>30, 2.2 s</td><td>30, 2.2 s</td><td>46, 2.3 s</td><td>48, 2.7 s</td></tr>
+</table>
+<p>Over whole ladders, one program per engine call gave 9 to 11% fewer compiles and 2 to 14% less wall time on a
+first fit. Compiling is 70 to 80% of the wall time of the small and medium ladders, and 26 to 31% of the large one.</p>
+
+<h3>C4. The chunk, and XLA's dot merger</h3>
+<table>
+<tr><th>Observation</th><th>Numbers</th></tr>
+<tr><td><code>plan_within</code> stops growing the chunk at 4 GB of scratch. For an exact product with jets that costs time.</td><td>8,192 samples a chunk: 491 ms. 32,768: 309 ms, with 8.75 GB of scratch.</td></tr>
+<tr><td>Most of that is XLA's dot merger at small chunks.</td><td>With the merger off, a chunk of 8,192 was about 1.4 times faster on ragged and 1.7 times on uniform. The GPU page of the docs says "no change"; being corrected.</td></tr>
+<tr><td>Time is not monotone in the chunk.</td><td>Ragged apply: 65,536 was 28% slower than 16,384, going up the ladder and coming down.</td></tr>
+<tr><td>Some first pairs take XLA minutes to compile.</td><td>Two pairs of the exact apply product at 65,536 samples: about 355 s each, against 6.6 s for the default.</td></tr>
+</table>
+
+<h2 id="d">D. What the numbers say about the next two pieces</h2>
+
+<table>
+<tr><th>Piece</th><th>As planned</th><th>What today changes</th></tr>
+<tr><td>One compiled program (slice B)</td><td>A setting that runs each engine call as one program, hoped to take a level from 300 compiles to 30.</td><td>The engine is 16 of 138 compiles. The retraction and the frame at the new point are 91 of 138 on ragged and 213 of 291 on uniform. They are plain functions of the cores with fixed ranks, already run under <code>jit</code> in the tests.</td></tr>
+<tr><td>The measured plan (slice 4b)</td><td>Time a ladder of chunks, each step under its three pairs, jets by loop or scan, sites at once.</td><td>The chunk matters most and cannot be predicted (not monotone; the merger). Pairs matter little with jets and can cost minutes to compile. A padded batch costs half again in memory (B6), which distorts every memory choice the plan makes.</td></tr>
+</table>
+
+<h2 id="e">E. Decisions</h2>
+
+<h3>Question 1. Should the compile work go where the compiles are?</h3>
+<table>
+<tr><th>Option</th><th>What</th><th>For</th><th>Against</th></tr>
+<tr><td><strong>Compile the retraction and the frame at the new point as one program each (I would do this)</strong></td><td>Under <code>use_jit=True</code>, where the CG solve is already compiled. No new setting. Then the engine calls outside CG, the same way.</td><td>It addresses about three quarters of the compiles and half to three quarters of the compile seconds of a level. The ranks are fixed within a level, so one compile a level.</td><td>A program with the masks' contents fixed in it compiles again when ranks change at the same padded widths. In a ladder they change every level anyway.</td></tr>
+<tr><td>Build the setting as planned</td><td>One program per engine call, as an option.</td><td>What the plan says.</td><td>Measured today: about a tenth of the compiles.</td></tr>
+</table>
+<p>Cost to reverse: small; it is how three calls are wrapped inside the optimizer.</p>
+
+<h3>Question 2. The weight on the samples: now, or still later?</h3>
+<p>You said on 2026-12-24 to leave it until after this arc. I am bringing it back because it now has a measured
+cost (B6) and it sits under both the chunk and the hold list that the measured plan would choose.</p>
+<p>The fact: <code>batch.chunked(B)</code> pads the last chunk with samples that count for zero. The only place to say
+"counts for zero" today is the full weight, which is typed like the data, so on jax it is an array as large as
+<code>y</code>.</p>
+<table>
+<tr><th>Option</th><th>What</th><th>For</th><th>Against</th></tr>
+<tr><td><strong>A weight on the samples, shape <code>W</code> (I would do this, now)</strong></td><td>Its own engine argument and batch field. The objective is a sum over samples against a measure: <code>f = ½ Σ_w ω_w ⟨r_w, M r_w⟩</code>. The data weights stay what they are.</td><td>It is the mathematical object that padding needs, and it matches your remark that the data-space weights should not carry a sample stack. Padding then costs <code>W</code> numbers. It also serves quadrature or importance weights.</td><td>A new argument through the engine and the batches. One convention to settle: entering once, as above, or squared like the two data weights.</td></tr>
+<tr><td>Let the full weight broadcast along every axis</td><td>Relax its declared type; the formula that applies it already broadcasts.</td><td>No new argument.</td><td>The padding stays a property of the data metric, which is the thing you found wrong. It may need the type language to say "this axis may be 1" for a single axis.</td></tr>
+<tr><td>Leave it</td><td>Keep the floor and the refusal of B3.</td><td>Nothing to build.</td><td>A padded probe batch costs half again; the hold list is given up where it need not be; users are told to make the sample count a multiple of the chunk.</td></tr>
+</table>
+<p>Cost to reverse the first option: moderate, it is an argument on a public function. If you choose it I need the
+convention from you: I would take "once", since a measure multiplies the integrand and a zero-or-one weight is the
+same either way.</p>
+
+<h3>Question 3. Is this the measured plan you want?</h3>
+<p>In plain words: <code>measured_plan(geometry, batch, x0, memory=...)</code> starts from <code>plan_within</code>'s
+answer and times the fit's own Hessian product on the machine under a short list of variations, one setting at a
+time: the chunk (half, the same, double, where memory allows), jets by loop or by scan, the sites at once (uniform),
+and the longer hold list (where memory allows). It returns the fastest plan, the chunk, and the table of what it
+timed. About a dozen compiles of the product: a minute or two on an A100 for the large problem.</p>
+<table>
+<tr><th>Choice inside it</th><th>What I would do</th><th>The alternative</th></tr>
+<tr><td>Which pair first</td><td>Not searched unless asked (<code>pairs=True</code>). With jets the default rule was within 7% of the best; some pairs take minutes to compile, and a compile cannot be interrupted from inside the process.</td><td>Search always, each candidate in its own process with a time limit. Heavier: the batch must reach each process.</td></tr>
+<tr><td>The dot merger</td><td>Say in its docstring and on the GPU page that the flag is set outside the library, before jax starts, and what was measured.</td><td>Nothing in the library can set it once jax is running.</td></tr>
+</table>
+<p>Cost to reverse: none before it is built. Order I would work in: question 2's weight first if you choose it, then
+the measured plan, then question 1's compile work; the first and third do not depend on each other.</p>
+
+<h3>The pod</h3>
+<p>One short check is still using it (the memory peak of fault B4, before and after). After that it is idle. The next
+pieces are built on the laptop and need a GPU only for their measurements at the end, so I suggest stopping it when
+I report that check done, and starting one again when those are ready. Everything from it is copied here.</p>
+
+</main>
+</body>
+</html>

@@ -27,9 +27,9 @@ the slices built on 2026-12-24, with the choices the maintainer might have made 
 | 1b | The plan record, from the optimizers to every engine call; chunking a batch | done 2026-12-24: `Plan` in `backend/optimization/fitting.py` (frontend `t3toolbox.fitting.Plan`), required by `fit_variables`; `batch.chunked(B)`; tests `tests/test_plan.py` |
 | 2 | The order hook: which pair first, a rule per backend, the carried jet's new default | done 2026-12-24: `contract(first=)`, `jet_contract(first_pairs=)`, `sampling_variables(first_pairs=)`, `sampling_steps.THREE_OPERAND_STEPS`; tests `tests/test_sampling_first_pairs.py` |
 | 3 | Three settings: loop or scan over jet orders; sites at once; what a model holds | done 2026-12-24: `sampling_variables(over_orders=, sites_at_once=)`; `Plan` has `first_pairs`, `over_orders`, `sites_at_once`, `hold`; `recomputed_names(model)`; tests `tests/test_sampling_settings.py`, `tests/test_plan.py` |
-| 4a | Choosing values: a plan within a memory budget | done 2026-12-24: `plan_within(geometry, batch, x0, memory=)` returns the plan, the chunk size and the memory it predicts; tests `tests/test_plan_within.py`. Not run on a GPU |
+| 4a | Choosing values: a plan within a memory budget | done 2026-12-24: `plan_within(geometry, batch, x0, memory=)` returns the plan, the chunk size and the memory it predicts; tests `tests/test_plan_within.py`. Run on a GPU the same day: see "Run on real GPUs" below |
 | 4b | Choosing values: a measured plan | not started; needs a GPU machine to judge it. The harness (`design_session_2026-12/harness/`) is its core and must first be ported to the library's own settings (it sets prototype hooks and calls `fit_variables` without a plan) |
-| 5 | Sharding | done 2026-12-24: `sampling_variables(mesh=)`, `Plan(mesh=)`; the start of a scan is marked by `common.vary_alike`; not on jax 0.4.30; tests `tests/test_samples_on_devices.py` (four virtual CPU devices) |
+| 5 | Sharding | done 2026-12-24: `sampling_variables(mesh=)`, `Plan(mesh=)`; the start of a scan is marked by `common.vary_alike`; not on jax 0.4.30; tests `tests/test_samples_on_devices.py` (four virtual CPU devices; they pass on four real GPUs) |
 | B | One compiled program per engine call, as a setting | not started as a setting. A call in sequence and a call with a mesh are each one compiled program already (2026-12-24); the plain call is not. Decide the default from whole-fit ledgers on a GPU |
 | Docs | Ragged against uniform; the float32 warning and the two GPU settings | done 2026-12-24 (`docs/howdoi/gpu.md`, `ragged_uniform.md`, the warning in `t3toolbox/optimizers.py`) |
 
@@ -58,6 +58,32 @@ He read `REPORT_2026-12-24.html` and answered it. In his order of work:
    `optimizers.least_squares_problem`, which does not exist; the glossary says the identity regularizer is scaled by
    `batch/n` in minibatch steps and the code does not; adam's manifold warning points one frame too high; the
    `_parse_arguments` docstring says `fit_variables` calls it).
+
+**Run on real GPUs, 2026-12-24** (item 3 above; four A100 80 GB; tables in `gpu_validation_2026-12-24/RESULTS.md`,
+the page for the maintainer `REPORT_2026-12-24_evening.html`):
+
+- The settings' own tests pass on a GPU, the split over devices on four real ones.
+- `plan_within`'s account against the real peak, 39 fits: ragged 1.000 to 1.064 times the prediction (at most 0.4 GB
+  more); uniform 1.02 to 1.57 times, because the optimizer held a numpy batch twice while moving it to the device.
+- A fit split over four GPUs: 3.95 and 4.18 times faster per Hessian product, 3.1 to 3.2 times per warm Newton step,
+  the same objectives to 1e-13. Awkward: every array is placed by hand; the number of chunks must be a multiple of
+  the number of devices.
+- Compiles: 500 to 1,300 a ladder. One program per engine call removed 9 to 11% of them. In one level (small ladder)
+  the engine made 16 of 138 compiles on ragged; the retraction 58 and the frame at the new point 33 (uniform: 31,
+  105 and 108 of 291).
+- Which pair first on the exact product: with jets nothing beat the default by more than 7%; without jets (apply,
+  ragged) two steps gained 24% together. Two pairs took XLA about 355 s to compile at 65,536 samples.
+- The chunk: time is not monotone in it; `plan_within`'s limit of 4 GB of scratch stopped at 8,192 samples where
+  32,768 was 1.6 times faster for an exact product with jets, most of it XLA's dot merger.
+- Faults found and fixed the same day: a ragged fit with exactly six modes failed (`4b17aa2e5`); `plan_within`
+  could return a chunk of one sample, raised an opaque error with a mesh, and the batch was held twice on the device
+  (see the commit after `4b17aa2e5` that names them).
+- **Put to the maintainer, not yet answered:** (1) do the compile work where the compiles are: the retraction and
+  the frame at the new point as one program each under `use_jit=True`, in place of the setting of slice B; (2) the
+  weight on the samples now, since the padding's weight cost 41.1 GB in place of 27.4 GB on a probe batch, made
+  `plan_within` give up the hold list in every case with jets, and caused the chunk of one sample (see "To revisit
+  after this arc"); (3) the measured plan as: start from `plan_within`, time the fit's own Hessian product under the
+  chunk at half, same and double, jets by loop or scan, sites at once, the longer hold list; pairs only on request.
 
 His other answers: `fit_variables` requiring the plan, `mesh` refused on jax 0.4.30, `plan_within` returning plain
 data, and no separate reviewer: all "Ok". What `hold` means (D3 of the report) was explained to him with code on
