@@ -626,6 +626,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   below about `1e-23` in float32 (`1e-19` under jax) and `1e-162` in float64, and `norm` returned inf or 0 there. The norms inside `t3_even_out`, `t3_norm` and their uniform twins are now taken
   of a core divided by its largest entry. `inner` and `norm` with `use_orthogonalization=False` returned nan or 0 for a tensor of ordinary norm with a very large and a very small core;
   they now even the cores out first. With that option `norm` still squares the norm, so it is limited to norms whose square is representable.
+- **The frame of a base point is right at norms whose square is not representable**, on both layers (`t3_orthogonal_representations`, `MANIFOLD.base_point`). Its two end cores,
+  `L[d-1]` and `R[0]`, were 0 for a norm above about `1e19` in float32 and `1e154` in float64, so the frame was not orthonormal. For a norm below about `1e-23` in float32
+  (`1e-19` under jax) and `1e-162` in float64 they were a unit core that had nothing to do with the tensor, and `is_orthogonal` was `True`. The centers were right. The core is now
+  divided by its largest entry before it is normalized.
 - **Arithmetic keeps shared Tucker factors tied.** `s * x`, `-x`, `x / s` and `x - y` multiplied one Tucker factor of the group, and `shared(...).base_point`, which averages untied
   factors, then gave another tensor (off by a fifth for `2 * x`). The number goes into the last TT core, on both layers.
 - **Degenerate points on the uniform layer.** A tensor whose every Tucker rank, or every TT rank, is 0 is padded to width 1 by default; a width of 0

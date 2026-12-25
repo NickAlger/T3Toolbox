@@ -146,6 +146,7 @@ def _end_core(
             return xnp.zeros(lead + (a, n, 0), dtype=X.dtype)
         if b > 1:
             return linalg.left_svd(X)[0]
+        M = M / linalg._largest_magnitude(M, 2)                             # the squares of M may overflow
         norm = xnp.sqrt(xnp.sum(M * M, axis=(-2, -1), keepdims=True))
         unit = xnp.asarray(np.eye(a * n, 1), dtype=M.dtype)                 # a one in the first entry
         E = xnp.where(norm > 0, M / xnp.where(norm > 0, norm, xnp.ones_like(norm)), unit)
@@ -154,6 +155,7 @@ def _end_core(
     rows, cols, out = pad_masks
     first = lambda m: (np.cumsum(m, axis=-1) == 1) & m                      # HOST: the first real slot, one-hot
     m = xnp.sum(M * xnp.asarray(rows[..., :, None] & cols[..., None, :], dtype=M.dtype), axis=-1)   # the column
+    m = m / linalg._largest_magnitude(m, 1)                                 # the squares of m may overflow
     norm = xnp.sqrt(xnp.sum(m * m, axis=-1, keepdims=True))
     m = xnp.where(norm > 0, m / xnp.where(norm > 0, norm, xnp.ones_like(norm)),
                   xnp.asarray(first(rows), dtype=M.dtype))

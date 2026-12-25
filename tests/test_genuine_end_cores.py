@@ -5,6 +5,7 @@ The ground truth is contracted here by hand (:func:`_open`, :func:`_slot_terms`)
 beyond ``to_dense`` of a ``TuckerTensorTrain``. Both layers, ``d = 1, 2, 4``, mode sizes and ranks all different, a
 stack ``C``, points of norm far from 1; on the uniform layer padded widths above the ranks and junk in the padding.
 """
+import itertools
 import unittest
 
 import numpy as np
@@ -117,7 +118,7 @@ def _uniform(x, rng):
                                              r=max(x.tt_ranks) + 2)
     real = ut3_masking.ut3_apply_masks((np.ones_like(u.tucker_supercore), np.ones_like(u.tt_supercore),
                                         u.shape, u.masks.data))
-    junk = [np.where(m != 0, a, 100.0 * rng.standard_normal(a.shape))
+    junk = [np.where(m != 0, a, 100.0 * rng.standard_normal(a.shape).astype(a.dtype))
             for a, m in zip((u.tucker_supercore, u.tt_supercore), real)]
     return ut3.UniformTuckerTensorTrain(junk[0], junk[1], u.shape, u.masks)
 
@@ -161,6 +162,36 @@ class _Closed(_Layers):
                         np.testing.assert_allclose(_ones_closed(term), X, atol=1e-10 * np.max(np.abs(X)))
                     self.assertEqual((q.frame.left_ranks[-1], q.frame.right_ranks[0]), (1, 1))
             self.assertTrue(np.all(p.frame.is_orthogonal()))
+
+    def test_norms_whose_square_is_not_representable(self):
+        """A stack of a point of such a norm and one of norm 1; the frame, the centers and the two chains."""
+        for dtype, tol, norms in ((np.float32, 1e-5, (1e-25, 1e20, 1e30)), (np.float64, 1e-12, (1e-160, 1e160))):
+            for case, norm, site in itertools.product(('d=2', 'd=4'), norms, (0, -1)):     # the core that holds the norm
+                with self.subTest(dtype=dtype.__name__, case=case, norm=norm, site=site):
+                    x = _point(*CLOSED[case], stack=(2,), scale=1.0)
+                    X = np.stack([_ones_closed(E) for E in _dense_elements(x)])
+                    X = X / np.linalg.norm(X.reshape(2, -1), axis=-1).reshape((2,) + (1,) * (X.ndim - 1))
+                    size = np.array([norm, 1.0]) / x.norm()
+                    tk, tt = x.data
+                    tt = list(tt)
+                    tt[site] = tt[site] * size[:, None, None, None]
+                    x = t3.TuckerTensorTrain(*(tuple(a.astype(dtype) for a in cores) for cores in (tk, tt)))
+                    self._check_extreme(self.representation(x), X, (norm, 1.0), dtype, tol)
+                    if HAS_JAX and (case, dtype, site) == ('d=2', np.float32, 0):
+                        y = _uniform(x, self.rng) if self.uniform else x
+                        base_point = jax.jit(t3m.MANIFOLD.base_point)(y.to_jax()).to_numpy()
+                        self._check_extreme(base_point, X, (norm, 1.0), dtype, tol)
+
+    def _check_extreme(self, p, X, norms, dtype, tol):   # p: the base point of norms[k] X[k], where ||X[k]|| = 1
+        self.assertTrue(np.all(p.frame.is_orthogonal()))
+        for q, Xk, norm in zip(_elements(p), X, norms):
+            self.assertEqual({a.dtype for cores in q.frame.data + q.centers for a in cores}, {np.dtype(dtype)})
+            frame = tuple(tuple(np.asarray(a, dtype=np.float64) for a in cores) for cores in q.frame.data)
+            centers = tuple(tuple(np.asarray(a, dtype=np.float64) / norm for a in cores) for cores in q.centers)
+            self.assertLess(_orthonormality(frame), tol)
+            D, _, L, R = frame
+            for T in _slot_terms(frame, centers) + [_open(D, L), _open(D, R)]:
+                np.testing.assert_allclose(_ones_closed(T), Xk, atol=tol)
 
     def test_the_two_chains_closed_are_x_over_its_norm(self):
         for case, (shape, tucker, tt) in CLOSED.items():
