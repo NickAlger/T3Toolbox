@@ -579,8 +579,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   then `newton_cg(geometry, batch.chunked(B), x0, plan=plan)`. It reads the working memory of the fit's queries from XLA on jax, without running
   them, and from small runs on numpy, and returns the memory it predicts (`docs/fitting_and_optimization.md` §2.7).
 - **`measured_plan` chooses a plan by timing it**: `plan, B, table = fitting.measured_plan(geometry, batch, x0, memory=60e9)` starts from `plan_within`'s answer
-  and times the fit's own Hessian product with other chunk sizes, jets by loop or scan, the sites at once and a longer hold list, one setting at a
-  time, each only where it fits the memory. The table has the time and the memory of every candidate (`docs/fitting_and_optimization.md` §2.7).
+  and times the fit's own Hessian product with other chunk sizes, jets by loop or scan, the sites at once, a longer hold list, and which two operands each
+  step contracts first, one setting at a time, each only where it fits the memory. Most fits do not need it. The search over pairs is the slow part, and `pairs=False` skips
+  it. On an NVIDIA A100, eight large problems with `pairs=False` took 23 to 197 s a call and the product became 1.06 to 1.68 times faster; with the pairs, a medium
+  apply fit took 190 s and the pairs alone gained 1.47 times, and a medium exact fit with jets was stopped at 20 minutes with no gain from the pairs. The table has the time and the memory of every candidate (`docs/fitting_and_optimization.md` §2.7).
 - **`plan_within` raises where it returned a tiny chunk**: it returns none below the smallest it measures, 256 samples on jax and 16 on numpy. With an odd
   number of samples and a budget that held the batch and not its padding, it returned `B = 1`, and a Gauss-Newton product then took 340 times as long as at 4,096
   (NVIDIA A100, with jets). The `ValueError` gives the numbers, the padding's among them, and the ways out.

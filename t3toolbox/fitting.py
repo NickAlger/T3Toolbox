@@ -1446,7 +1446,7 @@ def measured_plan(
         regularizer:  Optional[Regularizer] = None,
         hessian:      str = 'gauss_newton',                 # or 'exact' or 'switch' (case-insensitive): newton_cg's
         plan:         Optional[Plan] = None,                # where to start, as plan_within's; None = Plan()
-        pairs:        bool = False,                         # also try which two operands each step contracts first; slow
+        pairs:        bool = True,                          # try which two operands each step contracts first: most of the search's time
         margin:       float = 0.03,                         # a change is kept if it saves more than this fraction of the time
         repeats:      int = 5,                              # the timed products, of which the median counts
 ) -> Tuple[
@@ -1457,7 +1457,8 @@ def measured_plan(
     '''A plan, and a chunk size ``B``, for a fit within ``memory`` bytes, chosen by timing: from :py:func:`plan_within`'s answer, other
     chunk sizes and settings that fit are tried one at a time on the fit's own Hessian product, and the fastest kept. Use them as
     :py:func:`plan_within`'s. The backend's :py:func:`~t3toolbox.backend.optimization.fitting.measured_plan`, whose docstring says what is
-    tried and timed and what it costs, for an optimizer's arguments. The arrays decide what is measured: for a fit with ``use_jit=True`` pass
+    tried and timed and what it costs, for an optimizer's arguments. Most fits do not need it, and it can take many minutes: the search over
+    pairs is the slow part, and ``pairs=False`` skips it. The arrays decide what is measured: for a fit with ``use_jit=True`` pass
     a jax start (``x0.to_jax()``).
 
     >>> import numpy as np
@@ -1469,9 +1470,9 @@ def measured_plan(
     >>> target, x0 = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
     >>> ww = [np.random.randn(1000, N) for N in target.shape]
     >>> batch = fitting.ApplyBatch((), ww, target.apply(ww))
-    >>> plan, B, table = fitting.measured_plan(t3m.MANIFOLD, batch, x0, memory=40e6)
+    >>> plan, B, table = fitting.measured_plan(t3m.MANIFOLD, batch, x0, memory=40e6, pairs=False)
     >>> print([(row['setting'], row['value']) for row in table], sorted(table[0]))
-    [('start', None), ('chunk', 512)] ['kept', 'memory', 'seconds', 'setting', 'value']
+    [('start', None), ('chunk', 256), ('chunk', 512)] ['kept', 'memory', 'seconds', 'setting', 'value']
     >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch if B is None else batch.chunked(B), x0, plan=plan, max_newton=2)
     '''
     match_types(measured_plan, locals(), given=fb._jets_given(batch), first=('x0',), notes=_width_note(batch, x0))

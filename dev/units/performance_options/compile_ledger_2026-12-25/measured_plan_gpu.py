@@ -4,7 +4,7 @@
   python measured_plan_gpu.py --size small --budgets 2e8      a trial on a small machine
   python measured_plan_gpu.py --step search|within|measured --kind .. --layout .. --budget ..      one step of one case
 
-'search' calls measured_plan and prints its table; 'within' and 'measured' then time the product under the plan it started from and under the
+'search' calls measured_plan, without the slow search over pairs, and prints its table; 'within' and 'measured' then time the product under the plan it started from and under the
 one it returned. The cases: applies with the Gauss-Newton product, and probes with first-order jets with the exact one; ragged and uniform. The
 batch alone takes --fraction of the budget. It stays in host memory, so one copy, the chunked one, is on the device. Lines go to --out (JSONL).
 """
@@ -51,7 +51,7 @@ if a.step == 'search':
     jax.monitoring.register_event_duration_secs_listener(
         lambda event, seconds, **kw: compiles.append(seconds) if event == '/jax/core/compile/backend_compile_duration' else None)
     t = time.perf_counter()
-    plan, B, table = fitting.measured_plan(t3m.MANIFOLD, batch, x, a.budget, hessian=HESSIAN[a.kind])
+    plan, B, table = fitting.measured_plan(t3m.MANIFOLD, batch, x, a.budget, hessian=HESSIAN[a.kind], pairs=False)
     seconds = time.perf_counter() - t
     start = fitting.plan_within(t3m.MANIFOLD, batch, x, a.budget, hessian=HESSIAN[a.kind])[:2]
     print('\n%s\nW = %d: %.0f s, %d compiles taking %.0f s' % (case, W, seconds, len(compiles), sum(compiles)))

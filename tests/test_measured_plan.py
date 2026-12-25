@@ -55,7 +55,7 @@ class TestOnRealProblems(tp.Case):
         if on_jax:
             x = x.to_jax()                                            # the batch stays in numpy
         start, B0, account = fitting.plan_within(t3m.MANIFOLD, batch, x, memory, hessian=hessian)
-        plan, B, table = fitting.measured_plan(t3m.MANIFOLD, batch, x, memory, hessian=hessian, repeats=2)
+        plan, B, table = fitting.measured_plan(t3m.MANIFOLD, batch, x, memory, hessian=hessian, repeats=2, pairs=False)
         self.assertEqual([list(row) for row in table], [KEYS] * len(table))
         self.assertEqual((table[0]['setting'], table[0]['value'], table[0]['kept']), ('start', B0, True))
         if on_jax:
@@ -79,18 +79,18 @@ class TestOnRealProblems(tp.Case):
                                            ('entries', 'uniform', 'switch', 'hold')):
             with self.subTest(kind=kind, layer=layer):
                 settings, _, _ = self.check(kind, layer, hessian)
-                self.assertEqual(settings, ['start', 'chunk'] + ['over_orders'] * (kind != 'entries') + ['hold'] * (last == 'hold'))
+                self.assertEqual(settings, ['start', 'chunk', 'chunk'] + ['over_orders'] * (kind != 'entries') + ['hold'] * (last == 'hold'))
 
     @unittest.skipUnless(jax_available, 'needs jax')
     def test_jax(self):
         settings, _, _ = self.check('apply', 'uniform', 'exact', on_jax=True)
-        self.assertEqual(settings, ['start', 'chunk', 'over_orders', 'sites_at_once', 'hold'])
+        self.assertEqual(settings, ['start', 'chunk', 'chunk', 'over_orders', 'sites_at_once', 'hold'])
 
     def test_the_first_pairs(self):
         batch, x = tp.batch_of('probe', 40, tp.point()), tp.point()
         plain = contractions.jet_contract
         with mock.patch.object(bfit, '_memory_lines', lambda *problem, use_jax: (0.0, {'product': lambda B: B})):     # slow on numpy
-            plan, _, table = fitting.measured_plan(t3m.MANIFOLD, batch, x, 1e9, hessian='exact', pairs=True, margin=-INF, repeats=1)
+            plan, _, table = fitting.measured_plan(t3m.MANIFOLD, batch, x, 1e9, hessian='exact', margin=-INF, repeats=1)
         self.assertIs(contractions.jet_contract, plain)               # the recording is taken off
         rows = [row for row in table if row['setting'] == 'first_pairs']
         used = {string for string, _ in plan.first_pairs}             # with this margin every step keeps a pair
@@ -103,7 +103,7 @@ class TestTheSearch(tp.Case):
     """With the times and the memory given as functions of the plan and the chunk."""
     N = 1024
 
-    def choose(self, batch, x, seconds, start, B, memory=INF, needs=lambda plan, B: 1, **options):
+    def choose(self, batch, x, seconds, start, B, memory=INF, needs=lambda plan, B: 1, pairs=False, **options):
         """``seconds(plan, B)`` and ``needs(plan, B)``; ``start`` and ``B`` stand for the answer of ``plan_within``."""
         def timed(model, p, repeats):
             return seconds(model.plan, None if model.plan.chunk_ndim is None else np.shape(model.batch.sample[0])[-1 - (model.batch.kind != 'entries')])
@@ -112,7 +112,7 @@ class TestTheSearch(tp.Case):
             return dict(total=needs(plan, size))
         with mock.patch.multiple(bfit, _product_seconds=timed, _account=account, _memory_lines=mock.Mock(),
                                  plan_within=lambda *args: (start, B, dict(total=needs(start, B)))):
-            plan, B, table = fitting.measured_plan(t3m.MANIFOLD, batch, x, memory, **options)
+            plan, B, table = fitting.measured_plan(t3m.MANIFOLD, batch, x, memory, pairs=pairs, **options)
         return plan, B, [(row['setting'], row['value'], row['kept']) for row in table]
 
     def test_each_setting_in_turn(self):
@@ -120,14 +120,27 @@ class TestTheSearch(tp.Case):
         batch, x = tp.batch_of('probe', self.N, tp.point()), tp.point()
         start = Plan(chunk_ndim=1, compiled=False)
         longer = start.hold + tuple(fitting.recomputed_names(fitting.local_model(t3m.MANIFOLD, batch, x, hessian='exact')))
-        seconds = lambda plan, B: ({64: 3.0, 128: 2.0, 256: 1.99, 512: 1.0}[B] * (1.5 if plan.over_orders == 'scan' else 1)
+        seconds = lambda plan, B: ({32: 4.0, 64: 3.0, 128: 2.0, 256: 1.99, 512: 1.0}[B] * (1.5 if plan.over_orders == 'scan' else 1)
                                    * (0.9 if plan.hold == longer else 1))
         got = self.choose(batch, x, seconds, start, 128, hessian='exact')
         self.assertEqual(got, (Plan(chunk_ndim=1, compiled=False, hold=longer), 512, [
-            ('start', 128, True), ('chunk', 64, False), ('chunk', 256, False), ('chunk', 512, True),
+            ('start', 128, True), ('chunk', 32, False), ('chunk', 64, False), ('chunk', 256, False), ('chunk', 512, True),
             ('over_orders', 'scan', False), ('hold', longer, True)]))
         plan, B, rows = self.choose(batch, x, seconds, start, 128, hessian='exact', margin=0.2)        # 0.9 is not worth it
         self.assertEqual((plan, B, rows[-1]), (start, 512, ('hold', longer, False)))
+
+    def test_the_pairs_step_after_step(self):
+        """By default the pairs are tried: at one step one pair is faster, and it stays while the later steps are tried."""
+        step = 'PWKCa,Caib,P~WCi->PWKCb'
+        batch, x = tp.batch_of('probe', self.N, tp.point()), tp.point()
+        seconds = lambda plan, B: 0.5 if dict(plan.first_pairs).get(step) == (1, 2) else 1.0
+        plan, B, rows = self.choose(batch, x, seconds, Plan(), None, pairs=True)
+        self.assertEqual((plan, B), (Plan(first_pairs={step: (1, 2)}), None))
+        tables = [value for setting, value, _ in rows if setting == 'first_pairs']
+        first = [table for table in tables if step in table][0]
+        self.assertEqual(len(first), 1)
+        after = tables[tables.index(first) + 3:]
+        self.assertTrue(after and all(table[step] == (1, 2) and len(table) == 2 for table in after))
 
     def test_the_margin(self):
         batch, x = tp.batch_of('entries', self.N, tp.point()), tp.point()
@@ -140,14 +153,14 @@ class TestTheSearch(tp.Case):
         start = Plan(chunk_ndim=1)
         room = lambda plan, B: B if plan == start else 10 * B         # any other setting takes more
         self.assertEqual(self.choose(batch, x, lambda plan, B: 1 / B, start, 128, 128, room, hessian='exact'),
-                         (start, 128, [('start', 128, True), ('chunk', 64, False)]))
+                         (start, 128, [('start', 128, True), ('chunk', 32, False), ('chunk', 64, False)]))
 
     def test_the_whole_batch_and_the_largest_chunks(self):
         batch, x = tp.batch_of('apply', self.N, tp.point()), tp.point()
         slow_chunks = lambda plan, B: 1.0 if B is None else 2.0
         chunks = lambda *start: [value for setting, value, _ in self.choose(batch, x, slow_chunks, *start)[2] if setting == 'chunk']
-        self.assertEqual(chunks(Plan(), None), [512])
-        self.assertEqual(chunks(Plan(chunk_ndim=1), 512), [256, None])
+        self.assertEqual(chunks(Plan(), None), [256, 512])
+        self.assertEqual(chunks(Plan(chunk_ndim=1), 512), [128, 256, None])
         self.assertEqual(chunks(Plan(chunk_ndim=1), 16), [32, 64])                 # the smallest that plan_within returns, on numpy
         plan, B, _ = self.choose(batch, x, slow_chunks, Plan(chunk_ndim=1), 256)
         self.assertEqual((plan, B), (Plan(), None))

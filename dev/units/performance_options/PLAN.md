@@ -28,7 +28,7 @@ the slices built on 2026-12-24, with the choices the maintainer might have made 
 | 2 | The order hook: which pair first, a rule per backend, the carried jet's new default | done 2026-12-24: `contract(first=)`, `jet_contract(first_pairs=)`, `sampling_variables(first_pairs=)`, `sampling_steps.THREE_OPERAND_STEPS`; tests `tests/test_sampling_first_pairs.py` |
 | 3 | Three settings: loop or scan over jet orders; sites at once; what a model holds | done 2026-12-24: `sampling_variables(over_orders=, sites_at_once=)`; `Plan` has `first_pairs`, `over_orders`, `sites_at_once`, `hold`; `recomputed_names(model)`; tests `tests/test_sampling_settings.py`, `tests/test_plan.py` |
 | 4a | Choosing values: a plan within a memory budget | done 2026-12-24: `plan_within(geometry, batch, x0, memory=)` returns the plan, the chunk size and the memory it predicts; tests `tests/test_plan_within.py`. Run on a GPU the same day: see "Run on real GPUs" below |
-| 4b | Choosing values: a measured plan | done 2026-12-25: `measured_plan(geometry, batch, x0, memory=)` starts from `plan_within`'s answer, times the fit's Hessian product one setting at a time (the chunk at half, double and four times) and returns the plan, the chunk and the table; tests `tests/test_measured_plan.py`. Not yet run on a GPU: `compile_ledger_2026-12-25/measured_plan_gpu.py` |
+| 4b | Choosing values: a measured plan | done 2026-12-25: `measured_plan(geometry, batch, x0, memory=)` starts from `plan_within`'s answer, times the fit's Hessian product one setting at a time (the chunk at a quarter, half, double and four times; which pair first, unless `pairs=False`) and returns the plan, the chunk and the table; tests `tests/test_measured_plan.py`. Run on a GPU 2026-12-25 (`compile_ledger_2026-12-25/measured_plan_gpu.py`): the product became 1.06 to 1.68 times faster on eight large problems without the pairs, and 1.47 times from the pairs alone on a medium apply fit. The maintainer then made `pairs=True` the default and added the quarter size |
 | 5 | Sharding | done 2026-12-24: `sampling_variables(mesh=)`, `Plan(mesh=)`; the start of a scan is marked by `common.vary_alike`; not on jax 0.4.30; tests `tests/test_samples_on_devices.py` (four virtual CPU devices; they pass on four real GPUs) |
 | B | One compiled program: every jax call of the engine, and the parts of an optimizer's step under `use_jit` | done 2026-12-25: the setting `compiled` (engine call and `Plan`, default on; `0eba4be03`), the geometry's members and the model's functions as programs under `use_jit` (`17fa38ae8`, `aa579af3f`). One rank level of the small ladder on one CPU: 138 compiles became 14 on ragged, 280 became 14 on uniform; a second run compiles nothing. Not yet measured on a GPU |
 | Docs | Ragged against uniform; the float32 warning and the two GPU settings | done 2026-12-24 (`docs/howdoi/gpu.md`, `ragged_uniform.md`, the warning in `t3toolbox/optimizers.py`) |
@@ -41,8 +41,8 @@ remains is a GPU session and three small questions. The sections below this one 
 **To run on a GPU machine** (four A100 80 GB were used before; the maintainer starts it; scripts in
 `compile_ledger_2026-12-25/` and `gpu_validation_2026-12-24/`):
 
-1. `measured_plan` on the large problems (`measured_plan_gpu.py`): its table, and the product's time under its plan
-   against `plan_within`'s.
+1. Done 2026-12-25 (row 4b above): `measured_plan` on the large problems (`measured_plan_gpu.py`): its table, and the
+   product's time under its plan against `plan_within`'s.
 2. Peak device memory of a plain ragged call, compiled against eager (`jax.disable_jit()` runs the same call
    eagerly). On one CPU the compiled ragged call held 2.1 to 2.7 times the eager peak; uniform 0.7 to 0.95 times. If
    ragged is about twice on a GPU too, the choices are to leave the default as it is and say so, or to make the

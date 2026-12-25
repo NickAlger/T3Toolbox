@@ -1470,7 +1470,7 @@ def measured_plan(
         regularizer:  Optional[Regularizer] = None,
         hessian:      str = 'gauss_newton',                 # or 'exact' or 'switch' (case-insensitive): newton_cg's
         plan:         Optional[Plan] = None,                # where to start, as plan_within's; None = Plan()
-        pairs:        bool = False,                         # also try which two operands each step contracts first; slow
+        pairs:        bool = True,                          # try which two operands each step contracts first: most of the search's time
         margin:       float = 0.03,                         # a change is kept if it saves more than this fraction of the time
         repeats:      int = 5,                              # the timed products, of which the median counts
 ) -> Tuple[
@@ -1482,16 +1482,18 @@ def measured_plan(
     them as those of :py:func:`plan_within`, which chooses by its prediction of the memory alone: fit ``batch.chunked(B)``, or the batch
     as it is where ``B`` is ``None``, with the plan. No fit is run.
 
+    Most fits do not need it. The defaults, the pair with the smallest intermediate result and a chunk from the memory budget, do well on many
+    problems. This is the tool for the last speed on a particular one, before a long fit, and it can take many minutes: read what it costs, below.
+
     **The search.** It starts from the answer of :py:func:`plan_within` and tries one setting at a time, in this order:
 
-    - ``'chunk'``: half, double and four times ``B``, of the sizes that :py:func:`plan_within` may return. (Four times, since the time can
+    - ``'chunk'``: a quarter, half, double and four times ``B``, of the sizes that :py:func:`plan_within` may return. (Four times, since the time can
       hold still over one doubling and drop at the next: an exact product with jets took 491, 464 and 309 ms at 8,192, 16,384 and
       32,768 samples a chunk, on an NVIDIA A100.)
     - ``'over_orders'``: ``'loop'`` or ``'scan'``, whichever is not in force; for a batch with jets.
     - ``'sites_at_once'``: on the uniform layout with jax arrays.
     - ``'hold'``: the list of ``plan`` and what :py:func:`recomputed_names` adds to it; also ``plan``'s own, if the start gave it up.
-    - ``'first_pairs'``, only with ``pairs=True``: at each step of three operands that the product has, each first pair, step after step. On
-      a GPU some pairs took XLA minutes to compile, and a compile cannot be interrupted.
+    - ``'first_pairs'``, unless ``pairs=False``: at each step of three operands that the product has, each first pair, step after step.
 
     The fastest value of a setting is kept if it saves more than the fraction ``margin`` of the time before; the default, 3%, is above
     the percent or two by which repeated timings differ. A candidate whose memory does not fit is not run and has no row. The other
@@ -1505,9 +1507,13 @@ def measured_plan(
     ``'memory'`` the ``'total'`` of :py:func:`plan_within`'s account for that candidate, ``'kept'`` whether it is in the plan returned.
 
     **What it costs.** On jax each candidate compiles the build, the gradient and the product for XLA's figure of their memory, and the
-    product again to run it. Ten searches (``d = 6``, ranks 6, applies and probes with jets) took 22 to 51 compiled programs, those of
-    :py:func:`plan_within` among them, and 10 to 110 seconds on a CPU with four cores; ``pairs=True`` adds three candidates for each of 6 to 24
-    steps. On numpy a candidate's memory is read from small runs, some seconds each. It is worth it before a long fit.
+    product again to run it: about four programs. **The search over pairs is the slow part**, and ``pairs=False`` skips it. It has three
+    candidates at each step, and an apply Gauss-Newton product has 6 steps, an exact product of probes with jets 24. On an NVIDIA A100, on
+    medium problems (``d = 6``, mode size 64, ranks 8), a call for the first took 190 seconds, and the pairs alone made the product 1.47 times
+    faster; a call for the second was stopped at 20 minutes, at the last step, and no pair had gained 3%. Some pairs took XLA minutes to compile
+    on a larger problem, and a compile cannot be interrupted. With ``pairs=False``, eight calls on large problems (``d = 8``, mode size 128, ranks
+    16) took 23 to 197 seconds there, and the product became 1.06 to 1.68 times faster. On numpy a candidate's memory is read from small runs, up
+    to some seconds each.
 
     Timing a candidate puts a copy of the batch, in its chunks, beside the batch given, which the account does not count. A numpy
     batch with a jax start keeps the one given off the device.
@@ -1522,9 +1528,9 @@ def measured_plan(
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> batch = bfit.ApplyBatch((), [np.random.randn(1000, N) for N in (4, 5, 6)], np.random.randn(1000))
-    >>> plan, B, table = bfit.measured_plan(ManifoldGeometryOps(), batch, x, memory=40e6, hessian='exact')
-    >>> print([(row['setting'], row['value']) for row in table[:2]], table[-1]['setting'])
-    [('start', None), ('chunk', 512)] hold
+    >>> plan, B, table = bfit.measured_plan(ManifoldGeometryOps(), batch, x, memory=40e6, hessian='exact', pairs=False)
+    >>> print([(row['setting'], row['value']) for row in table[:3]], table[-1]['setting'])
+    [('start', None), ('chunk', 256), ('chunk', 512)] hold
     >>> model = bfit.local_model(ManifoldGeometryOps(), batch if B is None else batch.chunked(B), x, hessian='exact', plan=plan)
     """
     match_types(measured_plan, locals(), given=_jets_given(batch), first=('x_cores',))
@@ -1578,7 +1584,7 @@ def measured_plan(
     sizes = _chunk_sizes(batch, use_jax)                              # largest first, each half of the one before
     i = sizes.index(B)
     best = fastest('chunk', [(size, dc.replace(start, chunk_ndim=None if size is None else 1), size)
-                             for size in sizes[i + 1:i + 2] + sizes[max(i - 2, 0):i][::-1]], best)
+                             for size in sizes[max(i - 2, 0):i + 3][::-1] if size != B], best)
 
     def changed(setting, values, best):
         return fastest(setting, [(value, dc.replace(best[0], **{setting: value}), best[1]) for value in values], best)

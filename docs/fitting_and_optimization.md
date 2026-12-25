@@ -378,18 +378,20 @@ What the account leaves out, and the budget should leave room for:
 
 #### A plan chosen by timing
 
-`plan_within` predicts; `measured_plan` starts from its answer and times the fit's own Hessian product under other settings, one setting
-at a time. It takes the same arguments, and its plan and `B` are used the same way:
+Most fits do not need this. The defaults, the smallest intermediate result and a chunk from the memory budget, do well on many problems.
+`measured_plan` is for the last speed on a particular one, before a long fit, and can take many minutes (the costs are below). It starts
+from `plan_within`'s answer and times the fit's own Hessian product under other settings, one setting at a time. It takes the same arguments,
+and its plan and `B` are used the same way:
 
 ```python
 >>> some = fitting.ApplyBatch((), [np.random.randn(1000, N) for N in A.shape], np.random.randn(1000))
->>> plan, B, table = fitting.measured_plan(t3m.MANIFOLD, some, x0, memory=40e6, hessian='exact')
+>>> plan, B, table = fitting.measured_plan(t3m.MANIFOLD, some, x0, memory=40e6, hessian='exact', pairs=False)
 >>> print(plan.over_orders, plan.sites_at_once, plan.compiled)       # no jets, and not uniform: nothing to try
 None False True
 >>> print(len(table), list(table[0]))
-3 ['setting', 'value', 'seconds', 'memory', 'kept']
+4 ['setting', 'value', 'seconds', 'memory', 'kept']
 >>> print([row['setting'] for row in table])
-['start', 'chunk', 'hold']
+['start', 'chunk', 'chunk', 'hold']
 >>> chunks = some if B is None else some.chunked(B)                  # then newton_cg(..., hessian='exact', plan=plan)
 
 ```
@@ -398,21 +400,30 @@ It tries, in this order:
 
 | Setting | What is tried | When |
 |---|---|---|
-| `chunk` | half, double and four times `B` | where the batch allows the size |
+| `chunk` | a quarter, half, double and four times `B` | where the batch allows the size |
 | `over_orders` | the other of `'loop'` and `'scan'` | with jets |
 | `sites_at_once` | the other value | uniform, on jax |
 | `hold` | the plan's list with what `recomputed_names` adds | if it adds anything; also the plan's own list, if `plan_within` gave it up |
-| `first_pairs` | every pair at each step of three operands | only with `pairs=True` |
+| `first_pairs` | every pair at each step of three operands | unless `pairs=False` |
 
 A candidate that does not fit in `memory`, by the account above, is not run. A change is kept if it saves more than `margin` of the
 time, 3% by default; repeated timings differ by a percent or two. Each row of the table is one candidate: the seconds of one product, the
 memory in bytes, and whether it is in the plan returned. With `hessian='switch'` the exact product is timed.
 
-- **What it costs.** On jax, about four compiled programs for each candidate: three for XLA's figures of its memory, and the product. Ten searches
-  (`d = 6`, ranks 6) took 22 to 51 programs, those of `plan_within` included, and 10 to 110 seconds on a CPU with four cores.
+- **The search over pairs is the slow part**, and `pairs=False` skips it. On jax a candidate takes about four compiled programs, three for XLA's
+  figures of its memory and the product, and there are three candidates at each step of three operands: 6 steps in an apply Gauss-Newton product, 24 in an
+  exact one of probes with jets. Some pairs took XLA minutes to compile on a GPU, and a compile cannot be interrupted from inside the process.
+- **What it costs, and what it gained.** On an NVIDIA A100:
+
+  | Call | Problem | Time of the call | The product became |
+  |---|---|---|---|
+  | the default | medium, applies, Gauss-Newton | 190 s, 102 programs | 1.47 times faster, by the pairs alone |
+  | the default | medium, probes with jets, exact | stopped at 20 minutes, at the last of the 24 steps | no pair had gained 3% |
+  | `pairs=False` | eight large ones, of both kinds | 23 to 197 s, 31 to 43 programs | 1.06 to 1.68 times faster |
+
+  (Medium: `d = 6`, mode size 64, ranks 8. Large: `d = 8`, mode size 128, ranks 16. Measured before the quarter-size chunk was added, one candidate more.) On a
+  CPU with four cores, ten calls with `pairs=False` on small problems (`d = 6`, mode size 40, ranks 6) took 22 to 51 programs and 10 to 110 s.
 - **When it is worth it.** Before a long fit, or for the top level of a rank ladder. For a short fit, use `plan_within`.
-- **`pairs=True` can take very long.** It adds three candidates for each of 6 to 24 steps, and on a GPU some of them took XLA minutes to compile.
-  A compile cannot be interrupted from inside the process.
 - **Leave room for a second batch.** Timing puts a copy of the batch, in its chunks, beside the one you gave, and the account does not count it. Give a
   numpy batch with a jax start (`x0.to_jax()`), and only the copy is on the GPU.
 - **Set XLA's flag first.** [The setting for jets](howdoi/gpu.md#an-xla-setting-for-jets) changes which chunk is fastest, and jax reads it when it
