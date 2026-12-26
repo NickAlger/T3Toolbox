@@ -8,7 +8,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/modes.html
 # --- Uniform supercores ---
 
 import numpy as np
-from t3toolbox.backend.algebra import t3_operations, ut3_constructors, ut3_conversions, ut3_operations
+from t3toolbox.backend.algebra import t3_operations, ut3_constructors, ut3_conversions, ut3_masking, ut3_operations
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
@@ -21,7 +21,9 @@ s = (x[0][a:b], x[1][a:b], x[2][a:b], (x[3][0][a:b], x[3][1][a:b + 1]))
 print(s[0].shape, s[1].shape, s[2])
 print(s[3][1].sum(axis=-1)[:, 0])  # the TT ranks of stack element 0: the open bonds are kept
 
-print(np.allclose(ut3_to_dense(ut3_operations.ut3_reverse(x)), X.transpose(0, 3, 2, 1)))
+shape, *masks = ut3_masking.ut3_reverse_masks((x[2], *x[3]))
+x_reversed = (*ut3_operations.ut3_reverse(x[:2]), shape, tuple(masks))
+print(np.allclose(ut3_to_dense(x_reversed), X.transpose(0, 3, 2, 1)))
 print(ut3_operations.ut3_squash_tails(s)[3][1].sum(axis=-1)[:, 0])
 
 z = (np.concatenate([x[0], y[0]]), np.concatenate([x[1], y[1]]), x[2] + y[2],

@@ -6,7 +6,8 @@
 A uniform object is a ragged one stored with padding: where the ragged signature has the size ``n[i]``, the uniform one has the
 mask ``mn[i]``, whose real slots number ``n[i]``. So counting the masks of a uniform signature, and leaving out its padded widths,
 static shape and masks, gives the signature of the ragged function of the same name (``ut3_`` and ``t3_``, ``UT3Tangent`` and
-``T3Tangent``, ...). The boundary legs are the exception: what closes one, or an open one as an axis, has the ragged leg's size
+``T3Tangent``, ...). A function of the supercores alone has no masks: every slot is real, so its width ``n`` is the ragged ``n[i]``; and
+its argument ``cores`` is the one that the ragged function calls ``data`` or ``x``. The boundary legs are the exception: what closes one, or an open one as an axis, has the ragged leg's size
 ``r[0]`` and the uniform leg's padded width ``r``. Each difference is listed in ``ragged_twin_differences.json`` with its reason; to add one, write the reason.
 """
 import json
@@ -15,7 +16,7 @@ import re
 import unittest
 
 import _signature_comments as reader
-from t3toolbox.backend.base.type_patterns import (Alternatives, Axes, Constant, Leaf, Parts, Sum, _length_text,
+from t3toolbox.backend.base.type_patterns import (Alternatives, Axes, Axis, Constant, Leaf, Parts, Sum, _length_text,
                                                   _term_text)
 
 LISTED = os.path.join(os.path.dirname(__file__), 'ragged_twin_differences.json')
@@ -41,6 +42,10 @@ def _counted(pattern):
         terms, slots = list(body.expr), (body.mask,) if body.mask is not None else body.real
         if slots:
             terms[-1 if isinstance(terms[-1], Axes) else -2] = Axes(tuple(map(rank, slots)))
+        elif isinstance(terms[-1], Axes):                       # no masks: a width n is every n[i], and r is r[i], then r[i+1]
+            widths = terms[-1].axes
+            terms[-1] = Axes(tuple(Axis(a.name, ('i', widths[:k].count(a))) if isinstance(a, Axis) and a.index is None else a
+                                   for k, a in enumerate(widths)))
         kind = 'int, ' if 'int' in pattern.tags else ''
         return ['%slen=%s, elm_shape=%s' % (kind, _length_text(body.length), '+'.join(map(_term_text, terms)))]
     return [re.sub(r'(ragged or )?uniform, ', '', pattern.text)]
@@ -72,6 +77,8 @@ def differences():
         if len(modules) != 1 or len(twins) != 1:
             continue
         (mine,), (its,) = modules.values(), twins.values()
+        if 'cores' in mine and 'cores' not in its:
+            its = {**its, 'cores': its.get('data', its.get('x'))}
         for target in sorted(set(mine) & set(its)):
             uniform, ragged = ([_counted(p) for p in c[target].patterns] for c in (mine, its))
             if all(re.fullmatch(r'int, len=d(\+1)?, elm_shape=C', leaf) for leaves in uniform for leaf in leaves):

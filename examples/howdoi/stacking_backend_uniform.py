@@ -8,7 +8,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/stacking.html
 # --- Uniform supercores ---
 
 import numpy as np
-from t3toolbox.backend.algebra import ut3_constructors, ut3_linalg, ut3_operations
+from t3toolbox.backend.algebra import ut3_constructors, ut3_linalg, ut3_masking, ut3_operations
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
@@ -17,9 +17,11 @@ tucker_supercore, tt_supercore, shape, masks = xs
 XS = ut3_to_dense(xs)
 print(tucker_supercore.shape[1:-2], tucker_supercore.shape, tt_supercore.shape)
 
-xx = ut3_operations.ut3_unstack(xs)
-print(len(xx), np.allclose(ut3_to_dense(xx[1]), XS[1]))
-print(np.allclose(ut3_to_dense(ut3_operations.ut3_stack(xx)), XS))
+xx = ut3_operations.ut3_unstack(xs[:2])
+mm = ut3_masking.ut3_unstack_masks((shape, *masks))
+print(len(xx), np.allclose(ut3_to_dense((*xx[1], shape, mm[1][1:])), XS[1]))
+shape, *masks = ut3_masking.ut3_stack_masks(mm)
+print(np.allclose(ut3_to_dense((*ut3_operations.ut3_stack(xx), shape, tuple(masks))), XS))
 
 print(ut3_linalg.ut3_norm(xs).shape)
 s = ut3_linalg.ut3_direct_sum_stack(xs)

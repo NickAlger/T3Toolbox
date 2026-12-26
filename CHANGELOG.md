@@ -42,6 +42,18 @@ All notable changes to T3Toolbox are documented here. The format follows
   - **The widths of an augmented frame are given.** The new block of `UT3BasePoint.augmented` and `ufv_augmented_frame` is as wide as the old one, or as `tucker_block=` and `tt_block=` say, and an
     increase that does not fit raises; it was as wide as the largest increase. An alignment pass (`UT3Tangent.align_augmented`, `utv_align_augmented_frame`) keeps its input's widths, and a
     uniform `augmented_start` those of `x_old`.
+- **The raw uniform backend: functions of the supercores alone.** `ut3_reverse`, `ut3_segment`, `ut3_concatenate`, `ut3_widened`, `ut3_stack` and `ut3_unstack` take and
+  return `(tucker_supercore, tt_supercore)`, in which every slot is real, where they took and returned the whole `.data`. What they do to the masks is a function of its own in
+  `ut3_masking`, on `(shape, tucker_edge_mask, tt_edge_mask)`: `ut3_reverse_masks`, `ut3_segment_masks`, `ut3_concatenate_masks`, `ut3_widened_masks`, `ut3_stack_masks`,
+  `ut3_unstack_masks`. For raw data `x`, in place of `ut3_reverse(x)`:
+
+  ```python
+  shape, *masks = ut3_masking.ut3_reverse_masks((x[2], *x[3]))
+  x_reversed = (*ut3_operations.ut3_reverse(x[:2]), shape, tuple(masks))
+  ```
+
+  `ut3_concatenate` no longer pads the pieces to one width: widen them first, supercores and masks. Seams whose real slots differ are refused by `ut3_concatenate_masks`. The
+  methods of `UniformTuckerTensorTrain` and of the corewise vectors are as before.
 - **A full weight has no sample axes.** It is one number per measured number of one sample, the same for every sample: `F + C + (N_i,)` for a probe, `F + C` for an
   apply, `C` for entries, in the batches, `sampling_variables` and the data metrics. Weights that differ from sample to sample are removed: rescale the sample instead,
   for an apply one of its vectors and its data by `s`, for a probe with `d >= 2` every vector by `s^(1/(d-1))` and its data by `s`

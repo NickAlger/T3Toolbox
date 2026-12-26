@@ -13,6 +13,7 @@ import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
 import t3toolbox.safety as safety
 import t3toolbox.backend.algebra.t3_svd as t3_svd
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ut3_operations as ut3_operations
 import t3toolbox.backend.algebra.ut3_svd as ut3_svd
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
@@ -86,6 +87,12 @@ def _dense(cores):
     """The tensor of ragged cores, its boundary legs open."""
     (A, B, C), (F, G, H) = cores
     return np.einsum('ax,by,cz,paq,qbr,rcs->pxyzs', A, B, C, F, G, H)
+
+
+def _widened(x, n=None, r=None):
+    """The raw data of a uniform T3 at larger widths: its supercores and its masks widened."""
+    shape, *masks = ut3_masking.ut3_widened_masks((x[2], *x[3]), n=n, r=r)
+    return ut3_operations.ut3_widened(x[:2], n=n, r=r) + (shape, tuple(masks))
 
 
 class TestWidths(unittest.TestCase):
@@ -190,14 +197,14 @@ class TestWidenedAndNarrowed(unittest.TestCase):
                 x = _point(name)
                 C = x[3][0].shape[1:-1]
                 want = [_dense(cores) for cores in _elements(x)]
-                wide = ut3_operations.ut3_widened(x, n=n + 2, r=r + 3)
+                wide = _widened(x, n=n + 2, r=r + 3)
                 self.assert_widths(wide, C, n + 2, r + 3)
                 self.assert_same_tensor(wide, want, tol=0)
                 self.assertFalse(wide[3][0][..., n:].any() or wide[3][1][..., r:].any())
                 back = ut3_operations.ut3_narrowed(wide, n=n, r=r)
                 for a, b in zip(back[:2] + back[3], x[:2] + x[3]):
                     self.assertTrue(np.array_equal(a, b))
-                self.assert_widths(ut3_operations.ut3_widened(x, r=r + 1), C, n, r + 1)
+                self.assert_widths(_widened(x, r=r + 1), C, n, r + 1)
                 self.assert_widths(ut3_operations.ut3_narrowed(wide, n=n + 1), C, n + 1, r + 3)
 
     def test_narrowed_to_the_ranks_after_a_t3svd(self):
@@ -349,7 +356,7 @@ class TestAugmentedFrameWidths(unittest.TestCase):
             for sharing in (None, SHARING):
                 for max_passes in (0, 5):
                     with self.subTest(increase=name, sharing=sharing, max_passes=max_passes):
-                        x = ut3_operations.ut3_widened(_old_point(name, sharing is not None)[0], n=n, r=r)
+                        x = _widened(_old_point(name, sharing is not None)[0], n=n, r=r)
                         (frame, centers), _, _ = bfit.augmented_start(batch, x, *target, sharing=sharing, max_passes=max_passes)
                         widths = ufv_masking.ufv_frame_widths(N, n, r)
                         self.assert_frame_of(frame, (x, None, None, None), widths,
@@ -366,7 +373,7 @@ class TestAugmentedFrameWidths(unittest.TestCase):
                     n, r = max(3, *target[0]), max(3, *target[1])
                     with self.assertRaisesRegex(ValueError, r'n=3 and r=3. Widen it first: x_old.widened\(n=%d, r=%d\)' % (n, r)):
                         bfit.augmented_start(batch, x, *target)
-                    bfit.augmented_start(batch, ut3_operations.ut3_widened(x, n=n, r=r), *target, max_passes=1)
+                    bfit.augmented_start(batch, _widened(x, n=n, r=r), *target, max_passes=1)
 
     def test_the_frontend(self):
         """The default blocks are as wide as x_old, the zero tensor's too."""

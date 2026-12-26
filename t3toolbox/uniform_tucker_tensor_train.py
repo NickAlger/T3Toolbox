@@ -674,7 +674,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
     ]:  # m[i] = n[d-1-i], M[i] = N[d-1-i], q[i] = r[d-i]; left-orthogonal if self is right-orthogonal, and conversely
         """Reverse the mode order."""
-        return _from_data(ut3_operations.ut3_reverse(self.data))
+        return _from_cores_and_masks(ut3_operations.ut3_reverse(self.supercores),
+                                     ut3_masking.ut3_reverse_masks((self.shape, *self.masks.data)))
 
     def segment(
             self,
@@ -709,7 +710,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> print(np.allclose(piece.to_dense('open', 'open'), x.segment(1, 3).to_dense('open', 'open')))
         True
         """
-        return _from_data(ut3_operations.ut3_segment(self.data, start, stop))
+        return _from_cores_and_masks(ut3_operations.ut3_segment(self.supercores, start, stop),
+                                     ut3_masking.ut3_segment_masks((self.shape, *self.masks.data), start, stop))
 
     @staticmethod
     def concatenate(
@@ -732,7 +734,12 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> print(np.allclose(uy.to_dense(), ux.to_dense()))
         True
         """
-        return _from_data(ut3_operations.ut3_concatenate([x.data for x in xx]))
+        xx = list(xx)
+        N, n, r = (max((getattr(x, width) for x in xx), default=0) for width in ('N', 'n', 'r'))   # no piece: refused below
+        xx = [x.widened(n=n, r=r) for x in xx]                      # both halves ask for one width
+        return _from_cores_and_masks(
+            ut3_operations.ut3_concatenate([(ut3_operations._widen_modes(x.tucker_supercore, N), x.tt_supercore) for x in xx]),
+            ut3_masking.ut3_concatenate_masks([(x.shape, *x.masks.data) for x in xx]))
 
     def squash_tails(
             self,
@@ -2222,7 +2229,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         [2, 3, 2] [1, 2, 2, 1]
         """
         match_types(UniformTuckerTensorTrain.widened, locals())
-        return _from_data(ut3_operations.ut3_widened(self.data, n=n, r=r))
+        return _from_cores_and_masks(ut3_operations.ut3_widened(self.supercores, n=n, r=r),
+                                     ut3_masking.ut3_widened_masks((self.shape, *self.masks.data), n=n, r=r))
 
     def narrowed(
             self,
@@ -2262,11 +2270,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     # ----------------------------------------------------------------- stacking
     def unstack(self):  # an array-like tree (shaped like C) of unstacked UT3s
         """Unstack into an array-like tree (shaped like ``stack_shape``) of unstacked UT3s."""
-        return stacking.apply_func_to_leaf_subtrees(
-            ut3_operations.ut3_unstack(self.data),
-            lambda leaf: UniformTuckerTensorTrain(leaf[0], leaf[1], leaf[2], UT3Masks(*leaf[3])),
-            ut3_operations.ut3_leaf_structure(self.d),
-        )
+        return _map_leaf_pairs(_from_cores_and_masks, ut3_operations.ut3_unstack(self.supercores),
+                               ut3_masking.ut3_unstack_masks((self.shape, *self.masks.data)), len(self.stack_shape))
 
     @staticmethod
     def stack(
@@ -2281,16 +2286,16 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         layouts = set()
         def _collect(u):
             layouts.add((tuple(u.shape), u.d, u.N, u.n, u.r))
-            return u.data
-        data_tree = stacking.apply_func_to_leaf_subtrees(uxx, _collect, None)
+            return u.supercores
+        cores_tree = stacking.apply_func_to_leaf_subtrees(uxx, _collect, None)
         if len(layouts) > 1:
             raise ValueError(
                 'UniformTuckerTensorTrain.stack: every leaf must share the same static layout '
                 '(shape, d, N, n, r); got %s. Ranks may vary, padded sizes may not -- widen the '
                 'narrower ones first: x.widened(n=, r=), or from_t3(x, N=) for N.'
                 % sorted(layouts))
-        tk, tt, shape, masks = ut3_operations.ut3_stack(data_tree)
-        return UniformTuckerTensorTrain(tk, tt, shape, UT3Masks(*masks))
+        masks_tree = stacking.apply_func_to_leaf_subtrees(uxx, lambda u: (u.shape, *u.masks.data), None)
+        return _from_cores_and_masks(ut3_operations.ut3_stack(cores_tree), ut3_masking.ut3_stack_masks(masks_tree))
 
     # ----------------------------------------------------------------- dtype / copy
     @cached_property
@@ -2470,6 +2475,33 @@ def _refuse_sum(
                     '%s joins the legs, and closed with ones, the default, it is the result you want. Where x and y stand in an environment, close '
                     'it with their closing vectors joined end to end: %s.squash_tails(np.concatenate([a_x, a_y], axis=-1), '
                     'np.concatenate([b_x, b_y], axis=-1))' % (who, call, call))
+
+
+def _from_cores_and_masks(
+        cores: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
+        ],
+        masks: Tuple[
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
+) -> 'UniformTuckerTensorTrain':
+    """Wrap the two halves that the backend returns, the arrays and their masks, into one object."""
+    shape, *edge_masks = masks
+    return UniformTuckerTensorTrain(*cores, shape, UT3Masks(*edge_masks))
+
+
+def _map_leaf_pairs(
+        func,         # (a leaf of the first tree, the leaf of the second at the same place) -> anything
+        cores_tree,   # nested tuples, `levels` deep; the leaves are tuples themselves
+        masks_tree,   # of the same nesting
+        levels: int,
+):  # the nested tuple of the results
+    if levels == 0:
+        return func(cores_tree, masks_tree)
+    return tuple(_map_leaf_pairs(func, cores, masks, levels - 1) for cores, masks in zip(cores_tree, masks_tree))
 
 
 def _from_data(

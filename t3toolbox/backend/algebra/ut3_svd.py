@@ -228,11 +228,15 @@ def ut3_rank_adjustment_sweep(
     data = ut3_masking._real_slots_first(data)
     if np.any(np.moveaxis(data[3][0].sum(axis=-1), 0, -1) > np.asarray(data[2])):   # n_i > N_i, which the TT steps cannot see
         n, r = data[0].shape[-2], data[1].shape[-1]
-        data = ut3_operations.ut3_widened(ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores(data), n, r)
+        tk, tt, shape, masks = ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores(data)
+        shape, *masks = ut3_masking.ut3_widened_masks((shape, *masks), n, r)
+        data = ut3_operations.ut3_widened((tk, tt), n, r) + (shape, tuple(masks))
     if direction == 'right_to_left':
+        def reverse(tk, tt, shape, masks):
+            shape, *masks = ut3_masking.ut3_reverse_masks((shape, *masks))
+            return ut3_operations.ut3_reverse((tk, tt)) + (shape, tuple(masks))
         rev_sharing = None if sharing is None else tuple(reversed(tuple(sharing)))
-        return ut3_operations.ut3_reverse(
-            _reduce_left_to_right(ut3_operations.ut3_reverse(data), sharing=rev_sharing))
+        return reverse(*_reduce_left_to_right(reverse(*data), sharing=rev_sharing))
     elif direction == 'left_to_right':
         return _reduce_left_to_right(data, sharing=sharing)
     raise ValueError("direction must be 'left_to_right' or 'right_to_left'; got %r" % (direction,))

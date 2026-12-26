@@ -18,7 +18,7 @@ ranks. Backend: `x` is the raw data (`.data`).
 |---|---|---|---|
 | Raise the ranks, same tensor | [`x.resize(x.shape, n, r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize), ragged only; uniform: [round trip](#uniform-tucker-tensor-trains) | [`tucker_change_core_shapes`](#t3toolbox.backend.algebra.t3_operations.tucker_change_core_shapes) and [`tt_change_core_shapes`](#t3toolbox.backend.algebra.tt_operations.tt_change_core_shapes) | round trip: [`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3), the ragged cell, [`t3_to_ut3(x, n=, r=)`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) |
 | Change the mode sizes | `x.resize(new_shape, n, r)`, ragged only | `tucker_change_core_shapes(tucker_cores, new_shape, n)` | round trip, as above |
-| Widen the padding only | [`x.widened(n=8, r=6)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.widened), uniform only | none: ragged cores have no padding | [`ut3_widened(x, 8, 6)`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened) |
+| Widen the padding only | [`x.widened(n=8, r=6)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.widened), uniform only | none: ragged cores have no padding | [`ut3_widened(x[:2], 8, 6)`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened), [`ut3_widened_masks((x[2], *x[3]), 8, 6)`](#t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks) |
 | Drop padding, for smaller arrays | [`x.narrowed(n=5, r=3)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.narrowed), uniform only | none | [`ut3_narrowed(x, 5, 3)`](#t3toolbox.backend.algebra.ut3_operations.ut3_narrowed) |
 | Lower the ranks | [`x.t3svd(max_tucker_ranks=n, max_tt_ranks=r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), see [Rounding](rounding.md) | [`t3svd(x, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
 | Minimal ranks of a structure | [`TuckerTensorTrain.get_minimal_ranks(shape, n, r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.get_minimal_ranks), [`x.minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks), [`x.has_minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks) | [`compute_minimal_ranks(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks) | `compute_minimal_ranks(shape, n, r)`, rank arrays |
@@ -582,14 +582,15 @@ Complete program: [ranks_backend_uniform.py](../../examples/howdoi/ranks_backend
 
 The raw data of a uniform T3 is
 `(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`.
-[`ut3_widened`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened) widens the padding, and
-[`ut3_narrowed`](#t3toolbox.backend.algebra.ut3_operations.ut3_narrowed) drops it. To raise the
+[`ut3_widened`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened) widens the padding of the supercores and
+[`ut3_widened_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks) that of the masks, given as
+`(shape, tucker_edge_mask, tt_edge_mask)`; [`ut3_narrowed`](#t3toolbox.backend.algebra.ut3_operations.ut3_narrowed) drops padding. To raise the
 ranks, round trip through the ragged functions:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ranks, t3_operations, tt_operations, ut3_operations
+from t3toolbox.backend.algebra import ranks, t3_operations, tt_operations, ut3_masking, ut3_operations
 from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense, ut3_to_t3
 
 np.random.seed(0)
@@ -597,7 +598,8 @@ shape, n, r = (10, 11, 12), (4, 6, 3), (1, 4, 3, 1)
 ux = t3_to_ut3(t3t.TuckerTensorTrain.randn(shape, (3, 5, 2), (1, 3, 2, 1)).data)
 X = ut3_to_dense(ux)
 
-uw = ut3_operations.ut3_widened(ux, 8, 6)
+_, *masks = ut3_masking.ut3_widened_masks((ux[2], *ux[3]), 8, 6)
+uw = (*ut3_operations.ut3_widened(ux[:2], 8, 6), ux[2], tuple(masks))
 print(uw[0].shape, uw[1].shape, uw[3][0].sum(axis=-1), np.allclose(ut3_to_dense(uw), X))
 print(ut3_operations.ut3_narrowed(uw, 5, 3)[0].shape)
 
@@ -758,6 +760,8 @@ Backend, uniform. [`ut3_svd`](#t3toolbox.backend.algebra.ut3_svd):
 [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
 [`ut3_widened`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened),
 [`ut3_narrowed`](#t3toolbox.backend.algebra.ut3_operations.ut3_narrowed).
+[`ut3_masking`](#t3toolbox.backend.algebra.ut3_masking):
+[`ut3_widened_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks).
 [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
 [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),
 [`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3),

@@ -26,8 +26,8 @@ the section its heading links to.
 |---|---|---|---|
 | Make a random stack | [`randn(..., stack_shape=(2, 3))`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn) | [`t3_corewise_randn(..., stack_shape=(2, 3))`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn) | [`ut3_corewise_randn(..., stack_shape=(2, 3))`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn) |
 | Read the stack shape | [`x.stack_shape`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack_shape) | `x[0][0].shape[:-2]` | `x[0].shape[1:-2]` |
-| Join a nested tuple of T3s | [`TuckerTensorTrain.stack(xx)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack) | [`t3_stack(xx)`](#t3toolbox.backend.algebra.t3_operations.t3_stack) | [`ut3_stack(xx)`](#t3toolbox.backend.algebra.ut3_operations.ut3_stack) |
-| Split into a nested tuple | [`x.unstack()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.unstack) | [`t3_unstack(x)`](#t3toolbox.backend.algebra.t3_operations.t3_unstack) | [`ut3_unstack(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_unstack) |
+| Join a nested tuple of T3s | [`TuckerTensorTrain.stack(xx)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack) | [`t3_stack(xx)`](#t3toolbox.backend.algebra.t3_operations.t3_stack) | [`ut3_stack(xx)`](#t3toolbox.backend.algebra.ut3_operations.ut3_stack) of the supercores, [`ut3_stack_masks(mm)`](#t3toolbox.backend.algebra.ut3_masking.ut3_stack_masks) of the masks |
+| Split into a nested tuple | [`x.unstack()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.unstack) | [`t3_unstack(x)`](#t3toolbox.backend.algebra.t3_operations.t3_unstack) | [`ut3_unstack(x[:2])`](#t3toolbox.backend.algebra.ut3_operations.ut3_unstack), [`ut3_unstack_masks((x[2], *x[3]))`](#t3toolbox.backend.algebra.ut3_masking.ut3_unstack_masks) |
 | Sum the tensors over the stack (ranks grow) | ragged: [`x.sum_stack(axis=0)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack); uniform: [`x.direct_sum_stack(axis=0)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum_stack) | [`t3_sum_stack(x, axis=0)`](#t3toolbox.backend.algebra.t3_linalg.t3_sum_stack) | [`ut3_direct_sum_stack(x, axis=0)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_direct_sum_stack) |
 | Norm of each element | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(x)`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(x)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) |
 
@@ -631,11 +631,12 @@ Complete program: [stacking_backend_uniform.py](../../examples/howdoi/stacking_b
 
 The functions are in [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations) and
 [`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg). The stack axes start at axis 1 of the supercores and
-of the masks:
+of the masks. The supercores are stacked and unstacked by one function, and the masks, as
+`(shape, tucker_edge_mask, tt_edge_mask)`, by its twin in [`ut3_masking`](#t3toolbox.backend.algebra.ut3_masking):
 
 ```python
 import numpy as np
-from t3toolbox.backend.algebra import ut3_constructors, ut3_linalg, ut3_operations
+from t3toolbox.backend.algebra import ut3_constructors, ut3_linalg, ut3_masking, ut3_operations
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
@@ -644,9 +645,11 @@ tucker_supercore, tt_supercore, shape, masks = xs
 XS = ut3_to_dense(xs)
 print(tucker_supercore.shape[1:-2], tucker_supercore.shape, tt_supercore.shape)
 
-xx = ut3_operations.ut3_unstack(xs)
-print(len(xx), np.allclose(ut3_to_dense(xx[1]), XS[1]))
-print(np.allclose(ut3_to_dense(ut3_operations.ut3_stack(xx)), XS))
+xx = ut3_operations.ut3_unstack(xs[:2])
+mm = ut3_masking.ut3_unstack_masks((shape, *masks))
+print(len(xx), np.allclose(ut3_to_dense((*xx[1], shape, mm[1][1:])), XS[1]))
+shape, *masks = ut3_masking.ut3_stack_masks(mm)
+print(np.allclose(ut3_to_dense((*ut3_operations.ut3_stack(xx), shape, tuple(masks))), XS))
 
 print(ut3_linalg.ut3_norm(xs).shape)
 s = ut3_linalg.ut3_direct_sum_stack(xs)
@@ -872,6 +875,9 @@ Backend, uniform T3s. [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operatio
 [`ut3_stack`](#t3toolbox.backend.algebra.ut3_operations.ut3_stack),
 [`ut3_unstack`](#t3toolbox.backend.algebra.ut3_operations.ut3_unstack),
 [`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails).
+[`ut3_masking`](#t3toolbox.backend.algebra.ut3_masking):
+[`ut3_stack_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_stack_masks),
+[`ut3_unstack_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_unstack_masks).
 [`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg):
 [`ut3_direct_sum_stack`](#t3toolbox.backend.algebra.ut3_linalg.ut3_direct_sum_stack),
 [`ut3_norm`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm).

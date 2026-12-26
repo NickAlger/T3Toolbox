@@ -4,7 +4,8 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """The plain-ut3 mask layer: build, validate, apply.
 
-``ut3_make_masks`` and ``ut3_apply_masks``; ``ut3_boundary_vector``, which masks a boundary argument
+``ut3_make_masks`` and ``ut3_apply_masks``; the ``ut3_<verb>_masks``, each what an operation of
+:py:mod:`~t3toolbox.backend.algebra.ut3_operations` does to ``masks = (shape, tucker_edge_mask, tt_edge_mask)``; ``ut3_boundary_vector``, which masks a boundary argument
 (``docs/boundary_legs.md``) with an end mask; ``ut3_require_same_slots``, which refuses two legs that do not fit where they meet. (The jit tracer guard ``require_concrete_masks`` is
 infrastructure and lives in ``common``, beside the ``ValueHashedMasks`` mixin -- the two halves of the
 uniform mask-representation contract, shared by every uniform object's masks.)
@@ -17,7 +18,9 @@ static structure, and ALWAYS host numpy (``np``, never ``xnp``) -- do not "fix" 
 import numpy as np
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
+import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.tt_operations as tt_operations
+from t3toolbox.backend.algebra.algebra_types import UNIFORM_T3_MASKS
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import require_pads_cover
 from t3toolbox.backend.base.type_patterns import Spec, match_types
@@ -25,6 +28,12 @@ from t3toolbox.backend.base.type_patterns import Spec, match_types
 __all__ = [
     'ut3_make_masks',
     'ut3_apply_masks',
+    'ut3_reverse_masks',
+    'ut3_segment_masks',
+    'ut3_concatenate_masks',
+    'ut3_widened_masks',
+    'ut3_unstack_masks',
+    'ut3_stack_masks',
 ]
 
 
@@ -151,6 +160,179 @@ def ut3_require_same_slots(
                          'of the other, so the same slots must be real in both.%s'
                          % (who, leg_x, leg_y, np.flatnonzero(differ).tolist(), mask_x.astype(int).tolist(), mask_y.astype(int).tolist(),
                             hint and ' ' + hint))
+
+
+def _wider(
+        who:  str,            # the caller named in an error
+        n:    Optional[int],  # the widths asked for (None: the present one)
+        r:    Optional[int],
+        n0:   int,            # the present ones
+        r0:   int,
+) -> Tuple[int, int]:  # the widths of the result; ValueError if one is less than the present one
+    n, r = n0 if n is None else n, r0 if r is None else r
+    if n < n0 or r < r0:
+        raise ValueError('%s: the widths (n=%d, r=%d) must be >= the present ones (n=%d, r=%d)' % (who, n, r, n0, r0))
+    return n, r
+
+
+def _segment_sites(
+        d:      int,            # the number of sites of the chain
+        start:  Optional[int],  # Python slice rules
+        stop:   Optional[int],
+) -> range:  # the sites of the piece; ValueError if there is none
+    sites = range(d)[slice(start, stop)]
+    if len(sites) < 1:
+        raise ValueError('a segment has at least one site; got start=%r, stop=%r for d=%d' % (start, stop, d))
+    return sites
+
+
+def ut3_widened_masks(
+        masks: Tuple[
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
+        n:  Optional[int] = None,  # the Tucker width of the result, at least the present one (None: the present one)
+        r:  Optional[int] = None,  # the TT width of the result,     at least the present one (None: the present one)
+) -> Annotated[
+    Tuple[
+        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
+        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
+    ],
+    Spec(properties='squashed if masks, minimal ranks if masks, prefix masks if masks')
+]:  # m = n, q = r, the widths that are asked for; the same real slots
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_widened`: the new slots of every edge are not real."""
+    match_types(ut3_widened_masks, locals())
+    shape, tkm, ttm = masks
+    n0, r0 = tkm.shape[-1], ttm.shape[-1]
+    n, r = _wider('ut3_widened_masks', n, r, n0, r0)
+    return (shape, np.pad(tkm, ((0, 0),) * (tkm.ndim - 1) + ((0, n - n0),)),
+            np.pad(ttm, ((0, 0),) * (ttm.ndim - 1) + ((0, r - r0),)))
+
+
+def ut3_segment_masks(
+        masks: Tuple[
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
+        start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
+        stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+) -> Annotated[
+    Tuple[
+        Annotated[Tuple[int, ...], Spec(name='shape',            len='e')],
+        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(e,)+C+(n,)',   value='mm')],
+        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(e+1,)+C+(r,)', value='mq')],
+    ],
+    Spec(properties='minimal ranks if masks, prefix masks if masks')
+]:  # e = stop - start; shape[i] = N[start+i], mm[i] = mn[start+i], mq[i] = mr[start+i]
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_segment`: the Tucker mask and ``shape`` at the sites
+    ``start, ..., stop - 1``, the TT mask at the bonds ``start, ..., stop``."""
+    s = match_types(ut3_segment_masks, locals())
+    shape, tkm, ttm = masks
+    sites = _segment_sites(s['d'], start, stop)
+    return tuple(shape[sites.start:sites.stop]), tkm[sites.start:sites.stop], ttm[sites.start:sites.stop + 1]
+
+
+def ut3_concatenate_masks(
+        pieces: Sequence[Tuple[Sequence[int], NDArray, NDArray]],  # each (shape, tucker_edge_mask, tt_edge_mask), in order, with one stack
+                                                                   #   and one n, r; seam masks equal slot by slot
+) -> Tuple[
+    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+]:  # the masks of the joined chain
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_concatenate`.
+
+    The join contracts slot with slot, so at each seam the right end mask of one piece must equal the left end mask of the next
+    slot by slot: slot ``k`` is component ``k``, and equal numbers of real slots are not enough. A seam whose masks differ raises
+    ``ValueError``, and so do pieces with different stacks, or stored at different widths, which :py:func:`ut3_widened_masks` makes one.
+    """
+    if len(pieces) < 1:
+        raise ValueError('ut3_concatenate_masks needs at least one piece; got none')
+    stacks = {match_types('ut3_concatenate_masks', **{'pieces[%d]' % k: (m, UNIFORM_T3_MASKS)})['C'] for k, m in enumerate(pieces)}
+    if len(stacks) > 1:
+        raise ValueError('ut3_concatenate_masks: the pieces have different stack shapes %s' % sorted(stacks))
+    widths = {(tkm.shape[-1], ttm.shape[-1]) for _, tkm, ttm in pieces}
+    if len(widths) > 1:
+        raise ValueError('ut3_concatenate_masks: the pieces are stored at different widths (n, r): %s. ut3_widened_masks brings them to one'
+                         % sorted(widths))
+    return (sum((tuple(shape) for shape, _, _ in pieces), ()), np.concatenate([tkm for _, tkm, _ in pieces], axis=0),
+            _join_bond_masks([ttm for _, _, ttm in pieces], ('right leg', 'left leg'), 'ut3_concatenate_masks'))
+
+
+def _join_bond_masks(
+        masks:  Sequence[NDArray],  # the bond masks of the pieces, in order, at one padded width
+        which:  Tuple[str, str],    # what an error calls the leg where a piece ends, and where the next begins
+        who:    str,                # the caller named in an error
+) -> Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(r,)')]:
+    """The bond masks of the pieces joined. At a seam two masks lie on one bond, slot ``k`` on slot ``k``; where they differ the two
+    legs do not fit, ``ValueError``."""
+    bond = 0
+    for i, (a, b) in enumerate(zip(masks[:-1], masks[1:])):
+        bond += len(a) - 1
+        ut3_require_same_slots(a[-1], b[0], 'the %s of piece %d' % (which[0], i), 'the %s of piece %d' % (which[1], i + 1),
+                               '%s, at bond %d' % (who, bond))
+    return np.concatenate([masks[0][:1]] + [m[1:] for m in masks], axis=0)
+
+
+def ut3_reverse_masks(
+        masks: Tuple[
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
+) -> Annotated[
+    Tuple[
+        Annotated[Tuple[int, ...], Spec(name='shape',            value='(M[0],...,M[d-1])')],
+        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
+        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
+    ],
+    Spec(properties='squashed if masks, minimal ranks if masks, prefix masks if masks')
+]:  # M[i] = N[d-1-i], mm[i] = mn[d-1-i], mq[i] = mr[d-i]
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_reverse`: ``shape``, the sites and the bonds in the other
+    order."""
+    match_types(ut3_reverse_masks, locals())
+    shape, tkm, ttm = masks
+    return shape[::-1], tkm[::-1], ttm[::-1]
+
+
+def ut3_unstack_masks(
+        masks: Tuple[
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
+):  # -> nested tuple (shaped like C) of unstacked (shape, tucker_edge_mask, tt_edge_mask) triples
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_unstack`, a tree of the same nesting; every leaf has the
+    whole ``shape``."""
+    s = match_types(ut3_unstack_masks, locals())
+    shape, tkm, ttm = masks
+    tree = stacking.unstack((tkm, ttm), axes=tuple(range(1, 1 + len(s['C']))))
+    return stacking.apply_func_to_leaf_subtrees(tree, lambda leaf: (shape,) + leaf, (None, None))
+
+
+def ut3_stack_masks(
+        masks_tree,  # nested tuple (shaped like C) of unstacked (shape, tucker_edge_mask, tt_edge_mask) triples, of one shape, n and r
+) -> Tuple[
+    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+]:
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_stack`; inverse of :py:func:`ut3_unstack_masks`. The
+    elements may have different masks, so different ranks, but a stack has one ``shape``: ``ValueError`` otherwise."""
+    first = masks_tree
+    while not is_ndarray(first[-1]):                      # a leaf ends in an array, a level of the tree in a subtree
+        first = first[0]
+    leaf = ((None,) * len(first[0]), None, None)          # shape is a sequence, which the walker would take for a level
+    shapes = []
+    stacking.apply_func_to_leaf_subtrees(masks_tree, lambda m: shapes.append(tuple(m[0])), leaf)
+    if len(set(shapes)) > 1:
+        raise ValueError('ut3_stack_masks: a stack has one shape: the mode sizes N of its elements must be the same; got %s'
+                         % sorted(set(shapes)))
+    tree = stacking.apply_func_to_leaf_subtrees(masks_tree, lambda m: (m[1], m[2]), leaf)
+    return (shapes[0],) + stacking.stack(tree, tuple(range(1, stacking.tree_depth(tree))))
 
 
 def _real_slots_first(

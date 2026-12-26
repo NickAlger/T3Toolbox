@@ -1542,7 +1542,7 @@ class UniformManifoldGeometryOps(GeometryOps):
                 frame_data, centers, var_sc,
                 shared_data=aux if aux is not None else self.precompute(frame_data, centers))
         point_tucker_mask, point_tt_mask = self.masks
-        return ut3_operations.ut3_widened(new_x, n=point_tucker_mask.shape[-1], r=point_tt_mask.shape[-1])[:2]
+        return ut3_operations.ut3_widened(new_x[:2], n=point_tucker_mask.shape[-1], r=point_tt_mask.shape[-1])
 
     def inner(
             self,

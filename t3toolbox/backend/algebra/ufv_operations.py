@@ -24,7 +24,6 @@ from typing import Annotated, BinaryIO, Callable, Literal, Optional, Sequence, T
 
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.stacking as stacking
-import t3toolbox.backend.algebra.ut3_operations as ut3_operations
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.fv_operations as fv_operations
@@ -491,7 +490,7 @@ def ufv_concatenate(
     stores = tuple(xnp.concatenate([f[k] for f in padded], axis=0) for k in range(4))
     shape = sum((f[4] for f in padded), ())
     masks = tuple(np.concatenate([f[5][k] for f in padded], axis=0) for k in (0, 1)) + tuple(   # host np
-        ut3_operations._join_bond_masks([f[5][k] for f in padded], (leg, leg), 'ufv_concatenate')
+        ut3_masking._join_bond_masks([f[5][k] for f in padded], (leg, leg), 'ufv_concatenate')
         for k, leg in ((2, 'left mask'), (3, 'right mask')))
     return stores + (shape, masks)
 

@@ -774,6 +774,27 @@ class TestDispatch(unittest.TestCase):
         back = jax.jit(lambda c: cv.UT3CorewiseTangent(c, self.ux.shape, self.ux.masks).to_t3corewisetangent())(out)
         self._leaves_all_jax(back)
 
+    def test_jit_ut3_functions_of_the_chain(self):
+        """The functions of the supercores alone under jit, with the numpy numbers; and the frontend's methods, which pair each with
+        its function of the masks: those stay host numpy arrays."""
+        import t3toolbox.backend.algebra.ut3_operations as uo
+        n, r = self.ux.n + 1, self.ux.r + 2
+        numpy_cores = ut3.UniformTuckerTensorTrain.from_t3(self.x_np).supercores
+        for name, fn in {'reverse': uo.ut3_reverse, 'segment': lambda x: uo.ut3_segment(x, 1, 3), 'widened': lambda x: uo.ut3_widened(x, n, r),
+                         'concatenate': lambda x: uo.ut3_concatenate([x, x]), 'stack': lambda x: uo.ut3_stack((x, x)),
+                         'unstack': lambda x: uo.ut3_unstack(uo.ut3_stack((x, x)))}.items():
+            with self.subTest(name):
+                self.assert_jit_jax(fn, self.ux.supercores)
+                for a, b in zip(jax.tree_util.tree_leaves(jax.jit(fn)(self.ux.supercores)), jax.tree_util.tree_leaves(fn(numpy_cores))):
+                    self.assertTrue(common.is_numpy_ndarray(b))
+                    np.testing.assert_allclose(a, b, rtol=1e-14)
+        U = ut3.UniformTuckerTensorTrain
+        for name, fn in {'reverse': U.reverse, 'segment': lambda u: u.segment(1, 3), 'widened': lambda u: u.widened(n, r),
+                         'concatenate': lambda u: U.concatenate([u.segment(0, 1), u.widened(n, r).segment(1, 3)]),
+                         'stack': lambda u: U.stack((u, u)), 'unstack': lambda u: U.stack((u, u)).unstack()[1]}.items():
+            with self.subTest(method=name):
+                self.assert_jit_uniform(fn, self.ux, returns_ut3=True)
+
     def test_jit_ut3_unscale_modes(self):
         """The uniform twin under jit: the Tucker supercore is a jax array, the masks stay host numpy arrays, and
         the result is the numpy one. The methods of the two tensor classes jit too."""

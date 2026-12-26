@@ -18,8 +18,8 @@ from t3toolbox.backend.algebra.ranks import compute_minimal_ranks
 
 
 def as_object(data, frame=None):
-    """The object that raw data is, told by its layout: ``(tucker_cores, tt_cores)``, ``(tucker_supercore, tt_supercore, shape,
-    masks)``, a frame's four stores, with ``shape`` and masks if uniform; or, given the ``frame``'s data, coordinates at it. An
+    """The object that raw data is, told by its layout: ``(tucker_cores, tt_cores)``, two supercores alone among them;
+    ``(tucker_supercore, tt_supercore, shape, masks)``; ``(shape, tucker_edge_mask, tt_edge_mask)``, the zero T3 on those masks; a frame's four stores, with ``shape`` and masks if uniform; or, given the ``frame``'s data, coordinates at it. An
     object as it is."""
     if not isinstance(data, (tuple, list)):
         return data
@@ -27,7 +27,11 @@ def as_object(data, frame=None):
         frame = as_object(frame)
         return (bvf.T3Tangent if isinstance(frame, bvf.T3Frame) else ubv.UT3Tangent)(frame, tuple(data))
     if len(data) == 2:
-        return t3.TuckerTensorTrain(*data)
+        return t3.TuckerTensorTrain(*map(tuple, data))
+    if len(data) == 3:
+        shape, tkm, ttm = data
+        n, r = tkm.shape[-1], ttm.shape[-1]
+        return ut3.UniformTuckerTensorTrain(np.zeros(tkm.shape + (max(shape),)), np.zeros(tkm.shape[:-1] + (r, n, r)), shape, ut3.UT3Masks(tkm, ttm))
     if len(data) == 4 and isinstance(data[0], (tuple, list)):
         return bvf.T3Frame(*data)
     if len(data) == 4:

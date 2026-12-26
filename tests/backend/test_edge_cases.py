@@ -67,10 +67,12 @@ class TestT3s(unittest.TestCase):
         np.random.seed(0)
 
     def test_a_uniform_stack_has_one_shape(self):
-        x, y = (UT3.from_t3(T3.randn(N, (2, 2), (1, 2, 1)), N=7).data for N in ((5, 7), (7, 5)))
+        x, y = (UT3.from_t3(T3.randn(N, (2, 2), (1, 2, 1)), N=7) for N in ((5, 7), (7, 5)))
+        mx, my = ((u.shape, *u.masks.data) for u in (x, y))
         with self.assertRaisesRegex(ValueError, 'one shape'):
-            ut3_operations.ut3_stack((x, y))
-        self.assertEqual(ut3_operations.ut3_stack((x, x))[0].shape[1], 2)
+            ut3_masking.ut3_stack_masks((mx, my))
+        self.assertEqual(ut3_masking.ut3_stack_masks((mx, mx))[1].shape[1], 2)
+        self.assertEqual(ut3_operations.ut3_stack((x.supercores, x.supercores))[0].shape[1], 2)
 
     def test_the_axes_of_a_sum(self):
         x = T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))

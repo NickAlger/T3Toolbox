@@ -19,11 +19,12 @@ original exactly. Two T3s with boundary TT ranks 1 join into their
 
 | To do | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
-| Take modes `a` to `b - 1` | [`x.segment(a, b)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment) | [`t3_segment(x, a, b)`](#t3toolbox.backend.algebra.t3_operations.t3_segment) | [`ut3_segment(x, a, b)`](#t3toolbox.backend.algebra.ut3_operations.ut3_segment) |
-| Join end to end | [`TuckerTensorTrain.concatenate([x, y])`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.concatenate) | [`t3_concatenate([x, y])`](#t3toolbox.backend.algebra.t3_operations.t3_concatenate) | [`ut3_concatenate([x, y])`](#t3toolbox.backend.algebra.ut3_operations.ut3_concatenate) |
-| Reverse the mode order | [`x.reverse()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.reverse) | `(x[0][::-1], `[`tt_reverse(x[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ut3_reverse(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_reverse) |
+| Take modes `a` to `b - 1` | [`x.segment(a, b)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment) | [`t3_segment(x, a, b)`](#t3toolbox.backend.algebra.t3_operations.t3_segment) | [`ut3_segment(x[:2], a, b)`](#t3toolbox.backend.algebra.ut3_operations.ut3_segment), [`ut3_segment_masks(m, a, b)`](#t3toolbox.backend.algebra.ut3_masking.ut3_segment_masks) |
+| Join end to end | [`TuckerTensorTrain.concatenate([x, y])`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.concatenate) | [`t3_concatenate([x, y])`](#t3toolbox.backend.algebra.t3_operations.t3_concatenate) | [`ut3_concatenate([x[:2], y[:2]])`](#t3toolbox.backend.algebra.ut3_operations.ut3_concatenate), [`ut3_concatenate_masks([m, my])`](#t3toolbox.backend.algebra.ut3_masking.ut3_concatenate_masks) |
+| Reverse the mode order | [`x.reverse()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.reverse) | `(x[0][::-1], `[`tt_reverse(x[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ut3_reverse(x[:2])`](#t3toolbox.backend.algebra.ut3_operations.ut3_reverse), [`ut3_reverse_masks(m)`](#t3toolbox.backend.algebra.ut3_masking.ut3_reverse_masks) |
 | Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails) | [`ut3_squash_tails(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) |
 
+In the uniform column `m` is `(shape, tucker_edge_mask, tt_edge_mask)`, the masks of `x`, and `my` those of `y`.
 On a uniform T3 the frontend has `segment`, `concatenate`, `reverse` and `squash_tails`
 ([Uniform Tucker tensor trains](#uniform-tucker-tensor-trains)). The library has no function to permute the modes, insert or fix a mode, or
 take some of the indices of a mode; [Other changes to the modes](#other-changes-to-the-modes) shows
@@ -433,13 +434,14 @@ Complete program: [modes_backend_uniform.py](../../examples/howdoi/modes_backend
 
 A uniform T3 is `(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`,
 with the mode index first in every array. Segments and joins are slices and concatenations of these arrays, so
-they work on a stack and keep the padded sizes. A segment slices all of them; the TT mask has one
-row per bond, `d + 1` in all, so it takes `b + 1`. Use indices `0 <= a < b <= d`: negative indices
+they work on a stack and keep the padded sizes. The library's functions for them come in pairs, one for the two
+supercores and one, its name ending in `_masks`, for `(shape, tucker_edge_mask, tt_edge_mask)`. A segment
+slices all of these arrays; the TT mask has one row per bond, `d + 1` in all, so it takes `b + 1`. Use indices `0 <= a < b <= d`: negative indices
 and `None` do not work here as they do in `t3_segment`.
 
 ```python
 import numpy as np
-from t3toolbox.backend.algebra import t3_operations, ut3_constructors, ut3_conversions, ut3_operations
+from t3toolbox.backend.algebra import t3_operations, ut3_constructors, ut3_conversions, ut3_masking, ut3_operations
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
@@ -452,7 +454,9 @@ s = (x[0][a:b], x[1][a:b], x[2][a:b], (x[3][0][a:b], x[3][1][a:b + 1]))
 print(s[0].shape, s[1].shape, s[2])
 print(s[3][1].sum(axis=-1)[:, 0])  # the TT ranks of stack element 0: the open bonds are kept
 
-print(np.allclose(ut3_to_dense(ut3_operations.ut3_reverse(x)), X.transpose(0, 3, 2, 1)))
+shape, *masks = ut3_masking.ut3_reverse_masks((x[2], *x[3]))
+x_reversed = (*ut3_operations.ut3_reverse(x[:2]), shape, tuple(masks))
+print(np.allclose(ut3_to_dense(x_reversed), X.transpose(0, 3, 2, 1)))
 print(ut3_operations.ut3_squash_tails(s)[3][1].sum(axis=-1)[:, 0])
 ```
 
@@ -466,7 +470,8 @@ True
 A join concatenates the supercores, the shapes and the Tucker masks, and the TT masks without the
 last row of `x`. The padded sizes `N`, `n`, `r` must be equal (here 12, 5 and 3), and so must the TT
 ranks at the joint; nothing checks this. Pad `n` and `r` with
-[`ut3_widened`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened):
+[`ut3_widened`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened) and
+[`ut3_widened_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks):
 
 ```python
 z = (np.concatenate([x[0], y[0]]), np.concatenate([x[1], y[1]]), x[2] + y[2],
@@ -479,8 +484,10 @@ print(z[2], np.allclose(ut3_to_dense(z), np.einsum('sijk,slm->sijklm', X, Y)))
 ```
 
 [`ut3_segment`](#t3toolbox.backend.algebra.ut3_operations.ut3_segment) and
-[`ut3_concatenate`](#t3toolbox.backend.algebra.ut3_operations.ut3_concatenate) do the same with the
-checks: a join pads the pieces to common sizes and raises when the masks at a seam differ.
+[`ut3_concatenate`](#t3toolbox.backend.algebra.ut3_operations.ut3_concatenate) do the same to the
+supercores, [`ut3_segment_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_segment_masks) and
+[`ut3_concatenate_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_concatenate_masks) to the masks, with the
+checks: a join raises when the padded sizes differ, and when the masks at a seam do.
 
 ## Backend: tangent vectors
 
@@ -630,6 +637,11 @@ Backend, uniform. [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
 [`ut3_concatenate`](#t3toolbox.backend.algebra.ut3_operations.ut3_concatenate),
 [`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails),
 [`ut3_widened`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened).
+[`ut3_masking`](#t3toolbox.backend.algebra.ut3_masking):
+[`ut3_reverse_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_reverse_masks),
+[`ut3_segment_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_segment_masks),
+[`ut3_concatenate_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_concatenate_masks),
+[`ut3_widened_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks).
 [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
 [`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense).
 [`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations):

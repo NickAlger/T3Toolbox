@@ -664,17 +664,19 @@ def _absorb_boundary_matrices(x, y, left_boundary, right_boundary):  # uniform T
         return x, y, left_boundary, right_boundary
     M_Cxa, M_Cxb = _leg_matrices(left_boundary, right_boundary, x[3][1], y[3][1], x[1])
     r = M_Cxa.shape[-1]                                                  # the wider of the two
-    x, y = (ut3_operations.ut3_widened(z, z[0].shape[-2], r) for z in (x, y))
     xnp, _, _ = get_backend(True, tree_contains_jax((x[:2], left_boundary, right_boundary)))
-    tk, tt = ut3_masking.ut3_apply_masks(x)
-    bonds, bonds_y = np.array(x[3][1]), y[3][1]                          # host
+    tk, tt = ut3_operations.ut3_widened(ut3_masking.ut3_apply_masks(x), r=r)
+    _, tkm, bonds = ut3_masking.ut3_widened_masks((x[2], *x[3]), r=r)
+    _, tkm_y, bonds_y = ut3_masking.ut3_widened_masks((y[2], *y[3]), r=r)
+    y = ut3_operations.ut3_widened(y[:2], r=r) + (y[2], (tkm_y, bonds_y))
+    bonds = np.array(bonds)                                              # host
     if not isinstance(left_boundary, str):
         tt = xnp.concatenate([contractions.contract('Cxa,Cxib->Caib', M_Cxa, tt[0])[None], tt[1:]], axis=0)
         bonds[0], left_boundary = bonds_y[0], 'open'
     if not isinstance(right_boundary, str):
         tt = xnp.concatenate([tt[:-1], contractions.contract('Caix,Cxb->Caib', tt[-1], M_Cxb)[None]], axis=0)
         bonds[-1], right_boundary = bonds_y[-1], 'open'
-    return (tk, tt, x[2], (x[3][0], bonds)), y, left_boundary, right_boundary
+    return (tk, tt, x[2], (tkm, bonds)), y, left_boundary, right_boundary
 
 
 def _leg_matrices(
@@ -848,14 +850,12 @@ def _corewise_inputs(
     xnp, _, _ = get_backend(True, tree_contains_jax((z[:2], theta[:2], left_boundary, right_boundary)))
     Q_L, Q_R = (xnp.asarray(Q) for Q in _leg_matrices(left_boundary, right_boundary, z[3][1], theta[3][1], z[1]))
     r = Q_L.shape[-1]
-    z = ut3_operations.ut3_widened(z, z[0].shape[-2], r)
-    theta = ut3_operations.ut3_widened(theta, theta[0].shape[-2], r)
-    z_tk, z_tt = _masked_core_pair(z)
+    z_tk, z_tt = ut3_operations.ut3_widened(_masked_core_pair(z), r=r)
     G0_Caib = contractions.contract('Cxa,Cxib->Caib', Q_L, z_tt[0])
     z_tt = xnp.concatenate([G0_Caib[None], z_tt[1:]], axis=0)
     Gf_Caib = contractions.contract('Caix,Cxb->Caib', z_tt[-1], Q_R)
     z_tt = xnp.concatenate([z_tt[:-1], Gf_Caib[None]], axis=0)
-    return (z_tk, z_tt), _masked_core_pair(theta), 'open'
+    return (z_tk, z_tt), ut3_operations.ut3_widened(_masked_core_pair(theta), r=r), 'open'
 
 
 def _cut_to(

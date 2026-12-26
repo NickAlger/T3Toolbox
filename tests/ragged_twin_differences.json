@@ -39,6 +39,7 @@
  "ut3_precompute_inner_product_sweep ->[0]": "holds the supercores the kernel read, at its widths, beside the sweep",
  "ut3_precompute_inner_product_sweep ->[1]": "holds the supercores the kernel read, at its widths, beside the sweep",
  "ut3_precompute_inner_product_sweep ->[2]": "holds the supercores the kernel read, at its widths, beside the sweep",
+ "ut3_segment ->": "without masks a piece has the widths of the whole chain; the ragged sizes are those of its own sites",
  "ut3_zeros tt_ranks": "ranks are given per stack element, or as one number",
  "ut3_zeros tucker_ranks": "ranks are given per stack element, or as one number",
  "utv_align_augmented_frame tt_ranks": "ranks are given per stack element, or as one number",

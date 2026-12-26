@@ -65,6 +65,8 @@ __all__ = [
     'TANGENT_RIGHT_BOUNDARY',
     #
     'UNIFORM_T3',
+    'UNIFORM_T3_CORES',
+    'UNIFORM_T3_MASKS',
     'UNIFORM_FRAME',
     'UNIFORM_CENTERS',
     'UNIFORM_COORDINATES',
@@ -145,6 +147,12 @@ UNIFORM_T3 = tuple_pattern(
     masks=tuple_pattern(tucker_edge_mask='HOST bool, shape=(d,)+C+(n,), value=mn',
                         tt_edge_mask='HOST bool, shape=(d+1,)+C+(r,), value=mr'),
 )
+
+# The two halves: the supercores alone, every slot real, and the masks alone.
+UNIFORM_T3_CORES = tuple_pattern(tucker_supercore='shape=(d,)+C+(n, N)', tt_supercore='shape=(d,)+C+(r, n, r)')
+UNIFORM_T3_MASKS = tuple_pattern(shape=MODE_SIZES,
+                                 tucker_edge_mask='HOST bool, shape=(d,)+C+(n,), value=mn',
+                                 tt_edge_mask='HOST bool, shape=(d+1,)+C+(r,), value=mr')
 
 # UT3Frame.data
 UNIFORM_FRAME = tuple_pattern(
