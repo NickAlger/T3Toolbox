@@ -9,7 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/arithmetic.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ut3_conversions, ut3_linalg, ut3_masking, ut3_operations, ut3_svd
+from t3toolbox.backend.algebra import ut3_linalg, ut3_masking, ut3_operations, ut3_svd
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
@@ -18,21 +18,17 @@ x = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))).data
 y = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))).data
-def dense(x):  # the tensor of raw data x
-    return ut3_to_dense(ut3_apply_masks(x), shape=x[2])
+(_, _, shape, masks_x), (_, _, _, masks_y) = x, y
+x, y = ut3_apply_masks(x), ut3_apply_masks(y)  # the supercores alone, zero outside the real slots
+X, Y = ut3_to_dense(x, shape=shape), ut3_to_dense(y, shape=shape)
 
-def direct_sum(x, y):  # one function for the supercores, one for the shape and the masks
-    shape, *masks = ut3_masking.ut3_direct_sum_masks((x[2], *x[3]), (y[2], *y[3]))
-    return (*ut3_linalg.ut3_direct_sum(x[:2], y[:2]), shape, tuple(masks))
-
-X, Y = dense(x), dense(y)
-
-print(np.allclose(dense(direct_sum(x, y)), X + Y))
-print(np.allclose(dense(direct_sum(x, ut3_linalg.ut3_scale(y, -1.0))), X - Y))
+print(np.allclose(ut3_to_dense(ut3_linalg.ut3_direct_sum(x, y), shape=shape), X + Y))
+print(np.allclose(ut3_to_dense(ut3_linalg.ut3_direct_sum(x, ut3_linalg.ut3_scale(y, -1.0)), shape=shape), X - Y))
 print(np.isclose(ut3_linalg.ut3_inner(x, y), np.sum(X * Y)))
 print(np.isclose(ut3_linalg.ut3_norm(x), np.linalg.norm(X)))
 
-s = ut3_operations.ut3_squash_tails(direct_sum(x, y))  # the sum, its boundary TT ranks 1 again
-z, tucker_singular_values, tt_singular_values = ut3_svd.ut3svd(s, max_tucker_ranks=4, max_tt_ranks=3)
+s = ut3_operations.ut3_squash_tails(ut3_linalg.ut3_direct_sum(x, y))  # the sum, its boundary TT ranks 1 again
+_, *masks = ut3_masking.ut3_squash_tails_masks(ut3_masking.ut3_direct_sum_masks((shape, *masks_x), (shape, *masks_y)))
+z, tucker_singular_values, tt_singular_values = ut3_svd.ut3svd((*s, shape, tuple(masks)), max_tucker_ranks=4, max_tt_ranks=3)
 print(z[0].shape, z[1].shape)  # the two supercores, at the widths of the sum
 print(z[3][0].sum(axis=-1), z[3][1].sum(axis=-1))  # the ranks

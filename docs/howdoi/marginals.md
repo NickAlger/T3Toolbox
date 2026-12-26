@@ -18,7 +18,7 @@ section its heading links to. Frontend: `x` is an object. Backend: `x` is the ra
 | Sum over all modes | [`x.sum()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum) | `t3_sum(x)` | [`ut3_full_sum(ut3_apply_masks(x))`](#t3toolbox.backend.sampling.ut3_sampling.ut3_full_sum) |
 | Mean | `x.sum() / math.prod(x.shape)`; `x.sum(axis=1) / x.shape[1]` ragged only | the sum divided by the mode sizes | the sum divided by the mode sizes |
 | Weight each mode | scale the Tucker cores, or [`x * W`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__); ragged only (uniform: via `to_t3`) | `(tuple(B * w for B, w in zip(x[0], ws)), x[1])` | multiply the Tucker supercore by the weights, zero-padded to `(d, N)` |
-| Integral against weights | [`x.inner(W)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner), or weight then `sum()` | weight, then `t3_sum`; or [`t3_inner_product(x, W)`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product) | weight, then `ut3_full_sum`; or [`ut3_inner(x, W)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner) |
+| Integral against weights | [`x.inner(W)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner), or weight then `sum()` | weight, then `t3_sum`; or [`t3_inner_product(x, W)`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product) | weight, then `ut3_full_sum`; or [`ut3_inner(ut3_apply_masks(x), ut3_apply_masks(W))`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner) |
 | Any of these for a tangent vector `u` | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) first (uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
 
 On uniform objects the frontend partial sum raises; convert with `to_t3` first. In the backend, `W`
@@ -430,7 +430,7 @@ print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(xw)), np.einsum('ijk,
 
 W = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.from_canonical([w[None, :] for w in ws])).data  # rank-1 weights
-print(np.isclose(ut3_linalg.ut3_inner(x, W), np.einsum('ijk,i,j,k->', X, *ws)))
+print(np.isclose(ut3_linalg.ut3_inner(ut3_apply_masks(x), ut3_apply_masks(W)), np.einsum('ijk,i,j,k->', X, *ws)))
 
 m = t3_operations.t3_sum(ut3_conversions.ut3_to_t3(x), axis=1)
 print(np.allclose(t3t.TuckerTensorTrain(*m).to_dense(), X.sum(axis=1)))
@@ -456,7 +456,7 @@ U = ut3_to_dense(ut3_apply_masks(t), shape=t[2])
 print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(t)), U.sum()))
 
 integral = np.einsum('ijk,i,j,k->', U, *ws)
-print(np.isclose(ut3_linalg.ut3_inner(t, W), integral))
+print(np.isclose(ut3_linalg.ut3_inner(ut3_apply_masks(t), ut3_apply_masks(W)), integral))
 ```
 
 ```text

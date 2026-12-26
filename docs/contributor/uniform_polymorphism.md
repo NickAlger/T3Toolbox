@@ -23,7 +23,7 @@ ragged operation and convert back, it is left out, and the user writes those con
 | Piece | Named | What it does | Examples |
 |---|---|---|---|
 | shared kernel | the ragged name (`tt_`, `t3_`, `fv_`) | the mathematics, mask-free; reads the layout off its operand | the `tt_*` chain ops (zippers, `tt_squash_tails`, `tt_left_orthogonalize`), `t3_absorb_tucker_into_tt`, `fv_conversions.t3_orthogonal_representations` |
-| uniform twin | `ut3_`, `utv_`, `ufv_` | takes or returns `.data` with masks: masks the input, calls the kernel, builds the output masks | `ut3_orthogonal_representations`, `ut3_norm`, `ut3_inner` |
+| uniform twin | `ut3_`, `utv_`, `ufv_` | takes or returns `.data` with masks: masks the input, calls the kernel, builds the output masks | `ut3_orthogonal_representations`, `ut3svd` |
 | sampling twins | `t3_probe` / `ut3_probe`, … | each checks its layout and makes one call to the engine, which serves both | `ut3_sampling`, `utv_sampling` |
 
 `ufv_conversions.ut3_orthogonal_representations` shows the pattern in a dozen lines: it masks the
@@ -75,9 +75,9 @@ mismatch is a structural error, not a silent pack.
 
 ## A read-out that orthogonalizes first
 
-`ut3_norm` and `ut3_inner` orthogonalize with the ordinary uniform sweeps, then read the norm off the
+`ut3_norm` and `ut3_inner` orthogonalize with the shared kernels, every slot taken as real, then read the norm off the
 last core. Differentiating through that path gives nan, because the SVD's derivative divides by
-differences of singular values and a padded train has several exact zeros; so their jax derivative
+differences of singular values and a masked train has several exact zeros; so their jax derivative
 is a custom rule that keeps the SVD out of it (the comment block in `ut3_linalg.py`). A new read-out
 built the same way meets the same problem.
 

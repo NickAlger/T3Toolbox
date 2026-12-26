@@ -888,7 +888,7 @@ class TestWhereTwoLegsMeet(unittest.TestCase):
                                OF_TWO_T3S, lambda x, X, Y: 2 * x.d * np.sum(X * Y)),
         'its Hessian':        (lambda x, y: paired(y, ut3_linalg.ut3_inner_product_corewise_hessian(x.data, y.data, y.supercores, *OPEN)),
                                OF_TWO_T3S, lambda x, X, Y: 2 * x.d * (2 * x.d - 1) * np.sum(X * Y)),
-        'the difference':     (lambda x, y: ut3_linalg._ut3_difference_norm(x.data, y.data), OF_TWO_T3S, lambda x, X, Y: np.linalg.norm(X - Y)),
+        'the difference':     (lambda x, y: ut3_linalg._ut3_difference_norm(*ut3_linalg._masked_to_meet(x.data, y.data, *OPEN, 'f')[:2]), OF_TWO_T3S, lambda x, X, Y: np.linalg.norm(X - Y)),
         'allclose':           (lambda x, y: x.allclose(y, *(0.0, 1e9) + OPEN), OF_TWO_T3S, lambda x, X, Y: 1.0),
         'project_ambient':    (lambda x, y, M=M: M.project_ambient(M.base_point(x).frame, y), AT_A_FRAME,
                                lambda x, X, Y, M=M, legs=AS_AXES: M.project_ambient(M.base_point(x).frame, Y, **legs)),
@@ -975,6 +975,17 @@ class TestWhereTwoLegsMeet(unittest.TestCase):
         z = with_ends(y, np.roll(left, 1), right)
         X, Z = dense(cut_out(x, ())).sum(axis=0), dense(cut_out(z, ())).sum(axis=0)                # the left legs closed with ones
         self.assertAlmostEqual(float(x.inner(z, 'ones', 'open')) / np.sum(X * Z), 1.0, places=9)
+
+    def test_a_matrix_beside_an_open_leg(self):
+        """At two widths the matrix grows with the legs, by zeros; one of the wrong shape is refused by the legs' own widths."""
+        _, x, y = next(self.pairs())
+        y = y.widened(r=y.r + 2)
+        M = np.random.default_rng(2).standard_normal((x.r, y.r))
+        X, Y = x.to_dense(*OPEN), y.to_dense(*OPEN)
+        for stable in (True, False):
+            self.assertAlmostEqual(float(x.inner(y, M, 'open', use_orthogonalization=stable)) / np.einsum('aijkc,ab,bijkc->', X, M, Y[..., :x.r]), 1.0, places=9)
+            with self.assertRaisesRegex(ValueError, re.escape('left_boundary has shape %s, where the legs are %d and %d slots wide' % ((x.r, x.r), x.r, y.r))):
+                x.inner(y, M[:, :x.r], 'open', use_orthogonalization=stable)
 
     def test_the_t3_of_a_tangent(self):
         """The chain of a tangent has its right leg in the second block, past the frame's slots: refused, where it gave zero."""

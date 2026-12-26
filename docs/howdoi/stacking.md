@@ -29,7 +29,7 @@ the section its heading links to.
 | Join a nested tuple of T3s | [`TuckerTensorTrain.stack(xx)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack) | [`t3_stack(xx)`](#t3toolbox.backend.algebra.t3_operations.t3_stack) | [`ut3_stack(xx)`](#t3toolbox.backend.algebra.ut3_operations.ut3_stack) of the supercores, [`ut3_stack_masks(mm)`](#t3toolbox.backend.algebra.ut3_masking.ut3_stack_masks) of the masks |
 | Split into a nested tuple | [`x.unstack()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.unstack) | [`t3_unstack(x)`](#t3toolbox.backend.algebra.t3_operations.t3_unstack) | [`ut3_unstack(x[:2])`](#t3toolbox.backend.algebra.ut3_operations.ut3_unstack), [`ut3_unstack_masks((x[2], *x[3]))`](#t3toolbox.backend.algebra.ut3_masking.ut3_unstack_masks) |
 | Sum the tensors over the stack (ranks grow) | ragged: [`x.sum_stack(axis=0)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack); uniform: [`x.direct_sum_stack(axis=0)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum_stack) | [`t3_sum_stack(x, axis=0)`](#t3toolbox.backend.algebra.t3_linalg.t3_sum_stack) | [`ut3_direct_sum_stack`](#t3toolbox.backend.algebra.ut3_linalg.ut3_direct_sum_stack) of the supercores, [`ut3_direct_sum_stack_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_direct_sum_stack_masks) of the masks |
-| Norm of each element | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(x)`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(x)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) |
+| Norm of each element | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(x)`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(ut3_apply_masks(x))`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) |
 
 **Tangent vectors**
 
@@ -656,11 +656,13 @@ print(len(xx), np.allclose(dense((*xx[1], shape, mm[1][1:])), XS[1]))
 shape, *masks = ut3_masking.ut3_stack_masks(mm)
 print(np.allclose(dense((*ut3_operations.ut3_stack(xx), shape, tuple(masks))), XS))
 
-print(ut3_linalg.ut3_norm(xs).shape)
+print(ut3_linalg.ut3_norm(ut3_apply_masks(xs)).shape)
 shape, *masks = ut3_masking.ut3_direct_sum_stack_masks((shape, *masks))
 s = (*ut3_linalg.ut3_direct_sum_stack(xs[:2]), shape, tuple(masks))
 print(np.allclose(dense(s), XS.sum(axis=0)))
-print(s[3][1].sum(axis=-1), ut3_operations.ut3_squash_tails(s)[3][1].sum(axis=-1))
+shape, *masks = ut3_masking.ut3_squash_tails_masks((shape, *masks))
+closed = (*ut3_operations.ut3_squash_tails(ut3_apply_masks(s)), shape, tuple(masks))
+print(s[3][1].sum(axis=-1), closed[3][1].sum(axis=-1), np.allclose(dense(closed), dense(s)))
 ```
 
 ```text
@@ -669,7 +671,7 @@ print(s[3][1].sum(axis=-1), ut3_operations.ut3_squash_tails(s)[3][1].sum(axis=-1
 True
 (2,)
 True
-[2 6 4 2] [1 6 4 1]
+[2 6 4 2] [1 6 4 1] True
 ```
 
 The TT ranks of the sum, read from its mask, are `S` times the original, the two boundary ranks too, until

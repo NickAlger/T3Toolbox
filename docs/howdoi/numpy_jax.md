@@ -576,6 +576,7 @@ import jax
 from t3toolbox.backend.base.common import to_jax, tree_to_jax, tree_contains_jax
 from t3toolbox.backend.algebra.ut3_constructors import ut3_corewise_randn
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra.ufv_conversions import ut3_orthogonal_representations
 from t3toolbox.backend.algebra.ut3_linalg import ut3_norm
 from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
@@ -593,24 +594,24 @@ True ndarray
 False
 ```
 
-To jit, trace the supercores and close over the shape and the masks. Passing the whole data tuple
+To jit, trace the supercores and close over the shape and the masks. Passing the whole data tuple to a function that takes it
 makes the shape and the masks traced, and the library raises with a message that says what to do:
 
 ```python
 shape, masks = xj[2], xj[3]
 X = ut3_to_dense(ut3_apply_masks(x), shape=x[2])
-norm_jit = jax.jit(lambda tucker, tt: ut3_norm((tucker, tt, shape, masks)))
+norm_jit = jax.jit(lambda tucker, tt: ut3_norm(ut3_apply_masks((tucker, tt, shape, masks))))
 print(np.isclose(norm_jit(xj[0], xj[1]), np.linalg.norm(X), rtol=1e-5))
 
 try:
-    jax.jit(ut3_norm)(xj)
+    jax.jit(ut3_orthogonal_representations)(xj)
 except TypeError as e:
     print('TypeError:', str(e).split('  [')[0])
 ```
 
 ```text
 True
-TypeError: ut3_norm: x.shape holds a traced value: under jax.jit a size cannot be traced; close over it as a constant, or pass it as a static argument
+TypeError: ut3_orthogonal_representations: data.shape holds a traced value: under jax.jit a size cannot be traced; close over it as a constant, or pass it as a static argument
 ```
 
 Do not convert uniform data with `tree_to_jax`: it turns the shape and the masks into jax arrays
@@ -620,14 +621,14 @@ too, and a mask must be a numpy array, outside jit as well:
 bad = tree_to_jax(x)
 print(isinstance(bad[3][0], jax.Array))  # the masks are now jax
 try:
-    ut3_norm(bad)
+    ut3_orthogonal_representations(bad)
 except TypeError as e:
     print('TypeError:', str(e).split(';')[0])
 ```
 
 ```text
 True
-TypeError: ut3_norm: x.masks.tucker_edge_mask must be a host (numpy) array
+TypeError: ut3_orthogonal_representations: data.masks.tucker_edge_mask must be a host (numpy) array
 ```
 
 [Jitting uniform T3s](../uniform_backend_jit_recipe.md) shows a whole optimization step jitted this
@@ -695,4 +696,5 @@ Uniform backend:
 [`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense),
 [`ut3_apply_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks),
 [`ut3_norm`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm),
+[`ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations),
 [`ut3svd`](#t3toolbox.backend.algebra.ut3_svd.ut3svd).

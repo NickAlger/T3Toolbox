@@ -22,7 +22,7 @@ original exactly. Two T3s with boundary TT ranks 1 join into their
 | Take modes `a` to `b - 1` | [`x.segment(a, b)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment) | [`t3_segment(x, a, b)`](#t3toolbox.backend.algebra.t3_operations.t3_segment) | [`ut3_segment(x[:2], a, b)`](#t3toolbox.backend.algebra.ut3_operations.ut3_segment), [`ut3_segment_masks(m, a, b)`](#t3toolbox.backend.algebra.ut3_masking.ut3_segment_masks) |
 | Join end to end | [`TuckerTensorTrain.concatenate([x, y])`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.concatenate) | [`t3_concatenate([x, y])`](#t3toolbox.backend.algebra.t3_operations.t3_concatenate) | [`ut3_concatenate([x[:2], y[:2]])`](#t3toolbox.backend.algebra.ut3_operations.ut3_concatenate), [`ut3_concatenate_masks([m, my])`](#t3toolbox.backend.algebra.ut3_masking.ut3_concatenate_masks) |
 | Reverse the mode order | [`x.reverse()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.reverse) | `(x[0][::-1], `[`tt_reverse(x[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ut3_reverse(x[:2])`](#t3toolbox.backend.algebra.ut3_operations.ut3_reverse), [`ut3_reverse_masks(m)`](#t3toolbox.backend.algebra.ut3_masking.ut3_reverse_masks) |
-| Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails) | [`ut3_squash_tails(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) |
+| Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails) | [`ut3_squash_tails(ut3_apply_masks(x))`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails), [`ut3_squash_tails_masks((x[2], *x[3]))`](#t3toolbox.backend.algebra.ut3_masking.ut3_squash_tails_masks) |
 
 In the uniform column `m` is `(shape, tucker_edge_mask, tt_edge_mask)`, the masks of `x`, and `my` those of `y`.
 On a uniform T3 the frontend has `segment`, `concatenate`, `reverse` and `squash_tails`
@@ -461,14 +461,17 @@ print(s[3][1].sum(axis=-1)[:, 0])  # the TT ranks of stack element 0: the open b
 shape, *masks = ut3_masking.ut3_reverse_masks((x[2], *x[3]))
 x_reversed = (*ut3_operations.ut3_reverse(x[:2]), shape, tuple(masks))
 print(np.allclose(dense(x_reversed), X.transpose(0, 3, 2, 1)))
-print(ut3_operations.ut3_squash_tails(s)[3][1].sum(axis=-1)[:, 0])
+
+shape, *masks = ut3_masking.ut3_squash_tails_masks((s[2], *s[3]))
+squashed = (*ut3_operations.ut3_squash_tails(ut3_apply_masks(s)), shape, tuple(masks))  # masked first: it sums over the legs
+print(squashed[3][1].sum(axis=-1)[:, 0], np.allclose(dense(squashed), dense(s)))
 ```
 
 ```text
 (2, 4, 5, 12) (2, 4, 3, 5, 3) (11, 12)
 [3 2 1]
 True
-[1 2 1]
+[1 2 1] True
 ```
 
 A join concatenates the supercores, the shapes and the Tucker masks, and the TT masks without the

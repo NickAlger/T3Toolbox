@@ -52,52 +52,45 @@ def ut3_leaf_structure(
 
 
 def ut3_squash_tails(
-        data: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
+        cores: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
         ],
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, n, q)', real='(mq[i], mn[i], mq[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
-            ],
-            Spec(name='masks')
-        ],
-    ],
-    Spec(properties='prefix masks if data')
-]:  # q[0] = 1 at a closed end, its one real slot slot 0, else r[0]; q[d] likewise
-    """Contract the boundary vectors into the end TT cores, so that each closed end has one real slot.
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
+]:  # a closed end is zero but in slot 0 of its leg
+    """Contract the boundary vectors into the end TT cores: what was a leg is then slot 0 of it, and the other slots are zero.
 
     The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_squash_tails`. A closing vector
-    is as wide as the leg, its entry ``k`` closing slot ``k`` (entries at slots that are not real are ignored). A closed end is left with slot 0 real; an end given ``'open'`` is left as it is. The
-    supercores are masked first, so junk in the padding never reaches the sum. See :doc:`/boundary_legs`.
+    is as wide as the leg, its entry ``k`` closing slot ``k``; an end given ``'open'`` is left as it is. The masks:
+    :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_squash_tails_masks`.
+
+    **Every slot of a closed leg is summed**, ``'ones'`` being ones on all of them. For a uniform T3 with masks, mask its supercores
+    first (:py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks`): what the padding of the leg held is part of the
+    result otherwise, in a slot that is real, where no mask removes it. See :doc:`/boundary_legs`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.algebra.ut3_constructors as ut3_constructors
+    >>> import t3toolbox.backend.algebra.ut3_masking as ut3_masking
+    >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
+    >>> np.random.seed(0)
+    >>> tk, tt, shape, masks = x = ut3_constructors.ut3_corewise_randn((4, 5, 6), (2, 3, 2), (2, 3, 3, 1))
+    >>> cores = ut3_operations.ut3_squash_tails(ut3_masking.ut3_apply_masks(x))
+    >>> shape, *masks = ut3_masking.ut3_squash_tails_masks((shape, *masks))
+    >>> print(masks[1][[0, -1]].astype(int).tolist())                                 # the end masks: slot 0 of each leg
+    [[1, 0, 0], [1, 0, 0]]
     """
-    match_types(ut3_squash_tails, locals())
-    tk, tt, shape, (tkm, ttm) = data
-    tk, tt = ut3_masking.ut3_apply_masks(data)
-    b_L_Cr = ut3_masking.ut3_boundary_vector(left_boundary, ttm[0], 'left', tt)
-    b_R_Cr = ut3_masking.ut3_boundary_vector(right_boundary, ttm[-1], 'right', tt)
-    new_tt = tt_squash_tails(tt, b_L_Cr, b_R_Cr)
-    # np (host): the one-slot boundary masks are static structure, not supercore data.
-    one_slot = np.broadcast_to(prefix_mask(1, tt.shape[-1]), ttm.shape[1:])     # [True, False, ...]
-    new_ttm = np.concatenate([(ttm[0] if isinstance(b_L_Cr, str) else one_slot)[None], ttm[1:-1],
-                              (ttm[-1] if isinstance(b_R_Cr, str) else one_slot)[None]], axis=0)
-    return tk, new_tt, shape, (tkm, new_ttm)
+    s = match_types(ut3_squash_tails, locals())
+    tk, tt = cores
+    every_slot = np.ones(s['C'] + tt.shape[-1:], dtype=bool)
+    b_L_Cr = ut3_masking.ut3_boundary_vector(left_boundary, every_slot, 'left', tt)      # these check the lengths
+    b_R_Cr = ut3_masking.ut3_boundary_vector(right_boundary, every_slot, 'right', tt)
+    return tk, tt_squash_tails(tt, b_L_Cr, b_R_Cr)
 
 
 def ut3_corewise_add(

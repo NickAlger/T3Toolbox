@@ -20,21 +20,19 @@ x = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))).data
 y = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))).data
-def dense(x):  # the tensor of raw data x
-    return ut3_to_dense(ut3_apply_masks(x), shape=x[2])
+(_, _, shape, masks_x), (_, _, _, masks_y) = x, y
+x, y = ut3_apply_masks(x), ut3_apply_masks(y)  # the supercores alone, zero outside the real slots
+X, Y = ut3_to_dense(x, shape=shape), ut3_to_dense(y, shape=shape)
 
-def direct_sum(x, y):  # one function for the supercores, one for the shape and the masks
-    shape, *masks = ut3_masking.ut3_direct_sum_masks((x[2], *x[3]), (y[2], *y[3]))
-    return (*ut3_linalg.ut3_direct_sum(x[:2], y[:2]), shape, tuple(masks))
-
-X, Y = dense(x), dense(y)
-
-s = ut3_operations.ut3_squash_tails(direct_sum(x, y))
+s = ut3_operations.ut3_squash_tails(ut3_linalg.ut3_direct_sum(x, y))
+_, *masks = ut3_masking.ut3_squash_tails_masks(ut3_masking.ut3_direct_sum_masks((shape, *masks_x), (shape, *masks_y)))
+s = (*s, shape, tuple(masks))  # raw data again: the T3-SVD needs the masks
 z, _, _ = ut3_svd.ut3svd(s)
-print(np.linalg.norm(dense(z) - (X + Y)) / np.linalg.norm(X + Y) < 1e-12)
-print(cw.corewise_equal(z, s), cw.corewise_equal(x, x))
+s_cores, z_cores = ut3_apply_masks(s), ut3_apply_masks(z)
+print(np.linalg.norm(ut3_to_dense(z_cores, shape=shape) - (X + Y)) / np.linalg.norm(X + Y) < 1e-12)
+print(cw.corewise_equal(z, s), cw.corewise_equal(s, s))
 
-distance = ut3_linalg.ut3_norm(direct_sum(z, ut3_linalg.ut3_scale(s, -1.0)))
-print(distance <= 1e-9 * max(ut3_linalg.ut3_norm(z), ut3_linalg.ut3_norm(s)))  # allclose
+distance = ut3_linalg.ut3_norm(ut3_linalg.ut3_direct_sum(z_cores, ut3_linalg.ut3_scale(s_cores, -1.0)))
+print(distance <= 1e-9 * max(ut3_linalg.ut3_norm(z_cores), ut3_linalg.ut3_norm(s_cores)))  # allclose
 
 print(ut3_orthogonality_residual(z, 'left') < 1e-12)

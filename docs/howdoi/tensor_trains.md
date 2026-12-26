@@ -25,7 +25,7 @@ that act on a plain tensor train, which has no class of its own.
 | From a Tucker decomposition | [`TuckerTensorTrain`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain)`(tuple(a.T for a in A), c.to_tensor_train())` with `c` from [`t3svd_dense(C)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd_dense) | `(tuple(a.T for a in A), `[`dense_ttsvd(C)[0]`](#t3toolbox.backend.algebra.t3_svd.dense_ttsvd)`)` | [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) of the ragged result |
 | To a Tucker decomposition | [`x.tucker_cores`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tucker_cores) transposed; core [`from_tensor_train(x.tt_cores)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_tensor_train)[`.to_dense()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense) | `x[0]` transposed; core [`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense)`(t3_from_tensor_train(x[1]))` | via [`ut3_to_t3(x)`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3) |
 | From a canonical (CP) decomposition | [`TuckerTensorTrain.from_canonical(F)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_canonical), ragged only | [`t3_from_canonical(F)`](#t3toolbox.backend.algebra.t3_conversions.t3_from_canonical) | [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3)`(t3_from_canonical(F))` |
-| Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails) | [`ut3_squash_tails(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) |
+| Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails) | [`ut3_squash_tails(ut3_apply_masks(x))`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails), [`ut3_squash_tails_masks((x[2], *x[3]))`](#t3toolbox.backend.algebra.ut3_masking.ut3_squash_tails_masks) |
 | Reverse the mode order | [`x.reverse()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.reverse) | `(x[0][::-1], `[`tt_reverse(x[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ut3_reverse(x[:2])`](#t3toolbox.backend.algebra.ut3_operations.ut3_reverse), [`ut3_reverse_masks((x[2], *x[3]))`](#t3toolbox.backend.algebra.ut3_masking.ut3_reverse_masks) |
 | Remove redundant rank | [`x.t3svd(...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
 
@@ -449,14 +449,15 @@ print([G.shape for G in tt_again])
 
 `t3_to_ut3` keeps the boundary ranks, here 2 and 4, and the direct sum adds them
 ([arithmetic](arithmetic.md#uniform-supercores)).
-[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) brings them to 1:
+[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) brings them to 1. It sums over the legs, so mask the supercores first:
 
 ```python
 masks_x = (x[2], *x[3])
 shape, *masks = ut3_masking.ut3_direct_sum_masks(masks_x, masks_x)
 y = (*ut3_linalg.ut3_direct_sum(x[:2], x[:2]), shape, tuple(masks))
 print(y[3][1].sum(-1))
-y = ut3_operations.ut3_squash_tails(y)
+shape, *masks = ut3_masking.ut3_squash_tails_masks((shape, *masks))
+y = (*ut3_operations.ut3_squash_tails(ut3_masking.ut3_apply_masks(y)), shape, tuple(masks))
 print(y[3][1].sum(-1), np.allclose(dense(y), 2 * T))
 ```
 

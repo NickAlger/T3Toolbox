@@ -60,7 +60,7 @@ class TestOnePerStackElement(unittest.TestCase):
                     times, plus = _per_element(np.multiply, X, s), _per_element(np.add, X, s)
                     np.testing.assert_allclose(t3_to_dense(t3_linalg.t3_scale(x.data, s)), times, rtol=1e-12)
                     np.testing.assert_allclose(t3_to_dense(t3_linalg.t3_plus_scalar(x.data, s)), plus, rtol=1e-12)
-                    np.testing.assert_allclose(dense_of(ut3_linalg.ut3_scale(ux.data, s)), times, rtol=1e-12)
+                    np.testing.assert_allclose(dense_of((*ut3_linalg.ut3_scale(ux.supercores, s), *ux.data[2:])), times, rtol=1e-12)
 
     def test_operators(self):
         np.random.seed(1)
@@ -84,7 +84,7 @@ class TestOnePerStackElement(unittest.TestCase):
         x, ux, X, s = self._case((2, 3), jnp.asarray)
         got = jax.jit(t3_linalg.t3_scale)(x.data, s)
         np.testing.assert_allclose(t3_to_dense(got), _per_element(np.multiply, X, s), rtol=1e-12)
-        got = jax.jit(lambda a, b, s: ut3_linalg.ut3_scale((a, b) + ux.data[2:], s)[:2])(*ux.data[:2], s)
+        got = jax.jit(ut3_linalg.ut3_scale)(ux.supercores, s)
         np.testing.assert_allclose(dense_of(got + ux.data[2:]), _per_element(np.multiply, X, s), rtol=1e-12)
 
     def test_unstacked(self):
@@ -107,7 +107,7 @@ class TestRefused(unittest.TestCase):
         s = np.random.uniform(0.5, 2.0, (3,))
         for name, call in [('t3_scale', lambda v: t3_linalg.t3_scale(x.data, v)),
                            ('t3_plus_scalar', lambda v: t3_linalg.t3_plus_scalar(x.data, v)),
-                           ('ut3_scale', lambda v: ut3_linalg.ut3_scale(ux.data, v))]:
+                           ('ut3_scale', lambda v: ut3_linalg.ut3_scale(ux.supercores, v))]:
             for bad in (s[:, None, None], np.ones(4)):
                 with self.subTest(function=name, shape=bad.shape):
                     with self.assertRaisesRegex(ValueError, r'^%s: .*\bs\b' % re.escape(name)):

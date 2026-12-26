@@ -6,14 +6,14 @@
 
 ``ut3_make_masks`` and ``ut3_apply_masks``; the ``ut3_<verb>_masks``, each what an operation of
 :py:mod:`~t3toolbox.backend.algebra.ut3_operations` or :py:mod:`~t3toolbox.backend.algebra.ut3_linalg` does to ``masks = (shape, tucker_edge_mask, tt_edge_mask)``; ``ut3_boundary_vector``, which masks a boundary argument
-(``docs/boundary_legs.md``) with an end mask; ``ut3_require_same_slots``, which refuses two legs that do not fit where they meet. (The jit tracer guard ``require_concrete_masks`` is
+(``docs/boundary_legs.md``) with an end mask; ``ut3_require_same_slots``, which refuses two legs that do not fit, for a caller about to join them. (The jit tracer guard ``require_concrete_masks`` is
 infrastructure and lives in ``common``, beside the ``ValueHashedMasks`` mixin -- the two halves of the
 uniform mask-representation contract, shared by every uniform object's masks.)
 Masks are boolean vectors (prefix in canonical form, possibly gappy after arithmetic),
 static structure, and ALWAYS host numpy (``np``, never ``xnp``) -- do not "fix" that
 (``docs/uniform_masks_vs_ranks.md``, ``docs/contributor/uniform_rank_masks_rationale.md``).
 
-``ut3_boundary_vector`` and ``ut3_require_same_slots`` are internal to the library.
+``ut3_boundary_vector`` is internal to the library.
 """
 import numpy as np
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
@@ -28,6 +28,8 @@ from t3toolbox.backend.base.type_patterns import Spec, match_types
 __all__ = [
     'ut3_make_masks',
     'ut3_apply_masks',
+    'ut3_require_same_slots',
+    'ut3_squash_tails_masks',
     'ut3_reverse_masks',
     'ut3_segment_masks',
     'ut3_concatenate_masks',
@@ -153,7 +155,21 @@ def ut3_require_same_slots(
     numbers of real slots are not enough. The widths may differ: a width is how many slots an object stores, and a slot that is not stored is
     not real. So a real slot past the other's width is a mismatch. See :doc:`/boundary_legs`.
 
-    It reads the values of the masks, and nothing computed depends on it."""
+    The functions that join two legs take supercores and no masks (:py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner` with an
+    ``'open'`` leg), so there it is for the caller to compare: legs that do not fit are otherwise summed over the slots real in
+    both, with no error. It reads the values of the masks, and nothing computed depends on it.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from t3toolbox.backend.algebra.ut3_masking import ut3_require_same_slots
+    >>> mask = np.array([True, False, True])
+    >>> ut3_require_same_slots(mask, np.append(mask, False), 'the left leg of x', 'the left leg of y', 'my_function')    # at two widths
+    >>> ut3_require_same_slots(mask, np.array([False, True, True]), 'the left leg of x', 'the left leg of y', 'my_function')
+    Traceback (most recent call last):
+    ...
+    ValueError: my_function: the left leg of x and the left leg of y do not fit: their real slots differ at slots [0, 1] ([1, 0, 1] and [0, 1, 1]). Slot k of one leg is joined to slot k of the other, so the same slots must be real in both.
+    """
     match_types(ut3_require_same_slots, locals(), who=who)
     r = max(mask_x.shape[-1], mask_y.shape[-1])
     x, y = (np.concatenate([m, np.zeros(m.shape[:-1] + (r - m.shape[-1],), dtype=bool)], axis=-1) for m in (mask_x, mask_y))
@@ -346,6 +362,33 @@ def ut3_corewise_add_masks(
     K = tuple(K)
     over_K = lambda m: np.broadcast_to(m.reshape(m.shape[:1] + (1,) * len(K) + m.shape[1:]), m.shape[:1] + K + m.shape[1:])
     return (shape,) + tuple(over_K(m) for m in edges)
+
+
+def ut3_squash_tails_masks(
+        masks: Tuple[
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+) -> Annotated[
+    Tuple[
+        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
+    ],
+    Spec(properties='prefix masks if masks')
+]:  # q[0] = 1 at a closed end, its one real slot slot 0, else r[0]; q[d] likewise
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails` with the same boundary arguments: at a closed
+    end slot 0 alone is real. Of a boundary argument only whether it is ``'open'`` is read."""
+    match_types(ut3_squash_tails_masks, locals())
+    shape, tkm, ttm = masks
+    ttm = np.array(ttm)
+    for end, boundary in ((0, left_boundary), (-1, right_boundary)):
+        if not tt_operations.tt_boundary_is_open(boundary):
+            ttm[end] = prefix_mask(1, ttm.shape[-1])
+    return shape, tkm, ttm
 
 
 def ut3_reverse_masks(

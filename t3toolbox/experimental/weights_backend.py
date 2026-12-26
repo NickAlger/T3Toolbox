@@ -15,6 +15,7 @@ import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.algebra.t3_linalg as t3_linalg
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.base.corewise as corewise
 from t3toolbox.backend.base.common import *
@@ -782,16 +783,15 @@ def ut3_weighted_norm(
     ``1/sigma^2``. Absorbing breaks any orthogonality ``x`` had (that is what the weights do), so the
     orthogonalization here runs on the *weighted* train, as in ragged.
 
-    Weighting does not mask, but the norm does: the reduction is the existing plain uniform norm, which
-    masks its own input on entry -- so the garbage padding ``absorb`` passes through is zeroed there,
-    where reductions are, not here (``docs/contributor/weighted_internals.md``, "Masking and weighting are kept apart").
+    Weighting does not mask, and nor does the plain uniform norm, which takes every slot as real: the weighted train is
+    masked in between, so the garbage padding ``absorb`` passes through never reaches the reduction (``docs/contributor/weighted_internals.md``, "Masking and weighting are kept apart").
 
     ``weights``' masks equal ``x``'s (a ``ValueError`` otherwise, from
     :py:func:`~t3toolbox.backend.algebra.ut3_absorb_weights`).
     """
     match_types(ut3_weighted_norm, locals(),
                 notes={'weights': "The weights' edges are the edges of x, so their padding and masks are the same."})
-    weighted = ut3_absorb_weights(x, weights)
+    weighted = ut3_masking.ut3_apply_masks(ut3_absorb_weights(x, weights))
     return ut3_linalg.ut3_norm(weighted, use_orthogonalization=use_orthogonalization)
 
 
@@ -854,7 +854,8 @@ def ut3_weighted_inner(
     match_types(ut3_weighted_inner, locals())
     weighted_A = ut3_absorb_weights(x_A, weights_A)
     weighted_B = ut3_absorb_weights(x_B, weights_B)
-    return ut3_linalg.ut3_inner(weighted_A, weighted_B, use_orthogonalization=use_orthogonalization)
+    cores_A, cores_B, *_ = ut3_linalg._masked_to_meet(weighted_A, weighted_B, 'ones', 'ones', 'ut3_weighted_inner')
+    return ut3_linalg.ut3_inner(cores_A, cores_B, use_orthogonalization=use_orthogonalization)
 
 
 ############################################################

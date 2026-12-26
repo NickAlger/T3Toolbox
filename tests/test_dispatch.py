@@ -788,17 +788,23 @@ class TestDispatch(unittest.TestCase):
                          'unstack': lambda x: uo.ut3_unstack(uo.ut3_stack((x, x))),
                          'to_dense': lambda x: uc.ut3_to_dense(x, 'open', shape=self.ux.shape), 'direct_sum': lambda x: ul.ut3_direct_sum(x, x),
                          'direct_sum_stack': lambda x: ul.ut3_direct_sum_stack(uo.ut3_stack((x, x)), 0),
-                         'corewise_add': lambda x: uo.ut3_corewise_add(x, uo.ut3_stack((x, x)))}.items():
+                         'corewise_add': lambda x: uo.ut3_corewise_add(x, uo.ut3_stack((x, x))),
+                         'squash_tails': lambda x: uo.ut3_squash_tails(x, right_boundary='open'), 'even_out': ul.ut3_even_out,
+                         'scale': lambda x: ul.ut3_scale(x, 2.5), 'inner_product': lambda x: ul.ut3_inner_product(x, x, 'open'),
+                         'norm_orthogonalized': ul.ut3_norm_orthogonalized, 'norm': ul.ut3_norm, 'norm, the zipper': lambda x: ul.ut3_norm(x, use_orthogonalization=False),
+                         'inner': lambda x: ul.ut3_inner(x, x, 'open', np.ones((self.ux.r, self.ux.r))),
+                         'zipper_boundary': lambda x: ul.ut3_zipper_boundary(x[1][0, :, 0], (), self.ux.r, self.ux.r, 'left', x[0])}.items():
             with self.subTest(name):
                 self.assert_jit_jax(fn, self.ux.supercores)
                 for a, b in zip(jax.tree_util.tree_leaves(jax.jit(fn)(self.ux.supercores)), jax.tree_util.tree_leaves(fn(numpy_cores))):
-                    self.assertTrue(common.is_numpy_ndarray(b))
+                    self.assertIsInstance(b, (np.ndarray, np.generic))
                     np.testing.assert_allclose(a, b, rtol=1e-14)
         U = ut3.UniformTuckerTensorTrain
         for name, fn in {'reverse': U.reverse, 'segment': lambda u: u.segment(1, 3), 'widened': lambda u: u.widened(n, r),
                          'concatenate': lambda u: U.concatenate([u.segment(0, 1), u.widened(n, r).segment(1, 3)]),
                          'stack': lambda u: U.stack((u, u)), 'unstack': lambda u: U.stack((u, u)).unstack()[1],
-                         'direct_sum': lambda u: u.direct_sum(u), 'direct_sum_stack': lambda u: U.stack((u, u)).direct_sum_stack()}.items():
+                         'direct_sum': lambda u: u.direct_sum(u), 'direct_sum_stack': lambda u: U.stack((u, u)).direct_sum_stack(),
+                         'squash_tails': lambda u: u.squash_tails(), 'scale': lambda u: 2.5 * u}.items():
             with self.subTest(method=name):
                 self.assert_jit_uniform(fn, self.ux, returns_ut3=True)
 
@@ -5040,7 +5046,7 @@ class TestTracedMaskGuard(unittest.TestCase):
         # plain layer
         self._assert_parsed('ut3_apply_masks', ut3_masking.ut3_apply_masks, ux.data)
         self._assert_parsed('ut3_to_t3', ut3_conversions.ut3_to_t3, ux.data)
-        self._assert_parsed('ut3_squash_tails', ut3_operations.ut3_squash_tails, ux.data)
+        self._assert_parsed('ut3_squash_tails_masks', ut3_masking.ut3_squash_tails_masks, (ux.shape, *ux.masks.data))
         # frame / coordinates (unguarded before 2026-07-15)
         self._assert_parsed('ufv_apply_frame_masks', ufv_masking.ufv_apply_frame_masks, frame.data)
         self._assert_parsed('ufv_apply_coordinates_masks',

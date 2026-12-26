@@ -776,7 +776,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         True
         """
         match_types(UniformTuckerTensorTrain.squash_tails, locals())
-        return _from_data(ut3_operations.ut3_squash_tails(self.data, left_boundary, right_boundary))
+        return _from_cores_and_masks(ut3_operations.ut3_squash_tails(self._masked(self.supercores), left_boundary, right_boundary),
+                                     ut3_masking.ut3_squash_tails_masks((self.shape, *self.masks.data), left_boundary, right_boundary))
 
     def unscale_modes(
             self,
@@ -864,7 +865,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                 '%s); got %s of shape %s. The elementwise product of two trains or with a dense tensor is not '
                 'implemented on the uniform layer: convert with .to_t3() and use the ragged * (its result generally '
                 'needs re-padding anyway -- ranks multiply).' % (self.stack_shape, type(s).__name__, np.shape(s)))
-        return _from_data(ut3_linalg.ut3_scale(self.data, s))
+        return UniformTuckerTensorTrain(*ut3_linalg.ut3_scale(self.supercores, s), self.shape, self.masks)
 
     __rmul__ = __mul__
     __array_ufunc__ = None  # an array on the left, s * x, defers to __rmul__ and is not broadcast by numpy
@@ -916,7 +917,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         atol = 0.0 if atol is None else atol
         x, y = (z.squash_tails(left_boundary, right_boundary) for z in (self, other))
         xnp, _, _ = common.get_backend(False, common.tree_contains_jax(x.supercores + y.supercores))
-        diff = ut3_linalg._ut3_difference_norm(x.data, y.data, 'UniformTuckerTensorTrain.allclose')
+        x_cores, y_cores, *_ = ut3_linalg._masked_to_meet(x.data, y.data, 'open', 'open', 'UniformTuckerTensorTrain.allclose')
+        diff = ut3_linalg._ut3_difference_norm(x_cores, y_cores)
         x_norm, y_norm = (z.norm(left_boundary='open', right_boundary='open') for z in (x, y))
         ref = xnp.maximum(x_norm, y_norm)
         return diff <= atol + rtol * ref
@@ -1096,7 +1098,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """
         t3._refuse_other_layer('UniformTuckerTensorTrain.inner', self, other)
         match_types(UniformTuckerTensorTrain.inner, locals())
-        return ut3_linalg.ut3_inner(self.data, other.data, left_boundary, right_boundary, use_orthogonalization=use_orthogonalization)
+        x, y, *legs = ut3_linalg._masked_to_meet(self.data, other.data, left_boundary, right_boundary, 'ut3_inner_product')
+        return ut3_linalg.ut3_inner(x, y, *legs, use_orthogonalization=use_orthogonalization)
 
     def norm(
             self,
@@ -1128,7 +1131,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         True
         """
         match_types(UniformTuckerTensorTrain.norm, locals())
-        return ut3_linalg.ut3_norm(self.data, left_boundary, right_boundary, use_orthogonalization=use_orthogonalization)
+        return ut3_linalg.ut3_norm(self._masked(self.supercores), left_boundary, right_boundary, use_orthogonalization=use_orthogonalization)
 
     # ----------------------------------------------------------------- sampling / evaluation
     def entries(

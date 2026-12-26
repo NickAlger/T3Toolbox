@@ -4,6 +4,7 @@
 """The uniform functions of the chain, ``cores = (tucker_supercore, tt_supercore)`` alone, against dense contractions on the whole
 ``N``-box: random full arrays, every slot real, no masks and no ragged layer (the sampling functions among them); and beside them the functions of the masks,
 ``masks = (shape, tucker_edge_mask, tt_edge_mask)``. A function that has both halves is also asked that masking and it commute."""
+import itertools
 import unittest
 
 import numpy as np
@@ -13,6 +14,7 @@ import t3toolbox.backend.algebra.ufv_operations as fo
 import t3toolbox.backend.algebra.ut3_linalg as ul
 import t3toolbox.backend.algebra.ut3_masking as um
 import t3toolbox.backend.algebra.ut3_operations as uo
+import t3toolbox.backend.base.common as common
 import t3toolbox.backend.sampling.ut3_sampling as us
 import t3toolbox.backend.sampling.utv_sampling as uvs
 import t3toolbox.corewise_vectors as cv
@@ -55,6 +57,30 @@ def masked(cores, masks):
         B[i] *= mn[i][..., :, None] * (np.arange(B.shape[-1]) < shape[i])
         G[i] *= mr[i][..., :, None, None] * mn[i][..., None, :, None] * mr[i + 1][..., None, None, :]
     return B, G
+
+
+def closed(T, d, *boundaries):
+    """``T``, ``S + (r,) + (N,)*d + (r,)``, closed at the two legs by ones or a vector, ``(r,)`` or ``S + (r,)``: an axis of size 1. An open leg stays."""
+    for b, axis in zip(boundaries, (-d - 2, -1)):
+        if not (isinstance(b, str) and b == 'open'):
+            b = np.ones(T.shape[axis]) if isinstance(b, str) else b
+            b = b.reshape(b.shape[:-1] + ((-1,) + (1,) * (d + 1) if axis != -1 else (1,) * (d + 1) + (-1,)))
+            T = (T * b).sum(axis=axis, keepdims=True)
+    return T
+
+
+def paired(X, Y, d, *boundaries):
+    """The definition of the inner product: the dense tensors joined over the modes, and at each leg by the identity, by ones or by a matrix."""
+    rx, ry, s = X.shape[-1], Y.shape[-1], X.ndim - d - 2
+    A, B = (np.eye(rx, ry) if isinstance(b, str) and b == 'open' else np.ones((rx, ry)) if isinstance(b, str) else b for b in boundaries)
+    S, N_ = list(range(s)), list(range(s, s + d))
+    a, b, k, l = range(s + d, s + d + 4)
+    return np.einsum(X, S + [a] + N_ + [k], np.broadcast_to(A, X.shape[:s] + (rx, ry)), S + [a, b], np.broadcast_to(B, X.shape[:s] + (rx, ry)), S + [k, l],
+                     Y, S + [b] + N_ + [l], S)
+
+
+def sizes(T, s):
+    return np.sqrt(np.sum(T ** 2, axis=tuple(range(s, T.ndim))))
 
 
 def summed_axes(C):
@@ -218,6 +244,65 @@ class TestTheSupercores(Case):
                     at = (slice(None),) + k
                     self.assert_close(dense([a[at] for a in got]), dense([a + b[at] for a, b in zip(x, p)]))
 
+    def test_squash_tails(self):
+        """A closed leg is slot 0 of it, and the other slots are zero."""
+        for rng, d, C in self.cases():
+            x = cores_of(rng, d, C)
+            BOUNDARIES = 'ones', 'open', rng.standard_normal(r), rng.standard_normal(C + (r,))
+            for legs in itertools.product(BOUNDARIES, repeat=2):
+                want = closed(dense(x), d, *legs)
+                pad = [(0, 0)] * want.ndim
+                pad[len(C)], pad[-1] = (0, r - want.shape[len(C)]), (0, r - want.shape[-1])
+                self.assert_close(dense(uo.ut3_squash_tails(x, *legs)), np.pad(want, pad))
+            for side in ('left', 'right'):
+                with self.assertRaisesRegex(ValueError, 'the %s boundary vector has shape' % side):
+                    uo.ut3_squash_tails(x, **{side + '_boundary': np.ones(r - 1)})
+
+    def test_even_out_and_scale(self):
+        for rng, d, C in self.cases():
+            B, G = x = cores_of(rng, d, C)
+            self.assert_close(dense(ul.ut3_even_out((1e5 * B, 1e-5 * G))), dense(x))
+            scales = rng.standard_normal(C)
+            self.assert_close(dense(ul.ut3_scale(x, 2.5)), 2.5 * dense(x))
+            self.assert_close(dense(ul.ut3_scale(x, scales)), scales.reshape(C + (1,) * (d + 2)) * dense(x))
+
+    def test_norm(self):
+        for rng, d, C in self.cases():
+            x = cores_of(rng, d, C)
+            BOUNDARIES = 'ones', 'open', rng.standard_normal(r), rng.standard_normal(C + (r,))
+            for legs in itertools.product(BOUNDARIES, repeat=2):
+                for stable in (True, False):
+                    self.assert_close(ul.ut3_norm(x, *legs, use_orthogonalization=stable), sizes(closed(dense(x), d, *legs), len(C)))
+            self.assert_close(ul.ut3_norm_orthogonalized(ul._ut3_left_orthogonalized(x)), sizes(dense(x), len(C)))
+
+    def test_inner(self):
+        """At one width and at two; a leg joined slot by slot, closed with ones, or with a matrix in between."""
+        for rng, d, C in self.cases():
+            x = cores_of(rng, d, C)
+            for ry in (r, r - 1, r + 2):
+                y = cores_of(rng, d, C, n=n - 1, r=ry)
+                BOUNDARIES = 'ones', 'open', rng.standard_normal((r, ry)), rng.standard_normal(C + (r, ry))
+                for legs in itertools.product(BOUNDARIES, repeat=2):
+                    functions = [ul.ut3_inner_product, ul.ut3_inner, lambda *a: ul.ut3_inner(*a, use_orthogonalization=False)]
+                    for f in functions:
+                        if ry != r and 'open' in [b for b in legs if isinstance(b, str)]:
+                            with self.assertRaisesRegex(ValueError, "is 'open' .* need one width; they are %d and %d slots wide" % (r, ry)):
+                                f(x, y, *legs)
+                        else:
+                            self.assert_close(f(x, y, *legs), paired(dense(x), dense(y), d, *legs))
+            with self.assertRaisesRegex(ValueError, 'disagree on the padded width N'):
+                ul.ut3_inner(x, cores_of(rng, d, C, N=N + 1))
+            with self.assertRaisesRegex(ValueError, 'left_boundary'):
+                ul.ut3_inner(x, x, np.ones((r, r + 1)))
+
+    def test_the_norm_of_a_difference(self):
+        for rng, d, C in self.cases():
+            x, y = cores_of(rng, d, C), cores_of(rng, d, C, n=n + 1)
+            self.assert_close(ul._ut3_difference_norm(x, y), sizes(dense(x) - dense(y), len(C)))
+            self.assertLess(np.max(ul._ut3_difference_norm(x, ul.ut3_scale(x, 1.0)) / ul.ut3_norm(x, 'open', 'open')), 1e-13)
+            with self.assertRaisesRegex(ValueError, 'disagree on the padded width r'):
+                ul._ut3_difference_norm(x, cores_of(rng, d, C, r=r + 1))
+
     def test_unstack_and_stack(self):
         """Element ``c`` of the tree has the tensor ``T[c]``."""
         for rng, d, C in self.cases():
@@ -229,6 +314,69 @@ class TestTheSupercores(Case):
                     leaf = leaf[k]
                 self.assert_close(dense(leaf), T[c])
             self.assert_equal_arrays(uo.ut3_stack(tree), x)
+
+
+class TestNormAndInnerOfAMaskedChain(Case):
+    """A masked chain has zero rows and columns, so the blocks that the norm orthogonalizes are rank deficient: the values are right, and the
+    derivatives, which do not pass through the factorizations, are those of the dense formula, at the slots that are not real too."""
+    LEGS = ('ones', 'ones'), ('open', 'open'), ('ones', 'open')
+
+    def masked_cases(self):
+        for rng, d, C in self.cases():
+            (shape, mn, mr), n_y = masks_of(rng, d, C), n - 1
+            mn[..., 1], mr[..., 2] = True, True                                                        # no edge without a real slot
+            yield (d, C, masked(cores_of(rng, d, C), (shape, mn, mr)),
+                   masked(cores_of(rng, d, C, n=n_y), (shape, mn[..., :n_y], np.concatenate([mr[:1], np.roll(mr[1:-1], 1), mr[-1:]]))))
+
+    def test_values(self):
+        for d, C, x, y in self.masked_cases():
+            for legs in self.LEGS:
+                X, Y = closed(dense(x), d, *legs), closed(dense(y), d, *legs)
+                for dtype, rtol in ((np.float64, 1e-13), (np.float32, 1e-5)):
+                    xt, yt = (tuple(c.astype(dtype) for c in z) for z in (x, y))
+                    got = ul.ut3_norm(xt, *legs), ul.ut3_inner(xt, yt, *legs)
+                    self.assertTrue(all(g.dtype == dtype for g in got))
+                    np.testing.assert_allclose(got[0], sizes(X, len(C)), rtol=rtol)
+                    self.assertLess(np.max(np.abs(got[1] - np.sum(X * Y, axis=tuple(range(len(C), X.ndim)))) / (sizes(X, len(C)) * sizes(Y, len(C)))), rtol)
+
+    def test_a_zero_tensor(self):
+        for C in STACKS:
+            zero = np.zeros((3,) + C + (n, N)), np.zeros((3,) + C + (r, n, r))
+            for legs in self.LEGS:
+                self.assert_close(ul.ut3_norm(zero, *legs), np.zeros(C))
+                self.assert_close(ul.ut3_inner(zero, zero, *legs), np.zeros(C))
+
+    @unittest.skipUnless(common.jax_available, 'jax is not installed')
+    def test_gradients(self):
+        import jax
+        import jax.numpy as jnp
+        jax.config.update('jax_enable_x64', True)
+
+        def tensor(cores, d, legs):
+            """The dense tensor by einsums that jax differentiates, a closed leg summed."""
+            B, G = cores
+            sites = [jnp.einsum('...anb,...no->...aob', G[i], B[i]) for i in range(d)]
+            if legs[0] == 'ones':
+                sites[0] = sites[0].sum(axis=-3, keepdims=True)
+            if legs[1] == 'ones':
+                sites[-1] = sites[-1].sum(axis=-1, keepdims=True)
+            letters = 'uvwxyz'
+            return jnp.einsum(','.join('...%s%s%s' % (letters[i], 'ijk'[i], letters[i + 1]) for i in range(d))
+                              + '->...%s%s%s' % (letters[0], 'ijk'[:d], letters[d]), *sites)
+        for d, C, x, y in self.masked_cases():
+            x, y = ([jnp.asarray(c) for c in z] for z in (x, y))
+            x, y = tuple(x), tuple(y)
+            axes = tuple(range(len(C), len(C) + d + 2))
+            for legs in self.LEGS:
+                for name, f, by_hand in (
+                        ('norm', lambda x, y: ul.ut3_norm(x, *legs).sum(), lambda x, y: jnp.sqrt(jnp.sum(tensor(x, d, legs) ** 2, axis=axes)).sum()),
+                        ('inner', lambda x, y: ul.ut3_inner(x, y, *legs).sum(), lambda x, y: jnp.sum(tensor(x, d, legs) * tensor(y, d, legs)))):
+                    want = jax.tree_util.tree_leaves(jax.grad(by_hand, (0, 1))(x, y))
+                    gradient = jax.grad(f, (0, 1))
+                    for g in (gradient, jax.jit(gradient)) if legs == ('open', 'open') else (gradient,):
+                        with self.subTest(name, legs=legs):
+                            for a, b in zip(jax.tree_util.tree_leaves(g(x, y)), want):
+                                self.assert_close(a, b)
 
 
 # ---------------------------------------------------------------- the sampling functions
@@ -554,6 +702,15 @@ class TestTheMasks(Case):
             for K in ((), (d,), (3, 2)):
                 self.assert_masks(um.ut3_corewise_add_masks(m, K), shape, *([np.broadcast_to(edge, K + edge.shape) for edge in mask] for mask in (mn, mr)))
 
+    def test_squash_tails(self):
+        """A closed leg has slot 0 real and no other; whether it was closed by ones or a vector does not matter."""
+        for rng, d, C in self.cases():
+            shape, mn, mr = m = masks_of(rng, d, C)
+            slot_0 = np.broadcast_to(np.arange(r) == 0, C + (r,))
+            for left, right in itertools.product(('ones', 'open', np.zeros(r), np.zeros(C + (r,))), repeat=2):
+                ends = [mr[end] if isinstance(b, str) and b == 'open' else slot_0 for end, b in ((0, left), (-1, right))]
+                self.assert_masks(um.ut3_squash_tails_masks(m, left, right), shape, mn, np.stack([ends[0], *mr[1:-1], ends[1]]))
+
     def test_unstack_and_stack(self):
         for rng, d, C in self.cases():
             shape, mn, mr = m = masks_of(rng, d, C)
@@ -604,6 +761,23 @@ class TestTheTwoHalves(Case):
             K = (3,)
             p, over_K = cores_of(rng, d, K + C), um.ut3_corewise_add_masks(m, K)
             self.assert_equal_arrays(masked(uo.ut3_corewise_add(x, p), over_K), uo.ut3_corewise_add(masked(x, m), masked(p, over_K)))
+
+    def test_squash_tails(self):
+        """The supercores are masked before the leg is summed: junk in its padding is not removed afterwards."""
+        for rng, d, C in self.cases():
+            x, m = cores_of(rng, d, C), masks_of(rng, d, C)
+            for legs in itertools.product(('ones', 'open', rng.standard_normal(r)), repeat=2):
+                squashed, legs_masks = uo.ut3_squash_tails(masked(x, m), *legs), um.ut3_squash_tails_masks(m, *legs)
+                self.assert_equal_arrays(masked(squashed, legs_masks), squashed)
+                self.assert_close(closed(dense(squashed), d, 'ones', 'ones'),
+                                  closed(dense(masked(x, m)), d, *('ones' if isinstance(b, str) else b for b in legs)))
+
+    def test_what_keeps_the_masks(self):
+        for rng, d, C in self.cases():
+            x, m = cores_of(rng, d, C), masks_of(rng, d, C)
+            self.assert_equal_arrays(masked(ul.ut3_scale(x, 2.5), m), ul.ut3_scale(masked(x, m), 2.5))
+            even = ul.ut3_even_out(masked(x, m))
+            self.assert_equal_arrays(masked(even, m), even)
 
     def test_unstack(self):
         rng = np.random.default_rng(0)

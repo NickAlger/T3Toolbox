@@ -123,7 +123,7 @@
    ]
   },
   "backend.algebra.ut3_linalg:ut3_norm_orthogonalized": {
-   "x": [
+   "cores": [
     "orthogonal(tt[d-1])"
    ]
   },

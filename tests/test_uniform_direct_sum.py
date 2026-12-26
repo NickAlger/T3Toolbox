@@ -181,7 +181,7 @@ class TestAllclose(unittest.TestCase):
                 y = with_ends(y, ends[0], ends[-1])
                 X = np.pad(open_tensor(x), [(0, 0)] * len(C) + [(0, r - x.r)] + [(0, 0)] * 3 + [(0, r - x.r)])
                 expected = np.sqrt(np.sum((X - open_tensor(y)) ** 2, axis=(-5, -4, -3, -2, -1)))
-                np.testing.assert_allclose(ut3_linalg._ut3_difference_norm(x.data, y.data), expected, rtol=1e-12)
+                np.testing.assert_allclose(ut3_linalg._ut3_difference_norm(*(z.widened(r=r).apply_masks().supercores for z in (x, y))), expected, rtol=1e-12)
 
     def test_an_open_leg_is_compared_slot_for_slot(self):
         x = UT3.from_t3(t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 2, 2, 1)))

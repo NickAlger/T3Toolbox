@@ -671,6 +671,7 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
         import t3toolbox.backend.algebra.ut3_operations as bops
         import t3toolbox.backend.algebra.ut3_linalg as bl
         import t3toolbox.backend.algebra.ut3_masking as bm
+        from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 4, 2), (1, 3, 2, 1), stack_shape=(2,))
         y = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 4, 2), (1, 3, 2, 1), stack_shape=(2,))
         ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x), ut3.UniformTuckerTensorTrain.from_t3(y)
@@ -680,11 +681,11 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
         self.assertLessEqual(relerr(
             dense_of(bo.ut3_down_orthogonalize_tucker_cores(ux.data)),
             ux.down_orthogonalize_tucker_cores().to_dense()), TOL)
-        shape, *masks = bm.ut3_direct_sum_masks((ux.shape, *ux.masks.data), (uy.shape, *uy.masks.data))
+        summed = bl.ut3_direct_sum(bm.ut3_apply_masks(ux.data), bm.ut3_apply_masks(uy.data))
         self.assertLessEqual(relerr(
-            dense_of(bops.ut3_squash_tails((*bl.ut3_direct_sum(ux.supercores, uy.supercores), shape, tuple(masks)))),
+            ut3_to_dense(bops.ut3_squash_tails(summed), shape=ux.shape),
             ux.direct_sum(uy).to_dense()), TOL)
-        orth_data = lambda d: bo.ut3_left_orthogonalize_tt_cores(bo.ut3_down_orthogonalize_tucker_cores(d))
+        orth_data = lambda d: bm.ut3_apply_masks(bo.ut3_left_orthogonalize_tt_cores(bo.ut3_down_orthogonalize_tucker_cores(d)))
         self.assertLessEqual(relerr(
             bl.ut3_inner_product(orth_data(ux.data), orth_data(uy.data)),
             ux.inner(uy)), TOL)

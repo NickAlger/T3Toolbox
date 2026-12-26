@@ -28,7 +28,10 @@ print(s[3][1].sum(axis=-1)[:, 0])  # the TT ranks of stack element 0: the open b
 shape, *masks = ut3_masking.ut3_reverse_masks((x[2], *x[3]))
 x_reversed = (*ut3_operations.ut3_reverse(x[:2]), shape, tuple(masks))
 print(np.allclose(dense(x_reversed), X.transpose(0, 3, 2, 1)))
-print(ut3_operations.ut3_squash_tails(s)[3][1].sum(axis=-1)[:, 0])
+
+shape, *masks = ut3_masking.ut3_squash_tails_masks((s[2], *s[3]))
+squashed = (*ut3_operations.ut3_squash_tails(ut3_apply_masks(s)), shape, tuple(masks))  # masked first: it sums over the legs
+print(squashed[3][1].sum(axis=-1)[:, 0], np.allclose(dense(squashed), dense(s)))
 
 z = (np.concatenate([x[0], y[0]]), np.concatenate([x[1], y[1]]), x[2] + y[2],
      (np.concatenate([x[3][0], y[3][0]]), np.concatenate([x[3][1][:-1], y[3][1]])))

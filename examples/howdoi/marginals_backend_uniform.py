@@ -33,7 +33,7 @@ print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(xw)), np.einsum('ijk,
 
 W = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.from_canonical([w[None, :] for w in ws])).data  # rank-1 weights
-print(np.isclose(ut3_linalg.ut3_inner(x, W), np.einsum('ijk,i,j,k->', X, *ws)))
+print(np.isclose(ut3_linalg.ut3_inner(ut3_apply_masks(x), ut3_apply_masks(W)), np.einsum('ijk,i,j,k->', X, *ws)))
 
 m = t3_operations.t3_sum(ut3_conversions.ut3_to_t3(x), axis=1)
 print(np.allclose(t3t.TuckerTensorTrain(*m).to_dense(), X.sum(axis=1)))
@@ -47,4 +47,4 @@ U = ut3_to_dense(ut3_apply_masks(t), shape=t[2])
 print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(t)), U.sum()))
 
 integral = np.einsum('ijk,i,j,k->', U, *ws)
-print(np.isclose(ut3_linalg.ut3_inner(t, W), integral))
+print(np.isclose(ut3_linalg.ut3_inner(ut3_apply_masks(t), ut3_apply_masks(W)), integral))

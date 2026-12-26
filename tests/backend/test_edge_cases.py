@@ -100,7 +100,7 @@ class TestT3s(unittest.TestCase):
         for y in (x, UT3.from_t3(x)):
             got = jax.jit(lambda s: (y * s).to_dense())(jax.numpy.array(2.0))
             np.testing.assert_allclose(got, 2.0 * np.asarray(x.to_dense()), rtol=1e-4)
-        self.assertTrue(common.tree_contains_jax(ut3_linalg.ut3_scale(UT3.from_t3(x).data, jax.numpy.array(2.0))[:2]))
+        self.assertTrue(common.tree_contains_jax(ut3_linalg.ut3_scale(UT3.from_t3(x).supercores, jax.numpy.array(2.0))))
 
 
 class TestRanksAndLegs(unittest.TestCase):
@@ -109,10 +109,11 @@ class TestRanksAndLegs(unittest.TestCase):
             ranks.compute_minimal_ranks((5, 6), (2, 2), np.ones((3, 4), int))
 
     def test_the_zipper_boundary_with_a_matrix_for_each_frame(self):
-        mask_x, mask_y = np.ones((3, 2, 2), bool), np.ones((2, 2), bool)
-        M = np.arange(8.0).reshape(2, 2, 2)                                                   # one for each element of C
-        got = ut3_linalg.ut3_zipper_boundary(M, mask_x, mask_y, 'left', np.zeros(1))
-        np.testing.assert_array_equal(got, np.broadcast_to(M, (3, 2, 2, 2)))
+        for M in (np.arange(12.0).reshape(2, 2, 3), np.arange(6.0).reshape(2, 3)):            # one for each element of C, or one
+            got = ut3_linalg.ut3_zipper_boundary(M, (2,), 2, 3, 'left', np.zeros(1))
+            np.testing.assert_array_equal(got, np.broadcast_to(M, (2, 2, 3)))
+        with self.assertRaisesRegex(ValueError, r'left_boundary has shape \(2, 3\), where the legs are 3 and 2 slots wide'):
+            ut3_linalg.ut3_zipper_boundary(M, (2,), 3, 2, 'left', np.zeros(1))
 
 
 class TestSamplingData(unittest.TestCase):
@@ -463,7 +464,7 @@ class TestNormsWhoseSquareIsNotRepresentable(unittest.TestCase):
         for case, dtype, rtol, c, x, X in self.cases():
             with self.subTest(**case):
                 if isinstance(x, UT3):
-                    tucker, tt = ut3_linalg.ut3_even_out(x.data)[:2]
+                    tucker, tt = ut3_linalg.ut3_even_out(x.apply_masks().supercores)
                     even, cores = UT3(tucker, tt, x.shape, x.masks), tuple(tucker) + tuple(tt)
                 else:
                     even = T3(*t3_linalg.t3_even_out(x.data))

@@ -83,6 +83,20 @@ All notable changes to T3Toolbox are documented here. The format follows
 
   The masks of the other three are `ut3_masking.ut3_direct_sum_masks`, `ut3_direct_sum_stack_masks`, and `ut3_corewise_add_masks(masks, K)` with `K` the stack of directions.
   `ut3_direct_sum` no longer pads the two to one mode width `N`; pack them with one `N`. `to_dense`, `direct_sum` and `direct_sum_stack` of `UniformTuckerTensorTrain` are as before.
+
+  And `ut3_norm`, `ut3_inner`, `ut3_inner_product`, `ut3_norm_orthogonalized`, `ut3_scale`, `ut3_even_out` and `ut3_squash_tails`. The masks of `ut3_squash_tails` are
+  `ut3_masking.ut3_squash_tails_masks`, new; `ut3_scale` and `ut3_even_out` do not change them. For raw data `x`, `y`:
+
+  ```python
+  shape, *masks = ut3_masking.ut3_squash_tails_masks((x[2], *x[3]))
+  s = (*ut3_operations.ut3_squash_tails(ut3_masking.ut3_apply_masks(x)), shape, tuple(masks))     # was ut3_squash_tails(x)
+  ut3_linalg.ut3_inner(ut3_masking.ut3_apply_masks(x), ut3_masking.ut3_apply_masks(y))            # was ut3_inner(x, y)
+  ```
+
+  The two operands of an inner product need one mode width `N`, and one TT width `r` where a leg is `'open'`. **With an `'open'` leg nothing compares the real slots of the two legs
+  any more**: call `ut3_masking.ut3_require_same_slots`, now public, first; legs that do not fit are otherwise summed over the slots real in both, with no error.
+  A gradient of `ut3_norm` or `ut3_inner` with respect to the supercores is not zero at all slots that are not real: mask it, or differentiate through the masking.
+  `ut3_zipper_boundary` takes the stack and the two widths in place of the two end masks. The methods of `UniformTuckerTensorTrain` are as before, their refusals included.
 - **A full weight has no sample axes.** It is one number per measured number of one sample, the same for every sample: `F + C + (N_i,)` for a probe, `F + C` for an
   apply, `C` for entries, in the batches, `sampling_variables` and the data metrics. Weights that differ from sample to sample are removed: rescale the sample instead,
   for an apply one of its vectors and its data by `s`, for a probe with `d >= 2` every vector by `s^(1/(d-1))` and its data by `s`
