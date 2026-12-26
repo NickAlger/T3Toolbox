@@ -30,6 +30,12 @@ it ran with results, what it found that disagrees with the plan, what it left un
   `tests/test_sampling_functions.py`, `tests/test_signature_comment_ratchet.py`, `tests/test_import_graph.py`,
   `tests/test_howdoi.py`, and `python tools/check_signature_columns.py`.
 - The test files of every module touched.
+- **Test mode, which only CI runs.** CI runs the suite with `T3TOOLBOX_TYPE_TEST_MODE=<folder>` (the returns of every
+  function are checked against its signature) and then `python tools/signature_comments.py check-findings <folder>`; a
+  finding that is not listed in `tests/comment_test_mode_findings.json` fails the run, although every test passed. The local
+  gate does not do this. After a piece that changes a signature's `Spec`, run the tests of the functions it changed with
+  that variable set, then `check-findings` on the folder (with a part of the suite, findings "listed and did not occur in
+  this run" are only notes). Correct the signature or the code; list a finding only if it truly waits for a later step.
 - Before a step is called done: the whole gate, and CI on both environments (CI runs on a push of any branch, unless
   the push changes only `dev/`). A push cancels the CI run in progress on that branch.
 - Two tests fail now and then for reasons of their own: `tests/test_t3m.py::test_wide_legs` and
@@ -60,7 +66,7 @@ changelog has its entry; this page and the unit's table are updated.
 | 2 legs | 2b: closing vectors, open legs and messages are `r` wide (no leg of real length; the engine's leg code with it) | done 2026-12-26, pushed | `052832c41`, `b23bc499f`, `b60fca14f` | Verified by the orchestrator: on gappy wide legs, closing with `r`-wide vectors equals the ragged closing at the real slots exactly; junk at slots that are not real changes nothing; open legs are `r` wide and zero off the real slots; a real-length vector is refused. 35 files; the implementer's second gate run passed but for one test it then fixed. | After 2a: slot-tied closing vectors are wrong while any function still moves a leg. |
 | 2 legs | 2c: the T3 of a tangent (`utv_to_ut3`, `to_ut3`) and `pushforward` are T3s ON THE POINT'S LEGS: the point's leg slots, in place, at the doubled width; the two-block chain stays inside | done 2026-12-26 (local; pushed with the next push) | `c0a5c118f`, `e6f1a3092` | Verified by the orchestrator: with gappy wide legs the tangent's T3 has the point's end masks followed by False, and its open-leg tensor at the real slots is the ragged tangent's T3 (2e-15); 134 tests of legs and of the uniform manifold pass. `_on_the_points_legs` is gone: `utv_to_ut3` builds the end cores on the frame's legs directly. Seen by a user: the tangent's T3 is `rR + rL` wide, so `inner` with the point on an open leg needs the point `widened` first; projection does not. |
 | 2 legs | 2d: the shared-leg sum removed (`ut3_add`, `ut3_sum_stack`, `sum_stack`); `+` and `-` stay as refusals naming `direct_sum` and `squash_tails`; `sum_stack` becomes a direct sum over stack axes; `allclose` no longer forms `x - y` (a private helper may merge the legs slot for slot for the difference's norm) | started 2026-12-26 | | |
-| 2 legs | 2e: seam masks combine (the slots real in both) where `concatenate` refused; the table-driven tests of cutting and of legs untouched completed; `docs/boundary_legs.md`, the uniform part | not started | | |
+| 2 legs | 2e: seam masks combine (the slots real in both) where `concatenate` refused; the table-driven tests of cutting and of legs untouched completed; `docs/boundary_legs.md`, the uniform part; CI's test-mode findings cleared | not started | | CI at `b60fca14f` (piece 2b): every test passed in both environments, and the run failed on three test-mode findings: `ut3_probe`'s return `Spec` with an open right leg (the matcher reads `real=(N[i],)` against the leg's axis); `ufv_empty_frame` ("the tool cannot ask a stated property", from `squashed if not legs`); `manifold._uniform_tensor` (deleted by 2c). |
 | 2 legs | close: CI, the report, merge back | not started | | |
 | 3 to 8 | | not started | | |
 
@@ -98,4 +104,4 @@ CI). After any fix of your own, run `tools/run_gate.sh -n 4 affected`.
 
 ## Next action
 
-Step 2 (legs): piece 2d is with an implementer; CI for piece 2b is being watched (do not push while it runs: a push cancels it). When 2d reports: verify (run the gate's `affected` step if you change anything yourself), push, then 2e, each briefed from `steps/S2.md` and the rows of the table above; then close the step as step 1 was closed (CI green on the branch, `reports/STEP2.html`, fast-forward `graded-messages`).
+Step 2 (legs): piece 2d is with an implementer. CI for piece 2b finished: tests green in both environments, test-mode findings red (see the row of 2e). When 2d reports: verify (run the gate's `affected` step if you change anything yourself), push, then 2e, each briefed from `steps/S2.md` and the rows of the table above; then close the step as step 1 was closed (CI green on the branch, `reports/STEP2.html`, fast-forward `graded-messages`).
