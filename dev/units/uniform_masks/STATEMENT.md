@@ -1,24 +1,29 @@
 # Uniform objects and masks: the statement
 
-Settled with the maintainer on 2026-12-25. The plan built on it is `PLAN.html` in this folder. This is the meaning from which the redesign of the uniform layer is derived.
-Where a rule below seems to force something awkward, go back to the six sentences: they are the principle, and the
-maintainer agreed to their spirit, not yet to every word ("I have not thought carefully enough about the wording to know
-if there can be a catch if these are interpreted by the letter").
+Settled with the maintainer on 2026-12-25, and restated on 2026-12-26 after three of his rulings during the build (the
+shape belongs to the supercores; supercores are to masks as a chain is to its environment; junk slots can hold
+anything). The plan built on it is `PLAN.html` in this folder. This is the meaning from which the redesign of the
+uniform layer is derived. Where a rule below seems to force something awkward, go back to the six sentences: they are
+the principle, and the maintainer agreed to their spirit, not yet to every word ("I have not thought carefully enough
+about the wording to know if there can be a catch if these are interpreted by the letter").
 
-Words: a **chain** is a T3 read as a segment of a network, with its two boundary legs. A **slot** is one index value of an
-edge. **Widths** are the sizes `N`, `n`, `r` of a uniform T3's edges.
+Words: the **supercores** are the plain data of a uniform T3: its two arrays and its shape. A **chain** is a T3 read as
+a segment of a network, with its two boundary legs. A **slot** is one index value of an edge. **Widths** are the sizes
+`N`, `n`, `r` of the supercores' edges. The **raw reading** of supercores is the one with every slot in use.
 
 ## The six sentences
 
-1. **A uniform T3 is a T3.** Its Tucker cores all have the shape `(n, N)` and its TT cores all have the shape `(r, n, r)`,
-   stored as two arrays, `tucker_supercore` of shape `(d,)+C+(n, N)` and `tt_supercore` of shape `(d,)+C+(r, n, r)`. It has
-   mode sizes `N`, Tucker ranks `n`, TT ranks `r`, and boundary legs of size `r`. Nothing in it is padding.
-2. **A mask marks the slots in use on every edge** of that network: the `d` mode edges, the `d` Tucker edges, the `d+1` TT
-   edges, the two legs among them. It is a diagonal matrix of zeros and ones on each edge. On the mode edges it is the prefix
-   given by `shape`, the real mode sizes, which are static integers.
-3. **`masked(u, m)` is `u` with every one of those matrices absorbed into its cores**: zeros outside the marked slots. It is
-   again a uniform T3, and the tensor it represents is the tensor of the marked slots, extended by zeros. Write `P_m` for
-   this map: it is linear, `P_m P_m = P_m`, and it is its own transpose.
+1. **A uniform T3 is supercores given meaning by masks.** The supercores hold the data: two arrays, `tucker_supercore`
+   of shape `(d,)+C+(n, N)` and `tt_supercore` of shape `(d,)+C+(r, n, r)`, and `shape = (N[0], ..., N[d-1])`, static
+   integers with `N[i] <= N`. The masks say which slots of each internal edge are in use: the `d` Tucker edges and the
+   `d+1` TT edges, the two legs among them. They are data. The two are not bundled: the caller holds the masks and
+   supplies them late, to the functions that need them, as it supplies an environment.
+2. **The shape is the tensor's and is public.** On the mode axis, what is stored past a real mode size is not part of
+   the tensor.
+3. **`masked(u, m)` is the supercores with the masks absorbed**: each mask is a diagonal matrix of zeros and ones on its
+   edge. The tensor of the uniform T3 is the tensor of that. Write `P_m` for this map: it is linear, `P_m P_m = P_m`,
+   and it is its own transpose. **With every slot in use the supercores are read raw**, as a chain is with its legs
+   open. That is what `None` means, and what a function of the supercores alone computes on.
 4. **A function takes a mask only if what it computes, or what it asks of its arguments, is not preserved when a T3 is
    extended by zeros.** That is the rule. Where it applies today: functions whose result is an orthonormal basis or a verdict
    about one (tier 2 and up); those that change the form (to or from ragged, a count); those that change the ranks; and the
@@ -34,19 +39,40 @@ edge. **Widths** are the sizes `N`, `n`, `r` of a uniform T3's edges.
    the function takes a mask. A function that returns a chain takes no environment and never rearranges the slots of a
    leg.
 
-### Amended on 2026-12-26: the shape belongs to the T3, not to the mask
+In sentences 4 to 6, which stand as first written, "a T3 with a mask" is a uniform T3 and "the chain as it is" is the
+supercores read raw. They keep their numbers, because the plan, the build log and the step pages cite them by number.
 
-The ruling is firm (the table below). The wording here is the builder's proposal for sentences 1 and 2; the other four stand.
+### Supercores and masks, beside the chain and its environment
 
-1. **A uniform T3 is a T3 of shape `shape`.** It is stored as two arrays, `tucker_supercore` of shape `(d,)+C+(n, N)` and
-   `tt_supercore` of shape `(d,)+C+(r, n, r)`, and `shape = (N[0], ..., N[d-1])`, static integers with `N[i] <= N`. It has
-   Tucker ranks `n`, TT ranks `r`, and boundary legs of size `r`: no rank slot of it is padding. On the mode axis, what is
-   stored past a real mode size is not part of the tensor: every function ignores it.
-2. **A mask marks the slots in use on every internal edge**: the `d` Tucker edges and the `d+1` TT edges, the two legs
-   among them. It is a diagonal matrix of zeros and ones on each edge, and it is data: nothing in it is static.
+The maintainer, 2026-12-26: "I think we are converging on an understanding of supercores and masks that is similar to
+the chain in an environment idea. The supercores are like the chain: the main object where the key data is stored, but
+it is only given meaning when another piece of data (the masks) are resolved. They are unbundled, and masks are
+supplied late, in the functions that need them." And of this table: "exactly how I am thinking about it".
 
-What follows is in `steps/S3_shape.md`: shape mismatches are structural errors raised by the bare functions in every
-mode; a function of masks knows no shape; the sampling engine knows the shape again.
+| | Legs | Rank slots |
+|---|---|---|
+| The main object, where the data is | the chain | the supercores, with the shape |
+| What gives it meaning | the environment: what the rest of the network sends into the legs | the masks: which slots of each internal edge are in use |
+| Who holds that | the caller | the caller |
+| When it is supplied | late, at a function that needs it | late, at a function that needs it |
+| What the object stores about it | nothing about its ends | nothing about its ranks |
+| An operation that changes the space | follows its own algebra, and the closing vectors follow the same rule | follows its own algebra, and the masks follow the same rule (`m.direct_sum(my)`) |
+| The raw reading | legs open: a tensor with two extra modes | every slot in use: `None` |
+| What is public and stays on the object | | the shape |
+
+Where the parallel is not exact: the environment has a default where it is unambiguous (ones), and the masks have
+none (the argument is required), which fits, since the raw reading is common for legs and rare for rank slots; and no
+function that returns a chain takes an environment, while some functions that return supercores take masks (an
+orthogonalization, the T3-SVD, a retraction).
+
+What the raw reading is for: with every slot in use the supercores do define a tensor, as a chain with open legs does.
+Each backend function of the supercores is specified and tested on that reading, against a dense computation with no
+masks; it is what `None` means; and it is what sentence 4 speaks of when it says "extended by zeros". It is a fact
+about the raw reading, not the definition of a uniform T3.
+
+History of the opening: on 2026-12-25 it read "A uniform T3 is a T3 ... Nothing in it is padding", with the real mode
+sizes in the masks. On 2026-12-26 the shape moved to the plain data (`steps/S3_shape.md`), and "a uniform T3" became
+the name of supercores read through masks, which is what the library's pages and names have always meant by it.
 
 ## The maintainer's rulings, with their firmness
 
@@ -55,7 +81,7 @@ mode; a function of masks knows no shape; the sampling engine knows the shape ag
 | The six sentences are the meaning | firm on the principles; the wording is not vetted by the letter | "Let's go with it." |
 | ~~A function that takes a mask returns zeros outside its output mask~~ **Retired on 2026-12-26**, for the mode axis and for the rank masks alike: nothing is promised about what a function leaves in junk slots | his, firm (it had been the builder's call, with his remark "it is easier to remove this constraint later than add it") | Asked whether his words on junk retire this promise: "Yes, retire R3's promise for the rank masks too". A user masks before a bare call; forgetting to mask one's own tensor is the caller's business. |
 | Functions of tier 2 and up on the uniform layer require the mask; "every slot in use" is a mask one passes | a lean | |
-| Multilinear functions get no form that takes a mask: the user composes, `u.masked(m).norm()` | firm | |
+| Multilinear functions get no form that takes a mask: the user composes, `u.masked(m).norm()` | firm for the backend (2026-12-25). **In the frontend superseded on 2026-12-26** by "when in doubt, move it out" (the row on the frontend below): there the operation is a function that takes the masks as a required argument | |
 | This is the principled, complete redesign of how uniform objects and masks work; fast padded ladders are one consequence | firm | "We are taking the time to do the more principled fix" |
 | The equivalence of the uniform and ragged layers is a nice-to-have, no longer a rule | firm | "The uniform layer objects are defined in their own right" |
 | A uniform T3's legs, closing vectors and messages are `r` wide; a leg of its real length is a type error | firm | "it is ambiguous. Since the masks can be gappy, which leg component is supposed to go into which slot?" |
@@ -77,6 +103,7 @@ mode; a function of masks knows no shape; the sampling engine knows the shape ag
 | **The shape is part of the plain data object, not of the masks**; mismatched shapes are an error | firm (2026-12-26) | "Bundling the shape with the plain class seems clearly right to me. Let's move it off the masks object onto the plain data object. It is a very different sort of thing from the edge masks. It says what the shape of the actual tensor (embedded in the ambient space; not its cores) is, whereas the edge masks are more of an internal thing which control the numbers that the tensor contracts to. I'm imagining drawing a black box around the tensor and only its externally facing edges are sticking out. The size of those modes is public information, while the internals are more private implementation details, if viewed from a high enough level of abstraction. The boundary modes are different; those are internal connections to an environment, and the user must tell us what that environment is. ... Shape goes off the masks and onto the plain data, and mismatched shapes are an error because they point to tensors in different spaces." And on the history: his research code before this library had weights and masks together as traced float data; he split them to ask what the rank is, to make sure real slots line up, and to save storage. "I think this separation of masks and weights is correct. But the design where the shape is part of the plain object and seen differently from the internal masks is also right." |
 | **The frontend: "when in doubt, move it out".** An operation whose answer for a masked object needs the masks (to mask, or to compare) is a standalone function that takes the masks as arguments, not a method of the plain class | his rule (2026-12-26), for step 7; given after the builder proposed keeping plain methods wherever an operation is a function of the chain alone | "This still leaves the footguns that initiated this conversation. In the frontend I think the rule should be: 'when in doubt, move it out'. In other words, move the operation from a method to a standalone function, which takes masks as optional arguments. uniform_norm, uniform_inner, uniform_allclose, ..." **Settled with him the same day:** (a) the masks are a required argument, with `None` meaning every slot is real ("Good idea. Make the masks required with None meaning all real slots."; firm); (b) a function that returns a chain always returns the chain and its masks, the masks `None` if none were given ("Ok"); (c) what stays on the plain class is what holds no doubt: the shape, the widths, the stack shape, `masked`, and the operators of tangents at one frame ("Ok"); (d) one family of functions serving both layers, as the geometries do, so that `norm(x)` works on a ragged T3 and `norm(u, m)` on a uniform one: a lean ("Yes, tentatively let's do this; with the caveat that we are not bound to it if unforseen problems arise"). |
 | Junk slots can hold anything; no rule about them is enforced, on the way in or on the way out | firm (2026-12-26), in line with his ruling of 2026-12-23 (finite junk that changes a real output is a bug; nan in padding is the user's responsibility) | "Forcing junk to be finite is a neverending headache that has caused us considerable problems in the past trying to enforce. There are lots of traps with this. Trying to control the junk slots beyond the seam of a function is a fools errand. Data in the junk slots can be anything. If it is nan and that causes unexpected behavior like a tensor not being equal to itself, then that is the user's problem; they are responsible for making sure the inputs are finite." Open, asked of him: whether this retires rule R3's promise that a function that takes a mask returns zeros outside its output mask. |
+| Supercores are to masks as a chain is to its environment; "a uniform T3" names supercores read through masks, with no class for the pair | firm (2026-12-26) | The quotes and the table above. On a bundle: "unlike tangents, I don't want a bundled container object of both; that is reinventing the previous bundled design." On the builder's earlier sentence "the supercores are a T3": "I'm not sure if ... is the right way to think about it." |
 | The T3 of a tangent: `v = [a, 0] [L, H; 0, R] ... [L, H; 0, R] [0; b]`, so the left leg is the first block and the right leg the second (`mrL[0]⊕False`, `False⊕mrR[d]`); a piece of the chain must be the same kind of object as the whole | firm (2026-12-26) | his derivation; the test is cutting the chain in two and treating one piece as the environment |
 | `utv_to_ut3` and `to_ut3()` return the T3 of the tangent `v`, not of `x + v`; for `x + v`, add the point's coordinates first | firm (2026-12-26) | |
 | One block order, used consistently; if the ragged layer is not consistent, pick one for uniform and note the ragged layer for later | firm (2026-12-26) | "I don't care which one, but I do care that we pick one and use it consistently." The ragged layer is not consistent (`tv_to_t3` against `t3_pushforward`); uniform uses `[[L, H], [0, R]]` for both. |
