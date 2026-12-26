@@ -17,7 +17,7 @@ shape, n, r = (10, 11, 12), (4, 6, 3), (1, 4, 3, 1)
 ux = t3_to_ut3(t3t.TuckerTensorTrain.randn(shape, (3, 5, 2), (1, 3, 2, 1)).data)
 X = ut3_to_dense(ux)
 
-uw = ut3_operations.ut3_pad_ranks(ux, 8, 6)
+uw = ut3_operations.ut3_widened(ux, 8, 6)
 print(uw[0].shape, uw[1].shape, uw[3][0].sum(axis=-1), np.allclose(ut3_to_dense(uw), X))
 
 tucker_cores, tt_cores = ut3_to_t3(uw)

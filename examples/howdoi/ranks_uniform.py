@@ -16,7 +16,7 @@ X = x.to_dense()
 
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 print(ux)
-uw = t3t.UniformTuckerTensorTrain.from_t3(x, n=8, r=6)
+uw = ux.widened(n=8, r=6)  # or from_t3(x, n=8, r=6)
 print(uw)
 print(uw.tucker_ranks, uw.tt_ranks, np.allclose(uw.to_dense(), X))
 

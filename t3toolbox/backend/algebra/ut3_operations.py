@@ -27,7 +27,7 @@ __all__ = [
     'ut3_reverse',
     'ut3_segment',
     'ut3_concatenate',
-    'ut3_pad_ranks',
+    'ut3_widened',
     'ut3_unstack',
     'ut3_stack',
     'ut3_leaf_structure',
@@ -247,7 +247,7 @@ def ut3_pushforward(
     return tucker, tt, shape, (np.concatenate([m_tk, m_tk], axis=-1), new_ttm)
 
 
-def ut3_pad_ranks(
+def ut3_widened(
         data: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
@@ -260,8 +260,8 @@ def ut3_pad_ranks(
                 Spec(name='masks')
             ],
         ],
-        n:  int,  # target padded Tucker rank (>= the current padded width)
-        r:  int,  # target padded TT rank     (>= the current padded width)
+        n:  Optional[int] = None,  # the padded Tucker width of the result, at least the present one (None: the present one)
+        r:  Optional[int] = None,  # the padded TT width of the result,     at least the present one (None: the present one)
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
@@ -277,15 +277,14 @@ def ut3_pad_ranks(
     ],
     Spec(properties='squashed if data, minimal ranks if data, prefix masks if data, orthogonal(tt[0]) if data, orthogonal(tt[d-1]) if data')
 ]:  # the same tensor and the same real slots, stored at the padded widths m = n, q = r that are asked for
-    """Zero-pad the rank dims of a uniform T3 to ``(n, r)`` -- the storage changes, the represented tensor,
-    the ranks and the mask CONTENT do not (the new slots are padding: mask False, value 0). The inverse of
-    the pad-shrinking ``ut3svd`` does (which slices to the max rank it kept); ``utv_retract`` uses it to
-    return a point at the frame's padded dims, so the optimizers' loop-invariant masks stay valid."""
-    match_types(ut3_pad_ranks, locals())
+    """The same uniform T3 at larger padded widths ``(n, r)``: the new slots are padding (mask False, value 0), so the tensor,
+    the ranks and the real slots do not change. A boundary leg is as wide as the bonds, so it widens with them."""
+    match_types(ut3_widened, locals())
     tk, tt, shape, (tkm, ttm) = data
     n0, r0 = tk.shape[-2], tt.shape[-1]
+    n, r = n0 if n is None else n, r0 if r is None else r
     if n < n0 or r < r0:
-        raise ValueError('ut3_pad_ranks: target dims (n=%d, r=%d) must be >= the current (n=%d, r=%d)' % (n, r, n0, r0))
+        raise ValueError('ut3_widened: the widths (n=%d, r=%d) must be >= the present ones (n=%d, r=%d)' % (n, r, n0, r0))
     if (n, r) == (n0, r0):
         return data
     xnp, _, _ = get_backend(True, tree_contains_jax((tk, tt)))
@@ -392,7 +391,7 @@ def ut3_concatenate(
     xnp, _, _ = get_backend(True, tree_contains_jax([x[:2] for x in xx]))
     padded = []
     for x in xx:
-        tk, tt, shape, masks = ut3_pad_ranks(x, n, r)
+        tk, tt, shape, masks = ut3_widened(x, n, r)
         padded.append((_widen_modes(tk, N), tt, shape, masks))
     for i, (x, y) in enumerate(zip(padded[:-1], padded[1:])):
         if not np.array_equal(x[3][1][-1], y[3][1][0]):

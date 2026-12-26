@@ -466,7 +466,7 @@ True
 A join concatenates the supercores, the shapes and the Tucker masks, and the TT masks without the
 last row of `x`. The padded sizes `N`, `n`, `r` must be equal (here 12, 5 and 3), and so must the TT
 ranks at the joint; nothing checks this. Pad `n` and `r` with
-[`ut3_pad_ranks`](#t3toolbox.backend.algebra.ut3_operations.ut3_pad_ranks):
+[`ut3_widened`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened):
 
 ```python
 z = (np.concatenate([x[0], y[0]]), np.concatenate([x[1], y[1]]), x[2] + y[2],
@@ -629,7 +629,7 @@ Backend, uniform. [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
 [`ut3_segment`](#t3toolbox.backend.algebra.ut3_operations.ut3_segment),
 [`ut3_concatenate`](#t3toolbox.backend.algebra.ut3_operations.ut3_concatenate),
 [`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails),
-[`ut3_pad_ranks`](#t3toolbox.backend.algebra.ut3_operations.ut3_pad_ranks).
+[`ut3_widened`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened).
 [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
 [`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense).
 [`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations):

@@ -2116,6 +2116,37 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         safety.check_numerical_properties(UniformTuckerTensorTrain.rank_adjustment_sweep, locals())
         return _from_data(ut3_svd.ut3_rank_adjustment_sweep(self.data, direction, sharing=sharing))
 
+    # ----------------------------------------------------------------- padded widths
+    def widened(
+            self,
+            n:  Optional[int] = None,  # the padded Tucker width of the result, at least self.n (None: self.n)
+            r:  Optional[int] = None,  # the padded TT width of the result,     at least self.r (None: self.r)
+    ) -> Annotated[
+        'UniformTuckerTensorTrain',
+        Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq'),
+        Spec(properties='squashed if self, minimal ranks if self, prefix masks if self, orthogonal(tt[0]) if self, orthogonal(tt[d-1]) if self')
+    ]:  # m = n, q = r, the widths asked for; the same real slots
+        """The same UT3 at larger padded widths: the arrays and masks grow by padding, the tensor and the ranks stay.
+        Two UT3s that differ only in their widths can be stacked once both have the larger ones. The boundary legs
+        are as wide as the bonds, so they widen with them.
+
+        Examples
+        --------
+        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> x = ut3.UniformTuckerTensorTrain.zeros((4, 6, 5), (2, 3, 2), (1, 2, 2, 1))
+        >>> y = x.widened(n=5, r=4)
+        >>> print((x.n, x.r), (y.n, y.r))
+        (3, 2) (5, 4)
+        >>> print(y.tucker_ranks.tolist(), y.tt_ranks.tolist())    # the ranks of x
+        [2, 3, 2] [1, 2, 2, 1]
+        """
+        match_types(UniformTuckerTensorTrain.widened, locals())
+        return _from_data(ut3_operations.ut3_widened(self.data, n=n, r=r))
+
     # ----------------------------------------------------------------- stacking
     def unstack(self):  # an array-like tree (shaped like C) of unstacked UT3s
         """Unstack into an array-like tree (shaped like ``stack_shape``) of unstacked UT3s."""
@@ -2133,8 +2164,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
         Every leaf must share the SAME static layout -- ``shape`` and padded ``(N, n, r)`` (ranks/masks
         may differ; that is the point of a uniform stack). A mismatched pad used to die inside numpy
-        with an inhomogeneous-shape error; re-pad first (``from_t3(x, n=, r=)`` /
-        ``backend.algebra.ut3_operations.ut3_pad_ranks``)."""
+        with an inhomogeneous-shape error; bring the leaves to one width first
+        (:py:meth:`widened`; ``from_t3(x, N=)`` for ``N``)."""
         layouts = set()
         def _collect(u):
             layouts.add((tuple(u.shape), u.d, u.N, u.n, u.r))
@@ -2143,8 +2174,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         if len(layouts) > 1:
             raise ValueError(
                 'UniformTuckerTensorTrain.stack: every leaf must share the same static layout '
-                '(shape, d, N, n, r); got %s. Ranks may vary, padded sizes may not -- re-pad first '
-                '(from_t3(x, n=, r=) or backend.algebra.ut3_operations.ut3_pad_ranks).'
+                '(shape, d, N, n, r); got %s. Ranks may vary, padded sizes may not -- widen the '
+                'narrower ones first: x.widened(n=, r=), or from_t3(x, N=) for N.'
                 % sorted(layouts))
         tk, tt, shape, masks = ut3_operations.ut3_stack(data_tree)
         return UniformTuckerTensorTrain(tk, tt, shape, UT3Masks(*masks))

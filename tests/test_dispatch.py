@@ -3139,6 +3139,7 @@ class TestDispatch(unittest.TestCase):
         # t3svd at FIXED max-ranks -> static shapes -> jit-able; output ut3 masks stay concrete
         self.assert_jit_uniform(
             lambda u: u.t3svd(max_tucker_ranks=2, max_tt_ranks=2)[0], ux, returns_ut3=True)
+        self.assert_jit_uniform(lambda u: u.widened(n=u.n + 1, r=u.r + 2), ux, returns_ut3=True)
 
         # grouped (SF-T3) ut3svd / adjustment / residual under jit: the partition + masks are static
         # (closed over / aux), the supercores trace; output masks stay concrete; safe mode is skipped

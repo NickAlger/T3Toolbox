@@ -557,7 +557,7 @@ UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=3, r=2)
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=16, n=3, r=2)
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=16, n=8, r=5)
-ValueError: UniformTuckerTensorTrain.stack: every leaf must share the same static layout (shape, d, N, n, r); got [((10, 11, 12), 3, 12, 3, 2), ((10, 11, 12), 3, 12, 5, 3)]. Ranks may vary, padded sizes may not -- re-pad first (from_t3(x, n=, r=) or backend.algebra.ut3_operations.ut3_pad_ranks).
+ValueError: UniformTuckerTensorTrain.stack: every leaf must share the same static layout (shape, d, N, n, r); got [((10, 11, 12), 3, 12, 3, 2), ((10, 11, 12), 3, 12, 5, 3)]. Ranks may vary, padded sizes may not -- widen the narrower ones first: x.widened(n=, r=), or from_t3(x, N=) for N.
 ```
 
 Pad up, to the larger of the two sizes: here, pad `y` like `x`. Padding below an object's ranks

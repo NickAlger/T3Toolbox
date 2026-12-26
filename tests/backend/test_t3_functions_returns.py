@@ -82,7 +82,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
                 (ut3ops.ut3_squash_tails,        ut3ops.ut3_squash_tails),
                 (ut3ops.ut3_corewise_add,        lambda x: ut3ops.ut3_corewise_add(x, x[:2])),
                 (ut3ops.ut3_pushforward,         lambda x: ut3ops.ut3_pushforward(x, x[:2])),
-                (ut3ops.ut3_pad_ranks,           lambda x: ut3ops.ut3_pad_ranks(x, 9, 6)),
+                (ut3ops.ut3_widened,             lambda x: ut3ops.ut3_widened(x, 9, 6)),
                 (ut3ops.ut3_segment,             lambda x: ut3ops.ut3_segment(x, 0, 2)),
                 (ut3ops.ut3_segment,             lambda x: ut3ops.ut3_segment(x, 1)),
                 (ut3ops.ut3_reverse,             ut3ops.ut3_reverse),

@@ -7,6 +7,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **`ut3_operations.ut3_pad_ranks` is `ut3_widened`**; `n` and `r` may be left out.
 - **A full weight has no sample axes.** It is one number per measured number of one sample, the same for every sample: `F + C + (N_i,)` for a probe, `F + C` for an
   apply, `C` for entries, in the batches, `sampling_variables` and the data metrics. Weights that differ from sample to sample are removed: rescale the sample instead,
   for an apply one of its vectors and its data by `s`, for a probe with `d >= 2` every vector by `s^(1/(d-1))` and its data by `s`
@@ -549,6 +550,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Added
 
+- **`UniformTuckerTensorTrain.widened(n=, r=)`**: the same uniform T3 at larger padded widths.
 - **`sampling_variables` can split its samples over several devices**: with `mesh=mesh`, a `jax.sharding.Mesh`, the first axis of the
   sample stack `W` is split over the devices. Each works on its own samples, the sums are added up, and what keeps `W` stays where
   its samples are. No sample is moved: an array laid out otherwise raises (inside `jax.jit` this cannot be checked).

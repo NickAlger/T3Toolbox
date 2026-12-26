@@ -699,7 +699,7 @@ def _absorb_boundary_matrices(x, y, left_boundary, right_boundary):  # uniform T
     if isinstance(left_boundary, str) and isinstance(right_boundary, str):
         return x, y, left_boundary, right_boundary
     r = max(x[1].shape[-1], y[1].shape[-1])
-    x, y = (ut3_operations.ut3_pad_ranks(z, z[0].shape[-2], r) for z in (x, y))
+    x, y = (ut3_operations.ut3_widened(z, z[0].shape[-2], r) for z in (x, y))
     xnp, _, _ = get_backend(True, tree_contains_jax((x[:2], left_boundary, right_boundary)))
     tk, tt = ut3_masking.ut3_apply_masks(x)
     bonds, bonds_y = np.array(x[3][1]), y[3][1]                          # host
@@ -865,8 +865,8 @@ def _corewise_inputs(
         return _masked_core_pair(z), _masked_core_pair(theta), 'ones'
     xnp, _, _ = get_backend(True, tree_contains_jax((z[:2], theta[:2], left_boundary, right_boundary)))
     r = max(z[1].shape[-1], theta[1].shape[-1])
-    z = ut3_operations.ut3_pad_ranks(z, z[0].shape[-2], r)
-    theta = ut3_operations.ut3_pad_ranks(theta, theta[0].shape[-2], r)
+    z = ut3_operations.ut3_widened(z, z[0].shape[-2], r)
+    theta = ut3_operations.ut3_widened(theta, theta[0].shape[-2], r)
     z_tk, z_tt = _masked_core_pair(z)
     Q_L = xnp.asarray(ut3_zipper_boundary(left_boundary, z[3][1][0], theta[3][1][0], 'left', z_tt))
     Q_R = xnp.asarray(ut3_zipper_boundary(right_boundary, z[3][1][-1], theta[3][1][-1], 'right', z_tt))

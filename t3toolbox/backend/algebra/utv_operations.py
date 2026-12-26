@@ -531,7 +531,7 @@ def utv_retract(
     # dims (the docstring's promise, and what the optimizers' loop-invariant masks need) -- a slack-padded
     # x0 (from_t3(x, n=, r=) above the real ranks) used to crash every uniform manifold optimizer at step 2.
     # The last bond is the right leg, which is R's and may be wider than L's padding.
-    return ut3_operations.ut3_pad_ranks(new_data, frame_data[0].shape[-2],
+    return ut3_operations.ut3_widened(new_data, frame_data[0].shape[-2],
                                         max(frame_data[2].shape[-1], new_data[1].shape[-1]))
 
 
