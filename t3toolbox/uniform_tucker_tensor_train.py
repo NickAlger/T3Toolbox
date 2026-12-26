@@ -998,6 +998,20 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """Refused (``TypeError``), as :py:meth:`__add__` is: ``x.direct_sum(-y)`` is the difference."""
         _refuse_sum('UniformTuckerTensorTrain.__sub__', self, other, 'x.direct_sum(-y)')
 
+    def __radd__(
+            self,
+            other: object,
+    ) -> NoReturn:
+        """Refused (``TypeError``), as :py:meth:`__add__` is; the builtin ``sum`` comes here, with ``0`` on the left."""
+        _refuse_sum('UniformTuckerTensorTrain.__radd__', self, other, 'x.direct_sum(y)')
+
+    def __rsub__(
+            self,
+            other: object,
+    ) -> NoReturn:
+        """Refused (``TypeError``), as :py:meth:`__sub__` is."""
+        _refuse_sum('UniformTuckerTensorTrain.__rsub__', self, other, 'x.direct_sum(-y)')
+
     def direct_sum_stack(
             self,
             axis: Union[int, Sequence[int], None] = None,  # stack axis or axes to sum over. None: the whole stack
@@ -2385,7 +2399,7 @@ def _refuse_sum(
     cv._refuse_tensor_arithmetic(other, 'x + v, x - v')
     t3._refuse_other_layer(who, x, other)
     if not isinstance(other, UniformTuckerTensorTrain):
-        raise TypeError('%s: a uniform T3 has no + or -, and %s, which stands for one, takes a UniformTuckerTensorTrain; got %s. '
+        raise TypeError('%s: a uniform T3 has no + or -, nor sum([x, y]). Write %s, which takes a UniformTuckerTensorTrain; got %s. '
                         'The ragged layer adds a number or a dense tensor to a T3: x.to_t3().' % (who, call, type(other).__name__))
     raise TypeError('%s: a sum keeps the boundary legs and widens the bonds, and the legs of a uniform T3 are as wide as its bonds. '
                     '%s joins the legs, and closed with ones, the default, it is the result you want. Where x and y stand in an environment, close '

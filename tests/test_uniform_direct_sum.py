@@ -138,9 +138,11 @@ class TestDirectSum(unittest.TestCase):
             with self.assertRaisesRegex(TypeError, r'direct_sum(.|\n)*squash_tails'):
                 f()
         for other in (1.5, None, np.ones(SHAPE)):
-            for f in (lambda: x + other, lambda: x - other):
-                with self.assertRaisesRegex(TypeError, 'takes a UniformTuckerTensorTrain'):
+            for f in (lambda: x + other, lambda: x - other, lambda: other + x, lambda: other - x):
+                with self.assertRaisesRegex(TypeError, r'direct_sum(.|\n)*takes a UniformTuckerTensorTrain'):
                     f()
+        with self.assertRaisesRegex(TypeError, r'sum\(\[x, y\]\)\. Write x\.direct_sum\(y\)'):
+            sum([x, y])
 
 
 class TestAllclose(unittest.TestCase):
