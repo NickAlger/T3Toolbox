@@ -97,6 +97,16 @@ All notable changes to T3Toolbox are documented here. The format follows
   any more**: call `ut3_masking.ut3_require_same_slots`, now public, first; legs that do not fit are otherwise summed over the slots real in both, with no error.
   A gradient of `ut3_norm` or `ut3_inner` with respect to the supercores is not zero at all slots that are not real: mask it, or differentiate through the masking.
   `ut3_zipper_boundary` takes the stack and the two widths in place of the two end masks. The methods of `UniformTuckerTensorTrain` are as before, their refusals included.
+
+  And the derivatives of the inner product in the cores: `ut3_inner_product_corewise_transpose`, `ut3_precompute_inner_product_sweep`, `ut3_inner_product_corewise_hessian` and
+  `ut3_inner_product_corewise_hessian_from_sweep`. Mask `z`, `theta`, and a direction with the masks of `theta`; and mask the result with the masks of `theta`, for it is not zero at slots that
+  are not real. An `'open'` leg is as for `ut3_inner`. The sweep is the five arrays of the ragged `t3_precompute_inner_product_sweep` alone, no longer the supercores beside them.
+
+  ```python
+  mask = ut3_masking.ut3_apply_masks
+  K = ut3_linalg.ut3_inner_product_corewise_hessian(mask(z), mask(theta), mask((*directions, *theta[2:])))
+  K = mask((*K, *theta[2:]))                                                                      # was ut3_inner_product_corewise_hessian(z, theta, directions)
+  ```
 - **A full weight has no sample axes.** It is one number per measured number of one sample, the same for every sample: `F + C + (N_i,)` for a probe, `F + C` for an
   apply, `C` for entries, in the batches, `sampling_variables` and the data metrics. Weights that differ from sample to sample are removed: rescale the sample instead,
   for an apply one of its vectors and its data by `s`, for a probe with `d >= 2` every vector by `s^(1/(d-1))` and its data by `s`

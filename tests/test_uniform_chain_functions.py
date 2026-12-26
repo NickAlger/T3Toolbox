@@ -295,6 +295,27 @@ class TestTheSupercores(Case):
             with self.assertRaisesRegex(ValueError, 'left_boundary'):
                 ul.ut3_inner(x, x, np.ones((r, r + 1)))
 
+    def test_the_derivatives_of_the_inner_product(self):
+        """Paired with a direction ``q``: the gradient gives ``<z, D Phi[q]>``, and the Hessian along ``p`` gives ``<z, D^2 Phi[p, q]>``."""
+        pairing = lambda a, b, s: sum((x * y).sum(axis=tuple(range(s, y.ndim))) for cores in zip(a, b) for x, y in zip(*cores))      # site by site
+        for rng, d, C in self.cases():
+            theta = cores_of(rng, d, C)
+            for rz, K in ((r, ()), (r - 1, (3,)), (r + 2, (2, 3))):
+                z, p, q, S = cores_of(rng, d, C, n=n + 1, r=rz), cores_of(rng, d, K + C), cores_of(rng, d, K + C), K + C
+                Z = np.broadcast_to(dense(z), S + dense(z).shape[len(C):])
+                for legs in itertools.product(('ones', 'open', rng.standard_normal((rz, r)), rng.standard_normal(C + (rz, r))), repeat=2):
+                    if rz != r and 'open' in [b for b in legs if isinstance(b, str)]:
+                        for name, args in (('transpose', ()), ('hessian', (p,))):
+                            with self.assertRaisesRegex(ValueError, "is 'open' .* need one width; they are %d and %d slots wide" % (rz, r)):
+                                getattr(ul, 'ut3_inner_product_corewise_' + name)(z, theta, *args, *legs)
+                        continue
+                    gradient = ul.ut3_inner_product_corewise_transpose(z, theta, *legs)
+                    self.assert_close(pairing(gradient, q, len(S)), paired(Z, derivative(theta, q, S), d, *legs))
+                    Kp = ul.ut3_inner_product_corewise_hessian(z, theta, p, *legs)
+                    self.assert_close(pairing(Kp, q, len(S)), paired(Z, second_derivative(theta, p, q, S), d, *legs))
+                    sweep = ul.ut3_precompute_inner_product_sweep(z, theta, *legs)
+                    self.assert_equal_arrays(ul.ut3_inner_product_corewise_hessian_from_sweep(z, theta, p, sweep), Kp)
+
     def test_the_norm_of_a_difference(self):
         for rng, d, C in self.cases():
             x, y = cores_of(rng, d, C), cores_of(rng, d, C, n=n + 1)

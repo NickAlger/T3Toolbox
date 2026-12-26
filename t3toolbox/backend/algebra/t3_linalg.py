@@ -1136,8 +1136,7 @@ def t3_precompute_inner_product_sweep(
 
     **Polymorphic** over ragged core tuples and uniform supercores (``(d,)+C+(...)``: ``d``-prefixed grouped
     contractions, the zippers' uniform scan; each returned family is then one supercore). Mask-free by
-    contract: a uniform caller masks ``z`` and ``theta`` first
-    (:py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_precompute_inner_product_sweep`).
+    contract: a caller with masks masks ``z`` and ``theta`` first.
     """
     s = match_types(t3_precompute_inner_product_sweep, locals())
     _require_legs_agree('t3_precompute_inner_product_sweep', s, ('z', 'rZ'), ('core_pair', 'r'),
@@ -1278,8 +1277,8 @@ def t3_inner_product_corewise_hessian_from_sweep(
 
     **Polymorphic** like the sweep (uniform supercores in, supercores out, every core in one ``d``-prefixed
     contraction). Mask-free by contract: a second derivative multiplies a direction's padded slot into real
-    slots, so a uniform caller masks ``z``, ``theta`` AND ``theta_hat`` first and re-masks the output
-    (:py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep`).
+    slots, so a caller with masks masks ``z``, ``theta`` AND ``theta_hat`` first, and masks the output
+    (an example: :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep`).
     """
     s = match_types(t3_inner_product_corewise_hessian_from_sweep, locals())
     zB, G2, ZL, ZR, env = sweep

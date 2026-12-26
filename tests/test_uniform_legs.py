@@ -15,7 +15,7 @@ import unittest
 
 import numpy as np
 
-from _masking_caller import masked_sampling_variables
+from _masking_caller import inner_product_derivative, masked_sampling_variables
 import t3toolbox.fitting as fitting
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as opt
@@ -884,9 +884,9 @@ class TestWhereTwoLegsMeet(unittest.TestCase):
         'inner':              (lambda x, y: x.inner(y, *OPEN), OF_TWO_T3S, lambda x, X, Y: np.sum(X * Y)),
         'inner, the zipper':  (lambda x, y: x.inner(y, *OPEN, use_orthogonalization=False), OF_TWO_T3S, lambda x, X, Y: np.sum(X * Y)),
         # <x, Phi(y)> is linear in each of the 2d cores of y, so y with the gradient is 2d of it, and y with the Hessian of y 2d (2d - 1)
-        'its gradient':       (lambda x, y: paired(y, ut3_linalg.ut3_inner_product_corewise_transpose(x.data, y.data, *OPEN)),
+        'its gradient':       (lambda x, y: paired(y, inner_product_derivative(x.data, y.data, None, *OPEN)),
                                OF_TWO_T3S, lambda x, X, Y: 2 * x.d * np.sum(X * Y)),
-        'its Hessian':        (lambda x, y: paired(y, ut3_linalg.ut3_inner_product_corewise_hessian(x.data, y.data, y.supercores, *OPEN)),
+        'its Hessian':        (lambda x, y: paired(y, inner_product_derivative(x.data, y.data, y.supercores, *OPEN)),
                                OF_TWO_T3S, lambda x, X, Y: 2 * x.d * (2 * x.d - 1) * np.sum(X * Y)),
         'the difference':     (lambda x, y: ut3_linalg._ut3_difference_norm(*ut3_linalg._masked_to_meet(x.data, y.data, *OPEN, 'f')[:2]), OF_TWO_T3S, lambda x, X, Y: np.linalg.norm(X - Y)),
         'allclose':           (lambda x, y: x.allclose(y, *(0.0, 1e9) + OPEN), OF_TWO_T3S, lambda x, X, Y: 1.0),

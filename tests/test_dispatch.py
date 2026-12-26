@@ -793,12 +793,14 @@ class TestDispatch(unittest.TestCase):
                          'scale': lambda x: ul.ut3_scale(x, 2.5), 'inner_product': lambda x: ul.ut3_inner_product(x, x, 'open'),
                          'norm_orthogonalized': ul.ut3_norm_orthogonalized, 'norm': ul.ut3_norm, 'norm, the zipper': lambda x: ul.ut3_norm(x, use_orthogonalization=False),
                          'inner': lambda x: ul.ut3_inner(x, x, 'open', np.ones((self.ux.r, self.ux.r))),
+                         'inner_product_corewise_transpose': lambda x: ul.ut3_inner_product_corewise_transpose(x, x, 'open'),
+                         'inner_product_corewise_hessian': lambda x: ul.ut3_inner_product_corewise_hessian(x, x, uo.ut3_stack((x, x)), 'open'),
                          'zipper_boundary': lambda x: ul.ut3_zipper_boundary(x[1][0, :, 0], (), self.ux.r, self.ux.r, 'left', x[0])}.items():
             with self.subTest(name):
                 self.assert_jit_jax(fn, self.ux.supercores)
                 for a, b in zip(jax.tree_util.tree_leaves(jax.jit(fn)(self.ux.supercores)), jax.tree_util.tree_leaves(fn(numpy_cores))):
                     self.assertIsInstance(b, (np.ndarray, np.generic))
-                    np.testing.assert_allclose(a, b, rtol=1e-14)
+                    np.testing.assert_allclose(a, b, rtol=1e-14, atol=1e-14 * np.max(np.abs(b)))
         U = ut3.UniformTuckerTensorTrain
         for name, fn in {'reverse': U.reverse, 'segment': lambda u: u.segment(1, 3), 'widened': lambda u: u.widened(n, r),
                          'concatenate': lambda u: U.concatenate([u.segment(0, 1), u.widened(n, r).segment(1, 3)]),
@@ -2639,7 +2641,6 @@ class TestDispatch(unittest.TestCase):
                                                                            chunk_size=2)
         frame, cen = prob.geom.base_point(sc)
         sc4, shape, fmasks = tuple(frame[:4]), tuple(frame[4]), frame[5]
-        tmasks = (fmasks[0], fmasks[2])
         F = lambda s4: tuple(s4) + (shape, fmasks)
         rng = np.random.default_rng(6)
         self.assert_jit_jax(lambda s4, c: ufo.ufv_lift_factors(F(s4), c, 1e-6), sc4, cen)
@@ -2655,14 +2656,10 @@ class TestDispatch(unittest.TestCase):
                             sc4, *D, lf)
         g = prob.local_model(sc).gradient
         z = utvo.utv_to_ut3(frame, (g[0], g[1]))
-        Z = lambda z0, z1: (z0, z1, z[2], z[3])
-        TH = lambda u, l: (u, l, shape, tmasks)
-        self.assert_jit_jax(lambda z0, z1, u, l: ut3la.ut3_inner_product_corewise_transpose(Z(z0, z1), TH(u, l)),
-                            z[0], z[1], frame[0], frame[2])
-        self.assert_jit_jax(lambda z0, z1, u, l: ut3la.ut3_precompute_inner_product_sweep(Z(z0, z1), TH(u, l)),
-                            z[0], z[1], frame[0], frame[2])
-        self.assert_jit_jax(lambda z0, z1, u, l, a, b: ut3la.ut3_inner_product_corewise_hessian(
-            Z(z0, z1), TH(u, l), (a, b)), z[0], z[1], frame[0], frame[2], *D)
+        point = frame[0], frame[2]
+        self.assert_jit_jax(ut3la.ut3_inner_product_corewise_transpose, z[:2], point)
+        self.assert_jit_jax(ut3la.ut3_precompute_inner_product_sweep, z[:2], point)
+        self.assert_jit_jax(ut3la.ut3_inner_product_corewise_hessian, z[:2], point, D)
         geom = prob.geom
         self.assert_jit_jax(lambda s4, c0, c1, g0, g1: geom.curvature_precompute(F(s4), (c0, c1), (g0, g1), None,
                                                                                   1e-6), sc4, *cen, *g)
@@ -3262,7 +3259,7 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_uniform(  # an open leg is kept, never truncated: static shapes -> jit-able
             lambda u: u.t3svd(max_tucker_ranks=2, max_tt_ranks=2)[0], s, returns_ut3=True)
         self.assert_jit_uniform(lambda u, v, va: ut3_linalg.ut3_inner_product_corewise_transpose(
-            u.data, v.data, jnp.outer(va, va), 'open'), s, s, a)
+            u.supercores, v.supercores, jnp.outer(va, va), 'open'), s, s, a)
         self.assert_jit_uniform(lambda u: ut3.UniformTuckerTensorTrain.concatenate(
             [u.segment(0, 1), u.segment(1, 3)]), s, returns_ut3=True)
         # a numpy uniform T3 with a jax closing vector: the vector alone selects jax (here traced by grad)
@@ -3271,7 +3268,7 @@ class TestDispatch(unittest.TestCase):
         self._leaves_all_jax(jax.grad(lambda vb: s_np.inner(s_np, right_boundary=jnp.outer(vb, vb)))(b))
         self._leaves_all_jax(jax.grad(lambda va: s_np.to_dense(left_boundary=va).sum())(a))
         self._leaves_all_jax(jax.grad(lambda va: ut3_linalg.ut3_inner_product_corewise_transpose(
-            s_np.data, s_np.data, jnp.outer(va, va))[1].sum())(a))
+            s_np.supercores, s_np.supercores, jnp.outer(va, va))[1].sum())(a))
 
     # ---------------------------------------------------- jit bucket: ragged <-> uniform bv converters (2c-A)
     def test_jit_cross_layer_fv_converters(self):

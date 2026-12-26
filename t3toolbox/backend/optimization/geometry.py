@@ -157,7 +157,7 @@ def t3_alias_tied_tucker_factors(
 class ManifoldCurvatureData:
     """The per-frame data of the exact Riemannian Hessian's curvature term on the manifold geometry, built
     by :py:meth:`ManifoldGeometryOps.curvature_precompute` once per local model (beside the sampling sweep) --
-    or, with the same fields supercore-valued (``point`` and ``z`` as plain-UT3 ``.data``), by
+    or, with the same fields supercore-valued (``point`` and ``z`` as plain-UT3 ``.data``, masked), by
     :py:meth:`UniformManifoldGeometryOps.curvature_precompute`.
 
     As a jax pytree every array is a leaf (the treedef's aux is the value-hashed static skeleton), so a new
@@ -1199,7 +1199,7 @@ def _uniform_manifold_curvature_data(
     :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors`, and ``misfit_riemannian_gradient``
     the tied gradient),
     the point's cores (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`, the layout of the lift's
-    output), ``grad f`` as a doubled-rank uniform T3 ``z`` (masked once) and its inner-product sweep against the point,
+    output), ``grad f`` as a doubled-rank uniform T3 ``z`` and its inner-product sweep against the point (both masked here, once),
     and the real-slot ``sigma_min``. The fields are the ragged :py:class:`ManifoldCurvatureData`'s, supercore-valued;
     ``point`` and ``z`` are plain-UT3 ``.data`` (their masks ride as static structure under jax). The frame's
     boundary legs must have size 1, as for the ragged twin."""
@@ -1210,10 +1210,11 @@ def _uniform_manifold_curvature_data(
     else:
         lift_factors = ufv_operations.ufv_tied_lift_factors(frame_data, centers, curvature_damping, shared_data)
     z = utv_ops.utv_to_ut3(frame_data, tuple(misfit_riemannian_gradient))
-    z = tuple(ut3_masking.ut3_apply_masks(z)) + (z[2], z[3])
+    z = (*ut3_masking.ut3_apply_masks(z), *z[2:])
     shape, *point_masks = ufv_masking.ufv_point_cores_masks((frame_data[4], *frame_data[5]))
-    point = ufv_operations.ufv_point_cores(frame_data[:4], centers) + (shape, tuple(point_masks))
-    z_sweep = ut3_linalg.ut3_precompute_inner_product_sweep(z, point)
+    point = (*ufv_operations.ufv_point_cores(frame_data[:4], centers), shape, tuple(point_masks))
+    point = (*ut3_masking.ut3_apply_masks(point), *point[2:])
+    z_sweep = ut3_linalg.ut3_precompute_inner_product_sweep(z[:2], point[:2])
     return ManifoldCurvatureData(lift_factors, point, z, z_sweep,
                                  _uniform_lift_sigma_min(lift_factors, frame_data[5]))
 
@@ -1942,12 +1943,13 @@ class UniformManifoldGeometryOps(GeometryOps):
         Annotated[NDArray, Spec(space='X*', shape='(d,)+K+C+(rG, nD, rG)', real='(mrG[i], mnD[i], mrG[i+1])')],
     ]:  # K_{grad f} theta_hat: a covector of the core space
         """``K_{grad f} theta_hat`` at the point the curvature data holds, on bare supercore pairs: the uniform T3-T3
-        two-hole (:py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep`), which
-        masks ``z``, the point and ``theta_hat`` with their masks and re-masks its output. The frame is orthonormal, as for the
-        ragged twin."""
+        two-hole (:py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep`),
+        ``theta_hat`` and the result masked with the masks of that point. The frame is orthonormal, as for the ragged twin."""
         match_types(UniformManifoldGeometryOps.tangential_curvature, locals())
-        return ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep(
-            curvature_data.z, curvature_data.point, core_directions, curvature_data.z_sweep)
+        z, point = curvature_data.z, curvature_data.point
+        masked = lambda pair: ut3_masking.ut3_apply_masks((*pair, *point[2:]))         # shaped like the point's cores
+        return masked(ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep(
+            z[:2], point[:2], masked(core_directions), curvature_data.z_sweep))
 
 
 def _uniform_additive_retraction(

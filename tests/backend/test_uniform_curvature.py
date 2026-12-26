@@ -69,7 +69,7 @@ import _curvature_oracles as oracles
 import t3toolbox.backend.sampling.probing as probing
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
-from _masking_caller import dense_of
+from _masking_caller import dense_of, inner_product_derivative
 import _fits as F                   # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
 
 # Per case: the ragged structures of the stack elements (one -> C = (); two, of different ranks -> C = (2,)).
@@ -419,7 +419,7 @@ class TestUniformLift(unittest.TestCase):
 
 class TestUniformInnerProductTwoHole(unittest.TestCase):
     """The uniform T3-T3 term (``ut3_inner_product_corewise_*``): per element the ragged one-hole / sweep /
-    two-hole on a varying-rank stack, exact output masks, garbage in ``z``, ``theta`` and ``theta_hat`` ignored;
+    two-hole on a varying-rank stack, called by one who masks: exact output masks, garbage in ``z``, ``theta`` and ``theta_hat`` ignored;
     and the direction mask is load-bearing (negative control)."""
 
     def _stack_ut3(self, cores_list, dims):
@@ -446,24 +446,21 @@ class TestUniformInnerProductTwoHole(unittest.TestCase):
                     shapes = lambda c: ([u.shape for u in thetas[c][0]], [g.shape for g in thetas[c][1]])
                     D_r = [tuple(_ragged_slices(D[j], K, n, lambda cc, j=j: shapes(cc)[j])[c] for j in range(2))
                            for c in range(n)]
-                    out = ut3la.ut3_inner_product_corewise_hessian(Z, TH, D)
+                    out = inner_product_derivative(Z, TH, D)
                     for j in range(2):
                         _compare(self, out[j],
                                  lambda c, j=j: t3la.t3_inner_product_corewise_hessian(zs[c], thetas[c], D_r[c])[j],
                                  K, n, 'two-hole %d' % j)
-                    grad = ut3la.ut3_inner_product_corewise_transpose(Z, TH)
+                    grad = inner_product_derivative(Z, TH)
                     for j in range(2):
                         _compare(self, grad[j], lambda c, j=j: t3la.t3_inner_product_corewise_transpose(
                             zs[c], thetas[c])[j], (), n, 'one-hole %d' % j)
                     dZ = _dirty_ut3(Z[:2], Z[2], Z[3], seed=1) + Z[2:]
                     dTH = _dirty_ut3(TH[:2], TH[2], TH[3], seed=2) + TH[2:]
-                    again = ut3la.ut3_inner_product_corewise_hessian_from_sweep(
-                        dZ, dTH, D, ut3la.ut3_precompute_inner_product_sweep(dZ, dTH))
+                    again = inner_product_derivative(dZ, dTH, D)
                     self.assertTrue(all(np.array_equal(a, b) for a, b in zip(out, again)), 'garbage leaked')
                     if n == 1 and not K and len(structs[0][0]) > 1:      # negative control: the mask matters
-                        bare = t3la.t3_inner_product_corewise_hessian_from_sweep(
-                            ut3mask.ut3_apply_masks(Z), ut3mask.ut3_apply_masks(TH), D,
-                            ut3la.ut3_precompute_inner_product_sweep(Z, TH)[2])   # the kernel's sweep
+                        bare = ut3la.ut3_inner_product_corewise_hessian(ut3mask.ut3_apply_masks(Z), ut3mask.ut3_apply_masks(TH), D)
                         masked = ut3mask.ut3_apply_masks(bare + TH[2:])
                         self.assertFalse(np.allclose(masked[1], out[1]), 'an unmasked direction went unnoticed')
 

@@ -28,7 +28,9 @@ import t3toolbox.safety as safety
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ut3_orthogonalization as ut3_orthogonalization
+from _masking_caller import inner_product_derivative
 
 UT3 = ut3.UniformTuckerTensorTrain
 
@@ -335,8 +337,7 @@ class TestCorewiseTransposeAndHessian(_Case):
             for left, right in self.boundary_choices(theta):
                 z = self.gappy_sum(shape, tk, tt, C, extra=2 if 'open' in (_kind(left), _kind(right)) else 4)    # wider than theta where it may be
                 with self.subTest(shape=shape, C=C, left=_kind(left), right=_kind(right)):
-                    g = ut3_linalg.ut3_inner_product_corewise_transpose(z.data, theta.data, *_wide_between(z, theta, left, right))
-                    h = ut3_linalg.ut3_inner_product_corewise_hessian(z.data, theta.data, directions, *_wide_between(z, theta, left, right))
+                    g, h = (inner_product_derivative(z.data, theta.data, along, *_wide_between(z, theta, left, right)) for along in (None, directions))
                     for c in np.ndindex(*C):
                         zc, tc = _ragged(z, c).data, _ragged(theta, c).data
                         dc = _gather(directions[0], directions[1], theta.shape, *theta.masks.data, c=c)
@@ -375,7 +376,7 @@ class TestHandBuiltMasks(_Case):
         z, theta = self.hand_built(), self.hand_built()
         for left, right in self.boundary_choices(theta):
             with self.subTest(left=_kind(left), right=_kind(right)):
-                g = ut3_linalg.ut3_inner_product_corewise_transpose(z.data, theta.data, *_wide_between(z, theta, left, right))
+                g = inner_product_derivative(z.data, theta.data, None, *_wide_between(z, theta, left, right))
                 ref = t3_linalg.t3_inner_product_corewise_transpose(_ragged(z).data, _ragged(theta).data, _between(left), _between(right))
                 got = _gather(g[0], g[1], theta.shape, *theta.masks.data)
                 for A, B in zip(got[0] + got[1], ref[0] + ref[1]):
@@ -431,10 +432,12 @@ class TestSweepCarriesItsBoundary(_Case):
         z = self.gappy_sum((4, 5, 6), (2, 3, 2), (2, 3, 3, 2), ())
         directions = (self.rng.standard_normal(theta.tucker_supercore.shape),
                       self.rng.standard_normal(theta.tt_supercore.shape))
+        cores = z.apply_masks().supercores, theta.apply_masks().supercores
+        masked_directions = ut3_masking.ut3_apply_masks((*directions, *theta.data[2:]))
         for left, right in self.boundary_choices(theta):
             with self.subTest(left=_kind(left), right=_kind(right)):
-                sweep = ut3_linalg.ut3_precompute_inner_product_sweep(z.data, theta.data, *_wide_between(z, theta, left, right))
-                h = ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep(z.data, theta.data, directions, sweep)
+                sweep = ut3_linalg.ut3_precompute_inner_product_sweep(*cores, *_wide_between(z, theta, left, right))
+                h = ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep(*cores, masked_directions, sweep)
                 ref = t3_linalg.t3_inner_product_corewise_hessian(
                     _ragged(z).data, _ragged(theta).data,
                     _gather(directions[0], directions[1], theta.shape, *theta.masks.data), _between(left), _between(right))

@@ -65,8 +65,6 @@
   "t3toolbox.backend.algebra.uniform_augmented_frames:ufv_augmented_frame": "intended: the frame's true stores are those of the target ranks, by compute_orthogonal_representation_ranks (per stack element, so the ranks bind no family); its padded widths are the split plus tucker_block and tt_block",
   "t3toolbox.backend.algebra.uniform_augmented_frames:ufv_compact_frame": "intended: the same ranks with their real slots moved to the front, so new masks",
   "t3toolbox.backend.algebra.uniform_augmented_frames:utv_align_augmented_frame": "intended: the output frame's stores new_nD and so on, the frame's own or those of the output ranks by compute_orthogonal_representation_ranks",
-  "t3toolbox.backend.algebra.ut3_linalg:_corewise_inputs": "intended: both padded to one width, so new masks; the note says which",
-  "t3toolbox.backend.algebra.ut3_linalg:ut3_precompute_inner_product_sweep": "intended: as _corewise_inputs, whose arrays it holds",
   "t3toolbox.backend.algebra.ut3_masking:_real_slots_first": "intended: mm and mq are new masks, with as many real slots as mn and mr",
   "t3toolbox.backend.algebra.ut3_masking:ut3_direct_sum_stack_masks": "intended: the masks of the elements summed, joined end to end, the legs too; the note says it, the language has no arithmetic",
   "t3toolbox.backend.algebra.ut3_masking:ut3_reverse_masks": "intended: the sizes in the other order; the note says it, the language has no d-1-i",
