@@ -144,14 +144,36 @@ CI). After any fix of your own, run `tools/run_gate.sh -n 4 affected`.
 **Written for a session that starts after a compaction (2026-12-26, evening): this section is complete on its own.**
 
 1. **Piece 2f is done and verified** (the state table). CI on its commits (`08218a1b5`) was running when this was written: read it with `gh run list --branch uniform-masks`.
-2. **Piece 2g is with an implementer** (launched 2026-12-26 after 2f was verified; its report arrives as a message; if it
-   never does, read `git log` on `uniform-masks`). Its brief: one comparison function for two end masks that meet (equal widths,
-   then equal real slots: corrected by two messages after the maintainer outlawed unequal widths); the sites: `ut3_zipper_boundary` with `'open'` and its callers,
-   `allclose` with open legs, `project_ambient` (which must now refuse both `v.to_ut3()` and `v.to_ut3_on_point_legs()` against the tangent's own frame, by width; `transport` handles the width inside),
-   transport, and a sweep of every other function of two masked objects with a verdict each; tests in
-   `tests/test_uniform_legs.py`; `docs/boundary_legs.md`, `docs/naming_conventions.md` line 245, the changelog. Not in it: the
-   orientation of frame legs (report only). When it reports: verify as 2f was verified (the tests of legs, direct sums, widths
-   and the uniform manifold; the refusal and the accepted case seen directly), then push and read CI.
+2. **Piece 2g is PAUSED, and the working tree holds its uncommitted changes (2026-12-26). Do not commit, revert or
+   push them, and do not start the implementer again, until the maintainer has answered the question on widths.**
+   - What happened: the piece was briefed with "widths may differ"; the maintainer then ruled "we should outlaw unequal
+     widths"; the implementer was corrected (two messages) and rewrote the code for equal widths; the orchestrator
+     reported what that costs (a tangent's T3, twice as wide, cannot meet its own frame) and the maintainer said "we need
+     to pause right now and sort this out". The implementer was stopped and reported.
+   - The question put to him: **is a width the size of a leg ("width is size": equal widths required, the caller widens),
+     or storage ("width is storage": a slot that is not stored holds no pin; two legs fit when their pins are at the same
+     slot numbers; with no mask every slot is real, so bare chains of two widths still do not fit)?** The orchestrator
+     recommended storage. No answer yet.
+   - The tree: uncommitted edits in `t3toolbox/backend/algebra/` (`ut3_masking.py`, `ut3_linalg.py`, `ut3_operations.py`,
+     `ufv_operations.py`, `utv_operations.py`, `uniform_augmented_frames.py`), `t3toolbox/manifold.py`,
+     `uniform_tangent_vectors.py`, `uniform_tucker_tensor_train.py`, four test files, `CHANGELOG.md`, three docs pages and
+     `steps/S2.md`. The CODE is for equal widths; the TESTS and DOCS are still for "widths may differ", so
+     `tests/test_uniform_legs.py` fails in the tree (90 failures with subtests in the files that project, transport, join
+     or take inner products). Under the first rule the file passed (42 tests); that version of the code was never
+     committed. The comparison is `ut3_masking.ut3_require_same_slots` (internal): widths first, then real slots.
+   - What equal widths cost, found by the implementer: (1) a tangent's own T3 cannot be projected at its own frame, in
+     either form; (2) a T3 wider than the frame cannot be projected there (way round: remake the frame from the point
+     widened); (3) a frame with `rL != rR` in width accepts no uniform T3; (4) `ufv_aligned_augmented_frame` can no longer
+     be given `MANIFOLD.project_ambient` as its projection, as the docs show, and a hint wider than the loop's frame has
+     no public way (the library's own tests use such hints); (5) a user of raw `.data` has no public transport: the
+     documented recipe `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3_on_point_legs(...))` is refused. Four
+     how-do-I programs fail under it. `transport` itself was kept working through a private projection that drops the
+     unreal slots of the tangent's T3.
+   - When he answers: resume the same implementer (a message to it resumes it from its transcript) with the settled
+     rule; then verify as 2f was verified, push, read CI.
+   - Unpushed, held so as not to cancel the CI run on 2f: `148f0b78f` (the project guide's new section, the
+     maintainer's text) and `5b81c83e2` (notes). CI on 2f (`08218a1b5`): the older environment, the examples and the docs
+     passed; the newer environment was still running.
 3. **The two models into the library** (the maintainer, 2026-12-26: "these mental models may be broadly useful to record
    in the library itself and not just your memories. Perhaps CLAUDE.md in the architecture section, or perhaps in
    docs/contributor?"). **State 2026-12-26: the wording is with him.** He asked for it in `CLAUDE.md`, framed around boundaries and how cores or subnetworks connect, short, as ideas to reason with and not rules, without the environment paragraph (already there). The orchestrator wrote it into the file before showing him, was stopped, and undid it: **nothing goes into `CLAUDE.md` until he approves the wording.** The second draft he has not yet answered is a section "Connecting cores and subnetworks" with two parts, "Do these two legs fit?" (arrows; pins) and "What should an operation do at the end of a chain?" (cut in two). The first note was: propose to him, before writing: one short paragraph in `CLAUDE.md` beside "A chain is a segment in
