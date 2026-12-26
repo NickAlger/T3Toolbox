@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>U25, step 1: widths are never chosen from the values of a mask</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>U25, step 1: widths are never chosen from the values of a mask</h1>
+<p class="meta">For Nick. 2026-12-26. The first of the plan's eight steps (<a href="../PLAN.html">PLAN.html</a>, rule R4),
+built on the branch <code>uniform-masks</code> by two implementers and checked by me.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing; this is for reading. Three choices you might have made
+differently are in the last table but one.</p>
+
+<h2>Summary</h2>
+<p>Every uniform function now returns arrays whose widths come from its inputs' widths and explicit integers. The
+uniform T3-SVD, the rank-adjustment sweep, the retraction and <code>uniform_minimal</code> keep their widths; the
+augmented frame's new block has a given width; <code>augmented_start</code> takes its widths from the point it is
+given. Making arrays wider or narrower is now something a caller asks for, with <code>widened</code> and
+<code>narrowed</code>. Three commits; the whole suite and the docs pass on CI in both environments at
+<code>3aa4b11a5</code>.</p>
+
+<h2>What was built</h2>
+<table>
+<thead><tr><th>Commit</th><th>What</th></tr></thead>
+<tbody>
+<tr><td><code>86e863886</code></td><td><code>ut3_pad_ranks</code> is <code>ut3_widened</code>; the method <code>UniformTuckerTensorTrain.widened(n=, r=)</code>.</td></tr>
+<tr><td><code>8552e4940</code></td><td><code>ut3svd</code>, its left-to-right reduction and <code>ut3_rank_adjustment_sweep</code> return the input's widths, the shared-factor path too; singular values come back at the widths, zero past the ranks. The sweep no longer leaves entries beyond its output ranks. <code>utv_retract</code> cuts back to the frame's widths itself. <code>uniform_minimal</code> keeps its widths, as its docstring said. New: <code>ut3_narrowed</code> and the method <code>narrowed(n=, r=)</code>, which refuses to drop a real slot.</td></tr>
+<tr><td><code>3aa4b11a5</code></td><td><code>ufv_augmented_frame</code> and <code>UT3BasePoint.augmented</code> take <code>tucker_block=</code> and <code>tt_block=</code>, by default the old block's widths. The aligning pass keeps the widths it is given. <code>augmented_start</code> uses the widths of <code>x_old</code> and refuses a target rank above them. The seeds are unchanged: against the commit before, hint-free starts agree to 1e-16 and aligned movements to 5e-15.</td></tr>
+</tbody>
+</table>
+
+<h2>How to see it working</h2>
+<pre><code>ux = UniformTuckerTensorTrain.from_t3(x, n=7, r=6)
+y, ss_tucker, ss_tt = ux.t3svd(max_tucker_ranks=(2, 2, 2), max_tt_ranks=(1, 2, 2, 1))
+(y.n, y.r)                      # (7, 6): the input's widths; before, (2, 2)
+ss_tucker.shape, ss_tt.shape    # (3, 7), (4, 6): zero past the ranks
+z = y.narrowed(n=2, r=2)        # the smaller arrays, when wanted; the same tensor
+y.narrowed(n=1)                 # ValueError: Tucker edge 0 has 1 real slot(s) past the width 1 ...
+
+fitting.augmented_start(MANIFOLD, batch, ux_at_tight_widths, (3, 3, 3), (1, 3, 3, 1))
+# ValueError: ... do not fit the padded widths of x_old, n=2 and r=2. Widen it first: x_old.widened(n=3, r=3).</code></pre>
+<p>The test file is <code>tests/test_uniform_widths.py</code>: for each function, over rank patterns at fixed widths
+(uneven, non-minimal, rank 1, gappy, a stack with uneven ranks, shared factors), the output shapes are the stated
+function of the input widths and do not vary with the masks, and the tensor is the one the ragged layer gives.</p>
+
+<h2>What a user sees</h2>
+<table>
+<thead><tr><th>Change</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td>The uniform <code>t3svd</code> and <code>rank_adjustment_sweep</code> return their input's widths.</td><td><code>.narrowed(n=, r=)</code> for the smaller arrays.</td></tr>
+<tr><td><code>augmented_start</code> on a uniform <code>x_old</code> packed at its own ranks, the zero tensor included, refuses to raise its largest rank.</td><td>Widen it first, or pack it with <code>n=</code>, <code>r=</code>; the message gives the call.</td></tr>
+<tr><td><code>UT3BasePoint.augmented</code> refuses an increase larger than the old width.</td><td>Give <code>tucker_block=</code>, <code>tt_block=</code>.</td></tr>
+<tr><td>A fit from a start of wasted rank runs at the start's widths.</td><td>Nothing; it does more arithmetic than before. Not measured.</td></tr>
+<tr><td>Experimental weights: <code>UT3FrameWeights.from_ut3weights(UT3Weights.from_ut3svd(x))</code> fits <code>x</code>'s frame only if <code>x.n &lt;= min(N, x.r**2)</code>.</td><td>Narrow <code>x</code> first; documented.</td></tr>
+<tr><td><code>ut3_pad_ranks</code> is gone from the backend.</td><td><code>ut3_widened</code>.</td></tr>
+</tbody>
+</table>
+
+<h2>Choices you might have made differently</h2>
+<table>
+<thead><tr><th>Choice</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>The names <code>widened</code> and <code>narrowed</code>, provisional until step 7's naming pass.</td><td>One function that sets the widths either way.</td><td>Low: about twenty occurrences.</td></tr>
+<tr><td>A point padded past its mode sizes (<code>n &gt; N</code>) came back from the retraction narrower than it went in, and the geometry refused the next step. The geometry's <code>retract</code>, and the rank-adjustment sweep, now widen back to the widths they were given.</td><td>Refuse such a point at the start.</td><td>Low.</td></tr>
+<tr><td>The aligned loop of the augmented start has no block arguments: it runs at the input's widths plus its oversampling, since the default block could not hold the oversampled ranks. The plan's "smaller static integer" for the aligned start is not offered.</td><td>Offer it; it would matter only for the cost of the augmentation, once a level.</td><td>Low; taken up in step 6.</td></tr>
+</tbody>
+</table>
+
+<h2>Noticed and left alone</h2>
+<table>
+<thead><tr><th>What</th><th>Where it goes</th></tr></thead>
+<tbody>
+<tr><td>On both layers, before this step: with shared factors at full Tucker rank, a random tangent's Tucker part is pure rounding, and safe mode's <code>retract</code> refuses it as untied.</td><td>U15.</td></tr>
+<tr><td>The extra run time of the aligned loop at its wider widths is not measured.</td><td>Step 6.</td></tr>
+<tr><td>From reading only: a direct backend call of the aligned loop with non-minimal target ranks and level widths below them could raise from inside the loop.</td><td>Step 6.</td></tr>
+</tbody>
+</table>
+
+<h2>What was run</h2>
+<table>
+<thead><tr><th>Check</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>CI at <code>3aa4b11a5</code>: the whole suite in both environments, the examples, the docs</td><td>passed</td></tr>
+<tr><td>By the implementers: the gate's tests chosen by coverage (1,396 and 748 tests, with their doctests and how-do-I pages), the docs check, the tests that coverage cannot see</td><td>passed, after one findings list was given the new functions</td></tr>
+<tr><td>By me: the new behaviour directly; <code>tests/test_uniform_widths.py</code>, the tests of the augmented start and of the uniform augmented frame</td><td>passed</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>
