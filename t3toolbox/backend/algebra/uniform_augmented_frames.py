@@ -431,6 +431,7 @@ def ufv_augmented_centers(
     >>> import t3toolbox.backend.algebra.ufv_conversions as ufvc
     >>> import t3toolbox.backend.algebra.ufv_operations as ufvo
     >>> import t3toolbox.backend.algebra.ut3_conversions as ut3c
+    >>> import t3toolbox.backend.algebra.ut3_masking as ut3m
     >>> import t3toolbox.backend.algebra.uniform_augmented_frames as upf
     >>> np.random.seed(0)
     >>> x_old = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1))
@@ -439,7 +440,8 @@ def ufv_augmented_centers(
     >>> frame, _split = upf.ufv_augmented_frame(old_frame, (3, 4, 3), (1, 3, 3, 1))
     >>> centers = upf.ufv_augmented_centers(old_centers, ufvm.ufv_coordinate_masks(old_frame[5]), frame)
     >>> shape, *masks = ufvm.ufv_point_cores_masks((frame[4], *frame[5]))
-    >>> bool(np.allclose(ut3c.ut3_to_dense((*ufvo.ufv_point_cores(frame[:4], centers), shape, tuple(masks))), x_old.to_dense()))
+    >>> cores = ut3m.ut3_apply_masks((*ufvo.ufv_point_cores(frame[:4], centers), shape, tuple(masks)))
+    >>> bool(np.allclose(ut3c.ut3_to_dense(cores, shape=shape), x_old.to_dense()))
     True
     """
     match_types(ufv_augmented_centers, locals())

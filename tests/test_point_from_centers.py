@@ -14,6 +14,7 @@ import unittest
 
 import numpy as np
 
+from _masking_caller import dense_of
 from _uniform_legs import at_slots
 
 import t3toolbox.tucker_tensor_train as t3
@@ -26,7 +27,6 @@ import t3toolbox.backend.algebra.ufv_conversions as ufc
 import t3toolbox.backend.algebra.ufv_masking as ufm
 import t3toolbox.backend.algebra.ufv_operations as ufo
 import t3toolbox.backend.algebra.utv_operations as utvo
-import t3toolbox.backend.algebra.ut3_conversions as ut3c
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 
 OPEN = dict(left_boundary='open', right_boundary='open')
@@ -271,7 +271,7 @@ class TestThePointFromItsCenters(unittest.TestCase):
                                            atol=1e-10 * np.abs(X).max())
                 uframe, ucenters = _uniform(frame, centers)
                 shape, *masks = ufm.ufv_point_cores_masks((uframe[4], *uframe[5]))
-                np.testing.assert_allclose(ut3c.ut3_to_dense((*ufo.ufv_point_cores(uframe[:4], ucenters), shape, tuple(masks))), X,
+                np.testing.assert_allclose(dense_of((*ufo.ufv_point_cores(uframe[:4], ucenters), shape, tuple(masks))), X,
                                            atol=1e-10 * np.abs(X).max())
                 coordinates = fvo.fv_point_coordinates(centers)
                 ucoordinates = ufo.ufv_point_coordinates(ucenters)
@@ -314,7 +314,7 @@ class TestThePointFromItsCenters(unittest.TestCase):
             zero = tuple(tuple(0.0 * a for a in family) for family in v)
             layers = {'ragged': lambda w: t3c.t3_to_dense(tvo.tv_retract(frame, centers, w))}
             if len(CASES[case][0]) > 1:
-                layers['uniform'] = lambda w: ut3c.ut3_to_dense(
+                layers['uniform'] = lambda w: dense_of(
                     utvo.utv_retract(uframe, ucenters, ufc.t3coordinates_to_ut3coordinates(w, *widths)))
             for layer, retract in layers.items():
                 with self.subTest(case=case, layer=layer):
@@ -343,7 +343,7 @@ class TestTheRetractionKeepsTheLegs(unittest.TestCase):
         open_dense = dict(left_boundary='open', right_boundary='open')
 
         def uniform_dense(y):                      # its legs at their real slots
-            return at_slots(at_slots(ut3c.ut3_to_dense(y, **open_dense), y[3][1][-1], -1), y[3][1][0], 0)
+            return at_slots(at_slots(dense_of(y, **open_dense), y[3][1][-1], -1), y[3][1][0], 0)
 
         layers = {'ragged': lambda w: t3c.t3_to_dense(tvo.tv_retract(frame, centers, w), **open_dense),
                   'uniform': lambda w: uniform_dense(utvo.utv_retract(uframe, ucenters, ufc.t3coordinates_to_ut3coordinates(w, **widths)))}
@@ -374,7 +374,7 @@ class TestThePointPlusAStackOfTangents(unittest.TestCase):
         expected = [X + _tangent_dense(frame, _element(v, k)) for k in range(2)]
         shifted = utvo._add_point_coordinates(ucenters, uv)
         tangent = bvf.T3Tangent(bvf.T3Frame(*frame), tuple(v))
-        got = {'utv_to_ut3 after the shift': ut3c.ut3_to_dense(utvo.utv_to_ut3(uframe, shifted)),
+        got = {'utv_to_ut3 after the shift': dense_of(utvo.utv_to_ut3(uframe, shifted)),
                'x.as_tangent() + v, uniform': np.asarray((ubv.UT3Tangent.stack_tangents(
                    [ubv.UT3BasePoint.from_t3basepoint(bvf.T3BasePoint(bvf.T3Frame(*frame), centers),
                                                       **_widths(frame)).as_tangent()] * 2)

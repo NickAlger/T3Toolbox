@@ -937,12 +937,12 @@ def ut3_unscale_modes(
     >>> shape = (4, 5, 6)
     >>> x = t3_constructors.t3_corewise_randn(shape, (2, 3, 2), (1, 2, 2, 1))
     >>> scales = [10.0 ** np.random.randn(N) for N in shape]
-    >>> *cores, mode_sizes, masks = ut3_conversions.t3_to_ut3(x)    # its padding is zero: masked already
+    >>> *cores, mode_sizes, _ = ut3_conversions.t3_to_ut3(x)        # its padding is zero: masked already
     >>> cores_original = prep.ut3_unscale_modes(cores, packing.pack_vectors(scales, N=6))
     >>> print(cores_original[0].shape)                              # (d, n, N)
     (3, 3, 6)
     >>> x_original = prep.t3_unscale_modes(x, scales)               # the ragged function, for comparison
-    >>> dense = ut3_conversions.ut3_to_dense((*cores_original, mode_sizes, masks))
+    >>> dense = ut3_conversions.ut3_to_dense(cores_original, shape=mode_sizes)
     >>> print(bool(np.allclose(dense, t3_conversions.t3_to_dense(x_original))))
     True
     """

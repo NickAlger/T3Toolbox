@@ -6,6 +6,8 @@ import unittest
 
 import numpy as np
 
+from _masking_caller import dense_of
+
 import t3toolbox.experimental.weights as t3w
 import t3toolbox as t3t
 import t3toolbox.fitting as t3f
@@ -13,7 +15,7 @@ import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as t3o
 import t3toolbox.uniform_tangent_vectors as ubv
 from t3toolbox.backend.algebra import (fv_conversions, ranks, sharing, stacking, t3_linalg, t3_operations, t3_svd, tv_operations, ufv_conversions, ufv_masking,
-                                       ut3_conversions, ut3_linalg, ut3_masking, ut3_operations, ut3_svd, utv_operations)
+                                       ut3_linalg, ut3_masking, ut3_operations, ut3_svd, utv_operations)
 from t3toolbox.backend.base import common, corewise as cw
 from t3toolbox.backend.optimization import fitting, geometry
 from t3toolbox.backend.sampling import data_preparation, packing, probing, sampling_variables, ut3_sampling
@@ -871,7 +873,7 @@ class TestSVDs(unittest.TestCase):
         p = ubv.UT3BasePoint.from_t3basepoint(M.base_point(x), nD=4, nU=3, rL=3, rR=5)
         for index in ((True, 1), (False, 0), (False, 2)):
             tucker, tt = fv_conversions.fv_to_t3(index, p.frame.data[:4], p.centers)
-            got = ut3_conversions.ut3_to_dense((tucker, tt, x.shape, ut3_masking.ut3_make_masks(
+            got = dense_of((tucker, tt, x.shape, ut3_masking.ut3_make_masks(
                 np.full(3, tucker.shape[-2]), np.array([1] + [tt.shape[-1]] * 2 + [1]), tucker.shape[-2], tt.shape[-1])))
             self.assertSameTensor(got, x.to_dense())
 

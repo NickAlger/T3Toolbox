@@ -715,12 +715,13 @@ def ufv_point_cores(
     >>> import t3toolbox.backend.algebra.ufv_masking as ufvm
     >>> import t3toolbox.backend.algebra.ufv_operations as ufvo
     >>> import t3toolbox.backend.algebra.ut3_conversions as ut3c
+    >>> import t3toolbox.backend.algebra.ut3_masking as ut3m
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
     >>> frame_data, centers = ufvc.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x).data)
     >>> cores = ufvo.ufv_point_cores(frame_data[:4], centers)
     >>> shape, *masks = ufvm.ufv_point_cores_masks((frame_data[4], *frame_data[5]))
-    >>> bool(np.allclose(ut3c.ut3_to_dense((*cores, shape, tuple(masks))), x.to_dense()))
+    >>> bool(np.allclose(ut3c.ut3_to_dense(ut3m.ut3_apply_masks((*cores, shape, tuple(masks))), shape=shape), x.to_dense()))
     True
     '''
     match_types(ufv_point_cores, locals())

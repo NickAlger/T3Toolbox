@@ -11,11 +11,13 @@ supercore representation (``docs/batching_and_stacking.md``).
 
 ``tree_depth``, ``get_first_leaf`` and ``trees_have_same_structure`` are internal to the library.
 """
+import math
 import numpy as np
-from typing import Any, Callable, List, Sequence, Tuple, Union
+from typing import Annotated, Any, Callable, List, Sequence, Tuple, Union
 # from dataclasses import dataclass
 
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import Spec
 
 # This is the "tree of separate objects <-> one stacked object" machinery -- meaning (2) of "stack"
 # (NOT jax pytrees, NOT a core's stack_shape). It underpins the two-axis T3Tangent stack/unstack.
@@ -539,3 +541,15 @@ def _stack_axes(
         if not -m <= a < m:
             raise ValueError('%s: axis %d is out of range for a stack C of %d axes.' % (who, a, m))
     return sorted(set(a % m for a in axes))
+
+
+def _summed_axes_last(
+        array:   Annotated[NDArray, Spec(shape='(e,)+C+own')],
+        summed:  Sequence[int],  # the axes of C to gather, from _stack_axes
+        m:       int,            # the number of axes of C
+) -> Annotated[NDArray, Spec(shape='(e,)+S+(k,)+own')]:  # S what is kept of C, k the product of the rest
+    """A supercore, or a mask, with some of its stack axes gathered into one after the others, the last of them varying fastest."""
+    kept = [a for a in range(m) if a not in summed]
+    moved = array.transpose([0] + [1 + a for a in kept] + [1 + a for a in summed] + list(range(1 + m, array.ndim)))
+    k = math.prod(array.shape[1 + a] for a in summed)
+    return moved.reshape(moved.shape[:1 + len(kept)] + (k,) + moved.shape[1 + m:])

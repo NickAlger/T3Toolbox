@@ -4,6 +4,7 @@
 import numpy as np
 import unittest
 
+from _masking_caller import dense_of
 from _uniform_legs import dense as dense_at_slots
 
 import t3toolbox.tucker_tensor_train as t3
@@ -645,14 +646,13 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
     def test_constructors_backend_only(self):
         # every constructor/IO frontend method is a thin wrapper over a ut3_constructors backend function
         import t3toolbox.backend.algebra.ut3_constructors as bc
-        import t3toolbox.backend.algebra.ut3_conversions as conv
         z = bc.ut3_zeros((5, 6, 7), (3, 4, 2), (1, 3, 2, 1))
-        self.assertEqual(float(norm(conv.ut3_to_dense(z))), 0.0)
+        self.assertEqual(float(norm(dense_of(z))), 0.0)
         self.assertEqual(z[2], (5, 6, 7))   # .data[2] is the static int-tuple shape
         # rank masks (.data[3]) are numpy bool even for a backend-built constructor
         self.assertTrue(all(isinstance(m, np.ndarray) and m.dtype == bool for m in z[3]))
         o = bc.ut3_ones((5, 6, 7))
-        self.assertEqual(float(norm(conv.ut3_to_dense(o) - np.ones((5, 6, 7)))), 0.0)
+        self.assertEqual(float(norm(dense_of(o) - np.ones((5, 6, 7)))), 0.0)
 
     # ---- dtype / copy ----
     def test_to_numpy_and_copy(self):
@@ -667,21 +667,22 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
 
     # ---- backend-only path: every frontend op is reproducible on the raw .data tuple ----
     def test_backend_only_on_data(self):
-        import t3toolbox.backend.algebra.ut3_conversions as conv
         import t3toolbox.backend.algebra.ut3_orthogonalization as bo
         import t3toolbox.backend.algebra.ut3_operations as bops
         import t3toolbox.backend.algebra.ut3_linalg as bl
+        import t3toolbox.backend.algebra.ut3_masking as bm
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 4, 2), (1, 3, 2, 1), stack_shape=(2,))
         y = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 4, 2), (1, 3, 2, 1), stack_shape=(2,))
         ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x), ut3.UniformTuckerTensorTrain.from_t3(y)
 
-        # to_dense, orthogonalize, direct sum+squash, inner -- all via backend functions on .data
-        self.assertLessEqual(relerr(conv.ut3_to_dense(ux.data), ux.to_dense()), TOL)
+        # to_dense, orthogonalize, direct sum+squash, inner -- all via backend functions
+        self.assertLessEqual(relerr(dense_of(ux.data), ux.to_dense()), TOL)
         self.assertLessEqual(relerr(
-            conv.ut3_to_dense(bo.ut3_down_orthogonalize_tucker_cores(ux.data)),
+            dense_of(bo.ut3_down_orthogonalize_tucker_cores(ux.data)),
             ux.down_orthogonalize_tucker_cores().to_dense()), TOL)
+        shape, *masks = bm.ut3_direct_sum_masks((ux.shape, *ux.masks.data), (uy.shape, *uy.masks.data))
         self.assertLessEqual(relerr(
-            conv.ut3_to_dense(bops.ut3_squash_tails(bl.ut3_direct_sum(ux.data, uy.data))),
+            dense_of(bops.ut3_squash_tails((*bl.ut3_direct_sum(ux.supercores, uy.supercores), shape, tuple(masks)))),
             ux.direct_sum(uy).to_dense()), TOL)
         orth_data = lambda d: bo.ut3_left_orthogonalize_tt_cores(bo.ut3_down_orthogonalize_tucker_cores(d))
         self.assertLessEqual(relerr(
@@ -1017,8 +1018,7 @@ class TestUt3svdSupercores(unittest.TestCase):
         np.random.seed(0)
         import t3toolbox.backend.algebra.ut3_svd as usvd
         import t3toolbox.backend.algebra.ut3_masking as um
-        import t3toolbox.backend.algebra.ut3_conversions as uc
-        self.usvd, self.um, self.uc = usvd, um, uc
+        self.usvd, self.um = usvd, um
 
     def test_direct_call_matches_ragged(self):
         x = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 3, 2), (1, 2, 3, 1))
@@ -1028,7 +1028,7 @@ class TestUt3svdSupercores(unittest.TestCase):
         (tk, tt), sk, st = self.usvd.ut3svd_supercores(masked, caps)
         self.assertEqual(tk.shape, ux.tucker_supercore.shape)     # keeps the input padding
         self.assertEqual(tt.shape, ux.tt_supercore.shape)
-        self.assertLessEqual(relerr(self.uc.ut3_to_dense((tk, tt, ux.shape, caps)), x.to_dense()), TOL)
+        self.assertLessEqual(relerr(dense_of((tk, tt, ux.shape, caps)), x.to_dense()), TOL)
         _, rsk, rst = x.t3svd()
         for i in range(3):                                        # real-slot svals == ragged
             self.assertLessEqual(relerr(np.asarray(sk[i])[caps[0][i]], rsk[i]), 1e-7)
@@ -1046,8 +1046,8 @@ class TestUt3svdSupercores(unittest.TestCase):
             self.um.ut3_make_masks(ro.tucker_ranks, ro.tt_ranks, ro.n, ro.r),
             skip_orthogonalization=True)
         self.assertLessEqual(relerr(
-            self.uc.ut3_to_dense((tk2, tt2, ro.shape, ro.masks.data)), x.to_dense()), TOL)
+            dense_of((tk2, tt2, ro.shape, ro.masks.data)), x.to_dense()), TOL)
         masked = self.um.ut3_apply_masks(ux.data)
         caps = self.um.ut3_make_masks(ux.tucker_ranks, ux.tt_ranks, ux.n, ux.r)
         (tk3, tt3), _, _ = self.usvd.ut3svd_supercores(masked, caps)
-        self.assertLessEqual(relerr(self.uc.ut3_to_dense((tk3, tt3, ux.shape, caps)), x.to_dense()), TOL)
+        self.assertLessEqual(relerr(dense_of((tk3, tt3, ux.shape, caps)), x.to_dense()), TOL)

@@ -122,8 +122,7 @@ class _Case(unittest.TestCase):
         """The direct sum of x and y, x padded ``extra`` wider than its ranks, so both end masks of the sum have gaps."""
         x = self.randn_t3(shape, tucker_ranks, tt_ranks, stack_shape)
         y = self.randn_t3(shape, tucker_ranks, tuple(r + 1 for r in tt_ranks), stack_shape)
-        tk, tt, shape, masks = ut3_linalg.ut3_direct_sum(UT3.from_t3(x, r=max(tt_ranks) + extra).data, UT3.from_t3(y).data)
-        s = UT3(tk, tt, shape, ut3.UT3Masks(*masks))      # the backend sum: the frontend + once squashed it
+        s = UT3.from_t3(x, r=max(tt_ranks) + extra).direct_sum(UT3.from_t3(y))
         for end in (0, -1):
             mask = s.masks.tt_edge_mask[end]
             assert not np.array_equal(mask, np.sort(mask, axis=-1)[..., ::-1])   # not a prefix: a gap

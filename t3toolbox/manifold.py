@@ -26,6 +26,7 @@ import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.algebra.fv_operations as fv_operations
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ut3_operations as ut3_operations
 import t3toolbox.backend.algebra.sharing as backend_sharing
 import t3toolbox.safety as safety
@@ -1504,7 +1505,9 @@ class CorewiseGeometry:
             self._groups(x)
         safety.check_numerical_properties(CorewiseGeometry.retract, locals(), sharing=self.sharing)
         if uniform:
-            data = ut3_operations.ut3_corewise_add(x.data, v.coordinates)
+            K = v.stack_shape[:len(v.stack_shape) - len(x.stack_shape)]
+            shape, *masks = ut3_masking.ut3_corewise_add_masks((x.shape, *x.masks.data), K)
+            data = (*ut3_operations.ut3_corewise_add(x.supercores, v.coordinates), shape, tuple(masks))
             if self.sharing is not None:
                 data = backend_sharing.ut3_tie_tucker_factors(data, self.sharing)
             return ubv._ut3_from_data(data)

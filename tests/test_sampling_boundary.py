@@ -26,7 +26,6 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.corewise_vectors as cv
 import t3toolbox.backend.sampling.sampling_variables as sv
-import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
 
 UT3 = ut3.UniformTuckerTensorTrain
 PV = ut3.PackedVectors
@@ -107,9 +106,7 @@ class _Case(unittest.TestCase):
         """A uniform sum x.direct_sum(y) padded wider than its ranks: both end masks have gaps; junk in the padding."""
         x = self.t3(shape, tucker_ranks, tt_ranks, stack)
         y = self.t3(shape, tucker_ranks, tuple(r + 1 for r in tt_ranks), stack)
-        tk, tt, shape, masks = ut3_linalg.ut3_direct_sum(UT3.from_t3(x, r=max(tt_ranks) + 2, N=max(shape) + 1).data,
-                                                  UT3.from_t3(y, N=max(shape) + 1).data)
-        u = UT3(tk, tt, shape, ut3.UT3Masks(*masks))
+        u = UT3.from_t3(x, r=max(tt_ranks) + 2, N=max(shape) + 1).direct_sum(UT3.from_t3(y, N=max(shape) + 1))
         assert all(not np.array_equal(u.masks.tt_edge_mask[e], np.sort(u.masks.tt_edge_mask[e], -1)[..., ::-1])
                    for e in (0, -1))
         tkm, ttm = u.masks.data

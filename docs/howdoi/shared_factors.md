@@ -774,6 +774,7 @@ import t3toolbox as t3t
 from t3toolbox.backend.algebra import (sharing, ufv_conversions, ufv_masking, ufv_operations, ut3_operations, ut3_svd,
                                        utv_operations)
 from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense
+from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 labels = (0, 0, 1)
@@ -786,7 +787,11 @@ print(sharing.ut3_tucker_factors_shared(sharing.ut3_tie_tucker_factors(t3_to_ut3
 uy, ss_tucker, ss_tt = ut3_svd.ut3svd(ux, sharing=labels, max_tucker_ranks=2)
 print(uy[3][0].sum(axis=-1), np.array_equal(ss_tucker[0], ss_tucker[1]))
 uz = ut3_svd.ut3_rank_adjustment_sweep(ux, 'right_to_left', sharing=labels)
-print(uz[3][0].sum(axis=-1), np.allclose(ut3_to_dense(uz), ut3_to_dense(ux)))
+
+def dense(x):  # the tensor of raw data x
+    return ut3_to_dense(ut3_apply_masks(x), shape=x[2])
+
+print(uz[3][0].sum(axis=-1), np.allclose(dense(uz), dense(ux)))
 
 frame, centers = ufv_conversions.ut3_orthogonal_representations(ux)  # the frame and the point's centers (Vc, Hc)
 masks = ufv_masking.ufv_coordinate_masks(frame[5])                   # what the coordinates are read through
@@ -812,14 +817,14 @@ The corewise frame is [`ut3_corewise_frame(x)`](#t3toolbox.backend.algebra.ufv_c
 Corewise coordinates have the supercores' shapes, and
 [`ufv_corewise_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_corewise_coordinate_masks) gives
 the masks they are read through, those of the corewise frame, from the point's. Tie them, then add them to the
-cores with [`ut3_corewise_add`](#t3toolbox.backend.algebra.ut3_operations.ut3_corewise_add):
+supercores with [`ut3_corewise_add`](#t3toolbox.backend.algebra.ut3_operations.ut3_corewise_add):
 
 ```python
 gc = (np.random.randn(*ux[0].shape), np.random.randn(*ux[1].shape))
 c = sharing.ufv_share_tucker_coordinates_corewise(gc, ux[2], ufv_masking.ufv_corewise_coordinate_masks(ux[3]), groups)
 print(np.allclose(c[0][0], c[0][1]))
 
-ux_c = ut3_operations.ut3_corewise_add(ux, c)
+ux_c = (*ut3_operations.ut3_corewise_add(ux[:2], c), *ux[2:])  # the shape and the masks of ux
 print(sharing.ut3_tucker_factors_shared(ux_c, labels))
 ```
 
@@ -943,4 +948,5 @@ Backend. [`sharing`](#t3toolbox.backend.algebra.sharing):
 [`t3_conversions.t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense),
 [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
 [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),
-[`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense)
+[`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense),
+[`ut3_masking.ut3_apply_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks)

@@ -9,8 +9,9 @@ https://nickalger.github.io/T3Toolbox/howdoi/weights.html
 
 import numpy as np
 from t3toolbox.backend.algebra import (ufv_conversions, ufv_masking, ufv_operations, ut3_constructors, ut3_linalg,
-                                       ut3_operations, utv_operations)
+                                       ut3_masking, ut3_operations, utv_operations)
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 import t3toolbox.experimental.weights_backend as t3w_backend
 
 np.random.seed(0)
@@ -22,9 +23,12 @@ def random_weights(t):  # positive on the real slots, zero in the padding
     return ((np.random.rand(*tucker_mask.shape) + 0.5) * tucker_mask,
             (np.random.rand(*tt_mask.shape) + 0.5) * tt_mask, t[3])
 
+def dense(x):  # the tensor of raw data x
+    return ut3_to_dense(ut3_apply_masks(x), shape=x[2])
+
 w, wy = random_weights(x), random_weights(y)
-XW = ut3_to_dense(t3w_backend.ut3_absorb_weights(x, w))
-YW = ut3_to_dense(t3w_backend.ut3_absorb_weights(y, wy))
+XW = dense(t3w_backend.ut3_absorb_weights(x, w))
+YW = dense(t3w_backend.ut3_absorb_weights(y, wy))
 
 print(w[0].shape, w[1].shape)
 tucker_mask = w[2][0].copy()
@@ -37,12 +41,14 @@ print(np.isclose(t3w_backend.ut3_weighted_norm(x, w), np.linalg.norm(XW), atol=0
 print(np.isclose(t3w_backend.ut3_weighted_inner(x, w, y, wy), np.sum(XW * YW), atol=0))
 
 inv = t3w_backend.ut3_reciprocal_weights(w)  # the padding stays zero
-print(np.allclose(ut3_to_dense(t3w_backend.ut3_absorb_weights(t3w_backend.ut3_absorb_weights(x, w), inv)),
-                  ut3_to_dense(x)))
+print(np.allclose(dense(t3w_backend.ut3_absorb_weights(t3w_backend.ut3_absorb_weights(x, w), inv)),
+                  dense(x)))
 
-xy = ut3_linalg.ut3_direct_sum(x, y)  # every rank adds, the boundary TT ranks too, as in the weights
+# the direct sum: every rank adds, the boundary TT ranks too, as in the weights
+shape, *masks = ut3_masking.ut3_direct_sum_masks((x[2], *x[3]), (y[2], *y[3]))
+xy = (*ut3_linalg.ut3_direct_sum(x[:2], y[:2]), shape, tuple(masks))
 ws = t3w_backend.ut3_concatenate_weights(w, wy)
-print(np.allclose(ut3_to_dense(t3w_backend.ut3_absorb_weights(xy, ws)), XW + YW))
+print(np.allclose(dense(t3w_backend.ut3_absorb_weights(xy, ws)), XW + YW))
 
 wp = t3w_backend.ut3_kronecker_weights(w, wy)  # ranks multiply; no uniform product to absorb into
 print(wp[2][0].sum(axis=-1).tolist())             # the Tucker ranks, from the mask

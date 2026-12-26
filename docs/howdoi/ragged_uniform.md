@@ -480,7 +480,7 @@ The frontend methods delegate to plain functions in
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ut3_conversions
+from t3toolbox.backend.algebra import ut3_conversions, ut3_masking
 from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
@@ -491,7 +491,8 @@ ux = ut3_conversions.t3_to_ut3(x)
 tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask) = ux
 print(tucker_supercore.shape, tt_supercore.shape, shape)
 print(tucker_edge_mask.shape, tt_edge_mask.shape, tucker_edge_mask.dtype)
-print(np.allclose(ut3_conversions.ut3_to_dense(ux), X))
+cores = ut3_masking.ut3_apply_masks(ux)  # the two supercores, zero in the padding
+print(np.allclose(ut3_conversions.ut3_to_dense(cores, shape=shape), X))
 
 tucker_cores, tt_cores = ut3_conversions.ut3_to_t3(ux)
 print([B.shape for B in tucker_cores], [G.shape for G in tt_cores])
@@ -540,7 +541,8 @@ coordinates with the frame's sizes, as `from_t3tangent` does. The layouts are:
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import tv_operations, ufv_conversions, ufv_masking, ut3_conversions, utv_operations
+from t3toolbox.backend.algebra import (tv_operations, ufv_conversions, ufv_masking, ut3_conversions, ut3_masking,
+                                       utv_operations)
 import t3toolbox.experimental.weights as t3w
 import t3toolbox.experimental.weights_backend as t3w_backend
 
@@ -557,7 +559,8 @@ rL, nU, rR = uframe[1].shape[-3:]
 uu = ufv_conversions.t3coordinates_to_ut3coordinates(u, N=N, nD=nD, nU=nU, rL=rL, rR=rR)
 print([s.shape for s in uframe[:4]])
 print([s.shape for s in uu])
-print(np.allclose(ut3_conversions.ut3_to_dense(utv_operations.utv_to_ut3(uframe, uu)), U))
+z = utv_operations.utv_to_ut3(uframe, uu)  # a uniform T3
+print(np.allclose(ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(z), shape=z[2]), U))
 
 frame2 = ufv_conversions.ut3frame_to_t3frame(uframe)
 u2 = ufv_conversions.ut3coordinates_to_t3coordinates(uu, uframe[4], ufv_masking.ufv_coordinate_masks(uframe[5]))
@@ -714,6 +717,7 @@ Backend. [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
 [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),
 [`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3),
 [`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense),
+[`ut3_apply_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks),
 [`t3weights_to_ut3weights`](#t3toolbox.experimental.weights_backend.t3weights_to_ut3weights),
 [`ut3weights_to_t3weights`](#t3toolbox.experimental.weights_backend.ut3weights_to_t3weights).
 [`ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions):

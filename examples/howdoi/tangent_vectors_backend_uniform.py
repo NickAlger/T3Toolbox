@@ -12,22 +12,27 @@ import t3toolbox as t3t
 from t3toolbox.backend.algebra import (ufv_conversions, ufv_masking, ufv_operations, ut3_constructors, ut3_operations,
                                        utv_operations)
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  # a random point
 y = ut3_constructors.ut3_corewise_randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
-X, Y = ut3_to_dense(x), ut3_to_dense(y)
+
+def ut3_dense(x):  # the tensor of the raw data x of a T3
+    return ut3_to_dense(ut3_apply_masks(x), shape=x[2])
+
+X, Y = ut3_dense(x), ut3_dense(y)
 
 frame, centers = ufv_conversions.ut3_orthogonal_representations(x)
 print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)
 shape, *masks = ufv_masking.ufv_point_cores_masks((frame[4], *frame[5]))
 point = (*ufv_operations.ufv_point_cores(frame[:4], centers), shape, tuple(masks))  # the point, from its centers
-print(np.allclose(ut3_to_dense(point), X))
+print(np.allclose(ut3_dense(point), X))
 shapes = ufv_operations.ufv_coordinate_shapes(frame)
 print(shapes)
 
 def dense(t):  # the dense tensor of coordinates t at frame
-    return ut3_to_dense(utv_operations.utv_to_ut3(frame, t))
+    return ut3_dense(utv_operations.utv_to_ut3(frame, t))
 
 g = tuple(np.random.randn(*shape) for shape in shapes)  # not gauged
 u = utv_operations.utv_orthogonal_gauge_projection(frame, g)
@@ -62,5 +67,5 @@ print(np.allclose(np.linalg.norm(dense(ns).reshape(3, -1), axis=1), 1.0))
 
 ux = t3t.UniformTuckerTensorTrain.from_t3(t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 g = t3t.COREWISE.randn(ux)
-x_step = ut3_operations.ut3_corewise_add(ux.data, g.coordinates)
-print(np.allclose(ut3_to_dense(x_step), t3t.COREWISE.retract(ux, g).to_dense()))
+x_step = (*ut3_operations.ut3_corewise_add(ux.supercores, g.coordinates), *ux.data[2:])  # the shape and the masks of ux
+print(np.allclose(ut3_dense(x_step), t3t.COREWISE.retract(ux, g).to_dense()))

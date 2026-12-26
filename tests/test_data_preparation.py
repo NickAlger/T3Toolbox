@@ -47,6 +47,7 @@ import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 from _fits import batch_of
+from _masking_caller import dense_of
 import t3toolbox.backend.optimization.fitting as bfit
 
 TOL = 1e-12
@@ -589,7 +590,7 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
         for label, x, data in self.cases():
             corrupted = _corrupt(data, self.rng)
             with self.subTest(case=label):
-                self.assertLessEqual(relerr(ut3_conversions.ut3_to_dense(corrupted), ut3_conversions.ut3_to_dense(data)), TOL)
+                self.assertLessEqual(relerr(dense_of(corrupted), dense_of(data)), TOL)
                 tucker_real, tt_real = _real_indicators(data)
                 self.assertTrue(np.array_equal(corrupted[0] * tucker_real, data[0] * tucker_real))
                 if (tucker_real == 0.0).any():
@@ -603,7 +604,7 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
                 out = (*prep.ut3_unscale_modes(ut3_masking.ut3_apply_masks(given), packing.pack_vectors(self.scales, N=data[0].shape[-1])), *data[2:])
                 with self.subTest(case=label, garbage=garbage):
                     # prong 1: the represented tensor is the ragged one
-                    self.assertLessEqual(relerr(ut3_conversions.ut3_to_dense(out), reference), TOL)
+                    self.assertLessEqual(relerr(dense_of(out), reference), TOL)
                     # ... and so are the real entries of the Tucker supercore, entry by entry
                     tucker_real, _ = _real_indicators(data)
                     d, N = data[0].shape[0], data[0].shape[-1]
@@ -634,7 +635,7 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
                 given = _corrupt(data, self.rng) if garbage else data
                 out = (*prep.ut3_unscale_modes(ut3_masking.ut3_apply_masks(given), packed), *data[2:])
                 with self.subTest(case=label, garbage=garbage):
-                    self.assertLessEqual(relerr(ut3_conversions.ut3_to_dense(out), self.ragged_dense(x)), TOL)
+                    self.assertLessEqual(relerr(dense_of(out), self.ragged_dense(x)), TOL)
                     # the docstring's statement: the mode padding comes out zero for packed scales too, whatever
                     # the supercore and the packed scales held there; within each Ni the real block (by the down
                     # mask) is the input's times the scale of its coordinate, and the rank padding is zero
@@ -878,7 +879,7 @@ class TestTheRaggedOnlyHelpers(unittest.TestCase):
             ('M4 t3_unscale_modes a uniform x', lambda: unscale(scales, ux.data), TypeError,
              "t3_unscale_modes is the ragged layer's function: x is a TuckerTensorTrain's .data (tuples of "
              'cores); got a uniform one (supercores); for a uniform tensor call ut3_unscale_modes',
-             lambda: np.allclose(ut3_conversions.ut3_to_dense((*prep.ut3_unscale_modes(
+             lambda: np.allclose(dense_of((*prep.ut3_unscale_modes(
                  ux.supercores, packing.pack_vectors(scales, N=ux.N)), *ux.data[2:])), t3.TuckerTensorTrain(*unscale(scales)).to_dense()),
              lambda: True),                                                  # the twin's dense tensor, the same
         ]

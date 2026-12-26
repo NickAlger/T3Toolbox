@@ -63,6 +63,7 @@ import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _masking_caller import dense_of
 import _augmented_frame_oracles as oracles
 import _uniform_augmented_frame_testing as testing
 import test_augmented_frame as ragged_tests                 # T1's cases and setup (as a module: no re-collection)
@@ -70,7 +71,6 @@ import test_augmented_frame as ragged_tests                 # T1's cases and set
 import t3toolbox.backend.algebra.tv_operations as tvo
 import t3toolbox.backend.algebra.utv_operations as utvo
 import t3toolbox.backend.optimization.geometry as geometry
-import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 
 
 CASES = [  # label, seed, shape, old ranks (None: the zero tensor), target ranks, sharing
@@ -686,7 +686,7 @@ class TestCompaction(unittest.TestCase):
         H[0], H[-1] = H[0][left], H[-1][..., right]
         masks[2][0], masks[3][-1] = masks[2][0][left], masks[3][-1][right]
         centers = uniform_augmented_frames.ufv_augmented_centers((V, H), tuple(masks), Fc)
-        X = ut3_conversions.ut3_to_dense(utvo.utv_retract(Fc, centers, zero))
+        X = dense_of(utvo.utv_retract(Fc, centers, zero))
         X_old = x_old.to_dense()
         self.assertLessEqual(np.linalg.norm(X - X_old), 1e-12 * np.linalg.norm(X_old))
         from_frame = geometry.UniformManifoldGeometryOps.from_frame(Fc, upoint.masks.data)

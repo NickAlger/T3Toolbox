@@ -10,17 +10,23 @@ https://nickalger.github.io/T3Toolbox/howdoi/modes.html
 import numpy as np
 from t3toolbox.backend.algebra import ufv_conversions, ufv_operations, ut3_constructors, utv_operations
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 frame, _ = ufv_conversions.ut3_orthogonal_representations(x)
 g = tuple(np.random.randn(*shape) for shape in ufv_operations.ufv_coordinate_shapes(frame))
 v = utv_operations.utv_orthogonal_gauge_projection(frame, g)  # a gauged tangent vector
-V = ut3_to_dense(utv_operations.utv_to_ut3(frame, v))
+
+def dense(frame, v):
+    z = utv_operations.utv_to_ut3(frame, v)
+    return ut3_to_dense(ut3_apply_masks(z), shape=z[2])
+
+V = dense(frame, v)
 
 frame_r = ufv_operations.ufv_frame_reverse(frame)
 v_r = ufv_operations.ufv_coordinates_reverse(v)
 
 v_g = utv_operations.utv_oblique_gauge_projection(frame_r, v_r)
 print(utv_operations.utv_gauge_residual(frame_r, v_g) < 1e-12)
-print(np.allclose(ut3_to_dense(utv_operations.utv_to_ut3(frame_r, v_g)), V.transpose(2, 1, 0)))
+print(np.allclose(dense(frame_r, v_g), V.transpose(2, 1, 0)))

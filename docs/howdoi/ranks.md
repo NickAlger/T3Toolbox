@@ -592,15 +592,20 @@ import numpy as np
 import t3toolbox as t3t
 from t3toolbox.backend.algebra import ranks, t3_operations, tt_operations, ut3_masking, ut3_operations
 from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense, ut3_to_t3
+from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 shape, n, r = (10, 11, 12), (4, 6, 3), (1, 4, 3, 1)
 ux = t3_to_ut3(t3t.TuckerTensorTrain.randn(shape, (3, 5, 2), (1, 3, 2, 1)).data)
-X = ut3_to_dense(ux)
+
+def dense(x):  # the tensor of raw data x
+    return ut3_to_dense(ut3_apply_masks(x), shape=x[2])
+
+X = dense(ux)
 
 _, *masks = ut3_masking.ut3_widened_masks((ux[2], *ux[3]), 8, 6)
 uw = (*ut3_operations.ut3_widened(ux[:2], 8, 6), ux[2], tuple(masks))
-print(uw[0].shape, uw[1].shape, uw[3][0].sum(axis=-1), np.allclose(ut3_to_dense(uw), X))
+print(uw[0].shape, uw[1].shape, uw[3][0].sum(axis=-1), np.allclose(dense(uw), X))
 print(ut3_operations.ut3_narrowed(uw, 5, 3)[0].shape)
 
 tucker_cores, tt_cores = ut3_to_t3(uw)
@@ -608,7 +613,7 @@ x0 = (t3_operations.tucker_change_core_shapes(tucker_cores, shape, n),
       tt_operations.tt_change_core_shapes(tt_cores, n, r))
 uy = t3_to_ut3(x0, n=8, r=6)
 tucker_ranks, tt_ranks = uy[3][0].sum(axis=-1), uy[3][1].sum(axis=-1)
-print(uy[0].shape, tucker_ranks, tt_ranks, np.allclose(ut3_to_dense(uy), X))
+print(uy[0].shape, tucker_ranks, tt_ranks, np.allclose(dense(uy), X))
 print(ranks.compute_minimal_ranks(shape, tucker_ranks, tt_ranks))
 ```
 
@@ -761,6 +766,7 @@ Backend, uniform. [`ut3_svd`](#t3toolbox.backend.algebra.ut3_svd):
 [`ut3_widened`](#t3toolbox.backend.algebra.ut3_operations.ut3_widened),
 [`ut3_narrowed`](#t3toolbox.backend.algebra.ut3_operations.ut3_narrowed).
 [`ut3_masking`](#t3toolbox.backend.algebra.ut3_masking):
+[`ut3_apply_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks),
 [`ut3_widened_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_widened_masks).
 [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
 [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),

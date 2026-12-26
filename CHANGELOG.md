@@ -73,6 +73,16 @@ All notable changes to T3Toolbox are documented here. The format follows
   `Kp` on the way out. `fit_variables` does this for the frame with its masks, as before. A change of ranks at the same padded widths no longer compiles the engine's program again, and a frame
   whose right width is larger than its left runs, where it was refused if its real slots at bond `d` did not fit in the left width. `frame_shape` of supercores is `(N, ..., N)`.
   `ufv_point_cores` takes the four supercores and returns two; its masks are `ufv_masking.ufv_point_cores_masks((shape, *masks))`.
+
+  And `ut3_to_dense`, `ut3_direct_sum`, `ut3_direct_sum_stack` and `ut3_corewise_add`. `ut3_to_dense(cores)` is the tensor on the whole padded box, `N` in every mode; its new argument `shape=`
+  gives the corner of the real mode sizes. For raw data `x`, mask first:
+
+  ```python
+  X = ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(x), shape=x[2])                    # was ut3_to_dense(x)
+  ```
+
+  The masks of the other three are `ut3_masking.ut3_direct_sum_masks`, `ut3_direct_sum_stack_masks`, and `ut3_corewise_add_masks(masks, K)` with `K` the stack of directions.
+  `ut3_direct_sum` no longer pads the two to one mode width `N`; pack them with one `N`. `to_dense`, `direct_sum` and `direct_sum_stack` of `UniformTuckerTensorTrain` are as before.
 - **A full weight has no sample axes.** It is one number per measured number of one sample, the same for every sample: `F + C + (N_i,)` for a probe, `F + C` for an
   apply, `C` for entries, in the batches, `sampling_variables` and the data metrics. Weights that differ from sample to sample are removed: rescale the sample instead,
   for an apply one of its vectors and its data by `s`, for a probe with `d >= 2` every vector by `s^(1/(d-1))` and its data by `s`

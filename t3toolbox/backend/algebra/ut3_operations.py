@@ -101,61 +101,37 @@ def ut3_squash_tails(
 
 
 def ut3_corewise_add(
-        x: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
+        cores: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
         ],
         directions: Tuple[
-            Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='dG', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-        ],  # of x's padded shapes
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n,)',   value='mn')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(r,)', value='mr')],
-            ],
-            Spec(name='masks')
+            Annotated[NDArray, Spec(name='dB', shape='(d,)+K+C+(n, N)')],
+            Annotated[NDArray, Spec(name='dG', shape='(d,)+K+C+(r, n, r)')],
         ],
-    ],
-    Spec(properties='squashed if x, minimal ranks if x, prefix masks if x')
-]:  # x + directions, x's masks over K
-    """The uniform T3 whose supercores are ``x``'s plus the directions: the corewise sum, the retraction of the
-    core space. A stack ``K`` in front of ``x``'s stack gives ``K`` sums: the supercores lead with the site axis, so
-    ``x`` gets ``len(K)`` size-1 axes after it rather than numpy's leading broadcast. The padding is don't-care.
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n, N)')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)')],
+]:  # cores + directions
+    """The uniform T3 whose supercores are the given ones plus the directions: the corewise sum, the retraction of the
+    core space. A stack ``K`` in front of the T3's own gives ``K`` sums: the supercores lead with the site axis, so
+    they get ``len(K)`` size-1 axes after it rather than numpy's leading broadcast. The masks:
+    :py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_corewise_add_masks`.
 
     Examples
     --------
     >>> import numpy as np
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
     >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
     >>> np.random.seed(0)
-    >>> ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)))
-    >>> dB, dG = (np.random.randn(*((3, 2) + sc.shape[1:])) for sc in ux.supercores)   # K = (2,)
-    >>> tk, tt, shape, (tkm, ttm) = ut3_operations.ut3_corewise_add(ux.data, (dB, dG))
-    >>> print(tt.shape, ttm.shape, bool(np.allclose(tt[:, 1], ux.tt_supercore + dG[:, 1])))
-    (3, 2, 2, 3, 2) (4, 2, 2) True
+    >>> B, G = np.random.randn(3, 4, 6), np.random.randn(3, 5, 4, 5)
+    >>> dB, dG = np.random.randn(3, 2, 4, 6), np.random.randn(3, 2, 5, 4, 5)       # K = (2,)
+    >>> tk, tt = ut3_operations.ut3_corewise_add((B, G), (dB, dG))
+    >>> print(tt.shape, np.allclose(tt[:, 1], G + dG[:, 1]))
+    (3, 2, 5, 4, 5) True
     """
     s = match_types(ut3_corewise_add, locals())
-    B, G, shape, (tkm, ttm) = x
-    dB, dG = directions
-    S, n_K = s['K'] + s['C'], len(s['K'])
-    over_K = lambda a: a.reshape(a.shape[:1] + (1,) * n_K + a.shape[1:])     # (L,)+C+... -> (L,)+(1,)*|K|+C+...
-    masks = tuple(np.broadcast_to(over_K(m), m.shape[:1] + S + m.shape[-1:]) for m in (tkm, ttm))
-    return over_K(B) + dB, over_K(G) + dG, shape, masks
+    B, G = (a.reshape(a.shape[:1] + (1,) * len(s['K']) + a.shape[1:]) for a in cores)     # (d,)+C+... -> (d,)+(1,)*|K|+C+...
+    return B + directions[0], G + directions[1]
 
 
 def ut3_pushforward(
@@ -458,6 +434,7 @@ def ut3_narrowed(
     >>> import numpy as np
     >>> import t3toolbox.backend.algebra.t3_constructors as t3_constructors
     >>> import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
+    >>> import t3toolbox.backend.algebra.ut3_masking as ut3_masking
     >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
     >>> import t3toolbox.backend.algebra.ut3_svd as ut3_svd
     >>> np.random.seed(0)
@@ -468,7 +445,8 @@ def ut3_narrowed(
     >>> z = ut3_operations.ut3_narrowed(y, n=2, r=2)
     >>> print(z[0].shape, z[1].shape)
     (3, 2, 7) (3, 2, 2, 2)
-    >>> bool(np.allclose(ut3_conversions.ut3_to_dense(z), ut3_conversions.ut3_to_dense(y)))
+    >>> dense_y, dense_z = (ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(t), shape=t[2]) for t in (y, z))
+    >>> bool(np.allclose(dense_z, dense_y))
     True
     >>> ut3_operations.ut3_narrowed(y, r=1)
     Traceback (most recent call last):

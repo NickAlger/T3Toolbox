@@ -9,7 +9,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/ragged_uniform.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import tv_operations, ufv_conversions, ufv_masking, ut3_conversions, utv_operations
+from t3toolbox.backend.algebra import (tv_operations, ufv_conversions, ufv_masking, ut3_conversions, ut3_masking,
+                                       utv_operations)
 import t3toolbox.experimental.weights as t3w
 import t3toolbox.experimental.weights_backend as t3w_backend
 
@@ -26,7 +27,8 @@ rL, nU, rR = uframe[1].shape[-3:]
 uu = ufv_conversions.t3coordinates_to_ut3coordinates(u, N=N, nD=nD, nU=nU, rL=rL, rR=rR)
 print([s.shape for s in uframe[:4]])
 print([s.shape for s in uu])
-print(np.allclose(ut3_conversions.ut3_to_dense(utv_operations.utv_to_ut3(uframe, uu)), U))
+z = utv_operations.utv_to_ut3(uframe, uu)  # a uniform T3
+print(np.allclose(ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(z), shape=z[2]), U))
 
 frame2 = ufv_conversions.ut3frame_to_t3frame(uframe)
 u2 = ufv_conversions.ut3coordinates_to_t3coordinates(uu, uframe[4], ufv_masking.ufv_coordinate_masks(uframe[5]))

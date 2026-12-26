@@ -6,8 +6,10 @@
 
 The engine takes every slot of a uniform array as real. :py:func:`masked_sampling_variables` takes a uniform frame
 ``(D, U, L, R, shape, masks)`` or point ``(B, G, shape, masks)`` as the frontend's ``.data`` holds it, masks what goes in, and
-masks ``g``, ``JtJp`` and ``Kp``, which come out in the shape of cores. A ragged frame goes to the engine as it is."""
+masks ``g``, ``JtJp`` and ``Kp``, which come out in the shape of cores. A ragged frame goes to the engine as it is.
+:py:func:`dense_of` is the same for ``ut3_to_dense``."""
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.optimization.fitting as fitting
 import t3toolbox.backend.sampling.sampling_variables as sv
@@ -19,6 +21,11 @@ def bare(frame):
     if not is_ndarray(frame[0]):
         return frame
     return (ufv_masking.ufv_apply_frame_masks if len(frame) == 6 else ut3_masking.ut3_apply_masks)(tuple(frame))
+
+
+def dense_of(data, **boundaries):
+    """The dense tensor of a uniform T3 with masks, given as its ``.data``."""
+    return ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(data), shape=data[2], **boundaries)
 
 
 def masked_sampling_variables(kind, frame, sample, want, centers=None, coordinates=None, core_directions=None, y=None, **options):

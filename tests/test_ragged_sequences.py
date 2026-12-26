@@ -19,7 +19,7 @@ import unittest
 import numpy as np
 
 from _fits import batch_of
-from _masking_caller import masked_sampling_variables
+from _masking_caller import dense_of, masked_sampling_variables
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -952,10 +952,9 @@ class TestTheUniformBackend(unittest.TestCase):
         for d in (1, 2):                                        # another d: (1, N) would broadcast, never allowed
             self.refused(ValueError, 'scales', lambda: prep.ut3_unscale_modes(self.u.supercores, packed[:d]))
         import t3toolbox.backend.algebra.t3_conversions as t3_conversions
-        import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
         got = prep.ut3_unscale_modes(self.u.supercores, packed)                                     # the fix, run
         want = prep.t3_unscale_modes(self.x.data, scales)
-        self.assertLess(_rel(ut3_conversions.ut3_to_dense((*got, *self.u.data[2:])), t3_conversions.t3_to_dense(want)), 1e-12)
+        self.assertLess(_rel(dense_of((*got, *self.u.data[2:])), t3_conversions.t3_to_dense(want)), 1e-12)
 
     def test_S4_S5_the_two_supercores(self):
         """``ut3_unscale_modes`` reads the two supercores against each other: each alone wrong, a ``TypeError`` for one that is not one

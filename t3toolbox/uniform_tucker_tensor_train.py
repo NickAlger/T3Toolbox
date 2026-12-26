@@ -618,7 +618,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         True
         """
         match_types(UniformTuckerTensorTrain.to_dense, locals())
-        return ut3_conversions.ut3_to_dense(self.data, left_boundary, right_boundary)
+        return ut3_conversions.ut3_to_dense(self._masked(self.supercores), left_boundary, right_boundary, self.shape)
 
     # ----------------------------------------------------------------- ragged <-> uniform conversions
     @staticmethod
@@ -993,7 +993,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """
         t3._refuse_other_layer('UniformTuckerTensorTrain.direct_sum', self, other)
         match_types(UniformTuckerTensorTrain.direct_sum, locals())
-        return _from_data(ut3_linalg.ut3_direct_sum(self.data, other.data))
+        N = max(self.N, other.N)
+        x, y = ((ut3_operations._widen_modes(z.tucker_supercore, N), z.tt_supercore) for z in (self, other))
+        return _from_cores_and_masks(ut3_linalg.ut3_direct_sum(x, y),
+                                     ut3_masking.ut3_direct_sum_masks((self.shape, *self.masks.data), (other.shape, *other.masks.data)))
 
     def __sub__(
             self,
@@ -1046,7 +1049,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> print(total.tt_ranks[:, 0], total.squash_tails().tt_ranks[:, 0])      # the legs too, until they are closed
         [3 6 6 3] [1 6 6 1]
         """
-        return _from_data(ut3_linalg.ut3_direct_sum_stack(self.data, axis))
+        return _from_cores_and_masks(ut3_linalg.ut3_direct_sum_stack(self.supercores, axis),
+                                     ut3_masking.ut3_direct_sum_stack_masks((self.shape, *self.masks.data), axis))
 
     def inner(
             self,

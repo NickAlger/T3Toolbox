@@ -9,7 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/ragged_uniform.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ut3_conversions
+from t3toolbox.backend.algebra import ut3_conversions, ut3_masking
 from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
@@ -20,7 +20,8 @@ ux = ut3_conversions.t3_to_ut3(x)
 tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask) = ux
 print(tucker_supercore.shape, tt_supercore.shape, shape)
 print(tucker_edge_mask.shape, tt_edge_mask.shape, tucker_edge_mask.dtype)
-print(np.allclose(ut3_conversions.ut3_to_dense(ux), X))
+cores = ut3_masking.ut3_apply_masks(ux)  # the two supercores, zero in the padding
+print(np.allclose(ut3_conversions.ut3_to_dense(cores, shape=shape), X))
 
 tucker_cores, tt_cores = ut3_conversions.ut3_to_t3(ux)
 print([B.shape for B in tucker_cores], [G.shape for G in tt_cores])

@@ -12,6 +12,7 @@ import t3toolbox as t3t
 from t3toolbox.backend.algebra import fv_operations, ufv_conversions, ufv_masking, utv_operations
 from t3toolbox.backend.algebra.t3_conversions import t3_from_vector, t3_to_vector
 from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense, ut3_to_t3
+from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 ux = t3t.UniformTuckerTensorTrain.from_t3(
@@ -26,7 +27,11 @@ tt_ranks = tuple(G.shape[-3] for G in xr[1]) + (xr[1][-1].shape[-1],)
 n, N = x[0].shape[-2:]  # padded sizes
 r = x[1].shape[-1]
 x_again = t3_to_ut3(t3_from_vector(v, shape, tucker_ranks, tt_ranks), N=N, n=n, r=r)
-print(v.shape, np.allclose(ut3_to_dense(x_again), ut3_to_dense(x)))
+
+def dense(x):  # the tensor of raw data x
+    return ut3_to_dense(ut3_apply_masks(x), shape=x[2])
+
+print(v.shape, np.allclose(dense(x_again), dense(x)))
 
 point = t3t.MANIFOLD.base_point(ux).frame
 frame = point.data                                     # (down, up, left, right, shape, masks)
@@ -39,6 +44,6 @@ nU, N = u[0].shape[-2:]
 rL, nD, rR = u[1].shape[-3:]
 u_again = ufv_conversions.t3coordinates_to_ut3coordinates(
     fv_operations.fv_coordinates_from_vector(c, shapes), N=N, nD=nD, nU=nU, rL=rL, rR=rR)
-print(c.shape, np.allclose(ut3_to_dense(utv_operations.utv_to_ut3(frame, u_again)),
-                           ut3_to_dense(utv_operations.utv_to_ut3(frame, u))))
+print(c.shape, np.allclose(dense(utv_operations.utv_to_ut3(frame, u_again)),
+                           dense(utv_operations.utv_to_ut3(frame, u))))
 print(np.isclose(c @ c, utv_operations.utv_corewise_inner(u, u, frame[4], masks, 0)))  # 0: no stack axes

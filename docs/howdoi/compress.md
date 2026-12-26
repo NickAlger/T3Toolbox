@@ -274,6 +274,7 @@ from t3toolbox.backend.base import common
 from t3toolbox.backend.algebra import t3_svd
 from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense
+from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 axes = [np.linspace(0, 1, N) for N in (20, 21, 22, 23)]
 x0, x1, x2, x3 = np.meshgrid(*axes, indexing='ij', sparse=True)
@@ -293,7 +294,7 @@ common.save_core_families('x.npz', x)
 print(all(np.array_equal(a, b) for a, b in zip(common.load_core_families('x.npz')[1], tt_cores)))
 
 ux = t3_to_ut3(x)
-print(np.allclose(ut3_to_dense(ux), t3_to_dense(x)))
+print(np.allclose(ut3_to_dense(ut3_apply_masks(ux), shape=ux[2]), t3_to_dense(x)))
 ```
 
 ```text
@@ -384,6 +385,8 @@ Backend. [`t3_svd`](#t3toolbox.backend.algebra.t3_svd):
 [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
 [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),
 [`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense).
+[`ut3_masking`](#t3toolbox.backend.algebra.ut3_masking):
+[`ut3_apply_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks).
 [`common`](#t3toolbox.backend.base.common):
 [`save_core_families`](#t3toolbox.backend.base.common.save_core_families),
 [`load_core_families`](#t3toolbox.backend.base.common.load_core_families)

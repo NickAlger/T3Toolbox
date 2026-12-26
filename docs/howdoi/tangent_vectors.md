@@ -35,7 +35,7 @@ the sections its heading links to.
 | Is it gauged | [`u.is_gauged()`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged), [`u.gauge_residual`](#t3toolbox.tangent_vectors.T3Tangent.gauge_residual) | [`tv_gauge_residual(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_gauge_residual) | [`utv_gauge_residual(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual) |
 | Gauge, keeping the vector | [`g.gauged()`](#t3toolbox.tangent_vectors.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
 | The vector a covector represents (Riesz map) | [`MANIFOLD.riesz(c)`](#t3toolbox.manifold.ManifoldGeometry.riesz) | [`tv_orthogonal_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | [`utv_orthogonal_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
-| Convert to a T3, or dense | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) (uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)), [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3), [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3), `ut3_to_dense(utv_to_ut3(frame, u))` |
+| Convert to a T3, or dense | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) (uniform: [`u.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)), [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3), [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3), `ut3_to_dense(ut3_apply_masks(z), shape=z[2])` of the result `z` |
 | Step to a new point (retract) | [`MANIFOLD.retract(p, u)`](#t3toolbox.manifold.ManifoldGeometry.retract), `p` the base point | [`tv_retract(frame, centers, u)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame, centers, u)`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
 | Move a vector to another tangent space | [`MANIFOLD.transport(u, new_frame)`](#t3toolbox.manifold.ManifoldGeometry.transport) | `tv_project_t3_onto_tangent_space(new_frame, tv_to_t3(frame, u))` | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3_on_point_legs(frame, u))` |
 | Scale each vector to unit norm | [`u.normalized()`](#t3toolbox.tangent_vectors.T3Tangent.normalized) | [`corewise_stack_scale(u, 1 / corewise_stack_norm(tv_oblique_gauge_projection(frame, u), len(K + C)))`](#t3toolbox.backend.base.corewise.corewise_stack_scale) | `(u[0] / s[..., None, None], u[1] / s[..., None, None, None])`, `g = utv_oblique_gauge_projection(frame, u)`, `s = utv_corewise_inner(g, g, shape, masks, len(K + C)) ** 0.5`, with `shape = frame[4]`, `masks = ufv_coordinate_masks_over_stack(frame[5], C, K + C)` |
@@ -776,22 +776,27 @@ import t3toolbox as t3t
 from t3toolbox.backend.algebra import (ufv_conversions, ufv_masking, ufv_operations, ut3_constructors, ut3_operations,
                                        utv_operations)
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  # a random point
 y = ut3_constructors.ut3_corewise_randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
-X, Y = ut3_to_dense(x), ut3_to_dense(y)
+
+def ut3_dense(x):  # the tensor of the raw data x of a T3
+    return ut3_to_dense(ut3_apply_masks(x), shape=x[2])
+
+X, Y = ut3_dense(x), ut3_dense(y)
 
 frame, centers = ufv_conversions.ut3_orthogonal_representations(x)
 print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)
 shape, *masks = ufv_masking.ufv_point_cores_masks((frame[4], *frame[5]))
 point = (*ufv_operations.ufv_point_cores(frame[:4], centers), shape, tuple(masks))  # the point, from its centers
-print(np.allclose(ut3_to_dense(point), X))
+print(np.allclose(ut3_dense(point), X))
 shapes = ufv_operations.ufv_coordinate_shapes(frame)
 print(shapes)
 
 def dense(t):  # the dense tensor of coordinates t at frame
-    return ut3_to_dense(utv_operations.utv_to_ut3(frame, t))
+    return ut3_dense(utv_operations.utv_to_ut3(frame, t))
 
 g = tuple(np.random.randn(*shape) for shape in shapes)  # not gauged
 u = utv_operations.utv_orthogonal_gauge_projection(frame, g)
@@ -845,15 +850,15 @@ True
 True
 ```
 
-The uniform corewise retraction, the cores plus a direction of their padded shapes, is
-[`ut3_corewise_add(x, g)`](#t3toolbox.backend.algebra.ut3_operations.ut3_corewise_add). For brevity this
+The uniform corewise retraction, the supercores plus a direction of their padded shapes, is
+[`ut3_corewise_add(x[:2], g)`](#t3toolbox.backend.algebra.ut3_operations.ut3_corewise_add). For brevity this
 program draws the direction in the frontend and takes `.coordinates`:
 
 ```python
 ux = t3t.UniformTuckerTensorTrain.from_t3(t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 g = t3t.COREWISE.randn(ux)
-x_step = ut3_operations.ut3_corewise_add(ux.data, g.coordinates)
-print(np.allclose(ut3_to_dense(x_step), t3t.COREWISE.retract(ux, g).to_dense()))
+x_step = (*ut3_operations.ut3_corewise_add(ux.supercores, g.coordinates), *ux.data[2:])  # the shape and the masks of ux
+print(np.allclose(ut3_dense(x_step), t3t.COREWISE.retract(ux, g).to_dense()))
 ```
 
 ```text
@@ -1004,4 +1009,6 @@ Backend, uniform. [`ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions
 [`ut3_constructors`](#t3toolbox.backend.algebra.ut3_constructors):
 [`ut3_corewise_randn`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn).
 [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
-[`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense)
+[`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense).
+[`ut3_masking`](#t3toolbox.backend.algebra.ut3_masking):
+[`ut3_apply_masks`](#t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks)

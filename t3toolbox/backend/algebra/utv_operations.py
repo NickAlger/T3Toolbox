@@ -533,6 +533,7 @@ def utv_to_ut3_boundaries(
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.uniform_tucker_tensor_train as ut3
     >>> import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
+    >>> import t3toolbox.backend.algebra.ut3_masking as ut3_masking
     >>> import t3toolbox.backend.algebra.utv_operations as utv_operations
     >>> np.random.seed(0)
     >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (3, 4, 3), (2, 3, 3, 1)))
@@ -541,7 +542,8 @@ def utv_to_ut3_boundaries(
     >>> left, right = utv_operations.utv_to_ut3_boundaries(frame.data, v.coordinates, np.array([2.0, 3.0, 0.0]))
     >>> print(left.tolist(), right.tolist())
     [2.0, 3.0, 0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 1.0, 0.0, 0.0]
-    >>> closed = ut3_conversions.ut3_to_dense(utv_operations.utv_to_ut3(frame.data, v.coordinates), left, right)
+    >>> chain = utv_operations.utv_to_ut3(frame.data, v.coordinates)
+    >>> closed = ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(chain), left, right, shape=chain[2])
     >>> bool(np.allclose(closed, v.to_dense(np.array([2.0, 3.0, 0.0]))))
     True
     """

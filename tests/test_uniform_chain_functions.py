@@ -10,6 +10,7 @@ import numpy as np
 
 import t3toolbox.backend.algebra.ufv_masking as fm
 import t3toolbox.backend.algebra.ufv_operations as fo
+import t3toolbox.backend.algebra.ut3_linalg as ul
 import t3toolbox.backend.algebra.ut3_masking as um
 import t3toolbox.backend.algebra.ut3_operations as uo
 import t3toolbox.backend.sampling.ut3_sampling as us
@@ -17,6 +18,7 @@ import t3toolbox.backend.sampling.utv_sampling as uvs
 import t3toolbox.corewise_vectors as cv
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.uniform_tucker_tensor_train as ut3
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 from t3toolbox.backend.sampling.data_preparation import ut3_unscale_modes
 from t3toolbox.backend.sampling.sampling_variables import uniform_index
 
@@ -53,6 +55,27 @@ def masked(cores, masks):
         B[i] *= mn[i][..., :, None] * (np.arange(B.shape[-1]) < shape[i])
         G[i] *= mr[i][..., :, None, None] * mn[i][..., None, :, None] * mr[i + 1][..., None, None, :]
     return B, G
+
+
+def summed_axes(C):
+    """Each choice of ``axis`` for a stack ``C``, with the axes it names in ascending order."""
+    m = len(C)
+    return [(None, tuple(range(m))), ((), ())] + [(a, (a % m,)) for a in range(-m, m)] + [((1, 0), (0, 1))] * (m == 2)
+
+
+def one_after_the_other(array, axes, m, legs):
+    """``array``, ``C + own``, made block diagonal in the own axes ``legs`` over the stack axes ``axes``: one element after the other, by a loop."""
+    first = np.moveaxis(array, axes, range(len(axes)))
+    elements = [first[at] for at in np.ndindex(first.shape[:len(axes)])]
+    kept = m - len(axes)
+    out = np.zeros([len(elements) * k if i - kept in legs else k for i, k in enumerate(elements[0].shape)], dtype=array.dtype)
+    for e, element in enumerate(elements):
+        at = [slice(None)] * out.ndim
+        for leg in legs:
+            k = element.shape[kept + leg]
+            at[kept + leg] = slice(e * k, (e + 1) * k)
+        out[tuple(at)] = element
+    return out
 
 
 class Case(unittest.TestCase):
@@ -135,6 +158,65 @@ class TestTheSupercores(Case):
             self.assert_close(dense(uo.ut3_widened(x, n=n + 1)), dense(x))
             with self.assertRaisesRegex(ValueError, 'must be >= the present ones'):
                 uo.ut3_widened(x, r=r - 1)
+
+    def test_to_dense(self):
+        """On the ``N``-box, or its corner: every slot of a leg closed by ones, by a vector, by one for each element, or open."""
+        for rng, d, C in self.cases():
+            x = cores_of(rng, d, C)
+            T, s, shape = dense(x), len(C), tuple(int(k) for k in rng.integers(1, N + 1, d))
+            corner = (slice(None),) * s + tuple(slice(0, k) for k in shape)
+            for left in ('ones', 'open', rng.standard_normal(r), rng.standard_normal(C + (r,))):
+                for right in ('ones', 'open', rng.standard_normal(r), rng.standard_normal(C + (r,))):
+                    want = np.moveaxis(T, (s, -1), (-2, -1))                                # C + (N,)*d + (r, r)
+                    for b, axis in ((right, -1), (left, -2 if isinstance(right, str) and right == 'open' else -1)):
+                        if not (isinstance(b, str) and b == 'open'):
+                            b = np.broadcast_to(np.ones(r) if isinstance(b, str) else b, C + (r,))
+                            want = np.moveaxis(want, axis, -1)
+                            want = (want * b.reshape(C + (1,) * (want.ndim - s - 1) + (r,))).sum(axis=-1)
+                    if isinstance(left, str) and left == 'open':
+                        want = np.moveaxis(want, s + d, s)
+                    self.assert_close(ut3_to_dense(x, left, right), want)
+                    at = corner[:s] + (slice(None),) * (isinstance(left, str) and left == 'open') + corner[s:]
+                    self.assert_close(ut3_to_dense(x, left, right, shape=shape), want[at])
+
+    def test_to_dense_refuses(self):
+        x = cores_of(np.random.default_rng(0), 2)
+        with self.assertRaisesRegex(ValueError, r'shape=\(6, 2\) does not fit in the padded mode width N=5'):
+            ut3_to_dense(x, shape=(N + 1, 2))
+        with self.assertRaisesRegex(ValueError, 'disagree on d'):
+            ut3_to_dense(x, shape=(2, 2, 2))
+        with self.assertRaisesRegex(ValueError, 'the right boundary vector has shape'):
+            ut3_to_dense(x, right_boundary=np.ones(r - 1))
+
+    def test_direct_sum(self):
+        """Block diagonal in the two legs, at any two Tucker and TT widths; one mode width."""
+        for rng, d, C in self.cases():
+            x, y = cores_of(rng, d, C), cores_of(rng, d, C, n=n - 1, r=r + 1)
+            X, Y, s = dense(x), dense(y), len(C)
+            want = np.zeros(C + (2 * r + 1,) + (N,) * d + (2 * r + 1,))
+            lead = (slice(None),) * s
+            want[lead + (slice(0, r), ..., slice(0, r))], want[lead + (slice(r, None), ..., slice(r, None))] = X, Y
+            self.assert_close(dense(ul.ut3_direct_sum(x, y)), want)
+            with self.assertRaisesRegex(ValueError, 'disagree on the padded width N'):
+                ul.ut3_direct_sum(x, cores_of(rng, d, C, N=N + 1))
+
+    def test_direct_sum_stack(self):
+        for rng, d, C in self.cases():
+            x = cores_of(rng, d, C)
+            for axis, axes in summed_axes(C):
+                self.assert_close(dense(ul.ut3_direct_sum_stack(x, axis)), one_after_the_other(dense(x), axes, len(C), (0, d + 1)))
+            with self.assertRaisesRegex(ValueError, 'ut3_direct_sum_stack: axis .* out of range'):
+                ul.ut3_direct_sum_stack(x, len(C))
+
+    def test_corewise_add(self):
+        for rng, d, C in self.cases():
+            x = cores_of(rng, d, C)
+            for K in ((), (d,), (3, 2)):
+                p = cores_of(rng, d, K + C)
+                got = uo.ut3_corewise_add(x, p)
+                for k in np.ndindex(K):
+                    at = (slice(None),) + k
+                    self.assert_close(dense([a[at] for a in got]), dense([a + b[at] for a, b in zip(x, p)]))
 
     def test_unstack_and_stack(self):
         """Element ``c`` of the tree has the tensor ``T[c]``."""
@@ -450,6 +532,28 @@ class TestTheMasks(Case):
             with self.assertRaisesRegex(ValueError, 'must be >= the present ones'):
                 um.ut3_widened_masks(m, n=n - 1)
 
+    def test_direct_sum(self):
+        for rng, d, C in self.cases():
+            x = masks_of(rng, d, C)
+            shape = x[0]
+            y = (shape, *masks_of(rng, d, C, n=n - 1, r=r + 1)[1:])
+            self.assert_masks(um.ut3_direct_sum_masks(x, y), shape, *(np.concatenate(pair, axis=-1) for pair in zip(x[1:], y[1:])))
+            with self.assertRaisesRegex(ValueError, r'disagree on N\[0\]'):
+                um.ut3_direct_sum_masks(x, ((shape[0] + 1,) + shape[1:],) + y[1:])
+
+    def test_direct_sum_stack(self):
+        for rng, d, C in self.cases():
+            shape, mn, mr = m = masks_of(rng, d, C)
+            for axis, axes in summed_axes(C):
+                self.assert_masks(um.ut3_direct_sum_stack_masks(m, axis), shape,
+                                  *([one_after_the_other(edge, axes, len(C), (0,)) for edge in mask] for mask in (mn, mr)))
+
+    def test_corewise_add(self):
+        for rng, d, C in self.cases():
+            shape, mn, mr = m = masks_of(rng, d, C)
+            for K in ((), (d,), (3, 2)):
+                self.assert_masks(um.ut3_corewise_add_masks(m, K), shape, *([np.broadcast_to(edge, K + edge.shape) for edge in mask] for mask in (mn, mr)))
+
     def test_unstack_and_stack(self):
         for rng, d, C in self.cases():
             shape, mn, mr = m = masks_of(rng, d, C)
@@ -488,6 +592,18 @@ class TestTheTwoHalves(Case):
             mm = [um.ut3_segment_masks(m, 0, 1), um.ut3_segment_masks(m, 1)]
             self.assert_equal_arrays(masked(uo.ut3_concatenate(xx), um.ut3_concatenate_masks(mm)),
                                      uo.ut3_concatenate([masked(p, q) for p, q in zip(xx, mm)]))
+
+    def test_sums(self):
+        for rng, d, C in self.cases():
+            x, m, y, m_y = cores_of(rng, d, C), masks_of(rng, d, C), cores_of(rng, d, C, n=n - 1, r=r + 1), masks_of(rng, d, C, n=n - 1, r=r + 1)
+            m_y = m[:1] + m_y[1:]
+            self.assert_equal_arrays(masked(ul.ut3_direct_sum(x, y), um.ut3_direct_sum_masks(m, m_y)), ul.ut3_direct_sum(masked(x, m), masked(y, m_y)))
+            for axis, _ in summed_axes(C):
+                self.assert_equal_arrays(masked(ul.ut3_direct_sum_stack(x, axis), um.ut3_direct_sum_stack_masks(m, axis)),
+                                         ul.ut3_direct_sum_stack(masked(x, m), axis))
+            K = (3,)
+            p, over_K = cores_of(rng, d, K + C), um.ut3_corewise_add_masks(m, K)
+            self.assert_equal_arrays(masked(uo.ut3_corewise_add(x, p), over_K), uo.ut3_corewise_add(masked(x, m), masked(p, over_K)))
 
     def test_unstack(self):
         rng = np.random.default_rng(0)

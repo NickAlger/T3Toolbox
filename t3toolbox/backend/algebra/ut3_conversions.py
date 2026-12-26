@@ -88,55 +88,53 @@ def t3_to_ut3(
 
 
 def ut3_to_dense(
-        x: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
+        cores: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
         ],
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+        shape:           Optional[Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')]] = None,  # each at most N; None: N in every mode
 ) -> Annotated[NDArray, Spec(shape='C+[(r,) if left_open]+(N[0],...,N[d-1])+[(r,) if right_open]')]:
-    """The dense tensor of a uniform Tucker tensor train, with its boundary legs closed or open as given.
+    """The dense tensor of a uniform Tucker tensor train, with its boundary legs closed or open as given: on the whole box, ``N`` in
+    every mode, or its corner of size ``shape``.
 
-    The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_conversions.t3_to_dense`. A closing vector
-    is as wide as the leg, its entry ``k`` closing slot ``k`` (entries at slots that are not real are ignored); an open leg
-    is an axis of that width, zero at the slots that are not real. See :doc:`/boundary_legs`.
+    The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_conversions.t3_to_dense`. Every slot is real here, so ``'ones'`` is
+    ones on all ``r`` slots of a leg, and an open leg is an axis of that width. For a uniform T3 with masks, mask its supercores first
+    (:py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks`), and give its ``shape``: entries of a closing vector at slots
+    that are not real then do not matter, and an open leg is zero there. See :doc:`/boundary_legs`.
 
-    Jitting this functionally (no frontend): close over the host masks as constants and trace only the
-    supercores. Tracing the whole ``.data`` instead would put the shape and the masks among the traced args, which is
-    refused (``docs/contributor/uniform_pytree_composition.md``):
+    Under ``jax.jit``, close over ``shape`` and the masks, which are constants, and trace the supercores.
 
+    Examples
+    --------
     >>> import numpy as np, jax
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-    >>> import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
+    >>> from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+    >>> from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
     >>> np.random.seed(0)
-    >>> ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))).to_jax()
-    >>> tk, tt, shape, masks = ux.data                          # shape ints + HOST bool masks, static
-    >>> dense_from_supercores = lambda a, b: ut3_conversions.ut3_to_dense((a, b, shape, masks))
-    >>> dense = jax.jit(dense_from_supercores)(tk, tt)  # RIGHT: masks closed over, supercores traced
-    >>> bool(np.allclose(dense, ux.to_dense()))
+    >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)))
+    >>> tk, tt, shape, masks = x.data
+    >>> cores = ut3_apply_masks(x.data)
+    >>> print(ut3_to_dense(cores).shape, ut3_to_dense(cores, shape=shape).shape)
+    (6, 6, 6) (4, 5, 6)
+    >>> dense = jax.jit(lambda tk, tt: ut3_to_dense(ut3_apply_masks((tk, tt, shape, masks)), shape=shape))
+    >>> print(np.allclose(dense(tk, tt), x.to_dense(), atol=1e-5))
     True
-    >>> jax.jit(ut3_conversions.ut3_to_dense)(ux.data)  # WRONG: shape and masks are traced   # doctest: +ELLIPSIS
-    Traceback (most recent call last):
-    TypeError: ut3_to_dense: x.shape holds a traced value: under jax.jit a size cannot be traced; close over it ...
     """
-    match_types(ut3_to_dense, locals())
-    masked_tucker, masked_tt = ut3_masking.ut3_apply_masks(x)
-    ttm = x[3][1]
-    b_L = ut3_masking.ut3_boundary_vector(left_boundary, ttm[0], 'left', masked_tt)
-    b_R = ut3_masking.ut3_boundary_vector(right_boundary, ttm[-1], 'right', masked_tt)
-    T = t3_conversions.t3_to_dense_chain(masked_tucker, masked_tt, b_L, b_R)   # stack+[(r,)]+(N,)*d+[(r,)]
-    stack_shape = masked_tucker.shape[1:-2]
-    shape = x[2]                                             # static int tuple (N0,...,N(d-1))
-    lead = len(stack_shape) + (1 if isinstance(b_L, str) else 0)                # the stack, and an open left leg
+    s = match_types(ut3_to_dense, locals())
+    tk, tt = cores
+    N, r = tk.shape[-1], tt.shape[-1]
+    if shape is not None and max(shape) > N:
+        raise ValueError('ut3_to_dense: shape=%s does not fit in the padded mode width N=%d' % (tuple(shape), N))
+    every_slot = np.ones(s['C'] + (r,), dtype=bool)
+    b_L = ut3_masking.ut3_boundary_vector(left_boundary, every_slot, 'left', tt)         # these check the lengths
+    b_R = ut3_masking.ut3_boundary_vector(right_boundary, every_slot, 'right', tt)
+    T = t3_conversions.t3_to_dense_chain(tk, tt, b_L, b_R)                               # C+[(r,)]+(N,)*d+[(r,)]
+    if shape is None:
+        return T
+    lead = len(s['C']) + (1 if isinstance(b_L, str) else 0)                              # the stack, and an open left leg
     return T[(slice(None),) * lead + tuple(slice(0, Ni) for Ni in shape)]
 
 

@@ -9,6 +9,8 @@ import unittest
 
 import numpy as np
 
+from _masking_caller import dense_of
+
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.algebra.fv_conversions as fvc
@@ -17,7 +19,6 @@ import t3toolbox.backend.algebra.t3_conversions as t3c
 import t3toolbox.backend.algebra.tv_operations as tvo
 import t3toolbox.backend.algebra.ufv_conversions as ufc
 import t3toolbox.backend.algebra.ufv_masking as ufm
-import t3toolbox.backend.algebra.ut3_conversions as ut3c
 import t3toolbox.backend.algebra.utv_operations as utvo
 
 SHAPE, TUCKER, TT = (6, 6, 5, 7), (3, 3, 2, 4), (1, 3, 4, 2, 1)
@@ -98,7 +99,7 @@ class TestScale(unittest.TestCase):
                     y = tvo.tv_to_t3(frame, _scaled(c, p), companion_c)
                     uy = utvo.utv_to_ut3(uframe, _uniform(_scaled(c, p)), _companion(uframe, _scaled(c, centers), companion))
                     self.assert_close(t3c.t3_to_dense(y), c * truth, 1e-12)
-                    self.assert_close(ut3c.ut3_to_dense(uy), c * truth, 1e-12)
+                    self.assert_close(dense_of(uy), c * truth, 1e-12)
                     if d > 1:
                         self.assert_balanced(y[0], TUCKER)
                         self.assert_balanced(uy[0], (WIDTHS['nD'],) * d)
@@ -113,7 +114,7 @@ class TestScale(unittest.TestCase):
                 return t3c.t3_to_dense(tvo.tv_retract(frame, _scaled(c, centers), _scaled(c, p), companion_c))
 
             def uniform(c):
-                return ut3c.ut3_to_dense(utvo.utv_retract(uframe, _uniform(_scaled(c, centers)), _uniform(_scaled(c, p)),
+                return dense_of(utvo.utv_retract(uframe, _uniform(_scaled(c, centers)), _uniform(_scaled(c, p)),
                                                           _companion(uframe, _scaled(c, centers), companion)))
 
             for name, retract in (('ragged', ragged), ('uniform', uniform)):
@@ -138,7 +139,7 @@ class TestScale(unittest.TestCase):
                     self.assertEqual(tt.dtype, np.float32)
                     tt = tt.astype(np.float64)
                     tt[-1] /= c                                      # the scale is in the last core
-                    self.assert_close(ut3c.ut3_to_dense((tucker, tt, shape, masks)), truth, 1e-4)
+                    self.assert_close(dense_of((tucker, tt, shape, masks)), truth, 1e-4)
 
     def test_zero(self):
         for tied in (False, True):
@@ -149,10 +150,10 @@ class TestScale(unittest.TestCase):
             point = np.broadcast_to(t3c.t3_to_dense(fvc.fv_to_t3((True, 3), frame, centers)), K + C + SHAPE)
             with self.subTest(tied=tied):
                 for x in (t3c.t3_to_dense(tvo.tv_to_t3(frame, zero, companion)),
-                          ut3c.ut3_to_dense(utvo.utv_to_ut3(uframe, _uniform(zero), ucompanion))):
+                          dense_of(utvo.utv_to_ut3(uframe, _uniform(zero), ucompanion))):
                     np.testing.assert_array_equal(x, np.zeros(K + C + SHAPE))
                 self.assert_close(t3c.t3_to_dense(tvo.tv_retract(frame, centers, zero, companion)), point, 1e-12)
-                self.assert_close(ut3c.ut3_to_dense(utvo.utv_retract(uframe, ucenters, _uniform(zero), ucompanion)), point, 1e-12)
+                self.assert_close(dense_of(utvo.utv_retract(uframe, ucenters, _uniform(zero), ucompanion)), point, 1e-12)
 
     def test_padding_does_not_set_the_scale(self):
         frame, centers, _, p = _point_and_step()

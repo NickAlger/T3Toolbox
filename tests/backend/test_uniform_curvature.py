@@ -58,7 +58,6 @@ import t3toolbox.backend.algebra.ufv_conversions as ufc
 import t3toolbox.backend.algebra.ufv_masking as ufm
 import t3toolbox.backend.algebra.ufv_operations as ufo
 import t3toolbox.backend.optimization.uniform_fitting as uf
-import t3toolbox.backend.algebra.ut3_conversions as ut3c
 import t3toolbox.backend.algebra.ut3_linalg as ut3la
 import t3toolbox.backend.algebra.ut3_masking as ut3mask
 import t3toolbox.backend.sampling.packing as packing
@@ -70,6 +69,7 @@ import _curvature_oracles as oracles
 import t3toolbox.backend.sampling.probing as probing
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
+from _masking_caller import dense_of
 import _fits as F                   # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
 
 # Per case: the ragged structures of the stack elements (one -> C = (); two, of different ranks -> C = (2,)).
@@ -655,7 +655,7 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
                                                      1e-3)
                     cd_r = [_MANIFOLD.curvature_precompute(rframes[c], rcenters[c],
                                                            mg_r[c], None, 1e-3) for c in range(n)]
-                    Zd = np.asarray(ut3c.ut3_to_dense(cd_u.z))
+                    Zd = np.asarray(dense_of(cd_u.z))
                     for c in range(n):
                         Zr = np.asarray(t3.TuckerTensorTrain(*cd_r[c].z).to_dense())
                         Zc = Zd[c] if n > 1 else Zd
@@ -917,7 +917,7 @@ class TestUniformExactLocalModel(unittest.TestCase):
         Hr, Hu = rlm.hvp(p), ulm.hvp(p_u)
         for k in range(2):
             Dr = tvo.tv_to_dense(rlm.frame, tuple(tuple(a[k] for a in fam) for fam in Hr))
-            Du = np.asarray(ut3c.ut3_to_dense(utvo.utv_to_ut3(
+            Du = np.asarray(dense_of(utvo.utv_to_ut3(
                 ulm.frame, (Hu[0][:, k], Hu[1][:, k]))))
             self.assertLess(np.linalg.norm(Du - Dr) / np.linalg.norm(Dr), 1e-12)
         for act in (lambda m, q: m.quadratic(q), lambda m, q: m.curvature_quadratic(q)):

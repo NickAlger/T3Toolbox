@@ -11,6 +11,7 @@ import numpy as np
 import t3toolbox as t3t
 from t3toolbox.backend.algebra import ufv_masking, utv_operations
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 xs = t3t.UniformTuckerTensorTrain.from_t3(
@@ -22,7 +23,8 @@ masks = ufv_masking.ufv_coordinate_masks_over_stack(frame[5], (2,), (4, 2))  # t
 
 
 def dense(frame, u):
-    return ut3_to_dense(utv_operations.utv_to_ut3(frame, u))
+    z = utv_operations.utv_to_ut3(frame, u)
+    return ut3_to_dense(ut3_apply_masks(z), shape=z[2])
 
 
 U = dense(frame, u)

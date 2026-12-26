@@ -778,12 +778,17 @@ class TestDispatch(unittest.TestCase):
     def test_jit_ut3_functions_of_the_chain(self):
         """The functions of the supercores alone under jit, with the numpy numbers; and the frontend's methods, which pair each with
         its function of the masks: those stay host numpy arrays."""
+        import t3toolbox.backend.algebra.ut3_conversions as uc
+        import t3toolbox.backend.algebra.ut3_linalg as ul
         import t3toolbox.backend.algebra.ut3_operations as uo
         n, r = self.ux.n + 1, self.ux.r + 2
         numpy_cores = ut3.UniformTuckerTensorTrain.from_t3(self.x_np).supercores
         for name, fn in {'reverse': uo.ut3_reverse, 'segment': lambda x: uo.ut3_segment(x, 1, 3), 'widened': lambda x: uo.ut3_widened(x, n, r),
                          'concatenate': lambda x: uo.ut3_concatenate([x, x]), 'stack': lambda x: uo.ut3_stack((x, x)),
-                         'unstack': lambda x: uo.ut3_unstack(uo.ut3_stack((x, x)))}.items():
+                         'unstack': lambda x: uo.ut3_unstack(uo.ut3_stack((x, x))),
+                         'to_dense': lambda x: uc.ut3_to_dense(x, 'open', shape=self.ux.shape), 'direct_sum': lambda x: ul.ut3_direct_sum(x, x),
+                         'direct_sum_stack': lambda x: ul.ut3_direct_sum_stack(uo.ut3_stack((x, x)), 0),
+                         'corewise_add': lambda x: uo.ut3_corewise_add(x, uo.ut3_stack((x, x)))}.items():
             with self.subTest(name):
                 self.assert_jit_jax(fn, self.ux.supercores)
                 for a, b in zip(jax.tree_util.tree_leaves(jax.jit(fn)(self.ux.supercores)), jax.tree_util.tree_leaves(fn(numpy_cores))):
@@ -792,7 +797,8 @@ class TestDispatch(unittest.TestCase):
         U = ut3.UniformTuckerTensorTrain
         for name, fn in {'reverse': U.reverse, 'segment': lambda u: u.segment(1, 3), 'widened': lambda u: u.widened(n, r),
                          'concatenate': lambda u: U.concatenate([u.segment(0, 1), u.widened(n, r).segment(1, 3)]),
-                         'stack': lambda u: U.stack((u, u)), 'unstack': lambda u: U.stack((u, u)).unstack()[1]}.items():
+                         'stack': lambda u: U.stack((u, u)), 'unstack': lambda u: U.stack((u, u)).unstack()[1],
+                         'direct_sum': lambda u: u.direct_sum(u), 'direct_sum_stack': lambda u: U.stack((u, u)).direct_sum_stack()}.items():
             with self.subTest(method=name):
                 self.assert_jit_uniform(fn, self.ux, returns_ut3=True)
 
@@ -5033,7 +5039,6 @@ class TestTracedMaskGuard(unittest.TestCase):
 
         # plain layer
         self._assert_parsed('ut3_apply_masks', ut3_masking.ut3_apply_masks, ux.data)
-        self._assert_parsed('ut3_to_dense', ut3_conversions.ut3_to_dense, ux.data)
         self._assert_parsed('ut3_to_t3', ut3_conversions.ut3_to_t3, ux.data)
         self._assert_parsed('ut3_squash_tails', ut3_operations.ut3_squash_tails, ux.data)
         # frame / coordinates (unguarded before 2026-07-15)

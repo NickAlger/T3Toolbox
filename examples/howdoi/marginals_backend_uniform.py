@@ -18,7 +18,7 @@ np.random.seed(0)
 x_object = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 x = x_object.data  # (tucker_supercore, tt_supercore, shape, masks)
-X = ut3_to_dense(x)
+X = ut3_to_dense(ut3_apply_masks(x), shape=x[2])
 
 print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(x)), X.sum()))
 
@@ -41,10 +41,10 @@ print(np.allclose(t3t.TuckerTensorTrain(*m).to_dense(), X.sum(axis=1)))
 point = t3t.MANIFOLD.base_point(x_object).frame
 frame = point.data                                     # (down, up, left, right, shape, masks)
 u = t3t.MANIFOLD.randn(point).coordinates              # (tucker_coordinates, tt_coordinates)
-U = ut3_to_dense(utv_operations.utv_to_ut3(frame, u))
+t = utv_operations.utv_to_ut3(frame, u)
+U = ut3_to_dense(ut3_apply_masks(t), shape=t[2])
 
-print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(utv_operations.utv_to_ut3(frame, u))), U.sum()))
+print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(t)), U.sum()))
 
 integral = np.einsum('ijk,i,j,k->', U, *ws)
-t = utv_operations.utv_to_ut3(frame, u)
 print(np.isclose(ut3_linalg.ut3_inner(t, W), integral))

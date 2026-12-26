@@ -13,12 +13,12 @@ import unittest
 
 import numpy as np
 
+from _masking_caller import dense_of
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.backend.algebra.t3_linalg as t3_linalg
 import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
 from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
-from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 try:
     import jax
@@ -60,7 +60,7 @@ class TestOnePerStackElement(unittest.TestCase):
                     times, plus = _per_element(np.multiply, X, s), _per_element(np.add, X, s)
                     np.testing.assert_allclose(t3_to_dense(t3_linalg.t3_scale(x.data, s)), times, rtol=1e-12)
                     np.testing.assert_allclose(t3_to_dense(t3_linalg.t3_plus_scalar(x.data, s)), plus, rtol=1e-12)
-                    np.testing.assert_allclose(ut3_to_dense(ut3_linalg.ut3_scale(ux.data, s)), times, rtol=1e-12)
+                    np.testing.assert_allclose(dense_of(ut3_linalg.ut3_scale(ux.data, s)), times, rtol=1e-12)
 
     def test_operators(self):
         np.random.seed(1)
@@ -85,7 +85,7 @@ class TestOnePerStackElement(unittest.TestCase):
         got = jax.jit(t3_linalg.t3_scale)(x.data, s)
         np.testing.assert_allclose(t3_to_dense(got), _per_element(np.multiply, X, s), rtol=1e-12)
         got = jax.jit(lambda a, b, s: ut3_linalg.ut3_scale((a, b) + ux.data[2:], s)[:2])(*ux.data[:2], s)
-        np.testing.assert_allclose(ut3_to_dense(got + ux.data[2:]), _per_element(np.multiply, X, s), rtol=1e-12)
+        np.testing.assert_allclose(dense_of(got + ux.data[2:]), _per_element(np.multiply, X, s), rtol=1e-12)
 
     def test_unstacked(self):
         """C = (): a number, as a Python float or an array of shape ()."""

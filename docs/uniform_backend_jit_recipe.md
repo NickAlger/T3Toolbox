@@ -79,7 +79,7 @@ state, recomputed only at rank-continuation boundaries); the design record is
   supercores first, then the static `shape` int tuple, then the two rank masks as a sub-tuple
   (supercore-only ops take `.data[:2]`; mask-using ops unpack `.data[3]`).
 - **Misuse is guarded, and the error explains the fix**: passing the masks among the *traced*
-  arguments (e.g. `jax.jit(ut3_to_dense)(data)`, which traces every leaf, the `shape` too) raises an
+  arguments (e.g. `jax.jit(ut3_orthogonal_representations)(data)`, which traces every leaf, the `shape` too) raises an
   error that names the traced part and says to close over it and trace only the data, instead of jax's
   cryptic `ConcretizationTypeError`.
 - **The performance story**: under jit the host-numpy masks fold into the compiled program as
