@@ -94,6 +94,22 @@ may be helpful for your future self: the pin and plug model, and the chain in an
 | The chain in an environment | A T3, a frame, a tangent is a segment of a larger network. Its two legs are its interface to an environment that the caller holds. A value is told the environment; a chain takes none and keeps its legs exactly. An operation that changes the leg space does so by its own algebra, the same on legs as on bonds, and the closing vectors change by the same rule. | Cut the chain in two and treat one piece as the environment of the other: the operation on the pieces, joined, is the operation on the whole, and a piece is the same kind of object as the whole. |
 | Pins and plugs | A masked leg is a plug of `r` slots; the mask says which hold pins; slot `k` is component `k`. Wherever two masked legs meet, the pins must be in the same slots, or it is refused. Nothing is matched by order. **For frames and tangents the legs are also oriented** (the maintainer, 2026-12-26): each core's legs point in or out by a convention, and an out-leg can only meet an in-leg. A left-orthogonal core is `->L->`, so `->L-L->` joins; `->L-><-R<-` does not (two out-legs meeting), nor does `<-R<-->L->` (two in-legs). For plain T3s there is no orientation: pins meet pins and must line up. | Ask of every place two legs meet: do the pins match, and for frame cores, does an out-leg meet an in-leg? Re-basing an INTERIOR edge by an SVD is not a violation: both sides of that edge are inside the function. |
 
+**The orientation of frame legs is already declared and checked in the library, for the sampling engine** (found
+2026-12-26, after the maintainer asked). `t3toolbox/backend/sampling/sampling_variables.py` declares the legs of every
+core and variable as `(edge, offset, basis, sign)` (`_CORE_LEGS`, `_leg`, `_block_legs`): the edge is a bond, a Tucker
+edge or a mode edge; the basis is `L` or `R` on a bond, `D` or `U` on a Tucker edge; the sign is `-` where the arrow
+leaves the array and `+` where it enters. `docs/sampling_variables.md`, "Types", is the page. `tests/_step_typing.py`
+with `tests/test_sampling_step_typing.py` checks every contraction of the engine's graphs statically (a summed letter
+joins a `-` leg with a `+` leg of one edge in one basis; 226 of 352 rows; seeded mistakes must be caught), and
+`tests/test_sampling_typed.py` (`TestTheLegs`) checks the declarations against the numbers. Not covered: the algebra
+layer's contractions on frames and tangents, joins of two objects, and masks. **What it gives this arc:** a uniform
+frame has exactly one mask per (edge, basis): `left` for a bond in `L`, `right` for a bond in `R`, `down` for a Tucker
+edge in `D`, `up` for one in `U`, `shape` for a mode edge. So inside one object "the same edge in the same basis" is the
+same mask row, and the pins line up by construction; a pattern can differ only where two OBJECTS meet, and that is a
+comparison of the mask rows of the matching (edge, basis), made at run time on concrete masks (piece 2g). Use this
+vocabulary (edge, basis, arrow) in 2g's messages and in the library write-up of the two models; link to that page, do
+not restate it.
+
 Both of the orchestrator's design errors of 2026-12-26 (the tangent's T3 "on the point's legs"; seam masks that combine)
 were decisions taken without these.
 
