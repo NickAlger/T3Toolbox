@@ -52,8 +52,8 @@ changelog has its entry; this page and the unit's table are updated.
 | Step | Piece | State | Commits | Notes |
 |---|---|---|---|---|
 | plan | the design documents | done 2026-12-25 | `bc95b2a78` (on `graded-messages`) | |
-| 1 widths | 1a: the T3-SVD family, the retraction and `uniform_minimal` keep their widths; `widened` and `narrowed` | started 2026-12-25 | | |
-| 1 widths | 1b: the widths of the augmented frame and of `augmented_start` are given, not computed from ranks | not started | | |
+| 1 widths | 1a: the T3-SVD family, the retraction and `uniform_minimal` keep their widths; `widened` and `narrowed` | done 2026-12-26, pushed | `86e863886`, `8552e4940` | Verified by the orchestrator: new behaviour seen directly, `tests/test_uniform_widths.py` passes. The implementer ran the gate's `affected` step, `docs-check` and the hand-run tests; the whole suite and the older environment are left to CI and the step's close. |
+| 1 widths | 1b: the widths of the augmented frame and of `augmented_start` are given, not computed from ranks | started 2026-12-26 | | |
 | 1 widths | close: the whole gate, CI, the changelog, merge back | not started | | |
 | 2 legs | (pieces to be cut when step 1 closes; `steps/S2.md`) | not started | | |
 | 3 to 8 | | not started | | |
@@ -70,6 +70,14 @@ changelog has its entry; this page and the unit's table are updated.
 
 (Add here what a later step needs to know and the plan does not say.)
 
+| From | What | Matters for |
+|---|---|---|
+| 1a | A point padded past its mode sizes (`n > N`): the Tucker down-orthogonalization returns width `min(n, N)`, so the retraction came back narrower than the point and the uniform geometry refused the next step. `UniformManifoldGeometryOps.retract` now widens back to its masks' widths, and the rank-adjustment sweep widens back too. | Steps 3 and 4: `min(n, N)` and `min(n, r*r)` are widths the sweeps produce from shapes; a function that promises its input's widths has to widen back. |
+| 1a | The grouped (shared-factor) T3-SVD pass still needs the bond caps, because it rounds bonds before the Tucker truncation; the completion columns outside the output mask are fixed on both paths, checked by hand on eight structures and not asserted by a test. | Step 4's test "the output is zero outside its mask" will assert it. |
+| 1a | Existing, both layers, untouched: with shared factors at full Tucker rank, `geometry.randn` gives a Tucker part of pure rounding, which safe mode's `retract` refuses as untied. | U15 (shared factors). |
+| 1a | Seen by a user and not in the plan: `UT3FrameWeights.from_ut3weights(UT3Weights.from_ut3svd(x))` fits `x`'s frame only if `x.n <= min(N, x.r**2)`; otherwise narrow `x` first (documented). A fit from a start of wasted rank runs at the start's widths. `stack`'s error names `widened`. | The step's report to the maintainer. |
+| 1a | One Opus implementer took 69 minutes and about 330 thousand tokens for this piece, the gate's `affected` step included. | Sizing later pieces. |
+
 ## Next action
 
-Step 1, piece 1a, is with an implementer. When it reports: verify, push, start 1b.
+Step 1, piece 1b, is with an implementer. When it reports: verify, push. Then close the step: read the result of CI on `uniform-masks` (both environments; pushed with 1a on 2026-12-26), run the whole gate once, write the step's report for the maintainer, merge back into `graded-messages`, and cut step 2 into pieces from `steps/S2.md`.
