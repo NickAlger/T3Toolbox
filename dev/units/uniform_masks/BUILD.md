@@ -92,7 +92,7 @@ may be helpful for your future self: the pin and plug model, and the chain in an
 | Model | What it says | Its test |
 |---|---|---|
 | The chain in an environment | A T3, a frame, a tangent is a segment of a larger network. Its two legs are its interface to an environment that the caller holds. A value is told the environment; a chain takes none and keeps its legs exactly. An operation that changes the leg space does so by its own algebra, the same on legs as on bonds, and the closing vectors change by the same rule. | Cut the chain in two and treat one piece as the environment of the other: the operation on the pieces, joined, is the operation on the whole, and a piece is the same kind of object as the whole. |
-| Pins and plugs | A masked leg is a plug of `r` slots; the mask says which hold pins; slot `k` is component `k`. Wherever two masked legs meet, the pins must be in the same slots, or it is refused. Nothing is matched by order. | Ask of every place two legs meet: do the pins match? Re-basing an INTERIOR edge by an SVD is not a violation: both sides of that edge are inside the function. |
+| Pins and plugs | A masked leg is a plug of `r` slots; the mask says which hold pins; slot `k` is component `k`. Wherever two masked legs meet, the pins must be in the same slots, or it is refused. Nothing is matched by order. **For frames and tangents the legs are also oriented** (the maintainer, 2026-12-26): each core's legs point in or out by a convention, and an out-leg can only meet an in-leg. A left-orthogonal core is `->L->`, so `->L-L->` joins; `->L-><-R<-` does not (two out-legs meeting), nor does `<-R<-->L->` (two in-legs). For plain T3s there is no orientation: pins meet pins and must line up. | Ask of every place two legs meet: do the pins match, and for frame cores, does an out-leg meet an in-leg? Re-basing an INTERIOR edge by an SVD is not a violation: both sides of that edge are inside the function. |
 
 Both of the orchestrator's design errors of 2026-12-26 (the tangent's T3 "on the point's legs"; seam masks that combine)
 were decisions taken without these.
@@ -119,4 +119,49 @@ CI). After any fix of your own, run `tools/run_gate.sh -n 4 affected`.
 
 ## Next action
 
-Step 2 (legs): piece 2f is with an implementer (the tangent's chain per the maintainer; the seam refusal restored). When it reports: verify, push, read CI. Then piece 2g (pins and plugs wherever two masked legs meet; the maintainer's answer of 2026-12-26). Then the close. When 2d reports: verify (run the gate's `affected` step if you change anything yourself), push, then 2e, each briefed from `steps/S2.md` and the rows of the table above; then close the step as step 1 was closed (CI green on the branch, `reports/STEP2.html`, fast-forward `graded-messages`).
+**Written for a session that starts after a compaction (2026-12-26, evening): this section is complete on its own.**
+
+1. **Piece 2f is with an implementer agent that was launched before the compaction; its report will arrive as a message.**
+   If it never arrives, look at `git log --oneline -8` and `git status` on `uniform-masks`: its commits say "T3 of a tangent"
+   / "seam". When it reports, verify:
+   - `git status` clean; `git show --stat` of its commits is what the brief asked (Part A: `utv_to_ut3` and `ut3_pushforward`
+     as the two-block chain `[[L, H], [0, R]]`, left leg first block, right leg second block, end masks `mrL[0]⊕False` and
+     `False⊕mrR[d]`; two new public functions beside each producer: the same T3 on the point's legs, and the chain's closing
+     vectors from the point's; Part B: `concatenate` refuses a seam whose masks differ, and the maintainer's quote is back
+     in `docs/contributor/deferred_and_rejected.md`; Part C: docs and changelog say one true thing);
+   - `PYTHONPATH=$PWD <env python> -m pytest tests/test_uniform_legs.py tests/test_uniform_direct_sum.py tests/test_uniform_widths.py tests/test_uniform_manifold.py -q`;
+   - by a few lines of Python on a point with wide gappy legs: the end masks of `v.to_ut3()`; that a piece of the chain cut
+     with `segment`, closed on its outer side by `(a, 0)`, joined to the other piece closed by `(0, b)`, gives `v`;
+   - record the NAMES of the new functions in "Decisions during the build" (provisional until step 7's naming pass);
+   - push `uniform-masks` (CI runs the whole suite in both environments and the test-mode findings check).
+2. **Piece 2g** (brief an Opus implementer as the earlier pieces were briefed; model the brief on those in this log's
+   history, with the playbook's test list and TEST MODE): pins and plugs wherever two masked legs meet. The open legs of an
+   inner product (`ut3_zipper_boundary` and what it serves; `allclose` with `'open'`), an ambient T3 and a frame in a
+   projection (`project_ambient` and its uniform helper in `t3toolbox/manifold.py`; the backend projection), transport:
+   the real slots of the two legs must be the same slots, or a `ValueError` names the leg and the differing slots; widths
+   may differ (a widened chain is the same chain: compare the masks on the common width, and no real slot may lie past the
+   other's width); the check is made when masks are concrete. For frames, the orientation rule of the table above: say in
+   the report whether any function joins frame cores (`concatenate` of frames, base points, tangents) and whether it can
+   join an out-leg to an out-leg today; if so that is refused too, but ASK THE MAINTAINER before designing how orientation
+   is represented (no object stores it today). Tests in `tests/test_uniform_legs.py`. Docs: `docs/boundary_legs.md`
+   (uniform section), CHANGELOG.
+3. **The two models into the library** (the maintainer, 2026-12-26: "these mental models may be broadly useful to record
+   in the library itself and not just your memories. Perhaps CLAUDE.md in the architecture section, or perhaps in
+   docs/contributor?"). Propose to him, before writing: one short paragraph in `CLAUDE.md` beside "A chain is a segment in
+   an environment" naming the two models and their tests, and a page in `docs/contributor/` (or a section of
+   `docs/boundary_legs.md`) with the tests, the oriented pins of frames, and the worked examples (the direct sum against
+   the shared-leg sum; the tangent's `[a, 0] [L, H; 0, R] ... [0; b]`; the re-based interior edge). CLAUDE.md is guidance
+   read by every agent: keep it to aims with reasons, and show him the wording.
+4. **Close step 2** as step 1 was closed: CI green on `uniform-masks` (tests in both environments AND the findings
+   check); `reports/STEP2.html` (model: `reports/STEP1.html`) with what was built piece by piece, what a user sees
+   (closing vectors `r` wide; `+`/`-`/`sum_stack` gone, `direct_sum` then `squash_tails`; the T3-SVD and retraction keep a
+   gappy leg in place; a fit works with a leg's slot anywhere; the tangent's chain and its two helper functions; seams and
+   meeting legs refused on a mask mismatch), the decisions the maintainer might have made differently, and the
+   orchestrator's three reversals (slot 0; the tangent's T3 on the point's legs; M3); then
+   `git branch -f graded-messages <the step's last commit> && git push origin graded-messages`; mark the step in this
+   page's table, in the unit's `README.md` and in `dev/HANDOFF.md`.
+5. **Then step 3** (functions of the chain, without masks): cut it into pieces from `steps/S3.md`; it is large and
+   mechanical; the engine losing its masks (P6 of the plan) is its one design piece.
+
+Standing: commits on `uniform-masks` end with the two trailer lines of "Commits" above (the Claude-Session line of the
+session doing the work); implementers do not push; after any fix of your own run `tools/run_gate.sh -n 4 affected`.
