@@ -37,6 +37,7 @@ functions are placeholders until the step that introduces them.</p>
 
 <p class="ask"><strong>What I need from you:</strong> read it; if it is good, say so and step 1 starts. Section 14 lists
 six choices of mine you might have made differently.</p>
+<p class="ask"><strong>Amended on 2026-12-26, during step 3.</strong> (1) The real mode sizes, <code>shape</code>, are part of the T3 (the plain data object: <code>(tucker_supercore, tt_supercore, shape)</code>) and not of the masks, which hold only the edge masks and are data. A shape mismatch is a structural error, raised by the bare functions in every mode. Wherever this page puts <code>shape</code> in the masks, read <code>steps/S3_shape.md</code> instead. (2) That masks fit where two legs meet is a precondition, handled as the numerical preconditions are: the backend compares nothing and offers the comparing tools; in the frontend an operation on several objects is a module function with the masks as optional keyword arguments. (3) Width is storage (rule R9). The maintainer's words for all three are in <code>STATEMENT.md</code>.</p>
 
 <nav>
 <a href="#s1">1. The meaning</a><a href="#s2">2. Rules</a><a href="#s3">3. Objects</a><a href="#s4">4. Using it</a>
