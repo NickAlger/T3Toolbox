@@ -53,7 +53,7 @@ mode; a function of masks knows no shape; the sampling engine knows the shape ag
 | Ruling | Firmness | His words or reason |
 |---|---|---|
 | The six sentences are the meaning | firm on the principles; the wording is not vetted by the letter | "Let's go with it." |
-| A function that takes a mask returns zeros outside its output mask | my call; he is uncertain | "it is easier to remove this constraint later than add it" |
+| ~~A function that takes a mask returns zeros outside its output mask~~ **Retired on 2026-12-26**, for the mode axis and for the rank masks alike: nothing is promised about what a function leaves in junk slots | his, firm (it had been the builder's call, with his remark "it is easier to remove this constraint later than add it") | Asked whether his words on junk retire this promise: "Yes, retire R3's promise for the rank masks too". A user masks before a bare call; forgetting to mask one's own tensor is the caller's business. |
 | Functions of tier 2 and up on the uniform layer require the mask; "every slot in use" is a mask one passes | a lean | |
 | Multilinear functions get no form that takes a mask: the user composes, `u.masked(m).norm()` | firm | |
 | This is the principled, complete redesign of how uniform objects and masks work; fast padded ladders are one consequence | firm | "We are taking the time to do the more principled fix" |
@@ -114,9 +114,8 @@ mode; a function of masks knows no shape; the sampling engine knows the shape ag
 - **Each kind of object has its own `masked`**: a T3 with its masks; a frame, a base point's centers and a tangent's
   coordinates with the frame's masks (over the stack `K` of the coordinates); a corewise vector with the point's masks.
   A masked frame is orthonormal on its marked slots only, which is why tier 2 takes the mask.
-- **A method of the chain compares and counts everything.** `allclose`, a same-frame guard, `size` see every slot. Since a
-  function that takes a mask returns zeros outside it, what the library returns can be compared as it is; what a user
-  built with junk has to be masked first.
+- **A method of the chain compares and counts everything.** `allclose`, a same-frame guard, `size` see every slot. Nothing is promised about what a function leaves in junk slots (2026-12-26), so both what the library returns and
+  what a user built are masked before such a call.
 - **Found by applying the statement to all 309 existing method names** (`census/A2_placement.md`, section 3): fourteen
   catches, of which the ones that changed a wording are folded in above.
 - **A rank increase is not a function.** It is `masked(u, m)` used with wider masks: the newly marked slots hold zeros
