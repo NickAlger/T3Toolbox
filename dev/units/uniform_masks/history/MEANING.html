@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What a uniform object means: a statement to react to</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+.statement { background: #eef3f7; border: 1px solid #b9cbd9; padding: .4rem 1.1rem; border-radius: 4px; max-width: 48rem; }
+.statement li { margin: .5rem 0; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>What a uniform object means: a statement to react to</h1>
+<p class="meta"><strong>History: the plan is <a href="../PLAN.html">PLAN.html</a>.</strong> For Nick. 2026-12-25, after your four points on the reconnaissance report (<a href="REPORT.html">REPORT.html</a>).
+Your lean, that a uniform object is a chain in its own right and a mask specializes it inside a function, worked out
+and tried on the library.</p>
+
+<p class="ask"><strong>What I need from you:</strong> your reaction to the statement in section A, and to the four
+questions in section E. The seven questions of the report are mostly gone; section F says what became of each.</p>
+
+<nav>
+<a href="#a">A. The statement</a><a href="#b">B. Tried on the library</a><a href="#c">C. What it settles</a>
+<a href="#d">D. Problems found</a><a href="#e">E. Questions</a><a href="#f">F. The old questions</a>
+</nav>
+
+<h2>Summary</h2>
+<p>Your lean holds up, and it settles more than I expected, including the two cases you raised. Addition: a uniform
+T3's legs are as wide as its bonds, and a sum widens the bonds while keeping the legs, so <strong>the sum of two
+uniform T3s is not a uniform T3</strong>; the reading itself says <code>x + y</code> goes, and <code>direct_sum</code>
+stays. Two operands with the same masks: <strong>a mask is an argument of a function, not a part of an operand</strong>,
+and most functions of two operands turn out to need no mask at all.</p>
+<p>The reading has one weak spot, and it is the boundary legs. An ordinary T3, with legs of size 1, is never a bare
+uniform T3: it is always a uniform T3 with a mask. Three of the five problems in section D come from that.</p>
+
+<h2 id="a">A. The statement</h2>
+<div class="statement">
+<ol>
+<li><strong>A uniform T3 is a T3.</strong> Its Tucker cores all have the shape <code>(n, N)</code> and its TT cores all
+have the shape <code>(r, n, r)</code>, stored as two arrays. It has mode sizes <code>N</code>, Tucker ranks
+<code>n</code>, TT ranks <code>r</code>, and boundary legs of size <code>r</code>. Nothing in it is padding.</li>
+<li><strong>A mask marks the slots in use on every edge</strong> of that network: the <code>d</code> mode edges, the
+<code>d</code> Tucker edges, the <code>d+1</code> TT edges, the two legs among them. It is a diagonal matrix of zeros
+and ones on each edge. On the mode edges it is the prefix given by <code>shape</code>.</li>
+<li><strong><code>masked(u, m)</code> is <code>u</code> with every one of those matrices absorbed into its cores</strong>:
+zeros outside the marked slots. It is again a uniform T3, and the tensor it represents is the tensor of the marked
+slots, extended by zeros.</li>
+<li><strong>A function takes a mask only if its result depends on which slots are in use, beyond their being
+zero.</strong> Three families do: those that build or test an orthonormal basis (tier 2 and up); those that change
+the form (to or from ragged, an output cut to its real sizes, a count, a random draw); and those that change the
+ranks. Every other function is a function of the chain as it is, and for a T3 with a mask its value is its value at
+<code>masked(u, m)</code>.</li>
+<li><strong>A mask is an argument of a function, not a part of an operand.</strong> It names the subspace the function
+works in. Operands in one subspace share one mask argument; a function that relates two subspaces takes two.</li>
+<li><strong>At a boundary leg, the mask is the closing vector.</strong> Where a function of the chain closes a leg with
+ones, a function that takes a mask closes it with ones on the marked slots.</li>
+</ol>
+</div>
+<p>In symbols: write <code>P<sub>m</sub></code> for the map of sentence 3. It is linear, <code>P<sub>m</sub>P<sub>m</sub> =
+P<sub>m</sub></code>, and it is its own transpose. For a multilinear <code>F</code> (a dense tensor, an inner product,
+any sampling) the function on a T3 with a mask is <code>F ∘ P<sub>m</sub></code>, and its transpose is
+<code>P<sub>m</sub> ∘ Fᵀ</code>. The functions of sentence 4 are the ones that are not of this form.</p>
+
+<h2 id="b">B. Tried on the library</h2>
+<p>With today's classes a uniform T3 "as it is" can be imitated by giving it masks that are all true and
+<code>shape = (N, …, N)</code>. Then (<code>experiments/e5_standalone_chain.py</code>):</p>
+<table>
+<thead><tr><th></th><th>Question</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>B1</td><td>Multilinear functions: today's function of the masked object, against the function of the chain after masking.</td><td><code>norm</code> 1e-13, <code>inner</code> 2e-12, <code>apply</code> 0, <code>to_dense</code> 0 in the corner block and exactly zero outside it. Without masking first, the norm is off by 5.7e4: the junk counts.</td></tr>
+<tr><td>B2</td><td>Orthogonalization.</td><td>Not of that form. With the mask, core 0 comes out orthonormal on the bond's 3 marked slots; as a chain, on all 6. Both represent the same tensor (4e-14).</td></tr>
+<tr><td>B3</td><td>The sum of two chains whose slots are all in use.</td><td><code>x + y</code> returns widths <code>n = 10, r = 12</code> with only the first 6 slots of each leg in use: padding, out of inputs that had none. <code>direct_sum</code> returns all 12 in use. Closed with ones the two are the same tensor (4e-15).</td></tr>
+<tr><td>B4</td><td>The gradient of a function of the chain, at a masked chain, slot by slot.</td><td>Zero on all padding <strong>except the padded slots of the two boundary legs</strong>, where it is as large as on the real slots (1.1e4 against 1.1e4).</td></tr>
+</tbody>
+</table>
+
+<h2 id="c">C. What the statement settles</h2>
+<table>
+<thead><tr><th></th><th>Decision</th><th>Settled how</th><th>Because</th></tr></thead>
+<tbody>
+<tr><td>C1</td><td><code>x + y</code> and <code>x - y</code> on uniform T3s</td><td>Removed. <code>direct_sum</code>, <code>2 * x</code>, <code>x / 2</code>, <code>-x</code> stay. The sum is a named function that returns a chain and its masks.</td><td>B3. The class is not closed under the T3's sum; it is closed under the direct sum. And closed by its end masks, the direct sum <em>is</em> the sum.</td></tr>
+<tr><td>C2</td><td>Two operands with the same masks (your worry in B)</td><td>One mask argument, by sentence 5. And for multilinear functions, none: <code>x.masked(m).inner(y.masked(m))</code>, or with <code>mx</code> and <code>my</code> if they differ.</td><td>The mask belongs to the function. "Each operand supplies its masks and they are checked equal" never arises.</td></tr>
+<tr><td>C3</td><td>Legs (your point D)</td><td>A uniform T3's leg is <code>r</code> wide. A closing vector, an open leg and a message are <code>r</code> wide. A length other than <code>r</code> is a shape error.</td><td>Sentences 1 and 6. It also empties the sampling engine of its only mask code that is not a multiplication (<code>sampling_variables.py:1660-1757</code>): the engine takes chains and <code>r</code>-wide closing vectors and knows no masks.</td></tr>
+<tr><td>C4</td><td>Checks that read mask values (question 5 of the report)</td><td>Mostly not needed. Joining two chains at a bond whose masks differ gives the slots marked in both; a shared leg gives the slots marked in either.</td><td>A mask is a projector on an edge, and two projectors on one edge multiply; a sum of two tensors extended by zeros is nonzero where either is. Both results are well-defined, so by the library's own rule there is nothing to refuse. (Today the first is refused and the second is matched slot by slot in order, the ambiguity of your point D.)</td></tr>
+<tr><td>C5</td><td>Operations with two independent halves: <code>reverse</code>, <code>segment</code>, <code>concatenate</code>, <code>direct_sum</code>, <code>stack</code>, <code>unstack</code></td><td>A method of the chain and a method of the mask. No function returning the pair.</td><td>Each half is an operation in its own right on its own object.</td></tr>
+<tr><td>C6</td><td>Where <code>shape</code> lives</td><td>With the masks, as static integers.</td><td>A uniform T3's own mode sizes are <code>(N, …, N)</code>; the real ones are the mask of the mode edges.</td></tr>
+<tr><td>C7</td><td>Padded widths (question 4 of the report)</td><td>A function of chains returns chains whose widths come from its inputs' widths and from explicit integers. The uniform T3-SVD keeps its widths and returns new masks.</td><td>Sentence 1: a width is the shape of a T3, not a container to be resized. Your point C removes the one reason to shrink, which was to match the ragged output.</td></tr>
+<tr><td>C8</td><td>The equivalence with ragged (your point C)</td><td>Two statements replace the contract. A uniform T3 and the ragged T3 with the same cores are the same T3 in two storages. And cutting a masked T3 out to ragged commutes with a function where that is convenient: a kind of test, not a definition.</td><td>Sentence 1 makes the first true by definition. The second is the nice-to-have.</td></tr>
+<tr><td>C9</td><td>The backend</td><td>A function of the chain is the mathematics, without masks; where the ragged kernel already reads both layouts it is the same function. A <code>ut3_</code> twin remains only for the functions of sentence 4.</td><td>B1. Today's twins of multilinear functions are "mask, then the kernel".</td></tr>
+<tr><td>C10</td><td>Signatures</td><td>A function of the chain annotates two plain shapes. The six-line block with masks, <code>HOST bool</code> and <code>real=</code> stays only on functions that take masks.</td><td>Sentence 4.</td></tr>
+<tr><td>C11</td><td>Scope (your point A)</td><td>One architecture, done completely. The report's suggestions of a smaller route (its section H, row H6; the second row of "Other designs"; question 1) are withdrawn.</td><td>Your direction.</td></tr>
+</tbody>
+</table>
+
+<h2 id="d">D. Problems found with this reading</h2>
+<table>
+<thead><tr><th></th><th>Problem</th><th>Evidence</th><th>What I would do</th></tr></thead>
+<tbody>
+<tr><td>D1</td><td><strong>An ordinary T3 is never a bare uniform T3.</strong> Uniform storage makes the legs as wide as the bonds, so legs of size 1 exist only through a mask. In practice every object is a chain with a mask; the bare chain is the special case in which everything is in use, legs included.</td><td>Sentence 1.</td><td>Accept it. The chain is the carrier and the mask says what is in use. It does mean the class cannot be sold as "a T3 you can use without thinking about masks".</td></tr>
+<tr><td>D2</td><td>The class is not closed under the sum.</td><td>B3.</td><td>C1.</td></tr>
+<tr><td>D3</td><td><strong>A function of the chain closed with ones really does depend on the padded slots of the legs.</strong> At a masked chain its value is right, and its derivative with respect to the cores is not zero there. A gradient step taken with it moves mass into the legs' padding.</td><td>B4.</td><td>Sentence 6: with a mask, a leg is closed by its end mask. A user masks inside the function they differentiate, <code>loss(u.masked(m))</code>, which is the usual way a mask is used in jax; then the derivative is <code>P<sub>m</sub></code> of the chain's and the problem cannot occur.</td></tr>
+<tr><td>D4</td><td>A method of the chain, called on a chain that holds junk, returns a different number without complaint.</td><td>B1, last line.</td><td>Nothing: it is what the method means. It is the reason for question 2.</td></tr>
+<tr><td>D5</td><td>On a bare chain, the functions of tier 2 and up are almost never what is meant (D1), and one of them fails silently: a retraction without masks truncates to the widths, so the ranks grow to the padded sizes.</td><td>The rationale page for masks describes this failure; B2 shows the mechanism.</td><td>These functions take masks, always. "Every slot is in use" is a mask one passes. Question 3.</td></tr>
+</tbody>
+</table>
+
+<h2 id="e">E. Questions</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>My lean</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Is the statement of section A the meaning? If one sentence is wrong, which?</td><td>Yes, all six.</td><td>The other reading, in which the arrays alone mean nothing. It has no D3 and no D4, and pays with a mask argument on every function, the engine included, and with the question of C2 on every function of two operands.</td><td>High: everything else is derived from it.</td></tr>
+<tr><td>2</td><td>What may a function that takes a mask leave outside its output mask? Today's ruling is "anything". Under the statement the output is a T3 in its own right, so what lies there is part of it.</td><td>Zeros. Then a method of the chain can be applied to what the library returns without masking again (D4), and whole arrays can be compared in tests. Inputs are unchanged: what a mask-taking function is given outside the mask is ignored, and has to be finite.</td><td>Keep "anything", with the rule for users "mask before every method of the chain".</td><td>Low to drop the promise later; an audit to add it later. One generic test keeps it, and most functions already do.</td></tr>
+<tr><td>3</td><td>The functions of tier 2 and up on the uniform layer (orthogonalize, the frames, <code>retract</code>, <code>newton_cg</code>): is the mask required, or optional with "none" meaning every slot in use?</td><td>Required. Optional is the purer reading of sentence 1, and its default is the silent failure of D5.</td><td>Optional.</td><td>Low from required to optional; the other way breaks callers.</td></tr>
+<tr><td>4</td><td>Do multilinear functions also get a form that takes a mask, such as <code>norm(u, m)</code>, or does the user compose, <code>u.masked(m).norm()</code>?</td><td>Compose. One word then means one thing, and sentence 4 stays a rule with no exceptions. The cost is D3: the composition has to be written correctly inside a differentiated function.</td><td>A mask-taking twin of every method: safer for a user who forgets, and twice the names.</td><td>Low: twins can be added.</td></tr>
+</tbody>
+</table>
+
+<h3>Owed later, not now</h3>
+<table>
+<thead><tr><th>What</th><th>Why later</th></tr></thead>
+<tbody>
+<tr><td>A naming rule for the functions that take masks (your <code>add_padded</code>), and names for the two conversions to ragged: the same T3 in tuple storage, and the T3 cut out by a mask.</td><td>Names are settled with you step by step, on prototypes.</td></tr>
+<tr><td><code>PackedVectors</code> is the same pattern in small: an array with the mask of its mode edge. By the statement a chain is sampled with a plain array <code>N</code> wide, and the mode sizes are in the masks. Its integers are static, so nothing forces a change.</td><td>It follows from question 1.</td></tr>
+<tr><td>The frames and tangents: the same statement with four mask families in place of two. I have not yet worked a frame through it as I have a T3.</td><td>Next, once the statement stands.</td></tr>
+</tbody>
+</table>
+
+<h2 id="f">F. What became of the report's seven questions</h2>
+<table>
+<thead><tr><th>#</th><th>It asked</th><th>Now</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Is the frontend part of this arc?</td><td>Withdrawn (C11).</td></tr>
+<tr><td>2</td><td>Functions that return the pair for the two-halved operations?</td><td>No, if the statement stands (C5).</td></tr>
+<tr><td>3</td><td>How do entry points for both layers take masks?</td><td>By sentence 4; what is left is question 3.</td></tr>
+<tr><td>4</td><td>May widths never be chosen from ranks?</td><td>Follows from the statement (C7).</td></tr>
+<tr><td>5</td><td>Checks on mask values: only when concrete?</td><td>Mostly dissolved (C4). What remains is part of a numerical property ("tied"), or sits in a host constructor.</td></tr>
+<tr><td>6</td><td>Legs in padded form?</td><td>Settled by your point D (C3).</td></tr>
+<tr><td>7</td><td>Ranks chosen from numbers inside compiled code?</td><td>Unchanged: left possible, not built.</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

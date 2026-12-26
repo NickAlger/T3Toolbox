@@ -1,0 +1,21 @@
+1. multilinear operations: padded op against chain op after masking
+   norm     1.1e-13
+   inner    1.6e-12
+   apply    0.0e+00
+   to_dense 0.0e+00 in the corner block; outside it the box holds 0.0e+00
+   without masking first: norm differs by 5.7e+04
+2. orthogonalization is not of that form
+   padded: Gram of core 0 has 3 ones on its diagonal (the bond has 3 real slots)
+   chain : Gram of core 0 has 6 ones on its diagonal (all 6 slots, whatever the masks said)
+   both represent the same tensor: 3.6e-14
+3. the sum of two chains
+   x + y         : widths n=10 r=12; real slots of its left leg: [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
+   x.direct_sum(y): widths n=10 r=12; real slots of its left leg: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+   closed with ones they are the same tensor: 3.6e-15
+   in an environment a they differ: x+y takes a of length 6, direct_sum of length 12
+4. gradient of a chain function at a clean chain, by slot
+   Tucker cores: |grad| on real slots 7.84e+03, on padding 0.00e+00
+   TT core 0: real 1.11e+04 | padding on a boundary leg 1.11e+04 | other padding 0.00e+00
+   TT core 1: real 3.22e+03 | padding on a boundary leg 0.00e+00 | other padding 0.00e+00
+   TT core 2: real 1.62e+03 | padding on a boundary leg 0.00e+00 | other padding 0.00e+00
+   TT core 3: real 6.62e+03 | padding on a boundary leg 6.62e+03 | other padding 0.00e+00

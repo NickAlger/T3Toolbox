@@ -1,0 +1,117 @@
+# Uniform objects and masks: the statement
+
+Settled with the maintainer on 2026-12-25. The plan built on it is `PLAN.html` in this folder. This is the meaning from which the redesign of the uniform layer is derived.
+Where a rule below seems to force something awkward, go back to the six sentences: they are the principle, and the
+maintainer agreed to their spirit, not yet to every word ("I have not thought carefully enough about the wording to know
+if there can be a catch if these are interpreted by the letter").
+
+Words: a **chain** is a T3 read as a segment of a network, with its two boundary legs. A **slot** is one index value of an
+edge. **Widths** are the sizes `N`, `n`, `r` of a uniform T3's edges.
+
+## The six sentences
+
+1. **A uniform T3 is a T3.** Its Tucker cores all have the shape `(n, N)` and its TT cores all have the shape `(r, n, r)`,
+   stored as two arrays, `tucker_supercore` of shape `(d,)+C+(n, N)` and `tt_supercore` of shape `(d,)+C+(r, n, r)`. It has
+   mode sizes `N`, Tucker ranks `n`, TT ranks `r`, and boundary legs of size `r`. Nothing in it is padding.
+2. **A mask marks the slots in use on every edge** of that network: the `d` mode edges, the `d` Tucker edges, the `d+1` TT
+   edges, the two legs among them. It is a diagonal matrix of zeros and ones on each edge. On the mode edges it is the prefix
+   given by `shape`, the real mode sizes, which are static integers.
+3. **`masked(u, m)` is `u` with every one of those matrices absorbed into its cores**: zeros outside the marked slots. It is
+   again a uniform T3, and the tensor it represents is the tensor of the marked slots, extended by zeros. Write `P_m` for
+   this map: it is linear, `P_m P_m = P_m`, and it is its own transpose.
+4. **A function takes a mask only if what it computes, or what it asks of its arguments, is not preserved when a T3 is
+   extended by zeros.** That is the rule. Where it applies today: functions whose result is an orthonormal basis or a verdict
+   about one (tier 2 and up); those that change the form (to or from ragged, a count); those that change the ranks; and the
+   few that are not zero at zero (the reciprocal of a weight). It speaks of the result and of the preconditions, not of the
+   method: `norm` orthogonalizes inside and is still a function of the chain. Every other function is a function of the
+   chain as it is. For a T3 with a mask, that function is used through `masked`: `F(masked(u, m))`; and a derivative or
+   transpose of it is masked on the way out as well, `P_m F^T`.
+5. **A mask is an argument of a function, not a part of an operand.** It names the subspace the function works in. Operands
+   in one subspace share one mask argument; a function that relates two subspaces takes two.
+6. **A chain is a segment in an environment, and the environment is the caller's.** The two boundary legs are the
+   chain's interface to it: `r` slots each, and slot `k` means component `k`. A function that returns a value closes each
+   leg with a vector the caller gives, `r` wide; where no vector is given the default is ones, on the marked slots when
+   the function takes a mask. A function that returns a chain takes no environment and never rearranges the slots of a
+   leg.
+
+## The maintainer's rulings, with their firmness
+
+| Ruling | Firmness | His words or reason |
+|---|---|---|
+| The six sentences are the meaning | firm on the principles; the wording is not vetted by the letter | "Let's go with it." |
+| A function that takes a mask returns zeros outside its output mask | my call; he is uncertain | "it is easier to remove this constraint later than add it" |
+| Functions of tier 2 and up on the uniform layer require the mask; "every slot in use" is a mask one passes | a lean | |
+| Multilinear functions get no form that takes a mask: the user composes, `u.masked(m).norm()` | firm | |
+| This is the principled, complete redesign of how uniform objects and masks work; fast padded ladders are one consequence | firm | "We are taking the time to do the more principled fix" |
+| The equivalence of the uniform and ragged layers is a nice-to-have, no longer a rule | firm | "The uniform layer objects are defined in their own right" |
+| A uniform T3's legs, closing vectors and messages are `r` wide; a leg of its real length is a type error | firm | "it is ambiguous. Since the masks can be gappy, which leg component is supposed to go into which slot?" |
+| That an ordinary T3 (legs of size 1) is never a bare uniform T3 is acceptable, even welcome | firm | it "will create a structural wall" against weakening support for general boundary legs |
+| The environment model: objects are chains embedded in an environment; the caller tracks the environment and supplies it; a default environment only where the default is unambiguous | firm (2026-12-25, on the specification's draft 1) | "if there are ambiguities we make the user tell us what environment they want" |
+| Slots of a leg are not gathered, defragmented or otherwise moved. Ordering happens only in operations defined to order slots (an SVD, SVD-based orthogonalization, a function whose stated purpose is to gather slots). Elsewhere gaps transform by a natural algebraic rule, as masks concatenate under a direct sum and take the Kronecker product under a product | firm | "I don't like at all these special cases with the boundary legs"; the test is cutting: an operation done on the two pieces of a cut chain must leave them fitting each other and the environment |
+| It is incoherent to ask for the sum of two T3s in different environments without saying what the environments are | firm | |
+| Rank continuation by the condition numbers of the edges is the ultimate target and very important; its driver is a later arc; this arc makes it easy: choose new ranks from the old ranks, shape and edge condition numbers; increase the widths; increase the ranks in the masks; embed a T3 of lower ranks or widths in the higher | firm on the aim, "no strong feelings on the software mechanics ... as long as it is easy to do" | "The goal here is to make rank continuation lightweight and seamless." |
+| `to_dense` takes an optional `shape=` | his suggestion | "such a common operation" |
+| A random tangent stays a draw from the standard normal distribution on the tangent space; if that cannot be kept, the draw is kept in another function | firm | |
+| `PackedVectors`: my call; a generalization to `PackedTensors` is planned for a later arc | my call | |
+| The build order: my call | my call | "I want to make sure the target is right, but I don't want to micromanage the implementation." |
+| The uniform layer has no sum, only `direct_sum`; the sum is how the result is closed | firm (2026-12-25, last round) | "this does seem the most principled design. Let's do it. The recipe for a user who knows their environment is to direct sum then squash." |
+| The chain of a tangent has no default closing; a tangent's own `to_dense(a, b)` closes it for the user | agreed | |
+| Widening a chain widens its legs, and a caller who holds closing vectors pads them | agreed | |
+| A non-minimal start: later the optimizer may reduce it itself | a remark | "The point of the initial guess is to give a point on the manifold to start from; the representation in terms of cores is irrelevant." |
+
+## What follows from them
+
+| Rule | From |
+|---|---|
+| `x + y` and `x - y` are not operations of uniform T3s: a sum widens the bonds and keeps the legs, and a uniform T3's legs are as wide as its bonds. `direct_sum`, `2 * x`, `x / 2`, `-x` stay. | 1 |
+| **Legs follow the operation's own algebra, the same as the interior bonds, and the environment follows it too.** Direct sum: the legs and the masks are joined end to end, and the result is closed by the operands' closing vectors joined end to end. Product: Kronecker products of all three. The T3 of a tangent, and `pushforward`: the two-block triangular chain `[[L, H], [0, R]]` at every site, the ends included; its legs are two blocks wide, both blocks in use, and it is the shifted tensor when closed by `(a, 0)` on the left and `(0, b)` on the right. Widening a chain is a direct sum with nothing: new slots are zeros and unmarked. The method of the mask with the same name returns the new masks, the end rows by the same rule as the rest. | 6; the maintainer's objection to a special rule for legs |
+| **A mask says which slots are in use; it is not the environment.** The default closing, ones on the marked slots, is carried through an operation only when the operation's algebra takes ones to ones: the direct sum, the product, widening, reversing, cutting and joining. The two-block chain of a tangent does not: closed with ones it is another tensor. So it has no default closing, and the function that builds it says what its environment is. (Prototype P4a first put the block selection into the end masks, to make the default come out right; cut in two, the pieces then no longer fitted, because one marked the second block at the seam and the other the first.) | 6; the test by cutting |
+| **There is no sum with shared legs on the uniform layer.** Uniform storage makes a leg as wide as the bonds, and such a sum widens the bonds and keeps the legs. `direct_sum` is the addition of chains: closed by the two environments joined end to end it is the sum of the two closed tensors, and for two T3s in one environment `a` that is `(a, a)`. It is also the only sum compatible with cutting: direct sums of the pieces, joined, are the direct sum of the wholes, while a shared-leg sum of pieces has cross terms. `squash_tails` closes the legs of the result when one slot is wanted. | 1, 6 |
+| **A function that returns a chain on the same legs leaves them exactly as they were**: slots and end masks. The orthogonalizations, the T3-SVD, the retraction and the frames re-base interior edges, which are a gauge, and return prefix masks there; a leg is not interior. In a frame the legs are `left[0]` and `right[d]`; `right[0]` and `left[d]`, the end cores' outer legs, are bases like any other. | 6; found by prototypes P1 and P3 |
+| **The retraction takes no environment.** It is the truncation of the shifted tensor *with its legs as axes*, to the interior ranks: the legs are never truncated and never moved. Closing does not commute with it. In uniform storage the shifted tensor is the two-block chain, and the result's legs are its first block on the left and its second on the right: two fixed slices. | 6; `docs/boundary_legs.md` says the same of the truncations |
+| An operation with two independent halves (`reverse`, `segment`, `concatenate`, `direct_sum`, `stack`, `unstack`) is a method of the chain and a method of the mask. | 1, 2 |
+| The real mode sizes, `shape`, are part of the masks, and stay static integers. A uniform T3's own mode sizes are `(N, ..., N)`. | 1, 2 |
+| A function of chains returns chains whose widths come from its inputs' widths and from explicit integers, never from ranks. The uniform T3-SVD keeps its widths and returns new masks. | 1 |
+| Masks may be numpy or jax, concrete or traced. A function that takes a mask uses its values only in arithmetic at shapes fixed by the widths, so one compiled program serves every mask. A function whose output shape is the ranks (conversion to ragged) needs concrete masks. | 4 |
+| What a function that takes a mask is given outside the mask is ignored, and has to be finite. | 3, 4 |
+| Two chains joined at a bond whose masks differ: the slots marked in both. It is not refused. | 2, 3 |
+| **Ranks live in the masks and widths in the arrays, and raising either is one call on each object.** Wider arrays: a method of the chain and of the mask (zeros and unmarked slots appended on every edge, the legs included). Higher ranks: a method of the mask that marks more slots on the interior edges; the legs are not its business. The same T3 at the higher ranks or widths is `masked(u, m)`, widened, used with the new masks. Choosing the new ranks reads the singular values of the edges (a function of both, traced masks allowed) and applies the existing rule on the host. | the ruling on rank continuation |
+| The sampling engine takes chains and `r`-wide closing vectors, and knows no masks. | 4, 6 |
+| A uniform T3 and the ragged T3 with the same cores are the same T3 in two storages. Cutting a masked T3 out to ragged commutes with a function where that is convenient: a kind of test, not a definition. | 1 |
+
+## Known catches
+
+- **The gradient of a function of the chain, closed with ones, is not zero on the padded slots of the two boundary legs**,
+  even at a masked chain (measured: `experiments/e5_standalone_chain.py`). The function really depends on those slots. So a
+  user masks inside the function they differentiate, `loss(u.masked(m))`, and library code that needs a transpose for a T3
+  with a mask masks it on the way out, or closes the legs with the end masks (sentences 4 and 6).
+- **An ordinary T3 is never a bare uniform T3**: legs of size 1 exist only through a mask.
+- **Tier 2 and up on a bare chain fails silently**: a retraction without masks truncates to the widths, so the ranks grow to
+  the padded sizes. Hence the required mask.
+- **Each kind of object has its own `masked`**: a T3 with its masks; a frame, a base point's centers and a tangent's
+  coordinates with the frame's masks (over the stack `K` of the coordinates); a corewise vector with the point's masks.
+  A masked frame is orthonormal on its marked slots only, which is why tier 2 takes the mask.
+- **A method of the chain compares and counts everything.** `allclose`, a same-frame guard, `size` see every slot. Since a
+  function that takes a mask returns zeros outside it, what the library returns can be compared as it is; what a user
+  built with junk has to be masked first.
+- **Found by applying the statement to all 309 existing method names** (`census/A2_placement.md`, section 3): fourteen
+  catches, of which the ones that changed a wording are folded in above.
+- **A rank increase is not a function.** It is `masked(u, m)` used with wider masks: the newly marked slots hold zeros
+  (prototype P1 found a `grow(u, m, new_m)` that never read `new_m`). For a gradient method over the cores a slot that is
+  zero on both sides of a bond has zero gradient, so the user fills the new slots; a Riemannian method gets its new
+  directions from the frame.
+- **The real mode sizes are static**, so two masks of different `shape` are two compiled programs, the all-true mask of a
+  bare chain included.
+- **Inside compiled code a check on mask values cannot raise.** Prototype P3 turned the library's refusals (a target below
+  the old ranks, an increase above the width given for it) into a traced flag; where it is false the numbers are garbage
+  and nothing says so. The specification's choice: such checks are made by the host caller, which holds concrete masks
+  between compiled calls, and are skipped inside a user's own `jit`, as the numerical checks are.
+- **A rank that cannot be realized is silently not given.** A frame's rank recurrence lowers a bond's rank to what its
+  neighbours allow, and with masks as data the function simply returns the lower mask (prototype P2: a TT rank of 4 was
+  asked on a bond whose neighbours allow 3, and 3 came back). A host check of the requested masks, today's check of
+  minimal ranks, is what says so.
+- **One edge at a time cannot move along the valid ranks of a closed T3.** With legs of size 1 the first core is a
+  matrix, so `n_0 = r_1` on every valid rank tuple, and likewise `n_{d-1} = r_{d-1}`; the same tie appears beside any
+  bond of rank 1. Counted on small cases (`experiments/e7_valid_ranks_connectivity.py`): 61 components under
+  one-coordinate steps for order 4 with ranks up to 5; 10 when a tied pair moves as one; 1 when any set of coordinates
+  may change by one. The library's rule with `max_grow=1` shows it: the end edges never grow. For the driver arc.

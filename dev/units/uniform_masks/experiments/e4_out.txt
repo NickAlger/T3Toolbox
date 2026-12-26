@@ -1,0 +1,8 @@
+ranks    padded (N, n, r) in -> out          compiles    wall s   newton
+1        (12, 8, 8) -> (12, 8, 8)                  14       8.1        8
+2        (12, 8, 8) -> (12, 8, 8)                  13       7.4        8
+3        (12, 8, 8) -> (12, 8, 8)                  13       7.5        8
+4        (12, 8, 8) -> (12, 8, 8)                  13       7.7        8
+4        (12, 8, 8) -> (12, 8, 8)                   0       0.6        8
+uniform_minimal: padded (n, r) (8, 7) -> (6, 6)
+programs compiled in the last level that compiled: {'jit(_cg_core)': 1, 'jit(_member_program)': 7, 'jit(_model_gradient)': 1, 'jit(_point_objective_parts)': 1, 'jit(gn_quadratic)': 1, 'jit(program)': 2}

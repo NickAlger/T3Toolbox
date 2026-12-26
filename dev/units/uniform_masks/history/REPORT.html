@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unbundling the masks from uniform objects: reconnaissance</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+.ok { color: #1d6b2f; font-weight: 600; }
+.bad { color: #a12a1b; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Unbundling the masks from uniform objects: reconnaissance</h1>
+<p class="meta"><strong>History: the plan is <a href="../PLAN.html">PLAN.html</a>.</strong> For Nick. 2026-12-25. Whether the uniform classes can hold only arrays, with the masks in their own
+classes and passed beside them, so that a change of ranks at fixed padded sizes compiles nothing: what I found, for and
+against, and what I did not expect. No plan yet, as agreed.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing in writing. Read it, then we talk. Section I has the
+seven questions I would start with, each with my lean.</p>
+
+<p class="ask"><strong>Added later the same day:</strong> Nick read this and set the scope: one architecture, done completely, not the smallest route to padded ladders. The suggestions here of a smaller or staged route (row H6, the second row of "Other designs", question 1) are withdrawn, and most of section I is superseded by <a href="MEANING.html">MEANING.html</a>. The findings stand.</p>
+
+<nav>
+<a href="#a">A. What it buys</a><a href="#b">B. jax</a><a href="#c">C. Census</a><a href="#d">D. Hard cases</a>
+<a href="#e">E. The fit</a><a href="#f">F. The frontend</a><a href="#g">G. For and against</a>
+<a href="#h">H. Risks</a><a href="#i">I. Questions</a><a href="#j">J. Noticed</a>
+</nav>
+
+<h2>Summary</h2>
+<p><strong>It is feasible, and I found no blocker.</strong> Nowhere in the uniform backend is a mask computed from the
+values of an array, and almost every use of a mask is arithmetic at shapes fixed by the padded sizes, which runs
+unchanged when the mask is a traced value. The exceptions are a short list of places where a <em>padded width</em> is
+chosen from the ranks (section D).</p>
+<p>A prototype ran the library's own orthogonalization kernels, unmodified, with traced masks: one compiled program
+served seven rank patterns (gaps in the masks, wide boundary legs and non-minimal ranks among them), agreed with the
+library to 1e-15, and ran at the same speed. Orthogonalization was one of the two operations you were unsure of; the
+other, the retraction, needs one change that I read through and describe in D2.</p>
+<p>Two things I did not expect. First, <strong>the recompiles are removed by work in the backend and the optimizers,
+not by unbundling the frontend classes</strong>: the two separate cleanly, and the frontend change is what lets a
+user's own jitted or differentiated code benefit. Second, <strong>padded widths are not stable today</strong>: several
+operations choose their output width from the ranks, so a ladder of padded sizes needs a rule about widths before it
+needs anything about masks.</p>
+
+<h2 id="a">A. What it buys, measured on the library as it is</h2>
+<p>A uniform Newton-CG fit of a 12×12×12×12 Hilbert tensor from 600 applies, eight Newton steps a level, on this laptop's
+CPU. The padded rank widths are held at 8 throughout; only the ranks change
+(<code>experiments/e4_fit_compiles_today.py</code>).</p>
+<table>
+<thead><tr><th>Ranks</th><th>Padded (N, n, r) in and out</th><th class="num">Programs compiled</th><th class="num">Wall time</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>(12, 8, 8)</td><td class="num">14</td><td class="num">8.1 s</td></tr>
+<tr><td>2</td><td>(12, 8, 8)</td><td class="num">13</td><td class="num">7.4 s</td></tr>
+<tr><td>3</td><td>(12, 8, 8)</td><td class="num">13</td><td class="num">7.5 s</td></tr>
+<tr><td>4</td><td>(12, 8, 8)</td><td class="num">13</td><td class="num">7.7 s</td></tr>
+<tr><td>4 again</td><td>(12, 8, 8)</td><td class="num">0</td><td class="num">0.6 s</td></tr>
+</tbody>
+</table>
+<p>So at this size a rank change costs about seven seconds of compiling for half a second of work. With masks as data
+the middle three rows would look like the last one. Your performance notes say the same at scale: 500 to 1,300 compiles
+a ladder, and compiling 70 to 80% of the wall time of the small and medium fits
+(<code>dev/archive/performance_2026-12-25/PLAN.md</code>).</p>
+
+<h2 id="b">B. What jax does with each design</h2>
+<p>Your analysis holds in every case I tried, on a toy chain with no library code
+(<code>experiments/e1_jax_bundled_vs_unbundled.py</code>, jax 0.10.2).</p>
+<table>
+<thead><tr><th>Design</th><th>jit over two rank patterns</th><th><code>jax.grad</code></th><th>A gradient step, optax</th><th><code>vmap</code> over a stack</th></tr></thead>
+<tbody>
+<tr><td>Today: masks static, in the pytree's aux</td><td class="bad">2 traces</td><td class="ok">works</td><td class="ok">works</td><td class="bad">fails</td></tr>
+<tr><td>Bundled, boolean masks traced</td><td class="ok">1 trace</td><td class="bad">TypeError. With <code>allow_int=True</code> the "gradient object" has masks of dtype <code>float0</code> and breaks when used</td><td class="bad">fails (<code>tree_map</code>, optax)</td><td class="ok">works</td></tr>
+<tr><td>Bundled, float masks</td><td class="ok">1 trace</td><td class="bad">runs, with a nonzero gradient on the mask</td><td class="bad">one step leaves a mask that is no longer 0 and 1</td><td class="ok">works</td></tr>
+<tr><td>Unbundled: <code>f(data, masks)</code></td><td class="ok">1 trace</td><td class="ok">works</td><td class="ok">works</td><td class="ok">works</td></tr>
+</tbody>
+</table>
+<p>Three more facts about the unbundled form. A mask passed as a numpy array is traced like any argument, so masks can stay
+numpy on the host. The ranks can grow <em>inside</em> a compiled loop. And a custom derivative rule
+(<code>jax.custom_jvp</code>, which the uniform <code>norm</code> and <code>inner</code> use) accepts a traced mask as an
+ordinary argument, and the gradient it returns is zero on the padding (<code>e3</code>).</p>
+
+<h2 id="c">C. What the library does with masks today</h2>
+<p>Four read-only censuses (three of the backend, one of the frontend; the files are in <code>census/</code>, with a
+line reference for every row). The backend ones sorted each of the 191 functions that take or produce masks by what
+would happen if the mask were a traced value.</p>
+<table>
+<thead><tr><th>Verdict</th><th class="num">Functions</th><th>What it means</th><th>Examples</th></tr></thead>
+<tbody>
+<tr><td>Runs as written</td><td class="num">103</td><td>Only arithmetic at padded shapes: sums, minima, prefix masks, joins, gathers, multiplying an array by a mask. The change is mechanical: <code>np</code> becomes the library's numpy-or-jax choice, made from the mask's own type.</td><td><code>ut3_apply_masks</code>, the sweeps' step masks, the engine's masking on entry and exit, coordinate masks</td></tr>
+<tr><td>Easy rewrite</td><td class="num">55</td><td>A validity check, or an early return, that reads values.</td><td>"already a prefix, return"; seam masks equal; pads cover the ranks</td></tr>
+<tr><td>Hard rewrite</td><td class="num">10</td><td>A padded width, or the shape of a random draw, is computed from ranks.</td><td>the T3-SVD, the retraction, the augmented frame, the zero reference frame (section D)</td></tr>
+<tr><td>Host only by nature</td><td class="num">23</td><td>The output's shape <em>is</em> the ranks. These keep needing concrete masks, which is fine.</td><td>conversion to ragged, save and load, legs of real length, constructors from requested ranks</td></tr>
+</tbody>
+</table>
+<table>
+<thead><tr><th>Fact</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>No output mask depends on array values, anywhere. Output masks are functions of input masks, the static shape and rank caps.</td><td>Nothing has to be re-thought to make masks data; and nothing stops a <em>future</em> function from choosing ranks from numbers.</td></tr>
+<tr><td>Every rank recurrence takes a minimum after each product. The largest intermediate is <code>r·n</code> or <code>r²</code>.</td><td>The same arithmetic in 32-bit integers cannot overflow at any realistic padded size.</td></tr>
+<tr><td><code>pad_safe_svd</code> was written for traced masks. <code>pad_safe_pinned_completion</code> refuses them, but its body is sorts, gathers and one check.</td><td>The two SVD-like kernels that everything else stands on are not obstacles.</td></tr>
+<tr><td>Masks with gaps come from <code>+</code>, <code>pushforward</code> and augmentation; the sweeps move real slots to the front with a sort and a gather.</td><td>That traces. Only its "nothing to do" shortcut reads values.</td></tr>
+<tr><td>Masks reach 45 of the library's 70 files, 1,270 annotation lines tagged <code>HOST bool</code>, 80 of 152 test files and 58 of 75 doc pages.</td><td>The size of the change, whatever its shape.</td></tr>
+</tbody>
+</table>
+
+<h3>The prototype</h3>
+<p><code>experiments/e2_traced_orthogonalization.py</code> rewrites the host mask arithmetic of the down- and
+left-orthogonalizations in about forty lines of jax, and calls the library's SVD kernels
+(<code>down_orthogonalize_tucker_supercores</code>, <code>tt_left_orthogonalize(pad_masks=)</code>) as they are.</p>
+<table>
+<thead><tr><th>Check, over seven rank patterns at one padded size</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Traces of the jitted orthogonalization, and of the norm built on it</td><td>1 each (today's frontend: one per pattern)</td></tr>
+<tr><td>Output masks against the library's</td><td>equal</td></tr>
+<tr><td>Dense tensor, orthogonality on the real slots, norm, against the library's</td><td>1e-15 to 4e-15</td></tr>
+<tr><td>Time of a repeat call and of the first call, static masks against traced, from padded (5, 9, 6, 7) to (8, 200, 40, 64) and d = 32 (<code>e2b</code>)</td><td>the same within the noise of a shared machine (for example 21.1 ms against 22.7 ms; 281 ms against 259 ms)</td></tr>
+</tbody>
+</table>
+
+<h2 id="d">D. The hard cases</h2>
+<p>Everything that is more than mechanical. D1 to D5 share one cause: a traced value cannot set an array's shape.</p>
+<table>
+<thead><tr><th></th><th>Case</th><th>What depends on the mask values</th><th>A way out</th><th>Does behaviour change?</th></tr></thead>
+<tbody>
+<tr><td>D1</td><td>The T3-SVD shrinks its padded widths to the largest new rank (<code>ut3svd</code>, <code>_reduce_left_to_right</code>, <code>ut3_rank_adjustment_sweep</code>; <code>ut3_svd.py:163, 301, 231</code>)</td><td>Only the last lines: the kernel underneath already works at the input widths ("masks multiply, nothing is sliced").</td><td>Keep the input widths. Shrinking becomes a separate call with explicit widths.</td><td>Yes: the output's shape.</td></tr>
+<tr><td>D2</td><td>The retraction (<code>utv_retract</code>, <code>utv_operations.py:517-535</code>)</td><td>It passes the frame's ranks to D1 as host integers, lets D1 slice, then pads back to the frame's widths.</td><td>Goes away with D1; the truncation targets become masks.</td><td>No.</td></tr>
+<tr><td>D3</td><td><strong>The rank increase</strong>: the augmented frame and its alignment loop (<code>uniform_augmented_frames.py:260, 935, 1163-1316</code>)</td><td>The output width is the old width plus the largest rank increment. Seeds are drawn in host loops at the real sizes. The compiled loop is keyed on the old masks and on the target ranks.</td><td>Write the completion columns into free slots at a fixed width; draw seeds at the padded size; pass the target ranks as data.</td><td>Yes: widths, and which random numbers. <strong>The largest piece of new design in the arc.</strong></td></tr>
+<tr><td>D4</td><td>The frame at the zero tensor, the reference of the optimizers' stopping test (<code>ufv_operations.py:796-874</code>)</td><td>It converts to ragged, draws at the real sizes, and packs again.</td><td>Draw at the padded size and orthonormalize through the masks.</td><td>Yes: a valid frame, no longer the ragged construction's numbers.</td></tr>
+<tr><td>D5</td><td>Open legs and boundary vectors of real length (<code>ut3_masking.py:120</code>; the engine, <code>sampling_variables.py:1660-1757</code>)</td><td>An axis whose length is the number of real slots; a refusal when that number differs across a stack.</td><td>On the uniform layer a leg is given and returned at its padded length, read through the end mask. Or these stay host-only.</td><td>Yes, at the interface. A stack with uneven legs would then no longer be refused.</td></tr>
+<tr><td>D6</td><td>The type matcher (<code>type_patterns.py:1829, 2257, 2532</code>)</td><td><code>HOST bool</code> refuses tracers and jax arrays; masks of one name are compared slot by slot; its cache is keyed on mask bytes.</td><td>A mask is tagged <code>bool</code>. What the matcher reads from mask values it reads when they are concrete.</td><td>Yes: a reduction of the type language, not an addition.</td></tr>
+<tr><td>D7</td><td>The geometry classes hold masks as value-hashed fields, and <code>partition_static</code> sorts a numpy boolean array into the static part by its type (<code>geometry.py:1220-1248</code>; <code>common.py:790</code>)</td><td>This is what puts masks in every compile key.</td><td>Masks become arguments of the geometry's members.</td><td>Internal. It also removes a duplication: the geometry and the frame each hold masks today, and members read one or the other.</td></tr>
+<tr><td>D8</td><td>The derivative rule of <code>norm</code> and <code>inner</code> is a closure over the masks (<code>ut3_linalg.py:602-654</code>)</td><td>A new closure per mask set.</td><td>Masks as an argument of the rule (tested, section B).</td><td>No.</td></tr>
+</tbody>
+</table>
+
+<h2 id="e">E. The fit: where the thirteen programs come from</h2>
+<table>
+<thead><tr><th>Programs of one Gauss-Newton level</th><th>What they do with masks</th><th>What traced masks need</th></tr></thead>
+<tbody>
+<tr><td>The CG loop, the gradient, the quadratic model, the objective, two engine calls, <code>riesz</code>, <code>inner</code></td><td>Multiply arrays by them. The engine's steps see no mask; masks do not touch its graph, rules, plan, chunks or contraction order.</td><td>Only that masks leave the key and arrive as arguments.</td></tr>
+<tr><td><code>base_point</code> (the frame at a point), <code>point_norm_sq</code></td><td>Rank recurrences and pad-safe SVDs.</td><td>What the prototype did.</td></tr>
+<tr><td><code>retract</code></td><td>D2.</td><td>D1.</td></tr>
+<tr><td><code>zero_base_point</code></td><td>D4.</td><td>A new construction.</td></tr>
+<tr><td><code>augmented_start</code>, when used</td><td>D3.</td><td>A new design.</td></tr>
+</tbody>
+</table>
+<p>The loop where a fit spends its time is the easy part. Around it, three things about <em>widths</em> stand between
+today's library and a ladder of padded sizes, and none of them is about masks:</p>
+<table>
+<thead><tr><th>Today</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td><code>uniform_minimal</code>, through which every manifold optimizer passes its start, shrinks the padded widths when it lowers ranks, although its docstring says they are kept.</td><td>Padded (n, r) = (8, 7) became (6, 6) (<code>e4</code>); <code>backend/optimization/fitting.py:1858, 1881</code></td></tr>
+<tr><td><code>augmented_start</code> returns a frame at widths computed from the target ranks.</td><td><code>backend/optimization/fitting.py:1993</code></td></tr>
+<tr><td>There is no uniform <code>resize</code> and no uniform <code>continuation_ranks</code>. A continuation level goes to ragged, resizes, and packs again at tight widths.</td><td><code>examples/fit_hilbert_uniform_newton_cg.py:153-158</code></td></tr>
+</tbody>
+</table>
+
+<h2 id="f">F. The frontend: how the methods split</h2>
+<p>All 309 method names of the uniform classes (T3, frame, base point, tangent, cotangent, the corewise vectors, the
+weights, and their mask holders), sorted by what they read.</p>
+<table>
+<thead><tr><th>Kind</th><th class="num">Names</th><th>Where it would live</th><th>Examples</th></tr></thead>
+<tbody>
+<tr><td>Arrays only</td><td class="num">91</td><td>A method of the data class.</td><td><code>to_jax</code>, <code>copy</code>, <code>2 * x</code>, <code>-x</code>, the padded sizes</td></tr>
+<tr><td>Masks only</td><td class="num">50</td><td>A method of the masks class.</td><td><code>tucker_ranks</code>, <code>structure</code>, <code>minimal_ranks</code>, <code>data_size</code></td></tr>
+<tr><td>Two independent halves</td><td class="num">71</td><td>A method on each class, or one function returning the pair.</td><td><code>reverse</code>, <code>segment</code>, <code>concatenate</code>, <code>direct_sum</code>, <code>stack</code>, <code>unstack</code></td></tr>
+<tr><td>Needs both</td><td class="num">97</td><td>A function of both.</td><td><code>to_dense</code>, <code>+</code>, <code>inner</code>, <code>norm</code>, all sampling, the orthogonalizations, <code>t3svd</code>, <code>retract</code>, <code>to_t3</code></td></tr>
+</tbody>
+</table>
+<p>On <code>UniformTuckerTensorTrain</code> itself, what stays on the data class is plumbing. Every operation that says
+something about the tensor needs the masks, because the padding is junk and the function has to know what to ignore.
+So the unbundled uniform interface is, in effect, functions:</p>
+<pre><code># today
+ux  = UniformTuckerTensorTrain.from_t3(x, n=20, r=20)
+val = ux.norm()
+g   = jax.grad(lambda u: loss(u.probe(ww)))(ux)             # compiles again when the ranks change
+
+# unbundled (every name here is a placeholder)
+ux, m = ut3.from_t3(x, n=20, r=20)                           # arrays, and their masks
+val   = ut3.norm(ux, m)
+g     = jax.grad(lambda u, m: loss(ut3.probe(u, m, ww)))(ux, m)   # one program for every rank pattern
+ux, m = ut3.grow(ux, m, tt_edge=2)                           # a rank increase: clean the new slots, change the mask</code></pre>
+<p>At least 29 of the 97 need the masks only to zero the padding first (more, counting the sampling methods when their
+legs are closed with ones). That is worth keeping, for a reason the unbundled design
+makes visible: a function that masks on entry is <code>f(u, m) = F(P<sub>m</sub> u)</code>, with
+<code>P<sub>m</sub></code> the projector onto the real slots, so its derivative with respect to the padding is zero and
+a gradient step never moves the padding. "Nothing is promised about padding" is the right rule for this design, and I
+would not reopen it.</p>
+
+<h2 id="g">G. For and against</h2>
+<table>
+<thead><tr><th>For</th><th>Against</th></tr></thead>
+<tbody>
+<tr><td>A rank change at fixed padded widths compiles nothing (thirteen programs to none in section A).</td><td>Size: half the library, more than half the tests and most of the docs mention masks (section C).</td></tr>
+<tr><td><strong>The ranks become data.</strong> A rank increase is a change of mask bits, so one edge at a time is practical. Choosing ranks from numbers (a tolerance in the T3-SVD, the best-conditioned edge) can run inside compiled code, which today's design rules out.</td><td>The uniform frontend stops looking like the ragged one: <code>x.norm()</code> against <code>norm(ux, m)</code>. Code that serves both layers (the geometries, <code>newton_cg</code>, the local model) needs a masks argument for one layer only.</td></tr>
+<tr><td><code>grad</code>, <code>jvp</code>, optax and <code>vmap</code> work with plain jax. <code>vmap</code> over a uniform object works for the first time, and reordering a stack of mixed ranks no longer recompiles.</td><td>Keeping arrays with the right masks is the user's job. Arrays paired with other masks of the same shape are, silently, a different tensor.</td></tr>
+<tr><td>Code that goes away: the value-hashed mask holders, <code>require_concrete_masks</code>, read-only mask copies, masks in pytree aux and in geometry fields, the closure in D8, the rule "<code>np</code>, not <code>xnp</code>, for masks", the page on closing over masks to jit.</td><td>Checks that read mask values cannot raise inside a traced function: leg sizes, seam equality, equal masks in a sharing group, pads that cover the ranks, prefix form, minimal ranks. They become checks made only on concrete masks.</td></tr>
+<tr><td>"The same masks" becomes "the same argument". Where two operands share a space (two tangents at one frame, a direction and its point), the equality that is checked or assumed today holds by construction.</td><td>Every uniform function has two modes to test, concrete masks and traced.</td></tr>
+<tr><td>The uniform optimizers refuse a non-minimal start because "the retraction would truncate to a rank that no longer matches the fixed masks held". With masks returned as data that reason is gone.</td><td>A ladder runs at wider padding than a tight fit, and padding costs time and memory in every operation, including the per-sample arrays that have been the memory limit before.</td></tr>
+<tr><td>It fits the library's rule, as you said: an object has few properties, and a function asks for what it needs.</td><td>Random constructions (D3, D4) stop reproducing the ragged layer's numbers.</td></tr>
+</tbody>
+</table>
+
+<h3>Consequences that should be chosen on purpose</h3>
+<table>
+<thead><tr><th></th><th>Consequence</th><th>Why it follows</th></tr></thead>
+<tbody>
+<tr><td>G1</td><td><strong>A padded width is never chosen from ranks.</strong> An output's widths come from its inputs' widths and from explicit integers.</td><td>A traced value cannot set a shape. Worth having on its own account: it is what makes a compiled program's shapes predictable, and section E shows it does not hold today.</td></tr>
+<tr><td>G2</td><td>Masks are numpy or jax by their own type. On the host they can stay numpy, where reading a rank is free; inside a compiled function they are traced.</td><td>The library already infers numpy-or-jax from the arrays it is given. <code>to_jax</code> can go on converting only the data.</td></tr>
+<tr><td>G3</td><td>The real mode sizes, <code>shape</code>, travel with the masks and stay static integers.</td><td>They are the mask of the mode edge, and they set the shape of <code>to_dense</code>'s output, so they cannot be traced.</td></tr>
+<tr><td>G4</td><td>A rank increase cleans the slots it makes real.</td><td>Padding is junk, and a flipped bit exposes it.</td></tr>
+<tr><td>G5</td><td>On the uniform layer, legs and boundary vectors are in padded form (D5).</td><td>Their real length is a mask value.</td></tr>
+</tbody>
+</table>
+
+<h2 id="h">H. What could go wrong</h2>
+<table>
+<thead><tr><th></th><th>Risk</th><th>Why I think so</th><th>How to find out early</th></tr></thead>
+<tbody>
+<tr><td>H1</td><td>The rank increase (D3) is harder than it reads.</td><td>It is the one place where widths, random draws and a compiled loop all depend on ranks, and it meets gappy masks, pinned completions, sharing, and the degenerate points settled in U14 (rank 0, <code>d = 1</code>).</td><td>Prototype it before any plan is fixed. If it resists, a fallback exists: it stays on concrete masks and is the one program that still compiles at a rank change.</td></tr>
+<tr><td>H2</td><td>Shared factors.</td><td>Equality of masks within a group is checked on the host inside four programs, and what "tied" promises is U15, on hold.</td><td>Leave the shared paths on concrete masks at first. That is possible because the change is incremental: a function not yet converted goes on requiring concrete masks, as every function does today.</td></tr>
+<tr><td>H3</td><td>A check that can no longer raise turns a refusal into a silent wrong answer.</td><td>The census names five: leg sizes, seam equality, group equality, the seed count of the pinned completion, pad coverage.</td><td>Decide each one: keep it for concrete masks, or make the function well-defined on the input (D5 does that for legs).</td></tr>
+<tr><td>H4</td><td>Traced masks cost run time or compile time.</td><td>Not in the prototype (section C). Not yet measured for a whole fit, the engine, or on a GPU.</td><td>Measure the CG program both ways as the first step of the backend work.</td></tr>
+<tr><td>H5</td><td>The concrete and the traced path drift apart.</td><td>Two modes of every function.</td><td>One table-driven test: each uniform function, numpy masks against jitted with traced masks, at two rank patterns, one trace.</td></tr>
+<tr><td>H6</td><td>The frontend change is large and expensive to take back once tests, docs and examples have moved.</td><td>Section C's counts.</td><td>Build the backend and the optimizers first; they deliver section A without committing the frontend. Settle the frontend's shape on prototypes meanwhile.</td></tr>
+</tbody>
+</table>
+
+<h3>Other designs, for comparison</h3>
+<table>
+<thead><tr><th>Design</th><th>For</th><th>Against</th></tr></thead>
+<tbody>
+<tr><td><strong>Unbundle everywhere</strong> (yours)</td><td>Section G.</td><td>Section G.</td></tr>
+<tr><td>Masks as data in the backend and the optimizers only; frontend classes as they are</td><td>The smallest change that gives section A. No change for users.</td><td>A user's own jitted function of a frontend object still recompiles, and to avoid it they work on backend data: your objection to the split recipe. It is the first two-thirds of the row above, so choosing it first loses nothing.</td></tr>
+<tr><td>Bundle with traced boolean masks, and a documented split around <code>grad</code></td><td>Methods stay; <code>jit</code> and <code>vmap</code> work.</td><td><code>grad</code>, <code>jvp</code> and optax fail on the object, with jax's error messages (section B).</td></tr>
+<tr><td>Bundle, with the library's own filtered <code>grad</code> (what Equinox does)</td><td>Methods stay and a gradient works.</td><td>The library would own copies of jax's transforms, and other tools still meet the boolean leaves.</td></tr>
+<tr><td>Unbundled, plus a pairing object that is not a pytree, for method syntax in host code</td><td>Keeps <code>x.norm()</code> on the host.</td><td>Two ways to do everything.</td></tr>
+</tbody>
+</table>
+
+<h2 id="i">I. Questions to talk through</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>My lean</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Is the unbundling of the frontend classes part of this arc, or a second arc after the fits have stopped recompiling? The backend and optimizer work can be finished and measured without it.</td><td>Design both together, so that the backend's argument layout is right the first time. Build the backend and optimizers first.</td><td>One arc, frontend included from the start.</td><td>Low: it is an order of work.</td></tr>
+<tr><td>2</td><td>Should an operation with two independent halves (<code>reverse</code>, <code>concatenate</code>, <code>stack</code>) exist as one function that returns the pair, as well as a method on each class?</td><td>Yes: a function returns arrays and masks whenever the masks change, so that nobody updates one half and forgets the other.</td><td>Methods on each class only, which is the literal split.</td><td>Low: adding functions later is easy; removing them is an interface change.</td></tr>
+<tr><td>3</td><td>How do entry points that serve both layers (<code>MANIFOLD.retract</code>, <code>newton_cg</code>, <code>local_model</code>) take masks?</td><td>None yet. I would prototype a masks argument used by the uniform layer only, against uniform entry points of their own, and bring you both.</td><td></td><td>High once chosen: every example and page calls these.</td></tr>
+<tr><td>4</td><td>May "a padded width is never chosen from ranks" (G1) be a rule? It changes what the uniform <code>t3svd</code> returns: the input widths, with shrinking as a separate call.</td><td>Yes.</td><td>Keep today's shrinking for concrete masks, fixed widths only for traced ones: two behaviours of one function.</td><td>Medium: a visible change of output shapes.</td></tr>
+<tr><td>5</td><td>Checks that read mask values: are they made whenever the masks are concrete and skipped when traced, as the numerical checks are skipped under a trace?</td><td>Yes, and case by case prefer making the function well-defined (padded legs, D5).</td><td>Require concrete masks wherever such a check exists, and so keep those functions out of compiled code.</td><td>Low.</td></tr>
+<tr><td>6</td><td>Legs and boundary vectors in padded form on the uniform layer (G5)?</td><td>Yes. It matches packed mode vectors, and it lifts the refusal of uneven stacks.</td><td>Real-length legs, host only.</td><td>Medium: an interface convention.</td></tr>
+<tr><td>7</td><td>Ranks chosen from numbers inside compiled code (a tolerance in the uniform T3-SVD, growth inside a loop): a goal of the arc, or only left possible?</td><td>Left possible. The arc changes nothing that would prevent it.</td><td>Build a tolerance into the uniform T3-SVD now.</td><td>Low.</td></tr>
+</tbody>
+</table>
+
+<h2 id="j">J. Noticed and left alone</h2>
+<table>
+<thead><tr><th>What</th><th>Where</th><th>Checked by</th></tr></thead>
+<tbody>
+<tr><td><code>uniform_minimal</code> says "the padded widths are kept" and shrinks them.</td><td><code>backend/optimization/fitting.py:1858</code></td><td>me (<code>e4</code>)</td></tr>
+<tr><td>The same-frame guard compares the masked supercores, and neither the masks nor <code>shape</code>.</td><td><code>uniform_tangent_vectors.py:809-815</code></td><td>the census</td></tr>
+<tr><td><code>UT3Frame.data_size</code> counts padded entries; <code>UniformTuckerTensorTrain.data_size</code> counts real ones.</td><td>census A</td><td>the census</td></tr>
+<tr><td>A regularizer's strength is static, so a new strength recompiles.</td><td>census C, section 7</td><td>the census</td></tr>
+<tr><td>The library does not turn on jax's on-disk compilation cache; only the tests do.</td><td><code>tests/conftest.py:57-60</code></td><td>the census</td></tr>
+</tbody>
+</table>
+
+<h2>How this was done</h2>
+<table>
+<thead><tr><th>Part</th><th>Files, in <code>dev/units/uniform_masks/</code></th></tr></thead>
+<tbody>
+<tr><td>Four censuses by read-only agents . I checked their central claims myself: the thirteen recompiles, the shrinking widths, the retraction's path, the pinned completion.</td><td><code>census/A_frontend_methods.md</code>, <code>B1_ut3_backend.md</code>, <code>B2_frames_tangents_backend.md</code>, <code>C_optimization_and_engine.md</code></td></tr>
+<tr><td>Experiments, each with its output beside it. For timing read <code>e2b</code>; the two timing lines at the end of <code>e2_out.txt</code> include array transfers and are not a fair comparison.</td><td><code>experiments/e1</code> (jax), <code>e2</code>, <code>e2b</code> (prototype), <code>e3</code> (derivative rule), <code>e4</code> (today's fit)</td></tr>
+<tr><td>Nothing in the library was changed. The working copies are on the external drive, <code>t3toolbox_work/unbundled_masks/</code>.</td><td></td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

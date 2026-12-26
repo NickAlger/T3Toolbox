@@ -22,9 +22,12 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   the Cauchy length. Faults found and fixed: the retraction's loss of accuracy with the tensor's norm, a ragged fit with six modes,
   norms taken by squaring at extreme sizes, a finished model's arrays not freed under `use_jit`. What it left open is one unit,
   **U24** (`dev/units/performance_followups/`).
-- **Traced masks and the padded rank ladder are the next arc, and the maintainer is planning it himself** in
-  `dev/unbundled_masks_recon/`. That folder, `dev/als_cg_recon/` and `dev/test_tensors_recon/` are his reconnaissance from parallel
-  sessions: not units yet, and not to be changed by a session that was not asked to.
+- **The uniform layer with masks as data is planned: U25** (`dev/units/uniform_masks/`, 2026-12-25). Read `PLAN.html` there. A
+  uniform object becomes arrays alone, a T3 in its own right; masks are a second object, passed as data to the functions that need
+  them; boundary legs follow one rule, the environment model, with no special cases (no sum on the uniform layer, only
+  `direct_sum`; no function moves a leg's slots). Every piece has a working prototype outside the library. Eight steps from the
+  inside out; **it waits for the maintainer's go-ahead, and nothing is built.** `dev/als_cg_recon/` and `dev/test_tensors_recon/`
+  are his reconnaissance from parallel sessions: not units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
 
 ## The units of work
@@ -38,10 +41,11 @@ right"), given by the dependencies; units with him run one at a time, the indepe
 Kinds of session: **with him** (interactive throughout); **plan, then build** (a planning session with him, then
 independent work); **a ruling / a decision, then a list**; **a list** (independent work through small items).
 
-**Open, 9:**
+**Open, 10:**
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
+| On his go-ahead | U25 The uniform layer with masks as data | planned 2026-12-25: the plan, eight steps, working prototypes of every piece; nothing built | his go-ahead on the plan | steps 1, 2, 7 with him; the others plan, then build | `units/uniform_masks/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | After the straightforward units | U15 Shared factors: what "tied" promises | arithmetic and counts fixed 2026-12-23; the rest waits | nothing | plan, then build | `units/shared_factors/` |

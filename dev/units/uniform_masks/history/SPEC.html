@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The uniform layer redesigned: specification and build order (draft 1)</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+.todo { color: #8a5a00; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The uniform layer redesigned: specification and build order</h1>
+<p class="meta"><strong>Superseded by <a href="../PLAN.html">PLAN.html</a>.</strong> For Nick. Draft 2, 2026-12-25: revised after your reply to draft 1; what changed and why is in <a href="LENSES.html">LENSES.html</a>. Derived from the statement you agreed to
+(<a href="STATEMENT.md">STATEMENT.md</a>; the reasoning is in <a href="MEANING.html">MEANING.html</a>, the
+reconnaissance in <a href="REPORT.html">REPORT.html</a>). Names of new functions are placeholders throughout.</p>
+
+<p class="ask"><strong>What I need from you:</strong> the three confirmations of <a href="LENSES.html#e">LENSES.html, section E</a>. This page is the specification brought into line with them; nothing is built from it yet.</p>
+
+<nav>
+<a href="#a">A. Rules</a><a href="#b">B. Objects</a><a href="#c">C. Operations, and the statement by the letter</a><a href="#d">D. Pieces needing design</a>
+<a href="#e">E. Tests and docs</a><a href="#f">F. Build order</a><a href="#g">G. Prototypes</a>
+<a href="#h">H. My choices</a><a href="#i">I. Questions</a>
+</nav>
+
+<h2>Summary</h2>
+<p>A uniform T3 becomes two arrays and nothing else: a T3 in its own right. Its masks are a second object, passed only
+to the functions that need them, as ordinary data that jax may trace. Multilinear functions take no mask; the user
+writes <code>u.masked(m).f()</code>. Functions of tier 2 and up take the mask and return new masks when the ranks
+change. Widths are never chosen from ranks, and legs are as wide as the bonds. The work is eight units, built from the
+inside out so that the test suite passes after each; the visible change of the frontend classes is the sixth.</p>
+<p><strong>Three prototypes, built outside the library on today's kernels, show every piece working</strong> (section G):
+the T3 layer, the tangent layer with a retraction at fixed widths, and the rank increase at fixed widths, which was the
+piece I doubted. Together they run a Riemannian descent that raises one edge at a time, eleven times, and compiles
+nothing between levels. About 880 lines of prototype and 1,180 of checks and demos; every check agrees with today's library to 1e-14 and was re-run by me.</p>
+
+<h2 id="a">A. The rules</h2>
+<table>
+<thead><tr><th></th><th>Rule</th><th>From</th></tr></thead>
+<tbody>
+<tr><td>A1</td><td>A uniform T3 is a T3: mode sizes <code>N</code>, ranks <code>n</code>, <code>r</code>, legs of size <code>r</code>. Nothing in it is padding.</td><td>sentence 1</td></tr>
+<tr><td>A2</td><td>A mask is a matrix of zeros and ones on every edge; <code>masked(u, m)</code> absorbs them. A mask is an argument of a function and not a part of an operand.</td><td>sentences 2, 3, 5</td></tr>
+<tr><td>A3</td><td>A function takes a mask only if what it computes, or what it asks of its arguments, is not preserved when a T3 is extended by zeros: orthonormal bases (tier 2 and up), changes of form, changes of rank.</td><td>sentence 4</td></tr>
+<tr><td>A4</td><td>Multilinear functions have no form that takes a mask. The user composes.</td><td>your answer 4, firm</td></tr>
+<tr><td>A5</td><td>On the uniform layer a function of tier 2 and up requires its mask. "Every slot in use" is a mask one passes.</td><td>your answer 3, a lean</td></tr>
+<tr><td>A6</td><td>A function that takes a mask ignores what it is given outside the mask (which must be finite), and returns zeros outside its output mask.</td><td>your answer 2, my call</td></tr>
+<tr><td>A7</td><td>Widths come from widths and explicit integers, never from ranks.</td><td>sentence 1</td></tr>
+<tr><td>A8</td><td>The environment is the caller's. A leg is <code>r</code> slots and slot <code>k</code> means component <code>k</code>. A function that returns a value is told the closing vectors, <code>r</code> wide; the default is ones, on the marked slots when the function takes a mask. A function that returns a chain takes no environment.</td><td>your point D; sentence 6</td></tr>
+<tr><td>A8b</td><td>A function that keeps the leg space leaves the legs exactly as they were, slots and end masks (the slots of an interior edge are a gauge and may be re-based; in a frame the legs are <code>left[0]</code> and <code>right[d]</code>). A function that changes the leg space does so by its own algebra, the same on the legs as on the bonds, and the closing vectors change by the same rule. A mask says which slots are in use; it is not the environment.</td><td>your objection to a special rule for legs; the test by cutting</td></tr>
+<tr><td>A9</td><td>Masks are numpy or jax, concrete or traced. A function that takes a mask uses its values only in arithmetic at shapes fixed by the widths. Only a function whose output shape is the ranks needs concrete masks.</td><td>the reconnaissance</td></tr>
+<tr><td>A10</td><td>The uniform layer is defined in its own right. Agreement with the ragged layer is a kind of test.</td><td>your point C</td></tr>
+</tbody>
+</table>
+
+<h2 id="b">B. The objects</h2>
+<table>
+<thead><tr><th>Object</th><th>Holds</th><th>As a jax tree</th><th>Change from today</th></tr></thead>
+<tbody>
+<tr><td><code>UniformTuckerTensorTrain</code></td><td><code>tucker_supercore (d,)+C+(n, N)</code>, <code>tt_supercore (d,)+C+(r, n, r)</code></td><td>two leaves</td><td>loses <code>shape</code> and <code>masks</code></td></tr>
+<tr><td><code>UT3Masks</code></td><td><code>shape</code> (<code>d</code> integers), <code>tucker_edge_mask (d,)+C+(n,)</code>, <code>tt_edge_mask (d+1,)+C+(r,)</code></td><td>two leaves; <code>shape</code> static</td><td>gains <code>shape</code>; no value hashing; arrays may be jax</td></tr>
+<tr><td><code>UT3Frame</code></td><td>the four stores: <code>D (nD, N)</code>, <code>U (rL, nU, rR)</code>, <code>L (rL, nD, rL)</code>, <code>R (rR, nD, rR)</code></td><td>four leaves</td><td>loses <code>shape</code> and masks</td></tr>
+<tr><td><code>UT3FrameMasks</code></td><td><code>shape</code>; <code>down</code>, <code>up</code> (<code>d</code> rows), <code>left</code>, <code>right</code> (<code>d+1</code> rows)</td><td>four leaves; <code>shape</code> static</td><td>as <code>UT3Masks</code></td></tr>
+<tr><td><code>UT3BasePoint</code>; <code>UT3Tangent</code>, <code>UT3Cotangent</code></td><td>a frame with centers <code>(Vc, Hc)</code>; a frame with coordinates <code>(V, H)</code> over <code>K+C</code></td><td>leaves</td><td>none of their own</td></tr>
+<tr><td><code>UT3CorewiseTangent</code>, <code>UT3CorewiseCotangent</code></td><td>two arrays shaped like the supercores, over <code>K+C</code></td><td>two leaves</td><td>lose <code>shape</code> and masks</td></tr>
+<tr><td>experimental <code>UT3Weights</code>, <code>UT3FrameWeights</code></td><td>a weight vector for each edge</td><td>leaves</td><td>lose the masks of what they weight</td></tr>
+<tr><td>Gone</td><td colspan="3"><code>ValueHashedMasks</code>, <code>require_concrete_masks</code>, the read-only mask copies, masks in pytree aux, in geometry fields and in the engine's program key, the rule "<code>np</code>, not <code>xnp</code>, for masks"</td></tr>
+</tbody>
+</table>
+<p>The backend follows the same split. A function of the chain takes <code>cores = (tucker_supercore, tt_supercore)</code>;
+a function that takes a mask takes <code>cores</code> and <code>masks = (shape, tucker_edge_mask, tt_edge_mask)</code>;
+a frame is its four arrays and its masks are <code>(shape, down, up, left, right)</code>.</p>
+
+<h2 id="c">C. Where the operations go</h2>
+<p>Every one of the 309 existing method names of the uniform classes has been placed, row by row, with the sentence that
+decides it: <code>census/A2_placement.md</code>. In all: 137 become methods of the data class, 34 methods of the masks
+class, 68 a method on each, 29 functions of both that work with traced masks, 28 functions of both that need concrete
+masks, 4 are removed, and 9 the statement did not decide (resolved in the second table below).</p>
+<table>
+<thead><tr><th>Home</th><th>What</th><th>Examples on a T3</th><th>Examples on frames and tangents</th></tr></thead>
+<tbody>
+<tr><td>Method of the data class, no mask</td><td>Multilinear functions, and plumbing. Tiers 0 and 1.</td><td><code>to_dense</code> (the <code>N</code>-box), <code>inner</code>, <code>norm</code>, all sampling and its transposes, <code>direct_sum</code>, <code>2 * x</code>, <code>-x</code>, <code>squash_tails</code>, <code>masked</code>, <code>copy</code>, <code>to_jax</code></td><td>the tensor of a tangent, sums of tangents at one frame, the coordinate dot, tangent sampling</td></tr>
+<tr><td>Method of the masks class</td><td>Ranks and their arithmetic.</td><td><code>tucker_ranks</code>, <code>tt_ranks</code>, <code>minimal_ranks</code>, <code>data_size</code>, the constructors from ranks</td><td>the frame masks of a point's masks; the manifold's dimension</td></tr>
+<tr><td>A method on each</td><td>Operations with two independent halves.</td><td><code>reverse</code>, <code>segment</code>, <code>concatenate</code>, <code>direct_sum</code>, <code>stack</code>, <code>unstack</code>, <code>save</code></td><td>the same</td></tr>
+<tr><td>Function of both, traced masks allowed</td><td>Tier 2 and up; changes of rank. Returns masks when they change.</td><td>the four orthogonalizations, <code>t3svd</code>, the checks of orthogonality, the edges' singular values</td><td>the frame of a point, <code>inner</code>, <code>riesz</code>, <code>gauged</code>, the projections, <code>retract</code>, transport, curvature, the augmented frame, the optimizers</td></tr>
+<tr><td>Function of both, concrete masks</td><td>The output's shape is the ranks.</td><td>the T3 cut out to ragged; from ragged</td><td>the ragged frame, coordinates, tangent</td></tr>
+<tr><td>Removed</td><td></td><td><code>x + y</code>, <code>x - y</code>, <code>sum_stack</code>: there is no sum on the uniform layer; <code>direct_sum</code> is the addition of chains, and the sum is how it is closed. <code>apply_masks</code>: it is <code>masked</code>.</td><td></td></tr>
+</tbody>
+</table>
+<pre><code>ux, m = ut3.from_t3(x, n=20, r=20)                    # a chain and its masks
+
+ux.masked(m).norm()                                   # a value: compose
+jax.grad(lambda u, m: loss(u.masked(m).apply(ww)))(ux, m)   # a gradient: mask inside; it is zero outside the mask
+
+frame, fm = ut3.frame_at(ux, m)                       # tier 2: takes the mask, returns the frame's masks
+ux2, m2 = ut3.t3svd(ux, m, max_tt_ranks=caps)         # ranks change: new masks, the same widths
+ux3 = ux.masked(m)                                    # a rank increase: use it with wider masks; the new slots hold zeros</code></pre>
+
+<table>
+<thead><tr><th>The statement did not decide</th><th>Resolved as</th><th>Because</th></tr></thead>
+<tbody>
+<tr><td><code>to_dense</code> of a T3 and of a tangent</td><td>A method of the chain. It returns the <code>N</code>-box, or with <code>shape=</code> the corner block of those real sizes (your addition).</td><td>Multilinear; rule A4. <code>shape</code> is static.</td></tr>
+<tr><td><code>zeros</code>, <code>randn</code>; <code>ones</code></td><td><code>zeros</code> and <code>randn</code> are constructors of the chain from its widths, composed with <code>masked</code>. <code>ones</code> takes a mask.</td><td>The tensor of ones has to sit in marked slots, and only the mask says which those are.</td></tr>
+<tr><td><code>augmented</code>, <code>align_augmented</code></td><td>Functions of both with traced masks; the width of the new block is an explicit integer.</td><td>D5, H2.</td></tr>
+<tr><td><code>unit</code> (a unit coordinate vector)</td><td>A constructor of the chain: any slot.</td><td>Rule A1: every slot is a slot.</td></tr>
+<tr><td>the weights' <code>sqrt</code> (experimental)</td><td>Takes a mask.</td><td>Its derivative at a zero is infinite, so <code>sqrt(masked(w))</code> differentiates to nan.</td></tr>
+</tbody>
+</table>
+
+<h3>The statement read by the letter</h3>
+<p>You said you had not checked the wording for catches. Applying it mechanically to all 309 names found fourteen
+(<code>census/A2_placement.md</code>, section 3). The ones that matter:</p>
+<table>
+<thead><tr><th></th><th>Catch</th><th>What I did</th></tr></thead>
+<tbody>
+<tr><td>C1</td><td><code>norm</code> and <code>inner</code> orthogonalize inside, so "functions that build an orthonormal basis take a mask" gave them one, against your firm "compose".</td><td>Reworded sentence 4: it speaks of the result and of the preconditions, not of the method.</td></tr>
+<tr><td>C2</td><td>The sum, <code>pushforward</code>, the T3 of a tangent and <code>sum_stack</code> all widen the bonds and keep the legs, which uniform storage cannot hold.</td><td>Draft 1 gave them a rule of their own, "the leg is the first <code>r</code> slots". <strong>Withdrawn.</strong> There is no sum; the tangent's chain is the two-block chain at every site, closed by <code>(a, 0)</code> and <code>(0, b)</code> (rule A8b).</td></tr>
+<tr><td>C3</td><td>Joining two <em>frames</em> at a bond whose masks differ keeps "the slots marked in both", which is well-defined and can leave cores that are no longer orthonormal on their marked slots. Today it raises.</td><td>Choice H6.</td></tr>
+<tr><td>C4</td><td>A method of the chain compares and counts every slot: <code>allclose</code>, the same-frame guard of <code>a + b</code>, <code>size</code>. On arrays holding junk the verdict is plausible and wrong.</td><td>Nothing: it is what rule A1 says. Rule A6 makes it harmless for what the library returns.</td></tr>
+<tr><td>C5</td><td><code>PackedVectors</code> checks its mode sizes against the T3's <code>shape</code>, which a chain no longer has.</td><td>Question 1 is no longer optional: the check goes, or the class does.</td></tr>
+<tr><td>C6</td><td>Each kind of object needs its own <code>masked</code>: frames and coordinates with the frame's masks, corewise vectors with the point's.</td><td>Stated.</td></tr>
+</tbody>
+</table>
+
+<h2 id="d">D. The pieces that need design</h2>
+<table>
+<thead><tr><th></th><th>Piece</th><th>Today</th><th>Specified</th><th>Checked by</th></tr></thead>
+<tbody>
+<tr><td>D1</td><td>The T3-SVD and the rank-adjustment sweep</td><td>Cut their output to the largest new rank.</td><td>Keep the input widths; return new masks, which are prefixes on the edges the sweep re-bases, and the input's on the legs (A8b); the caps may be traced integers. The singular values come back at the widths.</td><td>P1: agrees with the library to 1e-14 over eight rank patterns, one trace. It found that the library's sweep masks by the caps and so leaves entries of size 1 beyond the output ranks, and that it moves the legs' slots; both are corrected in the prototype.</td></tr>
+<tr><td>D2</td><td>A change of widths</td><td>Happens inside D1, <code>uniform_minimal</code>, the augmented frame.</td><td>Only where asked: <code>widened(n=, r=)</code>, a method of the chain and of the mask (zero slots, unmarked, on every edge, the legs included), and its reverse, which drops trailing unmarked slots. Gathering marked slots to the front is a function of both for the interior edges only.</td><td>P1, P4b</td></tr>
+<tr><td>D3</td><td>The orthogonalizations and the frame of a point</td><td>Rank recurrences in host integers.</td><td>The same recurrences as array arithmetic; widths kept.</td><td>done for two sweeps (<code>e2</code>); P1, P2</td></tr>
+<tr><td>D4</td><td>The retraction</td><td>Passes ranks to D1 as host integers, lets it cut, pads back; moves the slots of a gappy leg.</td><td>Takes no environment: it is the truncation of the shifted tensor with its legs as axes. The two-block chain, D1 with the frame's ranks as caps on the interior edges, and the result's legs taken as the chain's first block on the left and second on the right: two fixed slices.</td><td>P2, P4a: equals the ragged <code>MANIFOLD.retract</code> and the truncation of the T3 whose two extra modes are the legs, to 8e-15, with wide gappy legs</td></tr>
+<tr><td>D5</td><td><strong>A rank increase</strong>, and rank continuation</td><td>Through ragged (<code>resize</code>, <code>continuation_ranks</code>), or the augmented frame, whose width is the old width plus the largest increment, with seeds drawn at the real sizes and a compiled loop keyed on the ranks.</td><td>Ranks live in the masks, widths in the arrays. <code>continuation_ranks(u, m, ...)</code> feeds the edges' singular values to the library's rule unchanged; <code>m.with_ranks(...)</code> marks more slots; the T3 at the new ranks is <code>masked(u, m)</code> used with the new masks. The aligned start: the augmented frame in block layout <code>[old | new]</code>, the new block as wide as the widths by default (a static integer may make it narrower), ranks as data, seeds drawn at the widths, gathered back to the level's widths.</td><td>P3 (the augmented frame), P4b (the tools and a loop of a dozen lines; the same ranks as the ragged rule in every case tried)</td></tr>
+<tr><td>D6</td><td>The frame at the zero tensor</td><td>Goes through ragged; draws at the real sizes.</td><td>Drawn at the widths and made orthonormal on the marked slots.</td><td>P3: works; nested across ranks, not the library's numbers</td></tr>
+<tr><td>D7</td><td>The sum of two T3s</td><td>A shared-leg sum that matches the legs in order, <code>k</code>-th real slot to <code>k</code>-th.</td><td><strong>None.</strong> <code>direct_sum</code>, a method of the chain and of the mask; the sum is the direct sum closed by the two environments joined end to end, <code>(a, a)</code> for one environment; <code>squash_tails</code> closes the legs when one slot is wanted.</td><td>P4a: the direct sum passes the test by cutting and the shared-leg sum does not; closed by <code>(a, a)</code> it equals the ragged <code>x + y</code> to 2e-16</td></tr>
+<tr><td>D8</td><td>The sampling engine</td><td>Masks every input and output; reads the legs' real lengths from the end masks.</td><td>Takes chains and <code>r</code>-wide closing vectors and messages; knows no masks. A caller with a mask passes masked arrays and the end masks as the closing vectors.</td><td>P1 and P2 run today's engine this way, by giving it all-true masks, which are the same constants at every rank</td></tr>
+<tr><td>D9</td><td>The geometries and the optimizers</td><td>The geometry holds masks as value-hashed fields; they are in every program's key.</td><td>The members take masks as data. A program's key is the widths, <code>shape</code>, the stack, the dtype, the plan, the geometry's groups and the regularizer. The optimizer's state carries the masks.</td><td>the compile ledger of a ladder: fourteen programs for each set of widths</td></tr>
+<tr><td>D10</td><td>The type language</td><td><code>HOST bool</code> refuses traced masks; masks of one name are compared by value; the cache is keyed on mask bytes.</td><td>A mask is tagged <code>bool</code>. Functions of the chain annotate plain shapes. What the matcher reads from mask values (equal masks of one name, <code>prefix masks</code>, <code>minimal ranks</code>) it reads when they are concrete.</td><td>unit 2</td></tr>
+<tr><td>D11</td><td>Checks on mask values</td><td>Raise in every mode.</td><td>Three remain, made when the masks are concrete: the pads cover the requested ranks (constructors); a target contains the old ranks (a rank increase); the masks agree within a sharing group (part of "tied"). The checks of legs and seams go: those inputs are well-defined (rule A8, and the statement).</td><td>unit 2</td></tr>
+</tbody>
+</table>
+
+<h2 id="e">E. Tests and documentation</h2>
+<table>
+<thead><tr><th>Test, one table-driven file each</th><th>Claims</th></tr></thead>
+<tbody>
+<tr><td>Every function of the chain against a dense <code>einsum</code> on the <code>N</code>-box</td><td>the mathematics, with no use of masks or of the ragged layer</td></tr>
+<tr><td>Every function that takes a mask: numpy masks against the jitted function with traced masks, over several rank patterns, one trace</td><td>rule A9</td></tr>
+<tr><td>Every function that takes a mask: junk outside the input mask changes nothing; the output is zero outside its mask</td><td>rule A6</td></tr>
+<tr><td>Cutting out to ragged commutes with the function, compared on gauge-invariant quantities from a full-rank start</td><td>rule A10, as "the other layer"</td></tr>
+</tbody>
+</table>
+<table>
+<thead><tr><th>Documentation</th><th>What happens to it</th></tr></thead>
+<tbody>
+<tr><td><code>docs/uniform_equivalence_contract.md</code></td><td>Rewritten around the statement.</td></tr>
+<tr><td><code>docs/uniform_masks_vs_ranks.md</code>, <code>contributor/uniform_rank_masks_rationale.md</code>, <code>uniform_ranks_and_varieties.md</code>, <code>boundary_legs.md</code> (the uniform part)</td><td>Revised: masks as data, legs <code>r</code> wide.</td></tr>
+<tr><td><code>contributor/uniform_pytree_composition.md</code>, <code>uniform_backend_jit_recipe.md</code></td><td>Their subject is gone; a short page on jitting and differentiating with masks replaces them.</td></tr>
+<tr><td>How-do-I: <code>numpy_jax</code> (what recompiles), <code>ragged_uniform</code>, <code>ranks</code>, <code>rounding</code>, <code>stacking</code> (<code>vmap</code> now works), <code>arithmetic</code></td><td>Revised; their printed trace counts change.</td></tr>
+<tr><td><code>CLAUDE.md</code> ("Ragged and uniform", the line on host masks), the glossary, the changelog</td><td>Revised with each unit.</td></tr>
+</tbody>
+</table>
+
+<h2 id="f">F. Build order</h2>
+<p>From the inside out. After each unit the whole suite passes and the library is usable; the frontend classes keep
+their present form until unit 6, as thin wrappers over a backend that has already changed underneath.</p>
+<table>
+<thead><tr><th>Unit</th><th>What</th><th>Visible to a user</th><th>Session</th><th>Check</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Functions of the chain exist without masks, in the backend. Each multilinear uniform function becomes "mask, then the function of the arrays". The engine loses its masks (D8).</td><td>Legs <code>r</code> wide (A8).</td><td>plan, then build</td><td>the first test of section E</td></tr>
+<tr><td>2</td><td>Masks as data in the functions that take them: a separate argument, numpy or jax, traced allowed (A9); zeros outside (A6); widths kept (D1 to D4); the type language (D10) and the checks (D11).</td><td>The uniform T3-SVD keeps its widths.</td><td>plan, then build</td><td>the second and third tests</td></tr>
+<tr><td>3</td><td>The legs by the environment model (A8, A8b): the leg handling listed in <a href="LENSES.html#a">LENSES.html</a> removed (slots moved to the front, legs of real length, the shared-leg sum); the tangent's chain in block form; the changes of width (D2).</td><td><code>x + y</code> and <code>sum_stack</code> on uniform T3s go; closing vectors are <code>r</code> wide; the T3-SVD and the retraction no longer move a gappy leg.</td><td>plan, then build</td><td>the test by cutting; the retraction against the T3 whose extra modes are the legs</td></tr>
+<tr><td>4</td><td>The rank increase at fixed widths, and the zero reference frame (D5, D6); the singular values of the edges on the uniform layer, for choosing which edge to raise.</td><td>New functions.</td><td>with you, on prototype P3; then build</td><td>the old and new frames span the same spaces; a level's first step lowers the objective as today's does</td></tr>
+<tr><td>5</td><td>The optimization layer: the geometry's members and the local model take masks as data (D9).</td><td>A rank change at fixed widths compiles nothing.</td><td>plan, then build</td><td>the compile ledger; the fits of the examples to the same objectives</td></tr>
+<tr><td>6</td><td>The frontend classes unbundled (section B), the methods placed (section C), names settled.</td><td>The interface change.</td><td>with you, step by step, on prototypes P1 and P2</td><td>the whole suite, rewritten where it builds objects</td></tr>
+<tr><td>7</td><td>Documentation, how-do-I pages, examples: a ladder of widths with one edge raised at a time.</td><td></td><td>writer and critic, then you</td><td>the docs gate</td></tr>
+<tr><td>8</td><td>Closing: a ladder measured on a GPU; what is left of the old machinery deleted.</td><td></td><td>measure, then a report</td><td></td></tr>
+</tbody>
+</table>
+
+<h2 id="g">G. Prototypes</h2>
+<table>
+<thead><tr><th></th><th>What</th><th>Shows</th><th>State</th></tr></thead>
+<tbody>
+<tr><td>P1</td><td>The T3 layer outside the library: the two classes, functions of the chain through today's kernels, the functions that take masks with traced masks, and a fit by plain autodiff with ranks growing at fixed widths.</td><td>D1, D2, D3, D7; rules A4, A6, A9; the user's code.</td><td><strong>Done</strong>: <code>proto/</code>, 810 lines, of which 200 are the functions that take masks. Every check passes, re-run by me: agreement with today's library to 1e-14, outputs exactly zero outside their masks, one trace for each static <code>shape</code>, <code>grad</code> and <code>vmap</code> work. The fit by autodiff reads <code>loss(u, m) = mean((u.masked(m).apply(ww) - b)**2)</code> with plain optax; over ranks 1 to 5 its step compiled once (today's frontend: five times), and thirteen further one-edge increases compiled nothing. The time saved there is small (one small program a level); the large saving is section A of the report.</td></tr>
+<tr><td>P2</td><td>The tangent layer: the frame of a point, the projected gradient, the retraction, and a Riemannian descent over a ladder with no recompiles.</td><td>D3, D4, D8.</td><td><strong>Done</strong>: <code>proto/frames.py</code>, 204 lines. The frame of a point, the T3 of a tangent, the inner product, the retraction and the Riemannian gradient each compile once over eight rank patterns and agree with the library to 1e-14 (the gradient at a rank-deficient point is checked for validity only: the two layers complete the frame differently there). Five descent steps match the library's frontend to 5e-16. Re-run by me.</td></tr>
+<tr><td>P3</td><td>The rank increase at fixed widths: the augmented frame with a static increment, and the zero reference frame.</td><td>D5, D6: the piece I was least sure of.</td><td><strong>Done, and the verdict is yes</strong>: <code>proto/augment.py</code>, 335 lines. The augmented frame, its centers, the gathering back to the level's widths, the zero reference frame and one aligning pass each compile once and serve eight cases (one edge raised, every edge raised, the full increment, no increase, rank 1, non-minimal, gappy, the zero tensor). Masks equal the library's slot for slot; cores orthonormal to 1e-14 and exactly zero outside; the tensor kept; the aligning pass equals the library's up to signs of the new vectors. Re-run by me. Not shown: the whole aligned loop, whose remaining part is the projected gradient with traced masks, which is P2's subject.</td></tr>
+<tr><td>P4a</td><td>The legs by the environment model: the test by cutting, the environment's algebra, the retraction with wide gappy legs.</td><td>A8, A8b, D4, D7.</td><td><strong>Done</strong>: <code>proto/checks_legs.py</code>, re-run by me. It found that end masks must not choose the tangent chain's closing (rule A8b's last sentence).</td></tr>
+<tr><td>P4b</td><td>Rank continuation: the tools and the loop a user writes, driven by the edges' condition numbers, with one increase of the widths.</td><td>D2, D5.</td><td><strong>Done</strong>: <code>proto/continuation.py</code> (95 lines), <code>demo_continuation.py</code>, re-run by me. The same ranks as the ragged rule in every case; compilations only at a change of widths.</td></tr>
+</tbody>
+</table>
+
+<h3>The ladder, running</h3>
+<p>Riemannian gradient descent on the fit of section A of the report (a 12×12×12×12 Hilbert tensor, 600 applies), 30 steps
+a level, widths held at <code>n = r = 8</code>, one step function built from P1, P2 and today's kernels
+(<code>proto/demo_riemannian.py</code>). A rank increase is <code>u.masked(m)</code> with wider masks; the new directions
+come from the frame.</p>
+<table>
+<thead><tr><th>Schedule</th><th class="num">Levels</th><th class="num">Compilations</th><th class="num">Wall time</th><th>Objective</th></tr></thead>
+<tbody>
+<tr><td>All ranks 1, 2, 3, 4</td><td class="num">4</td><td class="num">5, all in the first level</td><td class="num">6.8 s, then 0.67 s a level</td><td>0.749 → 0.058</td></tr>
+<tr><td>From ranks 2, one edge raised by one at a time, with the same step function</td><td class="num">11</td><td class="num">0</td><td class="num">0.69 s a level</td><td>0.750 → 1.5e-5</td></tr>
+</tbody>
+</table>
+<p>This is the fit you described at the start: tiny rank increases, one edge at a time, with nothing compiled between
+them. It is descent, not Newton-CG, and one CPU; what it shows is that every part of a Riemannian step (frame,
+gradient, retraction) runs with the ranks as data.</p>
+<p>One thing it showed that needs a decision later: level 9 asked for a TT rank of 4 on a bond where the neighbouring
+ranks allow 3. The frame's rank recurrence lowered it, the step returned the lower mask, and nothing said so. With
+masks as data a rank that cannot be realized is silently not given. A host check of the requested masks, which is
+today's check of minimal ranks, catches it (choice H4).</p>
+
+<h2 id="h">H. Choices I made that you might not have</h2>
+<table>
+<thead><tr><th></th><th>Choice</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>H1</td><td>Build from the inside out, the frontend classes sixth.</td><td>The frontend first, so that tests are rewritten once and the new interface is lived with early. Against it: until the backend is done the new classes would wrap the old bundle, and the suite would be rewritten against behaviour that then changes (widths, legs).</td><td>Low before unit 1 starts.</td></tr>
+<tr><td>H2</td><td>The block of new directions in the aligned start is as wide as the widths by default, so a caller passes nothing; a static integer may make it narrower.</td><td>Draft 1 required the integer. It made the cheapest call the hardest to write.</td><td>Low: it is an argument's default.</td></tr>
+<tr><td>H3</td><td>No rank-continuation driver in the library: the pieces (the aligned start, the edges' singular values) and an example. The loop stays the user's, as today.</td><td>A driver with a width schedule. It could come later, on top of the pieces.</td><td>None.</td></tr>
+<tr><td>H4</td><td>The uniform optimizers' refusal of a non-minimal start stays for now, though its stated reason (masks fixed in the geometry) goes with unit 5. It then has a second use: it is the check that catches a requested rank that cannot be realized (the ladder above, level 9).</td><td>Lift it in unit 5.</td><td>None: lifting it later is a small change.</td></tr>
+<tr><td>H5</td><td>The experimental weights follow in unit 6, and shared factors stay on concrete masks until U15 says what "tied" promises.</td><td>Convert the shared paths with the rest.</td><td>Low.</td></tr>
+<tr><td>H6</td><td>Joining chains, frames or base points at a bond whose masks differ is not refused: the result's mask there is the slots marked in both (C3). Whoever needs an orthonormal frame checks for one, as now.</td><td>Refuse unequal seam masks when they are concrete. It would catch a likely mistake, and would be a check that disappears under <code>jit</code>.</td><td>Low.</td></tr>
+<tr><td>H7</td><td>A check on mask values (a target below the old ranks; an increase larger than the width given for it) is made by the host caller, which holds concrete masks between compiled calls. Inside a user's own <code>jit</code> it is skipped, as the numerical checks are.</td><td>Return a flag with the result, as prototype P3 does, or fill a refused result with nan so that the failure is loud.</td><td>Low.</td></tr>
+</tbody>
+</table>
+
+<h2 id="i">I. Questions</h2>
+<p>The two questions of draft 1 are settled by your reply: <code>PackedVectors</code> stays in this arc, without its
+check against a <code>shape</code> on the T3, and its redesign waits for <code>PackedTensors</code>; the build order is
+as in section F. The open questions are the three of <a href="LENSES.html#e">LENSES.html, section E</a>.</p>
+
+</main>
+</body>
+</html>

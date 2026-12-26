@@ -1,0 +1,39 @@
+jax 0.10.2
+
+1. BUNDLED: the mask is a traced child of the object
+  OK   jit, two rank patterns                                     (102.99267312755956, 17.111009082500104, 'traces=1')
+  FAIL grad                                                       TypeError: grad requires real- or complex-valued inputs (input dtype that is a sub-dtype of np.inexact), but got bool. If you want to use Boolean- or integer-val
+  OK   grad(allow_int=True)                                       grad.cores (4, 6, 3, 6) float64 | grad.mask dtype=[('float0', 'V')]
+  FAIL   ... then using the gradient object as an object          ValueError: setting an array element with a sequence.
+  FAIL   ... then tree_map(p - lr * g) over the whole object      UFuncTypeError: ufunc 'multiply' did not contain a loop with signature matching types (dtype('float64'), dtype([('float0', 'V')])) -> None
+  FAIL jvp with a bundled tangent (mask tangent = zeros bool)     TypeError: primal and tangent arguments to jax.jvp do not match; dtypes must be equal, or in case of int/bool primal dtype the tangent dtype must be float0.Got p
+  OK   jvp with a float0 mask tangent                             411.9706925102382
+  OK   vmap over a stack of bundled objects                       [102.99267313  17.11100908]
+  OK   lax.scan carrying the bundled object                       [102.99267313   6.43704207   0.40231513]
+  FAIL optax.sgd on the bundled object                            UFuncTypeError: ufunc 'multiply' did not contain a loop with signature matching types (dtype('float64'), dtype([('float0', 'V')])) -> None
+
+2. BUNDLED, float masks
+  OK   grad                                                       grad.mask is nonzero: True (norm 431)
+  OK   one gradient step over the object                          mask after one step is still 0/1: False
+
+3. TODAY: masks static in aux_data, hashed by value
+  OK   jit, two rank patterns                                     (102.99267312755956, 17.111009082500104, 'traces=2')
+  OK   grad                                                       (4, 6, 3, 6)
+  FAIL vmap over a stack (mask has a stack axis)                  ValueError: Incompatible shapes for broadcasting: shapes=[(4, 6, 3, 6), (1, 5, 1, 1, 6)]
+
+4. UNBUNDLED: f(cores, mask)
+  OK   jit, two rank patterns                                     (102.99267312755956, 17.111009082500104, 'traces=1')
+  OK   jit, mask given as numpy (host)                            (102.99267312755956, 'traces=1')
+  OK   grad wrt the data                                          (4, 6, 3, 6)
+  OK   value_and_grad                                             (4, 6, 3, 6)
+  OK   jvp wrt the data, mask closed over                         411.9706925102382
+  OK   hessian-vector product                                     (4, 6, 3, 6)
+  OK   vmap over data and masks                                   [102.99267313  17.11100908]
+  OK   vmap over data, one mask                                   [102.99267313 102.99267313]
+  OK   lax.scan in which the ranks GROW inside the compiled loop  [-1.21971827 13.25045665 62.24150788 56.31882051]
+  OK   optax.adam on the data                                     (4, 6, 3, 6)
+  OK   jit with a mask-holder argument, two patterns              (102.99267312755956, 17.111009082500104, 'traces=1')
+  OK   grad wrt data with a mask-holder second argument           (4, 6, 3, 6)
+  FAIL grad wrt BOTH by mistake: argnums=(0, 1)                   TypeError: grad requires real- or complex-valued inputs (input dtype that is a sub-dtype of np.inexact), but got bool. If you want to use Boolean- or integer-val
+  OK   host read of a concrete jax mask: int(mask.sum())          17
+  FAIL host read of a traced mask: int(mask.sum())                ConcretizationTypeError: Abstract tracer value encountered where concrete value is expected: traced array with shape int64[]

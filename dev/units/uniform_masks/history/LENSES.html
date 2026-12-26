@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The design through two lenses: the environment, and rank continuation</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+.statement { background: #eef3f7; border: 1px solid #b9cbd9; padding: .4rem 1.1rem; border-radius: 4px; max-width: 48rem; }
+.statement li { margin: .5rem 0; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The design through two lenses: the environment, and rank continuation</h1>
+<p class="meta"><strong>History: the plan is <a href="../PLAN.html">PLAN.html</a>.</strong> For Nick. 2026-12-25, after your reply to draft 1 of the specification (<a href="SPEC.html">SPEC.html</a>).
+The design thought through again as you asked, and each conclusion tried in the prototypes
+(<code>proto/</code>; five check scripts, all passing, run by me).</p>
+
+<p class="ask"><strong>What I need from you:</strong> three things to confirm, in section E. The rest is for reading.</p>
+
+<nav>
+<a href="#a">A. The environment</a><a href="#b">B. Rank continuation</a><a href="#c">C. Your other points</a>
+<a href="#d">D. What changed</a><a href="#e">E. To confirm</a>
+</nav>
+
+<h2>Summary</h2>
+<p>The six sentences stand. What changed is everything I had said about legs. Your objection to my rule "the leg is the
+first <code>r</code> slots" was right, and followed through it removes more than that rule: <strong>one principle
+replaces every special case for legs</strong>, and with it go the sum function, the leg-moving in today's T3-SVD and
+retraction, and legs of "real length". The retraction needs no environment at all.</p>
+<p>Your test by cutting also corrected me once more, on the tangent's chain: <strong>a mask says which slots are in
+use; it is not the environment</strong>. I had let the end masks choose the closing, and the cut pieces stopped
+fitting each other.</p>
+<p>Rank continuation on the uniform layer is a loop of a dozen lines that never leaves the layer, chooses what the
+ragged layer's rule chooses, and compiles only when the widths change. And the answer to your question about valid
+ranks is yes: they are disconnected under one-coordinate steps (B4).</p>
+
+<h2 id="a">A. The environment</h2>
+<div class="statement">
+<ol>
+<li><strong>The legs are a chain's interface to an environment that the caller holds.</strong> A leg is <code>r</code>
+slots, and slot <code>k</code> means component <code>k</code>.</li>
+<li><strong>A function that returns a value is told the environment</strong>: a closing vector for each leg,
+<code>r</code> wide. Where none is given the default is ones, on the marked slots when the function takes a
+mask.</li>
+<li><strong>A function that returns a chain takes no environment.</strong> If it keeps the leg space it leaves the
+legs exactly as they were, slots and end masks. If it changes the leg space, it does so by its own algebra, the same
+on the legs as on the interior bonds, and the caller's closing vectors change by the same rule.</li>
+<li><strong>A mask says which slots are in use. It is not the environment.</strong> The default closing is carried
+through an operation only if the operation takes ones to ones.</li>
+</ol>
+</div>
+
+<table>
+<thead><tr><th>Operation</th><th>Legs and masks, like every bond</th><th>The closing vectors become</th><th>Ones stay ones?</th></tr></thead>
+<tbody>
+<tr><td>the orthogonalizations, T3-SVD, the frame of a point, the retraction</td><td>unchanged: slots and end masks</td><td>unchanged</td><td>yes</td></tr>
+<tr><td><code>direct_sum</code></td><td>joined end to end</td><td><code>(a_x, a_y)</code></td><td>yes</td></tr>
+<tr><td>product</td><td>Kronecker product</td><td><code>a_x ⊗ a_y</code></td><td>yes</td></tr>
+<tr><td>widening</td><td>zero slots appended, unmarked</td><td><code>(a, anything)</code></td><td>yes</td></tr>
+<tr><td><code>segment</code>, <code>concatenate</code>, <code>reverse</code></td><td>the cut bond becomes a leg; at a seam, the slots marked in both; swapped</td><td>the other piece; swapped</td><td>yes</td></tr>
+<tr><td>the T3 of a tangent, <code>pushforward</code></td><td>the two-block chain <code>[[L, H], [0, R]]</code> at every site, the ends included; both blocks in use</td><td><code>(a, 0)</code> on the left, <code>(0, b)</code> on the right</td><td><strong>no</strong>: closed with ones it is another tensor, so it has no default closing</td></tr>
+<tr><td><code>squash_tails</code></td><td>the leg is contracted away; the new leg is one slot</td><td>none left</td><td></td></tr>
+</tbody>
+</table>
+
+<h3>The test by cutting</h3>
+<p>An operation is done on the two pieces of a cut chain, the pieces are joined, and the result is compared with the
+operation on the whole, as dense tensors with open legs. Legs wide and gappy throughout
+(<code>proto/checks_legs.py</code>).</p>
+<table>
+<thead><tr><th>Operation</th><th>Pieces joined against the whole</th></tr></thead>
+<tbody>
+<tr><td>a scalar multiple, <code>masked</code>, <code>direct_sum</code> of chains with different masks</td><td>equal</td></tr>
+<tr><td>the ragged library's <code>x + y</code>, which shares the legs</td><td><strong>not equal</strong>: the pieces' sum has cross terms. A shared-leg sum is not an operation on chains.</td></tr>
+<tr><td>the tangent's chain, end masks choosing the blocks (what I first specified)</td><td><strong>not equal, relative error 1</strong>: one piece marks the second block at the seam, the other the first, and nothing is marked in both.</td></tr>
+<tr><td>the tangent's chain, both blocks marked on every bond, closed by <code>(a, 0)</code>, <code>(0, b)</code></td><td>equal</td></tr>
+</tbody>
+</table>
+
+<h3>The sum</h3>
+<p>You wrote that it is incoherent to ask for the sum of two T3s in different environments without saying what the
+environments are. Followed through: the part of a sum that needs no environment is the direct sum, and the
+environments enter when it is closed.</p>
+<pre><code>z, mz = x.direct_sum(y), mx.direct_sum(my)       # the addition of chains; masks join like the bonds
+
+z.masked(mz).to_dense()                          # closed by default: x closed + y closed
+z.masked(mz).to_dense(left_boundary=(a, a), right_boundary=(b, b))   # x + y, both in the environment (a, b)
+z.masked(mz).squash_tails()                      # one-slot legs again, when a later step wants them</code></pre>
+<p>Checked: closed by <code>(a_x, a_y)</code>, <code>(b_x, b_y)</code> the direct sum is the sum of the two closed
+tensors (1e-16); closed by <code>(a, a)</code>, <code>(b, b)</code> it is the ragged library's <code>x + y</code> closed
+by <code>(a, b)</code> (2e-16). So there is no sum function on the uniform layer, shared-leg or slot-for-slot.</p>
+
+<h3>The retraction in an environment</h3>
+<p><strong>It takes none.</strong> It is the truncation of the shifted tensor with its legs as axes: a leg is never
+truncated and never moved. <code>docs/boundary_legs.md</code> already says this of the truncations; it had not been
+carried to the uniform retraction, which today moves the slots of a gappy leg. In uniform storage the shifted tensor
+is the two-block chain, and the result's legs are its first block on the left and its second on the right: two fixed
+slices, no gathering.</p>
+<table>
+<thead><tr><th>Check, with wide gappy legs</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>The prototype's retraction against the ragged <code>MANIFOLD.retract</code> on the T3 cut out to ragged, legs open, the same slots</td><td>6e-15; the output's end masks are the input's</td></tr>
+<tr><td>Legs as axes, with no leg handling at all: the T3 with <code>d+2</code> modes whose two extra modes are the legs, truncated to the corresponding ranks</td><td>equal to both, 5e-15 to 8e-15, for the tangent at three sizes</td></tr>
+<tr><td>Retract and then close, against close and then truncate</td><td>different: 0.34, 0.057, 0.0062 of the closed tangent, for the tangent at 1, 0.1, 0.01. The ranks of the point with its legs are (3, 4, 5, 4, 2); closed, (1, 3, 5, 3, 1).</td></tr>
+</tbody>
+</table>
+<p>So an environment cannot be folded into the retraction: it enters the <em>objective</em>, through the closing
+vectors of the sampling functions, and the geometry (tangent space, metric, retraction) is that of the tensor with
+its legs. The optimizers' present limit to one marked slot at each end is a limitation of theirs, not of this.</p>
+
+<h3>What goes from the library</h3>
+<table>
+<thead><tr><th>Where</th><th>What it does with leg slots today</th></tr></thead>
+<tbody>
+<tr><td><code>ut3_masking.py:159</code> <code>_real_slots_first</code>, called by <code>ut3svd</code> (<code>ut3_svd.py:123</code>), the rank-adjustment sweep (<code>:230</code>), <code>uniform_minimal</code>, and through <code>ut3svd</code> by <code>utv_retract</code></td><td>Moves the marked slots of every edge to the front, the legs included. On interior edges that is a gauge and stays; on the legs it goes.</td></tr>
+<tr><td><code>ut3_masking.py:109, 130</code> <code>ut3_end_slots</code>, <code>ut3_boundary_vector</code>; <code>ut3_linalg.py:365</code> <code>ut3_zipper_boundary</code></td><td>A closing vector of the leg's real length, scattered into the marked slots in order; the <code>k</code>-th real slot of one operand paired with the <code>k</code>-th of another. Your point D.</td></tr>
+<tr><td><code>ut3_linalg.py:131, 285</code> <code>ut3_add</code>, <code>ut3_sum_stack</code></td><td>The shared-leg sum, real slot by real slot.</td></tr>
+<tr><td><code>uniform_augmented_frames.py:386, 1022</code></td><td>Real slots first on frame stores, the end bonds included. Kept for the end cores' outer legs, which are bases; not for the tensor's two legs.</td></tr>
+<tr><td><code>ut3_operations.py:400</code>, <code>ufv_operations.py:495</code></td><td><code>concatenate</code> refuses seam masks that differ (choice H6 of the specification: the slots marked in both).</td></tr>
+<tr><td><code>docs/boundary_legs.md</code>, "The uniform layer"</td><td>Describes the above as the rule.</td></tr>
+</tbody>
+</table>
+<p>Already right: the orthogonalizations and the frame of a point leave the legs alone, gaps included.</p>
+
+<h2 id="b">B. Rank continuation</h2>
+<p>The picture you asked for: <strong>ranks live in the masks and widths in the arrays, and raising either is one call
+on each object.</strong> The T3 itself is never converted or rebuilt.</p>
+<table>
+<thead><tr><th>Your need</th><th>The tool (placeholder names)</th><th>Compiles?</th></tr></thead>
+<tbody>
+<tr><td>0. Choose new ranks from the old ranks, the shape and the edges' condition numbers</td><td><code>continuation_ranks(u, m, tau=, n_chunk=, max_grow=)</code>: the edges' singular values, fed to the library's existing rule unchanged</td><td>once for each set of widths</td></tr>
+<tr><td>1. Increase the padded size</td><td><code>u.widened(n=, r=)</code> and <code>m.widened(n=, r=)</code>: zero slots, unmarked, on every edge</td><td>the next call at the new widths does</td></tr>
+<tr><td>2. Increase the ranks in the masks</td><td><code>m.with_ranks(tucker_ranks, tt_ranks)</code>: marks the lowest unmarked slots of the interior edges; the legs are not its business</td><td>no</td></tr>
+<tr><td>3. The T3 of lower ranks or widths, as a point of the higher</td><td>not a function: <code>u.masked(m)</code>, widened if need be, used with the new masks. The same tensor, with zeros in the new slots.</td><td>no</td></tr>
+</tbody>
+</table>
+<pre><code>for level in range(max_levels):
+    u, m = fit(u, m)                                       # compiled once for each set of widths
+    tucker, tt = continuation_ranks(u, m, **rule)          # the library's rule, on the edges' singular values
+    u = u.masked(m)                                        # zeros where the mask is about to grow
+    width = rung * ceil(max(*tucker, *tt) / rung)          # the ladder: 4, 8, 12, ...
+    if width > u.n:
+        u, m = u.widened(n=width, r=width), m.widened(n=width, r=width)
+    m = m.with_ranks(tucker, tt)</code></pre>
+<table>
+<thead><tr><th>Check (<code>proto/checks_continuation.py</code>)</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>continuation_ranks</code> against the ragged <code>TuckerTensorTrain.continuation_ranks</code>: seven rank patterns (gappy and wide legs among them), five settings, the cases where the rule says stop</td><td>the same ranks in every case</td></tr>
+<tr><td>The edges' singular values against the ragged T3-SVD's</td><td>1e-14; exactly zero past the ranks</td></tr>
+<tr><td>Widening and raising ranks</td><td>the dense tensor is kept exactly; the end masks are never touched</td></tr>
+</tbody>
+</table>
+
+<h3>B2. The loop, measured</h3>
+<p>The Hilbert fit again (12×12×12×12, 600 applies), 40 descent steps a level, one CPU
+(<code>proto/demo_continuation.py</code>).</p>
+<table>
+<thead><tr><th>Run</th><th class="num">Levels</th><th>Compilations</th><th class="num">Total</th><th class="num">A level</th></tr></thead>
+<tbody>
+<tr><td>Uniform, one edge at a time, widths 4 then 8</td><td class="num">14</td><td>the step and the spectra, at each of the two rungs</td><td class="num">22 s, about 14 s of it compiling</td><td class="num">0.33 s, then 0.95 s</td></tr>
+<tr><td>Ragged, numpy, no jit, the same rule</td><td class="num">14</td><td>none</td><td class="num">8.6 s</td><td class="num">0.6 s</td></tr>
+<tr><td>Ragged under jit, the same rule</td><td class="num">14</td><td>40, two or three every level</td><td class="num">24.8 s</td><td class="num">1.2 to 2.3 s</td></tr>
+<tr><td>Uniform, the rule's default (every eligible edge), programs already compiled</td><td class="num">6</td><td>none</td><td class="num">3.4 s</td><td class="num">0.35 s, then 1.0 s</td></tr>
+</tbody>
+</table>
+<p>At this size on a CPU the plain ragged layer is the fastest overall, as your notes on ragged against uniform
+already say. What the table shows for this arc is the second column: on the uniform layer a continuation compiles
+once a rung instead of once a level.</p>
+
+<h3>B3. The aligned start</h3>
+<p>The loop above starts each level from zeros in the new slots; a Riemannian method finds its new directions in the
+frame, so nothing needs filling. The aligned start (the augmented frame, for Newton) is the optional better start.
+Prototype P3 built it at fixed widths, and its last open part, the projected gradient with traced masks, now exists
+in P2, so nothing blocks it. In draft 1 I made the width of its block of new directions a static argument; with
+continuation meant to be lightweight I would default it to the widths themselves, so that a caller passes nothing,
+and keep the argument for a caller who wants the augmentation cheaper.</p>
+
+<h3>B4. Your question: are the valid ranks disconnected?</h3>
+<p><strong>Yes</strong>, under steps that change one coordinate. For a T3 with legs of size 1 the first TT core is a
+matrix, <code>n_0</code> by <code>r_1</code>, and minimal ranks need it to have full row rank and full column rank, so
+<code>n_0 = r_1</code> on every valid rank tuple; likewise <code>n_{d-1} = r_{d-1}</code>. The valid set lies in
+those two diagonal hyperplanes, and a one-coordinate step leaves them. The same tie appears beside any interior bond
+of rank 1, which acts as a closed leg. Counted on small cases (<code>experiments/e7_valid_ranks_connectivity.py</code>,
+checked against the library's <code>has_minimal_ranks</code>):</p>
+<table>
+<thead><tr><th>Shape, legs, ranks up to</th><th class="num">Valid tuples</th><th class="num">One coordinate at a time</th><th class="num">A tied pair moves as one</th><th class="num">Any set of coordinates, one each</th></tr></thead>
+<tbody>
+<tr><td>(4, 4, 4), legs (1, 1), 4</td><td class="num">37</td><td class="num">16 components</td><td class="num">2</td><td class="num">1</td></tr>
+<tr><td>(5, 5, 5, 5), legs (1, 1), 5</td><td class="num">1,218</td><td class="num">61 components, 13 of them single points</td><td class="num">10: one of 1,209 and nine single points</td><td class="num">1</td></tr>
+<tr><td>(4, 4, 4, 4), legs (2, 3), 4</td><td class="num">3,657</td><td class="num">8, one of them holding 3,636</td><td class="num">8</td><td class="num">1</td></tr>
+</tbody>
+</table>
+<p>The nine single points of the middle row all have an interior bond of rank 1, for example
+<code>n = (5, 5, 1, 1)</code>, <code>r = (1, 5, 1, 1, 1)</code>. With wide legs the ends are not tied and nearly
+everything is one component. The library's rule shows the effect today: with <code>max_grow=1</code> the end edges
+never grew in the run above, on either layer, because it tries each edge alone and drops the ones that are not valid
+alone. A one-edge-at-a-time continuation has to raise an edge together with what it is tied to. That is a change to
+the rule, and I have left it for the driver arc.</p>
+
+<h2 id="c">C. Your other points</h2>
+<table>
+<thead><tr><th>Point</th><th>Outcome</th></tr></thead>
+<tbody>
+<tr><td><code>to_dense(shape=)</code></td><td>Added: with <code>shape</code>, the corner block of those sizes. In the prototype.</td></tr>
+<tr><td>A random tangent as a draw from the standard normal distribution on the tangent space</td><td><strong>Preserved.</strong> Draw independent normal coordinates at the widths, mask them through the frame's masks, apply the gauge projection. Masking and gauging are both orthogonal projections in the coordinate inner product, and the orthogonal projection of a standard normal vector onto a subspace is the standard normal on that subspace. The numbers are not the ragged layer's; the distribution is.</td></tr>
+<tr><td><code>PackedVectors</code> (my call)</td><td>Kept as it is in this arc, with one change: it is no longer checked against a <code>shape</code> on the T3, which a chain does not have; only its width must be <code>N</code>. Whether an array should carry its real sizes is the same question for <code>PackedTensors</code>, and is better settled once, there.</td></tr>
+<tr><td>The build order (my call)</td><td>As in draft 1: from the inside out.</td></tr>
+<tr><td>Rank continuation and its driver</td><td>Section B: the tools and the loop are in the prototype; the driver is the later arc; B4 is a note for it.</td></tr>
+<tr><td>A non-minimal start</td><td>Unchanged for now. Noted for later: the optimizer may reduce it itself, since only the point matters.</td></tr>
+</tbody>
+</table>
+
+<h2 id="d">D. What changed</h2>
+<table>
+<thead><tr><th>Where</th><th>Change</th></tr></thead>
+<tbody>
+<tr><td>Sentence 6 of the statement</td><td>Rewritten as the environment sentence: the caller holds the environment; values are told it; chains take none and their leg slots are never rearranged.</td></tr>
+<tr><td>The statement's rules on legs</td><td>"The leg is the first <code>r</code> slots" and "a shared leg has the slots marked in either" are gone. In their place: legs follow the operation's algebra; no shared-leg sum; legs kept exactly by functions that keep the leg space; the retraction takes no environment; a mask is not the environment.</td></tr>
+<tr><td>The specification: C2, D4, D5, D7, H2</td><td>Rewritten to the above (draft 2, same file).</td></tr>
+<tr><td>The prototype</td><td>The sum and the rank-increase function removed; the T3-SVD no longer permutes anything; the tangent's chain in block form with its closing as a separate function; the retraction by two slices, for wide and gappy legs; <code>squash_tails</code>, <code>segment</code>, <code>concatenate</code>, <code>to_dense(shape=)</code>; the continuation tools and loop. About 1,000 lines without checks.</td></tr>
+</tbody>
+</table>
+<p>Not prototyped: stacks, shared factors, <code>d = 1</code>, the product (the uniform layer has none today), the
+whole aligned loop, Newton-CG, a GPU.</p>
+
+<h2 id="e">E. To confirm</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>My lean</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Is it right that the uniform layer has no sum at all, only <code>direct_sum</code>, with the sum obtained by how the result is closed?</td><td>Yes. It is the only form that passes the test by cutting, and it needs no rule for legs.</td><td>A function that is given both environments and returns the closed sum. It would be <code>squash_tails</code>, <code>direct_sum</code>, <code>squash_tails</code> in one call.</td><td>Low: such a function can be added.</td></tr>
+<tr><td>2</td><td>The chain of a tangent has no default closing: its masks mark both blocks of each leg, and it is the shifted tensor only when closed by <code>(a, 0)</code> and <code>(0, b)</code>. A tangent's own <code>to_dense(a, b)</code> does that for the user. Acceptable?</td><td>Yes: this is your rule that where the default would be ambiguous the caller says.</td><td>End masks that choose the blocks, so that the default closing is right; it fails the test by cutting.</td><td>Low.</td></tr>
+<tr><td>3</td><td>Widening a chain widens its legs, since a leg is as wide as the bonds. A caller who holds closing vectors pads them; zeros will do, the new slots being unmarked. Acceptable?</td><td>Yes; I see no other way in uniform storage.</td><td></td><td></td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>
