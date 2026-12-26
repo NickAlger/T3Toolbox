@@ -8,14 +8,20 @@ never to learn what to build.
 
 ## Next action
 
-1. **The build is paused** (the maintainer, 2026-12-26). No piece is started until he has seen the audit.
-2. The plans are being rewritten as a direction, with no history: `STATEMENT.md`, `PLAN.html` and this page are done;
-   the step pages `steps/S3.md` to `S8.md` are next (by an agent briefed with the first two); `steps/S1.md`, `S2.md` and
-   `S3_shape.md` go to `obsolete/` once their content is carried over.
-3. Then an agent audits what steps 1, 2 and 3 built against `STATEMENT.md`, rule by rule, and lists the deviations.
-   Nothing is fixed before the maintainer has seen the list. `PLAN.html`, section 7, already holds the issues found
-   while rewriting.
-4. After his word: step 3 resumes at "the shape on the supercores, sampling" (`PLAN.html`, section 5).
+1. **The build is paused** (the maintainer, 2026-12-26). No piece is started until he has seen the audit. The stopping
+   point is the commit `b0d2f211b` (the algebra carries the shape), verified and pushed.
+2. The plans are rewritten as a direction: `STATEMENT.md`, `PLAN.html` and this page are done. **Two agents are at work
+   (launched 2026-12-26, night); their reports arrive as messages:**
+   - one rewrites the step pages `steps/S3.md` to `S8.md` against the statement, the plan and the code, and moves the old
+     step pages and `S3_shape.md` to `obsolete/steps/`. When it reports: read its issues, add them to `PLAN.html`
+     section 7, check `git show --stat` (only `steps/` and `obsolete/`), push.
+   - one audits what steps 1, 2 and 3 built against `STATEMENT.md`, rule by rule, and writes `reports/AUDIT.md`. When
+     it reports: write the maintainer a page of tables from it (`reports/AUDIT.html`: the findings by kind and
+     seriousness, each with what the builder would do), send it to him, and fix nothing before he has seen it.
+3. Other folders of the unit still to bring in line or mark: `README.md` (the unit's page: its table of files and of
+   steps), `proto/`, `census/`, `experiments/`, `history/` (evidence taken before the design changed: `PLAN.html`,
+   section 10, says how to read each; `history/` can move under `obsolete/`), and `dev/HANDOFF.md`'s paragraph on U25.
+4. After his word on the audit: step 3 resumes at "the shape on the supercores, sampling" (`PLAN.html`, section 5).
 
 ## How the build is run
 
