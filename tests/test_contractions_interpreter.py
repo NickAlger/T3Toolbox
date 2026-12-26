@@ -98,6 +98,8 @@ HISTORICAL = {
     'Caib,Cb->Cai': '',
     'Cais,Cjs->Caij': '',
     'Caix,Cxb->Caib': '',
+    'Caix,xb->Caib': '',                                     # C alone beside single axes in one term, and no other group
+    'xa,Cxib->Caib': '',
     'Caob,Cb->Cao': '',
     'Ciax,Cx,Cxb,Cb->Ciax': '',
     'Cjs,Csib->Cjib': '',

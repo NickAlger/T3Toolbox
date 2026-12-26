@@ -32,7 +32,7 @@ class TestTwoPaddings(unittest.TestCase):
     def test_ranks_padded_wider(self):
         wider = dict(n=6, r=5), dict(n=4), dict(r=7)
         for name, f in {
-            'add': lambda y: self.x + y, 'subtract': lambda y: self.x - y,
+            'direct sum': lambda y: self.x.direct_sum(y), 'allclose': lambda y: 1.0 * self.x.direct_sum(y).allclose(self.x.direct_sum(UT3.from_t3(self.b))),
             'inner': lambda y: self.x.inner(y),
             'corewise inner': lambda y: ut3_linalg.ut3_inner(self.x.data, y.data, use_orthogonalization=False),
         }.items():
