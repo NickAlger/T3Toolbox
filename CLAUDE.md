@@ -223,25 +223,14 @@ pairs of supercores, read through the frame's masks.
 The following mental models may be helpful when reasoning about boundaries, and about which cores or pieces of a
 network may be joined.
 
-**Do these two legs fit?** Equal sizes are necessary but not sufficient.
+**Do these two legs fit?**
 
 - *Arrows.* For frames, coordinates, and tangents, every edge has an arrow, pointing towards the core being varied.
   E.g., `->L->`, `<-R<-`, and `->H<-`. An arrow leaves one core and enters the next, so `->L-L->` fits, and
   `->L-><-R<-` and `<-R<-->L->` do not. The sampling engine declares its arrows, and a test checks its contractions
-  against them (`docs/sampling_variables.md`, "Types").
-- *Pins.* On the uniform layer, picture a leg as a plug whose pins are the real slots of its mask. Two legs fit
-  when their pins are in the same slots: `[1,0,0,1,0]` does not fit `[1,1,0,0,0]`, though both have two pins in
-  five slots.
-
-A few nuances:
-
-- A plain T3 has no arrows (at this time; we may add arrow conventions to T3s later).
-- The pin model only applies when masks are involved. Where no mask is involved, every slot is real
-  (`[1,1,1,1,1]`).
-- Operations like uniform t3svd and orthogonalization create new objects with different pin patterns on their
-  interior edges, and this does not violate the pin model. If the edge between G1-G2 is gappy and G1=U-S-Vt is an
-  SVD with the U-S and S-Vt bonds in prefix order, the edge in the new representation G1'-G2'=U-(S-Vt-G2) has
-  prefix order, and nothing has been plugged in incorrectly.
+  against them (`docs/sampling_variables.md`, "Types"). A plain T3 has no arrows.
+- *Real slots must match.* When masks are involved, two legs fit together when their real slots line up exactly:
+  `[1,0,0,1,0]` does not fit `[1,1,0,0,0]`, though both have two real slots.
 
 **What should an operation do at the end of a chain?** If you get stuck trying to decide what to do at a boundary,
 imagine cutting the chain in two, taking one segment as the environment, and performing the operation on the other.
