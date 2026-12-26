@@ -10,6 +10,8 @@ import unittest
 
 import numpy as np
 
+from _uniform_legs import dense as dense_at_slots
+
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.tangent_vectors as bvf
@@ -378,7 +380,7 @@ class TestUniformOpen(_Open, unittest.TestCase):
                 (q,) = _elements(p)
                 v = t3m.MANIFOLD.randn(p.frame, entrywise=True)
                 V = sum(_slot_terms(q.frame.data, v.to_t3tangent().coordinates))
-                np.testing.assert_allclose(v.to_ut3().to_dense(left_boundary='open', right_boundary='open'), V,
+                np.testing.assert_allclose(dense_at_slots(v, 'open', 'open'), V,
                                            atol=1e-10 * np.max(np.abs(V)))
 
     def test_gappy_boundary_masks(self):
@@ -393,7 +395,7 @@ class TestUniformOpen(_Open, unittest.TestCase):
         (q,) = _elements(p)
         self.assertLess(_orthonormality(q.frame.data), 1e-12)
         S = (x.direct_sum(y)).to_dense(left_boundary='open', right_boundary='open')
-        np.testing.assert_allclose(p.to_ut3().to_dense(left_boundary='open', right_boundary='open'), S, atol=1e-9)
+        np.testing.assert_allclose(dense_at_slots(p.to_ut3(), 'open', 'open'), S, atol=1e-9)
         for term in _slot_terms(q.frame.data, q.centers):
             np.testing.assert_allclose(term, S, atol=1e-9)
 
@@ -452,8 +454,9 @@ class TestOpenFramesUnderTheBoundaryRule(unittest.TestCase):
                 v = t3m.MANIFOLD.randn(p.frame)
                 for z, call in ((y, geometry.project_ambient), (v, lambda at, z: geometry.transport(z, at))):
                     self.assertEqual(type(call(at, z)), type(v))
-                    with self.assertRaisesRegex(ValueError, 'size|agree'):
-                        call(at, z.squash_tails())                       # legs of other sizes than the frame's
+                    if label.endswith('ragged'):                         # uniform legs meet slot by slot (tests/test_uniform_legs.py)
+                        with self.assertRaisesRegex(ValueError, 'size'):
+                            call(at, z.squash_tails())                   # legs of other sizes than the frame's
 
     def test_the_rank_methods_count_the_legs(self):
         """A frame of these ranks is minimal, its far sizes shrunk or not; one with another far size is not."""

@@ -185,7 +185,7 @@ class TestTheIdentity(OnDevices):
         rng = np.random.default_rng(0)
         for make in MAKERS:
             case, tail, order, axes, arrays = self.case(make, 'apply', '_corewise')
-            left, right = (tis.stacked.rL[0], tis.stacked.rR[-1]) if make is tis.ragged_case else (tis.uniform.rL[0], tis.uniform.rL[-1])
+            left, right = (tis.stacked.rL[0], tis.stacked.rR[-1]) if make is tis.ragged_case else (case.ends['left'][0], case.ends['right'][0])
             a, b = rng.standard_normal((4, 2) + tis.C + (left,)), rng.standard_normal(right)
             message = rng.standard_normal((3, 4, 2) + tis.C + (left,))
             dot = rng.standard_normal((3, 4, 2) + tis.K + tis.C + (left,))

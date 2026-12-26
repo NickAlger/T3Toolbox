@@ -4,8 +4,8 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """The plain-ut3 mask layer: build, validate, apply.
 
-``ut3_make_masks`` and ``ut3_apply_masks``; ``ut3_end_slots`` and ``ut3_boundary_vector``, which read a boundary
-argument (``docs/boundary_legs.md``) against the real slots of an end mask. (The jit tracer guard ``require_concrete_masks`` is
+``ut3_make_masks`` and ``ut3_apply_masks``; ``ut3_boundary_vector``, which masks a boundary argument
+(``docs/boundary_legs.md``) with an end mask. (The jit tracer guard ``require_concrete_masks`` is
 infrastructure and lives in ``common``, beside the ``ValueHashedMasks`` mixin -- the two halves of the
 uniform mask-representation contract, shared by every uniform object's masks.)
 Masks are boolean vectors (prefix in canonical form, possibly gappy after arithmetic),
@@ -20,13 +20,11 @@ from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import require_pads_cover
-import t3toolbox.backend.base.contractions as contractions
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     'ut3_make_masks',
     'ut3_apply_masks',
-    'ut3_end_slots',
 ]
 
 
@@ -106,54 +104,29 @@ def ut3_apply_masks(
     return masked_tucker_supercore, masked_tt_supercore
 
 
-def ut3_end_slots(
-        end_mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='C+(r,)')],  # one boundary row of the tt_edge_mask
-        side:      Literal['left', 'right'],                                    # which end, for the error message
-) -> Annotated[NDArray, Spec(tags='HOST float', shape='C+(k, r)')]:  # k = the leg's real length
-    """The 0/1 matrix ``E`` whose row ``j`` picks the ``j``-th real slot of a boundary leg, in ascending order.
-
-    ``E`` scatters a vector of the leg's real length into its padded slots (``b @ E``) and gathers the real
-    slots of a padded axis (``E @ v``); the mask may have gaps. Raises ``ValueError`` if the leg's real length
-    differs across the stack, since a closing vector or an open axis needs one length.
-    """
-    match_types(ut3_end_slots, locals())
-    counts = np.asarray(end_mask).sum(axis=-1)
-    if counts.size and not np.all(counts == counts.flat[0]):
-        raise ValueError('the %s boundary leg has different real lengths across the stack (%s); a closing '
-                         'vector or an open leg needs one length' % (side, sorted(set(counts.flat))))
-    k = int(counts.flat[0]) if counts.size else 0
-    rank_of_slot = np.cumsum(end_mask, axis=-1) - 1                       # C+(r,): j for the j-th real slot
-    E = (np.arange(k)[:, None] == rank_of_slot[..., None, :]) & end_mask[..., None, :]
-    return E.astype(float)
-
-
 def ut3_boundary_vector(
-        boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(k,) | C+(k,)')]],  # k = the leg's real length
-        end_mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='C+(r,)')],                     # the leg's end mask
-        side:      Literal['left', 'right'],                                                       # which end
-        like:      NDArray,                                                                        # its dtype; numpy or jax
+        boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(k,) | C+(k,)')]],  # k = r
+        end_mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='C+(r,)')],  # the leg's end mask
+        side:      Literal['left', 'right'],                                    # which end
+        like:      NDArray,                                                     # its dtype; numpy or jax
 ) -> Union[Literal['open'], Annotated[NDArray, Spec(shape='C+(r,)')]]:  # zero off the real slots
-    """A uniform leg's closing vector, scattered into its padded slots: the boundary argument of the padded
-    chain. An open leg stays ``'open'``.
+    """A uniform leg's closing vector, zero off the leg's real slots: the boundary argument of the padded chain. An open leg
+    stays ``'open'``.
 
-    ``'ones'`` gives the mask itself (ones on the real slots). An array has the leg's real length ``k`` (the
-    number of real slots of the end mask) and is placed in the real slots in order. A wrong length raises
-    ``ValueError``; numpy or jax is inferred from ``like`` and the array. See :doc:`/boundary_legs`.
+    ``'ones'`` gives the mask itself (ones on the real slots). An array is as wide as the leg (``ValueError`` otherwise), its entry
+    ``j`` closing slot ``j``. Numpy or jax is inferred from ``like`` and the array. See :doc:`/boundary_legs`.
     """
     s = match_types(ut3_boundary_vector, locals())
     if tt_operations.tt_boundary_is_open(boundary):
         return boundary
+    real = np.asarray(end_mask).astype(like.dtype)
     if isinstance(boundary, str):
-        return np.asarray(end_mask).astype(like.dtype)
-    E_Ckr = ut3_end_slots(end_mask, side)
-    stack_shape, k = s['C'], E_Ckr.shape[-2]
-    if s['k'] != k:
-        raise ValueError('the %s boundary vector has shape %s; the leg has %d real slots, so it needs shape '
-                         '(%d,) or stack_shape + (%d,) = %s'
-                         % (side, boundary.shape, k, k, k, stack_shape + (k,)))
+        return real
+    if s['k'] != s['r']:
+        raise ValueError('the %s boundary vector has shape %s; the leg is %d slots wide, real or not, so it needs shape (%d,) or '
+                         'stack_shape + (%d,) = %s' % (side, boundary.shape, s['r'], s['r'], s['r'], s['C'] + (s['r'],)))
     xnp, _, _ = get_backend(False, tree_contains_jax((like, boundary)))
-    b_Ck = xnp.broadcast_to(boundary, stack_shape + (k,))
-    return contractions.contract('Ck,Ckr->Cr', b_Ck, E_Ckr.astype(like.dtype))
+    return xnp.asarray(boundary) * real
 
 
 def _real_slots_first(

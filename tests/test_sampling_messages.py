@@ -37,6 +37,7 @@ class Case:
         F = tuple(a + 1 for a in order)
         x = t3.TuckerTensorTrain.randn(N, n, r, stack_shape=C)
         self.shape, self.masks = N, None
+        self.legs = (5, 5) if uniform else (r[0], r[-1])                    # a uniform leg is as wide as the padding
         if uniform:
             x = ut3.UniformTuckerTensorTrain.from_t3(x, N=6, n=4, r=5)
         point = t3m.MANIFOLD.base_point(x)
@@ -153,41 +154,47 @@ class TestTheForms(unittest.TestCase):
         np.testing.assert_allclose(flat(a), flat(b), rtol=1e-12, atol=1e-12)
 
     def test_a_vector_is_the_message_that_does_not_move(self):
-        a = np.random.default_rng(1).standard_normal(W + (3, r[0]))
+        wide = np.random.default_rng(1).standard_normal(W + (3, 5))
         for case in self.cases():
+            a = wide[..., :case.legs[0]]
             self.same(case.ask(slice(0, D), ('Jp',), incoming_left=a), case.ask(slice(0, D), ('Jp',), incoming_left=Message(a)))
         for case in self.cases(order=(2,)):                                 # constant in the jets as well
+            a = wide[..., :case.legs[0]]
             jets = np.stack([a, 0 * a, 0 * a])
             self.same(case.ask(slice(0, D), ('Jp',), incoming_left=a), case.ask(slice(0, D), ('Jp',), incoming_left=Message(jets)))
 
     def test_no_plain_part_is_zero(self):
-        dot = np.random.default_rng(2).standard_normal(W + K + (3, r[0]))
+        wide = np.random.default_rng(2).standard_normal(W + K + (3, 5))
         for case in self.cases():
+            dot = wide[..., :case.legs[0]]
             args = dict(incoming_left=Message(dot=dot))
             zero = dict(incoming_left=Message(0 * dot[:, 0], dot))
             self.assertGreater(np.linalg.norm(flat(case.ask(slice(0, D), ('Jp',), **args))), 1.0)
             self.same(case.ask(slice(0, D), ('Jp',), **args), case.ask(slice(0, D), ('Jp',), **zero))
 
     def test_parts_that_are_not_read_pass(self):
-        a = np.random.default_rng(3).standard_normal(W + (3, r[0]))
+        wide = np.random.default_rng(3).standard_normal(W + (3, 5))
         for case in self.cases():
+            a = wide[..., :case.legs[0]]
             for name, message in (('z', Message(a, dot=np.ones(1), tilde_dot=a)), ('Jp', Message(a, tilde=np.ones(1)))):
                 self.same(case.ask(slice(0, D), (name,), incoming_left=message), case.ask(slice(0, D), (name,), incoming_left=a))
 
     def test_an_open_leg_beside_a_message(self):
         """A moving message at the left, the right leg open: the leg's axis is one call for each unit vector."""
         rng = np.random.default_rng(4)
-        message = Message(rng.standard_normal(W + (3, r[0])), rng.standard_normal(W + K + (3, r[0])))
+        plain, dot = rng.standard_normal(W + (3, 5)), rng.standard_normal(W + K + (3, 5))
         for case in self.cases(kind='apply'):
+            message = Message(plain[..., :case.legs[0]], dot[..., :case.legs[0]])
             opened, = case.ask(slice(0, D), ('Jp',), incoming_left=message, incoming_right='open')
-            for k, e in enumerate(np.eye(r[-1])):
+            for k, e in enumerate(np.eye(case.legs[1])):                       # zero at a slot that is not real
                 self.same(opened[..., k], case.ask(slice(0, D), ('Jp',), incoming_left=message, incoming_right=e))
 
     def test_what_is_refused(self):
         rng = np.random.default_rng(5)
-        a, dot = rng.standard_normal(W + (3, r[0])), rng.standard_normal(W + K + (3, r[0]))
+        wide, wide_dot = rng.standard_normal(W + (3, 5)), rng.standard_normal(W + K + (3, 5))
         for case in self.cases():
-            for what, message, pattern in (('a wrong size', Message(a[..., :1]), r'incoming_left\.plain has shape \(5, 3, 1\), where this call needs \(5, 3, 2\)'),
+            a, dot = wide[..., :case.legs[0]], wide_dot[..., :case.legs[0]]
+            for what, message, pattern in (('a wrong size', Message(a[..., :1]), r'incoming_left\.plain has shape \(5, 3, 1\), where this call needs \(5, 3, %d\)' % case.legs[0]),
                                            ('another K', Message(a, dot[:, :1]), r'incoming_left\.dot has shape'),
                                            ('a tuple', (a, dot, None, None), 'incoming_left must be one of: .*BoundaryMessage; got a tuple')):
                 with self.subTest(what=what), self.assertRaisesRegex((ValueError, TypeError), pattern):
@@ -199,6 +206,7 @@ class TestTheForms(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, 'dot is an array'):
             Message(a, dot='anything')
         frame = Case('probe', 'manifold', (), (3,), False)
+        a, dot = wide[..., :r[0]], wide_dot[..., :r[0]]
         with self.assertRaisesRegex(ValueError, 'give the direction as coordinates'):
             sv.sampling_variables('probe', frame.stores, frame.sample, ('Kp',), core_directions=(frame.stores[0], frame.stores[2]),
                                   centers=frame.centers, y=frame.y, incoming_left=Message(a, dot))

@@ -17,7 +17,6 @@ import t3toolbox.backend.algebra.t3_operations as t3_ops
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import require_pads_cover
-import t3toolbox.backend.base.contractions as contractions
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
@@ -101,14 +100,14 @@ def ut3_to_dense(
                 Spec(name='masks')
             ],
         ],
-        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
-) -> Annotated[NDArray, Spec(shape='C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]')]:  # r[0], r[d]: the legs' real lengths
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+) -> Annotated[NDArray, Spec(shape='C+[(r,) if left_open]+(N[0],...,N[d-1])+[(r,) if right_open]')]:
     """The dense tensor of a uniform Tucker tensor train, with its boundary legs closed or open as given.
 
     The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_conversions.t3_to_dense`. A closing vector
-    has the leg's real length (the real slots of its end mask, which may have gaps); an open leg is an axis
-    of that length, the real slots in order. See :doc:`/boundary_legs`.
+    is as wide as the leg, its entry ``k`` closing slot ``k`` (entries at slots that are not real are ignored); an open leg
+    is an axis of that width, zero at the slots that are not real. See :doc:`/boundary_legs`.
 
     Jitting this functionally (no frontend): close over the host masks as constants and trace only the
     supercores. Tracing the whole ``.data`` instead would put the shape and the masks among the traced args, which is
@@ -138,15 +137,7 @@ def ut3_to_dense(
     stack_shape = masked_tucker.shape[1:-2]
     shape = x[2]                                             # static int tuple (N0,...,N(d-1))
     lead = len(stack_shape) + (1 if isinstance(b_L, str) else 0)                # the stack, and an open left leg
-    T = T[(slice(None),) * lead + tuple(slice(0, Ni) for Ni in shape)]
-    # An open leg is an axis over the padded slots: keep its real slots, in order (the mask may have gaps).
-    if isinstance(b_R, str):
-        E_R = ut3_masking.ut3_end_slots(ttm[-1], 'right').astype(T.dtype)  # C+(kd, r)
-        T = contractions.contract('CXb,Ckb->CXk', T, E_R)
-    if isinstance(b_L, str):
-        E_L = ut3_masking.ut3_end_slots(ttm[0], 'left').astype(T.dtype)   # C+(k0, r)
-        T = contractions.contract('CaX,Cka->CkX', T, E_L)
-    return T
+    return T[(slice(None),) * lead + tuple(slice(0, Ni) for Ni in shape)]
 
 
 def ut3_corewise_from_t3(

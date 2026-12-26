@@ -593,15 +593,15 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def to_dense(
             self,
-            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
-    ) -> Annotated[NDArray, Spec(shape='C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]')]:
+            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+    ) -> Annotated[NDArray, Spec(shape='C+[(r,) if left_open]+(N[0],...,N[d-1])+[(r,) if right_open]')]:
         """The dense tensor of this uniform Tucker tensor train (for inspection and tests: it is the full array).
 
         Each boundary leg is closed with ones (the default), closed with a given vector, or left open (``'open'``),
-        as on the ragged :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense`. A leg's length
-        here is its number of real slots, ``k0 = tt_ranks[0]`` and ``kd = tt_ranks[-1]``; the end mask may
-        have gaps, and an open leg lists the real slots in order. See :doc:`/boundary_legs`.
+        as on the ragged :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense`. A leg here is
+        ``r`` slots wide, like every bond: entry ``k`` of a closing vector closes slot ``k``, and is ignored where the slot is not
+        real; an open leg is an axis of length ``r``, zero at the slots that are not real. See :doc:`/boundary_legs`.
 
         Examples
         --------
@@ -611,10 +611,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 3, 3, 1))
         >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        >>> ux.to_dense(left_boundary='open').shape          # the left leg, of length 2, is an axis
-        (2, 4, 5, 6)
-        >>> a = np.random.randn(2)
-        >>> print(np.allclose(ux.to_dense(left_boundary=a), x.to_dense(left_boundary=a)))
+        >>> ux.r, ux.to_dense(left_boundary='open').shape    # the left leg is an axis, as wide as the bonds
+        (3, (3, 4, 5, 6))
+        >>> a = np.random.randn(3)                           # its slots 0 and 1 are real: x's two components
+        >>> print(np.allclose(ux.to_dense(left_boundary=a), x.to_dense(left_boundary=a[:2])))
         True
         """
         match_types(UniformTuckerTensorTrain.to_dense, locals())
@@ -737,8 +737,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def squash_tails(
             self,
-            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
     ) -> Annotated[
         'UniformTuckerTensorTrain',
         Spec(properties='prefix masks if self'),
@@ -752,7 +752,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         closed tensor is unchanged, ``x.squash_tails(a, b).to_dense() == x.to_dense(a, b)``.
 
         As on the ragged :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails`, with a closing
-        vector of the leg's real length (``tt_ranks[0]``, ``tt_ranks[-1]``); an end given ``'open'`` is left as it
+        vector as wide as the leg, ``r``; an end given ``'open'`` is left as it
         is. See :doc:`/boundary_legs`.
 
         Examples
@@ -765,7 +765,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> s = ut3.UniformTuckerTensorTrain.from_t3(x)
         >>> s.tt_ranks.tolist(), s.squash_tails().tt_ranks.tolist()
         ([2, 4, 4, 2], [1, 4, 4, 1])
-        >>> a = np.random.randn(2)
+        >>> a = np.random.randn(s.r)
         >>> print(np.allclose(s.squash_tails(a, 'open').to_dense(right_boundary='open'), s.to_dense(a, 'open')))
         True
         """
@@ -891,8 +891,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  Optional[float] = None,  # None: 0.0
 
-            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
         """True where the REPRESENTED tensors are numerically equal, per stack element:
         ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` (the uniform twin of
@@ -1047,11 +1047,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                 Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r_other,)', value='mr_other')
             ],
             left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0], r_other[0]) | C+(r[0], r_other[0])')]
-            ] = 'ones',  # 'open' needs r_other[0] = r[0], the real lengths
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r, r_other) | C+(r, r_other)')]
+            ] = 'ones',  # 'open' needs r_other = r
             right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d], r_other[d]) | C+(r[d], r_other[d])')]
-            ] = 'ones',  # 'open' needs r_other[d] = r[d], the real lengths
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r, r_other) | C+(r, r_other)')]
+            ] = 'ones',  # 'open' needs r_other = r
 
             *,
             use_orthogonalization: bool = True,  # for numerical stability
@@ -1059,9 +1059,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """Hilbert-Schmidt inner product with another uniform Tucker tensor train.
 
         Boundary legs as on the ragged :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner`:
-        ``'ones'`` closes each operand's leg with ones, a matrix stands between the two (of their real
-        lengths), ``'open'`` contracts the leg between the operands real slot by real slot (their real
-        lengths must agree). See :doc:`/boundary_legs`. ``use_orthogonalization=True`` orthogonalizes both
+        ``'ones'`` closes each operand's leg with ones, a matrix, ``(r, r_other)``,
+        stands between the two, ``'open'`` contracts the leg between the operands slot by slot, so the two must be of one
+        width (:py:meth:`widened`). See :doc:`/boundary_legs`. ``use_orthogonalization=True`` orthogonalizes both
         operands first, for numerical stability; ``False`` is the plain zipper.
 
         Examples
@@ -1075,6 +1075,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x), ut3.UniformTuckerTensorTrain.from_t3(y)
         >>> print(np.allclose(ux.inner(uy), np.sum(x.to_dense() * y.to_dense())))
         True
+        >>> uy = uy.widened(n=uy.n, r=ux.r)                                 # an open leg has one width in both
         >>> print(np.allclose(ux.inner(uy, left_boundary='open'), x.inner(y, left_boundary='open')))
         True
         """
@@ -1084,8 +1085,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def norm(
             self,
-            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
 
             *,
             use_orthogonalization: bool = True,  # for numerical stability
@@ -1120,14 +1121,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             index: Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # one array, not bool
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
-    ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+C+[(r[0],)]+[(r[d],)]')]:
+    ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+C+[(r,) if left_open]+[(r,) if right_open]')]:
         """Entry/entries of the represented dense tensor at ``index``, evaluated without forming it: the uniform twin of
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries` (one call of
         :py:func:`~t3toolbox.backend.sampling.ut3_sampling.ut3_entries`).
@@ -1190,14 +1191,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
-    ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r[0],)]+[(r[d],)]')]:
+    ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r,) if left_open]+[(r,) if right_open]')]:
         """Contract the represented tensor with vectors in **all** modes, without forming it: the uniform twin of
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply` (one call of
         :py:func:`~t3toolbox.backend.sampling.ut3_sampling.ut3_apply` on ``ww.array``; a scalar per sample and stack element).
@@ -1252,16 +1253,16 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'PackedVectors',
-        Spec(name='array',      space='P⊗V_i*', shape='(d,)+F+W+C+[(r[0],)]+(N,)', real='(N[i],)'),
+        Spec(name='array',      space='P⊗V_i*', shape='(d,)+F+W+C+[(r,) if left_open]+(N,)', real='(N[i],)'),
         Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
     ]:  # z
         """Probe: contract all-but-one mode, for each mode (leaving mode ``i`` free), without forming the dense tensor:
@@ -1326,16 +1327,16 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],  # input jets
 
-            c: Annotated[NDArray, Spec(space='P*', shape='F+W+K+C+[(r[0],)]+[(r[d],)]')],
+            c: Annotated[NDArray, Spec(space='P*', shape='F+W+K+C+[(r,) if left_open]+[(r,) if right_open]')],
 
             order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,           # False: W joins the stack
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
@@ -1399,15 +1400,15 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     def entries_corewise_transpose(
             self,
             index:  Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # one array, not bool
-            c:      Annotated[NDArray, Spec(space='Y',       shape='W+K+C+[(r[0],)]+[(r[d],)]')],
+            c:      Annotated[NDArray, Spec(space='Y',       shape='W+K+C+[(r,) if left_open]+[(r,) if right_open]')],
 
             sum_over_samples: bool = True,  # False: W joins the stack
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
@@ -1442,7 +1443,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ],  # input jets
             c: Annotated[
                 'PackedVectors',
-                Spec(name='array',      space='P*⊗V_i', shape='(d,)+F+W+K+C+[(r[0],)]+(N,)', real='(N[i],)'),
+                Spec(name='array',      space='P*⊗V_i', shape='(d,)+F+W+K+C+[(r,) if left_open]+(N,)', real='(N[i],)'),
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],
 
@@ -1450,10 +1451,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,           # False: W joins the stack
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, tilde
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, tilde
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
@@ -1563,16 +1564,16 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'PackedVectors',
-        Spec(name='array',      space='P⊗V_i*', shape='(d,)+F+W+K+C+[(r[0],)]+(N,)', real='(N[i],)'),
+        Spec(name='array',      space='P⊗V_i*', shape='(d,)+F+W+K+C+[(r,) if left_open]+(N,)', real='(N[i],)'),
         Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
     ]:  # J v
         """The corewise forward derivative of :py:meth:`probe` on supercores: ``J v`` along the core-space vector
@@ -1611,7 +1612,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ],  # input jets
             c: Annotated[
                 'PackedVectors',
-                Spec(name='array',      space='P*⊗V_i', shape='(d,)+F+W+C+[(r[0],)]+(N,)', real='(N[i],)'),
+                Spec(name='array',      space='P*⊗V_i', shape='(d,)+F+W+C+[(r,) if left_open]+(N,)', real='(N[i],)'),
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],
 
@@ -1627,10 +1628,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,           # False: W joins the stack
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot, tilde, tilde_dot
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot, tilde, tilde_dot
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
@@ -1684,14 +1685,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
-    ) -> Annotated[NDArray, Spec(name='J v', space='P', shape='F+W+K+C+[(r[0],)]+[(r[d],)]')]:
+    ) -> Annotated[NDArray, Spec(name='J v', space='P', shape='F+W+K+C+[(r,) if left_open]+[(r,) if right_open]')]:
         """The corewise forward derivative of :py:meth:`apply` on supercores, as :py:meth:`probe_corewise_tangent`. The
         uniform mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_tangent`. ``ww``
         is a :py:class:`~.PackedVectors`, as for :py:meth:`apply`.
@@ -1714,7 +1715,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],  # input jets
 
-            c: Annotated[NDArray, Spec(space='P*', shape='F+W+C+[(r[0],)]+[(r[d],)]')],
+            c: Annotated[NDArray, Spec(space='P*', shape='F+W+C+[(r,) if left_open]+[(r,) if right_open]')],
 
             core_directions: Annotated[
                 'cv.UT3CorewiseTangent',
@@ -1728,10 +1729,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples:  bool = True,           # False: W joins the stack
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
@@ -1773,14 +1774,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
-    ) -> Annotated[NDArray, Spec(name='J v', space='Y*', shape='W+K+C+[(r[0],)]+[(r[d],)]')]:
+    ) -> Annotated[NDArray, Spec(name='J v', space='Y*', shape='W+K+C+[(r,) if left_open]+[(r,) if right_open]')]:
         """The corewise forward derivative of :py:meth:`entries` on supercores, as :py:meth:`probe_corewise_tangent`.
         The uniform mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries_corewise_tangent`.
         ``index`` is one integer array ``(d,) + W``, as for :py:meth:`entries`.
@@ -1797,7 +1798,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     def entries_corewise_hessian(
             self,
             index:  Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # one array, not bool
-            c:      Annotated[NDArray, Spec(space='Y',       shape='W+C+[(r[0],)]+[(r[d],)]')],
+            c:      Annotated[NDArray, Spec(space='Y',       shape='W+C+[(r,) if left_open]+[(r,) if right_open]')],
 
             core_directions: Annotated[
                 'cv.UT3CorewiseTangent',
@@ -1810,10 +1811,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             sum_over_samples: bool = True,  # False: W joins the stack
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | W+C+(r[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | W+C+(r[d],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change

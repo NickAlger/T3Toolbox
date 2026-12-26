@@ -398,7 +398,7 @@ class TestDispatch(unittest.TestCase):
                 self.assert_jit_jax(lambda y: t3m.MANIFOLD.project_ambient(p.frame, y), x)
                 self.assert_jit_jax(lambda a: t3m.MANIFOLD.transport(a, p.frame), v)
                 self.assert_jit_jax(lambda a: a.to_dense(**legs), v)
-                self.assert_jit_jax(lambda a: a.squash_tails(jnp.ones(2), jnp.ones(3)), v)
+                self.assert_jit_jax(lambda a: a.squash_tails(jnp.ones(x.r if layer == 'uniform' else 2), jnp.ones(3)), v)
                 self.assert_jit_jax(lambda q: q.squash_tails(), p)
                 self.assert_jit_jax(lambda a: type(a).concatenate([a.segment(0, 1), a.segment(1)]), v)
                 self.assert_jit_jax(lambda q: type(q).concatenate([q.segment(0, 2), q.segment(2)]), p)
@@ -1465,7 +1465,9 @@ class TestDispatch(unittest.TestCase):
         a_np, b_np = np.random.randn(2, 2), np.random.randn(3)          # a: one per sample, W + (r0,)
         a, b = jnp.asarray(a_np), jnp.asarray(b_np)
         legs = dict(incoming_left='open', incoming_right='open')
-        for y, w in ((x, ww), (u, pw)):
+        self.assertEqual(u.r, 3)                                        # a uniform leg is as wide as the bonds: two real slots of three
+        wide = lambda va: jnp.pad(va, ((0, 0), (0, 1)))
+        for y, w, a in ((x, ww, a), (u, pw, wide(a))):
             with self.subTest(layer=type(y).__name__):
                 self.assert_jit_jax(lambda y, w, va, vb: y.apply(w, incoming_left=va, incoming_right=vb), y, w, a, b)
                 self.assert_jit_jax(lambda y, w, va: y.probe(w, incoming_left=va, incoming_right='ones'), y, w, a)
@@ -1479,7 +1481,8 @@ class TestDispatch(unittest.TestCase):
         T = x_np.apply(ww_np, **legs)                                   # d/da sum_w a[w] T(w) b = T(w) b
         for y, w in ((x_np, ww_np), (ut3.UniformTuckerTensorTrain.from_t3(x_np), ut3.PackedVectors.pack(ww_np, N=u.N))):
             with self.subTest(layer=type(y).__name__, grad=True):
-                g = jax.grad(lambda va: y.apply(w, incoming_left=va, incoming_right=b).sum())(a)
+                fit = (lambda va: va) if y is x_np else wide
+                g = jax.grad(lambda va: y.apply(w, incoming_left=fit(va), incoming_right=b).sum())(jnp.asarray(a_np))
                 self._leaves_all_jax(g)
                 self.assertLess(np.max(np.abs(np.asarray(g) - np.einsum('wab,b->wa', T, b_np))), 1e-10)
 
@@ -1529,7 +1532,7 @@ class TestDispatch(unittest.TestCase):
                 arguments = case.arguments()
                 order = arguments.pop('order')
                 a = np.random.randn(*(case.box if kind != 'entries' else ()), 4, 2, 2, case.frame[2][0].shape[-3]
-                                    if make is tis.ragged_case else tis.uniform.rL[0])
+                                    if make is tis.ragged_case else case.ends['left'][0])
                 want = ('f', 'z', 'g', 'Kp', 'mu', 'w', 'outgoing_right')
                 if call == '_manifold':                 # there a message is sent along the coordinates alone
                     want = want[:-1]
@@ -3187,7 +3190,7 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_uniform(lambda x: ut3.UniformTuckerTensorTrain.from_t3(x), self.x_np.to_jax(), returns_ut3=True)
 
     def test_jit_the_outgoing_messages(self):
-        """What a piece sends, both layers: the parts that move, at the real slots of the end bond on the uniform layer."""
+        """What a piece sends, both layers: the parts that move; on the uniform layer as wide as the padding, zero off the real slots."""
         import t3toolbox.backend.sampling.sampling_variables as sv
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 3, 2, 3)).to_jax()
         ww = tuple(jnp.array(np.random.randn(7, N)) for N in x.shape)
@@ -3198,8 +3201,8 @@ class TestDispatch(unittest.TestCase):
         uniform = jax.jit(lambda y, w: send(y.data, w, y.data[:2]))(u, uw)
         self._leaves_all_jax((ragged, uniform))
         for a, b in zip(ragged, uniform):
-            self.assertEqual(a.shape, b.shape)
-            self.assertLess(float(jnp.abs(a - b).max()), 1e-9 * float(jnp.abs(a).max()))
+            self.assertEqual(b.shape, a.shape[:-1] + (4,))
+            self.assertLess(float(jnp.abs(jnp.pad(a, [(0, 0)] * (a.ndim - 1) + [(0, 4 - a.shape[-1])]) - b).max()), 1e-9 * float(jnp.abs(a).max()))
 
     def test_jit_the_incoming_messages(self):
         """A message with every part traced, both layers: the exact curvature in an environment that moves; and its gradient."""
@@ -3213,7 +3216,8 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(ragged, x, left, right)
         u, pad = ut3.UniformTuckerTensorTrain.from_t3(x, r=4), lambda vs: jnp.stack([jnp.pad(v, ((0, 0), (0, 6 - v.shape[1]))) for v in vs])
         self.assert_jit_jax(lambda y, l, r: ut3_sampling.ut3_probe_corewise_hessian(
-            y.data, pad(ww), pad(c), y.data[:2], incoming_left=l, incoming_right=r), u, left, right)
+            y.data, pad(ww), pad(c), y.data[:2], incoming_left=l, incoming_right=r), u,
+            *(BoundaryMessage(*(jnp.pad(part, ((0, 0), (0, 4 - part.shape[1]))) for part in message.parts)) for message in (left, right)))
         self._leaves_all_jax(jax.grad(lambda l: sum(jnp.sum(b) for part in ragged(x.to_numpy(), l, right) for b in part))(left))
 
     def test_jit_uniform_boundary_arguments(self):
@@ -3222,8 +3226,8 @@ class TestDispatch(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 3, 2, 3))
         y = t3.TuckerTensorTrain.randn((4, 5, 6), (3, 2, 2), (2, 2, 2, 3))
         ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x, r=4), ut3.UniformTuckerTensorTrain.from_t3(y)
-        s = ux.direct_sum(uy).to_jax()                                   # legs 4 and 6, both end masks with gaps
-        a, b = jnp.array(np.random.randn(4)), jnp.array(np.random.randn(6))
+        s = ux.direct_sum(uy).to_jax()                                   # legs of 4 and 6 real slots, both end masks with gaps
+        a, b = jnp.array(np.random.randn(s.r)), jnp.array(np.random.randn(s.r))
         self.assert_jit_uniform(lambda u, va, vb: u.to_dense(va, vb), s, a, b)
         self.assert_jit_uniform(lambda u, va: u.to_dense(left_boundary=va, right_boundary='open'), s, a)
         self.assert_jit_uniform(lambda u, va, vb: u.squash_tails(va, vb), s, a, b, returns_ut3=True)
@@ -4103,7 +4107,7 @@ class TestUniformAlignedLoopJit(unittest.TestCase):
         shape, old_ranks, target = (4, 5, 3), ((1, 2, 2), (1, 1, 2, 1)), ((2, 3, 3), (1, 2, 3, 1))
         _, _, uold, _, uhint, widths = uniform_tests.loop_case(shape, old_ranks, target, seed=1)
         other_values = tuple(-a for a in uold[:4]) + tuple(uold[4:])      # the same masks (the structure)
-        other_hint = ut3.UniformTuckerTensorTrain.from_t3(uniform_tests.full_rank_hint(shape, 9), N=uold[0].shape[-1])
+        other_hint = uniform_tests.uniform_hint(uniform_tests.full_rank_hint(shape, 9), uold)
         counts = []
         for old, hint, tol, max_passes in ((uold, uhint, 0.05, 6), (other_values, other_hint, 1e-3, 6),
                                            (uold, uhint, 0.05, 7)):

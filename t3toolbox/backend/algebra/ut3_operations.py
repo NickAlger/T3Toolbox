@@ -81,8 +81,8 @@ def ut3_squash_tails(
                 Spec(name='masks')
             ],
         ],
-        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
-        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
@@ -101,8 +101,7 @@ def ut3_squash_tails(
     """Contract the boundary vectors into the end TT cores, so that each closed end has one real slot.
 
     The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_squash_tails`. A closing vector
-    has the leg's real length (the number of real slots of its end mask, which may have gaps) and closes the
-    real slots in order. A closed end is left with slot 0 real; an end given ``'open'`` is left as it is. The
+    is as wide as the leg, its entry ``k`` closing slot ``k`` (entries at slots that are not real are ignored). A closed end is left with slot 0 real; an end given ``'open'`` is left as it is. The
     supercores are masked first, so junk in the padding never reaches the sum. See :doc:`/boundary_legs`.
     """
     match_types(ut3_squash_tails, locals())

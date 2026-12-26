@@ -45,7 +45,8 @@ x_new = utv_operations.utv_retract(frame, centers, (0.1 * u[0], 0.1 * u[1]))
 print(x_new[0].shape, x_new[1].shape)
 
 new_frame, _ = ufv_conversions.ut3_orthogonal_representations(x_new)
-u_moved = utv_operations.utv_project_ut3_onto_tangent_space(new_frame, utv_operations.utv_to_ut3(frame, u))
+u_ut3 = ut3_operations.ut3_squash_tails(utv_operations.utv_to_ut3(frame, u))  # its boundary legs in slot 0, as the frame's
+u_moved = utv_operations.utv_project_ut3_onto_tangent_space(new_frame, u_ut3)
 print(utv_operations.utv_gauge_residual(new_frame, u_moved) < 1e-12)
 
 def randn_gauged():

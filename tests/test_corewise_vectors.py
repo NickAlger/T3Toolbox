@@ -11,6 +11,8 @@ import unittest
 
 import numpy as np
 
+from _uniform_legs import dense as dense_at_slots
+
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
@@ -125,7 +127,7 @@ class TestPushforward(unittest.TestCase):
                 x = t3.TuckerTensorTrain.randn(*STRUCTS[d], stack_shape=stack)
                 ux = uniform_with_junk(x, d, self.rng)
                 uv = vector_with_junk(C.randn(ux, K), self.rng)
-                got = ux.pushforward(uv).to_dense(left_boundary='open', right_boundary='open')
+                got = dense_at_slots(ux.pushforward(uv), 'open', 'open')
                 directions = real_entries(uv, K + stack)
                 for kk in stack_indices(K):
                     for cc in stack_indices(stack):

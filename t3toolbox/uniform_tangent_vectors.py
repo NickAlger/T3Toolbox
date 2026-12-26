@@ -24,6 +24,7 @@ import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.ufv_masking as masking
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.sampling.packing as packing
@@ -456,8 +457,8 @@ class UT3Frame(common.ExplicitEquality):
 
     def squash_tails(
             self,
-            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
-            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
+            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
+            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
     ) -> Annotated[
         'UT3Frame',
         Spec(properties='prefix masks if self'),
@@ -472,7 +473,7 @@ class UT3Frame(common.ExplicitEquality):
         Spec(name='masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(sR,)', value='msR')
     ]:  # sL, sR are rL, rR, but sL[0] = 1 at a closed left end (its one real slot slot 0), sR[d] likewise
         """The uniform twin of :py:meth:`T3Frame.squash_tails <t3toolbox.tangent_vectors.T3Frame.squash_tails>`.
-        A closing vector has the leg's real length and closes its real slots in order, as for a uniform T3; a closed
+        A closing vector is as wide as the leg, its entry ``k`` closing slot ``k``, as for a uniform T3; a closed
         leg is left with one real slot, slot 0 (:doc:`/boundary_legs`)."""
         match_types(UT3Frame.squash_tails, locals())
         return _frame_of(ufv_operations.ufv_squash_tails(self.data, left_boundary, right_boundary))
@@ -647,17 +648,17 @@ class UT3Frame(common.ExplicitEquality):
             ],  # input jets
             c: Annotated[
                 'ut3.PackedVectors',
-                Spec(name='array',      space='P*⊗V_i', shape='(d,)+F+W+K+C+[(rL[0],)]+(N,)', real='(N[i],)'),
+                Spec(name='array',      space='P*⊗V_i', shape='(d,)+F+W+K+C+[(rL,) if left_open]+(N,)', real='(N[i],)'),
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: keep the sample stack W
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | W+C+(rL,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, tilde
             incoming_right: Union[
-                Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+                Literal['ones'], Annotated[NDArray, Spec(shape='(rR,) | W+C+(rR,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, tilde; not 'open': PackedVectors has no place for an open right leg, a limitation
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
@@ -722,15 +723,15 @@ class UT3Frame(common.ExplicitEquality):
                 Spec(name='array',      space='P⊗V_i', shape='(d,)+F_in[i]+W+(N,)', real='(N[i],)'),
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],  # input jets
-            c:                 Annotated[NDArray, Spec(space='P*', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')],
+            c:                 Annotated[NDArray, Spec(space='P*', shape='F+W+K+C+[(rL,) if left_open]+[(rR,) if right_open]')],
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: keep the sample stack W
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | W+C+(rL,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | W+C+(rR,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
@@ -765,15 +766,15 @@ class UT3Frame(common.ExplicitEquality):
     def entries_transpose(
             self: Annotated['UT3Frame', Spec(frame='F')],
             index: Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # one array, not bool
-            c:     Annotated[NDArray, Spec(space='Y',       shape='W+K+C+[(rL[0],)]+[(rR[d],)]')],
+            c:     Annotated[NDArray, Spec(space='Y',       shape='W+K+C+[(rL,) if left_open]+[(rR,) if right_open]')],
 
             sum_over_samples: bool = True,  # False: keep the sample stack W
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | W+C+(rL,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | W+C+(rR,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
@@ -1154,8 +1155,8 @@ class UT3BasePoint(common.ExplicitEquality):
 
     def squash_tails(
             self,
-            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
-            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
+            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
+            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
     ) -> Annotated[
         'UT3BasePoint',
         Spec(properties='prefix masks if self'),
@@ -1883,6 +1884,9 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
     ]:  # m[i] = nD[i] + nU[i]; q[i] = rL[i] + rR[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
         """The vector's tensor as a uniform Tucker tensor train of doubled ranks, with stack ``K + C``.
 
+        Its bonds are ``rR + rL`` slots wide, and so are its legs: the vector's left leg is at the last ``rL`` slots of the left one,
+        and its right leg at the first ``rR`` of the right one. :py:meth:`to_dense` takes and gives the vector's own legs.
+
         The size of the coordinates is held in the last TT core, so the others hold blocks of comparable size, whatever the norm of the
         vector. The tensor ``x + v`` is ``(x.as_tangent() + v).to_ut3()``, with ``x`` the base point
         (:py:func:`~t3toolbox.backend.algebra.utv_operations.utv_to_ut3`)."""
@@ -1892,27 +1896,38 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
     def to_dense(
             self,
             left_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]
             ] = 'ones',
             right_boundary: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]
             ] = 'ones',
-    ) -> Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')]:
-        """The vector's dense tensor (``to_ut3().to_dense(left_boundary, right_boundary)``): its boundary legs are the
-        frame's ``left[0]`` and ``right[d]``, closed or kept as for a uniform T3 (:doc:`/boundary_legs`); a closing
-        vector is one for all, ``(k,)``, or one per base point, ``C + (k,)``, shared by the stack ``K``."""
+    ) -> Annotated[NDArray, Spec(shape='K+C+[(rL,) if left_open]+(N[0],...,N[d-1])+[(rR,) if right_open]')]:
+        """The vector's dense tensor: its boundary legs are the frame's ``left[0]`` and ``right[d]``, closed or kept as for a uniform T3 (:doc:`/boundary_legs`); a closing
+        vector is one for all, ``(rL,)`` or ``(rR,)``, or one per base point, with ``C`` in front, shared by the stack ``K``."""
         match_types(UT3Tangent.to_dense, locals())
+        rL, rR = self.frame.rL, self.frame.rR
+        doubled = ut3._from_data(utv_operations._on_the_points_legs(
+            utv_operations.utv_to_ut3(self.frame.data, self.coordinates), rR))      # slot k of a leg at slot k, of rL + rR
 
-        def over(b):   # a closing vector per frame, broadcast over K
-            if isinstance(b, str) or np.ndim(b) <= 1:
+        def on_the_doubled_leg(b, end_mask, side):   # a closing vector per frame, broadcast over K, with zeros at the other block
+            if isinstance(b, str):
                 return b
-            return common.get_backend(False, is_jax_ndarray(b))[0].broadcast_to(b, self.stack_shape + np.shape(b)[-1:])
-        return self.to_ut3().to_dense(left_boundary=over(left_boundary), right_boundary=over(right_boundary))
+            b = ut3_masking.ut3_boundary_vector(b, end_mask, side, doubled.tt_supercore)           # checks its length
+            xnp, _, _ = common.get_backend(False, is_jax_ndarray(b))
+            b = xnp.broadcast_to(b, self.stack_shape + b.shape[-1:])
+            return xnp.pad(b, [(0, 0)] * (b.ndim - 1) + [(0, rL + rR - b.shape[-1])])
+        T = doubled.to_dense(on_the_doubled_leg(left_boundary, self.frame.masks.frame_left_mask[0], 'left'),
+                             on_the_doubled_leg(right_boundary, self.frame.masks.frame_right_mask[-1], 'right'))
+        if isinstance(left_boundary, str) and left_boundary == 'open':
+            T = T[(slice(None),) * len(self.stack_shape) + (slice(rL),)]
+        if isinstance(right_boundary, str) and right_boundary == 'open':
+            T = T[..., :rR]
+        return T
 
     def squash_tails(
             self,
-            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
-            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
+            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
+            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
     ) -> Annotated[
         'UT3Tangent',
         Spec(name='frame.down_tucker_supercore',  shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])'),
@@ -2092,16 +2107,16 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | W+C+(rL,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
             incoming_right: Union[
-                Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+                Literal['ones'], Annotated[NDArray, Spec(shape='(rR,) | W+C+(rR,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot; not 'open': PackedVectors has no place for an open right leg, a limitation
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
     ) -> Annotated[
         'ut3.PackedVectors',
-        Spec(name='array',      space='P⊗V_i*', shape='(d,)+F+W+K+C+[(rL[0],)]+(N,)', real='(N[i],)'),
+        Spec(name='array',      space='P⊗V_i*', shape='(d,)+F+W+K+C+[(rL,) if left_open]+(N,)', real='(N[i],)'),
         Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
     ]:  # J v
         """Probe the vector's tensor (``J v``): the uniform twin of
@@ -2152,14 +2167,14 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | W+C+(rL,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | W+C+(rR,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
-    ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')]:
+    ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+K+C+[(rL,) if left_open]+[(rR,) if right_open]')]:
         """Contract the vector's tensor with ``ww`` in every mode (``J v``); stacked ``W + K + C``. The uniform twin
         of :py:meth:`T3Tangent.apply <t3toolbox.tangent_vectors.T3Tangent.apply>`, ``ww`` packed as for
         :py:meth:`probe`. The adjoint is :py:meth:`UT3Frame.apply_transpose`.
@@ -2190,14 +2205,14 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             index: Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # one array, not bool
 
             incoming_left: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | W+C+(rL,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
             incoming_right: Union[
-                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+                Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | W+C+(rR,)')], BoundaryMessage
             ] = 'ones',  # reads of a message: plain, dot
 
             compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
-    ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')]:
+    ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+K+C+[(rL,) if left_open]+[(rR,) if right_open]')]:
         """Entries of the vector's tensor at ``index`` (one integer array ``(d,) + W``, as for
         :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.entries`), without forming it. The
         adjoint is :py:meth:`UT3Frame.entries_transpose`.

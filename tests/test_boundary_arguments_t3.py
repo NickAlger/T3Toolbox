@@ -166,11 +166,13 @@ class TestInnerAndNorm(_Case):
                 expected = np.einsum('...aijkc,...ab,...cd,...bijkd->...', X, full(L), full(R), Y)
                 left_only = np.einsum('...aijkc,...ab,...bijkd->...', X, full(L), Y)              # ones at the right
                 ux, uy = (t3t.UniformTuckerTensorTrain.from_t3(z, **pads) for z, pads in ((x, dict(r=5)), (y, dict(N=6))))
-                for a, b in ((x, y), (ux, uy)):
+                wide = lambda M: np.pad(M, [(0, 0)] * (M.ndim - 2) + [(0, u.r - k) for u, k in zip((ux, uy), M.shape[-2:])],
+                                        constant_values=1e3)                                     # real slots first; what is off them is not read
+                for a, b, M_L, M_R in ((x, y, L, R), (ux, uy, wide(L), wide(R))):
                     for orth in (True, False):
                         with self.subTest(C=C, stack=stack, layer=type(a).__name__, orth=orth):
-                            np.testing.assert_allclose(a.inner(b, L, R, use_orthogonalization=orth), expected, rtol=1e-9)
-                            np.testing.assert_allclose(a.inner(b, L, use_orthogonalization=orth), left_only, rtol=1e-9)
+                            np.testing.assert_allclose(a.inner(b, M_L, M_R, use_orthogonalization=orth), expected, rtol=1e-9)
+                            np.testing.assert_allclose(a.inner(b, M_L, use_orthogonalization=orth), left_only, rtol=1e-9)
                 grad = t3_linalg.t3_inner_product_corewise_transpose(x.data, y.data, L, R)
                 pairing = sum(np.sum(g * c, axis=tuple(range(len(C), g.ndim))) for g, c in zip(grad[0] + grad[1], y.data[0] + y.data[1]))
                 np.testing.assert_allclose(pairing, 6 * expected, rtol=1e-9)                 # Euler: degree 2 d = 6

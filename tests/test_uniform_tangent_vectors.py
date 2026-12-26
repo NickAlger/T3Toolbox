@@ -10,6 +10,8 @@ the method buildout land in later increments.
 import unittest
 import numpy as np
 
+from _uniform_legs import dense as dense_at_slots
+
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -1101,7 +1103,7 @@ class TestRetractAtWideLegs(unittest.TestCase):
                     ragged = t3m.MANIFOLD.retract(p, v).to_dense(**legs)
                     up = ubv.UT3BasePoint.from_t3basepoint(p)
                     y = t3m.MANIFOLD.retract(up, ubv.UT3Tangent.from_t3tangent(v))
-                    self.assertLess(np.linalg.norm(y.to_dense(**legs) - ragged), 1e-10 * np.linalg.norm(want))
+                    self.assertLess(np.linalg.norm(dense_at_slots(y, **legs) - ragged), 1e-10 * np.linalg.norm(want))
                     self.assertEqual(y.masks.tt_edge_mask.shape[-1], max(up.frame.left_tt_supercore.shape[-1], tt_ranks[-1]))
 
 

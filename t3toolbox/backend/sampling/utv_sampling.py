@@ -72,15 +72,15 @@ def utv_probe(
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
         incoming_left: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | W+C+(rL,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | W+C+(rR,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[
-    NDArray, Spec(name='Jp', space='P⊗V_i*', shape='(d,)+F+W+K+C+[(rL[0],)]+(N,)+[(rR[d],)]', real='(N[i],)')
+    NDArray, Spec(name='Jp', space='P⊗V_i*', shape='(d,)+F+W+K+C+[(rL,) if left_open]+(N,)+[(rR,) if right_open]', real='(N[i],)')
 ]:  # packed
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.probing.tv_probe` (the bare ``J``, no gauge projector): one
     call of the engine on the frame wanting ``Jp``. The coordinates are masked by the frame's gauge-shifted masks.
@@ -125,14 +125,14 @@ def utv_apply(
         order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
 
         incoming_left: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | W+C+(rL,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | W+C+(rR,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
-) -> Annotated[NDArray, Spec(name='Jp', space='P', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')]:
+) -> Annotated[NDArray, Spec(name='Jp', space='P', shape='F+W+K+C+[(rL,) if left_open]+[(rR,) if right_open]')]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.apply.tv_apply` (the bare ``J``, no gauge projector): one
     call of the engine on the frame wanting ``Jp``. The coordinates are masked by the frame's gauge-shifted masks.
 
@@ -173,14 +173,14 @@ def utv_entries(
         index: Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # packed
 
         incoming_left: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | W+C+(rL,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | W+C+(rR,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
-) -> Annotated[NDArray, Spec(name='Jp', space='Y*', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')]:
+) -> Annotated[NDArray, Spec(name='Jp', space='Y*', shape='W+K+C+[(rL,) if left_open]+[(rR,) if right_open]')]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.entries.tv_entries` (the bare ``J``, no gauge projector):
     one call of the engine on the frame wanting ``Jp``. The coordinates are masked by the frame's gauge-shifted
     masks.
@@ -278,16 +278,16 @@ def utv_probe_transpose(
             ],
         ],
         ww:  Annotated[NDArray, Spec(name='input jets', space='P⊗V_i', shape='(d,)+F_in[i]+W+(N,)', real='(N[i],)')],
-        c:   Annotated[NDArray, Spec(space='P*⊗V_i', shape='(d,)+F+W+K+C+[(rL[0],)]+(N,)+[(rR[d],)]', real='(N[i],)')],  # packed
+        c:   Annotated[NDArray, Spec(space='P*⊗V_i', shape='(d,)+F+W+K+C+[(rL,) if left_open]+(N,)+[(rR,) if right_open]', real='(N[i],)')],  # packed
 
         order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
         incoming_left: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | W+C+(rL,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, tilde
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | W+C+(rR,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, tilde
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
@@ -333,16 +333,16 @@ def utv_apply_transpose(
             ],
         ],
         ww:  Annotated[NDArray, Spec(name='input jets', space='P⊗V_i', shape='(d,)+F_in[i]+W+(N,)', real='(N[i],)')],
-        c:   Annotated[NDArray, Spec(space='P*', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')],
+        c:   Annotated[NDArray, Spec(space='P*', shape='F+W+K+C+[(rL,) if left_open]+[(rR,) if right_open]')],
 
         order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
         sum_over_samples:  bool = True,           # False: W joins the blocks' stack
 
         incoming_left: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | W+C+(rL,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | W+C+(rR,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
@@ -389,15 +389,15 @@ def utv_entries_transpose(
             ],
         ],
         index:  Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # packed
-        c:      Annotated[NDArray, Spec(space='Y',       shape='W+K+C+[(rL[0],)]+[(rR[d],)]')],
+        c:      Annotated[NDArray, Spec(space='Y',       shape='W+K+C+[(rL,) if left_open]+[(rR,) if right_open]')],
 
         sum_over_samples: bool = True,  # False: W joins the blocks' stack
 
         incoming_left: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+C+(rL[0],)')], BoundaryMessage
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | W+C+(rL,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+C+(rR[d],)')], BoundaryMessage
+            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | W+C+(rR,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change

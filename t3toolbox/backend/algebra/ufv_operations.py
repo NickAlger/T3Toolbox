@@ -343,8 +343,8 @@ def ufv_squash_tails(
                 Spec(name='masks')
             ],
         ],
-        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
-        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
+        left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
+        right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
@@ -367,7 +367,7 @@ def ufv_squash_tails(
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_squash_tails`: the closing vectors
     contracted into ``L[0]``, ``U[0]`` (left leg) and ``R[d-1]``, ``U[d-1]`` (right leg).
 
-    A closing vector has the leg's real length and closes its real slots in order, as for a uniform T3
+    A closing vector is as wide as the leg, its entry ``k`` closing slot ``k``, as for a uniform T3
     (:py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails`); a closed leg is left with one real slot,
     slot 0. The supercores are masked first. ``None`` leaves a leg as it is.
     """

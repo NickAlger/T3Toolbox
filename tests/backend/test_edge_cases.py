@@ -156,12 +156,13 @@ class TestWideBoundaryLegs(unittest.TestCase):
         X = x.to_dense(left_boundary='open')                                     # C + (r0, N...)
         for y in (x, UT3.from_t3(x)):
             samples = ww if y is x else t3t.PackedVectors.pack(ww)
+            pad = lambda v: v if y is x else np.pad(v, [(0, 0), (0, y.r - 2)])                       # a uniform leg is r wide
             with self.subTest(type(y).__name__):
                 with self.assertRaisesRegex(ValueError, 'incoming_left'):
-                    y.apply(samples, incoming_left=a)
-                got = y.apply(samples, incoming_left=np.broadcast_to(a[:, None], (3, 3, 2)))
+                    y.apply(samples, incoming_left=pad(a))
+                got = y.apply(samples, incoming_left=np.broadcast_to(pad(a)[:, None], (3, 3, pad(a).shape[-1])))
                 np.testing.assert_allclose(got, np.einsum('wr,crijk,wi,wj,wk->wc', a, X, *ww), atol=1e-11)
-                got = y.apply(samples, incoming_left=a[0])
+                got = y.apply(samples, incoming_left=pad(a)[0])
                 np.testing.assert_allclose(got, np.einsum('r,crijk,wi,wj,wk->wc', a[0], X, *ww), atol=1e-11)
 
     def test_the_ranks_to_grow_to_keep_the_tensor(self):
@@ -393,8 +394,8 @@ class TestTheFrontend(unittest.TestCase):
         parts = [UT3.from_t3(T3.randn((5, 6, 7), (2, 2, 2), (r, 2, 2, 1)), n=3, r=3) for r in (1, 2)]
         x = UT3.stack(parts)
         np.testing.assert_allclose(x.sum(), [p.sum() for p in parts])
-        with self.assertRaisesRegex(ValueError, 'one length'):
-            x.entries(np.zeros((3, 4), int), incoming_left='open')
+        opened = x.entries(np.zeros((3, 4), int), incoming_left='open')                              # (4, 2, r): each as wide as the padding
+        np.testing.assert_allclose(opened, np.stack([p.entries(np.zeros((3, 4), int), incoming_left='open') for p in parts], axis=1))
 
     def test_the_reference_refuses_what_does_not_fit(self):
         import t3toolbox.backend.reference.sampling_definitions as ref

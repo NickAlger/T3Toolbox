@@ -19,6 +19,8 @@ import unittest
 
 import numpy as np
 
+from _uniform_legs import at_slots, on_slots
+
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
@@ -161,18 +163,23 @@ class TestValues(_Case):
                 pw = PV.pack(ww, N=u.N)
                 index = tuple(self.rng.integers(0, N, size=W) for N in x.shape)
                 r0, rd = int(np.ravel(u.tt_ranks[0])[0]), int(np.ravel(u.tt_ranks[-1])[0])
+                ends = u.masks.tt_edge_mask[0], u.masks.tt_edge_mask[-1]
                 for lb, rb in self.boundaries(r0, rd, stack):
                     with self.subTest(d=len(x.shape), stack=stack, left=np.shape(lb), right=np.shape(rb)):
-                        args = dict(incoming_left=lb, incoming_right=rb)
-                        self.assertClose(u.apply(pw, **args), truth('apply', X, ww, lb, rb, len(stack)))
-                        self.assertClose(u.entries(np.asarray(index), **args),
+                        args = dict(incoming_left=on_slots(lb, ends[0]), incoming_right=on_slots(rb, ends[1]))
+
+                        def real(z):                                                  # an open leg at its real slots
+                            z = at_slots(z, ends[1], -1, len(W)) if isinstance(rb, str) and rb == 'open' else z
+                            return at_slots(z, ends[0], len(W) + len(stack), len(W)) if isinstance(lb, str) and lb == 'open' else z
+                        self.assertClose(real(u.apply(pw, **args)), truth('apply', X, ww, lb, rb, len(stack)))
+                        self.assertClose(real(u.entries(np.asarray(index), **args)),
                                          truth('apply', X, one_hot(index, x.shape), lb, rb, len(stack)))
                         if isinstance(rb, str) and rb == 'open':                      # a PackedVectors keeps the edge last: refused
                             with self.assertRaisesRegex(ValueError, 'PackedVectors keeps the mode edge last'):
                                 u.probe(pw, **args)
                             continue
                         for z, z_ in zip(u.probe(pw, **args).unpack(), truth('probe', X, ww, lb, rb, len(stack))):
-                            self.assertClose(z, z_)
+                            self.assertClose(real(z), z_)
 
     def test_tangents_at_frames_of_open_tensors(self):
         """A tangent's legs are rL[0] and rR[d]; one frame's far size at bond d shrinks below the leg."""
@@ -198,7 +205,7 @@ class TestValues(_Case):
             u = t3m.MANIFOLD.base_point(UT3.from_t3(x))                          # the uniform twin
             uv = t3m.MANIFOLD.randn(u.frame, tangent_stack_shape=(2,), entrywise=True)
             Xu = uv.to_dense('open', 'open')
-            lb = self.rng.standard_normal(W + (r0,))
+            lb = self.rng.standard_normal(W + (u.frame.rL,))
             self.assertClose(uv.apply(PV.pack(ww, N=u.frame.N), incoming_left=lb, incoming_right='open'),
                              truth('apply', Xu, ww, lb, 'open', 0, 1))
             self.assertClose(uv.probe(PV.pack(ww, N=u.frame.N), incoming_left='open').unpack()[0],
@@ -344,7 +351,7 @@ class TestTransposes(_Case):
                         **legs)
                     for got, expected in zip(each.data[0] + each.data[1], one.data[0] + one.data[1]):
                         self.assertClose(got[w], expected)
-        c = self.rng.standard_normal(W + (2, 2, 3))                     # the uniform layer: W + C + (r0, rd)
+        c = self.rng.standard_normal(W + (2, u.r, u.r))                 # the uniform layer: W + C + (r, r)
         each = u.apply_corewise_transpose(PV.pack(ww, N=u.N), c, sum_over_samples=False, **legs)
         whole = u.apply_corewise_transpose(PV.pack(ww, N=u.N), c, **legs)
         for got, expected in zip(each.data[:2], whole.data[:2]):
@@ -377,8 +384,7 @@ class TestTransposes(_Case):
         pw = PV.pack(ww, N=u.N)
         g0 = u.apply_corewise_transpose(pw, np.ones(W))
         v = cv.UT3CorewiseTangent(tuple(self.rng.standard_normal(a.shape) for a in g0.data[:2]), u.shape, u.masks)
-        r0, rd = int(u.tt_ranks[0]), int(u.tt_ranks[-1])
-        for lb, rb in self.cases(r0, rd):
+        for lb, rb in self.cases(u.r, u.r):
             args = dict(incoming_left=lb, incoming_right=rb)
             with self.subTest(left=np.shape(lb), right=np.shape(rb)):
                 Jv = u.apply_corewise_tangent(pw, v, **args)
@@ -392,7 +398,7 @@ class TestTransposes(_Case):
         legs = dict(incoming_left='open', incoming_right='open')
         frame = t3m.MANIFOLD.base_point(u).frame
         t = t3m.MANIFOLD.randn(frame, entrywise=True)
-        for lb, rb in self.cases(r0, rd):
+        for lb, rb in self.cases(frame.rL, frame.rR):
             args = dict(incoming_left=lb, incoming_right=rb)
             with self.subTest(frame=True, left=np.shape(lb), right=np.shape(rb)):
                 Jt = t.apply(pw, **args)
@@ -540,13 +546,13 @@ class TestAcrossACut(_Case):
         u = UT3.from_t3(x, r=6, N=8)
         a, b = u.segment(0, 2), u.segment(2, 4)
         ww = [self.rng.standard_normal(W + (N,)) for N in x.shape]
-        lam, rho = self.rng.standard_normal(W + (2,)), self.rng.standard_normal(W + (3,))
+        lam, rho = self.rng.standard_normal(W + (6,)), self.rng.standard_normal(W + (6,))
         whole = u.apply(PV.pack(ww, N=8), incoming_left=lam, incoming_right=rho)
         open_ = dict(incoming_left='open', incoming_right='open')
         Ta, Tb = a.apply(PV.pack(ww[:2], N=8), **open_), b.apply(PV.pack(ww[2:], N=8), **open_)
         self.assertClose(whole, np.einsum('wa,wak,wkb,wb->w', lam, Ta, Tb, rho))
         (message,) = sv.sampling_variables('apply', a.data, PV.pack(ww[:2], N=8).array, ('outgoing_right',),
-                                                 incoming_left=lam)                   # at the leg's real slots
+                                                 incoming_left=lam)
         self.assertClose(whole, b.apply(PV.pack(ww[2:], N=8), incoming_left=message, incoming_right=rho))
         # the blocks of g in rounds: the chains across the cut, the seed, each piece's transpose
         (back,) = sv.sampling_variables('apply', b.data, PV.pack(ww[2:], N=8).array, ('outgoing_left',),

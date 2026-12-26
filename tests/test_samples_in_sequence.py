@@ -34,10 +34,11 @@ def ragged_case(kind, call, W, C=C, K=K, order=(2,), seed=0):
 
 
 def uniform_case(kind, call, W, C=C, K=K, order=(2,), seed=0):
-    """Padded wider than the ranks, which vary over ``C``; with no variation at the ends, where a leg must have one size."""
+    """Padded wider than the ranks, which vary over ``C``; the legs have the padded widths."""
     order = order if kind != 'entries' else ()
     case = uniform.UniformCase(kind, C, K, True, False, order, (2,) * len(order) or None, call, W=W, seed=seed)
-    case.ends = dict(left=(uniform.rL[0], uniform.rR[0]), right=(uniform.rR[-1], uniform.rL[-1]))
+    rL, rR = (np.shape(case.frame[k])[-1] for k in ((2, 3) if call == '_manifold' else (1, 1)))
+    case.ends = dict(left=(rL, rR), right=(rR, rL))
     return case, case.frame, case.sample
 
 
@@ -206,8 +207,8 @@ class TestTheBoundary(InSequence):
             for kind in KINDS:
                 for call_ in CALLS if call is None else (call,):
                     case, frame, sample = make(kind, call_, (4, 2))
-                    module = stacked if make is ragged_case else uniform
-                    case.point_ends = dict(left=module.rL[0], right=module.rR[-1] if make is ragged_case else module.rL[-1])
+                    case.point_ends = (dict(left=stacked.rL[0], right=stacked.rR[-1]) if make is ragged_case else
+                                       {side: case.ends[side][0] for side in case.ends})
                     with self.subTest(make=make.__name__, kind=kind, call=call_):
                         yield kind, case, frame, sample
 

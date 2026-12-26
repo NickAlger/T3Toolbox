@@ -602,9 +602,19 @@ def compacted_masks(stores, widths, frame):
     return out
 
 
+def uniform_hint(hint, uold):
+    """The ragged hint packed at the frame's N, its legs in the slots of the frame's."""
+    left, right = (np.flatnonzero(m)[0] for m in (uold[5][2][0], uold[5][3][-1]))
+    uhint = ut3.UniformTuckerTensorTrain.from_t3(hint, N=uold[0].shape[-1], r=max(*hint.tt_ranks, left + 1, right + 1))
+    tt, ttm = np.array(uhint.tt_supercore), np.array(uhint.masks.tt_edge_mask)
+    tt[0], ttm[0] = np.roll(tt[0], left, axis=0), np.roll(ttm[0], left)
+    tt[-1], ttm[-1] = np.roll(tt[-1], right, axis=-1), np.roll(ttm[-1], right)
+    return ut3.UniformTuckerTensorTrain(uhint.tucker_supercore, tt, hint.shape, ut3.UT3Masks(uhint.masks.tucker_edge_mask, ttm))
+
+
 def loop_case(shape, old_ranks, target, sharing=None, seed=0, garbage=True):
     """(x_old, the ragged old frame, the uniform old frame scattered at four own widths, the ragged hint, its uniform
-    twin at the frame's N, the level widths)."""
+    twin at the frame's N with its legs in the slots of the frame's, the level widths)."""
     rng = np.random.default_rng(seed)
     np.random.seed(seed)
     if old_ranks is None:
@@ -621,7 +631,7 @@ def loop_case(shape, old_ranks, target, sharing=None, seed=0, garbage=True):
     hint = full_rank_hint(shape, seed + 1)
     if sharing is not None:
         hint = hint.share(sharing, max_tucker_ranks=hint.tucker_ranks, max_tt_ranks=hint.tt_ranks)
-    uhint = ut3.UniformTuckerTensorTrain.from_t3(hint, N=uold[0].shape[-1])
+    uhint = uniform_hint(hint, uold)
     return x_old, old, uold, hint, uhint, level_of(x_old, shape, target)[1]
 
 

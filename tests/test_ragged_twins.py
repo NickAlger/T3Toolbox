@@ -6,7 +6,8 @@
 A uniform object is a ragged one stored with padding: where the ragged signature has the size ``n[i]``, the uniform one has the
 mask ``mn[i]``, whose real slots number ``n[i]``. So counting the masks of a uniform signature, and leaving out its padded widths,
 static shape and masks, gives the signature of the ragged function of the same name (``ut3_`` and ``t3_``, ``UT3Tangent`` and
-``T3Tangent``, ...). Each difference is listed in ``ragged_twin_differences.json`` with its reason; to add one, write the reason.
+``T3Tangent``, ...). The boundary legs are the exception: what closes one, or an open one as an axis, has the ragged leg's size
+``r[0]`` and the uniform leg's padded width ``r``. Each difference is listed in ``ragged_twin_differences.json`` with its reason; to add one, write the reason.
 """
 import json
 import os
@@ -45,6 +46,13 @@ def _counted(pattern):
     return [re.sub(r'(ragged or )?uniform, ', '', pattern.text)]
 
 
+def _padded_legs(leaf):
+    """A ragged leaf with its boundary legs as a uniform object has them: as wide as the padding."""
+    leaf = re.sub(r'\[\((\w+)\[0\],\)\]', r'[(\1,) if left_open]', leaf)
+    leaf = re.sub(r'\[\((\w+)\[d\],\)\]', r'[(\1,) if right_open]', leaf)
+    return re.sub(r'\((\w+)\[([0d])\],(?:\)| (\w+)\[\2\]\))', lambda m: '(%s, %s)' % (m[1], m[3]) if m[3] else '(%s,)' % m[1], leaf)
+
+
 def _twin(function):
     for uniform, ragged in CLASSES if '.' in function else FUNCTIONS:
         if function.startswith(uniform):
@@ -68,6 +76,7 @@ def differences():
             uniform, ragged = ([_counted(p) for p in c[target].patterns] for c in (mine, its))
             if all(re.fullmatch(r'int, len=d(\+1)?, elm_shape=C', leaf) for leaves in uniform for leaf in leaves):
                 continue                                         # ranks: counts per stack element here, integers there
+            ragged = [[_padded_legs(leaf) for leaf in leaves] for leaves in ragged]
             compared += 1
             if uniform != ragged:
                 found['%s %s' % (function, target)] = (uniform, ragged)

@@ -14,6 +14,8 @@ import unittest
 
 import numpy as np
 
+from _uniform_legs import dense as _dense, ends, wide
+
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.tangent_vectors as bvf
@@ -142,24 +144,30 @@ def _boundaries(left_kept, right_kept):
     return dict(left_boundary='open' if left_kept else 'ones', right_boundary='open' if right_kept else 'ones')
 
 
-def _gappy_uniform(x, rng):
-    """``x`` packed wider than its ranks, its boundary legs' real slots moved off the prefix, junk in the padding."""
-    u = ut3.UniformTuckerTensorTrain.from_t3(x, N=max(x.shape) + 1, n=max(x.tucker_ranks) + 1, r=max(x.tt_ranks) + 2)
+def _gappy_uniform(x):
+    """``x`` packed wider than its ranks, its boundary legs' real slots moved off the prefix: the same slots for legs of one size."""
+    r = max(x.tt_ranks) + 2
+    rng = np.random.default_rng(1)
+    slots = [np.sort(rng.permutation(np.arange(1, r))[:k]) for k in (x.tt_ranks[0], x.tt_ranks[-1])]     # never a prefix: slot 0 is skipped
+    return _with_legs_at(x, slots, N=max(x.shape) + 1, n=max(x.tucker_ranks) + 1, r=r)
+
+
+def _with_legs_at(x, slots, **widths):
+    """``x`` packed, the components of each boundary leg in these slots."""
+    u = ut3.UniformTuckerTensorTrain.from_t3(x, **widths)
     tk, tt = np.array(u.tucker_supercore), np.array(u.tt_supercore)
     tkm, ttm = np.array(u.masks.tucker_edge_mask), np.array(u.masks.tt_edge_mask)
-    r = tt.shape[-1]
-    for end, axis in ((0, -3), (-1, -1)):
-        k = int(ttm[end].sum())
-        slots = np.sort(rng.choice(np.arange(1, r), size=k, replace=False))     # never a prefix: slot 0 is skipped
+    for end, axis, at in ((0, -3, slots[0]), (-1, -1, slots[1])):
+        k = len(at)
         site = tt[end]
         moved = np.zeros_like(site)
         index = [slice(None)] * site.ndim
         source = list(index); source[axis] = slice(0, k)
-        target = list(index); target[axis] = slots
+        target = list(index); target[axis] = at
         moved[tuple(target)] = site[tuple(source)]
         tt[end] = moved
         ttm[end] = False
-        ttm[end][slots] = True
+        ttm[end][..., at] = True
     return ut3.UniformTuckerTensorTrain(tk, tt, u.shape, ut3.UT3Masks(tkm, ttm))
 
 
@@ -183,7 +191,7 @@ class _Layer:
     def base_point(self, x):
         if not self.uniform:
             return t3m.MANIFOLD.base_point(x)
-        p = t3m.MANIFOLD.base_point(_gappy_uniform(x, self.rng))
+        p = t3m.MANIFOLD.base_point(_gappy_uniform(x))
         return ubv.UT3BasePoint(_junk_frame(p.frame, self.rng), p.centers)
 
     def ragged(self, obj):
@@ -222,10 +230,12 @@ class _Layer:
         return _flatten(self.ragged(v).coordinates)
 
     def T3(self, x, frame=None):
-        """``x`` in the layer; on the uniform layer at ``frame``'s padded mode size (a projection needs it)."""
+        """``x`` in the layer; on the uniform layer with its legs in the slots of ``frame``'s, and one wider than ``frame`` in every width."""
         if not self.uniform:
             return x
-        return ut3.UniformTuckerTensorTrain.from_t3(x, N=None if frame is None else frame.N)
+        if frame is None:
+            return ut3.UniformTuckerTensorTrain.from_t3(x)
+        return _with_legs_at(x, [np.flatnonzero(m) for m in ends(frame)], N=frame.N, r=max(frame.rL, frame.rR) + 1)
 
 
 # ------------------------------------------------------------------------------------------------ the rule
@@ -335,19 +345,6 @@ class _Rule(_Layer):
                 with self.assertRaisesRegex(ValueError, 'project_ambient: the boundary arguments are for a dense z.*squash_tails'):
                     geom.project_ambient(at, y, left_boundary=boundary)
 
-    def test_two_operands_need_legs_of_the_same_size(self):
-        p = self.base_point(_point((4, 5, 6), (2, 3, 2), (2, 3, 2, 3)))
-        q = self.base_point(_point((4, 5, 6), (2, 3, 2), (3, 3, 2, 3)))            # a left leg of another size
-        v = self.tangent(q.frame)
-        refused = 'agree' if self.uniform else 'left boundary leg of the tensor has size 3 and that of the frame 2.*squash'
-        with self.assertRaisesRegex(ValueError, refused):
-            t3m.MANIFOLD.transport(v, p.frame)
-        with self.assertRaisesRegex(ValueError, refused):
-            t3m.MANIFOLD.project_ambient(p.frame, self.T3(_point((4, 5, 6), (2, 3, 2), (3, 3, 2, 3)), p.frame))
-        if not self.uniform:
-            with self.assertRaisesRegex(ValueError, r'^ManifoldGeometry.project_ambient: z'):
-                t3m.MANIFOLD.project_ambient(p.frame, np.zeros((3, 4, 5, 6, 3)))
-
     def test_stacks_C_and_K(self):
         """The members with the legs open on a stack ``C = (2,)`` of frames and ``K = (3,)`` vectors at each, element
         by element against the ground truth."""
@@ -369,6 +366,19 @@ class _Rule(_Layer):
 
 
 class TestRaggedRule(_Rule, unittest.TestCase):
+
+    def test_two_operands_need_legs_of_the_same_size(self):
+        """On the uniform layer they meet slot by slot (``tests/test_uniform_legs.py``)."""
+        p = self.base_point(_point((4, 5, 6), (2, 3, 2), (2, 3, 2, 3)))
+        q = self.base_point(_point((4, 5, 6), (2, 3, 2), (3, 3, 2, 3)))            # a left leg of another size
+        v = self.tangent(q.frame)
+        refused = 'left boundary leg of the tensor has size 3 and that of the frame 2.*squash'
+        with self.assertRaisesRegex(ValueError, refused):
+            t3m.MANIFOLD.transport(v, p.frame)
+        with self.assertRaisesRegex(ValueError, refused):
+            t3m.MANIFOLD.project_ambient(p.frame, self.T3(_point((4, 5, 6), (2, 3, 2), (3, 3, 2, 3)), p.frame))
+        with self.assertRaisesRegex(ValueError, r'^ManifoldGeometry.project_ambient: z'):
+            t3m.MANIFOLD.project_ambient(p.frame, np.zeros((3, 4, 5, 6, 3)))
 
     def test_the_frame_rank_methods_against_the_jacobian(self):
         """``tangent_space_dimension`` is the rank of the Jacobian of the map from the cores to the tensor with
@@ -484,10 +494,10 @@ class _Squash(_Layer):
                     v = self.tangent(p.frame)
                     T = _phi(F, self.flat(v))
                     expected = _close(T, *dense)
-                    w = v.squash_tails(*_words(a, c))
-                    np.testing.assert_allclose(w.to_dense(*after), expected, atol=1e-10 * np.max(np.abs(T)))
-                    np.testing.assert_allclose(v.to_dense(*before), expected, atol=1e-10 * np.max(np.abs(T)))
-                    frame = p.frame.squash_tails(*_words(a, c))                      # the frame alone: the Tucker slots
+                    w = v.squash_tails(*wide(v, *_words(a, c)))
+                    np.testing.assert_allclose(_dense(w, *after), expected, atol=1e-10 * np.max(np.abs(T)))
+                    np.testing.assert_allclose(_dense(v, *before), expected, atol=1e-10 * np.max(np.abs(T)))
+                    frame = p.frame.squash_tails(*wide(p, *_words(a, c)))                      # the frame alone: the Tucker slots
                     G = self.ragged(frame).data
                     V = [np.ravel(z) for z in self.ragged(v).coordinates[0]]
                     tucker_only = lambda frame_data: np.concatenate(V + [np.zeros(sum(
@@ -504,7 +514,7 @@ class _Squash(_Layer):
         for name, x, p, F, b in self.frames():
             a, c = self.vectors(F, b)
             with self.subTest(case=name):
-                q = p.squash_tails(*_words(a, c))
+                q = p.squash_tails(*wide(p, *_words(a, c)))
                 self.assertTrue(np.all(q.is_consistent()))
                 closed = _close(_open_dense(*x.data), a if a is not None else np.ones(x.tt_ranks[0]),
                                 c if c is not None else np.ones(x.tt_ranks[-1]))
@@ -517,8 +527,9 @@ class _Squash(_Layer):
         for name, x, p, F, b in self.frames():
             a, c = self.vectors(F, b)
             with self.subTest(case=name):
-                xc = t3m.MANIFOLD.base_point((p.to_ut3() if self.uniform else p.to_t3()).squash_tails('ones' if a is None else a, 'ones' if c is None else c))
-                close = lambda v: t3m.MANIFOLD.transport(v.squash_tails(*_words(a, c)), xc.frame)
+                closing = wide(p, 'ones' if a is None else a, 'ones' if c is None else c)
+                xc = t3m.MANIFOLD.base_point((p.to_ut3() if self.uniform else p.to_t3()).squash_tails(*closing))
+                close = lambda v: t3m.MANIFOLD.transport(v.squash_tails(*closing), xc.frame)
                 u, v = self.tangent(p.frame), self.tangent(p.frame)
                 ends = (np.ones(1) if a is None else a, np.ones(1) if c is None else c)
                 U, V = _close(_phi(F, self.flat(u)), *ends), _close(_phi(F, self.flat(v)), *ends)
@@ -536,10 +547,10 @@ class _Squash(_Layer):
         p = t3m.MANIFOLD.base_point(self.T3(x))
         v = self.tangent(p.frame, (3,))
         a, b = self.rng.standard_normal((2, 2)), self.rng.standard_normal((2, 3))
-        V = v.to_dense(a, b)
+        V = _dense(v, a, b)
         self.assertEqual(V.shape, (3, 2, 4, 5, 6))
-        np.testing.assert_allclose(v.squash_tails(a, b).to_dense(), V, atol=1e-10 * np.max(np.abs(V)))
-        Vo = v.to_dense(**OPEN)
+        np.testing.assert_allclose(v.squash_tails(*wide(v, a, b)).to_dense(), V, atol=1e-10 * np.max(np.abs(V)))
+        Vo = _dense(v, **OPEN)
         np.testing.assert_allclose(np.einsum('kca...z,ca,cz->kc...', Vo, a, b), V, atol=1e-10 * np.max(np.abs(V)))
         with self.assertRaisesRegex(ValueError, 'left_boundary has shape'):         # one per tangent: refused
             v.to_dense(np.ones((3, 2, 2)), b)

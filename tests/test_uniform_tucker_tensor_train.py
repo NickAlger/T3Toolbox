@@ -4,6 +4,8 @@
 import numpy as np
 import unittest
 
+from _uniform_legs import dense as dense_at_slots
+
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.backend.sampling.packing as packing
@@ -393,7 +395,7 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
                     ragged = x.rank_adjustment_sweep(direction, sharing=sharing)
                     minimal = t3.TuckerTensorTrain.get_minimal_ranks(N, n, r, sharing=sharing)
                     for w in (y, z, ragged):
-                        self.assertLessEqual(relerr(w.to_dense(**kw), x.to_dense(**kw)), TOL)
+                        self.assertLessEqual(relerr(dense_at_slots(w, **kw), x.to_dense(**kw)), TOL)
                     self.assertEqual(self._first_elem_ranks(y, ss), ragged.ranks)
                     self.assertEqual(self._first_elem_ranks(z, ss), minimal)
                     partial += ragged.ranks != minimal

@@ -14,6 +14,8 @@ conversions + to_dense/to_ut3 land in later slices)."""
 import unittest
 import numpy as np
 
+from _uniform_legs import dense as dense_at_slots
+
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_tangent_vectors as ubv
@@ -754,13 +756,13 @@ class TestDoubledRankToDense(unittest.TestCase):
                     (V,), (H,) = v.coordinates
                     dense = np.einsum('...anb,...ni->...aib', H, D) + np.einsum('...anb,...ni->...aib', U, V)
                     up, uv = ubv.UT3BasePoint.from_t3basepoint(p), ubv.UT3Tangent.from_t3tangent(v)
-                    np.testing.assert_allclose(uv.to_dense('open', 'open'), dense, atol=1e-12)
+                    np.testing.assert_allclose(dense_at_slots(uv, 'open', 'open'), dense, atol=1e-12)
                     y = t3m.MANIFOLD.retract(up, uv)
                     A = np.moveaxis(x.to_dense('open', 'open') + dense, -2, -3)                # C + (N, r0, r1)
                     L, s, Rt = np.linalg.svd(A.reshape(C + (9, -1)), full_matrices=False)
                     k = p.frame.down_ranks[0]
                     best = np.einsum('...ik,...k,...kj->...ij', L[..., :k], s[..., :k], Rt[..., :k, :]).reshape(A.shape)
-                    np.testing.assert_allclose(y.to_dense('open', 'open'), np.moveaxis(best, -3, -2), atol=1e-10)
+                    np.testing.assert_allclose(dense_at_slots(y, 'open', 'open'), np.moveaxis(best, -3, -2), atol=1e-10)
 
     def test_the_zero_tensor(self):
         """A point whose every Tucker rank, or every TT rank, is 0: padded to width 1 by default, and the operations of

@@ -5,8 +5,11 @@
 """A uniform function that keeps the boundary legs leaves them exactly as they were: slot ``k`` of a leg is component ``k`` of what
 the caller joins to it, so the end masks and the slots do not move, wide and with gaps as they may be.
 
-Tensors are compared slot for slot: an open leg is an axis as wide as the padding, zero off its real slots. The expected one
-is the ragged library's result for the T3 cut out by the masks, put back into those slots."""
+And a uniform leg is as wide as the padding: a closing vector and a part of a message have one entry for each slot, and an open leg is
+an axis of that length, zero off its real slots.
+
+Tensors are compared slot for slot. The expected one is the ragged library's result for the T3 cut out by the masks, put back
+into those slots."""
 import unittest
 
 import numpy as np
@@ -15,6 +18,7 @@ import t3toolbox.fitting as fitting
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as opt
 import t3toolbox.safety as safety
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -23,6 +27,8 @@ import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
 import t3toolbox.backend.optimization.fitting as bfit
+import t3toolbox.backend.sampling.sampling_variables as sv
+import t3toolbox.backend.sampling.ut3_sampling as ut3_sampling
 from t3toolbox.backend.base.common import jax_available
 
 WIDTHS = (5, 6)                       # (n, r)
@@ -32,12 +38,14 @@ bits = lambda *rows: np.array(rows, dtype=bool)
 # the end masks: one row for each stack element
 WIDE = bits([1, 0, 1, 1, 0, 0]), bits([0, 1, 0, 0, 1, 0])
 WIDE_STACK = bits([1, 0, 1, 1, 0, 0], [0, 0, 0, 1, 0, 1]), bits([0, 1, 0, 0, 1, 0], [1, 1, 0, 0, 0, 1])
+UNEVEN_STACK = bits([1, 0, 1, 1, 0, 0], [0, 0, 0, 0, 1, 0]), bits([0, 1, 0, 0, 0, 0], [1, 1, 0, 0, 0, 1])    # legs of different sizes
 ONE_SLOT = bits([0, 0, 0, 1, 0, 0]), bits([0, 0, 0, 0, 0, 1])
 
 # name: shape, Tucker ranks, interior TT ranks, end masks, sharing labels that fit
 CASES = {
     'wide':         ((6, 5, 6), (3, 4, 3),                 (4, 5),           WIDE,       (0, 1, 0)),
     'stacked':      ((6, 5, 6), ((3, 2), (4, 3), (3, 2)),  ((4, 2), (5, 3)), WIDE_STACK, (0, 1, 0)),
+    'uneven stack': ((6, 5, 6), ((3, 2), (4, 3), (3, 2)),  ((4, 2), (5, 3)), UNEVEN_STACK, (0, 1, 0)),
     'one slot':     ((6, 5, 6), (3, 4, 3),                 (3, 3),           ONE_SLOT,   (0, 1, 0)),
     'one mode':     ((6,),      (4,),                      (),               WIDE,       (0,)),
     'two modes':    ((6, 6),    (5, 5),                    (4,),             WIDE,       (0, 0)),
@@ -183,6 +191,244 @@ class TestLegsStay(unittest.TestCase):
                             if sharing is None:
                                 expected.append((k + c, legs_as_modes_truncation(q, w)))
                     self.assert_on_the_same_legs(y, x.masks.tt_edge_mask[[0, -1]], expected, tol=1e-8)
+
+
+W = (3,)                             # the samples
+
+
+def real(b, mask, c, n_lead=0):
+    """What a uniform boundary argument, or an axis of a seed for an open leg, is for the ragged T3 of the element ``c``: the entries at
+    the real slots, in ascending order. ``n_lead`` axes stand before ``C``."""
+    if isinstance(b, str):
+        return b
+    b = b if b.ndim == 1 else b[(slice(None),) * n_lead + c]
+    return b[..., np.flatnonzero(mask[c])]
+
+
+def put(T, mask, axis):
+    """The axis ``axis`` of ``T``, the real slots of ``mask``, put into those slots of an axis as wide as ``mask``."""
+    T = np.moveaxis(np.asarray(T), axis, -1)
+    out = np.zeros(T.shape[:-1] + mask.shape)
+    out[..., np.flatnonzero(mask)] = T
+    return np.moveaxis(out, -1, axis)
+
+
+class TestALegIsAsWideAsThePadding(unittest.TestCase):
+    """Every function that takes a leg, at wide gappy end masks: it is the ragged function on the T3 cut out, whose legs list the real
+    slots in ascending order, element by element of a stack whose legs may have different numbers of them."""
+    NAMES = 'wide', 'stacked', 'uneven stack', 'one mode'
+
+    def setUp(self):
+        self.rng = np.random.default_rng(0)
+
+    def assert_close(self, got, want, tol=1e-10):
+        got, want = np.asarray(got), np.asarray(want)
+        self.assertEqual(got.shape, want.shape)
+        self.assertLessEqual(np.linalg.norm(got - want), tol * (np.linalg.norm(want) + 1e-300))
+
+    def arguments(self, C, lead=()):
+        """Pairs of boundary arguments: words, one vector for all, one for each element (and sample)."""
+        n, r = self.rng.standard_normal, WIDTHS[1]
+        return [('ones', 'ones'), ('open', 'open'), (n(r), 'open'), ('open', n(lead + C + (r,))), (n(lead + C + (r,)), n(r))]
+
+    def other_junk(self, b, mask):
+        """``b`` with other entries at the slots that are not real."""
+        if isinstance(b, str):
+            return b
+        free = ~mask if b.ndim > 1 else ~mask.reshape(-1, mask.shape[-1]).any(axis=0)          # one vector for all: real in none
+        return np.where(free, 1e3 * self.rng.standard_normal(b.shape), b)
+
+    def check(self, f, ragged, x, ends, lead=(), stack_axis=0, n_edge=0, tol=1e-10):
+        """``f(left, right)`` against ``ragged(c, left, right)`` for each element. A result has ``stack_axis`` axes, ``C``, an open left
+        leg, its own ``n_edge`` axes, an open right leg."""
+        C = x.stack_shape
+        for left, right in self.arguments(C, lead):
+            with self.subTest(left=np.shape(left) or left, right=np.shape(right) or right):
+                got = f(left, right)
+                np.testing.assert_array_equal(got, f(self.other_junk(left, ends[0]), self.other_junk(right, ends[1])))
+                for c in np.ndindex(C):
+                    want = ragged(c, real(left, ends[0], c, len(lead)), real(right, ends[1], c, len(lead)))
+                    if isinstance(right, str) and right == 'open':
+                        want = put(want, ends[1][c], -1)
+                    if isinstance(left, str) and left == 'open':
+                        want = put(want, ends[0][c], stack_axis)
+                    self.assert_close(got[(slice(None),) * stack_axis + c], want, tol)
+        for wrong in (WIDTHS[1] - 1, WIDTHS[1] + 1, int(ends[0].sum(axis=-1).flat[0])):
+            with self.assertRaises(ValueError):
+                f(np.ones(wrong), 'ones')
+            with self.assertRaises(ValueError):
+                f('ones', np.ones(wrong))
+
+    def cases(self):
+        for name in self.NAMES:
+            with self.subTest(case=name):
+                x = uniform(name, tied=False)
+                yield x, x.masks.tt_edge_mask[[0, -1]]
+
+    def test_dense_and_norm(self):
+        for x, ends in self.cases():
+            self.check(x.to_dense, lambda c, *b: cut_out(x, c).to_dense(*b), x, ends)
+            self.check(lambda *b: x.squash_tails(*b).to_dense(*(b_ if isinstance(b_, str) else 'ones' for b_ in b)),
+                       lambda c, *b: cut_out(x, c).to_dense(*b), x, ends)
+            for f in (lambda *b: x.norm(*b), lambda *b: x.norm(*b, use_orthogonalization=False)):
+                def check(left, right):
+                    got, want = f(left, right), x.to_dense(left, right)
+                    self.assert_close(got, np.sqrt(np.sum(want ** 2, axis=tuple(range(len(x.stack_shape), want.ndim)))))
+                for left, right in self.arguments(x.stack_shape):
+                    check(left, right)
+
+    def test_squash_tails_leaves_slot_0(self):
+        for x, ends in self.cases():
+            y = x.squash_tails('open', np.ones(x.r)).masks.tt_edge_mask
+            np.testing.assert_array_equal(y[0], ends[0])
+            np.testing.assert_array_equal(y[-1], np.broadcast_to(np.arange(x.r) == 0, ends[1].shape))
+
+    def test_inner(self):
+        """Slot ``k`` of one operand's leg with slot ``k`` of the other's, whatever is real in each."""
+        letters = {'open': np.eye(6), 'ones': np.ones((6, 6))}
+        for x, ends in self.cases():
+            C = x.stack_shape
+            masks = np.array(x.masks.tt_edge_mask)
+            masks[0], masks[-1] = np.roll(masks[0], 1, axis=-1), ~masks[-1]
+            y = ut3.UniformTuckerTensorTrain(x.tucker_supercore, self.rng.standard_normal(x.tt_supercore.shape), x.shape,
+                                             ut3.UT3Masks(x.masks.tucker_edge_mask, masks))
+            M = self.rng.standard_normal(C + (6, 6))
+            for left, right in (('open', 'ones'), ('ones', 'open'), ('open', 'open'), (M, 'ones'), ('open', M), (M, M)):
+                L, R = (np.broadcast_to(letters[b] if isinstance(b, str) else b, C + (6, 6)) for b in (left, right))
+                want = []
+                for c in np.ndindex(C):
+                    X, Y = (on_the_legs(dense(cut_out(u, c)), u.masks.tt_edge_mask[0][c], u.masks.tt_edge_mask[-1][c]).reshape(6, -1, 6)
+                            for u in (x, y))
+                    want.append(np.einsum('aib,cid,ac,bd->', X, Y, L[c], R[c]))
+                for orth in (True, False):
+                    np.testing.assert_allclose(x.inner(y, left, right, use_orthogonalization=orth), np.reshape(want, C), atol=1e-8)
+
+    def test_a_projection_meets_the_frame_slot_by_slot(self):
+        """Against the ragged projection of the dense tensor, its legs read at the frame's real slots: a component of a leg that the
+        frame has not is lost, and one that the tensor has not is zero. The tensor is padded as much as the frame, or more."""
+        for x, ends in self.cases():
+            frame, C = t3m.MANIFOLD.base_point(x).frame, x.stack_shape
+            masks = np.array(x.masks.tt_edge_mask)
+            masks[0], masks[-1] = np.roll(masks[0], 1, axis=-1), np.roll(masks[-1], -1, axis=-1)
+            z = ut3.UniformTuckerTensorTrain(x.tucker_supercore, self.rng.standard_normal(x.tt_supercore.shape), x.shape,
+                                             ut3.UT3Masks(x.masks.tucker_edge_mask, masks))
+            q = t3m.MANIFOLD.base_point(z).frame
+
+            def check(v, at_frame, legs, Z):
+                for c in np.ndindex(C):
+                    left, right = (np.flatnonzero(m[c]) for m in legs)
+                    ragged = (at_frame.unstack()[c[0]] if c else at_frame).to_t3frame()
+                    want = t3m.MANIFOLD.project_ambient(ragged, Z[c][left][..., right], left_boundary='open', right_boundary='open').to_dense(*OPEN)
+                    self.assert_close(v.to_dense(*OPEN)[c], on_the_legs(want, legs[0][c], legs[1][c]), 1e-9)
+            for y in (z, z.widened(n=z.n + 1, r=z.r + 2)):
+                v = t3m.MANIFOLD.project_ambient(frame, y)
+                check(v, frame, ends, z.to_dense(*OPEN))
+            check(t3m.MANIFOLD.transport(v, q), q, masks[[0, -1]], v.to_dense(*OPEN))              # the tangent's chain is twice as wide
+
+    def samples(self, x):
+        ww = [self.rng.standard_normal(W + (N,)) for N in x.shape]
+        return ww, ut3.PackedVectors.pack(ww, N=x.N), tuple(self.rng.integers(0, N, W) for N in x.shape)
+
+    def test_sampling(self):
+        incoming = lambda b: dict(incoming_left=b[0], incoming_right=b[1])
+        for x, ends in self.cases():
+            ww, pw, index = self.samples(x)
+            self.check(lambda *b: x.apply(pw, **incoming(b)), lambda c, *b: cut_out(x, c).apply(ww, **incoming(b)), x, ends, W, 1)
+            self.check(lambda *b: x.entries(np.stack(index), **incoming(b)),
+                       lambda c, *b: cut_out(x, c).entries(index, **incoming(b)), x, ends, W, 1)
+            for i, N in enumerate(x.shape):
+                self.check(lambda *b: np.moveaxis(np.moveaxis(ut3_sampling.ut3_probe(x.data, pw.array, **incoming(b))[i], -1 - (str(b[1]) == 'open'), 0)[:N],
+                                                  0, -1 - (str(b[1]) == 'open')),
+                           lambda c, *b: cut_out(x, c).probe(ww, **incoming(b))[i], x, ends, W, 1)
+
+    def test_transposes(self):
+        """The seed of a transpose has the open legs as axes, ``r`` wide; its entries at slots that are not real are not read."""
+        for x, ends in self.cases():
+            C = x.stack_shape
+            ww, pw, _ = self.samples(x)
+            for left, right in self.arguments(C, W):
+                with self.subTest(left=np.shape(left) or left, right=np.shape(right) or right):
+                    n_open = [isinstance(b, str) and b == 'open' for b in (left, right)]
+                    seed = self.rng.standard_normal(W + C + (6,) * sum(n_open))
+                    g = x.apply_corewise_transpose(pw, seed, incoming_left=left, incoming_right=right)
+                    for c in np.ndindex(C):
+                        s = seed[(slice(None),) + c]
+                        if n_open[1]:
+                            s = s[..., np.flatnonzero(ends[1][c])]
+                        if n_open[0]:
+                            s = s[:, np.flatnonzero(ends[0][c])]
+                        want = cut_out(x, c).apply_corewise_transpose(ww, s, incoming_left=real(left, ends[0], c, 1),
+                                                                      incoming_right=real(right, ends[1], c, 1))
+                        kn, kr = slots(x, c)
+                        for i, N in enumerate(x.shape):
+                            B, G = (np.asarray(a)[(i,) + c] for a in g.data[:2])
+                            self.assert_close(B[np.ix_(kn[i], np.arange(N))], want.data[0][i])
+                            self.assert_close(G[np.ix_(kr[i], kn[i], kr[i + 1])], want.data[1][i])
+
+    def test_tangents(self):
+        for x, ends in self.cases():
+            np.random.seed(0)
+            v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(x).frame, (2,), entrywise=True)                    # K = (2,)
+            ww, pw, _ = self.samples(x)
+            at = lambda c: bvf.T3Tangent.stack_tangents((v.unstack_frame()[c[0]] if c else v).to_t3tangent())
+            incoming = lambda b: dict(incoming_left=b[0], incoming_right=b[1])
+            self.check(v.to_dense, lambda c, *b: at(c).to_dense(*b), x, ends, stack_axis=1)
+            self.check(lambda *b: v.squash_tails(*b).to_dense(*(b_ if isinstance(b_, str) else 'ones' for b_ in b)),
+                       lambda c, *b: at(c).to_dense(*b), x, ends, stack_axis=1)
+            self.check(lambda *b: v.apply(pw, **incoming(b)), lambda c, *b: at(c).apply(ww, **incoming(b)), x, ends, W, 2)
+
+    def test_messages(self):
+        """The parts of a message at a frame, one in each basis, are as wide as the two bases' legs; what goes out is zero off the real slots."""
+        for x, ends in self.cases():
+            np.random.seed(0)
+            C, K = x.stack_shape, (2,)
+            v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(x).frame, K, entrywise=True)
+            ww, pw, _ = self.samples(x)
+            masks, n = v.frame.masks, self.rng.standard_normal
+            left, right = np.asarray(masks.frame_left_mask), np.asarray(masks.frame_right_mask)
+            parts = dict(incoming_left=((n(W + C + (6,)), left[0]), (n(W + K + C + (6,)), right[0])),
+                         incoming_right=((n(W + C + (6,)), right[-1]), (n(W + K + C + (6,)), left[-1])))
+            want = ('Jp', 'outgoing_left', 'outgoing_right')
+            ask = lambda at, sample, **messages: sv.sampling_variables('apply', at.frame.data, sample, want, coordinates=at.coordinates, **messages)
+            Jp, to_left, to_right = ask(v, pw.array, **{k: sv.BoundaryMessage(a, b) for k, ((a, _), (b, _)) in parts.items()})
+            junk = {k: sv.BoundaryMessage(*(self.other_junk(a, m) for a, m in p)) for k, p in parts.items()}
+            np.testing.assert_array_equal(Jp, ask(v, pw.array, **junk)[0])
+            for c in np.ndindex(C):
+                at = bvf.T3Tangent.stack_tangents((v.unstack_frame()[c[0]] if c else v).to_t3tangent())
+                Jp_, to_left_, to_right_ = ask(at, ww, **{k: sv.BoundaryMessage(real(a, ma, c, 1), real(b, mb, c, 2))
+                                                          for k, ((a, ma), (b, mb)) in parts.items()})
+                self.assert_close(Jp[(slice(None),) * 2 + c], Jp_)
+                for got, ragged, (plain, dot) in ((to_left, to_left_, (right[0], left[0])), (to_right, to_right_, (left[-1], right[-1]))):
+                    self.assert_close(got.plain[(slice(None),) + c], put(ragged.plain, plain[c], -1))
+                    self.assert_close(got.dot[(slice(None),) * 2 + c], put(ragged.dot, dot[c], -1))
+            for side, ((a, _), (b, _)) in parts.items():
+                for wrong in (sv.BoundaryMessage(a[..., :5], b), sv.BoundaryMessage(a, b[..., :5])):
+                    with self.assertRaisesRegex(ValueError, "padded width"):
+                        ask(v, pw.array, **{side: wrong})
+
+    def test_data_at_a_slot_that_is_not_real_is_not_read(self):
+        """The data of an open leg are as wide as the leg."""
+        for x, ends in self.cases():
+            ww, pw, _ = self.samples(x)
+            y = self.rng.standard_normal(W + x.stack_shape + (6, 6))
+            real_y = y * ends[0][..., :, None] * ends[1][..., None, :]
+            f, f_real = (sv.sampling_variables('apply', x.data, pw.array, ('r', 'f'), y=a, incoming_left='open', incoming_right='open')
+                         for a in (y, real_y))
+            self.assert_close(f[0], f_real[0])
+            self.assert_close(f[1], 0.5 * np.sum((x.apply(pw, incoming_left='open', incoming_right='open') - real_y) ** 2, axis=(0, -2, -1)))
+
+    def test_compiled(self):
+        if not jax_available:
+            self.skipTest('no jax')
+        import jax
+        x = uniform('uneven stack', tied=False)
+        a, b = self.rng.standard_normal((2, 6)), self.rng.standard_normal(6)
+        _, pw, _ = self.samples(x)
+        jx, jw = x.to_jax(), ut3.PackedVectors(jax.numpy.asarray(pw.array), pw.mode_sizes)
+        for f in (lambda u, w, a, b: u.to_dense(a, b), lambda u, w, a, b: u.to_dense('open', b), lambda u, w, a, b: u.norm(a, 'open'),
+                  lambda u, w, a, b: u.inner(u, a[:, :, None] * a[:, None, :], 'open'),
+                  lambda u, w, a, b: u.apply(w, incoming_left=b, incoming_right='open')):
+            np.testing.assert_allclose(jax.jit(f)(jx, jw, a, b), f(x, pw, a, b), rtol=1e-4, atol=1e-3)
 
 
 def legs_as_modes_truncation(p, v):

@@ -14,6 +14,8 @@ import unittest
 
 import numpy as np
 
+from _uniform_legs import at_slots
+
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.fv_operations as fvo
@@ -336,10 +338,12 @@ class TestTheRetractionKeepsTheLegs(unittest.TestCase):
         uframe, ucenters = _uniform(frame, centers)
         widths = _widths(frame)
         open_dense = dict(left_boundary='open', right_boundary='open')
+
+        def uniform_dense(y):                      # its legs at their real slots
+            return at_slots(at_slots(ut3c.ut3_to_dense(y, **open_dense), y[3][1][-1], -1), y[3][1][0], 0)
+
         layers = {'ragged': lambda w: t3c.t3_to_dense(tvo.tv_retract(frame, centers, w), **open_dense),
-                  'uniform': lambda w: ut3c.ut3_to_dense(
-                      utvo.utv_retract(uframe, ucenters, ufc.t3coordinates_to_ut3coordinates(w, **widths)),
-                      **open_dense)}
+                  'uniform': lambda w: uniform_dense(utvo.utv_retract(uframe, ucenters, ufc.t3coordinates_to_ut3coordinates(w, **widths)))}
         for layer, retract in layers.items():
             with self.subTest(layer=layer):
                 Y0 = retract(zero)

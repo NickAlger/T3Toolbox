@@ -235,6 +235,13 @@ def _project_ambient(
     raise ValueError("project_ambient: method must be 'contraction' or 't3svd', got %r" % (method,))
 
 
+def _uniform_tensor(
+        v: ubv.UT3Tangent,
+) -> ut3.UniformTuckerTensorTrain:
+    """``v.to_ut3()`` with the slots of each boundary leg where ``v``'s frame has them, for a contraction with a frame's legs."""
+    return ut3._from_data(utv_operations._on_the_points_legs(v.to_ut3().data, v.frame.rR))
+
+
 def _project_ambient_uniform(
         frame: ubv.UT3Frame,
         z: Annotated[
@@ -569,7 +576,7 @@ class ManifoldGeometry:
         function it gives the Riemannian gradient. On the uniform layer ``z`` is a ``UniformTuckerTensorTrain``: there
         is no dense input, and ``method=`` raises.
 
-        A T3 ``z`` has boundary legs, which are contracted with the frame's, so their sizes must agree. A dense ``z`` has none
+        A T3 ``z`` has boundary legs, which are contracted with the frame's, so their sizes must agree (uniform legs meet slot by slot). A dense ``z`` has none
         unless they are asked for, and the boundary arguments say how it meets the frame's (:doc:`/boundary_legs`): with ``'ones'``
         (the default) or a vector ``a``, the result is the vector that represents ``v -> <v closed with a, z>``, which on
         legs of size 1 is the projection of ``z``; with ``'open'`` the leg is an axis of ``z``, the left leg first and the right leg last,
@@ -655,7 +662,8 @@ class ManifoldGeometry:
         """Projective transport: ``v``'s tensor projected onto the tangent space at ``frame``.
 
         ``v`` is read through its tensor (``to_t3``), which asks nothing of its frame. Its boundary legs
-        must have the sizes of the new frame's; close them first with ``v.squash_tails(a, b)``.
+        must have the sizes of the new frame's (on the uniform layer slot ``k`` meets slot ``k``, and one that is not real in both
+        adds nothing); close them first with ``v.squash_tails(a, b)``.
 
         Examples
         --------
@@ -678,7 +686,7 @@ class ManifoldGeometry:
         match_types(ManifoldGeometry.transport, locals())
         safety.check_numerical_properties(ManifoldGeometry.transport, locals())
         if uniform:
-            return _project_ambient_uniform(frame, v.to_ut3(), None, None, 'ManifoldGeometry.transport')
+            return _project_ambient_uniform(frame, _uniform_tensor(v), None, None, 'ManifoldGeometry.transport')
         return _project_ambient(frame, v.to_t3(), 'contraction', None, 'ones', 'ones',
                                 'ManifoldGeometry.transport')
 
@@ -1132,7 +1140,7 @@ class SharedManifoldGeometry:
         self._require_partition(x, who)
         safety.check_numerical_properties(SharedManifoldGeometry.transport, locals(), sharing=self.sharing)
         if uniform:
-            return _project_ambient_uniform(x.frame, v.to_ut3(), None, self._companion(x, shared_data), who)
+            return _project_ambient_uniform(x.frame, _uniform_tensor(v), None, self._companion(x, shared_data), who)
         return _project_ambient(x.frame, v.to_t3(), 'contraction', self._companion(x, shared_data),
                                 'ones', 'ones', who)
 

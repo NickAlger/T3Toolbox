@@ -440,8 +440,8 @@ and ``Vc`` with the frame's coordinate masks; ``G`` and ``G_dot`` with ``G``'s, 
 uniform point the caller holds (a superset at TT slack); every Tucker-shaped input, the sample and probe's ``y`` and
 full weight with the shape mask on the mode axis ``N`` (the sample's jet axes untouched: their slots are coefficients);
 a held variable with its table's masks. The block weight and apply's and entries' data have no edge and nothing to mask.
-A boundary vector is placed in the real slots of its end mask, in order (the mask may have gaps), at the padded width
-of the bond it meets; the start values are zero on the padding. The entries kind's numpy index outside
+A boundary vector, and each part of a message, has the padded width of the bond it meets and is multiplied by the end mask;
+the start values are zero on the padding. The entries kind's numpy index outside
 ``[-N_i, N_i)`` raises an ``IndexError`` as on ragged, and a negative one counts from ``N_i``; a jax index is not
 checked (out of range it reads a zero column). The steps see no mask: the site rows go through ``xmap`` and the sweeps
 through ``xscan`` over the leading ``d``, the terms with ``over_orders='scan'`` unless the call says otherwise; a whole step acts on one packed array
@@ -465,7 +465,6 @@ import numpy as np
 
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.fv_operations as fv_operations
-import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.sampling.packing as packing
@@ -1659,22 +1658,12 @@ def _leg_axes(
 
 def _leg_sizes(
         stores:  Dict[str, Any],                   # D, U, L, R; or D, L on a corewise point
-        masks:   Optional[Dict[str, NDArray]],     # the uniform families; None on ragged
-
-        boundaries: Tuple[Union[Literal['open', 'ones'], NDArray], Union[Literal['open', 'ones'], NDArray]],  # the two arguments
 ) -> Annotated[Tuple[int, int], Spec(value='(rL[0], rR[d])')]:  # the sizes of the left leg and the right
     '''The sizes of the chain's own legs: bond 0 of ``L`` and bond ``d`` of ``R`` (of the point's cores on a corewise
-    point); on the uniform layout the number of real slots of the end masks, which must be one across ``C`` for an open leg or a
-    vector. A leg closed with ones may have another length at each element: then the largest.'''
-    if masks is None:
-        L, R = stores['L'], stores.get('R', stores['L'])
-        return int(np.shape(L[0])[-3]), int(np.shape(R[-1])[-1])
-    sizes = []
-    for side, mask, boundary in zip(('left', 'right'), (masks['left'][0], masks['right'][-1]), boundaries):
-        mask = np.asarray(mask, dtype=bool)
-        sizes.append(int(mask.sum(axis=-1).max(initial=0)) if isinstance(boundary, str) and boundary == 'ones'
-                     else np.shape(ut3_masking.ut3_end_slots(mask, side))[-2])
-    return sizes[0], sizes[1]
+    point); on the uniform layout their padded widths.'''
+    L, R = stores['L'], stores.get('R', stores['L'])
+    left, right = (np.shape(S) if is_ndarray(S) else np.shape(S[at]) for S, at in ((L, 0), (R, -1)))
+    return int(left[-3]), int(right[-1])
 
 
 def _boundary_vector(
@@ -1682,17 +1671,15 @@ def _boundary_vector(
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')]
         ],  # a boundary argument, checked
         side:     Literal['left', 'right'],
-        size:     int,                             # the leg's size r (uniform: its real slots)
+        size:     int,                             # the leg's size r (uniform: its padded width)
         setting:  _Setting,                        # the call's, with W the samples (no legs)
         dtype:    Any,
         xnp,
-) -> Annotated[NDArray, Spec(shape='~W+~legs+~C+(width,)')]:  # W's axes, the open legs and C's each its size or 1;
-                                                               #   width r, or on the uniform layout the bond's padded
-                                                               #   width
+) -> Annotated[NDArray, Spec(shape='~W+~legs+~C+(r,)')]:  # W's axes, the open legs and C's each its size or 1
     '''The vector the sweeps start from at one end, in the engine's layout: the sample stack (its axes 1 where the
     vector is the same for every sample), then one axis per open leg, ``C`` and the leg. ``'ones'`` is ones; an open
-    leg is the identity, laid along its own axis of the legs. On the uniform layout it is placed in the real slots of
-    the end mask, in order, at the bond's padded width.'''
+    leg is the identity, laid along its own axis of the legs. On the uniform layout it is zero at the slots
+    that are not real.'''
     nW, nC, legs = len(setting.W), len(setting.C), [leg for leg, _ in setting.legs]
     ones = (1,) * len(legs)
     if tt_operations.tt_boundary_is_open(boundary):     # the identity, on this leg's own axis
@@ -1709,12 +1696,8 @@ def _boundary_vector(
             b = xnp.reshape(b, setting.W + ones + np.shape(b)[nW:])
     if setting.masks is None:
         return b
-    mask = np.asarray(setting.masks['left'][0] if side == 'left' else setting.masks['right'][-1], dtype=bool)
-    if isinstance(boundary, str) and boundary == 'ones':     # 1 on the real slots of each element
-        return xnp.asarray(mask.reshape((1,) * (nW + len(legs)) + mask.shape), dtype=dtype)
-    E = ut3_masking.ut3_end_slots(mask, side)            # host, C+(size, width)
-    E = xnp.asarray(E.reshape((1,) * (nW + len(legs)) + E.shape), dtype=dtype)
-    return xnp.sum(b[..., None] * E, axis=-2)
+    mask = setting.masks['left'][0] if side == 'left' else setting.masks['right'][-1]       # host, C+(size,)
+    return b * xnp.asarray(mask, dtype=dtype)
 
 
 def _parts_read(
@@ -1745,8 +1728,8 @@ def _part_leg(
         setting:  _Setting,
         call:     Literal['_manifold', '_corewise'],
 ) -> Tuple[
-    int,                                                             # the leg's size; uniform: the padded width
-    Optional[Annotated[NDArray, Spec(shape='C+(r, width)')]],        # uniform: the real slots, host; None on ragged
+    int,                                                                     # the leg's size; uniform: the padded width
+    Optional[Annotated[NDArray, Spec(tags='HOST bool', shape='C+(r,)')]],    # uniform: its end mask; None on ragged
 ]:
     '''The leg a part of an incoming message is on. A dot part at a frame is in the other basis.'''
     family = {'left': 'right', 'right': 'left'}[side] if k == 1 and call == '_manifold' else side
@@ -1754,7 +1737,7 @@ def _part_leg(
     size = setting.sizes[{'left': 'rL', 'right': 'rR'}[family]][end]
     if setting.masks is None:
         return size, None
-    return size, ut3_masking.ut3_end_slots(np.asarray(setting.masks[family][end], dtype=bool), side)
+    return size, setting.masks[family][end]
 
 
 def _part_K(
@@ -1772,16 +1755,15 @@ def _check_message_part(
         k:        int,
         side:     Literal['left', 'right'],
         K:        Tuple[int, ...],                        # its stack of directions (_part_K)
-        leg:      Tuple[int, Optional[NDArray]],          # its leg (_part_leg)
+        size:     int,                                    # its leg's (_part_leg)
         setting:  _Setting,
 ) -> None:
     '''A part of an incoming message has exactly the shape the call reads it in: a ``ValueError`` otherwise.'''
-    size, E = leg
-    expected = setting.box + setting.W + K + setting.C + (size if E is None else np.shape(E)[-2],)
+    expected = setting.box + setting.W + K + setting.C + (size,)
     if np.shape(part) != expected:
-        raise ValueError('sampling_variables: incoming_%s.%s has shape %s, where this call needs %s: %s and the leg\'s %ssize'
+        raise ValueError('sampling_variables: incoming_%s.%s has shape %s, where this call needs %s: %s and the leg\'s %s'
                          % (side, _Parts._fields[k], np.shape(part), expected, 'F+W+K+C' if K else 'F+W+C',
-                            '' if E is None else 'real '))
+                            'size' if setting.masks is None else 'padded width'))
 
 
 def _message_part(
@@ -1793,23 +1775,21 @@ def _message_part(
         call:     Literal['_manifold', '_corewise'],
         dtype:    Any,
         xnp,
-) -> Optional[Annotated[NDArray, Spec(shape='F+W+legs+K+C+(width,)')]]:  # width as _boundary_vector's
+) -> Optional[Annotated[NDArray, Spec(shape='F+W+legs+K+C+(r,)')]]:
     '''One part of an incoming message in the engine's layout: an axis per open leg after the samples and, on the
-    uniform layout, the real slots of the end mask at the padded width. A dot part at a frame is in the other basis.'''
+    uniform layout, zero at the slots that are not real. A dot part at a frame is in the other basis.'''
     if part is None and k > 0:
         return None
     m, nW, nC, legs = len(setting.order), len(setting.W), len(setting.C), tuple(size for _, size in setting.legs)
-    size, E = _part_leg(k, side, setting, call)
+    size, mask = _part_leg(k, side, setting, call)
     if part is None:                                       # no plain part: zero, and the other parts may be there
         return xnp.zeros(setting.box + setting.W + legs + setting.C + (size,), dtype=dtype)
-    _check_message_part(part, k, side, K, (size, E), setting)
+    _check_message_part(part, k, side, K, size, setting)
     x = xnp.asarray(part, dtype=dtype)
     at = m + nW
     x = xnp.reshape(x, np.shape(x)[:at] + (1,) * len(legs) + np.shape(x)[at:])
     x = xnp.broadcast_to(x, np.shape(x)[:at] + legs + np.shape(x)[at + len(legs):])
-    if E is None:
-        return x
-    return xnp.sum(x[..., None] * xnp.asarray(E, dtype=dtype), axis=-2)
+    return x if mask is None else x * xnp.asarray(mask, dtype=dtype)
 
 
 def _each_array(value: Any, fn: Callable[[NDArray], NDArray]) -> Any:
@@ -1856,23 +1836,6 @@ def _legs_out(
     return _each_array(value, out)
 
 
-def _real_slots(
-        node:   str,                                                    # a chain's outgoing end, a node of the graph
-        value:  Annotated[NDArray, Spec(shape='F+W+K+C+(r,)')],         # as the engine made it, r the padded width
-        graph:  Tuple[Rule, ...],
-        masks:  Optional[Dict[str, NDArray]],                           # the uniform families; None on ragged
-) -> Annotated[NDArray, Spec(shape='F+W+K+C+(k,)')]:  # k = the bond's real length, as an incoming message has it
-    '''The outgoing end of a uniform chain at its real slots, in order; a ragged one as it is.'''
-    if masks is None:
-        return value
-    rule = next(rule for rule in graph if rule.name == node)
-    side = 'right' if rule.step[0] == 'last' else 'left'
-    mask = masks[_STORE_FAMILY[rule.reads[1]]][-1 if side == 'right' else 0]
-    xnp, _, _ = get_backend(False, is_jax_ndarray(value))
-    E = xnp.asarray(ut3_masking.ut3_end_slots(mask, side), dtype=value.dtype)              # host, C+(k, r)
-    return xnp.sum(value[..., None, :] * E, axis=-1)
-
-
 def _over_stack(
         y:        Any,                                   # the data as given: each C axis 1 or full; None
         setting:  _Setting,
@@ -1901,7 +1864,8 @@ def _legs_in(
         lead:     int,                      # 1 for a packed probe object (the mode axis), else 0
 ) -> Any:                                   # the legs innermost in W, as the engine runs them
     '''An object of the type of ``z`` (``y``, the full weight, a held value) with its open legs moved in among the
-    samples: the inverse of :py:func:`_legs_out` for a variable that carries both legs.'''
+    samples: the inverse of :py:func:`_legs_out` for a variable that carries both legs. On the uniform layout it is masked
+    along the legs.'''
     if not setting.legs or value is None or (not isinstance(value, (tuple, list)) and np.ndim(value) == 0):
         return value
     nl, n_edge = len(setting.legs), 1 if setting.kind == 'probe' else 0
@@ -1913,7 +1877,12 @@ def _legs_in(
         n, open_right = np.ndim(x), 'R' in dict(setting.legs)
         place = {'L': n - 1 - n_edge - open_right,      # the left leg: just before the value's own axes
                  'R': n - 1}                            # the right leg: after them, last
-        return xnp.moveaxis(x, [place[leg] for leg, _ in setting.legs], [base + j for j in range(nl)])
+        x = xnp.moveaxis(x, [place[leg] for leg, _ in setting.legs], [base + j for j in range(nl)])
+        for j, (leg, _) in enumerate(setting.legs if setting.masks is not None else ()):
+            mask = np.moveaxis(setting.masks['left'][0] if leg == 'L' else setting.masks['right'][-1], -1, 0)        # (r,) + C
+            mask = mask.reshape(mask.shape[:1] + (1,) * (nl - 1 - j) + mask.shape[1:] + (1,) * n_edge)
+            x = xnp.where(mask, x, xnp.zeros((), dtype=x.dtype))
+        return x
     return _each_array(value, into)
 
 
@@ -2937,13 +2906,13 @@ def _parse_arguments(
     the converter, ``tuple(index)``). Then the one rule the patterns do not state: on the ragged layout the right bond
     of ``G_dot[i]`` is that of the point's TT cores, ``rL[i+1]`` below bond ``d`` and ``rR[d]`` at it (``rL[d]`` on a
     corewise point). On the uniform layout two more are the entry's own (:py:func:`_check_padded_widths`, and the
-    real length of a boundary vector).
+    padded width of a boundary vector).
 
     :py:func:`~t3toolbox.backend.optimization.fitting.fit_variables` calls it too, with the frame and the
     sample alone, for the sums of the data it computes without the engine, so that a batch is refused alike whatever
     is asked of it.'''
     layout, call = frame_form(frame)
-    types = dict(_annotated_types(call), frame=_ARGUMENT_TYPES['frame', layout, call],
+    types = dict(_annotated_types(layout, call), frame=_ARGUMENT_TYPES['frame', layout, call],
                  sample=_ARGUMENT_TYPES['sample', 'index' if kind == 'entries' else 'jets'])
     given = dict(frame=frame, sample=sample, centers=centers, coordinates=coordinates,
                  core_directions=core_directions, incoming_left=incoming_left, incoming_right=incoming_right)
@@ -2972,13 +2941,19 @@ def _parse_arguments(
 
 @functools.lru_cache(maxsize=None)
 def _annotated_types(
-        call: Literal['manifold', 'corewise'],  # what the frame is
+        layout:  Literal['ragged', 'uniform'],
+        call:    Literal['manifold', 'corewise'],  # what the frame is
 ) -> Dict[str, TypePattern]:  # argument -> its type, for the parse
     '''The types that :py:func:`sampling_variables` states in its annotations (the centers, the two forms of a
     direction, the two boundary arguments), in the frame's letters. A corewise point ``(B, G)`` stands for the frame
-    ``(B, G, G, G)``, whose right basis is its left one: there the right boundary's leg ``rR[d]`` is ``rL[d]``.'''
+    ``(B, G, G, G)``, whose right basis is its left one: there the right boundary's leg ``rR[d]`` is ``rL[d]``. On the uniform
+    layout a boundary vector has the padded width of its leg, not the number of its real slots: a size of its own here, which the entry
+    checks.'''
     types = dict(signature_patterns(sampling_variables))
-    if call == 'corewise':
+    if layout == 'uniform':
+        types['incoming_left'] = types['incoming_left'].renamed(rL='width_L')
+        types['incoming_right'] = types['incoming_right'].renamed(rR='width_R')
+    elif call == 'corewise':
         types['incoming_right'] = types['incoming_right'].renamed(rR='rL')
     return types
 
@@ -3204,8 +3179,9 @@ def sampling_variables(
     incoming_left, incoming_right: 'ones', 'open', NDArray or BoundaryMessage
         What the rest of the network contributes at bond 0 and at bond ``d`` (the module docstring, "The boundary"): a
         :py:class:`BoundaryMessage`; one vector of the leg's size (``(r,)``, or ``W + C + (r,)``, one per sample), which does not move; ``'ones'``,
-        the vector of ones; or ``'open'``, the leg open, an axis of every value. On the uniform layout an array has the
-        leg's real length. A neighbour's outgoing message goes in as it is. Parts the call does not read are not looked at.
+        the vector of ones; or ``'open'``, the leg open, an axis of every value. On the uniform layout the
+        leg's size is its padded width, and what an array holds at the slots that are not real is ignored. A neighbour's
+        outgoing message goes in as it is. Parts the call does not read are not looked at.
     chunk_ndim: int, optional
         A chunk is the last ``chunk_ndim`` axes of the sample stack ``W``: they are contracted at once, and the axes before
         them are run in sequence. ``None``, or ``len(W)`` and more: the whole stack at once. ``0``: one sample at a time. It
@@ -3250,8 +3226,8 @@ def sampling_variables(
         For what the engine cannot run, as listed above; for ``centers`` given on a corewise point; on a uniform
         frame whose right basis has real slots at bond ``d`` beyond the left basis's padded width, when a row reads
         the base point; for a message of another size or stack, ``core_directions`` at a frame with a
-        message that moves, a tilde part where the call has two seeds (``g`` and ``JtJp``), an end mask whose real length differs
-        across ``C``, a held variable that is not a value or a sum with a leg open, and an entry of ``first_pairs`` that
+        message that moves, a tilde part where the call has two seeds (``g`` and ``JtJp``), a held variable that is not a value
+        or a sum with a leg open, and an entry of ``first_pairs`` that
         is not a three-operand string of the steps with one of its three pairs; for an unknown ``over_orders``; and with a
         ``mesh``, for a first sample axis that is not a multiple of the number of devices, or an array with sample axes that is
         not split over them.
@@ -3402,7 +3378,7 @@ def sampling_variables(
     masks = _families(frame) if uniform else None
     _require_data_form(kind, uniform, s['d'], np.shape(frame[0])[-1] if uniform else None, y, full_weight, held)
     graph = _GRAPHS[kind, call]
-    sizes = _leg_sizes(stores, masks, (incoming_left, incoming_right))
+    sizes = _leg_sizes(stores)
     boundaries = (incoming_left, incoming_right)
     legs = tuple((leg, size) for leg, size, boundary in zip('LR', sizes, boundaries)
                  if not isinstance(boundary, tuple) and tt_operations.tt_boundary_is_open(boundary))
@@ -3414,10 +3390,9 @@ def sampling_variables(
         _check_padded_widths(setting, sample, centers, coordinates, core_directions)
         for side, size, boundary in zip(('left', 'right'), sizes, boundaries):
             if is_ndarray(boundary) and np.shape(boundary)[-1] != size:
-                raise ValueError('sampling_variables: incoming_%s has shape %s, where the leg has %d real %s (the end '
-                                 "mask's): on the uniform layout a boundary vector has the leg's real length, not its "
-                                 'padded width' % (side, tuple(np.shape(boundary)), size,
-                                                   'slot' if size == 1 else 'slots'))
+                raise ValueError('sampling_variables: incoming_%s has shape %s, where the leg is %d wide: on the uniform '
+                                 'layout a boundary vector has the padded width of its leg, entry k for slot k'
+                                 % (side, tuple(np.shape(boundary)), size))
         if kind == 'entries':                           # its range, by the real mode sizes
             sample = _uniform_index(sample, frame[-2])
     elif kind == 'entries':                             # kept as a tuple
@@ -3456,7 +3431,7 @@ def sampling_variables(
             for k, name in enumerate(_BOUNDARY[side]) if isinstance(boundary, tuple) else ():
                 if boundary[k] is not None:
                     _check_message_part(boundary[k], k, side, _part_K(k, name, rules, setting),
-                                        _part_leg(k, side, setting, call), setting)
+                                        _part_leg(k, side, setting, call)[0], setting)
         if kind == 'entries' and not uniform and use_jax and 'w' in want and not tree_contains_jax(sample):
             _uniform_index(np.stack(sample), frame_shape(frame))        # its range, which a scan cannot check
         axis_z, incoming = _sample_axis('z', setting), {}
@@ -3556,7 +3531,7 @@ def sampling_variables(
     def output(name):
         if name in messages:
             return BoundaryMessage(*(
-                None if node is None else _legs_out(node, _real_slots(node, values[node], graph, masks), setting)
+                None if node is None else _legs_out(node, values[node], setting)
                 for node in messages[name]))
         if name == 'w' and w_given:
             return _mask_variable(name, given_sample, inner) if uniform else given_sample
