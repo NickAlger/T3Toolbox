@@ -14,7 +14,7 @@ import unittest
 
 import numpy as np
 
-from _masking_caller import dense_of
+from _masking_caller import dense_of, masked_chain
 from _uniform_legs import at_slots
 
 import t3toolbox.tucker_tensor_train as t3
@@ -27,7 +27,6 @@ import t3toolbox.backend.algebra.ufv_conversions as ufc
 import t3toolbox.backend.algebra.ufv_masking as ufm
 import t3toolbox.backend.algebra.ufv_operations as ufo
 import t3toolbox.backend.algebra.utv_operations as utvo
-import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 
 OPEN = dict(left_boundary='open', right_boundary='open')
 
@@ -204,7 +203,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
             }
             if len(CASES[case][0]) > 1:          # the uniform doubled-rank tangent does not exist at d = 1
                 functions['utv_retract'] = lambda f: utvo.utv_retract(f, ucenters, uv)[:2]
-                functions['utv_to_ut3'] = lambda f: ut3_masking.ut3_apply_masks(utvo.utv_to_ut3(f, uv))   # the end cores are at slots not real
+                functions['utv_to_ut3'] = lambda f: masked_chain(utvo.utv_to_ut3(f, uv))   # the end cores are at slots not real
             for name, f in functions.items():
                 with self.subTest(case=case, function=name):
                     self.assert_same(f, uframe, junk, name)
@@ -228,7 +227,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
             }
             if len(CASES[case][0]) > 1:
                 functions['utv_retract'] = lambda f: utvo.utv_retract(f, ucenters, uv)[:2]
-                functions['utv_to_ut3'] = lambda f: ut3_masking.ut3_apply_masks(utvo.utv_to_ut3(f, uv))
+                functions['utv_to_ut3'] = lambda f: masked_chain(utvo.utv_to_ut3(f, uv))
             for name, f in functions.items():
                 with self.subTest(case=case, function=name):
                     self.assert_same(f, uframe, ujunk, name)
@@ -270,8 +269,8 @@ class TestThePointFromItsCenters(unittest.TestCase):
                 np.testing.assert_allclose(t3c.t3_to_dense(fvo.fv_point_cores(frame, centers)), X,
                                            atol=1e-10 * np.abs(X).max())
                 uframe, ucenters = _uniform(frame, centers)
-                shape, *masks = ufm.ufv_point_cores_masks((uframe[4], *uframe[5]))
-                np.testing.assert_allclose(dense_of((*ufo.ufv_point_cores(uframe[:4], ucenters), shape, tuple(masks))), X,
+                masks = ufm.ufv_point_cores_masks(uframe[5])
+                np.testing.assert_allclose(dense_of((*ufo.ufv_point_cores(uframe[:4], ucenters), uframe[4], masks)), X,
                                            atol=1e-10 * np.abs(X).max())
                 coordinates = fvo.fv_point_coordinates(centers)
                 ucoordinates = ufo.ufv_point_coordinates(ucenters)

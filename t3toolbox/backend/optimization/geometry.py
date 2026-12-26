@@ -1210,11 +1210,11 @@ def _uniform_manifold_curvature_data(
     else:
         lift_factors = ufv_operations.ufv_tied_lift_factors(frame_data, centers, curvature_damping, shared_data)
     z = utv_ops.utv_to_ut3(frame_data, tuple(misfit_riemannian_gradient))
-    z = (*ut3_masking.ut3_apply_masks(z), *z[2:])
-    shape, *point_masks = ufv_masking.ufv_point_cores_masks((frame_data[4], *frame_data[5]))
-    point = (*ufv_operations.ufv_point_cores(frame_data[:4], centers), shape, tuple(point_masks))
-    point = (*ut3_masking.ut3_apply_masks(point), *point[2:])
-    z_sweep = ut3_linalg.ut3_precompute_inner_product_sweep(z[:2], point[:2])
+    z = (*ut3_masking.ut3_apply_masks(z[:3], z[3]), z[3])
+    point_masks = ufv_masking.ufv_point_cores_masks(frame_data[5])
+    point = *ufv_operations.ufv_point_cores(frame_data[:4], centers), frame_data[4]
+    point = (*ut3_masking.ut3_apply_masks(point, point_masks), point_masks)
+    z_sweep = ut3_linalg.ut3_precompute_inner_product_sweep(z[:3], point[:3])
     return ManifoldCurvatureData(lift_factors, point, z, z_sweep,
                                  _uniform_lift_sigma_min(lift_factors, frame_data[5]))
 
@@ -1544,7 +1544,7 @@ class UniformManifoldGeometryOps(GeometryOps):
                 frame_data, centers, var_sc,
                 shared_data=aux if aux is not None else self.precompute(frame_data, centers))
         point_tucker_mask, point_tt_mask = self.masks
-        return ut3_operations.ut3_widened(new_x[:2], n=point_tucker_mask.shape[-1], r=point_tt_mask.shape[-1])
+        return ut3_operations.ut3_widened(new_x[:3], n=point_tucker_mask.shape[-1], r=point_tt_mask.shape[-1])[:2]
 
     def inner(
             self,
@@ -1947,9 +1947,10 @@ class UniformManifoldGeometryOps(GeometryOps):
         ``theta_hat`` and the result masked with the masks of that point. The frame is orthonormal, as for the ragged twin."""
         match_types(UniformManifoldGeometryOps.tangential_curvature, locals())
         z, point = curvature_data.z, curvature_data.point
-        masked = lambda pair: ut3_masking.ut3_apply_masks((*pair, *point[2:]))         # shaped like the point's cores
-        return masked(ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep(
-            z[:2], point[:2], masked(core_directions), curvature_data.z_sweep))
+        *_, shape, point_masks = point
+        theta_hat = ut3_masking.ut3_apply_masks((*core_directions, shape), point_masks)
+        curvature = ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep(z[:3], point[:3], theta_hat, curvature_data.z_sweep)
+        return ut3_masking.ut3_apply_masks(curvature, point_masks)[:2]
 
 
 def _uniform_additive_retraction(
@@ -1983,7 +1984,8 @@ def _uniform_additive_retraction(
     n_K = var_sc[0].ndim - point_sc[0].ndim
     xnp, _, _ = get_backend(True, tree_contains_jax(tuple(point_sc) + tuple(var_sc)))
     lift = lambda P: P.reshape(P.shape[:1] + (1,) * n_K + P.shape[1:])   # (d,)+C+... -> (d,)+(1,)*n_K+C+...
-    real = _supercore_real_slots(ut3_masking.ut3_apply_masks, point_sc, statics)
+    shape, masks = statics
+    real = _supercore_real_slots(lambda cores: ut3_masking.ut3_apply_masks((*cores, shape), masks)[:2], point_sc)
     return tuple(xnp.where(lift(m), lift(P) + dP, xnp.zeros((), dtype=dP.dtype))
                  for P, dP, m in zip(point_sc, var_sc, real))
 

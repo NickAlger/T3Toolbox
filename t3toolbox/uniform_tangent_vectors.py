@@ -1077,8 +1077,8 @@ class UT3BasePoint(common.ExplicitEquality):
         >>> print(y.tucker_ranks.tolist(), y.tt_ranks.tolist(), bool(np.allclose(y.to_dense(), x.to_dense())))
         [3, 4, 3] [1, 2, 2, 1] True
         """
-        return ut3._from_cores_and_masks(ufv_operations.ufv_point_cores(self.frame.supercores, self.centers),
-                                         masking.ufv_point_cores_masks((self.frame.shape, *self.frame.masks.data)))
+        return ut3._from_cores_and_masks((*ufv_operations.ufv_point_cores(self.frame.supercores, self.centers), self.frame.shape),
+                                         masking.ufv_point_cores_masks(self.frame.masks.data))
 
     def as_tangent(
             self: Annotated['UT3BasePoint', Spec(frame='F')],

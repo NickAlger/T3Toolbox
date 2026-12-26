@@ -688,9 +688,9 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
     def unstack(self):  # an array-like tree (shaped like the stack) of unstacked objects of this class
         """Unstack over the whole stack into a nested tuple shaped like :py:attr:`stack_shape`; each leaf has the
         masks of its stack element."""
-        return ut3._map_leaf_pairs(lambda cores, masks: type(self)(cores, masks[0], ut3.UT3Masks(*masks[1:])),
-                                   ut3_operations.ut3_unstack(self.coordinates),
-                                   ut3_masking.ut3_unstack_masks((self.shape, *self._full_masks)), len(self.stack_shape))
+        return ut3._map_leaf_pairs(lambda v, masks: type(self)(v[:2], v[2], ut3.UT3Masks(*masks)),
+                                   ut3_operations.ut3_unstack((*self.coordinates, self.shape)),
+                                   ut3_masking.ut3_unstack_masks(self._full_masks), len(self.stack_shape))
 
     @classmethod
     def stack(
@@ -703,8 +703,9 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
         key = lambda v: (tuple(np.shape(c) for c in v.coordinates), v.shape)
         if any(key(v) != key(leaves[0]) for v in leaves[1:]):
             raise ValueError('%s.stack: every leaf must have the same padded shapes, mode sizes and stack' % cls.__name__)
-        shape, *masks = ut3_masking.ut3_stack_masks(_leaves_map(tree, None, lambda v: (v.shape, *v._full_masks)))
-        return cls(ut3_operations.ut3_stack(_leaves_map(tree, None, lambda v: v.coordinates)), shape, ut3.UT3Masks(*masks))
+        *coordinates, shape = ut3_operations.ut3_stack(_leaves_map(tree, None, lambda v: (*v.coordinates, v.shape)))
+        masks = ut3_masking.ut3_stack_masks(_leaves_map(tree, None, lambda v: v._full_masks))
+        return cls(tuple(coordinates), shape, ut3.UT3Masks(*masks))
 
 
     _ragged_class = None   # the ragged twin, set on the subclasses

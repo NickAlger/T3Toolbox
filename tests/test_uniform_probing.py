@@ -829,7 +829,7 @@ class TestTransposeOutputHygiene(unittest.TestCase):
 
     def _assert_needs_the_masks(self, op, dirty, ind):
         """The negative control: where the method masks nothing, neither on entry nor on exit, (c) fails on the garbage."""
-        with unittest.mock.patch.object(ut3_masking, 'ut3_apply_masks', lambda x: tuple(x[:2])), \
+        with unittest.mock.patch.object(ut3_masking, 'ut3_apply_masks', lambda cores, masks: cores), \
                 unittest.mock.patch.object(ufv_masking, 'ufv_apply_frame_masks', lambda frame: tuple(frame[:4])), \
                 unittest.mock.patch.object(ufv_masking, 'ufv_apply_coordinates_masks', lambda c, shape, masks: tuple(c)):
             unmasked = op(dirty)

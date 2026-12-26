@@ -432,8 +432,8 @@ class TestSweepCarriesItsBoundary(_Case):
         z = self.gappy_sum((4, 5, 6), (2, 3, 2), (2, 3, 3, 2), ())
         directions = (self.rng.standard_normal(theta.tucker_supercore.shape),
                       self.rng.standard_normal(theta.tt_supercore.shape))
-        cores = z.apply_masks().supercores, theta.apply_masks().supercores
-        masked_directions = ut3_masking.ut3_apply_masks((*directions, *theta.data[2:]))
+        cores = z.apply_masks().data[:3], theta.apply_masks().data[:3]
+        masked_directions = ut3_masking.ut3_apply_masks((*directions, theta.shape), theta.masks.data)
         for left, right in self.boundary_choices(theta):
             with self.subTest(left=_kind(left), right=_kind(right)):
                 sweep = ut3_linalg.ut3_precompute_inner_product_sweep(*cores, *_wide_between(z, theta, left, right))

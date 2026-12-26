@@ -91,18 +91,17 @@ def ut3_to_dense(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],
         left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
-        shape:           Optional[Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')]] = None,  # each at most N; None: N in every mode
 ) -> Annotated[NDArray, Spec(shape='C+[(r,) if left_open]+(N[0],...,N[d-1])+[(r,) if right_open]')]:
-    """The dense tensor of a uniform Tucker tensor train, with its boundary legs closed or open as given: on the whole box, ``N`` in
-    every mode, or its corner of size ``shape``.
+    """The dense tensor of a uniform Tucker tensor train, of its ``shape``, with its boundary legs closed or open as given.
 
-    The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_conversions.t3_to_dense`. Every slot is real here, so ``'ones'`` is
-    ones on all ``r`` slots of a leg, and an open leg is an axis of that width. For a uniform T3 with masks, mask its supercores first
-    (:py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks`), and give its ``shape``: entries of a closing vector at slots
-    that are not real then do not matter, and an open leg is zero there. See :doc:`/boundary_legs`.
+    The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_conversions.t3_to_dense`. Every slot of the Tucker and TT edges is real
+    here, so ``'ones'`` is ones on all ``r`` slots of a leg, and an open leg is an axis of that width. For a uniform T3 with masks, mask it
+    first (:py:func:`~t3toolbox.backend.algebra.ut3_masking.ut3_apply_masks`): entries of a closing vector at slots that are not real
+    then do not matter, and an open leg is zero there. See :doc:`/boundary_legs`.
 
     Under ``jax.jit``, close over ``shape`` and the masks, which are constants, and trace the supercores.
 
@@ -116,26 +115,21 @@ def ut3_to_dense(
     >>> np.random.seed(0)
     >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)))
     >>> tk, tt, shape, masks = x.data
-    >>> cores = ut3_apply_masks(x.data)
-    >>> print(ut3_to_dense(cores).shape, ut3_to_dense(cores, shape=shape).shape)
-    (6, 6, 6) (4, 5, 6)
-    >>> dense = jax.jit(lambda tk, tt: ut3_to_dense(ut3_apply_masks((tk, tt, shape, masks)), shape=shape))
+    >>> print(tk.shape, ut3_to_dense(ut3_apply_masks((tk, tt, shape), masks)).shape)       # stored 6 wide in every mode
+    (3, 3, 6) (4, 5, 6)
+    >>> dense = jax.jit(lambda tk, tt: ut3_to_dense(ut3_apply_masks((tk, tt, shape), masks)))
     >>> print(np.allclose(dense(tk, tt), x.to_dense(), atol=1e-5))
     True
     """
     s = match_types(ut3_to_dense, locals())
-    tk, tt = cores
+    tk, tt, shape = cores
     N, r = tk.shape[-1], tt.shape[-1]
-    if shape is not None and max(shape) > N:
+    if max(shape) > N:
         raise ValueError('ut3_to_dense: shape=%s does not fit in the padded mode width N=%d' % (tuple(shape), N))
     every_slot = np.ones(s['C'] + (r,), dtype=bool)
     b_L = ut3_masking.ut3_boundary_vector(left_boundary, every_slot, 'left', tt)         # these check the lengths
     b_R = ut3_masking.ut3_boundary_vector(right_boundary, every_slot, 'right', tt)
-    T = t3_conversions.t3_to_dense_chain(tk, tt, b_L, b_R)                               # C+[(r,)]+(N,)*d+[(r,)]
-    if shape is None:
-        return T
-    lead = len(s['C']) + (1 if isinstance(b_L, str) else 0)                              # the stack, and an open left leg
-    return T[(slice(None),) * lead + tuple(slice(0, Ni) for Ni in shape)]
+    return t3_conversions.t3_to_dense_chain([B[..., :Ni] for B, Ni in zip(tk, shape)], list(tt), b_L, b_R)
 
 
 def ut3_corewise_from_t3(

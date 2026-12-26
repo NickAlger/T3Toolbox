@@ -18,31 +18,32 @@ from t3toolbox.backend.algebra.ranks import compute_minimal_ranks
 
 
 def as_object(data, frame=None):
-    """The object that raw data is, told by its layout: ``(tucker_cores, tt_cores)``, two supercores alone among them;
-    ``(tucker_supercore, tt_supercore, shape, masks)``; ``(shape, tucker_edge_mask, tt_edge_mask)``, the zero T3 on those masks; ``(shape,)`` and a frame's four masks, the zero frame on them; a frame's four stores, with ``shape`` and masks if uniform; or, given the ``frame``'s data, coordinates at it. An
+    """The object that raw data is, told by its layout: ``(tucker_cores, tt_cores)``; ``(tucker_supercore, tt_supercore, shape)``, every other slot real;
+    ``(tucker_supercore, tt_supercore, shape, masks)``; a T3's two masks alone, the zero T3 on them, or a frame's four, the zero frame, with modes as large as the Tucker width; a frame's four stores, with ``shape`` and masks if uniform; or, given the ``frame``'s data, coordinates at it. An
     object as it is."""
     if not isinstance(data, (tuple, list)):
         return data
     if len(data) == 2 and frame is not None:
         frame = as_object(frame)
         return (bvf.T3Tangent if isinstance(frame, bvf.T3Frame) else ubv.UT3Tangent)(frame, tuple(data))
+    masks = getattr(data[0], 'dtype', None) == bool
+    if len(data) == 2 and masks:
+        (tkm, ttm), n, r = data, data[0].shape[-1], data[1].shape[-1]
+        return ut3.UniformTuckerTensorTrain(np.zeros(tkm.shape + (n,)), np.zeros(tkm.shape[:-1] + (r, n, r)), (n,) * len(tkm), ut3.UT3Masks(tkm, ttm))
     if len(data) == 2:
         return t3.TuckerTensorTrain(*map(tuple, data))
     if len(data) == 3:
-        shape, tkm, ttm = data
-        n, r = tkm.shape[-1], ttm.shape[-1]
-        return ut3.UniformTuckerTensorTrain(np.zeros(tkm.shape + (max(shape),)), np.zeros(tkm.shape[:-1] + (r, n, r)), shape, ut3.UT3Masks(tkm, ttm))
+        return t3.TuckerTensorTrain(tuple(B[..., :N] for B, N in zip(data[0], data[2])), tuple(data[1]))
     if len(data) == 4 and isinstance(data[0], (tuple, list)):
         return bvf.T3Frame(*data)
+    if len(data) == 4 and masks:
+        (nD, nU, rL, rR), C = (m.shape[-1] for m in data), data[0].shape[:-1]
+        stores = [np.zeros(C + core) for core in ((nD, nD), (rL, nU, rR), (rL, nD, rL), (rR, nD, rR))]
+        return ubv.UT3Frame(*stores, (nD,) * len(data[0]), ubv.UT3FrameMasks(*data))
     if len(data) == 4:
         return ut3.UniformTuckerTensorTrain(*data[:3], ut3.UT3Masks(*data[3]))
     if len(data) == 6:
         return ubv.UT3Frame(*data[:5], ubv.UT3FrameMasks(*data[5]))
-    if len(data) == 5:
-        shape, *masks = data
-        (nD, nU, rL, rR), C, N = (m.shape[-1] for m in masks), masks[0].shape[:-1], max(shape)
-        stores = [np.zeros(C + core) for core in ((nD, N), (rL, nU, rR), (rL, nD, rL), (rR, nD, rR))]
-        return ubv.UT3Frame(*stores, shape, ubv.UT3FrameMasks(*masks))
     raise LookupError('data of %d parts: which object it is, is not known here' % len(data))
 
 

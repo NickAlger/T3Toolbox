@@ -69,7 +69,7 @@ import _curvature_oracles as oracles
 import t3toolbox.backend.sampling.probing as probing
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
-from _masking_caller import dense_of, inner_product_derivative
+from _masking_caller import dense_of, inner_product_derivative, masked_chain
 import _fits as F                   # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
 
 # Per case: the ragged structures of the stack elements (one -> C = (); two, of different ranks -> C = (2,)).
@@ -166,7 +166,7 @@ def _garbage(sc, masked, scale=1e3, seed=0):
 
 
 def _padding_indicator_ut3(sc_pair, shape, masks):
-    ones = ut3mask.ut3_apply_masks((np.ones_like(sc_pair[0]), np.ones_like(sc_pair[1]), shape, masks))
+    ones = ut3mask.ut3_apply_masks((np.ones_like(sc_pair[0]), np.ones_like(sc_pair[1]), shape), masks)[:2]
     return tuple(np.asarray(o) for o in ones)
 
 
@@ -409,7 +409,7 @@ class TestUniformLift(unittest.TestCase):
                         Lv = utvo.utv_corewise_lift(uframe, v, ulf)
                         LTy = utvo.utv_corewise_lift_transpose(uframe, y, ulf)
                         mv = ufm.ufv_apply_coordinates_masks(v, shape, vmasks)
-                        my = ut3mask.ut3_apply_masks(y + _theta_data(uframe)[2:])
+                        my = masked_chain(y + _theta_data(uframe)[2:])[:2]
                         axes = lambda a: (0,) + tuple(range(1 + len(KC), a.ndim))
                         lhs = sum(np.sum(a * b, axis=axes(a)) for a, b in zip(Lv[:2], my))
                         rhs = sum(np.sum(a * b, axis=axes(a)) for a, b in zip(mv, LTy[:2]))
@@ -460,8 +460,8 @@ class TestUniformInnerProductTwoHole(unittest.TestCase):
                     again = inner_product_derivative(dZ, dTH, D)
                     self.assertTrue(all(np.array_equal(a, b) for a, b in zip(out, again)), 'garbage leaked')
                     if n == 1 and not K and len(structs[0][0]) > 1:      # negative control: the mask matters
-                        bare = ut3la.ut3_inner_product_corewise_hessian(ut3mask.ut3_apply_masks(Z), ut3mask.ut3_apply_masks(TH), D)
-                        masked = ut3mask.ut3_apply_masks(bare + TH[2:])
+                        bare = ut3la.ut3_inner_product_corewise_hessian(masked_chain(Z), masked_chain(TH), (*D, TH[2]))
+                        masked = ut3mask.ut3_apply_masks(bare, TH[3])
                         self.assertFalse(np.allclose(masked[1], out[1]), 'an unmasked direction went unnoticed')
 
 
@@ -543,8 +543,8 @@ class TestUniformPlainKindsTwoHole(unittest.TestCase):
         rng = np.random.default_rng(91)
         W = 7
         for kind in _PLAIN_KINDS:
-            hess = lambda x, s, c, D: ut3mask.ut3_apply_masks(_PLAIN_UNIFORM[kind](
-                ut3mask.ut3_apply_masks(x), s, c, ut3mask.ut3_apply_masks(D + x[2:])) + x[2:])         # as the frontend calls it
+            hess = lambda x, s, c, D: masked_chain(_PLAIN_UNIFORM[kind](
+                masked_chain(x)[:2], s, c, masked_chain(D + x[2:])[:2]) + x[2:])[:2]         # as the frontend calls it
             ragged_hess = _plain_ragged_hessian(kind)
             for name in _CASES:
                 for K in _KS:
@@ -1359,7 +1359,7 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                         Lv = utvo.utv_corewise_lift(uframe, v, ulf)
                         LTy = utvo.utv_corewise_lift_transpose(uframe, y, ulf)
                         mv = ufm.ufv_apply_coordinates_masks(v, shape, vmasks)
-                        my = ut3mask.ut3_apply_masks(y + _theta_data(uframe)[2:])
+                        my = masked_chain(y + _theta_data(uframe)[2:])[:2]
                         axes = lambda a: (0,) + tuple(range(1 + len(KC), a.ndim))
                         lhs = sum(np.sum(a * b, axis=axes(a)) for a, b in zip(Lv[:2], my))
                         rhs = sum(np.sum(a * b, axis=axes(a)) for a, b in zip(mv, LTy[:2]))

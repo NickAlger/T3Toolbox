@@ -935,7 +935,7 @@ def require_pads_cover(
 
 
 def _supercore_real_slots(
-        apply_masks:  Callable,           # ut3_apply_masks, ufv_apply_frame_masks, or one taking the supercores alone
+        apply_masks:  Callable,           # ufv_apply_frame_masks, or one taking the supercores alone
         supercores:   Sequence[NDArray],  # the supercores (numpy, jax or tracers: only their shapes are read)
         statics:      Tuple = (),         # (shape, masks): the rest of the .data that apply_masks takes
 ) -> Tuple[NDArray, ...]:  # HOST bool, one per supercore, its shape: True on the real slots

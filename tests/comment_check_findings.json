@@ -75,6 +75,7 @@
   "t3toolbox.backend.algebra.ut3_operations:ut3_narrowed": "intended: the same real slots at other padded widths, so new masks",
   "t3toolbox.backend.algebra.ut3_operations:ut3_pushforward": "intended: the ranks double; the note says it, the language has no arithmetic",
   "t3toolbox.backend.algebra.ut3_operations:ut3_pushforward_on_point_legs": "intended: as the chain it is made from; only the two end masks differ, and the note says how",
+  "t3toolbox.backend.algebra.ut3_operations:ut3_reverse": "intended: the mode sizes in the other order, M[i] = N[d-1-i]; the note says it, the language has no d-1-i",
   "t3toolbox.backend.algebra.ut3_orthogonalization:_rebased_bond_masks": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
   "t3toolbox.backend.algebra.ut3_orthogonalization:down_orthogonalize_tucker_supercores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
   "t3toolbox.backend.algebra.ut3_orthogonalization:up_orthogonalize_tt_supercores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",

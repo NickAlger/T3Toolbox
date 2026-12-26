@@ -763,7 +763,7 @@ class TestTheUniformTwins(unittest.TestCase):
 
     def masked(self, arrays):
         """The point's supercores, a direction or a transpose, masked with the point's masks."""
-        return ut3m.ut3_apply_masks((*arrays, *self.xu.data[2:]))
+        return ut3m.ut3_apply_masks((*arrays, self.xu.shape), self.xu.masks.data)[:2]
 
     def masked_coordinates(self, arrays):
         masks = masking.ufv_coordinate_masks_over_stack(self.uf.data[5], self.uf.stack_shape, arrays[0].shape[1:-2])

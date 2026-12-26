@@ -791,7 +791,8 @@ def ut3_weighted_norm(
     """
     match_types(ut3_weighted_norm, locals(),
                 notes={'weights': "The weights' edges are the edges of x, so their padding and masks are the same."})
-    weighted = ut3_masking.ut3_apply_masks(ut3_absorb_weights(x, weights))
+    weighted = ut3_absorb_weights(x, weights)
+    weighted = ut3_masking.ut3_apply_masks(weighted[:3], weighted[3])
     return ut3_linalg.ut3_norm(weighted, use_orthogonalization=use_orthogonalization)
 
 

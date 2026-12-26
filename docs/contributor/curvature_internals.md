@@ -176,7 +176,7 @@ the masks decide the answer: an unmasked `θ̂` corrupts the real block by 2.6e3
 The point in the uniform curvature data has the cores `ufv_point_cores(frame, centers)` and the masks `ufv_point_cores_masks`: the **frame's** down and left
 masks (the right mask at bond `d`), not the point's own, which are a strict superset at TT slack, and `θ`, `θ̂`
 and the result are masked with them, by the geometry (`curvature_precompute`, `tangential_curvature`): the `ut3_inner_product_corewise_*`
-functions take supercores alone. The
+functions take no masks. The
 uniform lift factors clip each block at its real dimensions; padded singular values are exactly 0.
 
 ### Flat slots

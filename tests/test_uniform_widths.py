@@ -91,8 +91,7 @@ def _dense(cores):
 
 def _widened(x, n=None, r=None):
     """The raw data of a uniform T3 at larger widths: its supercores and its masks widened."""
-    shape, *masks = ut3_masking.ut3_widened_masks((x[2], *x[3]), n=n, r=r)
-    return ut3_operations.ut3_widened(x[:2], n=n, r=r) + (shape, tuple(masks))
+    return (*ut3_operations.ut3_widened(x[:3], n=n, r=r), ut3_masking.ut3_widened_masks(x[3], n=n, r=r))
 
 
 class TestWidths(unittest.TestCase):
@@ -289,8 +288,7 @@ class TestAugmentedFrameWidths(unittest.TestCase):
                 self.assertLessEqual(np.linalg.norm(gram - np.diag(real.astype(float))), 1e-12)
         if centers is None:
             centers = uniform_augmented_frames.ufv_augmented_centers(old_centers, old_masks, frame)
-        shape, *point_masks = ufv_masking.ufv_point_cores_masks((frame[4], *frame[5]))
-        point = ufv_operations.ufv_point_cores(frame[:4], centers) + (shape, tuple(point_masks))
+        point = (*ufv_operations.ufv_point_cores(frame[:4], centers), frame[4], ufv_masking.ufv_point_cores_masks(frame[5]))
         got = [_dense(cores) for cores in _elements(point)]
         for a, b in zip(got, [_dense(cores) for cores in _elements(x)]):
             self.assertLessEqual(np.linalg.norm(a - b), 1e-12 * np.linalg.norm(b))

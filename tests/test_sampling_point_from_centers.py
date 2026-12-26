@@ -347,7 +347,7 @@ class TestTheUniformLift(unittest.TestCase):
         uv = ufc.t3coordinates_to_ut3coordinates(v, **widths)
         lift_factors = ufo.ufv_lift_factors(uframe, ucenters, 0.0)
         dB, dG = utvo.utv_corewise_lift(uframe, uv, lift_factors)
-        tucker_mask, tt_mask = ufm.ufv_point_cores_masks((uframe[4], *uframe[5]))[1:]
+        tucker_mask, tt_mask = ufm.ufv_point_cores_masks(uframe[5])
         np.testing.assert_array_equal(np.any(dG != 0, axis=(-3, -2)) <= tt_mask[1:], True)    # zero off its masks:
         np.testing.assert_array_equal(np.any(dG != 0, axis=(-2, -1)) <= tt_mask[:-1], True)   #   each leg of Gdot,
         np.testing.assert_array_equal(np.any(dG != 0, axis=(-3, -1)) <= tucker_mask, True)

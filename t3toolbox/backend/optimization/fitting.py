@@ -537,8 +537,8 @@ def _masked_cores(
     """``cores`` (a direction in the point's cores, or a covector), zero outside the real slots of the point."""
     shape, masks = frame[-2:]
     if len(frame) == 6:
-        shape, *masks = ufv_masking.ufv_point_cores_masks((shape, *masks))
-    return ut3_masking.ut3_apply_masks((*cores, shape, tuple(masks)))
+        masks = ufv_masking.ufv_point_cores_masks(masks)
+    return ut3_masking.ut3_apply_masks((*cores, shape), masks)[:2]
 
 
 def _masked_data(
@@ -664,7 +664,8 @@ def fit_variables(
         coordinates = None
     uniform, sample, full_weight, with_masks = is_ndarray(frame[0]), batch.sample, batch.full_weight, frame
     if uniform:                                         # the engine takes every slot as real: what goes in is masked
-        frame = (ufv_masking.ufv_apply_frame_masks if call == 'manifold' else ut3_masking.ut3_apply_masks)(with_masks)
+        frame = (ufv_masking.ufv_apply_frame_masks(with_masks) if call == 'manifold' else
+                 ut3_masking.ut3_apply_masks(with_masks[:3], with_masks[3])[:2])
         centers = None if centers is None else _masked_coordinates(with_masks, centers)
         coordinates = None if coordinates is None else _masked_coordinates(with_masks, coordinates)
         core_directions = None if core_directions is None else _masked_cores(with_masks, core_directions)

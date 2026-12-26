@@ -18,7 +18,7 @@ w = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 6, 6, 1))
 x = t3_to_ut3(w.data)
 
 def dense(x):  # the tensor of raw data x
-    return ut3_to_dense(ut3_apply_masks(x), shape=x[2])
+    return ut3_to_dense(ut3_apply_masks(x[:3], x[3]))
 
 X = dense(x)
 

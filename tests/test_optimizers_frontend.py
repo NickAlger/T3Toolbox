@@ -344,7 +344,7 @@ class TestFrontendUniformOptimizers(unittest.TestCase):
         clean, _ = topt.newton_cg(t3m.MANIFOLD, self.ubatch, self.uX0, regularizer=R,
                                   max_newton=20)
         tk, tt, shape, masks_tuple = self.uX0.data
-        onem = ut3mask.ut3_apply_masks((np.ones_like(tk), np.ones_like(tt), shape, masks_tuple))
+        onem = ut3mask.ut3_apply_masks((np.ones_like(tk), np.ones_like(tt), shape), masks_tuple)
         uX0g = ut3.UniformTuckerTensorTrain(np.asarray(tk) + 1e6 * (1.0 - np.asarray(onem[0])),
                                             np.asarray(tt) + 1e6 * (1.0 - np.asarray(onem[1])), shape, self.uX0.masks)
         dirty, _ = topt.newton_cg(t3m.MANIFOLD, self.ubatch, uX0g, regularizer=R, max_newton=20)

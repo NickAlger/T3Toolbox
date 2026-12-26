@@ -129,7 +129,7 @@ def ut3_orthogonal_representations(
     if already_left_orthogonal:                      # no sweep re-bases the bonds first, and the next one reads prefixes
         data = ut3_masking._real_slots_first(data)
     tk_sc, tt_sc, shape, (tkm, ttm) = data
-    masked_tk, masked_tt = ut3_masking.ut3_apply_masks(data)   # zero the garbage before the SVD sweep
+    masked_tk, masked_tt, _ = ut3_masking.ut3_apply_masks(data[:3], data[3])   # zero the garbage before the SVD sweep
 
     # fv_conversions.t3_orthogonal_representations is polymorphic (accepts uniform supercores) and
     # SVD-based; uniform_masks makes every SVD in the sweep PAD-SAFE (at a numerically

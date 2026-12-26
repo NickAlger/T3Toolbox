@@ -25,8 +25,8 @@ xn = tuple(np.asarray(a) for a in xj[:-2]) + xj[-2:]  # back to numpy
 print(tree_contains_jax(xn))
 
 shape, masks = xj[2], xj[3]
-X = ut3_to_dense(ut3_apply_masks(x), shape=x[2])
-norm_jit = jax.jit(lambda tucker, tt: ut3_norm(ut3_apply_masks((tucker, tt, shape, masks))))
+X = ut3_to_dense(ut3_apply_masks(x[:3], x[3]))
+norm_jit = jax.jit(lambda tucker, tt: ut3_norm(ut3_apply_masks((tucker, tt, shape), masks)))
 print(np.isclose(norm_jit(xj[0], xj[1]), np.linalg.norm(X), rtol=1e-5))
 
 try:

@@ -18,17 +18,17 @@ x = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))).data
 y = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))).data
-(_, _, shape, masks_x), (_, _, _, masks_y) = x, y
-x, y = ut3_apply_masks(x), ut3_apply_masks(y)  # the supercores alone, zero outside the real slots
-X, Y = ut3_to_dense(x, shape=shape), ut3_to_dense(y, shape=shape)
+masks_x, masks_y = x[3], y[3]
+x, y = ut3_apply_masks(x[:3], masks_x), ut3_apply_masks(y[:3], masks_y)  # zero outside the real slots
+X, Y = ut3_to_dense(x), ut3_to_dense(y)
 
-print(np.allclose(ut3_to_dense(ut3_linalg.ut3_direct_sum(x, y), shape=shape), X + Y))
-print(np.allclose(ut3_to_dense(ut3_linalg.ut3_direct_sum(x, ut3_linalg.ut3_scale(y, -1.0)), shape=shape), X - Y))
+print(np.allclose(ut3_to_dense(ut3_linalg.ut3_direct_sum(x, y)), X + Y))
+print(np.allclose(ut3_to_dense(ut3_linalg.ut3_direct_sum(x, ut3_linalg.ut3_scale(y, -1.0))), X - Y))
 print(np.isclose(ut3_linalg.ut3_inner(x, y), np.sum(X * Y)))
 print(np.isclose(ut3_linalg.ut3_norm(x), np.linalg.norm(X)))
 
 s = ut3_operations.ut3_squash_tails(ut3_linalg.ut3_direct_sum(x, y))  # the sum, its boundary TT ranks 1 again
-_, *masks = ut3_masking.ut3_squash_tails_masks(ut3_masking.ut3_direct_sum_masks((shape, *masks_x), (shape, *masks_y)))
-z, tucker_singular_values, tt_singular_values = ut3_svd.ut3svd((*s, shape, tuple(masks)), max_tucker_ranks=4, max_tt_ranks=3)
+masks = ut3_masking.ut3_squash_tails_masks(ut3_masking.ut3_direct_sum_masks(masks_x, masks_y))
+z, tucker_singular_values, tt_singular_values = ut3_svd.ut3svd((*s, masks), max_tucker_ranks=4, max_tt_ranks=3)
 print(z[0].shape, z[1].shape)  # the two supercores, at the widths of the sum
 print(z[3][0].sum(axis=-1), z[3][1].sum(axis=-1))  # the ranks

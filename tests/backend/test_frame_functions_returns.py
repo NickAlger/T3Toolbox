@@ -61,7 +61,7 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
                                   (ufvo.ufv_squash_tails, ufvo.ufv_squash_tails(data))):
                 self._check(function, ubv._frame_of(out))
             self.assertEqual(['prefix masks'], _stated(ufvm.ufv_point_cores_masks))
-            _, *masks = ufvm.ufv_point_cores_masks((data[4], *data[5]))
+            masks = ufvm.ufv_point_cores_masks(data[5])
             self.assertFalse(any(np.any(m[..., 1:] & ~m[..., :-1]) for m in masks))
 
     def test_the_zero_point_frames(self):

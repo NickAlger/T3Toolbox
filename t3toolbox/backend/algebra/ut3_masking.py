@@ -5,7 +5,7 @@
 """The plain-ut3 mask layer: build, validate, apply.
 
 ``ut3_make_masks`` and ``ut3_apply_masks``; the ``ut3_<verb>_masks``, each what an operation of
-:py:mod:`~t3toolbox.backend.algebra.ut3_operations` or :py:mod:`~t3toolbox.backend.algebra.ut3_linalg` does to ``masks = (shape, tucker_edge_mask, tt_edge_mask)``; ``ut3_boundary_vector``, which masks a boundary argument
+:py:mod:`~t3toolbox.backend.algebra.ut3_operations` or :py:mod:`~t3toolbox.backend.algebra.ut3_linalg` does to ``masks = (tucker_edge_mask, tt_edge_mask)``, the real slots of the internal edges (the mode sizes are the T3's ``shape``, not a mask); ``ut3_boundary_vector``, which masks a boundary argument
 (``docs/boundary_legs.md``) with an end mask; ``ut3_require_same_slots``, which refuses two legs that do not fit, for a caller about to join them. (The jit tracer guard ``require_concrete_masks`` is
 infrastructure and lives in ``common``, beside the ``ValueHashedMasks`` mixin -- the two halves of the
 uniform mask-representation contract, shared by every uniform object's masks.)
@@ -59,8 +59,8 @@ def ut3_make_masks(
 
     Slot ``j`` of an edge is marked real iff ``j < rank`` -- the canonical prefix form
     (``docs/uniform_masks_vs_ranks.md``). The rank masks carry the stack, so each stack element may
-    declare its own ranks (the variety -- see ``docs/uniform_ranks_and_varieties.md``). The physical
-    ``shape`` is a separate static int tuple (not a mask), held alongside these in ``.data`` slot 2.
+    declare its own ranks (the variety -- see ``docs/uniform_ranks_and_varieties.md``). The mode sizes are
+    no mask: ``shape`` is a static int tuple, part of the T3, in ``.data`` slot 2.
 
     Masks are STRUCTURE, so this builder emits **numpy (host)** arrays via ``np`` regardless of whether
     the supercores are jax -- the ``np.*`` here is intentional and jit-required (a jax mask becomes a
@@ -75,47 +75,52 @@ def ut3_make_masks(
     return tucker_edge_mask, tt_edge_mask
 
 
+def _read_through_shape(
+        array:  Annotated[NDArray, Spec(shape='(d,)+S+(N,)', real='(N[i],)')],  # its last axis the mode axis: a Tucker supercore, S = C+(n,)
+        shape:  Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+) -> Annotated[NDArray, Spec(shape='(d,)+S+(N,)', real='(N[i],)')]:  # zero past each mode's size; the array itself if there is no such slot
+    """How a function reads an array along its mode axis, where what is stored past the mode sizes could reach a result: a contraction
+    over the modes, an orthogonalization, a norm. The mask is static, made from the integers ``shape``."""
+    match_types(_read_through_shape, locals())
+    N = array.shape[-1]
+    if min(shape) == N:
+        return array
+    xnp, _, _ = get_backend(True, is_jax_ndarray(array))
+    return xnp.einsum('d...N,dN->d...N', array, prefix_mask(shape, N))
+
+
 def ut3_apply_masks(
-        x: Tuple[
+        cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
             Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Sequence[int], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         ],  # supercores with a stack K in front of the masks' C are masked alike over K
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+        ],
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
 ]:
-    """Zero the padded ("garbage") regions of the supercores by multiplying through the edge masks.
+    """The chain with its supercores zero at the slots of the Tucker and TT edges that are not real, as a function of the chain, which knows
+    no masks, is to be given it. The Tucker supercore is read through ``shape`` on the way.
+
+    For a T3's ``.data``, ``ut3_apply_masks(x[:3], x[3])``. A direction or a gradient is masked in the same way, with ``shape`` beside it.
 
     The mask chokepoint: every mask-using op masks on entry, so the refusal of a traced mask here covers the whole layer.
     ``xnp.einsum`` on the supercore with the numpy mask as a constant operand is fine (jax promotes it).
-    The physical ``shape_mask`` is reconstructed on the host from the static ``shape`` ints (``np``, never
-    ``jnp`` -- a traced mask breaks the layer; see ``docs/contributor/uniform_pytree_composition.md``).
     """
     match_types(ut3_apply_masks, locals())
-    tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask) = x
-    use_jax = tree_contains_jax((tucker_supercore, tt_supercore))
-    xnp, _, _ = get_backend(True, use_jax)
-
-    N = tucker_supercore.shape[-1]
-    shape_mask = prefix_mask(shape, N)  # (d, N) HOST bool, reconstructed from the static shape ints
-
-    masked_tucker_supercore = xnp.einsum(
-        'd...nN,d...n,dN->d...nN',
-        tucker_supercore, tucker_edge_mask, shape_mask,
-    )
+    (tucker_supercore, tt_supercore, shape), (tucker_edge_mask, tt_edge_mask) = cores, masks
+    xnp, _, _ = get_backend(True, tree_contains_jax((tucker_supercore, tt_supercore)))
+    masked_tucker_supercore = xnp.einsum('d...nN,d...n->d...nN', _read_through_shape(tucker_supercore, shape), tucker_edge_mask)
     masked_tt_supercore = xnp.einsum(
         'd...lnr,d...l,d...n,d...r->d...lnr',
         tt_supercore, tt_edge_mask[:-1], tucker_edge_mask, tt_edge_mask[1:],
     )
-    return masked_tucker_supercore, masked_tt_supercore
+    return masked_tucker_supercore, masked_tt_supercore, shape
 
 
 def ut3_boundary_vector(
@@ -207,7 +212,6 @@ def _segment_sites(
 
 def ut3_widened_masks(
         masks: Tuple[
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
@@ -215,7 +219,6 @@ def ut3_widened_masks(
         r:  Optional[int] = None,  # the TT width of the result,     at least the present one (None: the present one)
 ) -> Annotated[
     Tuple[
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
         Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
     ],
@@ -223,16 +226,15 @@ def ut3_widened_masks(
 ]:  # m = n, q = r, the widths that are asked for; the same real slots
     """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_widened`: the new slots of every edge are not real."""
     match_types(ut3_widened_masks, locals())
-    shape, tkm, ttm = masks
+    tkm, ttm = masks
     n0, r0 = tkm.shape[-1], ttm.shape[-1]
     n, r = _wider('ut3_widened_masks', n, r, n0, r0)
-    return (shape, np.pad(tkm, ((0, 0),) * (tkm.ndim - 1) + ((0, n - n0),)),
+    return (np.pad(tkm, ((0, 0),) * (tkm.ndim - 1) + ((0, n - n0),)),
             np.pad(ttm, ((0, 0),) * (ttm.ndim - 1) + ((0, r - r0),)))
 
 
 def ut3_segment_masks(
         masks: Tuple[
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
@@ -240,25 +242,23 @@ def ut3_segment_masks(
         stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
 ) -> Annotated[
     Tuple[
-        Annotated[Tuple[int, ...], Spec(name='shape',            len='e')],
         Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(e,)+C+(n,)',   value='mm')],
         Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(e+1,)+C+(r,)', value='mq')],
     ],
     Spec(properties='minimal ranks if masks, prefix masks if masks')
-]:  # e = stop - start; shape[i] = N[start+i], mm[i] = mn[start+i], mq[i] = mr[start+i]
-    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_segment`: the Tucker mask and ``shape`` at the sites
+]:  # e = stop - start; mm[i] = mn[start+i], mq[i] = mr[start+i]
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_segment`: the Tucker mask at the sites
     ``start, ..., stop - 1``, the TT mask at the bonds ``start, ..., stop``."""
     s = match_types(ut3_segment_masks, locals())
-    shape, tkm, ttm = masks
+    tkm, ttm = masks
     sites = _segment_sites(s['d'], start, stop)
-    return tuple(shape[sites.start:sites.stop]), tkm[sites.start:sites.stop], ttm[sites.start:sites.stop + 1]
+    return tkm[sites.start:sites.stop], ttm[sites.start:sites.stop + 1]
 
 
 def ut3_concatenate_masks(
-        pieces: Sequence[Tuple[Sequence[int], NDArray, NDArray]],  # each (shape, tucker_edge_mask, tt_edge_mask), in order, with one stack
-                                                                   #   and one n, r; seam masks equal slot by slot
+        pieces: Sequence[Tuple[NDArray, NDArray]],  # each (tucker_edge_mask, tt_edge_mask), in order, with one stack and one n, r; seam
+                                                    #   masks equal slot by slot
 ) -> Tuple[
-    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
     Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
     Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
 ]:  # the masks of the joined chain
@@ -273,12 +273,12 @@ def ut3_concatenate_masks(
     stacks = {match_types('ut3_concatenate_masks', **{'pieces[%d]' % k: (m, UNIFORM_T3_MASKS)})['C'] for k, m in enumerate(pieces)}
     if len(stacks) > 1:
         raise ValueError('ut3_concatenate_masks: the pieces have different stack shapes %s' % sorted(stacks))
-    widths = {(tkm.shape[-1], ttm.shape[-1]) for _, tkm, ttm in pieces}
+    widths = {(tkm.shape[-1], ttm.shape[-1]) for tkm, ttm in pieces}
     if len(widths) > 1:
         raise ValueError('ut3_concatenate_masks: the pieces are stored at different widths (n, r): %s. ut3_widened_masks brings them to one'
                          % sorted(widths))
-    return (sum((tuple(shape) for shape, _, _ in pieces), ()), np.concatenate([tkm for _, tkm, _ in pieces], axis=0),
-            _join_bond_masks([ttm for _, _, ttm in pieces], ('right leg', 'left leg'), 'ut3_concatenate_masks'))
+    return (np.concatenate([tkm for tkm, _ in pieces], axis=0),
+            _join_bond_masks([ttm for _, ttm in pieces], ('right leg', 'left leg'), 'ut3_concatenate_masks'))
 
 
 def _join_bond_masks(
@@ -298,36 +298,31 @@ def _join_bond_masks(
 
 def ut3_direct_sum_masks(
         masks_x: Tuple[
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nx,)',   value='mnx')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(rx,)', value='mrx')],
         ],
         masks_y: Tuple[
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(ny,)',   value='mny')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(ry,)', value='mry')],
         ],
 ) -> Tuple[
-    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
     Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nx+ny,)',   value='mnx⊕mny')],
     Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(rx+ry,)', value='mrx⊕mry')],
 ]:  # not squashed
     """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_direct_sum`: those of ``x`` and ``y`` joined end to end on every
     edge, the boundary legs included."""
     match_types(ut3_direct_sum_masks, locals())
-    (shape, tkm_x, ttm_x), (_, tkm_y, ttm_y) = masks_x, masks_y
-    return shape, np.concatenate([tkm_x, tkm_y], axis=-1), np.concatenate([ttm_x, ttm_y], axis=-1)
+    (tkm_x, ttm_x), (tkm_y, ttm_y) = masks_x, masks_y
+    return np.concatenate([tkm_x, tkm_y], axis=-1), np.concatenate([ttm_x, ttm_y], axis=-1)
 
 
 def ut3_direct_sum_stack_masks(
         masks: Tuple[
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
         axis: Union[int, Sequence[int], None] = None,  # the axes of C summed over; None sums them all
 ) -> Tuple[
-    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
     Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+S+(m,)',   value='mm')],
     Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+S+(q,)', value='mq')],
 ]:  # S what is kept of C; m = k n, q = k r, k the elements summed; mm[i], mq[i]: their masks joined end to end
@@ -336,20 +331,18 @@ def ut3_direct_sum_stack_masks(
     s = match_types(ut3_direct_sum_stack_masks, locals())
     C = s['C']
     summed = stacking._stack_axes(axis, len(C), 'ut3_direct_sum_stack_masks')
-    joined = (stacking._summed_axes_last(m, summed, len(C)) for m in masks[1:])                       # (e,)+S+(k,)+(n,)
-    return (masks[0],) + tuple(m.reshape(m.shape[:-2] + (m.shape[-2] * m.shape[-1],)) for m in joined)
+    joined = (stacking._summed_axes_last(m, summed, len(C)) for m in masks)                       # (e,)+S+(k,)+(n,)
+    return tuple(m.reshape(m.shape[:-2] + (m.shape[-2] * m.shape[-1],)) for m in joined)
 
 
 def ut3_corewise_add_masks(
         masks: Tuple[
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
         K: Annotated[Sequence[int], Spec(value='K')],  # the stack of directions at one T3
 ) -> Annotated[
     Tuple[
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n,)',   value='mn')],
         Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(r,)', value='mr')],
     ],
@@ -358,15 +351,13 @@ def ut3_corewise_add_masks(
     """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_corewise_add`: the T3's own, the same for each of the ``K``
     directions."""
     match_types(ut3_corewise_add_masks, locals())
-    shape, *edges = masks
     K = tuple(K)
     over_K = lambda m: np.broadcast_to(m.reshape(m.shape[:1] + (1,) * len(K) + m.shape[1:]), m.shape[:1] + K + m.shape[1:])
-    return (shape,) + tuple(over_K(m) for m in edges)
+    return tuple(over_K(m) for m in masks)
 
 
 def ut3_squash_tails_masks(
         masks: Tuple[
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
@@ -374,7 +365,6 @@ def ut3_squash_tails_masks(
         right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
 ) -> Annotated[
     Tuple[
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
         Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
     ],
@@ -383,70 +373,53 @@ def ut3_squash_tails_masks(
     """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails` with the same boundary arguments: at a closed
     end slot 0 alone is real. Of a boundary argument only whether it is ``'open'`` is read."""
     match_types(ut3_squash_tails_masks, locals())
-    shape, tkm, ttm = masks
+    tkm, ttm = masks
     ttm = np.array(ttm)
     for end, boundary in ((0, left_boundary), (-1, right_boundary)):
         if not tt_operations.tt_boundary_is_open(boundary):
             ttm[end] = prefix_mask(1, ttm.shape[-1])
-    return shape, tkm, ttm
+    return tkm, ttm
 
 
 def ut3_reverse_masks(
         masks: Tuple[
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
 ) -> Annotated[
     Tuple[
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(M[0],...,M[d-1])')],
         Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
         Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
     ],
     Spec(properties='squashed if masks, minimal ranks if masks, prefix masks if masks')
-]:  # M[i] = N[d-1-i], mm[i] = mn[d-1-i], mq[i] = mr[d-i]
-    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_reverse`: ``shape``, the sites and the bonds in the other
+]:  # mm[i] = mn[d-1-i], mq[i] = mr[d-i]
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_reverse`: the sites and the bonds in the other
     order."""
     match_types(ut3_reverse_masks, locals())
-    shape, tkm, ttm = masks
-    return shape[::-1], tkm[::-1], ttm[::-1]
+    tkm, ttm = masks
+    return tkm[::-1], ttm[::-1]
 
 
 def ut3_unstack_masks(
         masks: Tuple[
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
             Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
         ],
-):  # -> nested tuple (shaped like C) of unstacked (shape, tucker_edge_mask, tt_edge_mask) triples
-    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_unstack`, a tree of the same nesting; every leaf has the
-    whole ``shape``."""
+):  # -> nested tuple (shaped like C) of unstacked (tucker_edge_mask, tt_edge_mask) pairs
+    """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_unstack`, a tree of the same nesting."""
     s = match_types(ut3_unstack_masks, locals())
-    shape, tkm, ttm = masks
-    tree = stacking.unstack((tkm, ttm), axes=tuple(range(1, 1 + len(s['C']))))
-    return stacking.apply_func_to_leaf_subtrees(tree, lambda leaf: (shape,) + leaf, (None, None))
+    return stacking.unstack(tuple(masks), axes=tuple(range(1, 1 + len(s['C']))))
 
 
 def ut3_stack_masks(
-        masks_tree,  # nested tuple (shaped like C) of unstacked (shape, tucker_edge_mask, tt_edge_mask) triples, of one shape, n and r
+        masks_tree,  # nested tuple (shaped like C) of unstacked (tucker_edge_mask, tt_edge_mask) pairs, of one n and r
 ) -> Tuple[
-    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
     Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
     Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
 ]:
     """The masks of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_stack`; inverse of :py:func:`ut3_unstack_masks`. The
-    elements may have different masks, so different ranks, but a stack has one ``shape``: ``ValueError`` otherwise."""
-    first = masks_tree
-    while not is_ndarray(first[-1]):                      # a leaf ends in an array, a level of the tree in a subtree
-        first = first[0]
-    leaf = ((None,) * len(first[0]), None, None)          # shape is a sequence, which the walker would take for a level
-    shapes = []
-    stacking.apply_func_to_leaf_subtrees(masks_tree, lambda m: shapes.append(tuple(m[0])), leaf)
-    if len(set(shapes)) > 1:
-        raise ValueError('ut3_stack_masks: a stack has one shape: the mode sizes N of its elements must be the same; got %s'
-                         % sorted(set(shapes)))
-    tree = stacking.apply_func_to_leaf_subtrees(masks_tree, lambda m: (m[1], m[2]), leaf)
-    return (shapes[0],) + stacking.stack(tree, tuple(range(1, stacking.tree_depth(tree))))
+    elements may have different masks, so different ranks."""
+    return stacking.stack(masks_tree, tuple(range(1, stacking.tree_depth(masks_tree))))
 
 
 def _real_slots_first(

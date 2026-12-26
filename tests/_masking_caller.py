@@ -7,7 +7,7 @@
 The engine takes every slot of a uniform array as real. :py:func:`masked_sampling_variables` takes a uniform frame
 ``(D, U, L, R, shape, masks)`` or point ``(B, G, shape, masks)`` as the frontend's ``.data`` holds it, masks what goes in, and
 masks ``g``, ``JtJp`` and ``Kp``, which come out in the shape of cores. A ragged frame goes to the engine as it is.
-:py:func:`dense_of` is the same for ``ut3_to_dense``, and :py:func:`inner_product_derivative` for the gradient and the Hessian of the inner product."""
+:py:func:`masked_chain` is what the functions of the chain are given, :py:func:`dense_of` calls ``ut3_to_dense``, and :py:func:`inner_product_derivative` for the gradient and the Hessian of the inner product."""
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
@@ -22,12 +22,17 @@ def bare(frame):
     """A frame or a point as the engine takes it: of a uniform one its supercores, masked."""
     if not is_ndarray(frame[0]):
         return frame
-    return (ufv_masking.ufv_apply_frame_masks if len(frame) == 6 else ut3_masking.ut3_apply_masks)(tuple(frame))
+    return ufv_masking.ufv_apply_frame_masks(tuple(frame)) if len(frame) == 6 else masked_chain(frame)[:2]
+
+
+def masked_chain(data):
+    """A uniform T3 with masks, given as its ``.data``, as a function of the chain takes it: ``(tucker_supercore, tt_supercore, shape)``, masked."""
+    return ut3_masking.ut3_apply_masks(tuple(data[:3]), data[3])
 
 
 def dense_of(data, **boundaries):
     """The dense tensor of a uniform T3 with masks, given as its ``.data``."""
-    return ut3_conversions.ut3_to_dense(ut3_masking.ut3_apply_masks(data), shape=data[2], **boundaries)
+    return ut3_conversions.ut3_to_dense(masked_chain(data), **boundaries)
 
 
 def inner_product_derivative(z, theta, directions=None, left_boundary='ones', right_boundary='ones'):
@@ -36,11 +41,11 @@ def inner_product_derivative(z, theta, directions=None, left_boundary='ones', ri
     n, r = theta[0].shape[-2], theta[1].shape[-1]
     z_cores, cores, *legs = ut3_linalg._masked_to_meet(z, theta, left_boundary, right_boundary, 'inner_product_derivative')
     if directions is None:
-        dB, dG = ut3_linalg.ut3_inner_product_corewise_transpose(z_cores, cores, *legs)
+        dB, dG, _ = ut3_linalg.ut3_inner_product_corewise_transpose(z_cores, cores, *legs)
     else:
-        directions = ut3_operations.ut3_widened(ut3_masking.ut3_apply_masks((*directions, *theta[2:])), n=n, r=cores[1].shape[-1])
-        dB, dG = ut3_linalg.ut3_inner_product_corewise_hessian(z_cores, cores, directions, *legs)
-    return ut3_masking.ut3_apply_masks((dB, dG[..., :r, :, :r], *theta[2:]))
+        directions = ut3_operations.ut3_widened(masked_chain((*directions, *theta[2:])), n=n, r=cores[1].shape[-1])
+        dB, dG, _ = ut3_linalg.ut3_inner_product_corewise_hessian(z_cores, cores, directions, *legs)
+    return masked_chain((dB, dG[..., :r, :, :r], *theta[2:]))[:2]
 
 
 def masked_sampling_variables(kind, frame, sample, want, centers=None, coordinates=None, core_directions=None, y=None, **options):

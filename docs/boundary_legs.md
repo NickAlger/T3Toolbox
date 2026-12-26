@@ -455,7 +455,7 @@ and a real slot past the other's width is a mismatch: it does not fit `[1, 0, 1,
 A leg that is closed, by ones, a vector or a message, meets no other leg, and the entries of what closes it are ignored at slots that are not real. In `inner`, a matrix between two legs that do not fit says what is
 joined to what.
 
-The methods make this comparison. The raw functions of the supercores alone, `ut3_inner` and `ut3_inner_product`, see no masks and cannot: two open legs need one width there, and legs
+The methods make this comparison. The raw functions `ut3_inner` and `ut3_inner_product` see no masks and cannot: two open legs need one width there, and legs
 whose real slots differ are summed over the slots real in both, with no error. Compare them first, with
 [`ut3_require_same_slots`](#t3toolbox.backend.algebra.ut3_masking.ut3_require_same_slots).
 

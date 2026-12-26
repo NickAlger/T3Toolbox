@@ -1025,7 +1025,7 @@ class TestFramesAreCompactedAroundTheLegs(unittest.TestCase):
                 self.assert_compacted(frame, p.frame.data, widths)
                 for f in (wide, frame):
                     centers = uniform_augmented_frames.ufv_augmented_centers(p.centers, old_masks, f)
-                    y = ut3._from_cores_and_masks(ufv_operations.ufv_point_cores(f[:4], centers), ufv_masking.ufv_point_cores_masks((f[4], *f[5])))
+                    y = ut3._from_cores_and_masks((*ufv_operations.ufv_point_cores(f[:4], centers), f[4]), ufv_masking.ufv_point_cores_masks(f[5]))
                     for c in np.ndindex(x.stack_shape):
                         ends = [m[c] for m in (y.masks.tt_edge_mask[0], y.masks.tt_edge_mask[-1])]
                         w = max(len(m) for m in ends)

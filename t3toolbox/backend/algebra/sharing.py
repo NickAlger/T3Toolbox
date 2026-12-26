@@ -1009,7 +1009,7 @@ def ut3_sharing_residual(
     groups = validate_sharing(sharing, shape)
     _validate_group_tucker_rank_masks(tucker_mask, groups)
 
-    masked_tucker, _ = ut3_masking.ut3_apply_masks(data)
+    masked_tucker, *_ = ut3_masking.ut3_apply_masks(data[:3], data[3])
     use_jax = tree_contains_jax(data[:2])
     xnp, _, _ = get_backend(True, use_jax)
 
