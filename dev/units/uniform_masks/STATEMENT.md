@@ -42,6 +42,10 @@ a segment of a network, with its two boundary legs. A **slot** is one index valu
 In sentences 4 to 6, which stand as first written, "a T3 with a mask" is a uniform T3 and "the chain as it is" is the
 supercores read raw. They keep their numbers, because the plan, the build log and the step pages cite them by number.
 
+A builder's note on the last clause of sentence 4 ("masked on the way out"): it says what the transpose of `F` after
+`P_m` is. Since 2026-12-26 nothing is promised about the junk slots of any result, so it is not a promise about what a
+library function leaves there; whoever reads a covector reads it through the masks.
+
 ### Supercores and masks, beside the chain and its environment
 
 The maintainer, 2026-12-26: "I think we are converging on an understanding of supercores and masks that is similar to
