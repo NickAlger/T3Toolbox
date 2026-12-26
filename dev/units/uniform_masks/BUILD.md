@@ -153,7 +153,10 @@ CI). After any fix of your own, run `tools/run_gate.sh -n 4 affected`.
    refuse a `p` whose leg has its real slot at another slot than `x`'s? The orchestrator would refuse it with
    `ut3_masking.ut3_require_same_slots`, as the optimizers already refuse such a start. If he says yes: a small piece (the
    refusal, a test in `tests/test_uniform_legs.py`, the changelog), on `uniform-masks`.
-2. **Step 3** (functions of the chain, without masks: the plan's section 11 and `steps/S3.md`). Before briefing anyone:
+2. **Step 3: an agent is bringing `steps/S3.md` up to date and proposing the cut into pieces (launched 2026-12-26 after
+   step 2 closed; it changes no library code and commits only that page; its report arrives as a message).** When it
+   reports: read "The cut" in `steps/S3.md`, decide the cut, tell the maintainer in a few lines (with any question it
+   raised), then brief the first piece. What the task was: (functions of the chain, without masks: the plan's section 11 and `steps/S3.md`). Before briefing anyone:
    bring `steps/S3.md` up to date against the code as step 2 left it (it was a first cut made with the plan), and cut the
    step into pieces of one implementer each. It is large and mechanical; the engine losing its masks (P6 of the plan) is
    its one design piece, and goes first or alone. Steps 3 to 6 are "plan, then build": tell the maintainer the cut before
