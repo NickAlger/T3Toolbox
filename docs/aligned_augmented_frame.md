@@ -119,7 +119,8 @@ x, stats = optimizers.newton_cg(MANIFOLD, batch, start.to_t3(), start_base_point
 `at_augmented_frame` needs a frame that holds the old point's frame in the leading slots of every store, as the
 alignment's result does from the frame of the old point. It checks what shapes say (a store
 narrower than the old frame's raises `ValueError`), not the slots' numbers. On the uniform layer the frame function is
-`ufv_aligned_augmented_frame`, which also takes the level's widths.
+`ufv_aligned_augmented_frame`, which also takes the level's widths, and the legs of the old point, of the hint and of the frame must have
+the same real slots ([Boundary legs](boundary_legs.md#where-two-legs-meet)).
 
 **The cone reference.** The relative stop `‖g‖ ≤ gtol_rel·‖g₀‖` needs a scale. The default `'zero'` is the gradient
 norm at the zero tensor on a fixed, data-independent frame, which can miss most of the gradient. The cone reference is

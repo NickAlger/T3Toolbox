@@ -603,7 +603,8 @@ class TestTheAugmentedFrameCenters(unittest.TestCase):
     def test_the_uniform_helper_reads_real_slots_anywhere(self):
         """The helper places the old centers' REAL slots first, in their order, wherever they sit: the old centers with
         the last (padded) slot of every rank axis moved to the front (the masks moved alike, so the real slots no longer
-        form a prefix, and keep their order) give the same padded centers."""
+        form a prefix, and keep their order) give the same padded centers. The two boundary legs are not such an axis: a slot of a leg
+        is not moved, so a frame whose leg has another real slot is refused."""
         _, _, _, x0 = fit_case('uniform')
         x_old = t3.TuckerTensorTrain.randn(SHAPE, *OLD)
         ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=8, n=4, r=4)
@@ -615,14 +616,19 @@ class TestTheAugmentedFrameCenters(unittest.TestCase):
             self.assertFalse(np.any(np.asarray(m)[..., -1]))                    # the last slot is padding everywhere
         pu, pl, pd, pr = (np.roll(np.arange(m.shape[-1]), 1) for m in (up, left, down, right))
         V2 = np.asarray(V)[..., pu, :]
-        H2 = np.asarray(H)[..., pl, :, :][..., pd, :][..., pr]
-        masks2 = (np.asarray(down)[..., pd], np.asarray(up)[..., pu], np.asarray(left)[..., pl],
-                  np.asarray(right)[..., pr])
+        H2, left2, right2 = np.asarray(H)[..., pd, :], np.array(left), np.array(right)
+        H2[1:], left2[1:] = H2[1:][..., pl, :, :], left2[1:][..., pl]
+        H2[:-1], right2[:-1] = H2[:-1][..., pr], right2[:-1][..., pr]
+        masks2 = (np.asarray(down)[..., pd], np.asarray(up)[..., pu], left2, right2)
         self.assertFalse(all(np.array_equal(a, b) for a, b in zip(masks2, (down, up, left, right))))
         want = uniform_augmented_frames.ufv_augmented_centers((V, H), (down, up, left, right), frame)
         got = uniform_augmented_frames.ufv_augmented_centers((V2, H2), masks2, frame)
         for a, b in zip(got, want):
             self.assertTrue(np.array_equal(a, b))
+        for leg, k, moved in (('left', 2, np.asarray(left)[..., pl]), ('right', 3, np.asarray(right)[..., pr])):
+            masks3 = masks2[:k] + (moved,) + masks2[k + 1:]
+            with self.assertRaisesRegex(ValueError, leg + r'\[.\] of the old frame .* do not fit'):
+                uniform_augmented_frames.ufv_augmented_centers((V2, H2), masks3, frame)
 
 
 if __name__ == '__main__':

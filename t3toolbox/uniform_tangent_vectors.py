@@ -1363,7 +1363,8 @@ class UT3BasePoint(common.ExplicitEquality):
 
         ``frame`` holds this point's frame in its leading real slots of every store, as :py:meth:`padded` (block
         layout) and :py:func:`ufv_aligned_augmented_frame` (compacted) give it. What the structure says is checked: the
-        stack and the mode sizes, and a store with fewer real slots than this frame's raises ``ValueError``.
+        stack and the mode sizes; and a store with fewer real slots than this frame's, or a boundary leg with other real slots than this
+        frame's, raises ``ValueError``.
 
         Examples
         --------

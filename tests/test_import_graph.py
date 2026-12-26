@@ -175,7 +175,7 @@ class TestImportGraph(unittest.TestCase):
         base = {'t3toolbox.backend.base.' + n for n in ('common', 'contractions', 'linalg', 'type_patterns')}
         allowed = {
             'augmented_frames': ('ranks', 'sharing', 'fv_operations', 'algebra_types'),
-            'uniform_augmented_frames': ('ranks', 'sharing', 'ufv_masking', 'ufv_operations', 'fv_operations',
+            'uniform_augmented_frames': ('ranks', 'sharing', 'ut3_masking', 'ufv_masking', 'ufv_operations', 'fv_operations',
                                       'augmented_frames'),
         }
         for module, names in allowed.items():

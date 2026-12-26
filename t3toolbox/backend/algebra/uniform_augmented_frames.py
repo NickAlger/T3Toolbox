@@ -30,6 +30,7 @@ import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.sharing as sharing_module
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 from t3toolbox.backend.algebra.ufv_operations import _pad_trailing
@@ -417,7 +418,7 @@ def ufv_augmented_centers(
     other slot is zero. That is where an augmented frame keeps the old frame, in both layouts: the block layout of
     :py:func:`ufv_augmented_frame` and of each alignment pass (the old block, then the completion), and the compacted
     result of :py:func:`ufv_aligned_augmented_frame` (real slots first). On the two boundary legs an augmented frame of the old one has
-    the old frame's mask, so there every slot stays. The masks of both arguments are host arrays.
+    the old frame's mask, so there every slot stays, and a frame with other real slots there raises ``ValueError``. The masks of both arguments are host arrays.
     In the frame's array type and dtype. From the zero tensor, which has no centers, ``old_centers`` and
     ``old_masks`` are both ``None`` and the result is zero. A store of the frame with fewer real slots than the old
     centers' raises ``ValueError``.
@@ -451,6 +452,9 @@ def ufv_augmented_centers(
         if np.any(np.sum(old_mask, axis=-1) > np.sum(new_mask, axis=-1)):
             raise ValueError("ufv_augmented_centers: old_masks.%s has more real slots than the frame's %s store. A padded "
                              "frame holds the old one, so each of its ranks is at least the old centers'." % (name, name))
+    for leg, k, end in (('left[0]', 2, 0), ('right[d]', 3, -1)):                       # a leg's slots are not moved
+        ut3_masking.ut3_require_same_slots(old_masks[k][end], new_masks[k][end], '%s of the old frame' % leg, '%s of the frame' % leg,
+                                           'ufv_augmented_centers')
     first = lambda m: np.argsort(~np.asarray(m, dtype=bool), axis=-1, kind='stable')    # real slots first
     place = lambda m: np.argsort(first(m), axis=-1, kind='stable')                     # and back, at m's real slots
     take = lambda A, index, axis: xnp.take_along_axis(A, xnp.asarray(index), axis=axis)

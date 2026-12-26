@@ -679,9 +679,13 @@ class TestCompaction(unittest.TestCase):
         Fc = uniform_augmented_frames.ufv_compact_frame(frame, widths)
         d = len(shape)
         zero = (np.zeros((d, widths[1], Fc[0].shape[-1])), np.zeros((d, widths[2], widths[0], widths[3])))
-        old_frame = ufc.t3frame_to_ut3frame(fvc.t3_orthogonal_representations(x_old.data)[0])  # old_centers' frame
-        centers = uniform_augmented_frames.ufv_augmented_centers(ufc.t3coordinates_to_ut3coordinates(old_centers),
-                                                           ufv_masking.ufv_coordinate_masks(old_frame[5]), Fc)
+        old_frame = ufc.t3frame_to_ut3frame(fvc.t3_orthogonal_representations(x_old.data)[0], rL=4, rR=4)  # old_centers' frame
+        V, H = ufc.t3coordinates_to_ut3coordinates(old_centers, rL=4, rR=4)
+        masks = [np.array(m) for m in ufv_masking.ufv_coordinate_masks(old_frame[5])]
+        left, right = (np.roll(np.arange(4), int(np.argmax(m))) for m in (Fc[5][2][0], Fc[5][3][-1]))       # the point on the legs of the frame
+        H[0], H[-1] = H[0][left], H[-1][..., right]
+        masks[2][0], masks[3][-1] = masks[2][0][left], masks[3][-1][right]
+        centers = uniform_augmented_frames.ufv_augmented_centers((V, H), tuple(masks), Fc)
         X = ut3_conversions.ut3_to_dense(utvo.utv_retract(Fc, centers, zero))
         X_old = x_old.to_dense()
         self.assertLessEqual(np.linalg.norm(X - X_old), 1e-12 * np.linalg.norm(X_old))
