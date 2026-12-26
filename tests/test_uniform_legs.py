@@ -105,8 +105,20 @@ def on_the_legs(T, left, right):
     return out
 
 
+def scales(x):
+    return [1.0 + np.arange(N) for N in x.shape]
+
+
 CAPS = dict(max_tucker_ranks=2, max_tt_ranks=2)
 METHODS = {     # name: (the uniform function, the ragged one, whether it takes sharing)
+    'apply_masks':          (lambda x, s: x.apply_masks(),                      lambda x, s: x, False),
+    'a multiple':           (lambda x, s: 2.5 * x,                              lambda x, s: 2.5 * x, False),
+    'the negative':         (lambda x, s: -x,                                   lambda x, s: -1.0 * x, False),
+    'unscale_modes':        (lambda x, s: x.unscale_modes(ut3.PackedVectors.pack(scales(x), N=x.N)), lambda x, s: x.unscale_modes(scales(x)), False),
+    'widened, narrowed':    (lambda x, s: x.widened(n=x.n + 1, r=x.r + 2).narrowed(r=x.r), lambda x, s: x, False),
+    'squash_tails, open':   (lambda x, s: x.squash_tails('open', 'open'),       lambda x, s: x, False),
+    'corewise base_point':  (lambda x, s: t3m.COREWISE.base_point(x),           lambda x, s: x, False),
+    'corewise retract':     (lambda x, s: t3m.COREWISE.retract(x, 0.0 * t3m.COREWISE.randn(x)), lambda x, s: x, False),
     'down_orthogonalize':   (lambda x, s: x.down_orthogonalize_tucker_cores(),  lambda x, s: x, False),
     'up_orthogonalize':     (lambda x, s: x.up_orthogonalize_tt_cores(),        lambda x, s: x, False),
     'left_orthogonalize':   (lambda x, s: x.left_orthogonalize_tt_cores(),      lambda x, s: x, False),
@@ -540,6 +552,120 @@ class TestTheTensorOfATangentIsOnThePointsLegs(unittest.TestCase):
                         z = ut3.UniformTuckerTensorTrain.concatenate([y.segment(0, i), y.segment(i, y.d)])
                         np.testing.assert_array_equal(z.masks.tt_edge_mask, y.masks.tt_edge_mask)
                         self.assert_close(z.to_dense(*OPEN), y.to_dense(*OPEN))
+
+
+def relerr(got, want):
+    return np.linalg.norm(got - want) / np.linalg.norm(want)
+
+
+class TestCutting(unittest.TestCase):
+    """An operation on chains, done on the two pieces of a cut chain and joined, is the operation on the whole; and what an operation
+    does to the legs it does to the closing vectors. The direct sum is in ``test_uniform_direct_sum``."""
+    # these leave the tensor as it is, legs included, so on the pieces, whose legs are the cut bond, they leave the whole as it is
+    KEEP_THE_TENSOR = ('apply_masks', 'down_orthogonalize', 'up_orthogonalize', 'left_orthogonalize', 'right_orthogonalize', 't3svd',
+                       'adjust, to the left', 'adjust, to the right', 'base_point', 'widened, narrowed')
+
+    def cuts(self, names=('wide', 'stacked', 'uneven stack', 'two modes')):
+        for name in names:
+            x = uniform(name, tied=False)
+            for cut in range(1, x.d):
+                with self.subTest(case=name, cut=cut):
+                    yield x, x.segment(0, cut), x.segment(cut, x.d)
+
+    def open_tensor(self, u):
+        """The tensor of ``u`` with its legs as axes, by plain contractions of what the masks mark; zero off the real slots."""
+        C, masks = u.stack_shape, u.masks.tt_edge_mask
+        return np.reshape([on_the_legs(dense(cut_out(u, c)), masks[0][c], masks[-1][c]) for c in np.ndindex(C)], C + (u.r,) + u.shape + (u.r,))
+
+    def assert_joined(self, pieces, want, ends):
+        y = ut3.UniformTuckerTensorTrain.concatenate(pieces)
+        np.testing.assert_array_equal(y.masks.tt_edge_mask[[0, -1]], ends)
+        self.assertLessEqual(relerr(self.open_tensor(y), want), 1e-10)
+        self.assertLessEqual(relerr(y.to_dense(*OPEN), want), 1e-10)
+        return y
+
+    def test_what_keeps_the_tensor(self):
+        for method in self.KEEP_THE_TENSOR:
+            f = METHODS[method][0]
+            with self.subTest(method):
+                for x, first, second in self.cuts():
+                    self.assert_joined([f(first, None), f(second, None)], self.open_tensor(x), x.masks.tt_edge_mask[[0, -1]])
+
+    def test_a_multiple(self):
+        """A number on one piece is the number on the whole, one for each element of a stack too."""
+        for x, first, second in self.cuts():
+            for s in (2.5, 1.0 + np.arange(np.prod(x.stack_shape, dtype=int)).reshape(x.stack_shape)):
+                want = np.reshape(s, np.shape(s) + (1,) * (x.d + 2)) * self.open_tensor(x)
+                for pieces in ([s * first, second], [first, s * second]):
+                    self.assert_joined(pieces, want, x.masks.tt_edge_mask[[0, -1]])
+
+    def test_the_masking(self):
+        for x, first, second in self.cuts():
+            y = ut3.UniformTuckerTensorTrain.concatenate([first.apply_masks(), second.apply_masks()])
+            for got, want in zip(y.supercores + y.masks.data, x.apply_masks().supercores + x.masks.data):
+                np.testing.assert_array_equal(got, want)
+
+    def test_reverse(self):
+        """The pieces are joined in the other order, and the closing vectors change places."""
+        rng = np.random.default_rng(0)
+        for x, first, second in self.cuts():
+            s = len(x.stack_shape)
+            backwards = lambda T: T.transpose(tuple(range(s)) + tuple(reversed(range(s, T.ndim))))
+            self.assert_joined([second.reverse(), first.reverse()], backwards(self.open_tensor(x)), x.masks.tt_edge_mask[[-1, 0]])
+            a, b = rng.standard_normal((2,) + x.stack_shape + (x.r,))
+            self.assertLessEqual(relerr(backwards(x.reverse().to_dense(b, a)), x.to_dense(a, b)), 1e-12)
+
+    def test_widened(self):
+        """Zero slots are appended to the legs, and anything to the closing vectors."""
+        rng = np.random.default_rng(0)
+        for x, first, second in self.cuts():
+            pad = lambda m: np.pad(m, [(0, 0)] * (m.ndim - 1) + [(0, 2)])
+            want = np.pad(self.open_tensor(x), [(0, 0)] * len(x.stack_shape) + [(0, 2)] + [(0, 0)] * x.d + [(0, 2)])
+            for pieces in ([first.widened(r=x.r + 2), second.widened(r=x.r + 2)], [first.widened(r=x.r + 2), second]):
+                self.assert_joined(pieces, want, pad(x.masks.tt_edge_mask[[0, -1]]))
+            a, b = rng.standard_normal((2,) + x.stack_shape + (x.r + 2,))
+            self.assertLessEqual(relerr(x.widened(r=x.r + 2).to_dense(a, b), x.to_dense(a[..., :-2], b[..., :-2])), 1e-12)
+
+    def test_a_seam_whose_masks_differ(self):
+        """Slot ``k`` of one leg meets slot ``k`` of the other, so what is real in one piece only adds nothing."""
+        for x, first, second in self.cuts():
+            masks = np.array(second.masks.tt_edge_mask)
+            kept = {'other slots': np.roll(masks[0], 1, axis=-1), 'fewer': masks[0] & (np.cumsum(masks[0], axis=-1) > 1),
+                    'more': np.ones_like(masks[0]), 'none in common': ~masks[0]}
+            for what, mask in kept.items():
+                with self.subTest(what):
+                    other = ut3.UniformTuckerTensorTrain(second.tucker_supercore, second.tt_supercore, second.shape, ut3.UT3Masks(
+                        second.masks.tucker_edge_mask, np.concatenate([mask[None], masks[1:]])))
+                    X, Y = self.open_tensor(first), self.open_tensor(other)
+                    want = np.reshape([np.tensordot(X[c], Y[c], axes=1) for c in np.ndindex(x.stack_shape)],
+                                      x.stack_shape + (x.r,) + x.shape + (x.r,))
+                    y = ut3.UniformTuckerTensorTrain.concatenate([first, other])
+                    np.testing.assert_array_equal(y.masks.tt_edge_mask, np.concatenate(
+                        [first.masks.tt_edge_mask[:-1], (first.masks.tt_edge_mask[-1] & mask)[None], masks[1:]]))
+                    np.testing.assert_array_equal(y.tt_supercore, x.tt_supercore)                 # the cores are joined as they are
+                    for got in (self.open_tensor(y), y.to_dense(*OPEN)):
+                        self.assertLessEqual(np.linalg.norm(got - want), 1e-12 * np.linalg.norm(self.open_tensor(x)))
+
+    def test_a_seam_of_frames(self):
+        """The slots real in both, in the left basis and in the right one; a base point's and a tangent's stores follow."""
+        for x, _, _ in self.cuts(('wide', 'stacked')):
+            p = t3m.MANIFOLD.base_point(x)
+            v = t3m.MANIFOLD.randn(p.frame, (2,))
+            first, second = p.frame.segment(0, 1), p.frame.segment(1)
+            D, U, L, R, shape, (dm, um, lm, rm) = second.data
+            lm, rm = np.array(lm), np.array(rm)
+            lm[0], rm[0] = np.roll(lm[0], 1, axis=-1), rm[0] & (np.cumsum(rm[0], axis=-1) > 1)
+            moved = ubv.UT3Frame(D, U, L, R, shape, ubv.UT3FrameMasks(dm, um, lm, rm))
+            joined = ubv.UT3Frame.concatenate([first, moved])
+            old = p.frame.masks
+            for got, mask, m in ((joined.masks.frame_left_mask, old.frame_left_mask, lm), (joined.masks.frame_right_mask, old.frame_right_mask, rm)):
+                np.testing.assert_array_equal(got, np.concatenate([mask[:1], (mask[1] & m[0])[None], mask[2:]]))
+            self.assertFalse(np.all(joined.is_orthogonal()))                                      # whoever needs an orthonormal one asks
+            point = ubv.UT3BasePoint.concatenate([p.segment(0, 1), ubv.UT3BasePoint(moved, p.segment(1).centers)])
+            tangent = ubv.UT3Tangent.concatenate([v.segment(0, 1), ubv.UT3Tangent(moved, v.segment(1).coordinates)])
+            for y, old_stores in ((point, p.centers), (tangent, v.coordinates)):
+                for got, want in zip(y.frame.masks.data + y.data[1], joined.masks.data + tuple(old_stores)):
+                    np.testing.assert_array_equal(got, want)
 
 
 def legs_as_modes_truncation(p, v):

@@ -482,14 +482,6 @@ class TestSegments(_Case):
         with self.assertRaisesRegex(ValueError, 'at least one site'):
             s.segment(2, 2)
         a, b = s.segment(0, 1), s.segment(1, 3)
-        with self.assertRaisesRegex(ValueError, 'slot by slot'):
-            UT3.concatenate([b, a])
-        shifted = UT3(b.tucker_supercore, b.tt_supercore, b.shape, ut3.UT3Masks(
-            b.masks.tucker_edge_mask, np.concatenate([np.roll(b.masks.tt_edge_mask[:1], 1, axis=-1),
-                                                      b.masks.tt_edge_mask[1:]], axis=0)))
-        self.assertEqual(int(shifted.tt_ranks[0]), int(a.tt_ranks[-1]))               # equal counts are not enough
-        with self.assertRaisesRegex(ValueError, 'slot by slot'):
-            UT3.concatenate([a, shifted])
         stacked = UT3.stack([b, b])
         with self.assertRaisesRegex(ValueError, 'stack'):
             UT3.concatenate([UT3.stack([a]), stacked])

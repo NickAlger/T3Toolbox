@@ -618,24 +618,6 @@ class _CutJoin(_Layer):
         joined = type(p).concatenate([p.segment(0, 1), q.segment(1)])
         self.assertFalse(np.all(joined.is_consistent()))
 
-    def test_a_seam_mismatch_raises(self):
-        frame = (ubv.UT3Frame if self.uniform else bvf.T3Frame).random_orthogonal((4, 5, 6), (3, 3, 3), (1, 2, 3, 1))
-        other = (ubv.UT3Frame if self.uniform else bvf.T3Frame).random_orthogonal((4, 5, 6), (3, 3, 3), (1, 3, 3, 1))
-        with self.assertRaisesRegex(ValueError, 'seam 0'):
-            type(frame).concatenate([frame.segment(0, 1), other.segment(1)])          # both bases differ at the seam
-        piece = frame.segment(1)
-        if self.uniform:                                         # the right mask moved by a slot at the seam
-            D, U, L, R, shape, masks = piece.data
-            rm = np.array(masks[3])
-            rm[0] = np.roll(rm[0], 1, axis=-1)
-            piece = ubv.UT3Frame(D, U, L, R, shape, ubv.UT3FrameMasks(masks[0], masks[1], masks[2], rm))
-        else:                                                    # the right basis one wider at the seam
-            D, U, L, R = piece.data
-            R = (np.concatenate([R[0], np.zeros((1,) + R[0].shape[1:])], axis=0),) + R[1:]
-            piece = bvf.T3Frame(D, U, L, R)
-        with self.assertRaisesRegex(ValueError, 'right'):
-            type(frame).concatenate([frame.segment(0, 1), piece])
-
 
 def _leaves(tree):
     if isinstance(tree, (tuple, list)):
@@ -644,7 +626,16 @@ def _leaves(tree):
 
 
 class TestRaggedCutJoin(_CutJoin, unittest.TestCase):
-    pass
+    def test_a_seam_mismatch_raises(self):
+        """Bases of two sizes do not meet. The uniform pieces do, slot by slot: ``test_uniform_legs.TestCutting``."""
+        frame = bvf.T3Frame.random_orthogonal((4, 5, 6), (3, 3, 3), (1, 2, 3, 1))
+        other = bvf.T3Frame.random_orthogonal((4, 5, 6), (3, 3, 3), (1, 3, 3, 1))
+        with self.assertRaisesRegex(ValueError, 'seam 0'):
+            bvf.T3Frame.concatenate([frame.segment(0, 1), other.segment(1)])          # both bases differ at the seam
+        D, U, L, R = frame.segment(1).data                                            # the right basis one wider at the seam
+        R = (np.concatenate([R[0], np.zeros((1,) + R[0].shape[1:])], axis=0),) + R[1:]
+        with self.assertRaisesRegex(ValueError, 'right'):
+            bvf.T3Frame.concatenate([frame.segment(0, 1), bvf.T3Frame(D, U, L, R)])
 
 
 class TestUniformCutJoin(_CutJoin, unittest.TestCase):

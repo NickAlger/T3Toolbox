@@ -506,8 +506,9 @@ class UT3Frame(common.ExplicitEquality):
     ) -> 'UT3Frame':                   # the joined frame, at the largest padded widths
         """Join pieces end to end, padded to common widths.
 
-        The uniform twin of :py:meth:`T3Frame.concatenate <t3toolbox.tangent_vectors.T3Frame.concatenate>`. At
-        each seam the left and the right masks must agree slot by slot (``ValueError`` otherwise).
+        The uniform twin of :py:meth:`T3Frame.concatenate <t3toolbox.tangent_vectors.T3Frame.concatenate>`. The join contracts
+        slot with slot, so in either basis the slots of a joined bond that are real are those real in both pieces. Pieces whose masks
+        differ there need not join into an orthonormal frame.
 
         Examples
         --------

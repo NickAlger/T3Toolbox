@@ -53,9 +53,8 @@ cross-references.
 - **Uniform twins of `resize`, `to_vector`, `from_vector`.** The uniform layer has what is faster there; the rest goes through ragged and
   back (the maintainer, 2026-12-22). Growing the ranks inside the layer is `UT3BasePoint.augmented`, which does not need `resize`; a flat
   vector would have to say what becomes of the masks.
-- **Joining uniform T3s whose masks differ at the seam** (rejected, the maintainer, 2026-12-22): "like trying to plug in a cord to a plug
-  that doesn't match because the pins are in the wrong locations". Matching by order is one choice among the permutations, so the
-  operation is undefined without an adapter.
+- **Matching the slots of two uniform T3s by their order at a seam**, the first real slot of one to the first of the other: one choice
+  among the permutations. `concatenate` joins slot `k` to slot `k`, and where the masks differ the joined bond has the slots real in both.
 - **The uniform tied projection's clip.** `ufv_share_tucker_coordinates`, the shared uniform
   manifold's Riesz map `riesz`, clips at the PADDED dims and does not mask padded `s_g` levels,
   unlike the tied lift, which clips at the REAL dims × the group rank mask. A level between the two

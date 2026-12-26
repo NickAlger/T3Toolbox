@@ -9,6 +9,7 @@
 
 ``tree_depth_of_tree_over_leaf`` is internal to the library.
 """
+import functools
 import numpy as np
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
@@ -433,7 +434,7 @@ def _widen_modes(
 def ut3_concatenate(
         xx: Sequence[
             Tuple[NDArray, NDArray, Sequence[int], Tuple[NDArray, NDArray]]
-        ],  # the pieces' .data, in order, with one stack; seam masks equal slot by slot
+        ],  # the pieces' .data, in order, with one stack
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
     Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
@@ -445,14 +446,14 @@ def ut3_concatenate(
         ],
         Spec(name='masks')
     ],
-]:  # the joined chain, at the largest padded widths of the pieces
+]:  # the joined chain, at the largest padded widths of the pieces; at a seam the mask is the slots real in both pieces
     """Join uniform T3 pieces end to end: the uniform twin of
     :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_concatenate` (inverse of :py:func:`ut3_segment`).
 
     The pieces are zero-padded to common widths ``N``, ``n``, ``r`` (the represented tensors do not change).
-    At each seam the right end mask of one piece must equal the left end mask of the next slot by slot,
-    since the join contracts slot with slot; equal real counts are not enough when a mask has gaps. A seam
-    that does not match, or pieces with different stacks, raise ``ValueError``.
+    The join contracts slot with slot, so the slots of a joined bond that are real are those real in both pieces, and a
+    component that only one piece has adds nothing. The cores are joined as they are. Pieces with different stacks raise
+    ``ValueError``.
     """
     if len(xx) < 1:
         raise ValueError('ut3_concatenate needs at least one piece; got none')
@@ -467,17 +468,18 @@ def ut3_concatenate(
     for x in xx:
         tk, tt, shape, masks = ut3_widened(x, n, r)
         padded.append((_widen_modes(tk, N), tt, shape, masks))
-    for i, (x, y) in enumerate(zip(padded[:-1], padded[1:])):
-        if not np.array_equal(x[3][1][-1], y[3][1][0]):
-            raise ValueError('ut3_concatenate: at seam %d the right end mask of one piece and the left end mask '
-                             'of the next differ (%s and %s); they must agree slot by slot'
-                             % (i, x[3][1][-1].astype(int).tolist(), y[3][1][0].astype(int).tolist()))
     tk = xnp.concatenate([x[0] for x in padded], axis=0)
     tt = xnp.concatenate([x[1] for x in padded], axis=0)
     shape = sum((tuple(x[2]) for x in padded), ())
     tkm = np.concatenate([x[3][0] for x in padded], axis=0)                 # host np: masks are structure
-    ttm = np.concatenate([padded[0][3][1][:1]] + [x[3][1][1:] for x in padded], axis=0)
-    return tk, tt, shape, (tkm, ttm)
+    return tk, tt, shape, (tkm, _join_bond_masks([x[3][1] for x in padded]))
+
+
+def _join_bond_masks(
+        masks: Sequence[NDArray],  # the bond masks of the pieces, in order, at one padded width
+) -> Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(r,)')]:
+    """The bond masks of the pieces joined: at a seam two masks lie on one bond, and it has the slots real in both."""
+    return functools.reduce(lambda a, b: np.concatenate([a[:-1], a[-1:] & b[:1], b[1:]], axis=0), masks)
 
 
 def ut3_reverse(
