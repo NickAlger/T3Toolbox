@@ -190,10 +190,10 @@ def ufv_empty_frame(
         ],
     ],
     Spec(properties='orthonormal frame, squashed if not legs, prefix masks')
-]:  # the frame of the zero tensor (default float), at the padded widths nD = nU = 0 and rL = rR = 1, or up to the last real slot
-    #   of each of the legs; the masks are host arrays, True at left bond 0 and right bond d only
+]:  # the frame of the zero tensor (default float), at the padded widths nD = nU = 0 and rL = rR = 1, or at the widths of the
+    #   given end masks; the masks are host arrays, True at left bond 0 and right bond d only
     """The frame of the zero tensor in block layout: its orthogonal representation's masks at widths (0, 0, 1, 1). With
-    ``legs`` the frame has those end masks, cut after their last real slot.
+    ``legs`` the frame has those end masks, at their own widths.
 
     Examples
     --------
@@ -213,7 +213,7 @@ def ufv_empty_frame(
     zeros = np.zeros((d,) + C, dtype=int)
     bonds = np.zeros((d + 1,) + C, dtype=int)
     left, right = (np.ones(C + (1,), dtype=bool),) * 2 if legs is None else \
-        (m[..., :int(np.max(np.nonzero(m)[-1], initial=0)) + 1] for m in legs)
+        (np.asarray(m, dtype=bool) for m in legs)        # at the widths they are given: a width is not read from a mask
     bonds[0], bonds[d] = left.sum(axis=-1), right.sum(axis=-1)
     stores = ranks.compute_orthogonal_representation_ranks(shape, zeros, bonds)
     rL, rR = left.shape[-1], right.shape[-1]

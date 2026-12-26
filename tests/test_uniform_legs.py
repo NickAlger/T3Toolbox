@@ -354,7 +354,7 @@ class TestAFitLeavesTheSlotOfALeg(unittest.TestCase):
         """The frame of a zero tensor of rank 0 has the legs of that tensor, for each element of a stack; augmented, it keeps them."""
         left, right = bits([0, 0, 1, 0, 0], [0, 1, 0, 0, 0]), bits([0, 0, 0, 1, 0], [1, 0, 0, 0, 0])
         frame = uniform_augmented_frames.ufv_empty_frame((6, 5, 6), 7, (2,), legs=(left, right))
-        self.assertEqual([m.shape[-1] for m in frame[5]], [0, 0, 3, 4])                     # as far as the last real slot
+        self.assertEqual([m.shape[-1] for m in frame[5]], [0, 0, 5, 5])                     # the widths of the masks given
         out, _ = uniform_augmented_frames.ufv_augmented_frame(frame, (3, 4, 3), (1, 3, 3, 1), tucker_block=4, tt_block=3)
         for f in (frame, out):
             for got, want in ((f[5][2][0], left), (f[5][3][-1], right)):
