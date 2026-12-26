@@ -48,6 +48,7 @@ print(type(ragged).__name__, ragged[1].tucker_ranks, ragged[1].tt_ranks)
 
 print(uab.norm().shape)
 
-s = uab.sum_stack()
+s = uab.direct_sum_stack()
 print(s, np.allclose(s.to_dense(), D.sum(axis=0)))
-print(uab.sum_stack(axis=0).stack_shape)
+print(s.tt_ranks, s.squash_tails().tt_ranks)
+print(uab.direct_sum_stack(axis=0).stack_shape)

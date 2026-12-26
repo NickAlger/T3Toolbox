@@ -522,7 +522,7 @@ Convert one side, with
 same geometry `MANIFOLD` for either:
 
 ```python
-print(np.allclose((ux + t3t.UniformTuckerTensorTrain.from_t3(x)).to_dense(), 2 * x.to_dense()))
+print(np.allclose(ux.direct_sum(t3t.UniformTuckerTensorTrain.from_t3(x)).to_dense(), 2 * x.to_dense()))
 print(np.allclose((x + ux.to_t3()).to_dense(), 2 * x.to_dense()))
 print(t3t.MANIFOLD.base_point(ux).frame)
 ```
@@ -535,9 +535,9 @@ UT3Frame(shape=(10, 11, 12), N=12, nD=5, nU=5, rL=3, rR=3)
 
 ### Different padded sizes
 
-Two uniform T3s of the same shape can be padded differently. `+` and `inner` need the same `N`;
+Two uniform T3s of the same shape can be padded differently. `direct_sum` and `inner` take any two paddings, and `allclose` needs the same `r`;
 [`stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack) needs the same
-`N`, `n` and `r`. Both messages say how to re-pad:
+`N`, `n` and `r`. The messages say how to re-pad:
 
 ```python
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
@@ -545,7 +545,7 @@ uy = t3t.UniformTuckerTensorTrain.from_t3(y)
 uz = t3t.UniformTuckerTensorTrain.from_t3(y, N=16)
 print(ux, uy, uz, sep='\n')
 
-print(ux + uz)  # any two paddings add
+print(ux.direct_sum(uz))  # any two paddings add
 try:
     t3t.UniformTuckerTensorTrain.stack((ux, uy))
 except ValueError as e:

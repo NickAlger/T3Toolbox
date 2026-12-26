@@ -23,7 +23,7 @@ class TestTheDefinitions(unittest.TestCase):
         p, u, wide = t3m.MANIFOLD.base_point(x), UT3.from_t3(x), T3.randn(SHAPE, (2, 2, 2), (1, 5, 2, 1))     # r[1] > r[0]*n[0]
         bad = bvf.T3Frame((2.0 * p.frame.down_tucker_cores[0],) + tuple(p.frame.down_tucker_cores[1:]), *p.frame.data[1:])
         for word, y in (('orthogonal(tt[d-1])', x), ('orthogonal(tt[0])', x), ('orthogonal(tucker[1])', x), ('tied', x), ('tied', u),
-                        ('minimal ranks', wide), ('minimal ranks', UT3.from_t3(wide)), ('prefix masks', u + u), ('orthonormal frame', bad),
+                        ('minimal ranks', wide), ('minimal ranks', UT3.from_t3(wide)), ('prefix masks', u.direct_sum(u)), ('orthonormal frame', bad),
                         ('gauged', t3m.MANIFOLD.randn(p.frame, entrywise=True)),
                         ('squashed', T3.randn(SHAPE, (2, 2, 2), (1, 2, 2, 3)))):
             with self.subTest(word=word, layer=type(y).__name__):
@@ -40,7 +40,7 @@ class TestTheReturns(unittest.TestCase):
                 r[0] = r[3] = 1
             x = T3.randn(SHAPE, (n[0], n[0], n[1]), tuple(r), stack_shape=(2,) if k % 3 == 0 else ())
             x = UT3.from_t3(x) if uniform else x
-            yield x + x if k % 5 == 4 else x         # uniform: gaps in the masks
+            yield x if k % 5 != 4 else x.direct_sum(x) if uniform else x + x         # uniform: gaps in the masks
 
     def check(self, what, y, words, x=None, sharing=None):
         for word in words:

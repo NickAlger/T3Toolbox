@@ -78,7 +78,7 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         self.assertTrue(equal_trees(UP.frame.data, uwant) and split == usplit)
         self.assertTrue(equal_trees(UP.centers, uniform_augmented_frames.ufv_augmented_centers(
             uold_centers, ufv_masking.ufv_coordinate_masks(uold_frame[5]), uwant)))
-        self.assertTrue(UP.to_ut3().allclose(ux_old))
+        self.assertTrue(UP.to_ut3().allclose(ux_old.widened(r=UP.to_ut3().r)))
 
     def test_frame_padded_stack_and_sharing(self):
         np.random.seed(1)
@@ -168,7 +168,8 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         self.assertTrue(old.at_augmented_frame(F).to_t3().allclose(x_old))
         UF, _ = ubv.ufv_aligned_augmented_frame(uold.frame, *TARGET, uhint, t3m.MANIFOLD.project_ambient,
                                              ufv_masking.ufv_frame_widths(ux_old.N, 4, 3), max_passes=3)
-        self.assertTrue(uold.at_augmented_frame(UF).to_ut3().allclose(ux_old))
+        y = uold.at_augmented_frame(UF).to_ut3()
+        self.assertTrue(y.allclose(ux_old.widened(r=y.r)))
         with self.assertRaisesRegex(ValueError, 'old_centers'):
             old.at_augmented_frame(bvf.t3_orthogonal_representations(narrow).frame)
         with self.assertRaisesRegex(ValueError, 'old_masks'):

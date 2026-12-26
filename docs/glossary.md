@@ -65,7 +65,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   `C` innermost, `W` outermost, so a frame broadcasts over its tangents and probes for free.
   [The frame-inner convention](batching_and_stacking.md#3-the-frame-inner-convention-and-why)
 - **gappy mask** (also: working form; non-prefix mask). A mask whose real slots are not a prefix. On the uniform layer
-  `+` concatenates rank masks (and a weights' `kronecker` Kroneckers weight masks), leaving gaps; arithmetic never
+  `direct_sum` concatenates rank masks (and a weights' `kronecker` Kroneckers weight masks), leaving gaps; arithmetic never
   compacts them, while `ut3svd` and frame compaction return prefix masks on every edge but the boundary legs, which keep theirs. Code selects real slots through the mask.
   [Canonical form vs working form](uniform_masks_vs_ranks.md#canonical-form-vs-working-form)
 - **group ceiling**. The largest useful rank of a sharing group:

@@ -442,19 +442,19 @@ print([G.shape for G in tt_again])
 [(2, 10, 3), (3, 11, 2), (2, 12, 4)]
 ```
 
-`t3_to_ut3` keeps the boundary ranks, here 2 and 4, and so does addition
+`t3_to_ut3` keeps the boundary ranks, here 2 and 4, and the direct sum adds them
 ([arithmetic](arithmetic.md#uniform-supercores)).
 [`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) brings them to 1:
 
 ```python
-y = ut3_linalg.ut3_add(x, x)
+y = ut3_linalg.ut3_direct_sum(x, x)
 print(y[3][1].sum(-1))
 y = ut3_operations.ut3_squash_tails(y)
 print(y[3][1].sum(-1), np.allclose(ut3_conversions.ut3_to_dense(y), 2 * T))
 ```
 
 ```text
-[2 6 4 4]
+[4 6 4 8]
 [1 6 4 1] True
 ```
 
@@ -684,7 +684,7 @@ Backend, uniform T3s. [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_convers
 [`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails),
 [`ut3_reverse`](#t3toolbox.backend.algebra.ut3_operations.ut3_reverse).
 [`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg):
-[`ut3_add`](#t3toolbox.backend.algebra.ut3_linalg.ut3_add).
+[`ut3_direct_sum`](#t3toolbox.backend.algebra.ut3_linalg.ut3_direct_sum).
 [`ut3_svd`](#t3toolbox.backend.algebra.ut3_svd):
 [`ut3svd`](#t3toolbox.backend.algebra.ut3_svd.ut3svd)
 

@@ -1811,9 +1811,11 @@ class TestTiedArithmeticAndCounts(unittest.TestCase):
         X, Y = self.x.to_dense(), self.y.to_dense()
         for layer in ('ragged', 'uniform'):
             x, y = (z if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(z) for z in (self.x, self.y))
+            add, minus = (lambda a, b: a + b, lambda a, b: a - b) if layer == 'ragged' else (
+                lambda a, b: a.direct_sum(b), lambda a, b: a.direct_sum(-b))
             big = 1e5 * x                             # held in one core: the cores of the two have other norms
-            for name, z, Z in (('-3x', -3.0 * x, -3.0 * X), ('-x', -x, -X), ('x+y', x + y, X + Y), ('x-y', x - y, X - Y),
-                               ('big-y', big - y, 1e5 * X - Y), ('y-big', y - big, Y - 1e5 * X), ('x/7', x / 7.0, X / 7.0)):
+            for name, z, Z in (('-3x', -3.0 * x, -3.0 * X), ('-x', -x, -X), ('x+y', add(x, y), X + Y), ('x-y', minus(x, y), X - Y),
+                               ('big-y', minus(big, y), 1e5 * X - Y), ('y-big', minus(y, big), Y - 1e5 * X), ('x/7', x / 7.0, X / 7.0)):
                 with self.subTest(layer=layer, z=name):
                     self.assertTrue(np.all(z.has_shared_tucker_factors(self.SHARING, rtol=0.0)))
                     np.testing.assert_allclose(z.to_dense(), Z, atol=1e-12 * np.max(np.abs(Z)))

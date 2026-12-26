@@ -22,6 +22,6 @@ print(len(xx), np.allclose(ut3_to_dense(xx[1]), XS[1]))
 print(np.allclose(ut3_to_dense(ut3_operations.ut3_stack(xx)), XS))
 
 print(ut3_linalg.ut3_norm(xs).shape)
-s = ut3_linalg.ut3_sum_stack(xs)
+s = ut3_linalg.ut3_direct_sum_stack(xs)
 print(np.allclose(ut3_to_dense(s), XS.sum(axis=0)))
-print(s[3][1].sum(axis=-1))
+print(s[3][1].sum(axis=-1), ut3_operations.ut3_squash_tails(s)[3][1].sum(axis=-1))

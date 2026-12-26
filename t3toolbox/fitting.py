@@ -1185,7 +1185,8 @@ def check_given_base_point(
         safety.require(bool(np.all(base.has_shared_tucker_factors(sharing, rtol=rtol))),
                        '%s: the frame\'s down cores are not tied under the geometry\'s sharing %r (a shared '
                        'geometry\'s frame is the frame of a tied point)' % (who, tuple(sharing)))
-    safety.require(bool(np.all(base.allclose(x))), '%s: the frame does not represent the point' % who)
+    closed = dict(left_boundary='ones', right_boundary='ones')              # one real slot at each end, in any slot
+    safety.require(bool(np.all(base.allclose(x, **closed))), '%s: the frame does not represent the point' % who)
 
 
 def _minimal(

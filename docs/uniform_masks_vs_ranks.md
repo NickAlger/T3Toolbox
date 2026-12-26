@@ -33,7 +33,7 @@ and the library arranges — SVD-prefix orthogonalization plus value-hashed mask
 **nothing recompiles within a fixed-rank stage; a recompile happens exactly when the ranks
 genuinely change** (e.g. a rank-continuation step), which is correct and rare.
 
-Note what masks are **not**: a compression. `n` and `r` still grow under `+`/`×` exactly as ragged
+Note what masks are **not**: a compression. `n` and `r` still grow under `direct_sum`/`×` exactly as ragged
 ranks do, so the padded supercore grows and jit may retrace; the mask only keeps the bookkeeping
 clean during that growth.
 
@@ -41,7 +41,7 @@ clean during that growth.
 
 T3 **tensor** algebra is built from two primitives on the underlying core spaces: addition is a
 direct sum (cores block-concatenate; ranks add) and multiplication is a Kronecker product (ranks
-multiply). The masks transform the same way — under `+` they **concatenate**, under `×` they
+multiply). The masks transform the same way — under `direct_sum` they **concatenate**, under `×` they
 **Kronecker** (on the uniform layer `×` exists only as a weights' `kronecker`; there is no uniform
 T3×T3 product) — and these produce real-slot patterns that are **not intervals**, even from interval
 inputs:
@@ -51,7 +51,7 @@ inputs:
 - *Add.* Concatenating a prefix-with-slack `[0, k_x) ⊂ [0, n_x)` to another block leaves a gap on
   `[k_x, n_x)` before the second block — not a prefix.
 
-So after `+` (or a weights' `kronecker`) the `.masks` may be **gappy**. This is expected
+So after `direct_sum` (or a weights' `kronecker`) the `.masks` may be **gappy**. This is expected
 and correct — the data stays in place (no compaction), and a gappy mask works fine for what
 most operations do with it (masking-to-zero inside contractions, where any pattern works).
 
@@ -74,7 +74,7 @@ Two practical consequences:
 
 - **Extracting a dense real sub-block through a gappy mask** (e.g. `ut3_to_t3`) is a
   gather/`argwhere`, not a slice — or re-canonicalize via `ut3svd` first.
-- **`shape_mask` never goes gappy** — the physical shape is invariant under `+`/`×` — which is
+- **`shape_mask` never goes gappy** — the physical shape is invariant under `direct_sum`/`×` — which is
   exactly what lets `to_dense` take a *static* prefix-slice on the physical axes. Only the edge
   (rank) masks go gappy.
 

@@ -36,7 +36,7 @@ print(uz)
 print(uz.tucker_ranks, uz.tt_ranks)
 print(np.allclose(uz.to_dense(), X))
 
-print(ux + uz)
+print(ux.direct_sum(uz))
 
 # --- Boundary TT ranks ---
 

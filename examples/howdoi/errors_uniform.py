@@ -30,7 +30,7 @@ try:
 except TypeError as e:
     print('TypeError:', e)
 
-print(np.allclose((ux + t3t.UniformTuckerTensorTrain.from_t3(x)).to_dense(), 2 * x.to_dense()))
+print(np.allclose(ux.direct_sum(t3t.UniformTuckerTensorTrain.from_t3(x)).to_dense(), 2 * x.to_dense()))
 print(np.allclose((x + ux.to_t3()).to_dense(), 2 * x.to_dense()))
 print(t3t.MANIFOLD.base_point(ux).frame)
 
@@ -41,7 +41,7 @@ uy = t3t.UniformTuckerTensorTrain.from_t3(y)
 uz = t3t.UniformTuckerTensorTrain.from_t3(y, N=16)
 print(ux, uy, uz, sep='\n')
 
-print(ux + uz)  # any two paddings add
+print(ux.direct_sum(uz))  # any two paddings add
 try:
     t3t.UniformTuckerTensorTrain.stack((ux, uy))
 except ValueError as e:

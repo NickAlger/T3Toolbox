@@ -2,7 +2,7 @@
 
 [← All "How do I ...?" pages](index.md)
 
-Use Python's operators. `+`, `-`, `*`, `/`, `inner` and `norm` act on the **tensor** a Tucker
+Use Python's operators (two uniform T3s are added with [`direct_sum`](#uniform-tucker-tensor-trains)). `+`, `-`, `*`, `/`, `inner` and `norm` act on the **tensor** a Tucker
 tensor train (T3) represents, never on its cores, and they are exact. Exactness costs rank: a sum
 adds the ranks and a product multiplies them, so round with `t3svd` when they grow. (To add or
 scale the cores themselves, entry by entry, use the [`corewise`](#t3toolbox.backend.base.corewise) module. That
@@ -20,8 +20,8 @@ program in the section its heading links to.
 
 | To compute | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
-| Sum (ranks add) | [`x + y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__) | [`t3_add(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_add) | [`ut3_add(x, y)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_add) |
-| Difference (ranks add) | [`x - y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__sub__) | `t3_add(x, t3_scale(y, -1.0))` | `ut3_add(x, ut3_scale(y, -1.0))` |
+| Sum (ranks add) | ragged: [`x + y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__); uniform: [`x.direct_sum(y)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum) | [`t3_add(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_add) | [`ut3_direct_sum(x, y)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_direct_sum) |
+| Difference (ranks add) | ragged: [`x - y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__sub__); uniform: `x.direct_sum(-y)` | `t3_add(x, t3_scale(y, -1.0))` | `ut3_direct_sum(x, ut3_scale(y, -1.0))` |
 | Scalar multiple (ranks unchanged) | [`2.5 * x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__), [`x / 4`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__truediv__), [`-x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__neg__) | [`t3_scale(x, 2.5)`](#t3toolbox.backend.algebra.t3_linalg.t3_scale) | [`ut3_scale(x, 2.5)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_scale) |
 | Shift by a number (each rank + 1) | [`x + 1.5` or `1.5 + x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__), ragged only | [`t3_plus_scalar(x, 1.5)`](#t3toolbox.backend.algebra.t3_linalg.t3_plus_scalar) | none |
 | Elementwise product (ranks multiply) | [`x * y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__), ragged only | [`t3_mult(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_mult) | none |
@@ -312,10 +312,9 @@ True
 Complete program: [arithmetic_uniform.py](../../examples/howdoi/arithmetic_uniform.py)
 
 A [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain)
-pads the cores to one size and stacks them into two arrays, for `jit` and GPUs. Sums, differences,
-scalar multiples, [`inner`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.inner)
+pads the cores to one size and stacks them into two arrays, for `jit` and GPUs. Scalar multiples, [`inner`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.inner)
 and [`norm`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.norm) are spelled the
-same:
+same. A sum is a [`direct_sum`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum), and a difference is `x.direct_sum(-y)`:
 
 ```python
 import numpy as np
@@ -328,7 +327,7 @@ X, Y = x.to_dense(), y.to_dense()
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 uy = t3t.UniformTuckerTensorTrain.from_t3(y)
 
-uz = 2 * ux - uy / 4
+uz = (2 * ux).direct_sum(-uy / 4)
 print(np.allclose(uz.to_dense(), 2 * X - Y / 4))
 print(np.isclose(ux.inner(uy), np.sum(X * Y)), np.isclose(ux.norm(), np.linalg.norm(X)))
 ```
@@ -338,23 +337,58 @@ True
 True True
 ```
 
-The ranks still add, and so do the padded sizes `n` and `r`:
+All the ranks add, the two boundary TT ranks included, and so do the padded sizes `n` and `r`. Close the boundary legs with
+[`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails) to bring them back to 1, before
+truncating the sum or adding to it again:
 
 ```python
+us = ux.direct_sum(uy)
 print(ux)
 print(uy)
-print(ux + uy)
-print((ux + uy).tucker_ranks, (ux + uy).tt_ranks)
+print(us)
+print(us.tucker_ranks, us.tt_ranks)
+us = us.squash_tails()
+print(us.tt_ranks, np.allclose(us.to_dense(), X + Y))
 ```
 
 ```text
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=3, r=2)
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=8, r=5)
-[5 8 4] [1 5 4 1]
+[5 8 4] [2 5 4 2]
+[1 5 4 1] True
 ```
 
-Two things differ. The elementwise product is not available on uniform T3s, so convert with
+`+` and `-` themselves are refused. They keep the boundary legs, as the ragged ones do, and widen the bonds, while the legs of a uniform T3 are
+stored as wide as its bonds:
+
+```python
+try:
+    ux + uy
+except TypeError as e:
+    print('TypeError:', e)
+```
+
+```text
+TypeError: UniformTuckerTensorTrain.__add__: a sum keeps the boundary legs and widens the bonds, and the legs of a uniform T3 are as wide as its bonds. x.direct_sum(y) joins the legs, and closed with ones, the default, it is the result you want. Where x and y stand in an environment, close it with their closing vectors joined end to end: x.direct_sum(y).squash_tails(np.concatenate([a_x, a_y], axis=-1), np.concatenate([b_x, b_y], axis=-1))
+```
+
+By default the legs are closed with ones. For two T3s that stand in a larger network, whose rest closes their legs with vectors `a` and `b`
+([boundary legs](../boundary_legs.md#the-uniform-layer)), close the direct sum with those of both operands, joined end to end. A closing vector is
+`r` long:
+
+```python
+a, b = np.random.randn(ux.r), np.random.randn(ux.r)  # what closes the legs of ux
+c, d = np.random.randn(uy.r), np.random.randn(uy.r)  # and of uy; in one environment they are the same vectors
+uv = ux.direct_sum(uy).squash_tails(np.concatenate([a, c]), np.concatenate([b, d]))
+print(uv.tt_ranks, np.allclose(uv.to_dense(), ux.to_dense(a, b) + uy.to_dense(c, d)))
+```
+
+```text
+[1 5 4 1] True
+```
+
+Two more things differ. The elementwise product is not available on uniform T3s, so convert with
 [`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3), multiply, and
 convert back with
 [`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3). And the
@@ -366,7 +400,7 @@ by maximum rank only, with no tolerances, and keeps the padded sizes
 up = t3t.UniformTuckerTensorTrain.from_t3(ux.to_t3() * uy.to_t3())
 print(np.allclose(up.to_dense(), X * Y))
 
-us, _, _ = (ux + uy).t3svd(max_tucker_ranks=4, max_tt_ranks=3)
+us, _, _ = us.t3svd(max_tucker_ranks=4, max_tt_ranks=3)
 print(us, us.tucker_ranks, us.tt_ranks)
 ```
 
@@ -377,7 +411,7 @@ UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=8, r=5) [4 4 3] [1 3 3 1]
 
 [How do I convert between ragged and uniform representations?](ragged_uniform.md) covers
 `from_t3`, `to_t3` and the padded sizes. [Uniform masks vs ranks](../uniform_masks_vs_ranks.md)
-explains how the ranks of a uniform T3 behave under `+`.
+explains how the ranks of a uniform T3 behave under `direct_sum`.
 
 ## Tangent vectors
 
@@ -647,7 +681,7 @@ functions are in [`t3toolbox.backend.algebra.ut3_linalg`](#t3toolbox.backend.alg
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ut3_conversions, ut3_linalg, ut3_svd
+from t3toolbox.backend.algebra import ut3_conversions, ut3_linalg, ut3_operations, ut3_svd
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
@@ -657,13 +691,13 @@ y = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))).data
 X, Y = ut3_to_dense(x), ut3_to_dense(y)
 
-print(np.allclose(ut3_to_dense(ut3_linalg.ut3_add(x, y)), X + Y))
-print(np.allclose(ut3_to_dense(ut3_linalg.ut3_add(x, ut3_linalg.ut3_scale(y, -1.0))), X - Y))
+print(np.allclose(ut3_to_dense(ut3_linalg.ut3_direct_sum(x, y)), X + Y))
+print(np.allclose(ut3_to_dense(ut3_linalg.ut3_direct_sum(x, ut3_linalg.ut3_scale(y, -1.0))), X - Y))
 print(np.isclose(ut3_linalg.ut3_inner(x, y), np.sum(X * Y)))
 print(np.isclose(ut3_linalg.ut3_norm(x), np.linalg.norm(X)))
 
-z, tucker_singular_values, tt_singular_values = ut3_svd.ut3svd(
-    ut3_linalg.ut3_add(x, y), max_tucker_ranks=4, max_tt_ranks=3)
+s = ut3_operations.ut3_squash_tails(ut3_linalg.ut3_direct_sum(x, y))  # the sum, its boundary TT ranks 1 again
+z, tucker_singular_values, tt_singular_values = ut3_svd.ut3svd(s, max_tucker_ranks=4, max_tt_ranks=3)
 print(z[0].shape, z[1].shape)  # the two supercores, at the widths of the sum
 print(z[3][0].sum(axis=-1), z[3][1].sum(axis=-1))  # the ranks
 ```
@@ -858,8 +892,8 @@ Everything used on this page.
 [`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3),
 [`to_dense`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_dense),
 [`data`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.data),
-[`+`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.__add__),
-[`-`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.__sub__),
+[`direct_sum`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum),
+[`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails),
 [unary `-`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.__neg__),
 [`*`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.__mul__),
 [`/`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.__truediv__),
@@ -913,10 +947,11 @@ Backend, ragged T3s. [`t3_linalg`](#t3toolbox.backend.algebra.t3_linalg):
 [`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense)
 
 Backend, uniform T3s. [`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg):
-[`ut3_add`](#t3toolbox.backend.algebra.ut3_linalg.ut3_add),
+[`ut3_direct_sum`](#t3toolbox.backend.algebra.ut3_linalg.ut3_direct_sum),
 [`ut3_scale`](#t3toolbox.backend.algebra.ut3_linalg.ut3_scale),
 [`ut3_inner`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner),
 [`ut3_norm`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm).
+[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails).
 [`ut3_svd`](#t3toolbox.backend.algebra.ut3_svd): [`ut3svd`](#t3toolbox.backend.algebra.ut3_svd.ut3svd).
 [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
 [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),

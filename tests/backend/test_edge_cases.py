@@ -201,28 +201,27 @@ class TestLayerGaps(unittest.TestCase):
             for uy in (UT3.from_t3(y, N=9), UT3.from_t3(y, N=9, n=5, r=4)):
                 uy = UT3(uy.tucker_supercore + 7.0 * (np.arange(9) >= np.array([4, 5, 6]).reshape((3,) + (1,) * (len(C) + 1) + (1,))), uy.tt_supercore, uy.shape, uy.masks)  # junk beyond N[i]
                 X, Y, axes = x.to_dense(), y.to_dense(), (-3, -2, -1)
-                np.testing.assert_allclose((ux + uy).to_dense(), X + Y, atol=1e-12)
-                np.testing.assert_allclose((uy - ux).to_dense(), Y - X, atol=1e-12)
+                np.testing.assert_allclose(ux.direct_sum(uy).to_dense(), X + Y, atol=1e-12)
+                np.testing.assert_allclose(uy.direct_sum(-ux).to_dense(), Y - X, atol=1e-12)
                 for stable in (True, False):
                     np.testing.assert_allclose(ux.inner(uy, use_orthogonalization=stable), (X * Y).sum(axis=axes), atol=1e-11)
-                self.assertTrue(np.all((ux + uy).allclose(uy + ux)))
-                self.assertFalse(np.any(ux.allclose(uy)))
+                self.assertTrue(np.all(ux.direct_sum(uy).allclose(uy.direct_sum(ux), left_boundary='ones', right_boundary='ones')))
+                self.assertFalse(np.any(ux.allclose(uy, left_boundary='ones', right_boundary='ones')))
 
-    def test_uniform_sum_stack_over_some_axes(self):
+    def test_uniform_direct_sum_stack_over_some_axes(self):
         """Ranks that differ over the stack, and padding with gaps."""
         parts = [[T3.randn((4, 5, 6), (1 + i, 2, 1 + j), (1, 1 + j, 2, 2)) for j in range(3)] for i in range(2)]
         dense = np.array([[p.to_dense() for p in row] for row in parts])
         x = UT3.stack([[UT3.from_t3(p, n=4, r=3) for p in row] for row in parts])
-        x = x.stack([[a + a for a in row] for row in x.unstack()])
+        x = x.stack([[a.direct_sum(a) for a in row] for row in x.unstack()])
         for axis, expected in ((None, dense.sum(axis=(0, 1))), (0, dense.sum(axis=0)), (-1, dense.sum(axis=1)), ((0, 1), dense.sum(axis=(0, 1))), ((), dense)):
-            got = x.sum_stack(axis)
+            got = x.direct_sum_stack(axis)
             np.testing.assert_allclose(got.to_dense(), 2 * expected, atol=1e-12)
             total = 1 * x.tt_ranks if axis == () else x.tt_ranks.sum(axis=tuple(range(1, 3)) if axis in (None, (0, 1)) else 1 + axis % 2)
-            total[0], total[-1] = 1, 2                                                 # the legs are shared
             np.testing.assert_array_equal(got.tt_ranks, total)
         for bad in (2, -3):
             with self.assertRaisesRegex(ValueError, 'out of range'):
-                x.sum_stack(bad)
+                x.direct_sum_stack(bad)
 
     def test_sizes_count_the_real_entries(self):
         parts = [T3.randn((4, 5, 6), (1 + i, 2, 3), (1, 2, 1 + i, 1)) for i in range(2)]
@@ -274,11 +273,12 @@ class TestPrecision(unittest.TestCase):
                 p, q = M.base_point(x), M.base_point(y)
                 v = M.randn(p.frame)
                 v = type(v)(v.frame, single(v.coordinates))
-                results = dict(add=x + y, sub=x - y, scale=2.0 * x, inner=x.inner(y), norm=x.norm(), dense=x.to_dense(), svd=big.t3svd(max_tt_ranks=2),
+                results = dict(scale=2.0 * x, inner=x.inner(y), norm=x.norm(), dense=x.to_dense(), svd=big.t3svd(max_tt_ranks=2),
                                sweep=big.rank_adjustment_sweep(), point=p, tangent_dense=v.to_dense(), tangent_inner=M.inner(v, v),
                                retract=M.retract(p, v), project=M.project_ambient(p.frame, y), transport=M.transport(v, q.frame))
                 if C:
-                    results['sum_stack'] = x.sum_stack()
+                    results['sum over the stack'] = x.sum_stack() if isinstance(x, T3) else x.direct_sum_stack()
+                results.update(dict(add=x + y, sub=x - y) if isinstance(x, T3) else dict(direct_sum=x.direct_sum(y)))
                 if isinstance(x, T3):
                     results.update(plus=x + 1.0, times=x * y, t3m=x.t3m(y, max_tt_ranks=3), v=v.to_t3(), from_tt=T3.from_tensor_train(x.tt_cores),
                                    canonical=T3.from_canonical(x.tucker_cores))
@@ -292,15 +292,16 @@ class TestTheFrontend(unittest.TestCase):
         np.random.seed(0)
 
     def test_allclose_is_about_the_dense_tensors(self):
-        """Whether x.to_dense() - y.to_dense() is small: the legs closed with ones, and of any sizes."""
+        """Closed with ones, which is the default on the ragged layer alone: whether x.to_dense() - y.to_dense() is small, the legs of any sizes."""
+        ones = dict(left_boundary='ones', right_boundary='ones')
         for C in ((), (2,)):
             x, y = (T3.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 3), stack_shape=C) for _ in range(2))
-            for f in (lambda z: z, lambda z: UT3.from_t3(z, n=5, r=5)):
-                total = f(x) + f(y)
+            for f in (lambda z: z, lambda z: UT3.from_t3(z, n=6, r=6)):
+                total = f(x + y)
                 with self.subTest(C=C, layer=type(f(x)).__name__):
-                    self.assertTrue(np.all(total.allclose(total.t3svd()[0])))
-                    self.assertTrue(np.all(f(x).allclose(f(x.squash_tails()))))
-                    self.assertFalse(np.any(f(x).allclose(f(y))))
+                    self.assertTrue(np.all(total.allclose(total.t3svd()[0], **ones)))
+                    self.assertTrue(np.all(f(x).allclose(f(x.squash_tails()), **ones)))
+                    self.assertFalse(np.any(f(x).allclose(f(y), **ones)))
 
     def test_the_difference_of_two_forms_in_single_precision(self):
         """A left- and a right-orthogonal form of one tensor at 7 modes: the norm of the difference is roundoff of the norm."""
@@ -308,8 +309,8 @@ class TestTheFrontend(unittest.TestCase):
         x = T3.randn((5,) * d, (3,) * d, (1,) + (3,) * (d - 1) + (1,))
         x = T3(*(tuple(c.astype(np.float32) for c in cores) for cores in x.data))
         left, right = x.t3svd()[0], x.reverse().t3svd()[0].reverse()
-        for f in (lambda z: z, UT3.from_t3):
-            self.assertLess(float((f(left) - f(right)).norm()), 1e-4 * float(x.norm()))
+        self.assertLess(float((left - right).norm()), 1e-4 * float(x.norm()))
+        self.assertTrue(UT3.from_t3(left).allclose(UT3.from_t3(right), rtol=1e-4))
 
     def test_the_gradient_of_a_difference_at_a_zero_core(self):
         """The factors that even out the scale are not differentiated: the norm of a zero core has no gradient."""
@@ -342,7 +343,7 @@ class TestTheFrontend(unittest.TestCase):
     def test_frames_equal_takes_frames(self):
         x = T3.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
         for y in (x, UT3.from_t3(x, n=4, r=3)):
-            F, G = M.base_point(y).frame, M.base_point(y + y).frame
+            F, G = M.base_point(y).frame, M.base_point(y + y if y is x else y.direct_sum(y)).frame
             self.assertTrue(t3t.safety.frames_equal(F, M.base_point(y).frame))
             self.assertFalse(t3t.safety.frames_equal(F, G))
 
@@ -453,7 +454,7 @@ class TestNormsWhoseSquareIsNotRepresentable(unittest.TestCase):
     def test_difference_and_allclose(self):
         for case, dtype, rtol, c, x, X in self.cases():
             with self.subTest(**case):
-                self.assertLess(np.linalg.norm(self.dense(x - 2 * x, c) + X), rtol * np.linalg.norm(X))
+                self.assertLess(np.linalg.norm(self.dense(x.direct_sum(-2 * x) if isinstance(x, UT3) else x - 2 * x, c) + X), rtol * np.linalg.norm(X))
                 self.assertFalse(np.any(x.allclose(2 * x)))
                 self.assertTrue(np.all(x.allclose(x)))
 
@@ -476,7 +477,7 @@ class TestNormsWhoseSquareIsNotRepresentable(unittest.TestCase):
                 with self.subTest(ranks=x.ranks, layer=type(y).__name__):
                     for orth in (True, False):
                         np.testing.assert_array_equal(y.norm(use_orthogonalization=orth), np.zeros(x.stack_shape))
-                    self.assertTrue(np.all((y - y).norm() == 0) and np.all(y.allclose(y)))
+                    self.assertTrue(np.all((y.direct_sum(-y) if isinstance(y, UT3) else y - y).norm() == 0) and np.all(y.allclose(y)))
 
     def test_inner(self):
         def pair(cx, cy):  # their inner product in single precision over the true one, on each layer and by each algorithm
@@ -744,7 +745,7 @@ class TestSVDs(unittest.TestCase):
                 self.assertLess(np.max(p.frame.orthogonality_residual), 1e-10)
                 self.assertSameTensor(p.to_ut3().to_dense(**legs), dense(left))
         x, y = (UT3.from_t3(T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)), n=4, r=3) for _ in range(2))
-        self.assertSameTensor((x + y).rank_adjustment_sweep().to_dense(), x.to_dense() + y.to_dense())
+        self.assertSameTensor(x.direct_sum(y).rank_adjustment_sweep().to_dense(), x.to_dense() + y.to_dense())
 
     def test_the_exact_product_at_a_frame_with_other_paddings(self):
         """The engine reads the right bonds in the left padded width, the geometry in the larger of the two."""

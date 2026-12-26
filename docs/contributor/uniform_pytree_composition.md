@@ -80,7 +80,7 @@ The masks are stored and computed as host numpy arrays, even when the supercores
 - reading a rank on the host, `int(mask.sum())`, would raise a `ConcretizationTypeError`. The
   library does this in the `tucker_ranks` / `tt_ranks` properties, the orthogonalization rank
   recurrences (`ttm.sum(axis=-1)`) and `ufv_compact_frame`'s counts;
-- masks recomputed inside a traced function (the rank recurrences, the concatenation under `+`) would
+- masks recomputed inside a traced function (the rank recurrences, the concatenation under `direct_sum`) would
   be tracers, and would end up in the output's `aux_data`. Hashing one by its bytes raises, and
   `common.require_concrete_masks` rejects a traced mask with a message that says how to fix the call.
 
@@ -113,6 +113,6 @@ are aux.
   the holder is a real object.
 - **Value hashing costs a hash and a comparison per `jit` call**, of the mask bytes: rank-sized, much
   smaller than the supercores, and small next to the operation, let alone the recompile it saves.
-  The key is the bytes, not a rank count, because after `+` the real slots can be scattered, and two
+  The key is the bytes, not a rank count, because after `direct_sum` the real slots can be scattered, and two
   gappy masks with equal counts are different computations
   ([`../uniform_masks_vs_ranks.md`](../uniform_masks_vs_ranks.md)).

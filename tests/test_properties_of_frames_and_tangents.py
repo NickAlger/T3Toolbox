@@ -27,7 +27,7 @@ def points():
         for C in ((), (2,)):
             x = T3.randn(SHAPE, n, r, stack_shape=C)
             u = UT3.from_t3(x)
-            yield from ((False, x), (True, u), (True, u + u))
+            yield from ((False, x), (True, u), (True, u.direct_sum(u)))
 
 
 class TestTheReturns(unittest.TestCase):

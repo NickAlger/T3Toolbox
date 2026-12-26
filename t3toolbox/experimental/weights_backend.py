@@ -647,7 +647,7 @@ def ut3_concatenate_weights(
     ],
 ]:
     """Per-edge concatenation of two uniform weights -- the ``+`` / direct-sum combine, where ranks add.
-    Uniform twin of ``t3_concatenate_weights``, and the weight-side partner of ``ut3_add`` (which
+    Uniform twin of ``t3_concatenate_weights``, and the weight-side partner of ``ut3_direct_sum`` (which
     concatenates the *object's* rank masks in exactly the same way).
 
     Both the padded supercores and the masks concatenate on the last axis, so the output's padded width
@@ -729,7 +729,7 @@ def ut3_kronecker_weights(
     ``b >= rank_B`` holds ``wA[a] * <padding>``, so a prefix mask would claim padding as real data
     (phantom rank).
 
-    Note there is currently **no uniform Hadamard** (``ut3_add`` exists; ``ut3_mult`` does not), so this
+    Note there is currently **no uniform Hadamard** (``ut3_direct_sum`` exists; ``ut3_mult`` does not), so this
     op ships verified against the ragged oracle but without a uniform core-combine partner -- see
     ``docs/contributor/weighted_internals.md``, "concatenate and kronecker".
     """

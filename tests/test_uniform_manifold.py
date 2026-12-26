@@ -781,7 +781,7 @@ class TestDoubledRankToDense(unittest.TestCase):
         zeros = ut3.UniformTuckerTensorTrain.zeros((4, 5, 6), (0, 0, 0), (1, 0, 0, 1))
         self.assertEqual((zeros.n, zeros.r), (1, 1))
         uy = ut3.UniformTuckerTensorTrain.from_t3(y)
-        np.testing.assert_allclose((zeros + uy).t3svd()[0].to_dense(), y.to_dense(), atol=1e-12)
+        np.testing.assert_allclose(zeros.direct_sum(uy).t3svd()[0].to_dense(), y.to_dense(), atol=1e-12)
 
     @unittest.skipUnless(HAS_JAX, "jax not installed")
     def test_jit_to_dense(self):

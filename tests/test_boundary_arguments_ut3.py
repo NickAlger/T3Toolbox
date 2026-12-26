@@ -231,7 +231,7 @@ class TestDenseAndSquash(_Case):
         ux, uy = UT3.from_t3(x), UT3.from_t3(y)
         self.assertEqual(ux.tt_ranks.tolist(), [2, 3, 3, 3])                      # from_t3 keeps the legs
         self.assertEqual(ux.direct_sum(uy).tt_ranks.tolist(), [5, 5, 5, 4])
-        self.assertEqual(UT3.stack([ux, ux]).sum_stack().tt_ranks.tolist(), [2, 6, 6, 3])            # a sum shares the legs
+        self.assertEqual(UT3.stack([ux, ux]).direct_sum_stack().tt_ranks.tolist(), [4, 6, 6, 6])
         np.testing.assert_allclose(_dense(ux.direct_sum(uy), 'open', 'open'), x.direct_sum(y).to_dense('open', 'open'), atol=1e-10)
 
 
@@ -529,10 +529,8 @@ class TestRaises(_Case):
         x, y = (UT3.stack([UT3.from_t3(z, r=4, n=4) for z in zs]) for zs in (xs, ys))
         each = lambda f: [f(a, b) for a, b in zip(xs, ys)]
         dense = lambda z, i: at_slots(at_slots(z.to_dense(*OPEN)[i], ends(z)[1][i], -1), ends(z)[0][i], 0)
-        for got, expected in ((x + y, each(lambda a, b: a.to_dense(*OPEN) + b.to_dense(*OPEN))),
-                              (x - y, each(lambda a, b: a.to_dense(*OPEN) - b.to_dense(*OPEN)))):
-            for i in range(2):
-                np.testing.assert_allclose(dense(got, i), expected[i], atol=1e-10)
+        for i, expected in enumerate(each(lambda a, b: a.direct_sum(b).to_dense(*OPEN))):
+            np.testing.assert_allclose(dense(x.direct_sum(y), i), expected, atol=1e-10)
         np.testing.assert_allclose(x.inner(y, *OPEN), each(lambda a, b: np.sum(a.to_dense(*OPEN) * b.to_dense(*OPEN))), rtol=1e-10)
         frame = M.base_point(x).frame
         projected = M.project_ambient(frame, y)
@@ -546,8 +544,6 @@ class TestRaises(_Case):
         k, l = 2, 1                                                                       # the slots both have: the first of each leg
         common = lambda z: t3.TuckerTensorTrain(z.tucker_cores, (z.tt_cores[0][:k], z.tt_cores[1][..., :l])).to_dense(*OPEN)
         np.testing.assert_allclose(x.inner(exchanged, *OPEN), [np.sum(common(a) * common(b)) for a, b in zip(xs, ys[::-1])], rtol=1e-10)
-        with self.assertRaisesRegex(ValueError, 'one size'):
-            x + exchanged
 
 
 class TestSamplingOnGappyLegs(_Case):

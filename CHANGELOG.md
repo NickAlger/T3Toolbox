@@ -24,6 +24,13 @@ All notable changes to T3Toolbox are documented here. The format follows
     masks, gaps included. The interior bonds and the Tucker edges still come out with their real slots first. `t3svd` puts the singular values of a leg on its real slots, so `ss_tt` is
     read through the masks at every bond. A fit or an `augmented_start` from a point whose legs have one real slot each, wherever it is, returns the end masks it was given; the zero
     tensor's too. `narrowed` and `ufv_compact_frame` raise where a smaller width would cut a leg's real slot off.
+- **Uniform T3s are added by `direct_sum`; `+` and `-` between them raise `TypeError`, and `sum_stack` is `direct_sum_stack`.** A sum keeps the boundary legs and widens the bonds, and the
+  legs of a uniform T3 are as wide as its bonds. `x.direct_sum(y)` joins legs and masks end to end; closed with ones, the default, it is the sum. In a known environment close it with the
+  closing vectors of the operands joined end to end, `x.direct_sum(y).squash_tails(np.concatenate([a_x, a_y]), np.concatenate([b_x, b_y]))`, which leaves legs of size 1. The difference is
+  `x.direct_sum(-y)`. A sum about to be truncated is squashed first: `x.direct_sum(y).squash_tails().t3svd(...)`. In the backend `ut3_add` and `ut3_sum_stack` are removed for `ut3_direct_sum` and
+  `ut3_direct_sum_stack`. The ragged layer keeps `x + y`, `x - y` and `sum_stack`.
+- **`UniformTuckerTensorTrain.allclose` compares the tensors with their boundary legs open** by default, slot for slot, and needs both at one padded bond width: `x.widened(r=y.r).allclose(y)`. It closed them
+  with ones, as the ragged one does: `x.allclose(y, left_boundary='ones', right_boundary='ones')`.
 - **The uniform T3-SVD and rank-adjustment sweep keep the padded widths.** `UniformTuckerTensorTrain.t3svd` and `rank_adjustment_sweep`, `ut3svd` and
   `ut3_rank_adjustment_sweep`, return arrays and masks at the input's `n` and `r`, and singular values of those lengths, zero past the ranks; they returned them cut
   to the largest new rank. Only the masks say what the ranks are. `x.narrowed(n=, r=)` gives the smaller arrays. The functions built on them keep the widths too: the frame of
@@ -51,7 +58,7 @@ All notable changes to T3Toolbox are documented here. The format follows
   in every basis and grade; so `nu[i]` is the old `nu[i+1]`, and the old `mu[d]` and `nu[0]` are no entries. What a piece of a chain sends to its
   neighbours is asked of `sampling_variables` as `'outgoing_right'` and `'outgoing_left'`, each a `BoundaryMessage`,
   whose parts that do not move in the call are `None`.
-- **Sums share their boundary legs.** `x + y`, `x - y` and `sum_stack`, on both layers, keep the sizes of the legs, which must agree;
+- **Sums of ragged T3s share their boundary legs.** `x + y`, `x - y` and `sum_stack` keep the sizes of the legs, which must agree;
   the inner ranks add as before. Legs of size 1 stay 1, where they became 2 and had to be squashed. The sum that joins the legs, for adding a
   chain piece by piece, is `direct_sum` (`t3_direct_sum`, `ut3_direct_sum`). `from_canonical` returns legs of size 1.
 - **`x + 1.5` refuses boundary legs wider than 1**, where the number depends on what stands beyond them. `t3_plus_scalar` takes `left_boundary` and `right_boundary`.
@@ -630,8 +637,8 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **`allclose` of T3s takes `left_boundary` and `right_boundary`**, for both operands, as `to_dense` does.
 - **A dense tensor or a number on the left of a T3**: `X + x`, `X - x`, `1.5 + x`, `1.5 - x`. Python's `sum(xx)` now runs and starts from
   the number 0, which adds 1 to every rank; `sum(xx[1:], xx[0])` does not.
-- **Uniform T3s padded to different mode widths `N`** can be added, subtracted and compared, and have an `inner` and a `ut3_weighted_inner`.
-- **On the uniform layer**: `sum_stack(axis=)`; `size` and `data_size` of a T3, the real entries counted; `reverse`, `stack` and `unstack` of `UT3Weights`; `UT3Masks`
+- **Uniform T3s padded to different mode widths `N`** have a `direct_sum`, an `inner` and a `ut3_weighted_inner`.
+- **On the uniform layer**: `direct_sum_stack(axis=)`; `size` and `data_size` of a T3, the real entries counted; `reverse`, `stack` and `unstack` of `UT3Weights`; `UT3Masks`
   at the top level.
 - **`safety.frames_equal` takes frames**, not only their raw arrays.
 - **In the backend**: `ranks.t3_ranks`, the ranks of raw cores; `ufv_conversions.t3tangent_to_ut3tangent` and `ut3tangent_to_t3tangent`; `common.tree_to_numpy`.
@@ -683,8 +690,6 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **Degenerate points on the uniform layer.** A tensor whose every Tucker rank, or every TT rank, is 0 is padded to width 1 by default; a width of 0
   made `t3svd`, `base_point` and `retract` fail inside numpy. A tangent of one mode (`d = 1`) has its `to_ut3`, `to_dense`, `retract` and `transport`,
   which raised a `NotImplementedError`.
-- **A uniform stack may have boundary legs of different sizes in `x + y`, `x - y`, `sum_stack`**: the legs are matched element by element, where a stack of this
-  kind was refused.
 - **A rank cap of 0 gives rank 0**, the zero tensor, on both layers and in the dense decompositions; it kept rank 1. A tolerance alone still keeps
   at least rank 1.
 - **The relative step `‖Δx‖/‖x‖` in Newton's display and history** (`step_rel`) measured the point by its stored cores, padding included: too small on the manifold for a

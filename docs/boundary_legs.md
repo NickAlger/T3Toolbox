@@ -83,7 +83,7 @@ result are those of the input, and the caller closes the result, or the input. T
 - A **truncation** never truncates a leg, and is the best approximation of the tensor with its legs. That is another
   tensor than the closed one: where the closed tensor is what you want, close first, `x.squash_tails(a, b).t3svd(...)`. Truncated
   with a wide leg and closed afterwards, it can be lost altogether.
-- A **sum** `x + y` shares the legs, so the two must have legs of the same sizes. As matrices of tensors between
+- A **sum** `x + y` (ragged layer; [uniform](#the-uniform-layer)) shares the legs, so the two must have legs of the same sizes. As matrices of tensors between
   their legs, the operands are added, and that is right whatever closes them. `sum_stack` is the same over a stack.
 - A **direct sum** `x.direct_sum(y)` joins the legs: sizes `r0x + r0y` and `rdx + rdy`. It is the sum for the
   pieces of a chain: the direct sums of the pieces, concatenated, are the sum of the wholes. Closed with ones it is
@@ -395,8 +395,10 @@ slots may have gaps between them. So
 - The T3 of a tangent ([`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)) and
   [`pushforward`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.pushforward) have the point's legs, slot for slot. Their bonds are
   twice as wide, and so are their legs; the slots past the point's width are not real.
-- A sum shares the legs of its operands, the `k`-th real slots of all of them in one slot, so each element's legs must have as many
-  real slots in every operand.
+- **Uniform T3s are added by [`direct_sum`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum)**, and the sum is in how the result is
+  closed ([below](#adding-uniform-t3s)). `+`, `-` and `sum_stack` are ragged only.
+- `allclose` compares two uniform T3s with their legs open, slot for slot, so both need one width `r`. Closed as `to_dense` closes them, it
+  is `x.allclose(y, left_boundary='ones', right_boundary='ones')`, for any widths; that is the ragged default.
 - [`segment`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.segment) keeps the padded widths;
   [`concatenate`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.concatenate) pads the pieces to
   common widths and requires the masks at each seam to agree slot by slot, since the join contracts slot with slot.
@@ -426,5 +428,33 @@ True
 >>> S = s.to_dense(right_boundary='open')
 >>> S.shape, bool(np.all(S[..., ~real] == 0)), bool(np.allclose(S @ b, closed))
 ((4, 5, 6, 4), True, True)
+
+```
+
+### Adding uniform T3s
+
+A sum that shares the legs, `x + y` on the ragged layer, widens the bonds and keeps the legs, while the legs of a uniform T3 are as wide as
+its bonds. Nor does such a sum go with cutting: done on two pieces of a chain and joined, it has cross terms, the first piece of `x` with the second of
+`y`. The direct sum joins the legs and the end masks end to end, `x`'s slots first, like every bond, and the direct sums of the pieces, joined, are the direct sum of the wholes.
+
+What stands beyond the joined legs is what stood beyond each, joined in the same way. So the closing vectors are joined end to end:
+
+| `x` is closed by | `y` is closed by | `x.direct_sum(y)`, closed by | is |
+|---|---|---|---|
+| ones | ones | ones, the default | the sum of the two tensors |
+| `a`, `b` | the same `a`, `b` | `(a, a)`, `(b, b)` | the sum of the two tensors in one environment |
+| `a_x`, `b_x` | `a_y`, `b_y` | `(a_x, a_y)`, `(b_x, b_y)` | the sum of the two closed tensors |
+
+Each vector is as wide as its operand's leg. `squash_tails` with the joined vectors gives the sum with one-slot legs; do that before truncating it, since a truncation approximates
+the tensor with its legs. The difference is `x.direct_sum(-y)`, and `direct_sum_stack` adds the elements of a stack, `k` of them closed by `np.tile(a, k)`.
+
+```python
+>>> ux, uy = (ut3.UniformTuckerTensorTrain.from_t3(z) for z in (x, y))
+>>> a_x, a_y = np.random.randn(ux.r), np.random.randn(uy.r)
+>>> total = ux.direct_sum(uy).squash_tails(np.concatenate([a_x, a_y]))      # the right legs closed with ones
+>>> total.tt_ranks.tolist()
+[1, 4, 4, 1]
+>>> bool(np.allclose(total.to_dense(), ux.to_dense(a_x) + uy.to_dense(a_y)))
+True
 
 ```

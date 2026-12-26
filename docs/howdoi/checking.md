@@ -18,7 +18,7 @@ objects hold (`.data`), `frame` is the frame's raw arrays, and the functions are
 | To check | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
 | The dense tensor | [`x.to_dense()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense) | [`t3_to_dense(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense) | [`ut3_to_dense(x)`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense) |
-| Distance `‖x − y‖`, no dense tensor | [`(x - y).norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(t3_add(x, t3_scale(y, -1.0)))`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(ut3_add(x, ut3_scale(y, -1.0)))`](#uniform-supercores) |
+| Distance `‖x − y‖`, no dense tensor | ragged: [`(x - y).norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm); uniform: [`x.direct_sum(-y).norm()`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum) | [`t3_norm(t3_add(x, t3_scale(y, -1.0)))`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(ut3_direct_sum(x, ut3_scale(y, -1.0)))`](#uniform-supercores) |
 | Same tensor, to a tolerance | [`x.allclose(y)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.allclose) | `distance <= rtol * max(t3_norm(x), t3_norm(y))` | `distance <= rtol * max(ut3_norm(x), ut3_norm(y))` |
 | Same stored arrays | [`x.corewise_equal(y)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.corewise_equal) | [`corewise_equal(x, y)`](#t3toolbox.backend.base.corewise.corewise_equal) | `corewise_equal(x, y)` |
 
@@ -247,7 +247,9 @@ A [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuc
 pads its cores to common sizes. Its
 [`to_dense`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_dense) and
 [`allclose`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.allclose) ignore the
-padding, so two uniform T3s padded to different widths can be `allclose`.
+padding, so two uniform T3s padded to different widths can be `allclose`. It compares the boundary legs slot for slot, so the padded TT ranks `r`
+must be equal first:
+[`widened`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.widened) adds padding.
 [`corewise_equal`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.corewise_equal)
 compares everything stored, padding and masks included:
 
@@ -264,8 +266,8 @@ print(ux)
 print(ux_wide)
 
 print(np.allclose(ux_wide.to_dense(), X))
-print(ux.allclose(ux_wide), ux.corewise_equal(ux_wide))
-print(np.isclose((ux - ux_wide).norm(), 0.0))
+print(ux.widened(r=5).allclose(ux_wide), ux.corewise_equal(ux_wide))
+print(np.isclose(ux.direct_sum(-ux_wide).norm(), 0.0))
 ```
 
 ```text
@@ -608,7 +610,7 @@ The raw data of a uniform T3 is `(tucker_supercore, tt_supercore, shape, masks)`
 import numpy as np
 import t3toolbox as t3t
 import t3toolbox.backend.base.corewise as cw
-from t3toolbox.backend.algebra import ut3_linalg, ut3_svd
+from t3toolbox.backend.algebra import ut3_linalg, ut3_operations, ut3_svd
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 from t3toolbox.backend.algebra.ut3_orthogonalization import ut3_orthogonality_residual
 
@@ -619,12 +621,12 @@ y = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))).data
 X, Y = ut3_to_dense(x), ut3_to_dense(y)
 
-s = ut3_linalg.ut3_add(x, y)
+s = ut3_operations.ut3_squash_tails(ut3_linalg.ut3_direct_sum(x, y))
 z, _, _ = ut3_svd.ut3svd(s)
 print(np.linalg.norm(ut3_to_dense(z) - (X + Y)) / np.linalg.norm(X + Y) < 1e-12)
 print(cw.corewise_equal(z, s), cw.corewise_equal(x, x))
 
-distance = ut3_linalg.ut3_norm(ut3_linalg.ut3_add(z, ut3_linalg.ut3_scale(s, -1.0)))
+distance = ut3_linalg.ut3_norm(ut3_linalg.ut3_direct_sum(z, ut3_linalg.ut3_scale(s, -1.0)))
 print(distance <= 1e-9 * max(ut3_linalg.ut3_norm(z), ut3_linalg.ut3_norm(s)))  # allclose
 
 print(ut3_orthogonality_residual(z, 'left') < 1e-12)
@@ -835,10 +837,11 @@ Backend, T3s.
 [`t3_svd.t3svd`](#t3toolbox.backend.algebra.t3_svd.t3svd).
 [`t3_orthogonality_residual`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonality_residual).
 [`ut3_conversions.ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense),
-[`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg): [`ut3_add`](#t3toolbox.backend.algebra.ut3_linalg.ut3_add),
+[`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg): [`ut3_direct_sum`](#t3toolbox.backend.algebra.ut3_linalg.ut3_direct_sum),
 [`ut3_scale`](#t3toolbox.backend.algebra.ut3_linalg.ut3_scale),
 [`ut3_norm`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm),
 [`ut3_inner`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner).
+[`ut3_operations.ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails).
 [`ut3_svd.ut3svd`](#t3toolbox.backend.algebra.ut3_svd.ut3svd).
 [`ut3_orthogonality_residual`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_orthogonality_residual)
 

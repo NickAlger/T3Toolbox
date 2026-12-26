@@ -217,8 +217,8 @@ class TestDispatch(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2, 3))
         ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x).to_jax(), ut3.UniformTuckerTensorTrain.from_t3(x, N=8).to_jax()
         W = t3w.UT3Weights(jnp.ones((3, 2, 3, 3)), jnp.ones((4, 2, 3, 2)), ux.masks)
-        self.assert_jit_jax(lambda a: a.sum_stack(axis=1), ux)
-        self.assert_jit_jax(lambda a, b: a + b, ux, uy)                # other padded widths N
+        self.assert_jit_jax(lambda a: a.direct_sum_stack(axis=1), ux)
+        self.assert_jit_jax(lambda a, b: a.direct_sum(b), ux, uy)      # other padded widths N
         self.assert_jit_jax(lambda a, b: a.inner(b), ux, uy)
         self.assert_jit_jax(lambda a, b: a.allclose(b), ux, uy)        # evened out first
         self.assert_jit_jax(lambda a, b: a.allclose(b), x.to_jax(), x.to_jax())
@@ -3131,10 +3131,10 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_uniform(lambda u: u.sum(), ux)
 
         # ops returning a ut3: ALSO check the masks stay concrete (the tracer-leak failure mode)
-        self.assert_jit_uniform(lambda u: u.sum_stack(), ux, returns_ut3=True)
+        self.assert_jit_uniform(lambda u: u.direct_sum_stack(), ux, returns_ut3=True)
         self.assert_jit_uniform(lambda u: u.reverse(), ux, returns_ut3=True)
         self.assert_jit_uniform(lambda u: u.squash_tails(), ux, returns_ut3=True)
-        self.assert_jit_uniform(lambda a, b: a + b, ux, uy, returns_ut3=True)
+        self.assert_jit_uniform(lambda a, b: a.direct_sum(b), ux, uy, returns_ut3=True)
         self.assert_jit_uniform(lambda u: 2.5 * u, ux, returns_ut3=True)
         for m in ('down_orthogonalize_tucker_cores', 'up_orthogonalize_tt_cores',
                   'left_orthogonalize_tt_cores', 'right_orthogonalize_tt_cores'):

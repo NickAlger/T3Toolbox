@@ -132,7 +132,7 @@ which layer you are holding.
 ## Semantic markers (load-bearing — you can trust them)
 
 - **`corewise`** — coordinate-space math on the core arrays, never Hilbert–Schmidt / tensor
-  space. `sum_stack` (true tensor sum; rank-growing) vs `sum_stack_corewise`
+  space. `sum_stack` (true tensor sum; rank-growing; uniform: `direct_sum_stack`) vs `sum_stack_corewise`
   (elementwise core sum; rank-preserving, NOT the tensor sum); `corewise_dot` /
   `utv_corewise_inner` (coordinate metric) vs `t3_inner_product` / `MANIFOLD.inner` (HS);
   `t3_corewise_randn` (iid core entries) vs `MANIFOLD.randn` (tangent-space Gaussian).
@@ -240,7 +240,8 @@ decision, not an unfinished port:
   A varying-rank uniform stack has no single flat-vector signature to reconstruct from; jax-native
   optimization works on the pytree directly, and flat-vector interop (e.g. scipy) routes through
   the ragged layer.
-- **`UniformTuckerTensorTrain.sum_stack()` takes no `axis`** (ragged: `sum_stack(axis=None)`).
+- **`UniformTuckerTensorTrain` has no `+`, `-` or `sum_stack`**, but `direct_sum` and `direct_sum_stack`: its boundary legs are as wide as its
+  bonds, and a sum would widen the bonds and keep the legs ([`boundary_legs.md`](boundary_legs.md#the-uniform-layer)).
 - **`UniformTuckerTensorTrain.to_dense()` takes no boundary arguments** (ragged: `left_boundary=`,
   `right_boundary=`).
 - **`UniformTuckerTensorTrain.t3svd(...)` has no `rtol`/`atol`** — uniform truncation is

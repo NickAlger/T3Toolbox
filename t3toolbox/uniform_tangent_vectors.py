@@ -1312,7 +1312,7 @@ class UT3BasePoint(common.ExplicitEquality):
         >>> np.random.seed(0)
         >>> x_old = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 6, 5), (2, 2, 2), (1, 2, 2, 1)))
         >>> p, split = ubv.UT3BasePoint.augmented(x_old, (3, 4, 3), (1, 3, 3, 1))
-        >>> split, p.frame.down_ranks.tolist(), bool(p.frame.is_orthogonal()), bool(p.to_ut3().allclose(x_old))
+        >>> split, p.frame.down_ranks.tolist(), bool(p.frame.is_orthogonal()), bool(p.to_ut3().allclose(x_old.widened(r=4)))
         ((2, 2), [3, 4, 3], True, True)
         >>> print(p.frame.down_tucker_supercore.shape, p.frame.left_tt_supercore.shape)     # 2 + 2 Tucker slots, 2 + 2 bond slots
         (3, 4, 6) (3, 4, 4, 4)
@@ -1381,7 +1381,7 @@ class UT3BasePoint(common.ExplicitEquality):
         >>> frame, _ = ubv.ufv_aligned_augmented_frame(old.frame, (3, 4, 3), (1, 3, 3, 1), hint, t3m.MANIFOLD.project_ambient,
         ...                                         ufv_frame_widths(x_old.N, 4, 3))
         >>> start = old.at_augmented_frame(frame)
-        >>> bool(start.is_consistent()), bool(start.to_ut3().allclose(x_old))
+        >>> bool(start.is_consistent()), bool(start.to_ut3().allclose(x_old.widened(r=3)))
         (True, True)
         """
         match_types(UT3BasePoint.at_augmented_frame, locals())

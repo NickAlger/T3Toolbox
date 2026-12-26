@@ -69,18 +69,18 @@ be numerically zero and a padded slot may hold junk. The question is the format.
   rebuilt when needed. This assumes the real block is always the prefix `[0, k)`.
 
 The two agree only while every mask is a prefix, and the operations T3 algebra is made of do not
-keep it so: `+` concatenates masks, and a weights' `kronecker` takes their Kronecker product, and
+keep it so: `direct_sum` concatenates masks, and a weights' `kronecker` takes their Kronecker product, and
 both leave gaps (the examples are in the user page). Boolean masks are closed under these
-operations with no data movement. Integer ranks are not: restoring the prefix after each `+` means
+operations with no data movement. Integer ranks are not: restoring the prefix after each `direct_sum` means
 gathering each stack element's data to the top-left, a different movement per element, which is the
 irregularity the uniform layout exists to avoid. Carrying the positions instead would reinvent the
 mask. In that sense the mask is the smallest state the operations preserve, while the integer rank
 is the smallest per object.
 
-| Representation | Closed under `+`, `kronecker` | Same shape across the stack | Host-static | Notes |
+| Representation | Closed under `direct_sum`, `kronecker` | Same shape across the stack | Host-static | Notes |
 |---|---|---|---|---|
 | **boolean mask array** (chosen) | yes: concatenation, Kronecker | yes: the padded size | yes | used directly in the masking products; rank is `mask.sum(-1)` |
-| integer rank counts | no: a count cannot denote a gap | yes | yes | reads directly as the stratum of the variety, and is trivially canonical; but every `+` needs a per-element compaction |
+| integer rank counts | no: a count cannot denote a gap | yes | yes | reads directly as the stratum of the variety, and is trivially canonical; but every `direct_sum` needs a per-element compaction |
 | lists of real positions | yes | no: lengths differ per element | yes | a sparse mask; ragged across the stack, so it would be padded and masked again |
 | tuples of bools | yes | yes | yes | hashable, but boxed: materialized for every product, slower eager and larger stacked; a bool array hashes by its bytes just as well |
 | float mask doubling as edge weights | n/a | n/a | no | mixes structure (static aux, not differentiated, defines the rank) with a parameter (traced leaf, differentiated, scales the contraction); autodiff would differentiate the "mask" and a gradient step would corrupt it. Weights are a separate object ([`weighted_internals.md`](weighted_internals.md)) |
@@ -94,7 +94,7 @@ What the choice costs:
 - The rank is implicit (`mask.sum(-1)`), so it reads less directly than an integer field.
 - A mask can hold a non-canonical or meaningless pattern that `validate` cannot cheaply vet; like
   minimal rank, `validate` does not check it.
-- Masks do not prevent rank growth under arithmetic: `+` adds ranks, as on the ragged layer.
+- Masks do not prevent rank growth under arithmetic: `direct_sum` adds ranks, as on the ragged layer.
 
 ## Host numpy
 

@@ -83,7 +83,7 @@ changes something the caller shares with other objects (a frame, a point, the le
 already serves the unprepared input; whether the state is an ordinary one, or more likely a mistake.
 
 Closing a leg, truncating ranks or tying factors inside a function, so that it can proceed, changes the object the
-function was given. The uniform layer once closed boundary legs inside `+` and `sum_stack`, so a sum of open tensors
+function was given. The uniform layer once closed boundary legs inside its sums, so a sum of open tensors
 lost its legs without a word. A wish to do something of this kind is worth raising before it is built.
 
 ## Writing a check

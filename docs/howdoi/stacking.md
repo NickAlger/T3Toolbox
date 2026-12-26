@@ -28,7 +28,7 @@ the section its heading links to.
 | Read the stack shape | [`x.stack_shape`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack_shape) | `x[0][0].shape[:-2]` | `x[0].shape[1:-2]` |
 | Join a nested tuple of T3s | [`TuckerTensorTrain.stack(xx)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack) | [`t3_stack(xx)`](#t3toolbox.backend.algebra.t3_operations.t3_stack) | [`ut3_stack(xx)`](#t3toolbox.backend.algebra.ut3_operations.ut3_stack) |
 | Split into a nested tuple | [`x.unstack()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.unstack) | [`t3_unstack(x)`](#t3toolbox.backend.algebra.t3_operations.t3_unstack) | [`ut3_unstack(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_unstack) |
-| Sum the tensors over the stack (ranks grow) | [`x.sum_stack(axis=0)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack) | [`t3_sum_stack(x, axis=0)`](#t3toolbox.backend.algebra.t3_linalg.t3_sum_stack) | [`ut3_sum_stack(x, axis=0)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_sum_stack) |
+| Sum the tensors over the stack (ranks grow) | ragged: [`x.sum_stack(axis=0)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack); uniform: [`x.direct_sum_stack(axis=0)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum_stack) | [`t3_sum_stack(x, axis=0)`](#t3toolbox.backend.algebra.t3_linalg.t3_sum_stack) | [`ut3_direct_sum_stack(x, axis=0)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_direct_sum_stack) |
 | Norm of each element | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(x)`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(x)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) |
 
 **Tangent vectors**
@@ -334,21 +334,25 @@ tuple (2, 4, 2) (1, 2, 2, 1)
 [How do I convert between ragged and uniform representations?](ragged_uniform.md#stacked-tucker-tensor-trains)
 shows how stacks convert.
 
-Norms and inner products are per element, as for ragged stacks. The uniform
-[`sum_stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.sum_stack) takes
-`axis=` as the ragged one does, also where the ranks differ over the stack:
+Norms and inner products are per element, as for ragged stacks. The elements are added with
+[`direct_sum_stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum_stack), which takes
+`axis=` as the ragged `sum_stack` does, also where the ranks differ over the stack. It adds the boundary TT ranks too;
+[`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails) brings them back to 1
+([arithmetic](arithmetic.md#uniform-tucker-tensor-trains)):
 
 ```python
 print(uab.norm().shape)
 
-s = uab.sum_stack()
+s = uab.direct_sum_stack()
 print(s, np.allclose(s.to_dense(), D.sum(axis=0)))
-print(uab.sum_stack(axis=0).stack_shape)
+print(s.tt_ranks, s.squash_tails().tt_ranks)
+print(uab.direct_sum_stack(axis=0).stack_shape)
 ```
 
 ```text
 (2,)
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=10, r=6) True
+[2 5 4 2] [1 5 4 1]
 ()
 ```
 
@@ -645,9 +649,9 @@ print(len(xx), np.allclose(ut3_to_dense(xx[1]), XS[1]))
 print(np.allclose(ut3_to_dense(ut3_operations.ut3_stack(xx)), XS))
 
 print(ut3_linalg.ut3_norm(xs).shape)
-s = ut3_linalg.ut3_sum_stack(xs)
+s = ut3_linalg.ut3_direct_sum_stack(xs)
 print(np.allclose(ut3_to_dense(s), XS.sum(axis=0)))
-print(s[3][1].sum(axis=-1))
+print(s[3][1].sum(axis=-1), ut3_operations.ut3_squash_tails(s)[3][1].sum(axis=-1))
 ```
 
 ```text
@@ -656,10 +660,11 @@ print(s[3][1].sum(axis=-1))
 True
 (2,)
 True
-[1 6 4 1]
+[2 6 4 2] [1 6 4 1]
 ```
 
-The TT ranks of the sum, read from its mask, are `S` times the original, all but the two boundary ranks.
+The TT ranks of the sum, read from its mask, are `S` times the original, the two boundary ranks too, until
+[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) closes them.
 
 ## Backend: tangent vectors
 
@@ -814,7 +819,8 @@ Everything used on this page.
 [`tucker_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tucker_ranks),
 [`tt_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tt_ranks),
 [`norm`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.norm),
-[`sum_stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.sum_stack)
+[`direct_sum_stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum_stack),
+[`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails)
 
 [`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent):
 [`tangent_stack_shape`](#t3toolbox.tangent_vectors.T3Tangent.tangent_stack_shape),
@@ -867,7 +873,7 @@ Backend, uniform T3s. [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operatio
 [`ut3_unstack`](#t3toolbox.backend.algebra.ut3_operations.ut3_unstack),
 [`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails).
 [`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg):
-[`ut3_sum_stack`](#t3toolbox.backend.algebra.ut3_linalg.ut3_sum_stack),
+[`ut3_direct_sum_stack`](#t3toolbox.backend.algebra.ut3_linalg.ut3_direct_sum_stack),
 [`ut3_norm`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm).
 [`ut3_corewise_randn`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn),
 [`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense)

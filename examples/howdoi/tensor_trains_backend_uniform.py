@@ -20,7 +20,7 @@ print(x[3][1].sum(-1), np.allclose(ut3_conversions.ut3_to_dense(x), T))  # TT ra
 tt_again = t3_conversions.t3_to_tensor_train(ut3_conversions.ut3_to_t3(x))
 print([G.shape for G in tt_again])
 
-y = ut3_linalg.ut3_add(x, x)
+y = ut3_linalg.ut3_direct_sum(x, x)
 print(y[3][1].sum(-1))
 y = ut3_operations.ut3_squash_tails(y)
 print(y[3][1].sum(-1), np.allclose(ut3_conversions.ut3_to_dense(y), 2 * T))

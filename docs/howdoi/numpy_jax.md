@@ -303,7 +303,7 @@ traces = []
 @jax.jit
 def double_and_round(ux):
     traces.append(1)
-    z, _, _ = (ux + ux).t3svd(max_tucker_ranks=2, max_tt_ranks=2)
+    z, _, _ = ux.direct_sum(ux).squash_tails().t3svd(max_tucker_ranks=2, max_tt_ranks=2)
     return z
 
 z = double_and_round(ux)

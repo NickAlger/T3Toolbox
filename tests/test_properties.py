@@ -280,9 +280,9 @@ class TestWhatShapesAndMasksDecide(unittest.TestCase):
     def test_prefix_masks(self):
         x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)), n=4, r=3)
         self.prefix(x)
-        self.prefix(x + x, flag=False)
+        self.prefix(x.direct_sum(x), flag=False)
         with self.assertRaisesRegex(ValueError, 'x must have prefix masks: a mask has a slot of padding before a real one'):
-            self.prefix(x + x)                                                   # a sum puts the summands side by side
+            self.prefix(x.direct_sum(x))                                          # a direct sum puts the summands side by side
         self.prefix(x)                                                           # and a refusal is not remembered
 
     def test_prefix_masks_leave_the_legs_out(self):
