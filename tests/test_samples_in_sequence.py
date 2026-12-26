@@ -21,6 +21,7 @@ from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, HeldV
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_sampling_stacks as stacked
 import test_sampling_uniform as uniform
+from _masking_caller import bare
 
 KINDS = ('probe', 'apply', 'entries')
 CALLS = ('_manifold', '_corewise')
@@ -34,12 +35,12 @@ def ragged_case(kind, call, W, C=C, K=K, order=(2,), seed=0):
 
 
 def uniform_case(kind, call, W, C=C, K=K, order=(2,), seed=0):
-    """Padded wider than the ranks, which vary over ``C``; the legs have the padded widths."""
+    """Padded wider than the ranks; the frame masked, as the engine takes it, and the other arrays with what their padding holds."""
     order = order if kind != 'entries' else ()
     case = uniform.UniformCase(kind, C, K, True, False, order, (2,) * len(order) or None, call, W=W, seed=seed)
     rL, rR = (np.shape(case.frame[k])[-1] for k in ((2, 3) if call == '_manifold' else (1, 1)))
     case.ends = dict(left=(rL, rR), right=(rR, rL))
-    return case, case.frame, case.sample
+    return case, bare(case.frame), case.sample
 
 
 MAKERS = (ragged_case, uniform_case)
@@ -105,13 +106,13 @@ class TestTheIdentity(InSequence):
             with self.subTest(kind=kind):
                 order = (2,) if kind != 'entries' else ()
                 case = uniform.UniformCase(kind, (3,), (2,), True, True, order, order or None, '_manifold', W=(4, 2))
-                self.check(kind, case.frame, case.sample, case.names(), 2, **case.arguments())
+                self.check(kind, bare(case.frame), case.sample, case.names(), 2, **case.arguments())
 
     def test_a_right_basis_padded_wider_than_the_left(self):
         """There a direction ``G_dot`` comes in, and ``Kp`` goes out, in the layout of the point's cores, ``max(rL, rR)`` wide."""
-        case, (D, U, L, R, shape, (down, up, left, right)), sample = uniform_case('probe', '_manifold', (4, 2))
+        case, (D, U, L, R), sample = uniform_case('probe', '_manifold', (4, 2))
         wide = lambda A, *axes: np.pad(A, [(0, 2 if k - A.ndim in axes else 0) for k in range(A.ndim)])
-        frame = (D, wide(U, -1), L, wide(R, -3, -1), shape, (down, up, left, wide(right, -1)))
+        frame = (D, wide(U, -1), L, wide(R, -3, -1))
         arguments = case.arguments()
         (V, H), (Vc, Hc), (D_dot, G_dot) = (arguments.pop(name) for name in ('coordinates', 'centers', 'core_directions'))
         plain = self.check('probe', frame, sample, ('z', 'Kp', 'JtJp'), 2, **arguments, coordinates=(V, wide(H, -1)),

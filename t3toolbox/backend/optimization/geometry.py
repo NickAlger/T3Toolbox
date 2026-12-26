@@ -1211,7 +1211,8 @@ def _uniform_manifold_curvature_data(
         lift_factors = ufv_operations.ufv_tied_lift_factors(frame_data, centers, curvature_damping, shared_data)
     z = utv_ops.utv_to_ut3(frame_data, tuple(misfit_riemannian_gradient))
     z = tuple(ut3_masking.ut3_apply_masks(z)) + (z[2], z[3])
-    point = ufv_operations.ufv_point_cores(frame_data, centers)
+    shape, *point_masks = ufv_masking.ufv_point_cores_masks((frame_data[4], *frame_data[5]))
+    point = ufv_operations.ufv_point_cores(frame_data[:4], centers) + (shape, tuple(point_masks))
     z_sweep = ut3_linalg.ut3_precompute_inner_product_sweep(z, point)
     return ManifoldCurvatureData(lift_factors, point, z, z_sweep,
                                  _uniform_lift_sigma_min(lift_factors, frame_data[5]))
@@ -1422,11 +1423,11 @@ class UniformManifoldGeometryOps(GeometryOps):
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
         Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rG, nD, rG)', real='(mrG[i], mnD[i], mrG[i+1])')],
     ]:  # orthogonal(tt[d-1]) at an orthonormal frame; rG[i] = rL[i] for i < d, rG[d] = rR[d]
-        """The point's cores as a bare supercore pair (the first two of
-        :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`). A frame of another form raises
+        """The point's cores as a bare supercore pair
+        (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`). A frame of another form raises
         (structural)."""
         match_types(UniformManifoldGeometryOps.point_cores, locals(), notes=_FRAME_DATA_NOTE)
-        return ufv_operations.ufv_point_cores(frame_data, centers)[:2]
+        return ufv_operations.ufv_point_cores(frame_data[:4], centers)
 
     def precompute(
             self,

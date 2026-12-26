@@ -500,13 +500,66 @@ def _keeping_nothing(plan: Plan) -> Plan:
     return dc.replace(plan, hold=())
 
 
+def _supercores(
+        frame: Tuple,  # a frame or a point: ragged, or uniform with its shape and masks
+) -> Tuple[RaggedOrUniform, ...]:  # its stores alone, (D, U, L, R) or (B, G)
+    return tuple(frame[:-2]) if is_ndarray(frame[0]) else frame
+
+
+def _masked_coordinates(
+        frame: Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],  # D, U, L, R, shape, masks
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)')],
+            Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)')],
+        ],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)')],
+    Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)')],
+]:
+    """``coordinates`` (centers, or a covector), zero outside the real slots of ``frame``."""
+    masks = ufv_masking.ufv_coordinate_masks_over_stack(frame[5], frame[0].shape[1:-2], coordinates[0].shape[1:-2])
+    return ufv_masking.ufv_apply_coordinates_masks(coordinates, frame[4], masks)
+
+
+def _masked_cores(
+        frame: Union[
+            Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],  # D, U, L, R, shape, masks
+            Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                    # B, G, shape, masks
+        ],
+        cores: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n, N)')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)')],
+        ],  # shaped like the point's cores: at a frame ufv_point_cores
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n, N)')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)')],
+]:
+    """``cores`` (a direction in the point's cores, or a covector), zero outside the real slots of the point."""
+    shape, masks = frame[-2:]
+    if len(frame) == 6:
+        shape, *masks = ufv_masking.ufv_point_cores_masks((shape, *masks))
+    return ut3_masking.ut3_apply_masks((*cores, shape, tuple(masks)))
+
+
+def _masked_data(
+        y:      Any,                                                         # packed probe data, or their full weight, as given: the engine
+                                                                             #   checks the form
+        shape:  Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+) -> Any:  # zero past each mode's real size, where z is zero: what y holds there would count in r = z - y
+    if not is_ndarray(y) or np.ndim(y) < 2 or len(y) != len(shape) or min(shape) == y.shape[-1]:    # the last: every slot is real
+        return y
+    if not is_jax_ndarray(y) and not any(np.any(y[i, ..., n:]) for i, n in enumerate(shape)):       # as packing leaves it: no copy of the data
+        return y
+    return y * prefix_mask(shape, y.shape[-1]).reshape((len(shape),) + (1,) * (np.ndim(y) - 2) + (y.shape[-1],))
+
+
 def fit_variables(
         frame: Union[
             Tuple[Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]],  # a frame: D, U, L, R
             Tuple[Sequence[NDArray], Sequence[NDArray]],                                        # a corewise point: B, G
             Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # a uniform frame
             Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                      # a uniform point
-        ],  # told by frame_form
+        ],  # (D, U, L, R) or (B, G), told from its structure; a uniform one with its shape and masks
         batch:  Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
         want:   Sequence[str],  # f, g, JtJp, Jp_norm_sq, Kp, Jp, r, f_resolution, the block sums
         plan:   Plan,           # how the engine runs the query; no default, so that no caller drops the one it was given
@@ -538,8 +591,9 @@ def fit_variables(
     (:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`) with the batch's kind, jet shape,
     sample, data and weights, run as ``plan`` says.
 
-    ``frame`` is a manifold frame or a corewise point ``(B, G)``, told from its structure by
-    :py:func:`~t3toolbox.backend.sampling.sampling_variables.frame_form`. At a manifold frame the point is given by its
+    ``frame`` is a manifold frame or a corewise point ``(B, G)``, told from its structure. A uniform one comes with its shape and
+    masks, and what any array holds at slots that are not real is ignored: this function masks the frame, the centers, the directions
+    and the data for the engine, which takes every slot as real, and masks ``g``, ``JtJp`` and ``Kp``. At a manifold frame the point is given by its
     ``centers`` ``(Vc, Hc)``, which every output that reads the point needs (the engine raises without them); a
     corewise point is its own cores and takes none. On a corewise point a direction has one form, the raw one:
     ``core_directions`` when it is given, else the ``coordinates`` given, as ``core_directions``; given both, they must
@@ -599,7 +653,7 @@ def fit_variables(
     True
     """
     want = tuple(want)
-    _, call = sampling_variables.frame_form(frame)
+    _, call = sampling_variables.frame_form(_supercores(frame))
     if call == 'corewise' and coordinates is not None:
         if core_directions is None:
             core_directions = coordinates
@@ -608,6 +662,16 @@ def fit_variables(
                              'coordinates and core_directions were given, not the same direction (pass one, or '
                              'the same arrays as both)')
         coordinates = None
+    uniform, sample, full_weight, with_masks = is_ndarray(frame[0]), batch.sample, batch.full_weight, frame
+    if uniform:                                         # the engine takes every slot as real: what goes in is masked
+        frame = (ufv_masking.ufv_apply_frame_masks if call == 'manifold' else ut3_masking.ut3_apply_masks)(with_masks)
+        centers = None if centers is None else _masked_coordinates(with_masks, centers)
+        coordinates = None if coordinates is None else _masked_coordinates(with_masks, coordinates)
+        core_directions = None if core_directions is None else _masked_cores(with_masks, core_directions)
+        if batch.kind == 'entries' and is_ndarray(sample):      # else the engine refuses it
+            sample = sampling_variables.uniform_index(sample, with_masks[-2])
+        if batch.kind == 'probe':
+            full_weight = _masked_data(full_weight, with_masks[-2])
     engine_want = tuple(name for name in want if name != 'f_resolution')
     if 'f_resolution' in want:            # eps (sqrt(<y, M y>) sqrt(2 f) + |f|): the cancellation error of f
         engine_want = engine_want + tuple(name for name in ('f', 'y_norm_sq') if name not in engine_want)
@@ -615,17 +679,23 @@ def fit_variables(
     held_out = held if held is not None else sampling_variables.HeldVariables()
     if engine_want:
         # one set of arguments for the query and the call: the names to hold are added to want and split off
-        args = dict(order=batch.order, y=batch.y, block_weight=batch.block_weight, full_weight=batch.full_weight,
+        args = dict(order=batch.order, y=batch.y, block_weight=batch.block_weight, full_weight=full_weight,
                     coordinates=coordinates, core_directions=core_directions, centers=centers,
                     held=held, chunk_ndim=plan.chunk_ndim, first_pairs=plan.first_pairs, over_orders=plan.over_orders,
                     sites_at_once=plan.sites_at_once, compiled=plan.compiled, mesh=plan.mesh)
         read_later = {rule.name for rule in _rules_along_a_direction(batch, frame, later, centers) if not rule.carries_K}
         made = sampling_variables.computed_names(
-            batch.kind, frame, batch.sample, engine_want + tuple(name for name in plan.hold if name in read_later), **args)
+            batch.kind, frame, sample, engine_want + tuple(name for name in plan.hold if name in read_later), **args)
         hold = tuple(name for name in plan.hold if name in made)
         extras = tuple(name for name in hold if name not in engine_want)
-        outs = sampling_variables.sampling_variables(batch.kind, frame, batch.sample, engine_want + extras, **args)
+        if uniform and batch.kind == 'probe' and made & {'r', 'y_norm_sq', 'y_block_norm_sq'}:     # read y; else no copy of it
+            args['y'] = _masked_data(batch.y, with_masks[-2])
+        outs = sampling_variables.sampling_variables(batch.kind, frame, sample, engine_want + extras, **args)
         values = dict(zip(engine_want + extras, outs))
+        if uniform:                                     # and what comes out in the shape of cores, not zero at slots that are not real
+            at_the_frame = _masked_coordinates if call == 'manifold' else _masked_cores
+            values.update({name: masked(with_masks, values[name]) for name, masked in
+                           (('g', at_the_frame), ('JtJp', at_the_frame), ('Kp', _masked_cores)) if name in values})
         held_out = held_out.with_values(**{name: values[name] for name in hold}) if hold else held_out
     if 'f_resolution' in want:
         f, yy = values['f'], values['y_norm_sq']
@@ -637,7 +707,7 @@ def fit_variables(
 
 def _rules_along_a_direction(
         batch:    Union['ProbeBatch', 'ApplyBatch', 'EntriesBatch'],
-        frame:    Tuple,                                                # any of the four forms
+        frame:    Tuple,                                                # its stores alone, as the engine takes them
         want:     Sequence[str],
         centers:  Optional[Tuple[RaggedOrUniform, RaggedOrUniform]],
         held:     Optional[sampling_variables.HeldVariables] = None,
@@ -1146,7 +1216,7 @@ def recomputed_names(
     >>> print(bfit.recomputed_names(bfit.local_model(ManifoldGeometryOps(), batch, x, hessian='exact', plan=plan)))
     {}
     """
-    batch, frame = model.batch, model.frame
+    batch, frame = model.batch, _supercores(model.frame)
     layout, call = sampling_variables.frame_form(frame)
     rules = _rules_along_a_direction(batch, frame, ('JtJp', 'Kp') if model._has_curvature_term else ('JtJp',), model.centers,
                                      model.held)
@@ -1155,7 +1225,7 @@ def recomputed_names(
     s = sampling_variables._parse_arguments(batch.kind, frame, batch.sample, batch.order, model.centers)
     setting = sampling_variables._read_setting(
         s, batch.kind, '_' + call, batch.order, (), frame_dot=False, keep_W=False,
-        masks=sampling_variables._families(frame) if layout == 'uniform' else None, legs=())._replace(W=())
+        uniform=layout == 'uniform', legs=())._replace(W=())
 
     def count(shape):                                                       # a shape, or a tuple of them over the index
         return math.prod(shape) if all(isinstance(n, int) for n in shape) else sum(map(count, shape))

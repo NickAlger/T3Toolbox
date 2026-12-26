@@ -70,6 +70,7 @@ import test_uniform_augmented_frame as uniform_tests      # loop_case: both laye
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
+from _masking_caller import masked_sampling_variables
 import _fits as F                   # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
 import collections
 Setup = collections.namedtuple('Setup', 'problem x0_cores')         # a fit (tests/_fits.py) and its start cores
@@ -564,7 +565,7 @@ class TestTheAugmentedFrameCenters(unittest.TestCase):
                                 part if isinstance(part, tuple) else (part,))))
                             continue
                         sample = ww if layer == 'ragged' else packing.pack_vectors(ww, N=frame[0].shape[-1])
-                        (z,) = sv.sampling_variables('probe', frame, sample, ('z',), centers=centers)
+                        (z,) = masked_sampling_variables('probe', frame, sample, ('z',), centers=centers)
                         z = z if layer == 'ragged' else [np.asarray(z[i])[..., :n] for i, n in enumerate(SHAPE)]
                         self.assertLess(max(float(np.max(np.abs(a - b))) for a, b in zip(z, want)),
                                         1e-12 * max(float(np.max(np.abs(b))) for b in want))

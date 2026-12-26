@@ -12,6 +12,7 @@ import _properties
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.algebra.ufv_conversions as ufvc
+import t3toolbox.backend.algebra.ufv_masking as ufvm
 import t3toolbox.backend.algebra.ufv_operations as ufvo
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.tucker_tensor_train as t3
@@ -53,15 +54,15 @@ class TestStatedPropertiesOfReturns(unittest.TestCase):
             self._check(fvo.fv_segment, bvf.T3Frame(*fvo.fv_segment(frame, 1, 3)))
 
     def test_uniform_frames(self):
-        for frame, centers in self._points():
+        for frame, _ in self._points():
             data = ufvc.t3frame_to_ut3frame(frame, N=8, nD=6, nU=6, rL=7, rR=8)              # prefix masks, padding on every edge
             for function, out in ((ufvo.ufv_frame_reverse, ufvo.ufv_frame_reverse(data)),
                                   (ufvo.ufv_segment, ufvo.ufv_segment(data, 1, 3)),
                                   (ufvo.ufv_squash_tails, ufvo.ufv_squash_tails(data))):
                 self._check(function, ubv._frame_of(out))
-            point = ufvo.ufv_point_cores(data, ufvc.t3coordinates_to_ut3coordinates(centers, N=8, nD=6, nU=6, rL=7, rR=8))
-            self.assertEqual(['prefix masks'], _stated(ufvo.ufv_point_cores))
-            self.assertFalse(any(np.any(m[..., 1:] & ~m[..., :-1]) for m in point[3]))
+            self.assertEqual(['prefix masks'], _stated(ufvm.ufv_point_cores_masks))
+            _, *masks = ufvm.ufv_point_cores_masks((data[4], *data[5]))
+            self.assertFalse(any(np.any(m[..., 1:] & ~m[..., :-1]) for m in masks))
 
     def test_the_zero_point_frames(self):
         for frame, _ in self._points(stacks=((),)):

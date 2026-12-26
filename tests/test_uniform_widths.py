@@ -289,7 +289,9 @@ class TestAugmentedFrameWidths(unittest.TestCase):
                 self.assertLessEqual(np.linalg.norm(gram - np.diag(real.astype(float))), 1e-12)
         if centers is None:
             centers = uniform_augmented_frames.ufv_augmented_centers(old_centers, old_masks, frame)
-        got = [_dense(cores) for cores in _elements(ufv_operations.ufv_point_cores(frame, centers))]
+        shape, *point_masks = ufv_masking.ufv_point_cores_masks((frame[4], *frame[5]))
+        point = ufv_operations.ufv_point_cores(frame[:4], centers) + (shape, tuple(point_masks))
+        got = [_dense(cores) for cores in _elements(point)]
         for a, b in zip(got, [_dense(cores) for cores in _elements(x)]):
             self.assertLessEqual(np.linalg.norm(a - b), 1e-12 * np.linalg.norm(b))
 

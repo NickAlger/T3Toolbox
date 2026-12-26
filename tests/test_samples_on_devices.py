@@ -68,24 +68,23 @@ class OnDevices(unittest.TestCase):
         return jax.device_put(jnp.asarray(value), split_at(mesh, axis))
 
     def case(self, make, kind, call, W=(4, 2), **options):
-        """A case as ``(kind, tail, order, m, arrays)``: ``arrays`` those of the call, by argument; ``m`` the axis of ``W`` in
+        """A case as ``(case, order, axes, arrays)``: ``arrays`` those of the call, by argument; ``m`` the axis of ``W`` in
         apply and entries data and on the ragged layout, one more in a packed array."""
         case, frame, sample = make(kind, call, W, **options)
         packed = make is uniform_case
         arguments = case.arguments()
         order = arguments.pop('order')
-        frame, tail = (tuple(frame[:-2]), tuple(frame[-2:])) if packed else (tuple(frame), ())
         m = len(order)
         axes = dict(sample=m + packed, y=m + (packed and kind == 'probe'))
-        return case, tail, order, axes, dict(arguments, frame=frame, sample=sample)
+        return case, order, axes, dict(arguments, frame=tuple(frame), sample=sample)
 
     def put(self, mesh, axes, arrays):
         return {name: self.place(mesh, value, axes.get(name)) for name, value in arrays.items()}
 
     @staticmethod
-    def call(kind, tail, order, want, arrays, **options):
+    def call(kind, order, want, arrays, **options):
         arrays = dict(arrays)
-        return sv.sampling_variables(kind, arrays.pop('frame') + tail, arrays.pop('sample'), want, order=order, **arrays, **options)
+        return sv.sampling_variables(kind, arrays.pop('frame'), arrays.pop('sample'), want, order=order, **arrays, **options)
 
     def assert_agree(self, got, plain, label, layout=None):
         got, plain = arrays_of(got), arrays_of(plain)
@@ -102,12 +101,12 @@ class OnDevices(unittest.TestCase):
                     for shard in a.addressable_shards:
                         np.testing.assert_array_equal(np.asarray(shard.data), np.asarray(a), label)
 
-    def check(self, kind, tail, order, axes, arrays, want, W_axis, runs, **shared):
+    def check(self, kind, order, axes, arrays, want, W_axis, runs, **shared):
         """Each of ``runs``, ``(mesh, 'eager' or 'jit', options)``, against the plain numpy call. ``W_axis(name)``: where ``W``
         starts in an output, None in a sum."""
-        plain = self.call(kind, tail, order, want, arrays, **shared)
+        plain = self.call(kind, order, want, arrays, **shared)
         for mesh, how, options in runs:
-            run = lambda arrays: self.call(kind, tail, order, want, arrays, mesh=mesh, **shared, **options)
+            run = lambda arrays: self.call(kind, order, want, arrays, mesh=mesh, **shared, **options)
             got = (jax.jit(run) if how == 'jit' else run)(self.put(mesh, axes, arrays))
             for name, a, b in zip(want, got, plain):
                 self.assert_agree(a, b, '%s %s %s %s' % (name, dict(mesh.shape), options, how), split_at(mesh, W_axis(name)))
@@ -136,8 +135,8 @@ class TestTheIdentity(OnDevices):
             for kind in KINDS:
                 for call, summed in (('_manifold', True), ('_corewise', False)):
                     with self.subTest(make=make.__name__, kind=kind, call=call):
-                        case, tail, order, axes, arrays = self.case(make, kind, call)
-                        self.check(kind, tail, order, axes, arrays, tuple(sv._names(kind, call)),
+                        case, order, axes, arrays = self.case(make, kind, call)
+                        self.check(kind, order, axes, arrays, tuple(sv._names(kind, call)),
                                    axis_of_W(kind, make, order, summed),
                                    ((self.four, 'eager', {}), (self.four, 'jit', dict(chunk_ndim=1))), sum_over_samples=summed)
 
@@ -146,8 +145,8 @@ class TestTheIdentity(OnDevices):
         want = ('f', 'z', 'g', 'JtJp', 'Kp', 'Jp', 'mu', 'r_block_norm_sq')
         for make in MAKERS:
             with self.subTest(make=make.__name__):
-                case, tail, order, axes, arrays = self.case(make, 'probe', '_manifold', (4, 3))
-                self.check('probe', tail, order, axes, arrays, want, axis_of_W('probe', make, order),
+                case, order, axes, arrays = self.case(make, 'probe', '_manifold', (4, 3))
+                self.check('probe', order, axes, arrays, want, axis_of_W('probe', make, order),
                            ((self.two, 'eager', dict(chunk_ndim=1, over_orders='loop', sites_at_once=True)),
                             (self.square, 'eager', dict(over_orders='scan', sites_at_once=True))))
 
@@ -155,8 +154,8 @@ class TestTheIdentity(OnDevices):
         for make in MAKERS:
             for C, K, order_, W in (((), (), (), (4,)), ((2, 3), (), (1, 1), (4,)), ((), (2, 3), (3,), (4, 1))):
                 with self.subTest(make=make.__name__, C=C, K=K, order=order_):
-                    case, tail, order, axes, arrays = self.case(make, 'probe', '_manifold', W, C=C, K=K, order=order_)
-                    self.check('probe', tail, order, axes, arrays, ('f', 'z', 'g', 'JtJp', 'Kp', 'Jp'),
+                    case, order, axes, arrays = self.case(make, 'probe', '_manifold', W, C=C, K=K, order=order_)
+                    self.check('probe', order, axes, arrays, ('f', 'z', 'g', 'JtJp', 'Kp', 'Jp'),
                                axis_of_W('probe', make, order), ((self.four, 'eager', dict(chunk_ndim=0)),))
 
     def test_held_variables(self):
@@ -164,17 +163,17 @@ class TestTheIdentity(OnDevices):
         names = ('xi', 'mu', 'nu', 'eta', 'r', 'V_tilde', 'f')
         for make in MAKERS:
             for kind in KINDS:
-                case, tail, order, axes, arrays = self.case(make, kind, '_manifold')
+                case, order, axes, arrays = self.case(make, kind, '_manifold')
                 placed = self.put(self.four, axes, arrays)
                 double = lambda held: jax.tree_util.tree_map(lambda a: 2 * a, held)                   # to see that it is read
-                plain_held = double(HeldVariables(**dict(zip(names, self.call(kind, tail, order, names, arrays)))))
+                plain_held = double(HeldVariables(**dict(zip(names, self.call(kind, order, names, arrays)))))
                 want = ('f', 'g', 'Kp', 'r', 'JtJp')
-                plain = self.call(kind, tail, order, want, arrays, held=plain_held)
-                make_held = lambda placed: HeldVariables(**dict(zip(names, self.call(kind, tail, order, names, placed,
+                plain = self.call(kind, order, want, arrays, held=plain_held)
+                make_held = lambda placed: HeldVariables(**dict(zip(names, self.call(kind, order, names, placed,
                                                                                      mesh=self.four))))
                 for how, first, chunk_ndim in (('eager', make_held, None), ('jit', jax.jit(make_held), 1)):
                     with self.subTest(make=make.__name__, kind=kind, how=how, chunk_ndim=chunk_ndim):
-                        got = self.call(kind, tail, order, want, placed, held=double(first(placed)), mesh=self.four,
+                        got = self.call(kind, order, want, placed, held=double(first(placed)), mesh=self.four,
                                         chunk_ndim=chunk_ndim)
                         axis = axis_of_W(kind, make, order)
                         for name, a, b in zip(want, got, plain):
@@ -184,7 +183,7 @@ class TestTheIdentity(OnDevices):
         """A vector for each sample is split with the sample, one for all is not; a message goes in and out; an open leg."""
         rng = np.random.default_rng(0)
         for make in MAKERS:
-            case, tail, order, axes, arrays = self.case(make, 'apply', '_corewise')
+            case, order, axes, arrays = self.case(make, 'apply', '_corewise')
             left, right = (tis.stacked.rL[0], tis.stacked.rR[-1]) if make is tis.ragged_case else (case.ends['left'][0], case.ends['right'][0])
             a, b = rng.standard_normal((4, 2) + tis.C + (left,)), rng.standard_normal(right)
             message = rng.standard_normal((3, 4, 2) + tis.C + (left,))
@@ -197,15 +196,15 @@ class TestTheIdentity(OnDevices):
                      dict(incoming_left=BoundaryMessage(put(message, 1), dot=put(dot, 1))))):
                 for chunk_ndim in (None, 1):
                     with self.subTest(make=make.__name__, ends=label, chunk_ndim=chunk_ndim):
-                        plain = self.call('apply', tail, order, want, arrays, **ends)
-                        got = self.call('apply', tail, order, want, self.put(self.four, axes, arrays), mesh=self.four,
+                        plain = self.call('apply', order, want, arrays, **ends)
+                        got = self.call('apply', order, want, self.put(self.four, axes, arrays), mesh=self.four,
                                         chunk_ndim=chunk_ndim, **on_devices)
                         for name, x, y in zip(want, got, plain):
                             self.assert_agree(x, y, name, split_at(self.four, None if name == 'g' else 1))
             with self.subTest(make=make.__name__, ends='open'):
                 some = {name: value for name, value in arrays.items() if name not in ('y', 'full_weight')}
-                plain = self.call('apply', tail, order, ('z', 'mu'), some, incoming_right='open')
-                got = self.call('apply', tail, order, ('z', 'mu'), self.put(self.four, axes, some), incoming_right='open',
+                plain = self.call('apply', order, ('z', 'mu'), some, incoming_right='open')
+                got = self.call('apply', order, ('z', 'mu'), self.put(self.four, axes, some), incoming_right='open',
                                 mesh=self.four)
                 self.assert_agree(got, plain, 'open')
 
@@ -216,10 +215,10 @@ class TestNoSampleMoves(OnDevices):
         """The compiled program adds up the sums (an all-reduce) and has no other exchange between devices."""
         for make in MAKERS:
             for kind in KINDS:
-                case, tail, order, axes, arrays = self.case(make, kind, '_manifold')
+                case, order, axes, arrays = self.case(make, kind, '_manifold')
                 placed = self.put(self.four, axes, arrays)
                 for chunk_ndim in (None, 1) if kind == 'entries' else (1,):
-                    run = lambda arrays: self.call(kind, tail, order, ('f', 'g', 'JtJp', 'Kp', 'mu', 'z'), arrays,
+                    run = lambda arrays: self.call(kind, order, ('f', 'g', 'JtJp', 'Kp', 'mu', 'z'), arrays,
                                                    mesh=self.four, chunk_ndim=chunk_ndim)
                     with self.subTest(make=make.__name__, kind=kind, chunk_ndim=chunk_ndim):
                         text = jax.jit(run).lower(placed).compile().as_text()
@@ -229,10 +228,10 @@ class TestNoSampleMoves(OnDevices):
 
     def test_an_array_laid_out_otherwise_is_refused_by_name(self):
         for make in MAKERS:
-            case, tail, order, axes, arrays = self.case(make, 'probe', '_manifold', (4, 4))
+            case, order, axes, arrays = self.case(make, 'probe', '_manifold', (4, 4))
             placed = self.put(self.four, axes, arrays)
-            mu, = self.call('probe', tail, order, ('mu',), arrays)
-            run = lambda **changes: self.call('probe', tail, order, ('f', 'g'), dict(placed, **changes), mesh=self.four)
+            mu, = self.call('probe', order, ('mu',), arrays)
+            run = lambda **changes: self.call('probe', order, ('f', 'g'), dict(placed, **changes), mesh=self.four)
             put = lambda value, axis: self.place(self.four, value, axis)
             on_one = lambda value: jax.tree_util.tree_map(jnp.asarray, value)
             W = axes['sample']
@@ -249,16 +248,16 @@ class TestNoSampleMoves(OnDevices):
 
     def test_a_mesh_that_does_not_fit(self):
         for W in ((6, 2), ()):
-            case, tail, order, axes, arrays = self.case(tis.ragged_case, 'probe', '_manifold', W)
+            case, order, axes, arrays = self.case(tis.ragged_case, 'probe', '_manifold', W)
             with self.subTest(W=W), self.assertRaisesRegex(ValueError, 'evenly over its 4 devices'):
-                self.call('probe', tail, order, ('f',), arrays, mesh=self.four)
+                self.call('probe', order, ('f',), arrays, mesh=self.four)
         with self.assertRaisesRegex(TypeError, 'mesh'):
-            self.call('probe', tail, order, ('f',), arrays, mesh=4)
+            self.call('probe', order, ('f',), arrays, mesh=4)
 
     def test_a_second_eager_call_traces_nothing(self):
-        case, tail, order, axes, arrays = self.case(uniform_case, 'probe', '_manifold')
+        case, order, axes, arrays = self.case(uniform_case, 'probe', '_manifold')
         placed = self.put(self.four, axes, arrays)
-        run = lambda: self.call('probe', tail, order, ('f', 'g'), placed, mesh=self.four, chunk_ndim=1)
+        run = lambda: self.call('probe', order, ('f', 'g'), placed, mesh=self.four, chunk_ndim=1)
         run()
         with unittest.mock.patch.object(sv, '_on_part', side_effect=AssertionError('traced again')):
             run()

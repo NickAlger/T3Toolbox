@@ -57,6 +57,7 @@ import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.reference.sampling_definitions as sdef
 from t3toolbox.backend.sampling.jets import affine_jet
 
+from _masking_caller import bare, masked_sampling_variables
 from _typing_laws import JetLaw, InputLaw, assert_law
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -347,6 +348,7 @@ class TestTheCheck(unittest.TestCase):
         1 is refused, as a size-1 structural axis)."""
         ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
         frame, (Vc_sc, Hc_sc) = ufv_conversions.ut3_orthogonal_representations(ux.data)
+        frame = bare(frame)
         centers = (Vc_sc, Hc_sc)
         N = max(SHAPE)
         W = (3,)
@@ -528,8 +530,8 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
             y_of = dict(ragged=y, uniform=packing.pack_vectors(y, N=self.ufr[0].shape[-1]))  # beside a full weight
             for key, value, with_y in (('y', y_1, False), ('full_weight', w_1, True)):
                 for layout, frame, centers, form in (('ragged', self.frame, self.centers, list),
-                                                     ('uniform', self.ufr, self.ucenters, list),
-                                                     ('uniform', self.ufr, self.ucenters, np.stack)):
+                                                     ('uniform', bare(self.ufr), self.ucenters, list),
+                                                     ('uniform', bare(self.ufr), self.ucenters, np.stack)):
                     refused, words = ((TypeError, 'of the probe kind is one packed array') if (layout, form) == (
                         'uniform', list) else (ValueError, ''))
                     with self.subTest(order=repr(order), object=key, layout=layout, form=form.__name__):
@@ -579,9 +581,8 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
 
     def test_finite_junk_in_the_padding_of_y_and_the_full_weight(self):
         """Packed ``y`` and full weight with finite junk in their padding, and a block weight (drawn at
-        random, the whole table against the packed residual): the ragged layout's values, the full weight's junk
-        masked on entry as ``y``'s is. And the packed ``y`` alone, with
-        no full weight beside it, whose mask would otherwise zero ``y``'s junk through the product: ``y``'s own mask."""
+        random, the whole table against the packed residual): the ragged layout's values. The caller
+        masks ``y``; the full weight's junk meets a residual that is zero there. And the packed ``y`` alone, with no full weight."""
         rng, C, W = self.rng, self.C, self.W
         N = max(SHAPE)
         for order in ((), (2,)):
@@ -599,15 +600,15 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
             sample_u = self.uniform_sample(sample, order)
             for form, (y_u, w_u) in (('packed, junk in the padding', (y_packed, w_packed)),):
                 with self.subTest(order=repr(order), form=form):
-                    self.assert_same(sv.sampling_variables('probe', self.ufr, sample_u, self.NAMES, order=order,
-                                                           y=y_u, block_weight=block, full_weight=w_u,
-                                                           centers=self.ucenters), ragged)
+                    self.assert_same(masked_sampling_variables('probe', self.ufr, sample_u, self.NAMES, order=order,
+                                                               y=y_u, block_weight=block, full_weight=w_u,
+                                                               centers=self.ucenters), ragged)
             alone = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y, block_weight=block,
                                           centers=self.centers)
             with self.subTest(order=repr(order), form='packed y alone, junk in the padding, no full weight'):
-                self.assert_same(sv.sampling_variables('probe', self.ufr, sample_u, self.NAMES, order=order,
-                                                       y=y_packed, block_weight=block,
-                                                       centers=self.ucenters), alone)
+                self.assert_same(masked_sampling_variables('probe', self.ufr, sample_u, self.NAMES, order=order,
+                                                           y=y_packed, block_weight=block,
+                                                           centers=self.ucenters), alone)
 
 class TestTheLaws(unittest.TestCase):
     """The jet law (``s_j -> ell_j s_j``) and the input law (``w_i -> Delta_i w_i``) on the engine's outputs at a

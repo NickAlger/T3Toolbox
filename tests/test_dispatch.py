@@ -51,6 +51,7 @@ import t3toolbox.fitting as fitting
 import t3toolbox.optimizers as topt
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _masking_caller import bare
 import _jet_contract_cases as jet_cases     # the literal jet_contract strings and their operands: test-only
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
@@ -1433,7 +1434,7 @@ class TestDispatch(unittest.TestCase):
                     self.assertLess(norm(np.asarray(a) - b), 1e-12 * norm(b))
 
     def test_jit_sampling_variables_on_the_uniform_layout(self):
-        """The engine on uniform data under ``jax.jit`` (the masks closed over, static), a manifold frame with forced
+        """The engine on uniform data under ``jax.jit``, a manifold frame with forced
         padding and ranks varying across ``C = (2,)``, ``K = (2,)``, a line at ``(2,)``: jax in, jax out, the numbers
         numpy's; and the program has the same size at ``(2,)`` and ``(6,)`` (a real scan over the orders, ``m = 1``):
         the lines of its jaxpr."""
@@ -1442,14 +1443,14 @@ class TestDispatch(unittest.TestCase):
 
         def jitted(order, C, K, varying):
             case = tsu.UniformCase('probe', C, K, True, varying, order, (2,), '_manifold', seed=3)
-            shape, masks, s = case.frame[4], case.frame[5], case.supercores
+            stores, s = bare(case.frame), case.supercores
 
             def fn(D, U, L, R, sample, y, V, H, D_dot, G_dot, Vc, Hc):
-                return sv.sampling_variables('probe', (D, U, L, R, shape, masks), sample, ('z', 'g', 'Kp', 'JtJp'),
+                return sv.sampling_variables('probe', (D, U, L, R), sample, ('z', 'g', 'Kp', 'JtJp'),
                                              order=order, y=y, block_weight=case.block_weight,
                                              full_weight=case.weight, coordinates=(V, H),
                                              core_directions=(D_dot, G_dot), centers=(Vc, Hc))
-            args = (s['D'], s['U'], s['L'], s['R'], case.sample, case.y, s['V'], s['H'], s['D_dot'], s['G_dot'],
+            args = (*stores, case.sample, case.y, s['V'], s['H'], s['D_dot'], s['G_dot'],
                     s['Vc'], s['Hc'])
             return fn, args
 
@@ -1512,7 +1513,7 @@ class TestDispatch(unittest.TestCase):
         monitoring.register_event_duration_secs_listener(listener)
         try:
             case = tsu.UniformCase('apply', (), (), True, False, (2,), (2,), '_manifold', seed=4)
-            frame = tuple(jnp.asarray(a) for a in case.frame[:4]) + case.frame[4:]
+            frame = tuple(jnp.asarray(a) for a in bare(case.frame))
             centers = tuple(jnp.asarray(case.supercores[name]) for name in ('Vc', 'Hc'))
             call = lambda: sv.sampling_variables('apply', frame, jnp.asarray(case.sample), ('g',), order=case.order,
                                                  y=jnp.asarray(case.y), full_weight=jnp.asarray(case.weight),
@@ -1540,7 +1541,7 @@ class TestDispatch(unittest.TestCase):
         for make in tis.MAKERS:
             for kind, call, summed in (('probe', '_manifold', True), ('apply', '_corewise', False), ('entries', '_manifold', False)):
                 case, frame, sample = make(kind, call, (4, 2))
-                stores, tail = (tuple(frame[:-2]), frame[-2:]) if make is tis.uniform_case else (frame, ())
+                stores = frame
                 arguments = case.arguments()
                 order = arguments.pop('order')
                 a = np.random.randn(*(case.box if kind != 'entries' else ()), 4, 2, 2, case.frame[2][0].shape[-3]
@@ -1551,7 +1552,7 @@ class TestDispatch(unittest.TestCase):
                 mu, = sv.sampling_variables(kind, frame, sample, ('mu',), order=order, incoming_left=sv.BoundaryMessage(a))
 
                 def fn(stores, sample, a, mu, arguments, chunk_ndim=1):
-                    return sv.sampling_variables(kind, tuple(stores) + tail, sample, want, order=order, chunk_ndim=chunk_ndim,
+                    return sv.sampling_variables(kind, tuple(stores), sample, want, order=order, chunk_ndim=chunk_ndim,
                                                  incoming_left=sv.BoundaryMessage(a), held=sv.HeldVariables(mu=mu),
                                                  sum_over_samples=summed, **arguments)
                 args = (stores, sample, a, mu, arguments)
@@ -1576,12 +1577,12 @@ class TestDispatch(unittest.TestCase):
         table = {string: (0, 2) for string in sampling_steps.THREE_OPERAND_STEPS}
         for make in tis.MAKERS:
             case, frame, sample = make('probe', '_manifold', (4, 2))
-            stores, tail = (tuple(frame[:-2]), frame[-2:]) if make is tis.uniform_case else (frame, ())
+            stores = frame
             arguments = case.arguments()
             order = arguments.pop('order')
 
             def fn(stores, sample, arguments, **options):
-                return sv.sampling_variables('probe', tuple(stores) + tail, sample, ('f', 'g', 'JtJp'), order=order,
+                return sv.sampling_variables('probe', tuple(stores), sample, ('f', 'g', 'JtJp'), order=order,
                                              **arguments, **options)
             args = (stores, sample, arguments)
             expected, paths = jax.tree_util.tree_leaves(fn(*args)), set()
@@ -1605,12 +1606,12 @@ class TestDispatch(unittest.TestCase):
         import test_samples_in_sequence as tis
         import t3toolbox.backend.sampling.sampling_variables as sv
         case, frame, sample = make(kind, call, (4, 2))
-        stores, tail = (tuple(frame[:-2]), frame[-2:]) if make is tis.uniform_case else (frame, ())
+        stores = frame
         arguments = case.arguments()
         order = arguments.pop('order')
 
         def run(stores, sample, arguments, **options):
-            return sv.sampling_variables(kind, tuple(stores) + tail, sample, tuple(sv._names(kind, call)), order=order,
+            return sv.sampling_variables(kind, tuple(stores), sample, tuple(sv._names(kind, call)), order=order,
                                          **arguments, **options)
         return run, (stores, sample, arguments)
 
@@ -1708,10 +1709,10 @@ class TestDispatch(unittest.TestCase):
                     (('z', 'mu', 'Jp'), no_data, dict(incoming_left='open', incoming_right='open')),
                     (('z', 'g', 'Jp', 'outgoing_left', 'outgoing_right'),
                      dict(along, incoming_left=message('left'), incoming_right=message('right')), {})]
-            stores, tail = (tuple(frame[:-2]), frame[-2:]) if make is tis.uniform_case else (frame, ())
+            stores = frame
             for k, (want, arrays, words) in enumerate(calls):
                 run = lambda stores, sample, arrays, **options: sv.sampling_variables(
-                    kind, tuple(stores) + tail, sample, want, order=order, **arrays, **words, **options)
+                    kind, tuple(stores), sample, want, order=order, **arrays, **words, **options)
                 expected = jax.tree_util.tree_leaves(run(stores, sample, arrays))
                 on_jax = jax.tree_util.tree_map(jnp.asarray, (stores, sample, arrays))
                 for how in ('compiled', 'not compiled', 'disable_jit') if (kind, k) == ('apply', 0) else ('compiled',):
@@ -1788,12 +1789,12 @@ class TestDispatch(unittest.TestCase):
         import t3toolbox.backend.sampling.sampling_variables as sv
         for make in tis.MAKERS:
             case, frame, sample = make('apply', '_corewise', (4, 2))
-            stores, tail = (tuple(frame[:-2]), frame[-2:]) if make is tis.uniform_case else (frame, ())
+            stores = frame
             arguments = {name: value for name, value in case.arguments().items() if name != 'core_directions'}
             g, = sv.sampling_variables('apply', frame, sample, ('g',), **arguments)
 
             def f(stores):
-                return sv.sampling_variables('apply', tuple(stores) + tail, sample, ('f',), **arguments)[0].sum()
+                return sv.sampling_variables('apply', tuple(stores), sample, ('f',), **arguments)[0].sum()
             for how, gradient in (('eager', jax.grad(f)), ('jit', jax.jit(jax.grad(f)))):
                 with self.subTest(make=make.__name__, how=how), unittest.mock.patch.object(
                         sv, '_program_in_sequence', side_effect=AssertionError('a program of its own')):
@@ -1803,7 +1804,7 @@ class TestDispatch(unittest.TestCase):
 
     def test_an_eager_call_twice_traces_nothing_the_second_time(self):
         """All the samples at once and in sequence: a first call compiles a handful of programs, not one for each operation; a
-        second, its masks rebuilt, traces and compiles nothing (``jax.monitoring``), runs the engine's Python once, and uses its
+        second traces and compiles nothing (``jax.monitoring``), runs the engine's Python once, and uses its
         own numbers."""
         import jax.monitoring as monitoring
         import test_samples_in_sequence as tis
@@ -1821,10 +1822,7 @@ class TestDispatch(unittest.TestCase):
                 arguments = to_jax({name: value for name, value in case.arguments().items() if name != 'order'})
 
                 def prepared(scale):
-                    at = to_jax(tuple(frame[:4]))
-                    if make is tis.uniform_case:
-                        at += (frame[4], tuple(mask.copy() for mask in frame[5]))
-                    return at, to_jax(sample), dict(arguments, y=jax.tree_util.tree_map(lambda y: scale * y, arguments['y']))
+                    return to_jax(tuple(frame)), to_jax(sample), dict(arguments, y=jax.tree_util.tree_map(lambda y: scale * y, arguments['y']))
 
                 def call(at, sample, given):
                     return sv.sampling_variables('probe', at, sample, ('f', 'z', 'y_norm_sq'), order=case.order,
@@ -1866,14 +1864,14 @@ class TestDispatch(unittest.TestCase):
             return run
         for make in tis.MAKERS:
             case, frame, sample = make('probe', '_manifold', (500, 2))
-            frame = tuple(jax.tree_util.tree_map(jnp.asarray, tuple(frame[:4]))) + tuple(frame[4:])
+            frame = jax.tree_util.tree_map(jnp.asarray, tuple(frame))
             sample = jax.tree_util.tree_map(jnp.asarray, sample)
             with self.subTest(make=make.__name__), unittest.mock.patch.object(sv, '_program_in_sequence', spy):
                 programs.clear()
                 out = sv.sampling_variables('probe', frame, sample, ('mu', 'nu'), order=case.order, chunk_ndim=1)
                 (program, arrays), = programs
                 memory = program.lower(arrays).compile().memory_analysis()
-                self.assertLessEqual(memory.argument_size_in_bytes, size(frame[:4]) + size(sample))
+                self.assertLessEqual(memory.argument_size_in_bytes, size(frame) + size(sample))
                 self.assertLess(memory.temp_size_in_bytes, 0.1 * size(out))
                 self.assertLess(memory.output_size_in_bytes, 1.1 * size(out))
         _release_jax_programs()
@@ -3214,7 +3212,7 @@ class TestDispatch(unittest.TestCase):
         send = lambda at, sample, dx: [part for message in sv.sampling_variables(
             'probe', at, sample, ('outgoing_left', 'outgoing_right'), core_directions=dx) for part in message.parts[:2]]
         ragged = jax.jit(lambda y, w: send(y.data, w, y.data))(x, ww)
-        uniform = jax.jit(lambda y, w: send(y.data, w, y.data[:2]))(u, uw)
+        uniform = jax.jit(lambda y, w: send(y.apply_masks().supercores, w, y.supercores))(u, uw)
         self._leaves_all_jax((ragged, uniform))
         for a, b in zip(ragged, uniform):
             self.assertEqual(b.shape, a.shape[:-1] + (4,))
@@ -5132,7 +5130,7 @@ class TestJitUniformWeighted(unittest.TestCase):
         Vc_sc, Hc_sc = base.centers
         self.assert_jit_jax(lambda b, vc, hc: ubvo.ufv_centers_consistency_residual(b.data, (vc, hc)),
                             self.frame, Vc_sc, Hc_sc)
-        self.assert_jit_jax(lambda b, vc, hc: ubvo.ufv_point_cores(b.data, (vc, hc))[:2], self.frame, Vc_sc, Hc_sc)
+        self.assert_jit_jax(lambda b, vc, hc: ubvo.ufv_point_cores(b.supercores, (vc, hc)), self.frame, Vc_sc, Hc_sc)
         self.assert_jit_jax(lambda vc, hc: ubvo.ufv_point_coordinates((vc, hc)), Vc_sc, Hc_sc)
         self.assert_jit_jax(lambda b, hc: ubvo.ufv_centers_consistency_residual(b.data, (None, hc)), self.frame, Hc_sc)
         self.assert_jit_jax(lambda p: p.consistency_residual, base)
@@ -5332,7 +5330,7 @@ class TestTheProgramIsTheSameInD(unittest.TestCase):
                     given['coordinates'] = (VV, HH)
                 if extra == 'held Jp':
                     given.update(held=sv.HeldVariables(Jp=yy), y=None)
-                return sv.sampling_variables(kind, (D, U, L, R) + statics, w, want, **given)
+                return sv.sampling_variables(kind, (D, U, L, R), w, want, **given)
             extras = (V, H) + tuple(centers)
         args = [None if a is None else jnp.asarray(a) for a in tuple(frame[:4]) + (sample, y, block, full) + extras]
         return (_n_instructions(jax.jit(f).lower(*args).compile().as_text()),

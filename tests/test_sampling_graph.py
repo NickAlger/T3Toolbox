@@ -177,17 +177,6 @@ class TestGraph(unittest.TestCase):
             expected = np.einsum('Wa,aib,Wb->Wi', mu[i], U[i], nu[i])
             self.assertLessEqual(defs.relative_error(eta[i], expected), 1e-12)
 
-    def test_the_direction_operands_and_their_masks(self):
-        """P11's attach point: every core-shaped argument a row reads (the two forms of a direction and the Tucker
-        centers) is in ``_DIRECTION_MASKS``, mapped to the frame's coordinate masks or to a store's own masks. The
-        boundary vectors are not core-shaped: they are placed in the real slots of the end masks
-        (``_boundary_vector``)."""
-        read = {name for graph in sv._GRAPHS.values() for rule in graph for name in sv._deps(rule)}
-        self.assertEqual(set(sv._DIRECTION_MASKS), read & sv._ARGUMENTS - {'w', 'index', 'y', 'block_weight',
-                                                                          'full_weight'}.union(*sv._BOUNDARY.values()))
-        self.assertEqual(sv._DIRECTION_MASKS, {'V': 'coordinates', 'H': 'coordinates', 'Vc': 'coordinates',
-                                               'D_dot': 'D', 'G_dot': 'G'})
-
     def test_carries_K_is_a_field_of_every_row(self):
         self.assertIn('carries_K', sv.Rule._fields)
         with_K = {rule.name for rule in no_ends(sv._PROBE_GRAPH) if rule.carries_K}
@@ -622,13 +611,13 @@ class TestChecks(unittest.TestCase):
             sv.sampling_variables('probe', self.frame, self.ww, ('z',), centers=self.problem.centers, held={'mu': mu})
 
     def test_a_frame_of_neither_form(self):
-        with self.assertRaisesRegex(ValueError, 'a ragged frame has four stores'):
+        with self.assertRaisesRegex(ValueError, 'a frame has four stores'):
             sv.sampling_variables('probe', self.frame[:3], self.ww, ('z',))
         with self.assertRaisesRegex(ValueError, 'a corewise point has one form of a direction, the raw one: pass it as '
                                                 'core_directions'):
             sv.sampling_variables('probe', (self.frame[0], self.frame[2]), self.ww, ('z',),
                                   coordinates=(self.problem.V, self.problem.H))
-        for count in (3, 5):                                    # a uniform frame has six elements, a point four
+        for count in (3, 5):                                    # a uniform frame has four supercores, a point two
             with self.subTest(uniform=count):
                 with self.assertRaisesRegex(ValueError, 'got %d on the uniform layout' % count):
                     sv.sampling_variables('probe', (np.zeros((3, 2, 2)),) * count, self.ww, ('z',))

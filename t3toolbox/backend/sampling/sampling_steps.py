@@ -1290,8 +1290,8 @@ def _at_width(
         xnp,
 ) -> Annotated[NDArray, Spec(shape='stack+(size,)')]:
     '''The boundary vector at the padded width of the bond it meets. The widths differ only on the uniform layout,
-    where the point's chains are read in the left basis's width and the vector of bond ``d`` is in the right basis's;
-    its real slots lie within both (checked on entry), so the slots cut or added are padding.'''
+    where the point's cores are ``max(rL, rR)`` wide and a boundary vector is as wide as its own basis; the cores are zero at the
+    slots cut or added.'''
     width = np.shape(b)[-1]
     if width >= size:
         return b[..., :size]

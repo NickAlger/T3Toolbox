@@ -24,7 +24,7 @@ the sections its heading links to.
 |---|---|---|---|
 | `x` at its frame | [`MANIFOLD.base_point(x)`](#t3toolbox.manifold.ManifoldGeometry.base_point), [`t3_orthogonal_representations(x)`](#t3toolbox.tangent_vectors.t3_orthogonal_representations) | [`t3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) | [`ut3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) |
 | Frame at a random point | [`T3Frame.random_orthogonal(shape, tucker_ranks, tt_ranks)`](#t3toolbox.tangent_vectors.T3Frame.random_orthogonal) | `t3_orthogonal_representations(`[`t3_corewise_randn(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn)`)[0]` | `ut3_orthogonal_representations(`[`ut3_corewise_randn(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn)`)[0]` |
-| The point of a base point | [`p.to_t3()`](#t3toolbox.tangent_vectors.T3BasePoint.to_t3); uniform: [`p.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.to_ut3) | [`fv_point_cores(frame, centers)`](#t3toolbox.backend.algebra.fv_operations.fv_point_cores) | [`ufv_point_cores(frame, centers)`](#t3toolbox.backend.algebra.ufv_operations.ufv_point_cores) |
+| The point of a base point | [`p.to_t3()`](#t3toolbox.tangent_vectors.T3BasePoint.to_t3); uniform: [`p.to_ut3()`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.to_ut3) | [`fv_point_cores(frame, centers)`](#t3toolbox.backend.algebra.fv_operations.fv_point_cores) | [`ufv_point_cores(frame[:4], centers)`](#t3toolbox.backend.algebra.ufv_operations.ufv_point_cores), its masks [`ufv_point_cores_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_point_cores_masks) |
 | Is the frame orthogonal | [`frame.is_orthogonal()`](#t3toolbox.tangent_vectors.T3Frame.is_orthogonal) | [`fv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual) | [`ufv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual) |
 | Dimension of the tangent space | [`manifold_dim(x.structure)`](#t3toolbox.manifold.manifold_dim) | [`compute_manifold_dim(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.ranks.compute_manifold_dim) | the same |
 | Random vector (gauged) | [`MANIFOLD.randn(frame)`](#t3toolbox.manifold.ManifoldGeometry.randn) | [`fv_coordinates_randn`](#t3toolbox.backend.algebra.fv_operations.fv_coordinates_randn), then [`tv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | random supercores, then [`utv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
@@ -784,7 +784,8 @@ X, Y = ut3_to_dense(x), ut3_to_dense(y)
 
 frame, centers = ufv_conversions.ut3_orthogonal_representations(x)
 print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)
-point = ufv_operations.ufv_point_cores(frame, centers)  # the point, from its centers
+shape, *masks = ufv_masking.ufv_point_cores_masks((frame[4], *frame[5]))
+point = (*ufv_operations.ufv_point_cores(frame[:4], centers), shape, tuple(masks))  # the point, from its centers
 print(np.allclose(ut3_to_dense(point), X))
 shapes = ufv_operations.ufv_coordinate_shapes(frame)
 print(shapes)

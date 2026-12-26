@@ -438,7 +438,8 @@ def ufv_augmented_centers(
     >>> old_frame, old_centers = ufvc.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x_old).data)
     >>> frame, _split = upf.ufv_augmented_frame(old_frame, (3, 4, 3), (1, 3, 3, 1))
     >>> centers = upf.ufv_augmented_centers(old_centers, ufvm.ufv_coordinate_masks(old_frame[5]), frame)
-    >>> bool(np.allclose(ut3c.ut3_to_dense(ufvo.ufv_point_cores(frame, centers)), x_old.to_dense()))
+    >>> shape, *masks = ufvm.ufv_point_cores_masks((frame[4], *frame[5]))
+    >>> bool(np.allclose(ut3c.ut3_to_dense((*ufvo.ufv_point_cores(frame[:4], centers), shape, tuple(masks))), x_old.to_dense()))
     True
     """
     match_types(ufv_augmented_centers, locals())

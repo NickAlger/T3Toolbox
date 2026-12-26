@@ -551,11 +551,11 @@ class TestAcrossACut(_Case):
         open_ = dict(incoming_left='open', incoming_right='open')
         Ta, Tb = a.apply(PV.pack(ww[:2], N=8), **open_), b.apply(PV.pack(ww[2:], N=8), **open_)
         self.assertClose(whole, np.einsum('wa,wak,wkb,wb->w', lam, Ta, Tb, rho))
-        (message,) = sv.sampling_variables('apply', a.data, PV.pack(ww[:2], N=8).array, ('outgoing_right',),
+        (message,) = sv.sampling_variables('apply', a.supercores, PV.pack(ww[:2], N=8).array, ('outgoing_right',),
                                                  incoming_left=lam)
         self.assertClose(whole, b.apply(PV.pack(ww[2:], N=8), incoming_left=message, incoming_right=rho))
         # the blocks of g in rounds: the chains across the cut, the seed, each piece's transpose
-        (back,) = sv.sampling_variables('apply', b.data, PV.pack(ww[2:], N=8).array, ('outgoing_left',),
+        (back,) = sv.sampling_variables('apply', b.supercores, PV.pack(ww[2:], N=8).array, ('outgoing_left',),
                                               incoming_right=rho)
         c = whole - self.rng.standard_normal(W)
         g = u.apply_corewise_transpose(PV.pack(ww, N=8), c, incoming_left=lam, incoming_right=rho)

@@ -152,8 +152,8 @@ class TestTheEngineAdditions(Fixture):
         layouts = {
             ('ragged', 'manifold'): (self.frame.data, dict(coordinates=self.v, core_directions=self.dirs)),
             ('ragged', 'corewise'): (self.x.data, dict(core_directions=self.dirs)),
-            ('uniform', 'manifold'): (uf.data, dict(coordinates=uv, core_directions=ud)),
-            ('uniform', 'corewise'): (xu.data, dict(core_directions=ud)),
+            ('uniform', 'manifold'): (uf.supercores, dict(coordinates=uv, core_directions=ud)),
+            ('uniform', 'corewise'): (xu.supercores, dict(core_directions=ud)),
         }
         patterns = [('f',), ('f', 'g'), ('z',), ('JtJp',), ('Jp_norm_sq',), ('Kp',), ('g', 'JtJp', 'Kp'), ('r', 'f')]
         n = 0
@@ -241,18 +241,18 @@ class TestTheEngineAdditions(Fixture):
                                                                    centers=self.centers))
 
     def test_frame_shape(self):
-        """The mode sizes for the four forms: from the Tucker cores on ragged, from the static shape on uniform (not
-        the padded width N of the supercores), stacked too; bad structures raise as frame_form does."""
+        """The mode sizes for the four forms: the last axis of each Tucker core, on uniform the width N, stacked too; bad structures
+        raise as frame_form does."""
         np.random.seed(42)
         for C in [(), (2,)]:
             x = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
             xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=7, n=4, r=4)
             forms = {'ragged frame': t3m.MANIFOLD.base_point(x).frame.data, 'ragged point': x.data,
-                     'uniform frame': t3m.MANIFOLD.base_point(xu).frame.data, 'uniform point': xu.data}
+                     'uniform frame': t3m.MANIFOLD.base_point(xu).frame.supercores, 'uniform point': xu.supercores}
             for label, frame in forms.items():
                 with self.subTest(C=C, form=label):
                     shape = sv.frame_shape(frame)
-                    self.assertEqual(shape, SHAPE)
+                    self.assertEqual(shape, SHAPE if label.startswith('ragged') else (7,) * len(SHAPE))
                     self.assertTrue(all(type(n) is int for n in shape))
         for bad in ((self.x.data[0],), np.zeros(3), ()):
             with self.assertRaises(ValueError):
@@ -263,13 +263,12 @@ class TestTheEngineAdditions(Fixture):
         uf = t3m.MANIFOLD.base_point(xu).frame
         cases = {'ragged frame': (self.frame.data, ('ragged', 'manifold')),
                  'ragged point': (self.x.data, ('ragged', 'corewise')),
-                 'uniform frame': (uf.data, ('uniform', 'manifold')),
-                 'uniform point': (xu.data, ('uniform', 'corewise'))}
+                 'uniform frame': (uf.supercores, ('uniform', 'manifold')),
+                 'uniform point': (xu.supercores, ('uniform', 'corewise'))}
         for label, (frame, form) in cases.items():
             with self.subTest(case=label):
                 self.assertEqual(sv.frame_form(frame), form)
-        self.assertEqual(len(self.frame.data), len(xu.data))                   # four elements, two meanings
-        for bad in ((self.x.data[0],), self.x.data + (self.x.data[0],), np.zeros(3), ()):
+        for bad in (uf.data, xu.data, (self.x.data[0],), self.x.data + (self.x.data[0],), np.zeros(3), ()):
             with self.assertRaises(ValueError):
                 sv.frame_form(bad)
 

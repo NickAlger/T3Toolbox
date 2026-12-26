@@ -363,7 +363,7 @@ class TestDeclaredJetSizes(unittest.TestCase):
                                             coordinates=(problem.V, problem.H),
                                             core_directions=(problem.D_dot, problem.G_dot))
                 setting = sv._read_setting(parse, 'probe', '_manifold', case.order, sv._PROBE_GRAPH, frame_dot=False,
-                                           keep_W=False, masks=None, legs=())
+                                           keep_W=False, uniform=False, legs=())
                 got = dict(zip(names, engine(problem, case, names)))
                 for name in names:
                     with self.subTest(problem=problem_name, jets=case.label, name=name):

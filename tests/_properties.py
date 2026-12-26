@@ -19,7 +19,7 @@ from t3toolbox.backend.algebra.ranks import compute_minimal_ranks
 
 def as_object(data, frame=None):
     """The object that raw data is, told by its layout: ``(tucker_cores, tt_cores)``, two supercores alone among them;
-    ``(tucker_supercore, tt_supercore, shape, masks)``; ``(shape, tucker_edge_mask, tt_edge_mask)``, the zero T3 on those masks; a frame's four stores, with ``shape`` and masks if uniform; or, given the ``frame``'s data, coordinates at it. An
+    ``(tucker_supercore, tt_supercore, shape, masks)``; ``(shape, tucker_edge_mask, tt_edge_mask)``, the zero T3 on those masks; ``(shape,)`` and a frame's four masks, the zero frame on them; a frame's four stores, with ``shape`` and masks if uniform; or, given the ``frame``'s data, coordinates at it. An
     object as it is."""
     if not isinstance(data, (tuple, list)):
         return data
@@ -38,6 +38,11 @@ def as_object(data, frame=None):
         return ut3.UniformTuckerTensorTrain(*data[:3], ut3.UT3Masks(*data[3]))
     if len(data) == 6:
         return ubv.UT3Frame(*data[:5], ubv.UT3FrameMasks(*data[5]))
+    if len(data) == 5:
+        shape, *masks = data
+        (nD, nU, rL, rR), C, N = (m.shape[-1] for m in masks), masks[0].shape[:-1], max(shape)
+        stores = [np.zeros(C + core) for core in ((nD, N), (rL, nU, rR), (rL, nD, rL), (rR, nD, rR))]
+        return ubv.UT3Frame(*stores, shape, ubv.UT3FrameMasks(*masks))
     raise LookupError('data of %d parts: which object it is, is not known here' % len(data))
 
 

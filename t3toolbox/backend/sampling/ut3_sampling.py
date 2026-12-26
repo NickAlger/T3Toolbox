@@ -69,28 +69,6 @@ __all__ = [
 ]
 
 
-def _every_slot_real(
-        cores: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-        ],
-) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
-    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
-    Annotated[Tuple[int, ...], Spec(name='shape',    len='d')],
-    Annotated[
-        Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)')],
-        ],
-        Spec(name='masks')
-    ],
-]:  # the point as the engine takes it: shape = (N, ..., N), every mask True
-    B, G = cores
-    d, C, (n, N), r = B.shape[0], B.shape[1:-2], B.shape[-2:], G.shape[-1]
-    return B, G, (N,) * d, (np.ones((d,) + C + (n,), dtype=bool), np.ones((d + 1,) + C + (r,), dtype=bool))
-
-
 def ut3_entries(
         cores: Tuple[
             Annotated[NDArray, Spec(name='tucker_supercore', space='X', shape='(d,)+C+(n, N)')],
@@ -115,7 +93,7 @@ def ut3_entries(
     ``compiled``: the call on jax arrays as one program, or operation by operation; no effect on numpy, inside a caller's
     trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(ut3_entries, locals(), notes=packing._notes('uniform', 'entries.t3_entries', cores=cores, index=index))
-    (z,) = sampling_variables.sampling_variables('entries', _every_slot_real(cores), index, ('z',),
+    (z,) = sampling_variables.sampling_variables('entries', cores, index, ('z',),
                                                  incoming_left=incoming_left, incoming_right=incoming_right,
                                                  compiled=compiled)
     return z
@@ -147,7 +125,7 @@ def ut3_apply(
     trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(ut3_apply, locals(), given={'F': packing._box(order, 'ut3_apply')},
                 notes=packing._notes('uniform', 'apply.t3_apply', order=order, cores=cores, ww=ww))
-    (z,) = sampling_variables.sampling_variables('apply', _every_slot_real(cores), ww, ('z',), order=order,
+    (z,) = sampling_variables.sampling_variables('apply', cores, ww, ('z',), order=order,
                                                  incoming_left=incoming_left, incoming_right=incoming_right,
                                                  compiled=compiled)
     return z
@@ -181,7 +159,7 @@ def ut3_probe(
     trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
     match_types(ut3_probe, locals(), given={'F': packing._box(order, 'ut3_probe')},
                 notes=packing._notes('uniform', 'probing.t3_probe', order=order, cores=cores, ww=ww))
-    (z,) = sampling_variables.sampling_variables('probe', _every_slot_real(cores), ww, ('z',), order=order,
+    (z,) = sampling_variables.sampling_variables('probe', cores, ww, ('z',), order=order,
                                                  incoming_left=incoming_left, incoming_right=incoming_right,
                                                  compiled=compiled)
     return z
@@ -197,7 +175,7 @@ def ut3_full_sum(
     match_types(ut3_full_sum, locals(), notes=packing._notes('uniform', 't3_operations.t3_sum', cores=cores))
     xnp, _, _ = get_backend(True, tree_contains_jax(cores))
     d, N = cores[0].shape[0], cores[0].shape[-1]
-    (z,) = sampling_variables.sampling_variables('apply', _every_slot_real(cores), xnp.ones((d, N)), ('z',))
+    (z,) = sampling_variables.sampling_variables('apply', cores, xnp.ones((d, N)), ('z',))
     return z
 
 
@@ -240,7 +218,7 @@ def ut3_apply_corewise_tangent(
                 given={'F': packing._box(order, 'ut3_apply_corewise_tangent')},
                 notes=packing._notes('uniform', 'apply.t3_apply_corewise_tangent', order=order, cores=cores,
                                      core_directions=core_directions, ww=ww))
-    (Jp,) = sampling_variables.sampling_variables('apply', _every_slot_real(cores), ww, ('Jp',), order=order,
+    (Jp,) = sampling_variables.sampling_variables('apply', cores, ww, ('Jp',), order=order,
                                                   core_directions=core_directions,
                                                   incoming_left=incoming_left, incoming_right=incoming_right,
                                                   compiled=compiled)
@@ -282,7 +260,7 @@ def ut3_apply_corewise_transpose(
                 notes=packing._notes('uniform', 'apply.t3_apply_corewise_transpose', c_per_mode=False, order=order, cores=cores,
                                      ww=ww, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
-    (blocks,) = sampling_variables.sampling_variables('apply', _every_slot_real(cores), ww, ('JtJp',), order=order,
+    (blocks,) = sampling_variables.sampling_variables('apply', cores, ww, ('JtJp',), order=order,
                                                       held=held, sum_over_samples=sum_over_samples,
                                                       incoming_left=incoming_left, incoming_right=incoming_right,
                                                       compiled=compiled)
@@ -318,7 +296,7 @@ def ut3_entries_corewise_tangent(
     match_types(ut3_entries_corewise_tangent, locals(),
                 notes=packing._notes('uniform', 'entries.t3_entries_corewise_tangent', cores=cores,
                                      core_directions=core_directions, index=index))
-    (Jp,) = sampling_variables.sampling_variables('entries', _every_slot_real(cores), index, ('Jp',),
+    (Jp,) = sampling_variables.sampling_variables('entries', cores, index, ('Jp',),
                                                   core_directions=core_directions,
                                                   incoming_left=incoming_left, incoming_right=incoming_right,
                                                   compiled=compiled)
@@ -358,7 +336,7 @@ def ut3_entries_corewise_transpose(
                 notes=packing._notes('uniform', 'entries.t3_entries_corewise_transpose', c_per_mode=False, cores=cores,
                                      index=index, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
-    (blocks,) = sampling_variables.sampling_variables('entries', _every_slot_real(cores), index, ('JtJp',), held=held,
+    (blocks,) = sampling_variables.sampling_variables('entries', cores, index, ('JtJp',), held=held,
                                                       sum_over_samples=sum_over_samples,
                                                       incoming_left=incoming_left, incoming_right=incoming_right,
                                                       compiled=compiled)
@@ -400,7 +378,7 @@ def ut3_probe_corewise_tangent(
                 given={'F': packing._box(order, 'ut3_probe_corewise_tangent')},
                 notes=packing._notes('uniform', 'probing.t3_probe_corewise_tangent', order=order, cores=cores,
                                      core_directions=core_directions, ww=ww))
-    (Jp,) = sampling_variables.sampling_variables('probe', _every_slot_real(cores), ww, ('Jp',), order=order,
+    (Jp,) = sampling_variables.sampling_variables('probe', cores, ww, ('Jp',), order=order,
                                                   core_directions=core_directions,
                                                   incoming_left=incoming_left, incoming_right=incoming_right,
                                                   compiled=compiled)
@@ -442,7 +420,7 @@ def ut3_probe_corewise_transpose(
                 given={'F': packing._box(order, 'ut3_probe_corewise_transpose')},
                 notes=packing._notes('uniform', 'probing.t3_probe_corewise_transpose', order=order, cores=cores, ww=ww, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 1))
-    (blocks,) = sampling_variables.sampling_variables('probe', _every_slot_real(cores), ww, ('JtJp',), order=order,
+    (blocks,) = sampling_variables.sampling_variables('probe', cores, ww, ('JtJp',), order=order,
                                                       held=held, sum_over_samples=sum_over_samples,
                                                       incoming_left=incoming_left, incoming_right=incoming_right,
                                                       compiled=compiled)
@@ -519,7 +497,7 @@ def ut3_probe_corewise_hessian(
                 notes=packing._notes('uniform', 'probing.t3_probe_corewise_hessian', order=order, cores=cores,
                                      core_directions=core_directions, ww=ww, c=c))
     held = sampling_variables.HeldVariables(w_tilde=jets._flipped_held(c, order, 1))
-    (blocks,) = sampling_variables.sampling_variables('probe', _every_slot_real(cores), ww, ('Kp',), order=order, held=held,
+    (blocks,) = sampling_variables.sampling_variables('probe', cores, ww, ('Kp',), order=order, held=held,
                                                       core_directions=core_directions, sum_over_samples=sum_over_samples,
                                                       incoming_left=incoming_left, incoming_right=incoming_right,
                                                       compiled=compiled)
@@ -564,7 +542,7 @@ def ut3_apply_corewise_hessian(
                 notes=packing._notes('uniform', 'apply.t3_apply_corewise_hessian', c_per_mode=False, order=order, cores=cores,
                                      core_directions=core_directions, ww=ww, c=c))
     held = sampling_variables.HeldVariables(w_tilde=jets._flipped_held(c, order, 0))
-    (blocks,) = sampling_variables.sampling_variables('apply', _every_slot_real(cores), ww, ('Kp',), order=order, held=held,
+    (blocks,) = sampling_variables.sampling_variables('apply', cores, ww, ('Kp',), order=order, held=held,
                                                       core_directions=core_directions, sum_over_samples=sum_over_samples,
                                                       incoming_left=incoming_left, incoming_right=incoming_right,
                                                       compiled=compiled)
@@ -607,7 +585,7 @@ def ut3_entries_corewise_hessian(
                 notes=packing._notes('uniform', 'entries.t3_entries_corewise_hessian', c_per_mode=False, cores=cores,
                                      core_directions=core_directions, index=index, c=c))
     held = sampling_variables.HeldVariables(w_tilde=c)       # no jet axes: c is its own flip
-    (blocks,) = sampling_variables.sampling_variables('entries', _every_slot_real(cores), index, ('Kp',), held=held,
+    (blocks,) = sampling_variables.sampling_variables('entries', cores, index, ('Kp',), held=held,
                                                       core_directions=core_directions, sum_over_samples=sum_over_samples,
                                                       incoming_left=incoming_left, incoming_right=incoming_right,
                                                       compiled=compiled)

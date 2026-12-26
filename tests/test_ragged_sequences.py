@@ -19,6 +19,7 @@ import unittest
 import numpy as np
 
 from _fits import batch_of
+from _masking_caller import masked_sampling_variables
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -677,8 +678,8 @@ class TestTheUniformBackend(unittest.TestCase):
             with self.subTest(kind=kind, order=order):
                 for given in (list(ww), tuple(ww)):
                     self.refused(TypeError, 'sample',
-                                 lambda: sv.sampling_variables(kind, self.u.data, given, ('z',), order=order))
-                (z,) = sv.sampling_variables(kind, self.u.data, packing.pack_vectors(ww, N=7, len_P=len(order)),
+                                 lambda: sv.sampling_variables(kind, self.u.supercores, given, ('z',), order=order))
+                (z,) = sv.sampling_variables(kind, self.u.supercores, packing.pack_vectors(ww, N=7, len_P=len(order)),
                                              ('z',), order=order)                                   # the fix, run
                 (want,) = sv.sampling_variables(kind, self.x.data, ww, ('z',), order=order)
                 if kind == 'probe':
@@ -686,28 +687,28 @@ class TestTheUniformBackend(unittest.TestCase):
                 else:
                     self.assertLess(_rel(z, want), 1e-12)
                 pv = ut3.PackedVectors.pack(ww, N=7, order=order)
-                self.refused(TypeError, 'sample', lambda: sv.sampling_variables(kind, self.u.data, pv, ('z',), order=order))
-                (z_pv,) = sv.sampling_variables(kind, self.u.data, pv.array, ('z',), order=order)
+                self.refused(TypeError, 'sample', lambda: sv.sampling_variables(kind, self.u.supercores, pv, ('z',), order=order))
+                (z_pv,) = sv.sampling_variables(kind, self.u.supercores, pv.array, ('z',), order=order)
                 self.assertTrue(np.array_equal(z_pv, z))
         # y given (f wanted): the sample is refused all the same, also a ragged one of the padded width
         y, at_N = packing.pack_vectors(self.y, N=7), [self.rng.standard_normal(self.W + (7,)) for _ in self.SHAPE]
         for widths, ww in (("the modes'", self.ww), ('the padded', at_N)):
             with self.subTest(y='given', widths=widths):
-                self.refused(TypeError, 'sample', lambda: sv.sampling_variables('probe', self.u.data, list(ww), ('f',), y=y))
+                self.refused(TypeError, 'sample', lambda: sv.sampling_variables('probe', self.u.supercores, list(ww), ('f',), y=y))
 
     def test_E2_the_entries_index(self):
         (want,) = sv.sampling_variables('entries', self.x.data, self.index, ('z',))
         for label, given in (('a tuple', self.index), ('a list', list(self.index))):
             with self.subTest(given=label):
-                self.refused(TypeError, 'sample', lambda: sv.sampling_variables('entries', self.u.data, given, ('z',)))
+                self.refused(TypeError, 'sample', lambda: sv.sampling_variables('entries', self.u.supercores, given, ('z',)))
         with self.subTest(given='a bool beside integers'):      # its members are read first: the dtype
             self.refused(ValueError, 'sample[0]',
-                         lambda: sv.sampling_variables('entries', self.u.data, (True, 0, 1), ('z',)))
-        (z,) = sv.sampling_variables('entries', self.u.data, packing.pack_index(self.index), ('z',))
+                         lambda: sv.sampling_variables('entries', self.u.supercores, (True, 0, 1), ('z',)))
+        (z,) = sv.sampling_variables('entries', self.u.supercores, packing.pack_index(self.index), ('z',))
         self.assertLess(_rel(z, want), 1e-12)
         pv = ut3.PackedVectors(np.stack(self.index), self.SHAPE)                    # W = 6 >= every mode size
-        self.refused(TypeError, 'sample', lambda: sv.sampling_variables('entries', self.u.data, pv, ('z',)))
-        self.assertLess(_rel(sv.sampling_variables('entries', self.u.data, pv.array, ('z',))[0], want), 1e-12)
+        self.refused(TypeError, 'sample', lambda: sv.sampling_variables('entries', self.u.supercores, pv, ('z',)))
+        self.assertLess(_rel(sv.sampling_variables('entries', self.u.supercores, pv.array, ('z',))[0], want), 1e-12)
 
     def test_E3_E4_the_data_and_the_full_weight(self):
         packed_ww = packing.pack_vectors(self.ww, N=7)
@@ -718,8 +719,8 @@ class TestTheUniformBackend(unittest.TestCase):
             for given in (list(ragged), self.packed_vectors(packed[name])):
                 with self.subTest(argument=name, given=type(given).__name__):
                     self.refused(TypeError, named, lambda: sv.sampling_variables(
-                        'probe', self.u.data, packed_ww, ('f',), **dict(packed, **{name: given})))
-        (f,) = sv.sampling_variables('probe', self.u.data, packed_ww, ('f',), **packed)            # the fix, run
+                        'probe', self.u.supercores, packed_ww, ('f',), **dict(packed, **{name: given})))
+        (f,) = sv.sampling_variables('probe', self.u.supercores, packed_ww, ('f',), **packed)            # the fix, run
         self.assertLess(_rel(f, want), 1e-12)
 
     def test_E5_a_held_variable_of_the_type_of_z(self):
@@ -734,16 +735,16 @@ class TestTheUniformBackend(unittest.TestCase):
             for given in (list(ragged), self.packed_vectors(packing.pack_vectors(ragged, N=7))):
                 with self.subTest(held=name, given=type(given).__name__):
                     self.refused(TypeError, name, lambda: sv.sampling_variables(
-                        'probe', self.u.data, packed_ww, (wanted,), held=sv.HeldVariables(**{name: given}), **extra))
+                        'probe', self.u.supercores, packed_ww, (wanted,), held=sv.HeldVariables(**{name: given}), **extra))
         got = ut3_sampling.ut3_probe_corewise_transpose(self.u.supercores, packed_ww, packing.pack_vectors(c, N=7))
         for G, ref in zip(got[1], want[1]):                                          # the fix, run: the TT blocks
             self.assertLess(_rel(G[:ref.shape[0], :ref.shape[1], :ref.shape[2]], ref), 1e-12)
 
     def test_E6_E7_a_held_variable_due_as_one_array(self):
         packed_ww = packing.pack_vectors(self.ww, N=7)
-        f, xi = sv.sampling_variables('probe', self.u.data, packed_ww, ('f', 'xi'), y=packing.pack_vectors(self.y, N=7))
+        f, xi = sv.sampling_variables('probe', self.u.supercores, packed_ww, ('f', 'xi'), y=packing.pack_vectors(self.y, N=7))
         (f_ragged,) = sv.sampling_variables('probe', self.x.data, self.ww, ('f',), y=self.y)
-        for layout, point, ww, f_ in (('uniform', self.u.data, packed_ww, f),
+        for layout, point, ww, f_ in (('uniform', self.u.supercores, packed_ww, f),
                                       ('ragged', self.x.data, self.ww, f_ragged)):
             with self.subTest(layout=layout):
                 self.refused(TypeError, 'f',
@@ -754,7 +755,7 @@ class TestTheUniformBackend(unittest.TestCase):
                 (got,) = sv.sampling_variables('probe', point, ww, ('f',), held=sv.HeldVariables(f=f_))   # the fix
                 self.assertEqual(float(got), float(f_))
         self.refused(TypeError, 'xi',
-                     lambda: sv.sampling_variables('probe', self.u.data, packed_ww, ('z',),
+                     lambda: sv.sampling_variables('probe', self.u.supercores, packed_ww, ('z',),
                                                    held=sv.HeldVariables(xi=self.packed_vectors(np.zeros((3, 7))))))
         c = self.rng.standard_normal(self.W)                                         # an apply c: one array, W
         self.refused(TypeError, 'c', lambda: ut3_sampling.ut3_apply_corewise_transpose(self.u.supercores, packed_ww,
@@ -771,7 +772,7 @@ class TestTheUniformBackend(unittest.TestCase):
                 ('D_dot', 'core_directions', (tuple(self.direction.data[0]), L_dot), (tuple(D_dot), L_dot)),
                 ('G_dot', 'core_directions', (D_dot, tuple(self.direction.data[1])), (D_dot, tuple(L_dot))))
         for name, argument, at_ragged_sizes, at_padded_sizes in rows:
-            frame, wanted = (self.uf.data, 'Jp') if argument == 'coordinates' else (self.u.data, 'Jp')
+            frame, wanted = (self.uf.supercores, 'Jp') if argument == 'coordinates' else (self.u.supercores, 'Jp')
             named = '%s.%s' % (argument, name)
             for label, given in (('ragged sizes', at_ragged_sizes), ('padded sizes', at_padded_sizes)):
                 with self.subTest(direction=name, sizes=label):
@@ -781,14 +782,14 @@ class TestTheUniformBackend(unittest.TestCase):
             if name in ('V', 'D_dot'):
                 self.refused(TypeError, named,
                              lambda: sv.sampling_variables('probe', frame, packed_ww, (wanted,), **{argument: pv}))
-        (Jp,) = sv.sampling_variables('probe', self.uf.data, packed_ww, ('Jp',), coordinates=(V, H))    # the fix, run
+        (Jp,) = sv.sampling_variables('probe', self.uf.supercores, packed_ww, ('Jp',), coordinates=(V, H))    # the fix, run
         self.assert_probe_close(Jp, probing.tv_probe(self.rf.data, self.rv, self.ww))
-        (Jp,) = sv.sampling_variables('probe', self.u.data, packed_ww, ('Jp',), core_directions=(D_dot, L_dot))
+        (Jp,) = sv.sampling_variables('probe', self.u.supercores, packed_ww, ('Jp',), core_directions=(D_dot, L_dot))
         self.assert_probe_close(Jp, probing.t3_probe_corewise_tangent(self.x.data, self.ww, self.direction.data))
         Vc_u, Hc_u = self.uc
-        self.refused(TypeError, 'centers.Vc', lambda: sv.sampling_variables('probe', self.uf.data, packed_ww, ('z',),
+        self.refused(TypeError, 'centers.Vc', lambda: sv.sampling_variables('probe', self.uf.supercores, packed_ww, ('z',),
                                                                             centers=(tuple(Vc_u), Hc_u)))
-        self.refused(TypeError, 'centers.Vc', lambda: sv.sampling_variables('probe', self.uf.data, packed_ww, ('z',),
+        self.refused(TypeError, 'centers.Vc', lambda: sv.sampling_variables('probe', self.uf.supercores, packed_ww, ('z',),
                                                                             centers=(self.packed_vectors(Vc_u), Hc_u)))
 
     def test_E8_E9_the_fix_names_the_frame_s_widths(self):
@@ -798,9 +799,9 @@ class TestTheUniformBackend(unittest.TestCase):
         (``N=7, nD=4, nU=5, rL=3, rR=5``: a swapped pair would not convert); a point padded wider
         (``N=7, n=4, r=4``)."""
         packed_ww = packing.pack_vectors(self.ww, N=7)
-        frame = ufv_conversions.t3frame_to_ut3frame(self.rf.data, N=7, nD=4, nU=5, rL=3, rR=5)
+        frame = ufv_conversions.t3frame_to_ut3frame(self.rf.data, N=7, nD=4, nU=5, rL=3, rR=5)[:4]
         centers = ufv_conversions.t3coordinates_to_ut3coordinates(self.rc, N=7, nD=4, nU=5, rL=3, rR=5)
-        point = ut3_conversions.t3_to_ut3(self.x.data, N=7, n=4, r=4)
+        point = ut3_conversions.t3_to_ut3(self.x.data, N=7, n=4, r=4)[:2]
         rv = tuple(tuple(cores) for cores in self.rv)
         rd = tuple(tuple(cores) for cores in self.direction.data)
         rows = (   # (label, frame or point, its centers, argument, the ragged direction, the fix, the default, ragged)
@@ -835,14 +836,14 @@ class TestTheUniformBackend(unittest.TestCase):
 
     def test_E11_E12_E13_the_supercores_whole(self):
         packed_ww = packing.pack_vectors(self.ww, N=7)
-        D, U, L, R, shape, masks = self.uf.data
+        D, U, L, R = self.uf.supercores
         V, H = self.uv.coordinates
         rows = (
-            ('a size-1 C on U', (D, U[:, None][:, :1], L, R, shape, masks), {}, 'frame.U'),
-            ('L of another d', (D, U, L[:2], R, shape, masks), {}, 'frame.L'),
-            ('V of another core size', self.uf.data, dict(coordinates=(V[..., :1, :], H)), 'coordinates.V'),
-            ('V of another d', self.uf.data, dict(coordinates=(V[:2], H)), 'coordinates.V'),
-            ('H of another K', self.uf.data, dict(coordinates=(V, H[:, :1])), 'coordinates.H'),
+            ('a size-1 C on U', (D, U[:, None][:, :1], L, R), {}, 'frame.U'),
+            ('L of another d', (D, U, L[:2], R), {}, 'frame.L'),
+            ('V of another core size', self.uf.supercores, dict(coordinates=(V[..., :1, :], H)), 'coordinates.V'),
+            ('V of another d', self.uf.supercores, dict(coordinates=(V[:2], H)), 'coordinates.V'),
+            ('H of another K', self.uf.supercores, dict(coordinates=(V, H[:, :1])), 'coordinates.H'),
         )
         for label, frame, extra, named in rows:
             with self.subTest(case=label):
@@ -851,7 +852,7 @@ class TestTheUniformBackend(unittest.TestCase):
 
     def test_E14_a_packed_sample_of_too_few_axes(self):
         self.refused(ValueError, 'sample', lambda: sv.sampling_variables(
-            'probe', self.u.data, packing.pack_vectors(self.ww, N=7), ('z',), order=(1, 1)))
+            'probe', self.u.supercores, packing.pack_vectors(self.ww, N=7), ('z',), order=(1, 1)))
 
     # ---------------------------------------------------------------------------------------------- the twins: T1, E1
     def twin_calls(self):
@@ -995,16 +996,16 @@ class TestTheUniformBackend(unittest.TestCase):
         array has no first axis for the modes, and a Python float is not an array."""
         for kind in ('probe', 'apply'):
             with self.subTest(kind=kind):
-                self.refused(TypeError, 'sample', lambda: sv.sampling_variables(kind, self.u.data, np.array(1.0), ('z',)))
-                self.refused(TypeError, 'sample', lambda: sv.sampling_variables(kind, self.u.data, 1.0, ('z',)))
-        self.refused(TypeError, 'sample', lambda: sv.sampling_variables('entries', self.u.data, np.array(1), ('z',)))
-        self.refused(ValueError, 'sample', lambda: sv.sampling_variables('entries', self.u.data, 1.0, ('z',)))
+                self.refused(TypeError, 'sample', lambda: sv.sampling_variables(kind, self.u.supercores, np.array(1.0), ('z',)))
+                self.refused(TypeError, 'sample', lambda: sv.sampling_variables(kind, self.u.supercores, 1.0, ('z',)))
+        self.refused(TypeError, 'sample', lambda: sv.sampling_variables('entries', self.u.supercores, np.array(1), ('z',)))
+        self.refused(ValueError, 'sample', lambda: sv.sampling_variables('entries', self.u.supercores, 1.0, ('z',)))
         packed_ww = packing.pack_vectors(self.ww, N=7)
         self.refused(ValueError, 'Jp',
-                     lambda: sv.sampling_variables('probe', self.u.data, packed_ww, ('JtJp',),
+                     lambda: sv.sampling_variables('probe', self.u.supercores, packed_ww, ('JtJp',),
                                                    held=sv.HeldVariables(Jp=np.array(1.0))))
         self.refused(TypeError, 'Jp',
-                     lambda: sv.sampling_variables('probe', self.u.data, packed_ww, ('JtJp',),
+                     lambda: sv.sampling_variables('probe', self.u.supercores, packed_ww, ('JtJp',),
                                                    held=sv.HeldVariables(Jp=1.0)))
 
     # ------------------------------------------------------------------ a store in the other layout's form: F1 to F4
@@ -1012,16 +1013,17 @@ class TestTheUniformBackend(unittest.TestCase):
         """The readers of a frame or a point that reach ``frame_form``: the engine, the twin of its module, the oracle
         and the public reader ``frame_stack_shape``."""
         ww = packing.pack_vectors(self.ww, N=7) if uniform else self.ww
+        stores = frame[:-2] if uniform else frame
         batch = ProbeBatch((), list(self.ww), list(self.y))
         batch = pack_batch(batch, 7) if uniform else batch
         twin = {(True, 6): lambda: utv_sampling.utv_probe(frame[:4], self.uv.coordinates, ww),
                 (True, 4): lambda: ut3_sampling.ut3_probe(frame[:2], ww),
                 (False, 4): lambda: probing.tv_probe(frame, self.rv, ww),
                 (False, 2): lambda: probing.t3_probe(frame, ww)}[uniform, len(frame)]
-        return (('the engine', lambda: sv.sampling_variables('probe', frame, ww, ('z',))),
+        return (('the engine', lambda: sv.sampling_variables('probe', stores, ww, ('z',))),
                 ('the twin', twin),
                 ('the oracle', lambda: bfit.fit_variables(frame, batch, ('f',), bfit.Plan(), centers=centers)),
-                ('frame_stack_shape', lambda: sv.frame_stack_shape(frame)))
+                ('frame_stack_shape', lambda: sv.frame_stack_shape(stores)))
 
     def test_F1_to_F4_a_store_in_the_other_layout_s_form(self):
         """K7 (decisions 154 to 156, ruled O2): ``frame_form`` reads each store's container after the first's, so every
@@ -1085,10 +1087,10 @@ class TestTheUniformBackend(unittest.TestCase):
                 sample = lambda fr: packing.pack_vectors(ww, N=7) if packing._form(fr[0]) == 'uniform' else ww
                 y = [self.rng.standard_normal(self.W + (np.shape(w)[-1],)) for w in ww]
                 data = lambda fr: packing.pack_vectors(y, N=7) if packing._form(fr[0]) == 'uniform' else y
-                got = sv.sampling_variables('probe', fixed, sample(fixed), ('z', 'g'), y=data(fixed),
-                                            centers=fixed_centers)
-                want = sv.sampling_variables('probe', reference, sample(reference), ('z', 'g'), y=data(reference),
-                                             centers=reference_centers)
+                got = masked_sampling_variables('probe', fixed, sample(fixed), ('z', 'g'), y=data(fixed),
+                                                centers=fixed_centers)
+                want = masked_sampling_variables('probe', reference, sample(reference), ('z', 'g'), y=data(reference),
+                                                 centers=reference_centers)
                 if bitwise:
                     self.assertTrue(all(np.array_equal(a, b) for a, b in zip(_leaves(got), _leaves(want))))
                 else:                                           # the other layer: z's real slots, mode by mode
@@ -1100,18 +1102,17 @@ class TestTheUniformBackend(unittest.TestCase):
         """A jax array as a store reads as one array (``is_ndarray`` takes ``jnp.ndarray``), and so does a tracer: the
         engine under ``jax.jit`` with the four stores traced runs, as does ``frame_stack_shape``."""
         stores = tuple(jnp.asarray(a) for a in self.uf.data[:4])
-        rest = tuple(self.uf.data[4:])
-        self.assertEqual(sv.frame_form(stores + rest), ('uniform', 'manifold'))
-        self.assertEqual(sv.frame_stack_shape(stores + rest), ())
+        self.assertEqual(sv.frame_form(stores), ('uniform', 'manifold'))
+        self.assertEqual(sv.frame_stack_shape(stores), ())
         ww = jnp.asarray(packing.pack_vectors(self.ww, N=7))
         seen = []
 
         def z(D, U, L, R):
-            seen.append(sv.frame_stack_shape((D, U, L, R) + rest))
-            return sv.sampling_variables('probe', (D, U, L, R) + rest, ww, ('z',), centers=centers)[0]
+            seen.append(sv.frame_stack_shape((D, U, L, R)))
+            return sv.sampling_variables('probe', (D, U, L, R), ww, ('z',), centers=centers)[0]
         centers = self.uc
         out = jax.jit(z)(*stores)
-        (want,) = sv.sampling_variables('probe', self.uf.data, packing.pack_vectors(self.ww, N=7), ('z',),
+        (want,) = sv.sampling_variables('probe', self.uf.supercores, packing.pack_vectors(self.ww, N=7), ('z',),
                                         centers=centers)
         self.assertEqual(seen, [()])
         self.assertTrue(np.allclose(np.asarray(out), want, rtol=1e-5, atol=1e-5))     # float32 under jax
@@ -1202,8 +1203,8 @@ class TestTheUniformBackend(unittest.TestCase):
 
     # ------------------------------------------------------------------------------- frame_padded_width; the names
     def test_F1_frame_padded_width(self):
-        self.assertEqual(sv.frame_padded_width(self.u.data), 7)
-        self.assertEqual(sv.frame_padded_width(self.uf.data), 7)
+        self.assertEqual(sv.frame_padded_width(self.u.supercores), 7)
+        self.assertEqual(sv.frame_padded_width(self.uf.supercores), 7)
         for label, frame in (('a ragged point', self.x.data), ('a ragged frame', self.rf.data)):
             with self.subTest(frame=label):
                 self.refused(TypeError, 'frame', lambda: sv.frame_padded_width(frame))

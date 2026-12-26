@@ -1266,7 +1266,7 @@ def utv_corewise_lift(
     r = lift_factors.bond_pinvs.shape[-1]                                         # the point's width, max(rL, rR)
     xnp, _, _ = get_backend(True, tree_contains_jax((Gdot,)))
     Gdot = xnp.pad(Gdot, [(0, 0)] * (Gdot.ndim - 3) + [(0, r - Gdot.shape[-3]), (0, 0), (0, 0)])
-    masks = _point_masks_at(frame_data, r, tkv.shape[1:-2])
+    masks = _point_masks_at(frame_data, tkv.shape[1:-2])
     return tuple(ut3_masking.ut3_apply_masks((Bdot, Gdot, shape, masks)))
 
 
@@ -1287,14 +1287,12 @@ def _point_masks_at(
                 Spec(name='masks')
             ],
         ],
-        r:      int,                                            # the padded TT width of the point, max(rL, rR)
         stack:  Annotated[Tuple[int, ...], Spec(value='K+C')],  # the stack of the core directions
 ) -> Tuple[
     Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(nD,)',   value='mnD')],
     Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(rG,)', value='mrG')],
-]:  # of the point's cores (ufv_point_cores): rG[i] = rL[i] for i < d, rG[d] = rR[d]
-    down_mask, _up, left_mask, right_mask = frame_data[5]
-    point_masks = (down_mask, ufv_operations._point_tt_mask(left_mask, right_mask, r))
+]:  # of the point's cores (ufv_point_cores_masks): rG[i] = rL[i] for i < d, rG[d] = rR[d]
+    _, *point_masks = ufv_masking.ufv_point_cores_masks((frame_data[4], *frame_data[5]))
     return ufv_masking._masks_over_stack(point_masks, frame_data[0].shape[1:-2], stack)
 
 
@@ -1339,7 +1337,7 @@ def utv_corewise_lift_transpose(
     shape = tuple(frame_data[4])
     r = lift_factors.bond_pinvs.shape[-1]                                         # the point's width, max(rL, rR)
     Bd, Gd = ut3_masking.ut3_apply_masks(tuple(core_directions) + (shape, _point_masks_at(   # mask on entry
-        frame_data, r, core_directions[0].shape[1:-2])))
+        frame_data, core_directions[0].shape[1:-2])))
     V = contractions.contract('dCux,dKCun->dKCxn', lift_factors.tucker_pinvs, Bd)
     V = _tie_group_slices(V, groups, [                                             # T^T, then the solve's adjoint
         sharing_module._tied_filtered_solve_transpose(lift_factors.shared_data, gi, _group_sum(Bd, group),

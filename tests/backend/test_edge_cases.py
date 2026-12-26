@@ -131,20 +131,18 @@ class TestSamplingData(unittest.TestCase):
 
 
     def test_a_uniform_frame_has_one_width_for_each_edge(self):
-        """A store or a mask of width 1 used to be repeated over the other slots."""
+        """A store of width 1 used to be repeated over the other slots."""
         np.random.seed(0)
         x = UT3.from_t3(T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,)), n=4, r=3)
         w = packing.pack_vectors([np.random.randn(4, N) for N in (5, 6, 7)])
-        D, U, L, R, shape, masks = M.base_point(x).frame.data
+        D, U, L, R = M.base_point(x).frame.supercores
         ask = lambda *frame: sampling_variables.sampling_variables('probe', frame, w, ('eta',))
-        ask(D, U, L, R, shape, masks)
-        bad = [(D, U[..., :1, :], L, R, shape, masks), (D, U[..., :1, :, :], L, R, shape, masks)]
-        bad += [(D, U, L, R, shape, masks[:k] + (masks[k][..., :1],) + masks[k + 1:]) for k in range(4)]
-        for frame in bad:
-            with self.assertRaisesRegex(ValueError, 'disagree on the padded width'):
+        ask(D, U, L, R)
+        for frame in ((D, U[..., :1, :, :], L, R), (D, U, L[..., :1], R), (D, U, L, R[..., :1, :, :])):
+            with self.assertRaisesRegex(ValueError, 'disagree on the padded width|is padded'):
                 ask(*frame)
         with self.assertRaisesRegex(ValueError, 'disagree on C'):
-            ask(D, U, L, R, shape, (masks[0][:, :1],) + masks[1:])
+            ask(D, U, L[:, :1], R)
 
 
 class TestWideBoundaryLegs(unittest.TestCase):

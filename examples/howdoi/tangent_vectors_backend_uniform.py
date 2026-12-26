@@ -20,7 +20,8 @@ X, Y = ut3_to_dense(x), ut3_to_dense(y)
 
 frame, centers = ufv_conversions.ut3_orthogonal_representations(x)
 print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)
-point = ufv_operations.ufv_point_cores(frame, centers)  # the point, from its centers
+shape, *masks = ufv_masking.ufv_point_cores_masks((frame[4], *frame[5]))
+point = (*ufv_operations.ufv_point_cores(frame[:4], centers), shape, tuple(masks))  # the point, from its centers
 print(np.allclose(ut3_to_dense(point), X))
 shapes = ufv_operations.ufv_coordinate_shapes(frame)
 print(shapes)

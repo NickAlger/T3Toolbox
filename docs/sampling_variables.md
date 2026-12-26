@@ -319,7 +319,7 @@ are its coefficients, `None` where one is zero:
 The shorter forms: one vector, `(r,)` or one per sample and base point `W + C + (r,)`, is the message that does not move;
 `'ones'` (the default) is the vector of ones; `'open'` leaves the leg open. Every chain starts from the coefficient of its own
 grade: `mu[0]` is the plain part of `incoming_left`, `mu_dot[0]` its dot part, `nu[d-1]` the plain part of `incoming_right`,
-and so on. On the uniform layout the size `r` of a leg is its padded width, and what a part holds at a slot that is not real is ignored. For
+and so on. On the uniform layout the size `r` of a leg is its width. For
 `apply` and `entries` the seed is one array, which every piece is given. It multiplies what arrives at bond `d`,
 so `nu_tilde` starts from the seed times `nu`, and no tilde part is read.
 
@@ -363,8 +363,8 @@ sums. A held variable depends on the boundary data it was computed with.
 ## On jax a call is one compiled program
 
 A call on jax arrays is compiled as a whole the first time, and a later call of the same kind runs that program. It is compiled
-again for other shapes or dtypes, another `want`, `order` or set of held names, and other settings. On the uniform layout the
-masks are part of the program, so a change of ranks at the same padded widths compiles the call again too.
+again for other shapes or dtypes, another `want`, `order` or set of held names, and other settings. On the uniform layout the engine takes the
+supercores alone, with every slot real: a caller that has masks masks for it. So a change of ranks at the same padded widths runs the same program.
 
 `compiled=False` runs the call operation by operation instead. Each operation is then a small program of its own, which jax keeps, so
 sites of equal shape and different calls share them. The result is the same, to rounding. It is for a ragged tensor with many modes

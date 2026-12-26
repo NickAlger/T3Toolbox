@@ -558,7 +558,7 @@ class TestTheCorewiseFrameIsThePoint(unittest.TestCase):
             with self.subTest(point=label):
                 frame, centers = geom.base_point(dirty)
                 self.assertIsNone(centers)
-                self.assertEqual(frame_form(frame), ('uniform', 'corewise'))
+                self.assertEqual(frame_form(frame[:2]), ('uniform', 'corewise'))
                 self.assertIs(frame[0], dirty[0])
                 self.assertIs(frame[1], dirty[1])
                 self.assertEqual(frame[2], tuple(x.shape))

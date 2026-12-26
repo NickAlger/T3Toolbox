@@ -13,8 +13,7 @@ sample axes ``W``; the block weight one number per block, exactly the block shap
 - ``f_resolution`` is ``eps (sqrt(<y, M y>) sqrt(2 f) + |f|)`` with ``<y, M y>`` summed over ``z``'s shape, per element of
   ``C``, against a dense sum (the dense oracle's ``weighted_two``: the block weight placed by a loop, ``y`` and the full
   weight written out by ``np.repeat``);
-- the oracle's own sums of the data (``y_block_norm_sq``, ``f_resolution``): ``inf`` and ``nan`` in the padding of a
-  packed ``y`` and full weight read by nothing, and the engine's rule applied when the engine is not asked
+- the oracle's own sums of the data (``y_block_norm_sq``, ``f_resolution``): the engine's rule applied when the engine is not asked
   (``y_block_norm_sq`` alone): a size-1 ``W``, jet or edge axis of ``y``, a block weight of another shape, a ragged mode
   wider than its ``N_i`` beside a packed sample;
 - the named oracles of the M2 design note, at the oracle, with no block weight and with one: **per-element
@@ -25,8 +24,7 @@ sample axes ``W``; the block weight one number per block, exactly the block shap
 K1 part 4: the size-1 patterns these tests drew on ``y``'s ``W``, jet and edge axes, and on the full weight's jet and
 edge axes, are refused for good; such arrays are written out (``written_out``: ``np.broadcast_to``, the values
 identical), and the refusals are asserted in ``TestTheOraclesOwnSums`` and ``TestCheckBatch``. Garbage in a padding is
-finite in the tests of ``pack_batch`` (``pack_vectors``'s house rule); the oracle's own sums mask by selection, so
-``inf`` and ``nan`` there are read by nothing. numpy only (jax dispatch is ``tests/test_dispatch.py``'s).
+finite in the tests of ``pack_batch`` (``pack_vectors``'s house rule). numpy only (jax dispatch is ``tests/test_dispatch.py``'s).
 """
 import dataclasses as dc
 import itertools

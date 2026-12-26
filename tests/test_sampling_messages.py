@@ -13,6 +13,7 @@ import unittest
 
 import numpy as np
 
+from _masking_caller import masked_sampling_variables
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.manifold as t3m
 import t3toolbox.tucker_tensor_train as t3
@@ -83,7 +84,7 @@ class Case:
             args['y'] = per_mode(self.y)
             if self.call == 'manifold':
                 args['centers'] = tuple(p[sites] for p in self.centers)
-        return sv.sampling_variables(self.kind, frame, sample, want, **args)
+        return masked_sampling_variables(self.kind, frame, sample, want, **args)
 
 
 # what is asked: (the variable, on which calls, the arguments of ask, whether it is per site, a block pair, or one value)

@@ -67,6 +67,12 @@ All notable changes to T3Toolbox are documented here. The format follows
 
   For a frame, `ufv_masking.ufv_apply_frame_masks` and `ufv_apply_coordinates_masks`. An entries index is read by the padded width `N`: `sampling_variables.uniform_index(index, shape)`, new,
   first counts its negative coordinates from the real mode sizes and checks its range. The sampling methods of the frontend are as before.
+
+  And so does the engine: at a uniform frame `sampling_variables` and `computed_names`, and `frame_form`, `frame_shape`, `frame_stack_shape`, `frame_padded_width`, take
+  `(D, U, L, R)`, or `(B, G)` for a corewise point, without `shape` and masks. The caller masks: the frame, the centers, the directions and a probe's `y` and full weight on the way in, `g`, `JtJp` and
+  `Kp` on the way out. `fit_variables` does this for the frame with its masks, as before. A change of ranks at the same padded widths no longer compiles the engine's program again, and a frame
+  whose right width is larger than its left runs, where it was refused if its real slots at bond `d` did not fit in the left width. `frame_shape` of supercores is `(N, ..., N)`.
+  `ufv_point_cores` takes the four supercores and returns two; its masks are `ufv_masking.ufv_point_cores_masks((shape, *masks))`.
 - **A full weight has no sample axes.** It is one number per measured number of one sample, the same for every sample: `F + C + (N_i,)` for a probe, `F + C` for an
   apply, `C` for entries, in the batches, `sampling_variables` and the data metrics. Weights that differ from sample to sample are removed: rescale the sample instead,
   for an apply one of its vectors and its data by `s`, for a probe with `d >= 2` every vector by `s^(1/(d-1))` and its data by `s`
@@ -684,6 +690,8 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **On the uniform layer, a transpose of `probe`, `apply` or `entries` with an open leg and a stack of directions** raised a broadcasting error, or, where the stack was
+  one axis as long as the leg, silently dropped elements of it: the leg's mask was laid along the stack.
 - **A uniform manifold fit runs from a start padded wider than its modes**, `n > N`, where the second step raised.
 - **A ragged T3 with exactly six modes is no longer taken for a uniform frame** by the check that an argument is squashed (boundary legs of size 1).
   The six Tucker cores were read as a uniform frame's six fields, so `local_model`, `plan_within` and the optimizers refused a ragged point with `d = 6` when its

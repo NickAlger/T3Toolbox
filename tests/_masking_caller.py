@@ -1,0 +1,37 @@
+# Authors: Nick Alger and Blake Christierson
+# Copyright: MIT License (2026)
+# Github: https://github.com/NickAlger/T3Toolbox
+# Documentation: https://nickalger.github.io/T3Toolbox/index.html
+"""The sampling engine called at an object with masks, for tests that compare its two layouts.
+
+The engine takes every slot of a uniform array as real. :py:func:`masked_sampling_variables` takes a uniform frame
+``(D, U, L, R, shape, masks)`` or point ``(B, G, shape, masks)`` as the frontend's ``.data`` holds it, masks what goes in, and
+masks ``g``, ``JtJp`` and ``Kp``, which come out in the shape of cores. A ragged frame goes to the engine as it is."""
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
+import t3toolbox.backend.optimization.fitting as fitting
+import t3toolbox.backend.sampling.sampling_variables as sv
+from t3toolbox.backend.base.common import is_ndarray
+
+
+def bare(frame):
+    """A frame or a point as the engine takes it: of a uniform one its supercores, masked."""
+    if not is_ndarray(frame[0]):
+        return frame
+    return (ufv_masking.ufv_apply_frame_masks if len(frame) == 6 else ut3_masking.ut3_apply_masks)(tuple(frame))
+
+
+def masked_sampling_variables(kind, frame, sample, want, centers=None, coordinates=None, core_directions=None, y=None, **options):
+    """:py:func:`sampling_variables` at a frame with masks: the same arguments."""
+    if not is_ndarray(frame[0]):
+        return sv.sampling_variables(kind, frame, sample, want, centers=centers, coordinates=coordinates, core_directions=core_directions,
+                                     y=y, **options)
+    at_the_point = lambda pair: fitting._masked_cores(frame, pair)
+    at_the_frame = (lambda pair: fitting._masked_coordinates(frame, pair)) if len(frame) == 6 else at_the_point
+    masked = lambda mask, pair: None if pair is None else mask(pair)
+    mask_out = {'g': at_the_frame, 'JtJp': at_the_frame, 'Kp': at_the_point}
+    values = sv.sampling_variables(
+        kind, bare(frame), sv.uniform_index(sample, frame[-2]) if kind == 'entries' else sample, want,
+        centers=masked(at_the_frame, centers), coordinates=masked(at_the_frame, coordinates),
+        core_directions=masked(at_the_point, core_directions), y=fitting._masked_data(y, frame[-2]) if kind == 'probe' else y, **options)
+    return tuple(mask_out[name](value) if name in mask_out else value for name, value in zip(want, values))

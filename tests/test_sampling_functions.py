@@ -277,7 +277,7 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
         layouts = {'ragged': (self.x.data, base.frame.data, base.centers)}
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
         uframe_data, (Vc_sc, Hc_sc) = ufvc.ut3_orthogonal_representations(xu.data)
-        layouts['uniform'] = (xu.data, uframe_data, (Vc_sc, Hc_sc))
+        layouts['uniform'] = (xu.supercores, uframe_data[:4], (Vc_sc, Hc_sc))
         for layout, (point_data, frame_data, centers_data) in layouts.items():
             ww = self.ww if layout == 'ragged' else packing.pack_vectors(self.ww, N=xu.N)   # the uniform calls: packed
             for corewise, frame, centers in ((True, point_data, None), (False, frame_data, centers_data)):

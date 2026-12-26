@@ -53,35 +53,6 @@ __all__ = [
 ]
 
 
-def _every_slot_real(
-        frame: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
-        ],
-) -> Tuple[
-    Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
-    Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
-    Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
-    Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
-    Annotated[Tuple[int, ...], Spec(name='shape',         len='d')],
-    Annotated[
-        Tuple[
-            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)')],
-            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)')],
-            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)')],
-            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)')],
-        ],
-        Spec(name='masks')
-    ],
-]:  # the frame as the engine takes it: shape = (N, ..., N), every mask True
-    D, U, L, R = frame
-    d, C, (nD, N), (rL, nU, rR) = D.shape[0], D.shape[1:-2], D.shape[-2:], U.shape[-3:]
-    ones = lambda sites, size: np.ones((sites,) + C + (size,), dtype=bool)
-    return D, U, L, R, (N,) * d, (ones(d, nD), ones(d, nU), ones(d + 1, rL), ones(d + 1, rR))
-
-
 def utv_probe(
         frame: Tuple[
             Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
@@ -118,7 +89,7 @@ def utv_probe(
                 given={'F': packing._box(order, 'utv_probe')},
                 notes=packing._notes('uniform', 'probing.tv_probe', order=order, frame=frame, coordinates=coordinates,
                                      ww=ww))
-    (Jp,) = sampling_variables.sampling_variables('probe', _every_slot_real(frame), ww, ('Jp',), order=order,
+    (Jp,) = sampling_variables.sampling_variables('probe', frame, ww, ('Jp',), order=order,
                                                   coordinates=tuple(coordinates),
                                                   incoming_left=incoming_left, incoming_right=incoming_right,
                                                   compiled=compiled)
@@ -158,7 +129,7 @@ def utv_apply(
                 given={'F': packing._box(order, 'utv_apply')},
                 notes=packing._notes('uniform', 'apply.tv_apply', order=order, frame=frame, coordinates=coordinates,
                                      ww=ww))
-    (Jp,) = sampling_variables.sampling_variables('apply', _every_slot_real(frame), ww, ('Jp',), order=order,
+    (Jp,) = sampling_variables.sampling_variables('apply', frame, ww, ('Jp',), order=order,
                                                   coordinates=tuple(coordinates),
                                                   incoming_left=incoming_left, incoming_right=incoming_right,
                                                   compiled=compiled)
@@ -195,7 +166,7 @@ def utv_entries(
     match_types(utv_entries, locals(),
                 notes=packing._notes('uniform', 'entries.tv_entries', frame=frame, coordinates=coordinates,
                                      index=index))
-    (Jp,) = sampling_variables.sampling_variables('entries', _every_slot_real(frame), index, ('Jp',),
+    (Jp,) = sampling_variables.sampling_variables('entries', frame, index, ('Jp',),
                                                   coordinates=tuple(coordinates),
                                                   incoming_left=incoming_left, incoming_right=incoming_right,
                                                   compiled=compiled)
@@ -238,7 +209,7 @@ def utv_probe_transpose(
     match_types(utv_probe_transpose, locals(), given={'F': packing._box(order, 'utv_probe_transpose')},
                 notes=packing._notes('uniform', 'probing.tv_probe_transpose', order=order, frame=frame, ww=ww, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 1))
-    (blocks,) = sampling_variables.sampling_variables('probe', _every_slot_real(frame), ww, ('JtJp',), order=order,
+    (blocks,) = sampling_variables.sampling_variables('probe', frame, ww, ('JtJp',), order=order,
                                                       held=held, sum_over_samples=sum_over_samples,
                                                       incoming_left=incoming_left, incoming_right=incoming_right,
                                                       compiled=compiled)
@@ -280,7 +251,7 @@ def utv_apply_transpose(
                 notes=packing._notes('uniform', 'apply.tv_apply_transpose', c_per_mode=False, order=order, frame=frame,
                                      ww=ww, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
-    (blocks,) = sampling_variables.sampling_variables('apply', _every_slot_real(frame), ww, ('JtJp',), order=order,
+    (blocks,) = sampling_variables.sampling_variables('apply', frame, ww, ('JtJp',), order=order,
                                                       held=held, sum_over_samples=sum_over_samples,
                                                       incoming_left=incoming_left, incoming_right=incoming_right,
                                                       compiled=compiled)
@@ -321,7 +292,7 @@ def utv_entries_transpose(
                 notes=packing._notes('uniform', 'entries.tv_entries_transpose', c_per_mode=False, frame=frame,
                                      index=index, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
-    (blocks,) = sampling_variables.sampling_variables('entries', _every_slot_real(frame), index, ('JtJp',), held=held,
+    (blocks,) = sampling_variables.sampling_variables('entries', frame, index, ('JtJp',), held=held,
                                                       sum_over_samples=sum_over_samples,
                                                       incoming_left=incoming_left, incoming_right=incoming_right,
                                                       compiled=compiled)

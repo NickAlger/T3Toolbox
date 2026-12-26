@@ -684,48 +684,27 @@ def ufv_centers_consistency_residual(
 
 
 def ufv_point_cores(
-        frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                ],
-                Spec(name='masks')
-            ],
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
         ],
         centers: Tuple[
-            Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',      real='(mnU[i], N[i])')],
-            Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+            Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)')],
+            Annotated[NDArray, Spec(name='Hc', shape='(d,)+C+(rL, nD, rR)')],
         ],
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rG, nD, rG)', real='(mrG[i], mnD[i], mrG[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(rG,)', value='mrG')],
-            ],
-            Spec(name='masks')
-        ],
-    ],
-    Spec(properties='prefix masks if frame_data')
-]:  # tt: L[0], ..., L[d-2], Hc[d-1]; rG[i] = rL[i] for i < d, rG[d] = rR[d]; one padded width, the larger of rL's and rR's
-    '''The point's cores in left-canonical form, as uniform T3 ``.data``: the uniform twin of
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(nD, N)')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(rG, nD, rG)')],
+]:  # tt: L[0], ..., L[d-2], Hc[d-1]; rG = max(rL, rR)
+    '''The point's cores in left-canonical form: the uniform twin of
     :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_cores`, the TT cores ``L[0], ..., L[d-2], Hc[d-1]``
     over the Tucker cores ``D``.
 
-    The TT supercore is padded to one width ``r = max(rL, rR)``: the last core's right leg is in the right basis
-    and the others in the left. Its mask has the frame's left masks at bonds ``0 .. d-1`` and the right mask at
-    bond ``d``. The padding is not cleaned.
+    The TT supercore has one width ``rG = max(rL, rR)``: the last core's right leg is in the right basis and the others in the
+    left, and the slots past a basis's own width are zero. For a frame with masks, the masks of these cores are
+    :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_point_cores_masks`.
 
     Examples
     --------
@@ -733,16 +712,19 @@ def ufv_point_cores(
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.uniform_tucker_tensor_train as ut3
     >>> import t3toolbox.backend.algebra.ufv_conversions as ufvc
+    >>> import t3toolbox.backend.algebra.ufv_masking as ufvm
     >>> import t3toolbox.backend.algebra.ufv_operations as ufvo
     >>> import t3toolbox.backend.algebra.ut3_conversions as ut3c
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame_data, (Vc_sc, Hc_sc) = ufvc.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x).data)
-    >>> bool(np.allclose(ut3c.ut3_to_dense(ufvo.ufv_point_cores(frame_data, (Vc_sc, Hc_sc))), x.to_dense()))
+    >>> frame_data, centers = ufvc.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x).data)
+    >>> cores = ufvo.ufv_point_cores(frame_data[:4], centers)
+    >>> shape, *masks = ufvm.ufv_point_cores_masks((frame_data[4], *frame_data[5]))
+    >>> bool(np.allclose(ut3c.ut3_to_dense((*cores, shape, tuple(masks))), x.to_dense()))
     True
     '''
     match_types(ufv_point_cores, locals())
-    down_sc, _up_sc, left_sc, _right_sc, shape, (down_mask, _up_mask, left_mask, right_mask) = frame_data
+    down_sc, _up_sc, left_sc, _right_sc = frame
     _Vc_sc, Hc_sc = centers
     xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, left_sc, Hc_sc)))
     r = max(left_sc.shape[-1], Hc_sc.shape[-1])
@@ -750,20 +732,7 @@ def ufv_point_cores(
     def pad_bonds(G):   # (k,)+C+(a, n, b) -> (k,)+C+(r, n, r), zeros in the new slots
         return xnp.pad(G, [(0, 0)] * (G.ndim - 3) + [(0, r - G.shape[-3]), (0, 0), (0, r - G.shape[-1])])
 
-    tt_sc = xnp.concatenate([pad_bonds(left_sc[:-1]), pad_bonds(Hc_sc[-1:])], axis=0)
-    return down_sc, tt_sc, tuple(shape), (down_mask, _point_tt_mask(left_mask, right_mask, r))
-
-
-def _point_tt_mask(
-        left_mask:   Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],  # the frame's left masks
-        right_mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],  # the frame's right masks
-        r:           int,                                                                              # padded width >= max(rL, rR)
-) -> Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(rG,)', value='mrG')]:  # left at bonds 0 .. d-1, right at bond d
-    '''The bond masks of the point's TT cores ``(L[0], ..., L[d-2], Hc[d-1])`` in the layout of
-    :py:func:`ufv_point_cores`.'''
-    match_types(_point_tt_mask, locals())
-    pad = lambda m: np.pad(np.asarray(m, dtype=bool), [(0, 0)] * (np.ndim(m) - 1) + [(0, r - np.shape(m)[-1])])
-    return np.concatenate([pad(left_mask[:-1]), pad(right_mask[-1:])], axis=0)
+    return down_sc, xnp.concatenate([pad_bonds(left_sc[:-1]), pad_bonds(Hc_sc[-1:])], axis=0)
 
 
 def ufv_point_coordinates(

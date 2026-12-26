@@ -23,6 +23,7 @@ import t3toolbox.backend.algebra.tv_operations as tvo
 import t3toolbox.backend.algebra.sharing as sharing
 import t3toolbox.backend.algebra.t3_conversions as t3c
 import t3toolbox.backend.algebra.ufv_conversions as ufc
+import t3toolbox.backend.algebra.ufv_masking as ufm
 import t3toolbox.backend.algebra.ufv_operations as ufo
 import t3toolbox.backend.algebra.utv_operations as utvo
 import t3toolbox.backend.algebra.ut3_conversions as ut3c
@@ -197,7 +198,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
                 *(uframe[0].shape[-1], uframe[0].shape[-2], uframe[1].shape[-2], uframe[2].shape[-1],
                   uframe[3].shape[-1]))
             functions = {
-                'ufv_point_cores':                   lambda f: ufo.ufv_point_cores(f, ucenters)[:2],
+                'ufv_point_cores':                   lambda f: ufo.ufv_point_cores(f[:4], ucenters),
                 'ufv_lift_factors':                  lambda f: ufo.ufv_lift_factors(f, ucenters, 1e-3),
                 'ufv_centers_consistency_residual':  lambda f: ufo.ufv_centers_consistency_residual(f, ucenters),
             }
@@ -221,7 +222,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
             uv = ufc.t3coordinates_to_ut3coordinates(
                 fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame), (2,) + CASES[case][3]), **widths)
             functions = {
-                'ufv_point_cores':                   lambda f: ufo.ufv_point_cores(f, ucenters)[:2],
+                'ufv_point_cores':                   lambda f: ufo.ufv_point_cores(f[:4], ucenters),
                 'ufv_centers_consistency_residual':  lambda f: ufo.ufv_centers_consistency_residual(f, ucenters),
                 'ufv_lift_factors':                  lambda f: ufo.ufv_lift_factors(f, ucenters, 1e-3),
             }
@@ -269,7 +270,8 @@ class TestThePointFromItsCenters(unittest.TestCase):
                 np.testing.assert_allclose(t3c.t3_to_dense(fvo.fv_point_cores(frame, centers)), X,
                                            atol=1e-10 * np.abs(X).max())
                 uframe, ucenters = _uniform(frame, centers)
-                np.testing.assert_allclose(ut3c.ut3_to_dense(ufo.ufv_point_cores(uframe, ucenters)), X,
+                shape, *masks = ufm.ufv_point_cores_masks((uframe[4], *uframe[5]))
+                np.testing.assert_allclose(ut3c.ut3_to_dense((*ufo.ufv_point_cores(uframe[:4], ucenters), shape, tuple(masks))), X,
                                            atol=1e-10 * np.abs(X).max())
                 coordinates = fvo.fv_point_coordinates(centers)
                 ucoordinates = ufo.ufv_point_coordinates(ucenters)

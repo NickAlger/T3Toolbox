@@ -264,13 +264,14 @@ class TestTheEngineShardsOverW(unittest.TestCase):
         import t3toolbox.backend.sampling.sampling_variables as sv
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import test_sampling_uniform as tsu
+        from _masking_caller import bare
         W = (2 * self.n_dev,)
         for layout, order, F_in in (('uniform', (), None), ('uniform', (3,), (2,)), ('uniform', (1, 1), (2, 2)),
                                     ('ragged', (3,), (2,))):
             case = tsu.UniformCase('probe', (), (), True, False, order, F_in, '_manifold', W=W, seed=5)
             arguments = case.arguments() if layout == 'uniform' else case.ragged_arguments((), ())
             arguments = {k: v for k, v in arguments.items() if k not in ('y', 'order')}      # the weights closed over
-            frame = case.frame if layout == 'uniform' else case.ragged_frame(())
+            frame = bare(case.frame) if layout == 'uniform' else case.ragged_frame(())
             m = len(order)
             if layout == 'uniform':
                 fn = lambda sample, y: sv.sampling_variables('probe', frame, sample, ('g', 'Kp'), order=order, y=y, **arguments)

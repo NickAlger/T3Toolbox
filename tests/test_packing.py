@@ -684,7 +684,7 @@ class TestFrameStackShape(unittest.TestCase):
             x = t3.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1), stack_shape=C)
             ux = ut3.UniformTuckerTensorTrain.from_t3(x)
             forms = {'ragged frame': t3m.MANIFOLD.base_point(x).frame.data, 'ragged point': x.data,
-                     'uniform frame': ubv.ut3_orthogonal_representations(ux).frame.data, 'uniform point': ux.data}
+                     'uniform frame': ubv.ut3_orthogonal_representations(ux).frame.supercores, 'uniform point': ux.supercores}
             for label, frame in forms.items():
                 with self.subTest(C=C, form=label):
                     got = sv.frame_stack_shape(frame)
@@ -786,12 +786,12 @@ class TestABackendUsersWalk(unittest.TestCase):
         u = ut3_conversions.t3_to_ut3(x, N=7)
         frame = fv_conversions.t3_corewise_frame(x)                         # (B, G, G, G): a frame, not orthogonal
         uframe = ufv_conversions.t3frame_to_ut3frame(frame, N=7)
-        ww = [rng.standard_normal((2, n)) for n in sv.frame_shape(u)]
-        c = [rng.standard_normal((2, n)) for n in sv.frame_shape(u)]
-        N = sv.frame_padded_width(u)
-        self.assertEqual((N, sv.frame_padded_width(uframe)), (7, 7))
+        ww = [rng.standard_normal((2, n)) for n in u[2]]
+        c = [rng.standard_normal((2, n)) for n in u[2]]
+        N = sv.frame_padded_width(u[:2])
+        self.assertEqual((N, sv.frame_padded_width(uframe[:4])), (7, 7))
         z = ut3_sampling.ut3_probe(u[:2], packing.pack_vectors(ww, N=N))
-        for a, b in zip(packing.unpack_vectors(z, sv.frame_shape(u)), probing.t3_probe(x, ww)):
+        for a, b in zip(packing.unpack_vectors(z, u[2]), probing.t3_probe(x, ww)):
             self.assertTrue(np.allclose(a, b))
         V, H = utv_sampling.utv_probe_transpose(uframe[:4], packing.pack_vectors(ww, N=N),
                                                  packing.pack_vectors(c, N=N))

@@ -21,6 +21,7 @@ __all__ = [
     'ufv_coordinate_masks',
     'ufv_coordinate_masks_over_stack',
     'ufv_corewise_coordinate_masks',
+    'ufv_point_cores_masks',
     'ufv_apply_frame_masks',
     'ufv_apply_coordinates_masks',
     'ufv_frame_widths',
@@ -68,6 +69,32 @@ def ufv_corewise_coordinate_masks(
     match_types(ufv_corewise_coordinate_masks, locals())
     tucker_mask, tt_mask = point_masks
     return ufv_coordinate_masks((tucker_mask, tucker_mask, tt_mask, tt_mask))
+
+
+def ufv_point_cores_masks(
+        masks: Tuple[
+            Annotated[Tuple[int, ...], Spec(name='shape',    value='(N[0],...,N[d-1])')],
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
+        ],  # a frame's
+) -> Annotated[
+    Tuple[
+        Annotated[Tuple[int, ...], Spec(name='shape',    value='(N[0],...,N[d-1])')],
+        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
+        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(rG,)', value='mrG')],
+    ],
+    Spec(properties='prefix masks if masks')
+]:  # mrG[i] = mrL[i] for i < d, mrG[d] = mrR[d]; rG = max(rL, rR)
+    """The masks of the point's cores ``D``, ``(L[0], ..., L[d-2], Hc[d-1])``
+    (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`): the frame's left masks at bonds ``0 .. d-1`` and its right
+    mask at bond ``d``. A direction in those cores, or a covector, has them too."""
+    match_types(ufv_point_cores_masks, locals())
+    shape, down_mask, _, left_mask, right_mask = masks
+    r = max(left_mask.shape[-1], right_mask.shape[-1])
+    pad = lambda m: np.pad(np.asarray(m, dtype=bool), [(0, 0)] * (np.ndim(m) - 1) + [(0, r - np.shape(m)[-1])])
+    return tuple(shape), down_mask, np.concatenate([pad(left_mask[:-1]), pad(right_mask[-1:])], axis=0)
 
 
 def ufv_frame_widths(

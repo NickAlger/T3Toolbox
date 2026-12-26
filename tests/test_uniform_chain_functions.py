@@ -9,6 +9,7 @@ import unittest
 import numpy as np
 
 import t3toolbox.backend.algebra.ufv_masking as fm
+import t3toolbox.backend.algebra.ufv_operations as fo
 import t3toolbox.backend.algebra.ut3_masking as um
 import t3toolbox.backend.algebra.ut3_operations as uo
 import t3toolbox.backend.sampling.ut3_sampling as us
@@ -212,6 +213,29 @@ def sampled(kind, T, sample, d, left, right):
     return np.moveaxis(np.stack(out), -2, -1) if is_open[1] else np.stack(out)      # the right leg follows the mode
 
 
+class TestThePointOfAFrame(Case):
+    """``ufv_point_cores`` and ``ufv_point_cores_masks``: ``D`` with ``L[0], ..., L[d-2], Hc[d-1]``, whichever basis is the wider."""
+
+    def test_the_two_halves(self):
+        for rng, d, C in self.cases():
+            for a, b in ((rL, rR), (rL, rL), (rL, rL + 2)):         # the widths of the left basis and the right
+                w = max(a, b)
+                D, U, L, R = (rng.standard_normal((d,) + C + core) for core in ((nD, N), (a, nU, b), (a, nD, a), (b, nD, b)))
+                centers = rng.standard_normal((d,) + C + (nU, N)), rng.standard_normal((d,) + C + (a, nD, b))
+                T = chain(list(D), list(L[:-1]) + [centers[1][-1]], C)
+                point = fo.ufv_point_cores((D, U, L, R), centers)
+                self.assertEqual((point[0].shape, point[1].shape), (D.shape, (d,) + C + (w, nD, w)))
+                self.assert_close(dense(point), np.pad(T, [(0, 0)] * len(C) + [(0, w - a)] + [(0, 0)] * d + [(0, w - b)]))
+                shape, down, up = (4,) * d, rng.random((d,) + C + (nD,)) < 0.6, rng.random((d,) + C + (nU,)) < 0.6
+                left, right = (rng.random((d + 1,) + C + (k,)) < 0.6 for k in (a, b))
+                masks = fm.ufv_point_cores_masks((shape, down, up, left, right))
+                wide = lambda m: np.concatenate([m, np.zeros(m.shape[:-1] + (w - m.shape[-1],), dtype=bool)], axis=-1)
+                self.assert_masks(masks, shape, down, np.concatenate([wide(left[:-1]), wide(right[-1:])]))
+                clean = fm.ufv_apply_frame_masks((D, U, L, R, shape, (down, up, left, right)))
+                Hc = centers[1] * left[:-1][..., None, None] * down[..., None, :, None] * right[1:][..., None, None, :]
+                self.assert_equal_arrays(fo.ufv_point_cores(clean, (centers[0], Hc)), masked(point, masks))
+
+
 class TestTheSamplingFunctions(Case):
     """The value and the forward derivative of each kind against the dense tensor sampled by its definition; a transpose against the
     derivative, ``<c, J p> = <J^T c, p>`` sample by sample; a Hessian against the dense second derivative, ``<c, D^2 z[p, q]> = <K p, q>``."""
@@ -242,8 +266,6 @@ class TestTheSamplingFunctions(Case):
             Jp = of(derivative(x, p, S))
             self.assert_close(f('_corewise_tangent')(x, sample, p, **kw), Jp)
             samples_first = lambda a: (np.moveaxis(a, 1, 0) if kind == 'probe' else a).reshape(W + (-1,)).sum(axis=1)
-            if K and isinstance(left, str) and left == 'open':      # the engine: a seed with both does not run (steps/S3.md)
-                continue
             c = rng.standard_normal(Jp.shape)
             kept = f('_corewise_transpose')(x, sample, c, sum_over_samples=False, **kw)
             self.assert_pairs(samples_first(c * Jp), kept, p)
@@ -263,8 +285,6 @@ class TestTheSamplingFunctions(Case):
             kw = dict(incoming_left=left, incoming_right=right)
             Jv = sampled(kind, tangent(frame, v, K + C), sample, d, left, right)
             self.assert_close(getattr(uvs, 'utv_%s' % kind)(frame, v, sample, **kw), Jv)
-            if K and isinstance(left, str) and left == 'open':
-                continue
             c, f = rng.standard_normal(Jv.shape), getattr(uvs, 'utv_%s_transpose' % kind)
             kept = f(frame, sample, c, sum_over_samples=False, **kw)
             pairs = c * Jv

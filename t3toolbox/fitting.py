@@ -1006,10 +1006,8 @@ def _frontend_frame(
     '''The frontend frame of a backend frame: a manifold frame ``(D, U, L, R)`` or its uniform 6-tuple, as is; a
     corewise point ``(B, G)`` (or ``(B_sc, G_sc, shape, masks)``) as the point, a ``TuckerTensorTrain`` (or
     ``UniformTuckerTensorTrain``).'''
-    import t3toolbox.backend.sampling.sampling_variables as sv
-    layout, call = sv.frame_form(frame_data)
     uniform = not isinstance(frame_data[0], (tuple, list))
-    if call == 'corewise':
+    if len(frame_data) == (4 if uniform else 2):
         if uniform:
             return ubv._ut3_from_data(frame_data)
         return t3.TuckerTensorTrain(*frame_data)
@@ -1169,8 +1167,8 @@ def check_given_base_point(
     if not safety.checks_active(*arrays):
         return
     if uniform:
-        D, G, shape, (tucker_mask, tt_mask) = ufv_operations.ufv_point_cores(data, centers)
-        base = ut3.UniformTuckerTensorTrain(D, G, tuple(shape), ut3.UT3Masks(tucker_mask, tt_mask))
+        base = ut3._from_cores_and_masks(ufv_operations.ufv_point_cores(data[:4], centers),
+                                         ufv_masking.ufv_point_cores_masks((data[4], *data[5])))
         consistency = ufv_operations.ufv_centers_consistency_residual(data, centers)
     else:
         base = t3.TuckerTensorTrain(*fv_operations.fv_point_cores(data, centers))

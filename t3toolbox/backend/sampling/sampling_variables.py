@@ -51,9 +51,9 @@ Tucker tensor train read the store ``G = (L[0], ..., L[d-2], Hc[d-1])``, made at
 need ``centers``. ``mu``, ``nu``, ``eta`` and the frame's dots read the frame alone, so what is held at a frame does
 not depend on the centers. ``G``'s bonds are those of ``L`` but at bond ``d``, which is in ``R``: the size ``rG`` of
 the shape table. On the uniform layout ``G`` is the supercore of
-:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores` (the last core's right leg in the right basis,
-``L``'s masks at bonds ``0 .. d-1`` and ``R``'s at bond ``d``), read in ``L``'s padded width, where ``mu`` meets it;
-``G_dot`` and ``Kp``'s second part are in the point's layout, that of the uniform lift.
+:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`, whose bonds are all ``rG = max(rL, rR)`` wide; so are those of
+``G_dot``, which is zero where ``G`` has no slot (past ``rL`` at a bond below ``d``, past ``rR`` at bond ``d``), and of ``Kp``'s second part. Where
+``mu`` and ``mu_tilde``, ``rL`` wide, meet them they are widened with zeros.
 
 The graph of the probe kind on a manifold frame (the graph of a corewise point is derived from it, below):
 
@@ -384,8 +384,8 @@ norms, the blocks) add up, and what keeps ``W`` is written into place. Every red
 nothing couples two samples, so this is the same function. A chunk is an ordinary call, so it holds for everything on this
 page. numpy runs a loop; jax one ``lax.scan``.
 
-**One compiled program for a call on jax arrays**, in sequence or not, memoized on the call's statics, the masks by their
-contents (``_program_in_sequence``); jax compiles it again for other shapes and dtypes. A call with all its samples at once and
+**One compiled program for a call on jax arrays**, in sequence or not, memoized on the call's statics
+(``_program_in_sequence``); jax compiles it again for other shapes and dtypes. A call with all its samples at once and
 no mesh runs operation by operation with ``compiled=False``, under ``jax.disable_jit()``, and where it is given a traced array:
 it is then already a part of the caller's program (or, under an eager ``jax.grad`` or ``jax.vmap``, of its trace).
 
@@ -417,11 +417,8 @@ an integer dtype that is not bool, all of one shape ``W`` exactly (members of tw
 the gathers), a ``ValueError`` otherwise. It stays a tuple through the run: the site rows read ``index[i]``, and
 nothing stacks them.
 
-**The uniform layout takes the packed form only.** A uniform frame is ``(D, U, L, R, shape, masks)``, today's
-uniform frame ``.data``, and a uniform point ``(B, G, shape, masks)``, ``UniformTuckerTensorTrain.data`` (the layout
-first, by ``is_ndarray``, then the count). The supercores have the site index ``d`` leading; the masks and ``shape``
-are host values, static: a traced mask raises (under ``jit``, pass the frame inside its object, where the masks and
-``shape`` are ``aux_data``, or close over them). Every per-mode argument is one array, its mode axis first: the input
+**The uniform layout takes the packed form only.** A uniform frame is four supercores ``(D, U, L, R)`` and a uniform point two,
+``(B, G)``, with the site index ``d`` leading. Every per-mode argument is one array, its mode axis first: the input
 jets ``(d,)+F_in+W+(N,)``, the entries index ``(d,)+W`` (an integer dtype, not bool), a probe ``y``
 ``(d,)+F+W+C+(N,)`` and full weight ``(d,)+F+C+(N,)``, a held variable of the type of ``z`` likewise;
 every direction and center is one supercore. Anything else is refused on entry with a ``TypeError`` naming the packer and the
@@ -429,29 +426,27 @@ frame's padded width (:py:func:`~t3toolbox.backend.sampling.packing.pack_vectors
 :py:func:`~t3toolbox.backend.sampling.packing.pack_index`): the engine never converts a form. The packer brings the modes'
 jet axes to their largest size by zero coefficients, which are data; only the mode edge is padding. The sizes are read off
 the supercores' own shapes and the packed sample's, not slice by slice. **A packed array carries no mode sizes, and the
-engine holds none for it:** the frame's ``shape`` says where each mode's real slots end, and a per-mode argument packed for
-other mode sizes at the same ``N`` is accepted with no error and read against them (slots beyond ``N_i`` dropped, missing
-ones read as zero). Keeping the widths right is the caller's precondition: check the ragged form with the checkers of
+engine holds none for it:** one packed for other mode sizes at the same ``N`` is accepted with no error (what it holds past a mode's real size
+meets the zeros of a masked frame, and what it lacks is read as zero). Keeping the sizes right is the caller's precondition: check the
+ragged form with the checkers of
 :py:mod:`~t3toolbox.backend.sampling.packing` before packing, or use the frontend's ``PackedVectors``, which carries its mode
 sizes and is checked against the tensor's.
 
-**Masking on the uniform layout.** The engine masks every input on entry: the stores with their own masks; ``V``, ``H``
-and ``Vc`` with the frame's coordinate masks; ``G`` and ``G_dot`` with ``G``'s, ``D_dot`` with ``D``'s, never those of a
-uniform point the caller holds (a superset at TT slack); every Tucker-shaped input, the sample and probe's ``y`` and
-full weight with the shape mask on the mode axis ``N`` (the sample's jet axes untouched: their slots are coefficients);
-a held variable with its table's masks. The block weight and apply's and entries' data have no edge and nothing to mask.
-A boundary vector, and each part of a message, has the padded width of the bond it meets and is multiplied by the end mask;
-the start values are zero on the padding. The entries kind's numpy index outside
-``[-N_i, N_i)`` raises an ``IndexError`` as on ragged, and a negative one counts from ``N_i``; a jax index is not
-checked (out of range it reads a zero column). The steps see no mask: the site rows go through ``xmap`` and the sweeps
+**On the uniform layout every slot is real.** The engine takes no masks and no mode sizes but the widths. For a frame with masks the
+caller masks (:py:func:`~t3toolbox.backend.optimization.fitting.fit_variables` does, and the sampling methods of the frontend):
+
+- on the way in the frame, the centers and the directions; a probe's ``y``, whose slots past a mode's size would count in ``r = z - y``,
+  with an open leg along the leg too; and a probe's full weight, which is squared. What the sample and a message hold at slots that are not real then meets zeros,
+  and ``'ones'``, ones on every slot, closes the real slots of a leg;
+- on the way out what is shaped like cores, ``g``, ``JtJp`` and ``Kp``: they are derivatives in the cores, which at a slot that is not real are not
+  zero. A chain ``mu`` or ``nu`` holds ones at such slots of its first bond, and may be held as it is: there it meets zeros;
+- an entries index is read by the width ``N``: an ``IndexError`` for a numpy index outside ``[-N, N)``, and no check of a jax one. A caller with smaller mode
+  sizes brings it into their range first (:py:func:`uniform_index`).
+
+The site rows go through ``xmap`` and the sweeps
 through ``xscan`` over the leading ``d``, the terms with ``over_orders='scan'`` unless the call says otherwise; a whole step acts on one packed array
-at once (a map over the modes is one array operation, the mode axis leading). On exit every output is masked by its
-table (``_mask_variable``), the ``'w'`` of probe and apply included. A uniform call returns the uniform layout: a
-variable is one array, its index leading (``(d,)``). **What a uniform frame must satisfy for the base
-point's rows:** the right basis's real slots at bond ``d`` lie within the left basis's padded width, since ``G`` and
-``G_dot`` are read in that width (a ``ValueError`` otherwise, when a row reads ``G``). The frames the library packs
-satisfy it (:py:func:`~t3toolbox.backend.algebra.ufv_conversions.t3frame_to_ut3frame`'s default ``rL`` covers ``rR`` at
-bond ``d``); a frame packed by hand at a narrower ``rL`` does not.
+at once (a map over the modes is one array operation, the mode axis leading). A uniform call returns the uniform layout: a
+variable is one array, its index leading (``(d,)``).
 
 The three kinds are built here, on both layouts, on a manifold frame and on a corewise point.
 """
@@ -470,7 +465,7 @@ import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.sampling_steps as sampling_steps
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.base.common import readonly_mask_copies, vary_alike, xappend, xprepend
+from t3toolbox.backend.base.common import vary_alike, xappend, xprepend
 from t3toolbox.backend.base.type_patterns import (Spec, TypeMatch, TypePattern, match_types, signature_patterns,
                                                   tuple_pattern, type_pattern)
 from t3toolbox.backend.sampling.jets import _lowest_precision_dtype, _read_block_weight, _with_axes_of_1
@@ -547,7 +542,7 @@ def _with_ends(rows: Tuple[Rule, ...]) -> Tuple[Rule, ...]:
                              rule.needs, rule.carries_K) for rule in rows if rule.step[0] in beyond)
 
 
-_SUMS = ('f', 'r_block_norm_sq', 'Jp_norm_sq', 'y_norm_sq', 'y_block_norm_sq')   # numbers: no index, no legs, no mask
+_SUMS = ('f', 'r_block_norm_sq', 'Jp_norm_sq', 'y_norm_sq', 'y_block_norm_sq')   # numbers: no index, no legs
 
 _RESIDUAL_ROWS = (
     Rule('r',              ('whole', 'r_step'),             ('z', 'y'),                    frozenset({'y'}),  False),
@@ -924,10 +919,6 @@ _ARGUMENTS = frozenset({'w', 'index', 'y', 'block_weight', 'full_weight', 'Vc', 
     *_BOUNDARY.values())
 _INTEGER_ARGUMENTS = frozenset({'index'})           # integer: it indexes; never counted for the dtype, never cast
 
-# The direction operands and the masks P11 masks each with on the uniform layout: the frame's coordinate masks for the
-# frame's form and the Tucker centers, the store's own masks for a core direction (the frame's D, and G's: the frame's
-# left masks with the right mask at bond d; never those of a uniform point the caller holds, a superset at TT slack).
-_DIRECTION_MASKS = {'V': 'coordinates', 'H': 'coordinates', 'Vc': 'coordinates', 'D_dot': 'D', 'G_dot': 'G'}
 _DRIVERS = ('site', 'left', 'right', 'last', 'first', 'whole')
 
 # Entry i of a chain is what arrives at site i: of the mu family from the left, at bond i; of the nu family from the
@@ -1358,7 +1349,7 @@ class _Setting(NamedTuple):
     with_K: FrozenSet[str] = frozenset()            # the variables whose rows carry K
     kind:   Literal['probe', 'apply', 'entries'] = 'probe'
     keep_W: bool = False                    # sum_over_samples=False: a block keeps W, W+[K]+C+core
-    masks:  Optional[Dict[str, NDArray]] = None            # the uniform layout's mask families; None on ragged
+    uniform: bool = False                   # the layout: supercores, so an indexed variable is one array, its index leading
     frame_dot: bool = False                 # no core_directions: nu_L_dot is the frame's form (_FRAME_DOT_SHAPES)
     legs:   Tuple[Tuple[str, int], ...] = ()               # the open boundary legs, ('L', r0) then ('R', rd)
 
@@ -1371,7 +1362,7 @@ def _read_setting(
         graph:           Tuple[Rule, ...],
         frame_dot:       bool,                               # no core_directions were given
         keep_W:          bool,
-        masks:           Optional[Dict[str, NDArray]],       # the uniform layout's mask families; None on ragged
+        uniform:         bool,                               # the layout
         legs:            Tuple[Tuple[str, int], ...],        # the open boundary legs, L then R
         held_seed:       Any = None,                         # a held JtJp_seed, else a held Jp: K is read off it when
                                                              #   no direction gives one
@@ -1380,17 +1371,17 @@ def _read_setting(
     '''The setting of a call, from its parse: ``d``, the stacks and the jet sizes as the parse solved them, and the
     sizes under the engine's letters. A corewise point ``(B, G)`` stands for the frame ``(B, G, G, G)``, so its two
     ranks stand for all (``rR = rG = rL``, ``nU = nD``); at a frame ``rG`` is ``rL`` but ``rR`` at bond ``d``. On the uniform layout
-    a size is the frame's padded width, the same at every mode (``G`` is read in ``L``'s). The stack of directions
+    a size is the store's width, the same at every mode, and ``rG = max(rL, rR)``, one width for both. The stack of directions
     ``K`` is the parse's when a direction is given; otherwise it is read off a held ``JtJp_seed`` or ``Jp``, whose
     shape the table gives (a direction given as well must have the same ``K``: a ``ValueError``).'''
     d, m, W, C = s['d'], len(order), s['W'], s['C']
     r_right, n_up = ('rR', 'nU') if call == '_manifold' else ('rL', 'nD')
-    if masks is None:
+    if not uniform:
         sizes = dict(rL=s['rL'], rR=s[r_right], nD=s['nD'], nU=s[n_up], N=s['N'])
         sizes['rG'] = sizes['rL'][:-1] + sizes['rR'][-1:]      # G[d-1] = Hc[d-1]: its right leg in the R basis
     else:
         pads = s.pads['frame']
-        sizes = dict(rL=(pads['rL'],) * (d + 1), rR=(pads[r_right],) * (d + 1), rG=(pads['rL'],) * (d + 1),
+        sizes = dict(rL=(pads['rL'],) * (d + 1), rR=(pads[r_right],) * (d + 1), rG=(max(pads['rL'], pads[r_right]),) * (d + 1),
                      nD=(pads['nD'],) * d, nU=(pads[n_up],) * d, N=(pads['N'],) * d)
     K = s.sizes.get('K')                                # None: no direction was given
     if held_seed is not None:                           # K + C after the jets and W, before the mode edge (probe)
@@ -1408,7 +1399,7 @@ def _read_setting(
         F_in=((),) * d if kind == 'entries' else tuple(s['F_in']), W=W, C=C,
         sizes=sizes,
         K=() if K is None else K, with_K=frozenset(rule.name for rule in graph if rule.carries_K),
-        kind=kind, keep_W=keep_W, masks=masks, frame_dot=frame_dot, legs=legs)
+        kind=kind, keep_W=keep_W, uniform=uniform, frame_dot=frame_dot, legs=legs)
 
 
 def _check_padded_widths(
@@ -1429,13 +1420,12 @@ def _check_padded_widths(
         ]] = None,  # rG = max(rL, rR), the padded width of the point's cores
 ) -> None:
     '''On the uniform layout every argument is padded to the frame's widths: the packed input jets to its ``N``, and
-    the core axes of every center and direction to those of the stores. The language compares an argument's padded
-    width with the true sizes only, never the padded widths of two arguments (``docs/type_patterns.md``, section 5),
-    so the parse leaves this rule to be checked here. ``G_dot`` is in the layout of the point's cores
-    (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`): both its bond axes ``max(rL, rR)`` wide,
-    which :py:func:`_in_the_left_width` then cuts. Structural: a ``ValueError`` naming the argument and the widths.'''
+    the core axes of every center and direction to those of the stores. The language does not compare the widths of two
+    arguments that may be either ragged or uniform (``docs/type_patterns.md``, section 5), so the parse leaves this rule to be checked
+    here. ``G_dot`` is in the layout of the point's cores
+    (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`): both its bond axes ``max(rL, rR)`` wide.
+    Structural: a ``ValueError`` naming the argument and the widths.'''
     width = {name: sizes[0] for name, sizes in setting.sizes.items()}
-    width['rG'] = max(width['rL'], width['rR'])
     expected = {'Vc': ('nU', 'N'), 'Hc': ('rL', 'nD', 'rR'), 'V': ('nU', 'N'), 'H': ('rL', 'nD', 'rR'),
                 'D_dot': ('nD', 'N'), 'G_dot': ('rG', 'nD', 'rG')}
     operands = [] if setting.kind == 'entries' else [('sample', sample, ('N',))]
@@ -1467,7 +1457,7 @@ def _check_data_space(
     kind, F, C = setting.kind, setting.box, setting.C
     W = setting.W if what == 'the data y' else ()
     left, right = _leg_axes(setting, ('L', 'R'))        # an open leg is an axis of z: left before the edge, right after
-    if kind == 'probe' and setting.masks is None:
+    if kind == 'probe' and not setting.uniform:
         expected, first = tuple(F + W + C + left + (n,) + right for n in setting.sizes['N']), len(F)
     elif kind == 'probe':
         expected, first = (setting.d,) + F + W + C + left + (setting.sizes['N'][0],) + right, 1 + len(F)
@@ -1535,7 +1525,7 @@ def _expected(name: str, setting: _Setting) -> Tuple:  # a shape, or a tuple of 
         return tuple(_expected(block, setting) for block in blocks)
     if name in _SUMS or _entry(name, setting.kind)[0] == 'one':
         return _shape(name, None, setting)
-    if setting.masks is not None:                       # uniform: one array, the index leading
+    if setting.uniform:                                 # one array, the index leading
         return (setting.d,) + _shape(name, 0, setting)
     return tuple(_shape(name, i, setting) for i in range(setting.d))
 
@@ -1679,8 +1669,7 @@ def _boundary_vector(
 ) -> Annotated[NDArray, Spec(shape='~W+~legs+~C+(r,)')]:  # W's axes, the open legs and C's each its size or 1
     '''The vector the sweeps start from at one end, in the engine's layout: the sample stack (its axes 1 where the
     vector is the same for every sample), then one axis per open leg, ``C`` and the leg. ``'ones'`` is ones; an open
-    leg is the identity, laid along its own axis of the legs. On the uniform layout it is zero at the slots
-    that are not real.'''
+    leg is the identity, laid along its own axis of the legs.'''
     nW, nC, legs = len(setting.W), len(setting.C), [leg for leg, _ in setting.legs]
     ones = (1,) * len(legs)
     if tt_operations.tt_boundary_is_open(boundary):     # the identity, on this leg's own axis
@@ -1695,10 +1684,7 @@ def _boundary_vector(
             b = xnp.reshape(b, (1,) * (nW + len(legs) + nC) + np.shape(b))
         else:                                           # one per sample and base point
             b = xnp.reshape(b, setting.W + ones + np.shape(b)[nW:])
-    if setting.masks is None:
-        return b
-    mask = setting.masks['left'][0] if side == 'left' else setting.masks['right'][-1]       # host, C+(size,)
-    return b * xnp.asarray(mask, dtype=dtype)
+    return b
 
 
 def _parts_read(
@@ -1723,22 +1709,15 @@ def _parts_read(
     return kept
 
 
-def _part_leg(
+def _part_size(
         k:        int,                                    # which part: the coefficient of 1, e1, e2 or e1 e2
         side:     Literal['left', 'right'],
         setting:  _Setting,
         call:     Literal['_manifold', '_corewise'],
-) -> Tuple[
-    int,                                                                     # the leg's size; uniform: the padded width
-    Optional[Annotated[NDArray, Spec(tags='HOST bool', shape='C+(r,)')]],    # uniform: its end mask; None on ragged
-]:
-    '''The leg a part of an incoming message is on. A dot part at a frame is in the other basis.'''
-    family = {'left': 'right', 'right': 'left'}[side] if k == 1 and call == '_manifold' else side
-    end = 0 if side == 'left' else -1
-    size = setting.sizes[{'left': 'rL', 'right': 'rR'}[family]][end]
-    if setting.masks is None:
-        return size, None
-    return size, setting.masks[family][end]
+) -> int:                                                 # the leg's size; uniform: its width
+    '''The size of the leg a part of an incoming message is on. A dot part at a frame is in the other basis.'''
+    basis = {'left': 'right', 'right': 'left'}[side] if k == 1 and call == '_manifold' else side
+    return setting.sizes[{'left': 'rL', 'right': 'rR'}[basis]][0 if side == 'left' else -1]
 
 
 def _part_K(
@@ -1756,7 +1735,7 @@ def _check_message_part(
         k:        int,
         side:     Literal['left', 'right'],
         K:        Tuple[int, ...],                        # its stack of directions (_part_K)
-        size:     int,                                    # its leg's (_part_leg)
+        size:     int,                                    # its leg's (_part_size)
         setting:  _Setting,
 ) -> None:
     '''A part of an incoming message has exactly the shape the call reads it in: a ``ValueError`` otherwise.'''
@@ -1764,7 +1743,7 @@ def _check_message_part(
     if np.shape(part) != expected:
         raise ValueError('sampling_variables: incoming_%s.%s has shape %s, where this call needs %s: %s and the leg\'s %s'
                          % (side, _Parts._fields[k], np.shape(part), expected, 'F+W+K+C' if K else 'F+W+C',
-                            'size' if setting.masks is None else 'padded width'))
+                            'padded width' if setting.uniform else 'size'))
 
 
 def _message_part(
@@ -1777,20 +1756,19 @@ def _message_part(
         dtype:    Any,
         xnp,
 ) -> Optional[Annotated[NDArray, Spec(shape='F+W+legs+K+C+(r,)')]]:
-    '''One part of an incoming message in the engine's layout: an axis per open leg after the samples and, on the
-    uniform layout, zero at the slots that are not real. A dot part at a frame is in the other basis.'''
+    '''One part of an incoming message in the engine's layout: an axis per open leg after the samples. A dot part at a frame is
+    in the other basis.'''
     if part is None and k > 0:
         return None
     m, nW, nC, legs = len(setting.order), len(setting.W), len(setting.C), tuple(size for _, size in setting.legs)
-    size, mask = _part_leg(k, side, setting, call)
+    size = _part_size(k, side, setting, call)
     if part is None:                                       # no plain part: zero, and the other parts may be there
         return xnp.zeros(setting.box + setting.W + legs + setting.C + (size,), dtype=dtype)
     _check_message_part(part, k, side, K, size, setting)
     x = xnp.asarray(part, dtype=dtype)
     at = m + nW
     x = xnp.reshape(x, np.shape(x)[:at] + (1,) * len(legs) + np.shape(x)[at:])
-    x = xnp.broadcast_to(x, np.shape(x)[:at] + legs + np.shape(x)[at + len(legs):])
-    return x if mask is None else x * xnp.asarray(mask, dtype=dtype)
+    return xnp.broadcast_to(x, np.shape(x)[:at] + legs + np.shape(x)[at + len(legs):])
 
 
 def _each_array(value: Any, fn: Callable[[NDArray], NDArray]) -> Any:
@@ -1809,7 +1787,7 @@ def _legs_out(
     before its own axes and the right one after; a leg it sums, summed; a leg it does not depend on, read at index 0.'''
     if not setting.legs or name in _SUMS:
         return value
-    kind, uniform, nl = setting.kind, setting.masks is not None, len(setting.legs)
+    kind, uniform, nl = setting.kind, setting.uniform, len(setting.legs)
     block = name in ('g', 'JtJp', 'Kp') or (name != 'w' and _is_block(name, kind))
     if block:
         if not setting.keep_W:                          # summed over the samples, the legs among them
@@ -1865,8 +1843,7 @@ def _legs_in(
         lead:     int,                      # 1 for a packed probe object (the mode axis), else 0
 ) -> Any:                                   # the legs innermost in W, as the engine runs them
     '''An object of the type of ``z`` (``y``, the full weight, a held value) with its open legs moved in among the
-    samples: the inverse of :py:func:`_legs_out` for a variable that carries both legs. On the uniform layout it is masked
-    along the legs.'''
+    samples: the inverse of :py:func:`_legs_out` for a variable that carries both legs.'''
     if not setting.legs or value is None or (not isinstance(value, (tuple, list)) and np.ndim(value) == 0):
         return value
     nl, n_edge = len(setting.legs), 1 if setting.kind == 'probe' else 0
@@ -1878,12 +1855,7 @@ def _legs_in(
         n, open_right = np.ndim(x), 'R' in dict(setting.legs)
         place = {'L': n - 1 - n_edge - open_right,      # the left leg: just before the value's own axes
                  'R': n - 1}                            # the right leg: after them, last
-        x = xnp.moveaxis(x, [place[leg] for leg, _ in setting.legs], [base + j for j in range(nl)])
-        for j, (leg, _) in enumerate(setting.legs if setting.masks is not None else ()):
-            mask = np.moveaxis(setting.masks['left'][0] if leg == 'L' else setting.masks['right'][-1], -1, 0)        # (r,) + C
-            mask = mask.reshape(mask.shape[:1] + (1,) * (nl - 1 - j) + mask.shape[1:] + (1,) * n_edge)
-            x = xnp.where(mask, x, xnp.zeros((), dtype=x.dtype))
-        return x
+        return xnp.moveaxis(x, [place[leg] for leg, _ in setting.legs], [base + j for j in range(nl)])
     return _each_array(value, into)
 
 
@@ -1947,6 +1919,25 @@ def _read_first_pairs(
     return tuple(sorted(table.items()))
 
 
+def _in_the_points_width(
+        rule:     Rule,
+        args:     List[Any],                    # what the row reads, aligned with rule.reads
+        setting:  _Setting,
+        xnp,
+) -> List[Any]:
+    '''The reads of a row, those on a bond of the frame's left basis widened with zeros to the width of the point's cores where the row
+    reads the point. On the uniform layout the point's TT cores ``G`` are ``rG = max(rL, rR)`` wide, their slots past ``rL``
+    zero but for bond ``d``, and ``mu`` and ``mu_tilde``, which meet them, are ``rL`` wide.'''
+    rL, rG = setting.sizes['rL'][0], setting.sizes['rG'][0]
+    if not setting.uniform or rL == rG:
+        return args
+    bonds = ['rG' if name in ('G', 'G_dot') else _entry(name, setting.kind, setting.frame_dot)[2] if _table_name(name) in _SHAPES else None
+             for name in rule.reads]
+    if 'rG' not in bonds:
+        return args
+    return [xnp.pad(arg, [(0, 0)] * (np.ndim(arg) - 1) + [(0, rG - rL)]) if bond == 'rL' else arg for arg, bond in zip(args, bonds)]
+
+
 def _run(
         rule:           Rule,
         values:         Dict[str, Any],         # every variable made or held so far, the stores and the arguments
@@ -1959,7 +1950,7 @@ def _run(
         xnp, xmap, xscan,
 ) -> Any:
     driver, step_name = rule.step
-    args = [values[name] for name in rule.reads]
+    args = _in_the_points_width(rule, [values[name] for name in rule.reads], setting, xnp)
     order = setting.order
     if driver == 'whole':
         return getattr(sampling_steps, step_name)(*args, lens=lens, order=order, form=form, first_pairs=first_pairs,
@@ -1971,11 +1962,7 @@ def _run(
     if driver in ('last', 'first'):                         # one step beyond a chain: args[0] is the chain
         site = -1 if driver == 'last' else 0
         chain, *others = args
-        out = _sweep_body(step_name, lens, order, form, first_pairs)(chain[site], tuple(arg[site] for arg in others))[0]
-        if setting.masks is None:
-            return out
-        bond = setting.masks[_STORE_FAMILY[rule.reads[1]]][-1 if driver == 'last' else 0]      # C+(size,)
-        return out * bond.reshape((1,) * (np.ndim(out) - bond.ndim) + bond.shape)
+        return _sweep_body(step_name, lens, order, form, first_pairs)(chain[site], tuple(arg[site] for arg in others))[0]
     store = args[0]                                         # a sweep's first read: the TT store it sweeps through
     at_start = driver == 'left'
     size = np.shape(store[0])[-3] if at_start else np.shape(store[-1])[-1]
@@ -1987,11 +1974,8 @@ def _run(
         start = sampling_steps.start_seeded(node[0], b, stacks, lens, size, order, form, first_pairs, xnp)
     else:
         start = sampling_steps.start_vector(b, setting.box, stacks, size, lens, dtype, xnp)
-    if setting.masks is not None:                           # uniform: the start on the real slots of the end bond only
-        bond = setting.masks[_STORE_FAMILY[rule.reads[0]]][0 if at_start else -1]       # C+(size,)
-        start = start * bond.reshape((1,) * (np.ndim(start) - bond.ndim) + bond.shape)
     body = _sweep_body(step_name, lens, order, form, first_pairs)        # d - 1 steps: the one beyond is a row of its own (_OUT)
-    one = (start,) if setting.masks is None else start[None]
+    one = start[None] if setting.uniform else (start,)
     if at_start:
         if setting.d == 1:
             return one
@@ -2030,7 +2014,7 @@ def _cast(value: Any, dtype: Any, xnp) -> Any:
 @dc.dataclass(frozen=True, eq=False)
 class _CallInParts(ValueHashedFields):
     '''A call on jax, or run on parts of the sample (in sequence over ``W_seq``, or one on each device), but for its arrays: static, and
-    hashed by value, the masks included, so that equal calls share one compiled program (:py:func:`_program_in_sequence`,
+    hashed by value, so that equal calls share one compiled program (:py:func:`_program_in_sequence`,
     :py:func:`_program_on_devices`).'''
     W_seq:     Tuple[int, ...]                      # (): the samples all at once, or the parts are the devices'
     arrays:    Tuple[str, ...]                      # the arguments given as arrays, by name
@@ -2038,7 +2022,6 @@ class _CallInParts(ValueHashedFields):
                                                     #   or a tuple of these over the argument's members
     combined:  Tuple[Any, ...]                      # aligned with want: the axis where W starts, 'sum', or 'same'; or a pair
     statics:   Tuple[Tuple[str, Any], ...]          # the arguments that are not arrays: (name, value)
-    tail:      Tuple[Any, ...]                      # a uniform frame's shape and masks; () on ragged
     held:      Tuple[str, ...]                      # the names of the held variables
 
 
@@ -2171,11 +2154,11 @@ def _on_part(
         if isinstance(given.get(end), tuple):
             given[end] = BoundaryMessage(*given[end])
     held = HeldVariables(**dict(zip(call.held, given.pop('held'))))
-    out = sampling_variables(frame=given.pop('frame') + call.tail, held=held, **given, **dict(call.statics))
+    out = sampling_variables(frame=given.pop('frame'), held=held, **given, **dict(call.statics))
     return tuple(tuple(value.parts) if isinstance(value, BoundaryMessage) else value for value in out)
 
 
-@functools.lru_cache(maxsize=512)       # bounded: on the uniform layout every new set of masks is a new program
+@functools.lru_cache(maxsize=512)       # a key holds no shapes and no masks: jax compiles again for other shapes
 def _program_in_sequence(call: _CallInParts) -> Callable:       # the arrays, whole -> the outputs, whole
     '''One stable compiled function per call: the zeros and the scan over the slices. The zeros are made inside it, so that the
     outputs are in memory once, written into place; given to a compiled scan as its start, they would be there beside its result.
@@ -2307,106 +2290,6 @@ def _run_on_devices(
 #####################################################
 ########    The uniform layout    ###################
 #####################################################
-# A uniform call masks once on entry, every input with the masks of the object it is defined at, and re-masks the
-# core-shaped outputs on exit; the steps between see no mask. The masks are host numpy, static structure, never
-# traced (docs/contributor/uniform_pytree_composition.md). A family is a mask over one kind of edge: 'down', 'up'
-# (the Tucker edges, (d,)+C+(n,)), 'left', 'right' (the bonds, (d+1,)+C+(r,)), 'G' (the bonds of the point's TT cores:
-# 'left' at bonds 0 .. d-1 and 'right' at bond d, both padded to the wider of the two), and 'N' (the mode axis, (d, N),
-# from the static shape). On a corewise point (B, G) the up family is the down one and the right and G the left one.
-
-# The masks of each input, one per trailing (core) axis: (family, part), the part of a bond family 'lo' (bonds
-# 0 .. d-1, the left leg of a TT core) or 'hi' (bonds 1 .. d); a site family whole. Every Tucker-shaped input has the
-# shape mask on N beside its rank mask (the coordinate masks are rank masks only).
-_TUCKER = (('down', None), ('N', None))
-_UNIFORM_MASKS = {
-    'D': _TUCKER, 'D_dot': _TUCKER,
-    'U': (('left', 'lo'), ('up', None), ('right', 'hi')),
-    'L': (('left', 'lo'), ('down', None), ('left', 'hi')),
-    'G': (('G', 'lo'), ('down', None), ('G', 'hi')), 'G_dot': (('G', 'lo'), ('down', None), ('G', 'hi')),
-    'R': (('right', 'lo'), ('down', None), ('right', 'hi')),
-    'V': (('up', None), ('N', None)), 'Vc': (('up', None), ('N', None)),
-    'H': (('left', 'lo'), ('down', None), ('right', 'hi')),
-    'w': (('N', None),), 'y': (('N', None),), 'full_weight': (('N', None),),
-}
-# A variable's mask, by the size of its table entry: a bond, site or mode variable over its edge; a block over the
-# axes of the core it stands for ('V' and 'VD' with the shape mask on N).
-_SIZE_MASKS = {
-    'rL': (('left', None),), 'rR': (('right', None),), 'rG': (('G', None),), 'nD': (('down', None),),
-    'nU': (('up', None),), 'N': (('N', None),),
-    'V': _UNIFORM_MASKS['V'], 'H': _UNIFORM_MASKS['H'], 'VD': _TUCKER, 'HG': _UNIFORM_MASKS['G'],
-}
-_STORE_FAMILY = {'L': 'left', 'R': 'right', 'G': 'G'}   # the bond family of the store a sweep goes through
-
-
-def _families(
-        frame: Union[
-            Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],  # a frame: D, U, L, R, shape, masks
-            Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                    # a point: B, G, shape, masks
-        ],
-) -> Dict[Literal['down', 'up', 'left', 'right', 'G', 'N'], NDArray]:  # the mask families, host numpy
-    """The mask families of a uniform frame or point, checked to be concrete (a traced mask raises)."""
-    if len(frame) == 6:
-        shape, (down, up, left, right) = frame[4], frame[5]
-    else:
-        shape, (down, left) = frame[2], frame[3]
-        up, right = down, left
-    require_concrete_masks(down, up, left, right)
-    width = np.shape(left)[-1]                                  # the point's cores G, read in L's padded width
-    fit = lambda mask: np.pad(mask, [(0, 0)] * (np.ndim(mask) - 1)
-                              + [(0, max(width - np.shape(mask)[-1], 0))])[..., :width]
-    G = np.concatenate([fit(left[:-1]), fit(right[-1:])], axis=0)
-    return dict(down=down, up=up, left=left, right=right, G=G,
-                N=prefix_mask(np.asarray(shape), np.shape(frame[0])[-1]))
-
-
-def _masked(
-        x:      Annotated[NDArray, Spec(shape='(d,)+stack+core')],      # stack ends in C; core: one axis per
-                                                                        #   entry of spec
-        spec:   Tuple[Tuple[str, Optional[Literal['lo', 'hi']]], ...],  # one (family, part) per trailing core axis
-        masks:  Dict[str, NDArray],                                     # the families, host numpy
-) -> Annotated[NDArray, Spec(shape='(d,)+stack+core')]:  # x masked: x's dtype and array module
-    """``x`` masked by the masks of ``spec``, each a host array ``(lead,) + C + (size,)`` (``N``'s with no ``C``)
-    placed on its axis, right-aligned against the stacks so that a ``W`` or ``K`` before ``C`` broadcasts, and their
-    AND formed on the host. The result has ``x``'s dtype and array module. No mask, no change."""
-    if not spec:
-        return x
-    n_core = len(spec)
-    n_stack = np.ndim(x) - 1 - n_core
-    total = None
-    for j, (family, part) in enumerate(spec):
-        mask = masks[family]                             # host bool
-        mask = mask[:-1] if part == 'lo' else (mask[1:] if part == 'hi' else mask)
-        stack = mask.shape[1:-1]
-        mask = mask.reshape(mask.shape[:1] + (1,) * (n_stack - len(stack)) + stack + (1,) * j + mask.shape[-1:]
-                            + (1,) * (n_core - 1 - j))
-        total = mask if total is None else total & mask
-    xnp, _, _ = get_backend(False, is_jax_ndarray(x))
-    x = xnp.asarray(x)
-    return xnp.where(total, x, xnp.zeros((), dtype=x.dtype))
-
-
-def _mask_variable(
-        name:     str,
-        value:    Any,                      # a variable of the uniform layout, or a pair of blocks
-        setting:  _Setting,
-) -> Any:
-    """A variable, a block or a pair of blocks masked by its table entry; ``'w'`` (the sample as read,
-    or the entries kind's one-hot vectors) on ``N``; a variable of no index or with no padded axis (the apply kind's
-    ``z``, ``f``, the sums) as it is."""
-    if name == 'w':
-        return _masked(value, _UNIFORM_MASKS['w'], setting.masks)
-    if name in ('g', 'JtJp', 'Kp'):
-        blocks = {'g': ('V_tilde', 'H_tilde'), 'JtJp': (_twin('V_tilde'), _twin('H_tilde')),
-                  'Kp': ('V_tilde_dot', 'H_tilde_dot')}[name]
-        return tuple(_mask_variable(block, part, setting) for block, part in zip(blocks, value))
-    if name in _SUMS or _table_name(name) not in _SHAPES:
-        return value
-    index, _, size = _entry(name, setting.kind, setting.frame_dot)
-    if index == 'one':
-        return value
-    if index == 'bond':                                 # bonds 0 .. d-1 of the mu family, 1 .. d of the nu family
-        return _masked(value, ((_SIZE_MASKS[size][0][0], 'lo' if _letter(name) == 'mu' else 'hi'),), setting.masks)
-    return _masked(value, _SIZE_MASKS[size], setting.masks)
 
 
 def uniform_index(
@@ -2432,7 +2315,8 @@ def uniform_index(
             mode = int(np.argwhere(bad)[0][0])
             raise IndexError('sampling_variables: index %d is out of range for mode %d of size %d'
                              % (int(array[bad][0]), mode, int(shape[mode])))
-        return np.where(array < 0, array + sizes, array)
+        negative = array < 0
+        return np.where(negative, array + sizes, array) if negative.any() else array        # nothing to count from the end: no copy
     import jax.numpy as jnp
     return jnp.where(index < 0, index + sizes, index)
 
@@ -2548,16 +2432,13 @@ def _closure_facts(
 
 def frame_shape(
         frame: Union[
-            Tuple[Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]],  # a frame: D, U, L, R
-            Tuple[Sequence[NDArray], Sequence[NDArray]],                                        # a corewise point: B, G
-            Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # a uniform frame
-            Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                      # a uniform point
-        ],                                                                                      # any of the four forms
+            Tuple[RaggedOrUniform, RaggedOrUniform, RaggedOrUniform, RaggedOrUniform],  # a frame: D, U, L, R
+            Tuple[RaggedOrUniform, RaggedOrUniform],                                    # a corewise point: B, G
+        ],  # of either layout, every store alike
 ) -> Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]:  # the mode sizes
     '''The mode sizes ``(N_0, ..., N_(d-1))`` of the tensors a frame (or a corewise point) is for, for any of its four
-    forms (:py:func:`frame_form`): read off the last axis of each Tucker core on the ragged layout, and on the
-    uniform layout the static ``shape`` element (the second to last; the supercore's ``N`` is a padded width, not a
-    mode size). It raises as :py:func:`frame_form` does.
+    forms (:py:func:`frame_form`): the last axis of each Tucker core. A uniform frame has no masks and every slot is real, so there
+    each is the width ``N``. It raises as :py:func:`frame_form` does.
 
     >>> import numpy as np
     >>> from t3toolbox.backend.sampling.sampling_variables import frame_shape
@@ -2565,23 +2446,21 @@ def frame_shape(
     >>> G = (np.ones((1, 2, 2)), np.ones((2, 2, 1)))
     >>> frame_shape((B, G)), frame_shape((B, G, G, G))
     ((4, 5), (4, 5))
-    >>> Bsc, Gsc = np.ones((2, 2, 6)), np.ones((2, 2, 2, 2))        # supercores padded to N = 6
-    >>> frame_shape((Bsc, Gsc, (4, 5), None)), frame_shape((Bsc, Gsc, Gsc, Gsc, (4, 5), None))
-    ((4, 5), (4, 5))
+    >>> Bsc, Gsc = np.ones((2, 2, 6)), np.ones((2, 2, 2, 2))        # supercores, N = 6
+    >>> frame_shape((Bsc, Gsc)), frame_shape((Bsc, Gsc, Gsc, Gsc))
+    ((6, 6), (6, 6))
     '''
     layout, _ = frame_form(frame)
     if layout == 'uniform':
-        return tuple(int(n) for n in frame[-2])
+        return (int(np.shape(frame[0])[-1]),) * int(np.shape(frame[0])[0])
     return tuple(int(np.shape(core)[-1]) for core in frame[0])
 
 
 def frame_stack_shape(
         frame: Union[
-            Tuple[Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]],  # a frame: D, U, L, R
-            Tuple[Sequence[NDArray], Sequence[NDArray]],                                        # a corewise point: B, G
-            Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # a uniform frame
-            Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                      # a uniform point
-        ],                                                                                      # any of the four forms
+            Tuple[RaggedOrUniform, RaggedOrUniform, RaggedOrUniform, RaggedOrUniform],  # a frame: D, U, L, R
+            Tuple[RaggedOrUniform, RaggedOrUniform],                                    # a corewise point: B, G
+        ],  # of either layout, every store alike
 ) -> Annotated[Tuple[int, ...], Spec(value='C')]:  # the stack of base points
     '''The stack of base points ``C`` of a frame or a corewise point, for any of its four forms (:py:func:`frame_form`):
     the leading axes of the first Tucker core (``D[0]``, or ``B[0]`` of a point) on the ragged layout, the axes after
@@ -2597,7 +2476,7 @@ def frame_stack_shape(
     >>> frame_stack_shape((B, G)), frame_stack_shape((B, G, G, G))
     ((5,), (5,))
     >>> Bsc, Gsc = np.ones((2, 5, 2, 6)), np.ones((2, 5, 2, 2, 2))  # supercores: d leads, then C
-    >>> frame_stack_shape((Bsc, Gsc, (4, 5), None))
+    >>> frame_stack_shape((Bsc, Gsc))
     (5,)
     '''
     layout, _ = frame_form(frame)
@@ -2608,14 +2487,13 @@ def frame_stack_shape(
 
 def frame_padded_width(
         frame: Union[
-            Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],  # a uniform frame
-            Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                    # a uniform point
-        ],                                                                                    # a ragged one is refused
-) -> int:  # N, the padded width of the supercores' mode axis, >= max(shape)
+            Tuple[NDArray, NDArray, NDArray, NDArray],  # a uniform frame: D, U, L, R
+            Tuple[NDArray, NDArray],                    # a uniform point: B, G
+        ],  # a ragged one is refused
+) -> int:  # N, the width of the supercores' mode axis, at least every mode size
     '''The padded width ``N`` of a uniform frame or point: the last axis of its Tucker supercore, to which every
-    per-mode object of the uniform layout is packed (``N >= max(shape)``; a uniform tensor may be padded wider than its
-    largest mode). With :py:func:`frame_shape` and :py:func:`frame_stack_shape` it is what a backend user needs to
-    check and pack data for a frame: :py:func:`~t3toolbox.backend.sampling.packing.pack_vectors` ``(ww,
+    per-mode object of the uniform layout is packed (at least the largest mode size). With :py:func:`frame_stack_shape` and the mode sizes it
+    is what a backend user needs to check and pack data for a frame: :py:func:`~t3toolbox.backend.sampling.packing.pack_vectors` ``(ww,
     N=frame_padded_width(frame))``. A ragged frame or point has no padded width (its per-mode objects are never
     packed): a ``TypeError``. Anything else raises as :py:func:`frame_form` does. A Python int, read from a static
     shape, so it runs under ``jax.jit``.
@@ -2623,7 +2501,7 @@ def frame_padded_width(
     >>> import numpy as np
     >>> from t3toolbox.backend.sampling.sampling_variables import frame_padded_width
     >>> Bsc, Gsc = np.ones((2, 2, 6)), np.ones((2, 2, 2, 2))        # supercores padded to N = 6
-    >>> frame_padded_width((Bsc, Gsc, (4, 5), None)), frame_padded_width((Bsc, Gsc, Gsc, Gsc, (4, 5), None))
+    >>> frame_padded_width((Bsc, Gsc)), frame_padded_width((Bsc, Gsc, Gsc, Gsc))
     (6, 6)
     >>> B, G = (np.ones((2, 4)), np.ones((2, 5))), (np.ones((1, 2, 2)), np.ones((2, 2, 1)))
     >>> frame_padded_width((B, G))                                  # doctest: +IGNORE_EXCEPTION_DETAIL
@@ -2641,11 +2519,9 @@ def frame_padded_width(
 def computed_names(
         kind: Literal['probe', 'apply', 'entries'],
         frame: Union[
-            Tuple[Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]],  # a frame: D, U, L, R
-            Tuple[Sequence[NDArray], Sequence[NDArray]],                                        # a corewise point: B, G
-            Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # a uniform frame
-            Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                      # a uniform point
-        ],                                                                                      # its form is read
+            Tuple[RaggedOrUniform, RaggedOrUniform, RaggedOrUniform, RaggedOrUniform],  # a frame: D, U, L, R
+            Tuple[RaggedOrUniform, RaggedOrUniform],                                    # a corewise point: B, G
+        ],  # its form is read
         sample: Union[
             Sequence[NDArray],                        # probe, apply: the input jets, one array per mode
             Sequence[Union[NDArray, int]],            # entries: the index, numpy's multi-index
@@ -2726,21 +2602,17 @@ def computed_names(
 
 def frame_form(
         frame: Union[
-            Tuple[Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]],  # a frame: D, U, L, R
-            Tuple[Sequence[NDArray], Sequence[NDArray]],                                        # a corewise point: B, G
-            Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # a uniform frame
-            Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                      # a uniform point
-        ],                                                                                      # told apart here
+            Tuple[RaggedOrUniform, RaggedOrUniform, RaggedOrUniform, RaggedOrUniform],  # a frame: D, U, L, R
+            Tuple[RaggedOrUniform, RaggedOrUniform],                                    # a corewise point: B, G
+        ],  # told apart here
 ) -> Tuple[
     Literal['ragged', 'uniform'],     # the layout
     Literal['manifold', 'corewise'],  # the call: a frame, or a point
 ]:
     '''The form of a frame: its layout and the call it makes, read from its structure alone.
 
-    The layout first, from the type of ``frame[0]`` (a tuple of cores on the ragged layout, a supercore on the uniform
-    one), then the count: a ragged frame has four stores ``(D, U, L, R)`` and a corewise point two ``(B, G)``; a
-    uniform frame six elements ``(D, U, L, R, shape, masks)`` and a uniform point four ``(B, G, shape, masks)``. **A
-    count of four is a ragged frame or a uniform point**, which only the layout tells apart. The engine reads a frame
+    The layout, from the type of ``frame[0]``: a tuple of cores on the ragged layout, a supercore on the uniform one. The call, from
+    the count: a frame has four stores ``(D, U, L, R)`` and a corewise point two ``(B, G)``. The engine reads a frame
     with this function, and so should a caller that passes a direction in the form the call takes (on a corewise
     point, as ``core_directions``). Anything else raises a ``ValueError``.
 
@@ -2755,21 +2627,22 @@ def frame_form(
     >>> B, G = (np.ones((2, 4)),), (np.ones((1, 2, 1)),)
     >>> frame_form((B, G)), frame_form((B, G, G, G))
     (('ragged', 'corewise'), ('ragged', 'manifold'))
-    >>> frame_form((np.ones((1, 2, 4)), np.ones((1, 1, 2, 1)), (4,), None))      # four elements, uniform: a point
+    >>> frame_form((np.ones((1, 2, 4)), np.ones((1, 1, 2, 1))))                  # supercores
     ('uniform', 'corewise')
     '''
     if not isinstance(frame, (tuple, list)) or not frame:
         raise ValueError('sampling_variables: the frame is a tuple of stores; got a %s' % type(frame).__name__)
-    uniform = is_ndarray(frame[0])                      # the layout first, then the count
-    counts = {(False, 2): 'corewise', (False, 4): 'manifold', (True, 4): 'corewise', (True, 6): 'manifold'}
-    if (uniform, len(frame)) not in counts:
-        raise ValueError('sampling_variables: a ragged frame has four stores (D, U, L, R), or a corewise point two '
-                         '(B, G); a uniform frame six elements (D, U, L, R, shape, masks), or a uniform point four '
-                         '(B, G, shape, masks); got %d on the %s layout'
-                         % (len(frame), 'uniform' if uniform else 'ragged'))
-    manifold = counts[uniform, len(frame)] == 'manifold'
+    uniform = is_ndarray(frame[0])
+    if uniform and len(frame) in (4, 6) and isinstance(frame[-2], (tuple, list)) and all(isinstance(n, numbers.Integral) for n in frame[-2]):
+        raise ValueError('sampling_variables: a uniform frame is its supercores alone, (D, U, L, R), or a corewise point (B, G), with every '
+                         'slot real; got the shape and the masks too. For the .data of an object with masks give '
+                         '%s of it' % ('ufv_masking.ufv_apply_frame_masks' if len(frame) == 6 else 'ut3_masking.ut3_apply_masks'))
+    if len(frame) not in (2, 4):
+        raise ValueError('sampling_variables: a frame has four stores (D, U, L, R), or a corewise point two (B, G); got %d on the '
+                         '%s layout' % (len(frame), 'uniform' if uniform else 'ragged'))
+    manifold = len(frame) == 4
     names = ('D', 'U', 'L', 'R') if manifold else ('B', 'G')
-    for name, store in zip(names[1:], frame[1:len(names)]):     # the first store gave the layout: each other one's form
+    for name, store in zip(names[1:], frame[1:]):     # the first store gave the layout: each other one's form
         if uniform and not is_ndarray(store):
             raise TypeError("sampling_variables: a uniform %s are supercores, one array each (its layout is read off "
                             "the first, %s); got %s as %s; stack padded slices with np.stack(%s), and convert a "
@@ -2784,7 +2657,7 @@ def frame_form(
                             % ("frame's stores" if manifold else "point's cores", names[0], name,
                                packing._given(store), name, 'frame' if manifold else 'point',
                                'ufv_conversions.ut3frame_to_t3frame' if manifold else 'ut3_conversions.ut3_to_t3'))
-    return ('uniform' if uniform else 'ragged'), counts[uniform, len(frame)]
+    return ('uniform' if uniform else 'ragged'), ('manifold' if manifold else 'corewise')
 
 
 def _require_data_form(
@@ -2831,67 +2704,6 @@ def _require_data_form(
                             % (name, end(held[name], 'pack it with packing.pack_vectors(%s, N=%d)' % (word, N))))
 
 
-def _point_cores(
-        frame: Union[
-            Tuple[Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]],  # D, U, L, R
-            Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # D, U, L, R, shape, masks
-        ],
-        centers: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
-        ],
-        uniform: bool,
-) -> Annotated[
-    RaggedOrUniform, Spec(name='G', len='d', elm_shape='C+(rG[i], nD[i], rG[i+1])')
-]:  # G[i] = L[i] for i < d-1, G[d-1] = Hc[d-1]; rG = rL but rG[d] = rR[d]; uniform: in L's padded width
-    """The base point's TT cores ``G = (L[0], ..., L[d-2], Hc[d-1])``: those of
-    :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_cores`, or on the uniform layout those of
-    :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores` in the left basis's padded width
-    (:py:func:`_in_the_left_width`)."""
-    if not uniform:
-        return fv_operations.fv_point_cores(frame, centers)[1]
-    return _in_the_left_width(ufv_operations.ufv_point_cores(frame, centers)[1], frame, 'G')
-
-
-def _in_the_left_width(
-        G: Annotated[NDArray, Spec(shape='(d,)+K+C+(rG, nD, rG)', real='(mrG[i], mnD[i], mrG[i+1])')],  # in the layout of ufv_point_cores
-
-        frame: Tuple[
-            Annotated[NDArray, Spec(name='down',  shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up',    shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
-            Annotated[NDArray, Spec(name='left',  shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
-            Annotated[NDArray, Spec(name='right', shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',  tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnD')],
-                    Annotated[NDArray, Spec(name='up_mask',    tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnU')],
-                    Annotated[NDArray, Spec(name='left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mrL')],
-                    Annotated[NDArray, Spec(name='right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mrR')],
-                ],
-                Spec(name='masks')
-            ],
-        ],  # the uniform frame
-        what: Literal['G', 'G_dot'],  # for the message
-) -> Annotated[NDArray, Spec(shape='(d,)+K+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')]:  # G in the left basis's padded width
-    """A supercore of the point's TT cores, padded to ``r = max(rL, rR)`` (:py:func:`ufv_point_cores`' layout), read in
-    the left basis's padded width ``rL``, in which ``mu`` meets it: the slots beyond ``rL`` are cut. They are padding
-    when the right basis's real slots at bond ``d`` lie within ``rL`` (a structural check on the host masks, a
-    ``ValueError`` otherwise); a supercore no wider than ``rL`` is returned as it is."""
-    rL = np.shape(frame[2])[-1]
-    if np.shape(G)[-1] == rL:
-        return G
-    right = np.asarray(frame[5][3])
-    if np.any(right[-1][..., rL:]):
-        raise ValueError('sampling_variables: on a uniform frame the point\'s TT cores are read in the left basis\'s '
-                         'padded width rL = %d, and the right basis has real slots at bond d beyond it; pack the '
-                         'frame with a left width rL at least the right basis\'s size at bond d '
-                         '(ufv_conversions.t3frame_to_ut3frame does by default)' % rL)
-    if np.shape(G)[-1] < rL:                            # narrower: the entry has refused it
-        return G
-    return G[..., :rL, :, :rL]
-
-
 def _parse_arguments(
         kind:             Literal['probe', 'apply', 'entries'],
         frame:            Tuple,                    # in one of the four forms: frame_form reads which
@@ -2913,13 +2725,9 @@ def _parse_arguments(
     the converter, ``tuple(index)``). Then the one rule the patterns do not state: on the ragged layout the right bond
     of ``G_dot[i]`` is that of the point's TT cores, ``rL[i+1]`` below bond ``d`` and ``rR[d]`` at it (``rL[d]`` on a
     corewise point). On the uniform layout two more are the entry's own (:py:func:`_check_padded_widths`, and the
-    padded width of a boundary vector).
-
-    :py:func:`~t3toolbox.backend.optimization.fitting.fit_variables` calls it too, with the frame and the
-    sample alone, for the sums of the data it computes without the engine, so that a batch is refused alike whatever
-    is asked of it.'''
+    width of a boundary vector).'''
     layout, call = frame_form(frame)
-    types = dict(_annotated_types(layout, call), frame=_ARGUMENT_TYPES['frame', layout, call],
+    types = dict(_annotated_types(layout, call), frame=_ARGUMENT_TYPES['frame', call],
                  sample=_ARGUMENT_TYPES['sample', 'index' if kind == 'entries' else 'jets'])
     given = dict(frame=frame, sample=sample, centers=centers, coordinates=coordinates,
                  core_directions=core_directions, incoming_left=incoming_left, incoming_right=incoming_right)
@@ -2954,7 +2762,7 @@ def _annotated_types(
     '''The types that :py:func:`sampling_variables` states in its annotations (the centers, the two forms of a
     direction, the two boundary arguments), in the frame's letters. A corewise point ``(B, G)`` stands for the frame
     ``(B, G, G, G)``, whose right basis is its left one: there the right boundary's leg ``rR[d]`` is ``rL[d]``. On the uniform
-    layout a boundary vector has the padded width of its leg, not the number of its real slots: a size of its own here, which the entry
+    layout a boundary vector has the width of its leg, which the language does not compare: a size of its own here, which the entry
     checks.'''
     types = dict(signature_patterns(sampling_variables))
     if layout == 'uniform':
@@ -2968,51 +2776,20 @@ def _annotated_types(
 # The types of the two arguments of the entry whose type depends on the call, as type patterns
 # (docs/type_patterns.md); every other argument states its type in the entry's signature. The entry parses its call
 # with one row for the frame and one for the sample, and with the signature's patterns (_parse_arguments).
-#   ('frame', layout, object): a frame has four stores, a corewise point (B, G) two, and on the uniform layout
-#     either is followed by the static shape and the masks. A corewise point stands for the frame (B, G, G, G), so
-#     its row is in the frame's letters: nD and rL (there nU = nD and rR = rG = rL).
-#   ('widths', object): the uniform frame once more, in the uniform notation.
+#   ('frame', object): a frame has four stores, a corewise point (B, G) two. A corewise point stands for the frame
+#     (B, G, G, G), so its row is in the frame's letters: nD and rL (there nU = nD and rR = rG = rL).
+#   ('widths', object): the uniform frame once more, in the uniform notation, which compares the widths of its stores.
 #   ('sample', what): the input jets of the probe and apply kinds, or the index of the entries kind.
 # "ragged or uniform": one form in one call, the frame's, so that every argument is in the layout of the frame (a
 # tuple or a list of d arrays, or one array with the mode axis first).
 _ARGUMENT_TYPES = {
-    ('frame', 'ragged',  'manifold'): 'ragged or uniform, (D, U, L, R), each len=d, elm_shapes C+(nD[i], N[i]), '
-                                      'C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])',
-    ('frame', 'ragged',  'corewise'): 'ragged or uniform, (B, G), each len=d, elm_shapes C+(nD[i], N[i]), '
-                                      'C+(rL[i], nD[i], rL[i+1])',
-    ('frame', 'uniform', 'manifold'): tuple_pattern(
-        D='ragged or uniform, len=d, elm_shape=C+(nD[i], N[i])',
-        U='ragged or uniform, len=d, elm_shape=C+(rL[i], nU[i], rR[i+1])',
-        L='ragged or uniform, len=d, elm_shape=C+(rL[i], nD[i], rL[i+1])',
-        R='ragged or uniform, len=d, elm_shape=C+(rR[i], nD[i], rR[i+1])',
-        shape='value=(N[0],...,N[d-1])',
-        masks=tuple_pattern(down='HOST bool, shape=(d,)+C+(nD,), value=mnD',
-                            up='HOST bool, shape=(d,)+C+(nU,), value=mnU',
-                            left='HOST bool, shape=(d+1,)+C+(rL,), value=mrL',
-                            right='HOST bool, shape=(d+1,)+C+(rR,), value=mrR')),
-    ('frame', 'uniform', 'corewise'): tuple_pattern(
-        B='ragged or uniform, len=d, elm_shape=C+(nD[i], N[i])',
-        G='ragged or uniform, len=d, elm_shape=C+(rL[i], nD[i], rL[i+1])',
-        shape='value=(N[0],...,N[d-1])',
-        masks=tuple_pattern(tucker='HOST bool, shape=(d,)+C+(nD,), value=mnD',
-                            tt='HOST bool, shape=(d+1,)+C+(rL,), value=mrL')),
-    # what the rows above do not compare, being written for both layouts: the padded widths of the stores and the masks
-    ('widths', 'manifold'): tuple_pattern(
-        D='shape=(d,)+C+(nD, N), real=(mnD[i], N[i])',
-        U='shape=(d,)+C+(rL, nU, rR), real=(mrL[i], mnU[i], mrR[i+1])',
-        L='shape=(d,)+C+(rL, nD, rL), real=(mrL[i], mnD[i], mrL[i+1])',
-        R='shape=(d,)+C+(rR, nD, rR), real=(mrR[i], mnD[i], mrR[i+1])',
-        shape='value=(N[0],...,N[d-1])',
-        masks=tuple_pattern(down='HOST bool, shape=(d,)+C+(nD,), value=mnD',
-                            up='HOST bool, shape=(d,)+C+(nU,), value=mnU',
-                            left='HOST bool, shape=(d+1,)+C+(rL,), value=mrL',
-                            right='HOST bool, shape=(d+1,)+C+(rR,), value=mrR')),
-    ('widths', 'corewise'): tuple_pattern(
-        B='shape=(d,)+C+(nD, N), real=(mnD[i], N[i])',
-        G='shape=(d,)+C+(rL, nD, rL), real=(mrL[i], mnD[i], mrL[i+1])',
-        shape='value=(N[0],...,N[d-1])',
-        masks=tuple_pattern(tucker='HOST bool, shape=(d,)+C+(nD,), value=mnD',
-                            tt='HOST bool, shape=(d+1,)+C+(rL,), value=mrL')),
+    ('frame', 'manifold'): 'ragged or uniform, (D, U, L, R), each len=d, elm_shapes C+(nD[i], N[i]), '
+                           'C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])',
+    ('frame', 'corewise'): 'ragged or uniform, (B, G), each len=d, elm_shapes C+(nD[i], N[i]), '
+                           'C+(rL[i], nD[i], rL[i+1])',
+    ('widths', 'manifold'): tuple_pattern(D='shape=(d,)+C+(nD, N)', U='shape=(d,)+C+(rL, nU, rR)', L='shape=(d,)+C+(rL, nD, rL)',
+                                          R='shape=(d,)+C+(rR, nD, rR)'),
+    ('widths', 'corewise'): tuple_pattern(B='shape=(d,)+C+(nD, N)', G='shape=(d,)+C+(rL, nD, rL)'),
     ('sample', 'jets'):  'ragged or uniform, len=d, elm_shape=F_in[i]+W+(N[i],)',
     ('sample', 'index'): 'int, ragged or uniform, len=d, elm_shape=W',
 }
@@ -3022,10 +2799,8 @@ _ARGUMENT_TYPES = {key: type_pattern(row) if isinstance(row, str) else row for k
 def sampling_variables(
         kind: Literal['probe', 'apply', 'entries'],
         frame: Union[
-            Tuple[Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]],  # a frame: D, U, L, R
-            Tuple[Sequence[NDArray], Sequence[NDArray]],                                        # a corewise point: B, G
-            Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],    # a uniform frame
-            Tuple[NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, ...]],                      # a uniform point
+            Tuple[RaggedOrUniform, RaggedOrUniform, RaggedOrUniform, RaggedOrUniform],  # a frame: D, U, L, R
+            Tuple[RaggedOrUniform, RaggedOrUniform],                                    # a corewise point: B, G
         ],  # X; type: _ARGUMENT_TYPES; a point (B, G) stands for the frame (B, G, G, G)
         sample: Union[
             Sequence[NDArray],                        # probe, apply: the input jets, one array per mode
@@ -3115,7 +2890,7 @@ def sampling_variables(
     reads, and every held variable that a row reads or that is wanted (a wanted held variable is an output: it is
     returned cast). A held variable neither read nor wanted is not counted and not returned; an argument nothing
     wanted reads does not count either. For probe and apply the sample ``w``, when wanted, is returned as given, not
-    cast (on the uniform layout its padding selected to zero); for entries ``w`` is a row of the graph (the one-hot
+    cast; for entries ``w`` is a row of the graph (the one-hot
     vectors, reading ``index`` and ``D``), in the result dtype.
 
     Parameters
@@ -3128,8 +2903,8 @@ def sampling_variables(
         ``L[i]`` ``C+(rLi, nDi, rL(i+1))``, ``R[i]`` ``C+(rRi, nDi, rR(i+1))``. The base point is given by ``centers``.
         Or a corewise point ``(B, G)``, the cores of a Tucker tensor train: it stands for the frame ``(B, G, G, G)``
         with the centers ``(B, G)``, under the names without a basis (the module docstring, "The corewise point"), so
-        every other argument has the type it has at a frame. On the uniform layout ``(D, U, L, R, shape, masks)`` or
-        ``(B, G, shape, masks)``: supercores with ``d`` leading, the static ``shape`` and host masks.
+        every other argument has the type it has at a frame. On the uniform layout the stores are supercores with ``d`` leading, in which
+        every slot is real (the module docstring, for a frame with masks).
     sample: sequence of NDArray, or NDArray
         The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``, with ``len(order)`` leading jet axes. For
         ``'entries'``, the grid points ``index``, numpy's multi-index: ``d`` integer arrays of one shape ``W`` (a
@@ -3148,7 +2923,7 @@ def sampling_variables(
         a stack): probe ``len=d`` (a tuple or a list on the ragged layout), ``elm_shape=F+W+C+(Ni,)``; apply
         ``shape=F+W+C``; entries ``shape=W+C``. The ``d`` arrays of a probe ``y`` have one pattern of size-1 ``C`` axes.
         Needed for ``r`` and what reads it. On the uniform layout probe data are one packed array,
-        ``(d,)+F+W+C+(N,)``, its padding anything.
+        ``(d,)+F+W+C+(N,)``, zero past each mode's size.
     block_weight: NDArray, optional
         One number per block, exactly the block shape: probe ``shape=(d,)+F`` (a mode at a slot), apply ``F`` (a
         slot), entries ``()`` (all of the data); one array (a number for entries), the same on both layouts, never a
@@ -3158,7 +2933,7 @@ def sampling_variables(
         One number per measured number of one sample, the same for every sample: ``z``'s shape without the sample axes
         ``W``, but that each ``C`` axis may be 1 (the same for every element of the stack); never the stack of
         directions ``K``. Probe: the form of ``y``, ``elm_shape=F+C+(Ni,)`` (on the uniform layout one packed array
-        ``(d,)+F+C+(N,)``, its padding anything), the ``d`` arrays with one pattern of size-1 ``C`` axes; apply
+        ``(d,)+F+C+(N,)``), the ``d`` arrays with one pattern of size-1 ``C`` axes; apply
         ``F+C``; entries ``C``. ``None`` is ones. The two weights multiply: the rows that read them apply
         ``block_weight**2 * full_weight**2`` (the data metric at ``gamma = 1``).
     coordinates: tuple, optional
@@ -3181,13 +2956,12 @@ def sampling_variables(
         and the tilde-dots); not on a corewise point, which is given its cores.
     held: HeldVariables, optional
         Variables computed earlier at this frame and sample, and with the same boundary data: a held variable depends
-        on it, and only its shape is checked (on the uniform layout one array each, its padding selected away on
-        entry). With a leg open only values and sums are held.
+        on it, and only its shape is checked (on the uniform layout one array each). With a leg open only values and sums are held.
     incoming_left, incoming_right: 'ones', 'open', NDArray or BoundaryMessage
         What the rest of the network contributes at bond 0 and at bond ``d`` (the module docstring, "The boundary"): a
         :py:class:`BoundaryMessage`; one vector of the leg's size (``(r,)``, or ``W + C + (r,)``, one per sample), which does not move; ``'ones'``,
         the vector of ones; or ``'open'``, the leg open, an axis of every value. On the uniform layout the
-        leg's size is its padded width, and what an array holds at the slots that are not real is ignored. A neighbour's
+        leg's size is its width. A neighbour's
         outgoing message goes in as it is. Parts the call does not read are not looked at.
     chunk_ndim: int, optional
         A chunk is the last ``chunk_ndim`` axes of the sample stack ``W``: they are contracted at once, and the axes before
@@ -3230,9 +3004,7 @@ def sampling_variables(
     Raises
     ------
     ValueError
-        For what the engine cannot run, as listed above; for ``centers`` given on a corewise point; on a uniform
-        frame whose right basis has real slots at bond ``d`` beyond the left basis's padded width, when a row reads
-        the base point; for a message of another size or stack, ``core_directions`` at a frame with a
+        For what the engine cannot run, as listed above; for ``centers`` given on a corewise point; for a message of another size or stack, ``core_directions`` at a frame with a
         message that moves, a tilde part where the call has two seeds (``g`` and ``JtJp``), a held variable that is not a value
         or a sum with a leg open, and an entry of ``first_pairs`` that
         is not a three-operand string of the steps with one of its three pairs; for an unknown ``over_orders``; and with a
@@ -3375,14 +3147,11 @@ def sampling_variables(
         raise ValueError("sampling_variables: over_orders is 'loop', 'scan' or None; got %r" % (over_orders,))
     stores = dict(zip(('D', 'L') if call == '_corewise' else ('D', 'U', 'L', 'R'), frame))
     read = {name for rule in rules for name in _deps(rule)}
-    if uniform:                                         # first: a traced mask is refused in its own words
-        require_concrete_masks(*frame[-1])
     incoming_left, incoming_right = (_parts_read(message, end, rules, call) for message, end in
                                      ((incoming_left, 'left'), (incoming_right, 'right')))
     vector_or_word = lambda message: 'ones' if isinstance(message, _Parts) else message      # a message: _message_part's
     s = _parse_arguments(kind, frame, sample, order, centers, coordinates, core_directions, vector_or_word(incoming_left),
                          vector_or_word(incoming_right))
-    masks = _families(frame) if uniform else None
     _require_data_form(kind, uniform, s['d'], np.shape(frame[0])[-1] if uniform else None, y, full_weight, held)
     graph = _GRAPHS[kind, call]
     sizes = _leg_sizes(stores)
@@ -3391,7 +3160,7 @@ def sampling_variables(
                  if not isinstance(boundary, tuple) and tt_operations.tt_boundary_is_open(boundary))
     seed_name = next((name for name in ('JtJp_seed', 'Jp') if held is not None and name in held), None)
     setting = _read_setting(s, kind, call, order, graph, frame_dot=core_directions is None,
-                            keep_W=not sum_over_samples, masks=masks, legs=legs,
+                            keep_W=not sum_over_samples, uniform=uniform, legs=legs,
                             held_seed=None if seed_name is None else held[seed_name], held_seed_name=seed_name)
     if uniform:                                         # what the parse does not compare on the uniform layout
         _check_padded_widths(setting, sample, centers, coordinates, core_directions)
@@ -3400,8 +3169,8 @@ def sampling_variables(
                 raise ValueError('sampling_variables: incoming_%s has shape %s, where the leg is %d wide: on the uniform '
                                  'layout a boundary vector has the padded width of its leg, entry k for slot k'
                                  % (side, tuple(np.shape(boundary)), size))
-        if kind == 'entries':                           # its range, by the real mode sizes
-            sample = uniform_index(sample, frame[-2])
+        if kind == 'entries':                           # its range, by the width N
+            sample = uniform_index(sample, frame_shape(frame))
     elif kind == 'entries':                             # kept as a tuple
         sample = tuple(sample)
     for given, what in ((y, 'the data y'), (full_weight, 'the full weight')):
@@ -3438,7 +3207,7 @@ def sampling_variables(
             for k, name in enumerate(_BOUNDARY[side]) if isinstance(boundary, tuple) else ():
                 if boundary[k] is not None:
                     _check_message_part(boundary[k], k, side, _part_K(k, name, rules, setting),
-                                        _part_leg(k, side, setting, call)[0], setting)
+                                        _part_size(k, side, setting, call), setting)
         if kind == 'entries' and not uniform and use_jax and 'w' in want and not tree_contains_jax(sample):
             uniform_index(np.stack(sample), frame_shape(frame))         # its range, which a scan cannot check
         axis_z, incoming = _sample_axis('z', setting), {}
@@ -3450,7 +3219,7 @@ def sampling_variables(
         words = {end: boundary for end, boundary in zip(('incoming_left', 'incoming_right'), boundaries)
                  if isinstance(boundary, str)}
         names = tuple(sorted(held_values))
-        arrays = dict(frame=(tuple(frame[:-2]) if uniform else tuple(frame), None),     # argument: (its arrays, W's axis)
+        arrays = dict(frame=(tuple(frame), None),           # argument: (its arrays, W's axis)
                       sample=(sample, _sample_axis('w', setting)), y=(y, axis_z), full_weight=(full_weight, None),
                       block_weight=(block_weight, None), coordinates=(coordinates, None),
                       core_directions=(core_directions, None), centers=(centers, None),
@@ -3461,20 +3230,16 @@ def sampling_variables(
             combined=tuple(_how_combined(name, held_names, rules, setting) for name in slice_want),
             statics=tuple(dict(kind=kind, want=slice_want, order=order, sum_over_samples=bool(sum_over_samples),
                                first_pairs=first_pairs, over_orders=over_orders, sites_at_once=bool(sites_at_once),
-                               **words, **({} if mesh is None else dict(chunk_ndim=chunk_ndim))).items()),
-            tail=(tuple(int(n) for n in frame[-2]), readonly_mask_copies(frame[-1])) if uniform else (), held=names)
+                               **words, **({} if mesh is None else dict(chunk_ndim=chunk_ndim))).items()), held=names)
         values = tuple(value for value, _ in arrays.values())
         parts = iter(_run_in_sequence(call_in_parts, values, use_jax) if mesh is None else
                      _run_on_devices(call_in_parts, values, mesh, setting.W))
-        echo = _mask_variable('w', sample, setting) if uniform and w_given and 'w' in want else sample
-        return tuple(echo if name == 'w' and w_given else BoundaryMessage(*next(parts)) if name in messages else
+        return tuple(sample if name == 'w' and w_given else BoundaryMessage(*next(parts)) if name in messages else
                      next(parts) for name in want)
     if call == '_corewise':                             # a point: its TT cores are G, and L for the shared rows
         stores['G'] = stores['L']
     elif 'G' in read:                                   # the point's TT cores, from the frame and the centers
-        stores['G'] = _point_cores(frame, centers, uniform)
-    if uniform and call == '_manifold' and core_directions is not None:     # from ufv_point_cores' layout
-        core_directions = (core_directions[0], _in_the_left_width(core_directions[1], frame, 'G_dot'))
+        stores['G'] = (ufv_operations.ufv_point_cores if uniform else fv_operations.fv_point_cores)(frame, centers)[1]
     # the full weight is the same for every sample: an axis of 1 for each of W, which the rows broadcast
     at_W = (1 if uniform and kind == 'probe' else 0) + len(order)
     full_weight = _with_axes_of_1(full_weight, at_W, len(setting.W))
@@ -3500,14 +3265,6 @@ def sampling_variables(
                   **{('index' if kind == 'entries' else 'w'): sample})
     held_counted = held_names & (read | set(want))         # a held variable read by a row, or wanted (an output)
     floating = (read & set(inputs)) - _INTEGER_ARGUMENTS   # the integer index is neither counted nor cast
-    if uniform:                                         # select once, before the dtype and the cast: every input by
-        for name in floating:                           # the object it is defined at, a held variable by its table
-            if name in ('y', 'full_weight') and kind != 'probe':     # apply's and entries' have no N edge
-                continue
-            if name in _UNIFORM_MASKS and inputs[name] is not None:  # None is ones; the block weight has no edge (no
-                inputs[name] = _masked(inputs[name], _UNIFORM_MASKS[name], masks)    # entry in _UNIFORM_MASKS)
-        for name in held_counted:
-            held_values[name] = _mask_variable(name, held_values[name], inner)
     counted = [inputs[name] for name in sorted(floating)] + [held_values[name] for name in sorted(held_counted)]
     dtype = _lowest_precision_dtype(xnp, *[leaf for value in counted for leaf in _leaves(value)])
     if dtype is None:
@@ -3533,18 +3290,11 @@ def sampling_variables(
         values[rule.name] = _run(rule, values, lens if rule.carries_K else lens_no_K, inner, form, first_pairs,
                                  bool(sites_at_once and uniform and use_jax), dtype, xnp, xmap, xscan)
 
-    # 8. the return, aligned with want; on the uniform layout every output selected, the 'w' echo included; the open
-    #    legs in their places
+    # 8. the return, aligned with want; the open legs in their places
     def output(name):
         if name in messages:
             return BoundaryMessage(*(
                 None if node is None else _legs_out(node, values[node], setting)
                 for node in messages[name]))
-        if name == 'w' and w_given:
-            return _mask_variable(name, given_sample, inner) if uniform else given_sample
-        if name == 'Kp' and uniform and call == '_manifold':    # in G_dot's layout, ufv_point_cores'
-            dD, dG = _mask_variable(name, values[name], inner)
-            wider = max(np.shape(frame[2])[-1], np.shape(frame[3])[-1]) - np.shape(dG)[-1]
-            return dD, xnp.pad(dG, [(0, 0)] * (np.ndim(dG) - 3) + [(0, wider), (0, 0), (0, wider)])
-        return _legs_out(name, _mask_variable(name, values[name], inner) if uniform else values[name], setting)
+        return given_sample if name == 'w' and w_given else _legs_out(name, values[name], setting)
     return tuple(output(name) for name in want)

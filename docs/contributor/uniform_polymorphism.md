@@ -56,9 +56,9 @@ The sampling twins refuse the other layout with a `TypeError` that names the twi
 
 ## The mask-once mechanism, and why it works
 
-Mask the inputs once, then run the algorithm mask-free. The sampling engine masks every input on
-entry and every output on exit; its step functions see no mask, so one set of steps serves both
-layouts.
+Mask the inputs once, then run the algorithm mask-free. The sampling engine takes every slot as real; its caller
+masks the inputs, and what comes out in the shape of cores (`fit_variables`; the frontend's sampling methods). So one
+engine serves both layouts.
 
 It works for two reasons. The supercore's leading axis is the core index
 ([`../uniform_supercore_layout.md`](../uniform_supercore_layout.md)), so per-core code reads

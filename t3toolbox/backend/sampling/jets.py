@@ -933,7 +933,7 @@ def _metric(                                                # the data metric's 
     when both are given; then ``* r_X``. ``None`` is ones for either weight. It checks nothing: its callers check (the engine on entry; the metrics
     and the dual-jet converters of this module, the converters' divisor being ``_metric`` of ones, the diagonal of
     ``M``). Values in a packed ``r_X``'s padding come back multiplied by the
-    weights; masking them is the caller's (the engine's).'''
+    weights; masking them is the caller's.'''
     dtype = _lowest_precision_dtype(xnp, r_X, block_X, full_X)
     if dtype is None:
         dtype = np.dtype(xnp.result_type(float))

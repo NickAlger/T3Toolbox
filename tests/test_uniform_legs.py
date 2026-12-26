@@ -15,6 +15,7 @@ import unittest
 
 import numpy as np
 
+from _masking_caller import masked_sampling_variables
 import t3toolbox.fitting as fitting
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as opt
@@ -409,7 +410,7 @@ class TestALegIsAsWideAsThePadding(unittest.TestCase):
             parts = dict(incoming_left=((n(W + C + (6,)), left[0]), (n(W + K + C + (6,)), right[0])),
                          incoming_right=((n(W + C + (6,)), right[-1]), (n(W + K + C + (6,)), left[-1])))
             want = ('Jp', 'outgoing_left', 'outgoing_right')
-            ask = lambda at, sample, **messages: sv.sampling_variables('apply', at.frame.data, sample, want, coordinates=at.coordinates, **messages)
+            ask = lambda at, sample, **messages: masked_sampling_variables('apply', at.frame.data, sample, want, coordinates=at.coordinates, **messages)
             Jp, to_left, to_right = ask(v, pw.array, **{k: sv.BoundaryMessage(a, b) for k, ((a, _), (b, _)) in parts.items()})
             junk = {k: sv.BoundaryMessage(*(self.other_junk(a, m) for a, m in p)) for k, p in parts.items()}
             np.testing.assert_array_equal(Jp, ask(v, pw.array, **junk)[0])
@@ -426,16 +427,14 @@ class TestALegIsAsWideAsThePadding(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "padded width"):
                         ask(v, pw.array, **{side: wrong})
 
-    def test_data_at_a_slot_that_is_not_real_is_not_read(self):
-        """The data of an open leg are as wide as the leg."""
+    def test_the_data_of_an_open_leg(self):
+        """They are as wide as the leg. The engine reads them at every slot, so whoever has masks gives data that are zero at the slots that are
+        not real, where ``z`` is zero."""
         for x, ends in self.cases():
             ww, pw, _ = self.samples(x)
-            y = self.rng.standard_normal(W + x.stack_shape + (6, 6))
-            real_y = y * ends[0][..., :, None] * ends[1][..., None, :]
-            f, f_real = (sv.sampling_variables('apply', x.data, pw.array, ('r', 'f'), y=a, incoming_left='open', incoming_right='open')
-                         for a in (y, real_y))
-            self.assert_close(f[0], f_real[0])
-            self.assert_close(f[1], 0.5 * np.sum((x.apply(pw, incoming_left='open', incoming_right='open') - real_y) ** 2, axis=(0, -2, -1)))
+            y = self.rng.standard_normal(W + x.stack_shape + (6, 6)) * ends[0][..., :, None] * ends[1][..., None, :]
+            f, = masked_sampling_variables('apply', x.data, pw.array, ('f',), y=y, incoming_left='open', incoming_right='open')
+            self.assert_close(f, 0.5 * np.sum((x.apply(pw, incoming_left='open', incoming_right='open') - y) ** 2, axis=(0, -2, -1)))
 
     def test_compiled(self):
         if not jax_available:
@@ -1015,7 +1014,7 @@ class TestFramesAreCompactedAroundTheLegs(unittest.TestCase):
                 self.assert_compacted(frame, p.frame.data, widths)
                 for f in (wide, frame):
                     centers = uniform_augmented_frames.ufv_augmented_centers(p.centers, old_masks, f)
-                    y = ut3._from_data(ufv_operations.ufv_point_cores(f, centers))
+                    y = ut3._from_cores_and_masks(ufv_operations.ufv_point_cores(f[:4], centers), ufv_masking.ufv_point_cores_masks((f[4], *f[5])))
                     for c in np.ndindex(x.stack_shape):
                         ends = [m[c] for m in (y.masks.tt_edge_mask[0], y.masks.tt_edge_mask[-1])]
                         w = max(len(m) for m in ends)
