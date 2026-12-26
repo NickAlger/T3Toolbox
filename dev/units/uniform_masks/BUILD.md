@@ -214,6 +214,35 @@ CI). After any fix of your own, run `tools/run_gate.sh -n 4 affected`.
 
 ## Next action
 
+**FIRST, before anything else below (the maintainer, 2026-12-26, night): the plans are to be rewritten, and the build
+pauses for an audit.** His words: "there are three problems. First, the original plan documents may contain stale
+information which could mislead an agent with less context ... Second, the code built in the pieces so far (1, 2, and
+most of 3) may no longer reflect the new understanding. Third, the plan documents themselves read like a ship's log
+rather than a clear direction of where the ship is supposed to be heading. ... We need to clean this up. I want you to
+take everything we have learned here and rewrite all the plans in dev/units/uniform_masks with it in mind. The original
+plans can be archived locally in something like dev/units/uniform_masks/obsolete/. Along the way you may find issues;
+this is a good thing, like finding a bug. We can then talk about the issues and solve them. Finally, once the current
+implementation is at a good stopping point, we pause implementation, and you have an agent audit what was built so far
+for deviations from the new plan."
+
+How it is being done, in order (tick each here as it is finished):
+
+1. Piece 3s1 (the algebra carries the shape) was with an implementer when this was asked: let it finish, verify it, push
+   it. **Do not start 3s2 or any later piece.** That is the stopping point.
+2. The orchestrator writes the two documents that state the direction, with no history in them: `STATEMENT.md` (the
+   meaning: the sentences, the models, the rules as they stand, the maintainer's rulings that are in force with his
+   words) and `PLAN.html` (what is being built, the objects and forms, the steps with what is done and what remains,
+   the open issues). The originals go to `obsolete/` with a note not to plan from them.
+3. This page becomes a playbook and a short state table; its log of decisions and reversals goes to `obsolete/`; what
+   later steps still need from "What was learned" is carried into the step pages.
+4. The step pages `steps/S3.md` to `S8.md` are rewritten against the new statement and plan and against the code (an
+   agent, briefed with the two new documents; `S1`, `S2` and `S3_shape.md` are folded in or archived).
+5. Issues found on the way are listed in the plan's "open issues" and brought to the maintainer.
+6. An agent audits what steps 1, 2 and 3 built against the new plan, and reports deviations; nothing is fixed before
+   he has seen the list.
+
+## Next action, as it stood before the rewrite was asked
+
 **Written 2026-12-26, after step 2 closed. This section is complete on its own.**
 
 1. **Decided (the maintainer, 2026-12-26: "local_model: Ok to refuse"):** `local_model(x, base_point=p)` refuses a `p`
