@@ -86,6 +86,17 @@ changelog has its entry; this page and the unit's table are updated.
 
 ## What was learned while building
 
+**Two models to reason from, before any decision on legs or masks** (the maintainer, 2026-12-26: "two other models which
+may be helpful for your future self: the pin and plug model, and the chain in an environment model"):
+
+| Model | What it says | Its test |
+|---|---|---|
+| The chain in an environment | A T3, a frame, a tangent is a segment of a larger network. Its two legs are its interface to an environment that the caller holds. A value is told the environment; a chain takes none and keeps its legs exactly. An operation that changes the leg space does so by its own algebra, the same on legs as on bonds, and the closing vectors change by the same rule. | Cut the chain in two and treat one piece as the environment of the other: the operation on the pieces, joined, is the operation on the whole, and a piece is the same kind of object as the whole. |
+| Pins and plugs | A masked leg is a plug of `r` slots; the mask says which hold pins; slot `k` is component `k`. Wherever two masked legs meet, the pins must be in the same slots, or it is refused. Nothing is matched by order. | Ask of every place two legs meet: do the pins match? Re-basing an INTERIOR edge by an SVD is not a violation: both sides of that edge are inside the function. |
+
+Both of the orchestrator's design errors of 2026-12-26 (the tangent's T3 "on the point's legs"; seam masks that combine)
+were decisions taken without these.
+
 **Read this first after a compaction:** the three rules that implementers (and the orchestrator) have broken by well-meant
 shortcuts, each caught only afterwards: a width read from a mask's values (R4); a leg's slots moved, or a refusal added so
 that a caller works (R6, and the project guide's rule on limitations); a fix made by hand and checked only against
