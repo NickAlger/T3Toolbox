@@ -21,6 +21,7 @@ All notable changes to T3Toolbox are documented here. The format follows
   | `x.t3svd(...)[0]`, for its smaller arrays | the same, then `.narrowed(n=, r=)` |
   | `UT3BasePoint.augmented` or `augmented_start` at ranks above the padded widths | widen the old point first, `x_old.widened(n=, r=)`; for `augmented`, `tucker_block=`, `tt_block=` also do |
   | `ut3_add`, `ut3_sum_stack`, `ut3_pad_ranks` | `ut3_direct_sum`, `ut3_direct_sum_stack`, `ut3_widened` |
+  | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3(frame, u))` | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3_on_point_legs(frame, u))` |
   | `ut3_masking.ut3_end_slots` | removed; `np.flatnonzero` of an end mask |
 
   - **What meets a leg is `r` wide**: a closing vector (`left_boundary=`, `right_boundary=`, `incoming_left=`, `incoming_right=`), each part of a `BoundaryMessage`, coming in or going
@@ -32,8 +33,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   - **No function moves a leg's slots.** `t3svd`, `rank_adjustment_sweep`, `MANIFOLD.retract`, `uniform_minimal`, `ufv_compact_frame`, `ufv_aligned_augmented_frame`, and what is built on
     them, return the input's end masks, gaps included; interior bonds and Tucker edges still come out with their real slots first. So the singular values `ss_tt` are read through the
     masks at every bond. A fit or an `augmented_start` takes a start whose legs have one real slot each, wherever it is.
-  - **The T3 of a tangent (`UT3Tangent.to_ut3`, `utv_to_ut3`) and `pushforward` are on the point's legs**: the end masks are the point's, followed by `False` up to the doubled width, where the real slots
-    of one leg were in the second block. A closing vector of the point closes them with anything appended.
+  - **The T3 of a tangent (`UT3Tangent.to_ut3`, `utv_to_ut3`) has one form of core at every site, `[[L, H], [0, R]]`**, the two end sites included: a bond is `[left | right]`, where it was
+    `[right | left]`. So the left leg is in the first block and the right leg in the second, as in `pushforward`, and closing vectors `a`, `b` of the point become `(a, 0)` and `(0, b)`. New, beside
+    each: the closing vectors (`UT3Tangent.to_ut3_boundaries`, `UniformTuckerTensorTrain.pushforward_boundaries`, `utv_to_ut3_boundaries`, `ut3_pushforward_boundaries`), and the same T3 on the
+    point's own legs, slot for slot, for a projection or an open leg (`to_ut3_on_point_legs`, `pushforward_on_point_legs`, `utv_to_ut3_on_point_legs`, `ut3_pushforward_on_point_legs`).
   - **The T3-SVD and the rank-adjustment sweep keep the padded widths** `n` and `r`, and the singular values have those lengths, zero past the ranks; only the masks say what the ranks are. So do the
     functions built on them: the frame of `ut3svd_orthogonal_representations`, the weights of `UT3Weights.from_ut3svd`, the start of a uniform fit.
   - **The widths of an augmented frame are given.** The new block of `UT3BasePoint.augmented` and `ufv_augmented_frame` is as wide as the old one, or as `tucker_block=` and `tt_block=` say, and an

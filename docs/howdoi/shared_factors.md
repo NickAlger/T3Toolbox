@@ -44,7 +44,7 @@ corewise twin is `shared(COREWISE, sharing)`, also for both layers. In the backe
 | Inner product, norm | [`geom.inner(u, v)`](#t3toolbox.manifold.SharedManifoldGeometry.inner), [`geom.norm(u)`](#t3toolbox.manifold.SharedManifoldGeometry.norm): unchanged by sharing | as without sharing ([Arithmetic](arithmetic.md#tangent-vectors)) | as without sharing |
 | Step to a new point, keeping the ties | [`geom.retract(p, u)`](#t3toolbox.manifold.SharedManifoldGeometry.retract) | [`tv_retract(frame, centers, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame, centers, u, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
 | A vector as a tied T3 | none; ragged: `TuckerTensorTrain(*tv_to_t3(frame.data, u.coordinates, shared_data=`[`geom.shared_frame_data(p)`](#t3toolbox.manifold.SharedManifoldGeometry.shared_frame_data)`))` | [`tv_to_t3(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
-| Move a vector to another tangent space | [`geom.transport(u, new_p)`](#t3toolbox.manifold.SharedManifoldGeometry.transport) | `tv_project_t3_onto_tangent_space(new_frame, tv_to_t3(frame, u), shared_data=new_sd)` | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3(frame, u), shared_data=new_sd)` |
+| Move a vector to another tangent space | [`geom.transport(u, new_p)`](#t3toolbox.manifold.SharedManifoldGeometry.transport) | `tv_project_t3_onto_tangent_space(new_frame, tv_to_t3(frame, u), shared_data=new_sd)` | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3_on_point_legs(frame, u), shared_data=new_sd)` |
 | Corewise geometry: the tied vector of a covector | [`shared(COREWISE, sharing).riesz(g)`](#t3toolbox.manifold.CorewiseGeometry.riesz) | [`fv_share_tucker_coordinates_corewise(g, groups)`](#t3toolbox.backend.algebra.sharing.fv_share_tucker_coordinates_corewise) | [`ufv_share_tucker_coordinates_corewise(g, shape, masks, groups)`](#t3toolbox.backend.algebra.sharing.ufv_share_tucker_coordinates_corewise), with `masks = ufv_corewise_coordinate_masks(x[3])` (of the point's two masks) |
 
 An optimizer takes a shared geometry wherever it takes `MANIFOLD`, and keeps every iterate tied
@@ -937,6 +937,7 @@ Backend. [`sharing`](#t3toolbox.backend.algebra.sharing):
 [`utv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection),
 [`utv_retract`](#t3toolbox.backend.algebra.utv_operations.utv_retract),
 [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3),
+[`utv_to_ut3_on_point_legs`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3_on_point_legs),
 [`ut3_corewise_add`](#t3toolbox.backend.algebra.ut3_operations.ut3_corewise_add),
 [`utv_project_ut3_onto_tangent_space`](#t3toolbox.backend.algebra.utv_operations.utv_project_ut3_onto_tangent_space).
 [`t3_conversions.t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense),

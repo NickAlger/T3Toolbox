@@ -679,7 +679,7 @@ class ManifoldGeometry:
         match_types(ManifoldGeometry.transport, locals())
         safety.check_numerical_properties(ManifoldGeometry.transport, locals())
         if uniform:
-            return _project_ambient_uniform(frame, v.to_ut3(), None, None, 'ManifoldGeometry.transport')
+            return _project_ambient_uniform(frame, v.to_ut3_on_point_legs(), None, None, 'ManifoldGeometry.transport')
         return _project_ambient(frame, v.to_t3(), 'contraction', None, 'ones', 'ones',
                                 'ManifoldGeometry.transport')
 
@@ -1133,7 +1133,7 @@ class SharedManifoldGeometry:
         self._require_partition(x, who)
         safety.check_numerical_properties(SharedManifoldGeometry.transport, locals(), sharing=self.sharing)
         if uniform:
-            return _project_ambient_uniform(x.frame, v.to_ut3(), None, self._companion(x, shared_data), who)
+            return _project_ambient_uniform(x.frame, v.to_ut3_on_point_legs(), None, self._companion(x, shared_data), who)
         return _project_ambient(x.frame, v.to_t3(), 'contraction', self._companion(x, shared_data),
                                 'ones', 'ones', who)
 

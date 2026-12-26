@@ -26,6 +26,7 @@ import t3toolbox.backend.algebra.ufv_conversions as ufc
 import t3toolbox.backend.algebra.ufv_operations as ufo
 import t3toolbox.backend.algebra.utv_operations as utvo
 import t3toolbox.backend.algebra.ut3_conversions as ut3c
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 
 OPEN = dict(left_boundary='open', right_boundary='open')
 
@@ -202,7 +203,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
             }
             if len(CASES[case][0]) > 1:          # the uniform doubled-rank tangent does not exist at d = 1
                 functions['utv_retract'] = lambda f: utvo.utv_retract(f, ucenters, uv)[:2]
-                functions['utv_to_ut3'] = lambda f: utvo.utv_to_ut3(f, uv)[:2]
+                functions['utv_to_ut3'] = lambda f: ut3_masking.ut3_apply_masks(utvo.utv_to_ut3(f, uv))   # the end cores are at slots not real
             for name, f in functions.items():
                 with self.subTest(case=case, function=name):
                     self.assert_same(f, uframe, junk, name)
@@ -226,7 +227,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
             }
             if len(CASES[case][0]) > 1:
                 functions['utv_retract'] = lambda f: utvo.utv_retract(f, ucenters, uv)[:2]
-                functions['utv_to_ut3'] = lambda f: utvo.utv_to_ut3(f, uv)[:2]
+                functions['utv_to_ut3'] = lambda f: ut3_masking.ut3_apply_masks(utvo.utv_to_ut3(f, uv))
             for name, f in functions.items():
                 with self.subTest(case=case, function=name):
                     self.assert_same(f, uframe, ujunk, name)

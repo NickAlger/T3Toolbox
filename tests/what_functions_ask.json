@@ -195,6 +195,15 @@
     "tied if shared_data"
    ]
   },
+  "backend.algebra.utv_operations:utv_to_ut3_on_point_legs": {
+   "frame_data": [
+    "orthonormal frame if shared_data",
+    "tied if shared_data"
+   ],
+   "coordinates": [
+    "tied if shared_data"
+   ]
+  },
   "backend.optimization.fitting:ragged_minimal": {
    "x": [
     "tied if sharing"

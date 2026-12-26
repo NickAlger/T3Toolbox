@@ -111,6 +111,7 @@ class TestStatedProperties(unittest.TestCase):
     def test_doubled_and_retracted(self):
         self.assertEqual(_stated(tvo.tv_to_t3), ['tied'])
         self.assertEqual(_stated(utvo.utv_to_ut3), ['tied'])
+        self.assertEqual(_stated(utvo.utv_to_ut3_on_point_legs), ['tied'])
         self.assertEqual(_stated(tvo.tv_retract), ['orthogonal(tt[d-1])', 'tied'])
         self.assertEqual(_stated(utvo.utv_retract), ['orthogonal(tt[d-1])', 'tied', 'prefix masks'])
         for frame, centers, companion, v, _ in self._tied_points():
@@ -128,7 +129,8 @@ class TestStatedProperties(unittest.TestCase):
                         self.assertTrue(_properties.holds('orthogonal(tt[d-1])', uy))
                         self.assertTrue(_properties.holds('prefix masks', uy))
                         if shared:
-                            for x in (y, uy, tvo.tv_to_t3(frame, tied, companion), utvo.utv_to_ut3(uframe, uv, ucompanion)):
+                            for x in (y, uy, tvo.tv_to_t3(frame, tied, companion), utvo.utv_to_ut3(uframe, uv, ucompanion),
+                                      utvo.utv_to_ut3_on_point_legs(uframe, uv, ucompanion)):
                                 self.assertTrue(_properties.holds('tied', x, SHARING))
 
     def test_pieces(self):

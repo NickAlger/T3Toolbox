@@ -2279,6 +2279,12 @@ class TestDispatch(unittest.TestCase):
             self.assert_jit_jax(lambda c, u: t3m.COREWISE.riesz(c).coordinate_dot(u), g, t3m.COREWISE.randn(x))
             self.assert_jit_jax(lambda c, u: c.pair(u), g, t3m.COREWISE.randn(x))
             self.assert_jit_jax(lambda c: t3m.shared(t3m.COREWISE, (0, 1, 2)).riesz(c).coordinate_norm(), g)
+        v, a = t3m.COREWISE.randn(self.ux, (2,)), jnp.arange(1.0, self.ux.r + 1)
+        w = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(self.ux).frame, (2,))                 # beside pushforward, and the same of a tangent
+        self.assert_jit_jax(lambda y, u: y.pushforward_on_point_legs(u).to_dense(), self.ux, v)
+        self.assert_jit_jax(lambda y, u, b: y.pushforward_boundaries(u, b), self.ux, v, a)
+        self.assert_jit_jax(lambda u: u.to_ut3_on_point_legs().to_dense(), w)
+        self.assert_jit_jax(lambda u, b: u.to_ut3().to_dense(*u.to_ut3_boundaries(b)), w, jnp.arange(1.0, w.frame.rL + 1))
         self.assert_concrete_masks(jax.jit(lambda y, u: y.pushforward(u))(self.ux, t3m.COREWISE.randn(self.ux)))
         self.assert_concrete_masks(jax.jit(lambda y, u: t3m.COREWISE.retract(y, u))(self.ux, t3m.COREWISE.randn(self.ux)))
 

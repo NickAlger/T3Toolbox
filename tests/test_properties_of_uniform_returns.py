@@ -80,7 +80,8 @@ class TestTheReturns(unittest.TestCase):
                                 ('unscale_modes', (ut3.PackedVectors.pack([np.arange(1.0, N + 1) for N in SHAPE], N=x.N),)),
                                 ('down_orthogonalize_tucker_cores', ()), ('up_orthogonalize_tt_cores', ()),
                                 ('left_orthogonalize_tt_cores', ()), ('right_orthogonalize_tt_cores', ()),
-                                ('pushforward', (t3m.COREWISE.randn(x, (2,)),))):
+                                ('pushforward', (t3m.COREWISE.randn(x, (2,)),)),
+                                ('pushforward_on_point_legs', (t3m.COREWISE.randn(x, (2,)),))):
                 self.ask(getattr(UT3, name), getattr(UT3, name)(x, *given), {'self': x})
             for legs in ({}, OPEN):
                 self.ask(UT3.t3svd, x.t3svd(max_tt_ranks=2), {'self': x})

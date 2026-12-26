@@ -24,7 +24,6 @@ import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.ufv_masking as masking
-import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.sampling.packing as packing
@@ -1882,17 +1881,82 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
         Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
         Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
-    ]:  # m = nD+nU, q = rR+rL; mq[i] = mrR[i]⊕mrL[i] for 0 < i < d, mq[0] = mrL[0]⊕False, mq[d] = mrR[d]⊕False
+    ]:  # m = nD+nU, q = rL+rR; mq[i] = mrL[i]⊕mrR[i] for 0 < i < d, mq[0] = mrL[0]⊕False, mq[d] = False⊕mrR[d]
         """The vector's tensor as a uniform Tucker tensor train of doubled ranks, with stack ``K + C``.
 
-        Its boundary legs are the frame's, ``left[0]`` and ``right[d]``, slot for slot. They are as wide as its bonds, ``rR + rL``, and the slots
-        past the frame's width are not real; :py:meth:`to_dense` takes and gives legs of the frame's widths.
+        Every TT core is ``[[L, H], [0, R]]``, so every bond has two blocks, and so have the legs: the vector's left leg, the
+        frame's ``left[0]``, is in the first block of the chain's, and its right leg, ``right[d]``, in the second block. Closed with ones,
+        the default, it is the vector's tensor closed with ones; :py:meth:`to_ut3_boundaries` gives its closing vectors from others.
+        :py:meth:`to_ut3_on_point_legs` has the frame's legs slot for slot, and :py:meth:`to_dense` takes and gives legs of the frame's widths.
 
         The size of the coordinates is held in the last TT core, so the others hold blocks of comparable size, whatever the norm of the
         vector. The tensor ``x + v`` is ``(x.as_tangent() + v).to_ut3()``, with ``x`` the base point
         (:py:func:`~t3toolbox.backend.algebra.utv_operations.utv_to_ut3`)."""
         tk, tt, shape, (tucker_mask, tt_mask) = utv_operations.utv_to_ut3(self.frame.data, self.coordinates)
         return ut3.UniformTuckerTensorTrain(tk, tt, shape, ut3.UT3Masks(tucker_mask, tt_mask))
+
+    def to_ut3_on_point_legs(
+            self,
+    ) -> Annotated[
+        'ut3.UniformTuckerTensorTrain',
+        Spec(name='tucker_supercore',       shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
+    ]:  # m = nD+nU, q = rL+rR; mq[i] = mrL[i]⊕mrR[i] for 0 < i < d, mq[0] = mrL[0]⊕False, mq[d] = mrR[d]⊕False
+        """:py:meth:`to_ut3` on the frame's own boundary legs: slot ``k`` of its left leg is slot ``k`` of ``left[0]``, and of its right leg slot
+        ``k`` of ``right[d]``. The slots past the frame's width are not real.
+
+        For whatever meets the legs slot by slot: :py:meth:`~t3toolbox.manifold.ManifoldGeometry.project_ambient` at another frame, or an
+        ``inner`` with open legs against a tensor on those legs (:doc:`/boundary_legs`).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.manifold as t3m
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> np.random.seed(0)
+        >>> x = t3m.MANIFOLD.base_point(ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (3, 4, 3), (2, 3, 3, 1))))
+        >>> v = t3m.MANIFOLD.randn(x.frame)
+        >>> for z in (v.to_ut3(), v.to_ut3_on_point_legs()):
+        ...     print(z.masks.tt_edge_mask[[0, -1]].astype(int).tolist())
+        [[1, 1, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0]]
+        [[1, 1, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0]]
+        >>> bool(t3m.MANIFOLD.project_ambient(x.frame, v.to_ut3_on_point_legs()).allclose(v))
+        True
+        """
+        return ut3._from_data(utv_operations.utv_to_ut3_on_point_legs(self.frame.data, self.coordinates))
+
+    def to_ut3_boundaries(
+            self,
+            left_boundary:   Union[Literal['ones'], Annotated[NDArray, Spec(shape='(rL,) | C+(rL,)')]] = 'ones',
+            right_boundary:  Union[Literal['ones'], Annotated[NDArray, Spec(shape='(rR,) | C+(rR,)')]] = 'ones',
+    ) -> Tuple[
+        Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+(q,)')],  # (a, 0)
+        Annotated[NDArray, Spec(name='right_boundary', shape='K+C+(q,)')],  # (0, b)
+    ]:  # q = rL+rR
+        """The closing vectors of :py:meth:`to_ut3`, ``(a, 0)`` and ``(0, b)``, from closing vectors ``a``, ``b`` of the vector's own legs:
+        closed with them, it is ``to_dense(a, b)``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.manifold as t3m
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> np.random.seed(0)
+        >>> x = t3m.MANIFOLD.base_point(ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (3, 4, 3), (2, 3, 3, 1))))
+        >>> v, a = t3m.MANIFOLD.randn(x.frame), np.array([2.0, 3.0, 0.0])
+        >>> left, right = v.to_ut3_boundaries(a)
+        >>> print(left.tolist(), right.tolist())
+        [2.0, 3.0, 0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+        >>> bool(np.allclose(v.to_ut3().to_dense(left, right), v.to_dense(a)))
+        True
+        """
+        match_types(UT3Tangent.to_ut3_boundaries, locals())
+        return utv_operations.utv_to_ut3_boundaries(self.frame.data, self.coordinates, left_boundary, right_boundary)
 
     def to_dense(
             self,
@@ -1906,22 +1970,13 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         """The vector's dense tensor: its boundary legs are the frame's ``left[0]`` and ``right[d]``, closed or kept as for a uniform T3 (:doc:`/boundary_legs`); a closing
         vector is one for all, ``(rL,)`` or ``(rR,)``, or one per base point, with ``C`` in front, shared by the stack ``K``."""
         match_types(UT3Tangent.to_dense, locals())
-        rL, rR = self.frame.rL, self.frame.rR
-        doubled = self.to_ut3()                      # on the frame's legs, rR + rL wide
-
-        def on_the_doubled_leg(b, end_mask, side):   # a closing vector per frame, broadcast over K, with zeros appended
-            if isinstance(b, str):
-                return b
-            b = ut3_masking.ut3_boundary_vector(b, end_mask, side, doubled.tt_supercore)           # checks its length
-            xnp, _, _ = common.get_backend(False, is_jax_ndarray(b))
-            b = xnp.broadcast_to(b, self.stack_shape + b.shape[-1:])
-            return xnp.pad(b, [(0, 0)] * (b.ndim - 1) + [(0, rL + rR - b.shape[-1])])
-        T = doubled.to_dense(on_the_doubled_leg(left_boundary, self.frame.masks.frame_left_mask[0], 'left'),
-                             on_the_doubled_leg(right_boundary, self.frame.masks.frame_right_mask[-1], 'right'))
-        if isinstance(left_boundary, str) and left_boundary == 'open':
-            T = T[(slice(None),) * len(self.stack_shape) + (slice(rL),)]
-        if isinstance(right_boundary, str) and right_boundary == 'open':
-            T = T[..., :rR]
+        left_open, right_open = (isinstance(b, str) and b == 'open' for b in (left_boundary, right_boundary))
+        a, b = self.to_ut3_boundaries('ones' if left_open else left_boundary, 'ones' if right_open else right_boundary)
+        T = self.to_ut3().to_dense('open' if left_open else a, 'open' if right_open else b)
+        if left_open:                                # the first block of the left leg, the second of the right one
+            T = T[(slice(None),) * len(self.stack_shape) + (slice(self.frame.rL),)]
+        if right_open:
+            T = T[..., self.frame.rL:]
         return T
 
     def squash_tails(

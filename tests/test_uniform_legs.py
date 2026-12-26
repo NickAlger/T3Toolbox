@@ -445,11 +445,19 @@ class TestALegIsAsWideAsThePadding(unittest.TestCase):
             np.testing.assert_allclose(jax.jit(f)(jx, jw, a, b), f(x, pw, a, b), rtol=1e-4, atol=1e-3)
 
 
-class TestTheTensorOfATangentIsOnThePointsLegs(unittest.TestCase):
-    """``utv_to_ut3``, ``UT3Tangent.to_ut3`` and ``pushforward``: slot ``k`` of a leg of the doubled chain is slot ``k`` of the point's leg, and the
-    slots past the point's width are not real. So the chain meets the point's frame, or another chain on those legs, as it is."""
+def power_of_2_size(blocks):
+    """The largest power of 2 that is at most the largest absolute entry of the blocks; 1 where they are zero."""
+    largest = max((np.max(np.abs(b)) for b in blocks if b.size), default=0.0)
+    return 1.0 if largest == 0 else 2.0 ** np.floor(np.log2(largest))
+
+
+class TestTheChainOfATangent(unittest.TestCase):
+    """``utv_to_ut3`` and ``pushforward``: a two-block chain, ``[[L, H], [0, R]]`` at every site, the left leg in the first block of a bond and
+    the right leg in the second, closed by ``(a, 0)`` and ``(0, b)``; and beside each, the chain on the point's own legs and the closing vectors.
+
+    The expected tensors are the ragged ones, of the vector cut out by the masks, put back into the slots of the point's legs."""
     def cases(self):
-        """The point, a vector's chain, its stack ``K``, and by element ``k + c`` the ragged T3 of the ragged vector."""
+        """The geometry, a point, its base point and a vector."""
         for name in CASES:
             for sharing, K in ((None, ()), (None, (2,)), (CASES[name][-1], ()), (CASES[name][-1], (2,))):
                 np.random.seed(0)
@@ -468,63 +476,198 @@ class TestTheTensorOfATangentIsOnThePointsLegs(unittest.TestCase):
                 yield k + c, c, q.to_t3basepoint(), (w.unstack_tangents()[k[0]] if k else w).to_t3tangent()
 
     def chains(self, geometry, x, p, v):
-        """The chains of ``v``, of ``p + v`` and of a corewise vector, each with its ragged tensors, by ``k + c``."""
+        """The chains of ``v``, of ``p + v`` and of a corewise vector: ``(what, the chain, on the point's legs, its closing vectors as a
+        function of the point's, the ragged tensors by k + c, the width of the first block)``."""
         companion = {} if geometry is t3m.MANIFOLD else dict(shared_data=geometry.shared_frame_data(p))
         shifted = utv_operations._add_point_coordinates(p.centers, v.coordinates)
-        elements = list(self.ragged(x, p, v))
+        elements, frame = list(self.ragged(x, p, v)), p.frame.data
         V = {e: dense(w.to_t3()) for e, _, _, w in elements}
-        yield 'v', ut3._from_data(utv_operations.utv_to_ut3(p.frame.data, v.coordinates, **companion)), V
-        yield 'p + v', ut3._from_data(utv_operations.utv_to_ut3(p.frame.data, shifted, **companion)), {
-            e: V[e] + dense(q.to_t3()) for e, _, q, _ in elements}
+        shifted_V = {e: V[e] + dense(q.to_t3()) for e, _, q, _ in elements}
+        for what, u, tensors in (('v', v.coordinates, V), ('p + v', shifted, shifted_V)):
+            yield (what, ut3._from_data(utv_operations.utv_to_ut3(frame, u, **companion)),
+                   ut3._from_data(utv_operations.utv_to_ut3_on_point_legs(frame, u, **companion)),
+                   lambda *ab, u=u: utv_operations.utv_to_ut3_boundaries(frame, u, *ab), tensors, p.frame.rL)
         if geometry is t3m.MANIFOLD:
-            yield 'to_ut3', v.to_ut3(), V
+            yield 'to_ut3', v.to_ut3(), v.to_ut3_on_point_legs(), v.to_ut3_boundaries, V, p.frame.rL
             w = t3m.COREWISE.randn(x, v.tangent_stack_shape)
-            entries = lambda e, c: tuple(np.asarray(a)[(slice(None),) + e] for a in w.coordinates)
+            entries = lambda e: tuple(np.asarray(a)[(slice(None),) + e] for a in w.coordinates)
             ragged = {}
             for e, c, _, _ in elements:
                 kn, kr = slots(x, c)
-                dB, dG = entries(e, c)
-                at_c = cut_out(x, c)
+                dB, dG = entries(e)
                 directions = (tuple(dB[i][np.ix_(kn[i], np.arange(N))] for i, N in enumerate(x.shape)),
                               tuple(dG[i][np.ix_(kr[i], kn[i], kr[i + 1])] for i in range(x.d)))
-                ragged[e] = dense(t3.TuckerTensorTrain(*t3_operations.t3_pushforward(at_c.data, directions)))
-            yield 'pushforward', x.pushforward(w), ragged
+                ragged[e] = dense(t3.TuckerTensorTrain(*t3_operations.t3_pushforward(cut_out(x, c).data, directions)))
+            yield ('pushforward', x.pushforward(w), x.pushforward_on_point_legs(w), lambda *ab: x.pushforward_boundaries(w, *ab), ragged, x.r)
 
     def assert_close(self, got, want, tol=1e-9):
         self.assertEqual(np.shape(got), np.shape(want))
         self.assertLessEqual(np.linalg.norm(got - want), tol * np.linalg.norm(want))
 
-    def test_the_chain(self):
+    def element(self, x, e):
+        """The part ``c`` of an index ``k + c``."""
+        return e[len(e) - len(x.stack_shape):]
+
+    def on_the_points_legs(self, x, W, c):
+        return on_the_legs(W, *(m[c] for m in x.masks.tt_edge_mask[[0, -1]]))
+
+    def test_every_site_is_one_block_core(self):
+        """The end sites included: read through ``[left | right]`` on every bond, against blocks written out site by site."""
+        for geometry, x, p, v in self.cases():
+            if geometry is not t3m.MANIFOLD:
+                continue
+            z = v.to_ut3()
+            D, U, L, R, _, (mD, mU, mL, mR) = p.frame.data
+            V, H = v.coordinates
+            for e, c, _, w in self.ragged(x, p, v):
+                size = power_of_2_size([np.asarray(a) for store in w.coordinates for a in store])
+                for i in range(x.d):
+                    at = lambda a, j=i: np.asarray(a)[(j,) + (e if a is V or a is H else c)].astype(float)
+                    l, l1, r, r1, n, u = at(mL), at(mL, i + 1), at(mR), at(mR, i + 1), at(mD), at(mU)
+                    core = lambda A, a, m, b: a[:, None, None] * A * m[:, None] * b
+                    rL, rR, nD, nU = len(l), len(r), len(n), len(u)
+                    want = np.zeros((rL + rR, nD + nU, rL + rR))
+                    want[:rL, :nD, :rL], want[:rL, :nD, rL:] = core(at(L), l, n, l1), core(at(H), l, n, r1) / size
+                    want[rL:, :nD, rL:], want[:rL, nD:, rL:] = core(at(R), r, n, r1), core(at(U), l, u, r1)
+                    want *= size if i == x.d - 1 else 1.0                                       # the size of v is in the last core
+                    left, right = np.concatenate([l, r]), np.concatenate([l1, r1])
+                    got = core(np.asarray(z.tt_supercore)[(i,) + e], left, np.concatenate([n, u]), right)
+                    np.testing.assert_allclose(got, want, rtol=1e-14, atol=0)
+                    tucker = np.concatenate([n[:, None] * at(D), u[:, None] * at(V) / size])[:, :x.shape[i]]
+                    np.testing.assert_allclose(np.asarray(z.tucker_supercore)[(i,) + e][:, :x.shape[i]], tucker, rtol=1e-14, atol=0)
+
+    def test_the_masks(self):
+        for case in self.cases():
+            x, p = case[1:3]
+            for what, y, on_legs, _, _, k in self.chains(*case):
+                with self.subTest(what):
+                    left, right = ((x.masks.tt_edge_mask,) * 2 if what == 'pushforward' else
+                                   (p.frame.masks.frame_left_mask, p.frame.masks.frame_right_mask))
+                    masks = np.concatenate([left, right], axis=-1)
+                    self.assertEqual((y.r, left.shape[-1]), (masks.shape[-1], k))
+                    masks[0, ..., k:], masks[-1, ..., :k] = False, False                          # mrL[0]+False, False+mrR[d]
+                    np.testing.assert_array_equal(y.masks.tt_edge_mask, np.broadcast_to(
+                        masks.reshape(masks.shape[:1] + (1,) * len(case[3].tangent_stack_shape) + masks.shape[1:]), y.masks.tt_edge_mask.shape))
+                    ends = np.pad(x.masks.tt_edge_mask[[0, -1]], [(0, 0)] * (masks.ndim - 1) + [(0, y.r - x.r)])
+                    for got, end in zip(on_legs.masks.tt_edge_mask[[0, -1]], ends):                # the point's, then False
+                        np.testing.assert_array_equal(got, np.broadcast_to(end, got.shape))
+                    np.testing.assert_array_equal(on_legs.masks.tt_edge_mask[1:-1], y.masks.tt_edge_mask[1:-1])
+
+    def test_closed_by_the_points_vectors(self):
+        """``(a, 0)`` and ``(0, b)``: one vector for all, one for each point of a stack, and ones."""
         for case in self.cases():
             x = case[1]
-            for what, y, want in self.chains(*case):
+            for what, y, on_legs, boundaries, want, k in self.chains(*case):
+                for S in ((), x.stack_shape):
+                    with self.subTest(what, vectors=S):
+                        a, b = np.random.randn(*S, x.r), np.random.randn(*S, x.r)
+                        left, right = boundaries(a, b)
+                        self.assertEqual((left.shape, right.shape), (y.stack_shape + (y.r,),) * 2)
+                        self.assertFalse(left[..., k:].any() or right[..., :k].any())
+                        closed, ones = y.to_dense(left, right), y.to_dense(*boundaries())
+                        pad = lambda u: np.pad(np.broadcast_to(u, y.stack_shape + (x.r,)), [(0, 0)] * len(y.stack_shape) + [(0, y.r - x.r)],
+                                               constant_values=1e3)                               # anything past the point's width
+                        on_legs_closed = on_legs.to_dense(pad(a), pad(b))
+                        for e, W in want.items():
+                            c = self.element(x, e)
+                            W = self.on_the_points_legs(x, W, c)
+                            A, B = (u[c] if S else u for u in (a, b))
+                            for T in (closed, on_legs_closed):
+                                self.assert_close(T[e], np.einsum('a,a...b,b->...', A, W, B))
+                            for T in (ones, y.to_dense(), on_legs.to_dense()):
+                                self.assert_close(T[e], W.sum(axis=(0, -1)))
+
+    def test_open_on_the_points_legs(self):
+        for case in self.cases():
+            x = case[1]
+            for what, y, on_legs, _, want, k in self.chains(*case):
                 with self.subTest(what):
-                    ends = [np.concatenate([m, np.zeros(m.shape[:-1] + (y.r - x.r,), bool)], axis=-1) for m in x.masks.tt_edge_mask[[0, -1]]]
-                    for got, end in zip(y.masks.tt_edge_mask[[0, -1]], ends):                     # the point's, then False
-                        np.testing.assert_array_equal(got, np.broadcast_to(end, got.shape))
-                    T, ones = y.to_dense(*OPEN), y.to_dense()
-                    a, b = np.random.randn(x.r), np.random.randn(x.r)
-                    pad = lambda u: np.pad(u, (0, y.r - x.r), constant_values=1e3)                # anything past the point's width
-                    closed = y.to_dense(pad(a), pad(b))
+                    T, raw = on_legs.to_dense(*OPEN), y.to_dense(*OPEN)
+                    s = (slice(None),) * len(y.stack_shape)
+                    np.testing.assert_array_equal(raw[s + (slice(k, None),)], 0)                   # the left leg is in the first block only
+                    np.testing.assert_array_equal(raw[..., :k], 0)
                     for e, W in want.items():
-                        c = e[len(e) - len(x.stack_shape):]
-                        W = on_the_legs(W, ends[0][c], ends[1][c])                                # zero at the slots that are not real
-                        self.assert_close(T[e], W)
-                        self.assert_close(ones[e], W.sum(axis=(0, -1)))
-                        self.assert_close(closed[e], np.einsum('a,a...b,b->...', a, W[:x.r, ..., :x.r], b))
+                        W = self.on_the_points_legs(x, W, self.element(x, e))
+                        self.assert_close(T[e], np.pad(W, [(0, y.r - x.r)] + [(0, 0)] * x.d + [(0, y.r - x.r)]))
+                        self.assert_close(raw[e][:x.r, ..., k:][..., :x.r], W)
+            v = case[3]
+            if case[0] is t3m.MANIFOLD:
+                for e, _, _, w in self.ragged(x, case[2], v):
+                    self.assert_close(v.to_dense(*OPEN)[e], self.on_the_points_legs(x, dense(w.to_t3()), self.element(x, e)))
+
+    def test_cut_in_two(self):
+        """``([a, 0] M ... M)(M ... M [0; b])``: each piece is closed at its own end as the whole is, and meets the other with both blocks."""
+        for case in self.cases():
+            x = case[1]
+            for what, y, _, boundaries, want, _ in self.chains(*case):
+                a, b = np.random.randn(x.r), np.random.randn(x.r)
+                left, right = boundaries(a, b)
+                for i in range(1, y.d):
+                    with self.subTest(what, bond=i):
+                        first, second = y.segment(0, i), y.segment(i, y.d)
+                        X, Y = first.to_dense(left, 'open'), second.to_dense('open', right)
+                        for e, W in want.items():
+                            W = self.on_the_points_legs(x, W, self.element(x, e))
+                            self.assert_close(np.tensordot(X[e], Y[e], axes=1), np.einsum('a,a...b,b->...', a, W, b))
+                        z = ut3.UniformTuckerTensorTrain.concatenate([first, second])
+                        for got, whole in zip(z.supercores + z.masks.data, y.supercores + y.masks.data):
+                            np.testing.assert_array_equal(got, whole)
+
+    def test_a_frame_with_more_legs_on_one_side(self):
+        """``rL != rR`` in width and in the size of the end legs, at ranks that are not minimal, which no frame of a point has: the blocks
+        are of two widths, and the leg of each side is its own."""
+        rng = np.random.default_rng(0)
+        shape, d, N, (nD, nU, rL, rR) = (4, 5, 6), 3, 7, (5, 4, 6, 3)
+        for C, K in (((), ()), ((), (2,)), ((2,), ()), ((2,), (3,))):
+            with self.subTest(C=C, K=K):
+                mask = lambda length, width, count: np.reshape([np.isin(np.arange(width), rng.permutation(width)[:count])
+                                                                for _ in range(length * int(np.prod(C, dtype=int)))], (length,) + C + (width,))
+                masks = mask(d, nD, 4), mask(d, nU, 3), mask(d + 1, rL, 4), mask(d + 1, rR, 2)
+                frame = tuple(rng.standard_normal((d,) + C + s) for s in ((nD, N), (rL, nU, rR), (rL, nD, rL), (rR, nD, rR))) + (shape, masks)
+                v = ubv.UT3Tangent(ubv._frame_of(frame), tuple(rng.standard_normal((d,) + K + C + s) for s in ((nU, N), (rL, nD, rR))))
+                self.assertNotEqual(int(np.max(v.frame.left_ranks[-1])), int(np.max(v.frame.right_ranks[-1])))
+                a, b = rng.standard_normal(rL), rng.standard_normal(rR)
+                left, right = v.to_ut3_boundaries(a, b)
+                y, on_legs = v.to_ut3(), v.to_ut3_on_point_legs()
+                T, S = y.to_dense(left, right), on_legs.to_dense(np.pad(a, (0, rR)), np.pad(b, (0, rL)))
+                mode = lambda i: np.arange(N)[:shape[i]]
+                for e in np.ndindex(K + C):
+                    c = e[len(K):]
+                    m = [np.asarray(q)[(slice(None),) + c].astype(float) for q in masks]
+                    D, U, L, R = (np.asarray(f)[(slice(None),) + c] for f in frame[:4])
+                    V, H = (np.asarray(q)[(slice(None),) + e] for q in v.coordinates)
+                    want = 0.0                             # the 2d terms, each site by its definition, the masks as diagonal matrices
+                    for i in range(d):
+                        for varied in ('V', 'H'):
+                            t = a * m[2][0]
+                            for j in range(d):
+                                basis = m[0][j][:, None] * D[j][:, mode(j)]
+                                if j < i:
+                                    t = np.einsum('...a,anb,nN,b->...Nb', t, L[j], basis, m[2][j + 1])
+                                elif j > i:
+                                    t = np.einsum('...a,anb,nN,b->...Nb', t, R[j], basis, m[3][j + 1])
+                                elif varied == 'H':
+                                    t = np.einsum('...a,anb,nN,b->...Nb', t, H[j], basis, m[3][j + 1])
+                                else:
+                                    t = np.einsum('...a,anb,nN,b->...Nb', t, U[j], m[1][j][:, None] * V[j][:, mode(j)], m[3][j + 1])
+                            want = want + t @ b
+                    for got in (T, S, v.to_dense(a, b)):
+                        self.assert_close(got[e], want)
+                    for i in range(1, d):
+                        self.assert_close(np.tensordot(y.segment(0, i).to_dense(left, 'open')[e], y.segment(i, d).to_dense('open', right)[e], axes=1), want)
 
     def test_projected_onto_the_points_frame(self):
-        """The chain of ``p + v`` gives back the coordinates of ``p`` plus those of ``v``."""
+        """The chain of ``p + v`` on the point's legs gives back the coordinates of ``p`` plus those of ``v``."""
         for geometry, x, p, v in self.cases():
             shared_data = None if geometry is t3m.MANIFOLD else geometry.shared_frame_data(p)
             shifted = utv_operations._add_point_coordinates(p.centers, v.coordinates)
-            chain = utv_operations.utv_to_ut3(p.frame.data, shifted, shared_data=shared_data)
+            chain = utv_operations.utv_to_ut3_on_point_legs(p.frame.data, shifted, shared_data=shared_data)
             got = utv_operations.utv_project_ut3_onto_tangent_space(p.frame.data, chain, shared_data=shared_data)
             self.assertLessEqual(np.max((ubv.UT3Tangent(p.frame, got) - ubv.UT3Tangent(p.frame, shifted)).coordinate_norm()),
                                  1e-9 * np.max(ubv.UT3Tangent(p.frame, shifted).coordinate_norm()))
             if geometry is t3m.MANIFOLD:                          # J v is a tangent vector of the point: the projection keeps it
-                Jv = x.pushforward(t3m.COREWISE.randn(x))
-                self.assert_close(geometry.project_ambient(p.frame, Jv).to_ut3().to_dense(*OPEN)[..., :x.r],
+                Jv = x.pushforward_on_point_legs(t3m.COREWISE.randn(x))
+                self.assert_close(geometry.project_ambient(p.frame, Jv).to_ut3_on_point_legs().to_dense(*OPEN)[..., :x.r],
                                   Jv.to_dense(*OPEN)[..., :x.r])
 
     def test_transported(self):
@@ -536,22 +679,13 @@ class TestTheTensorOfATangentIsOnThePointsLegs(unittest.TestCase):
             moved = geometry.transport(v, q.frame if unshared else q)
             pairs = [(moved, {e: w for e, _, _, w in self.ragged(x, p, v)}, geometry.transport)]
             if unshared:
-                chain, tensors = [(c, t) for what, c, t in self.chains(geometry, x, p, v) if what == 'pushforward'][0]
+                chain, tensors = [(case[2], case[4]) for case in self.chains(geometry, x, p, v) if case[0] == 'pushforward'][0]
                 pairs.append((geometry.project_ambient(q.frame, chain), tensors,
                               lambda T, at: geometry.project_ambient(at, T, left_boundary='open', right_boundary='open')))
             for got, sources, f in pairs:
                 for e, c, at, _ in self.ragged(x, q, v):
                     want = dense(f(sources[e], at.frame if unshared else at).to_t3())
-                    self.assert_close(got.to_dense(*OPEN)[e], on_the_legs(want, *(m[c] for m in x.masks.tt_edge_mask[[0, -1]])))
-
-    def test_cut_and_joined(self):
-        for case in self.cases():
-            for what, y, _ in self.chains(*case):
-                for i in range(1, y.d):
-                    with self.subTest(what, bond=i):
-                        z = ut3.UniformTuckerTensorTrain.concatenate([y.segment(0, i), y.segment(i, y.d)])
-                        np.testing.assert_array_equal(z.masks.tt_edge_mask, y.masks.tt_edge_mask)
-                        self.assert_close(z.to_dense(*OPEN), y.to_dense(*OPEN))
+                    self.assert_close(got.to_dense(*OPEN)[e], self.on_the_points_legs(x, want, c))
 
 
 def relerr(got, want):

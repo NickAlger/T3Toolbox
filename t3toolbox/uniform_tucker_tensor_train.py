@@ -1520,15 +1520,16 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
         Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn'),
         Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
-    ]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mr[i]⊕False at the two ends, this tensor's legs
+    ]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mq[0] = mr[0]⊕False and mq[d] = False⊕mr[d]
         """The tensor of the core-space vector ``v`` at this point, a uniform T3 of doubled ranks.
 
         The uniform twin of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.pushforward`: the sum of the
         ``2d`` trains that each have one core replaced by its direction.
 
-        Each doubled interior slot axis is this tensor's masks twice, ``[m, m]``, so where ``x`` is padded the masks have gaps.
-        The boundary legs are this tensor's, slot for slot, as wide as the doubled bonds: their masks are ``[m, False]``
-        (:doc:`/boundary_legs`). ``v`` must be a
+        Every TT core is ``[[G, dG], [0, G]]``, so each interior slot axis has this tensor's masks twice, ``[m, m]``, and where ``x`` is
+        padded the masks have gaps. The legs have two blocks like the bonds: this tensor's left leg is in the first, ``[m, False]``, and
+        its right leg in the second, ``[False, m]``. :py:meth:`pushforward_boundaries` gives the closing vectors, and
+        :py:meth:`pushforward_on_point_legs` has this tensor's legs slot for slot (:doc:`/boundary_legs`). ``v`` must be a
         :py:class:`~t3toolbox.corewise_vectors.UT3CorewiseTangent` with this tensor's padded shapes and masks.
 
         Examples
@@ -1550,6 +1551,75 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """
         directions = t3._core_directions(self, v, 'UniformTuckerTensorTrain.pushforward', 'v')
         return _from_data(ut3_operations.ut3_pushforward(self.data, directions))
+
+    def pushforward_on_point_legs(
+            self,
+            v: 'cv.UT3CorewiseTangent',  # stack K+C, this tensor's masks
+    ) -> Annotated[
+        'UniformTuckerTensorTrain',
+        Spec(properties='squashed if self'),
+        Spec(name='tucker_supercore',       shape='(d,)+K+C+(n+n, N)',    real='(mn[i]⊕mn[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+K+C+(q, n+n, q)', real='(mq[i], mn[i]⊕mn[i], mq[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
+    ]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mr[i]⊕False at the two ends, this tensor's legs
+        """:py:meth:`pushforward` on this tensor's own boundary legs: slot ``k`` of a leg is slot ``k`` of this tensor's. The slots past its
+        width are not real.
+
+        For whatever meets the legs slot by slot: :py:meth:`~t3toolbox.manifold.ManifoldGeometry.project_ambient`, or an ``inner`` with open legs
+        against a tensor on those legs (:doc:`/boundary_legs`).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.manifold as t3m
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> np.random.seed(0)
+        >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 2)))
+        >>> v = t3m.COREWISE.randn(x)
+        >>> for z in (x.pushforward(v), x.pushforward_on_point_legs(v)):
+        ...     print(z.masks.tt_edge_mask[[0, -1]].astype(int).tolist())
+        [[1, 0, 0, 0, 0, 0], [0, 0, 0, 1, 1, 0]]
+        [[1, 0, 0, 0, 0, 0], [1, 1, 0, 0, 0, 0]]
+        """
+        directions = t3._core_directions(self, v, 'UniformTuckerTensorTrain.pushforward_on_point_legs', 'v')
+        return _from_data(ut3_operations.ut3_pushforward_on_point_legs(self.data, directions))
+
+    def pushforward_boundaries(
+            self,
+            v: 'cv.UT3CorewiseTangent',  # stack K+C, this tensor's masks
+
+            left_boundary:   Union[Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+            right_boundary:  Union[Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+    ) -> Tuple[
+        Annotated[NDArray, Spec(name='left_boundary',  shape='K+C+(q,)')],  # (a, 0)
+        Annotated[NDArray, Spec(name='right_boundary', shape='K+C+(q,)')],  # (0, b)
+    ]:  # q = r+r
+        """The closing vectors of ``pushforward(v)``, ``(a, 0)`` and ``(0, b)``, from closing vectors ``a``, ``b`` of this tensor: closed with
+        them, it is the derivative of ``to_dense(a, b)`` along ``v``. Of ``v`` only the stack is read.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.manifold as t3m
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> np.random.seed(0)
+        >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 2)))
+        >>> v, b = t3m.COREWISE.randn(x), np.array([5.0, 6.0, 0.0])
+        >>> left, right = x.pushforward_boundaries(v, right_boundary=b)
+        >>> print(left.tolist(), right.tolist())
+        [1.0, 0.0, 0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 5.0, 6.0, 0.0]
+        >>> s = 1e-6
+        >>> fd = (t3m.COREWISE.retract(x, s * v).to_dense('ones', b) - x.to_dense('ones', b)) / s
+        >>> bool(np.allclose(x.pushforward(v).to_dense(left, right), fd, atol=1e-3))
+        True
+        """
+        match_types(UniformTuckerTensorTrain.pushforward_boundaries, locals())
+        directions = t3._core_directions(self, v, 'UniformTuckerTensorTrain.pushforward_boundaries', 'v')
+        return ut3_operations.ut3_pushforward_boundaries(self.data, directions, left_boundary, right_boundary)
 
 
     def probe_corewise_tangent(

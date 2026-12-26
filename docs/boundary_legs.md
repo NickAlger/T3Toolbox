@@ -422,13 +422,13 @@ function moves a leg's slots**. Where an operation changes the legs, it does to 
 | a multiple, the orthogonalizations, `t3svd`, `rank_adjustment_sweep`, the frame of a point, the retraction | the same slots, the same end masks | the same vectors |
 | [`direct_sum`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum), [`direct_sum_stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum_stack) | joined end to end | the vectors joined end to end |
 | [`widened`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.widened), [`narrowed`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.narrowed) | slots that are not real, appended or dropped | the vectors with anything appended, or cut |
-| the T3 of a tangent ([`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)), [`pushforward`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.pushforward) | the point's, widened, since the chain is about twice as wide as the point | the point's vectors with anything appended |
+| the T3 of a tangent ([`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)), [`pushforward`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.pushforward) | two blocks wide like the bonds: the point's left leg in the first block, its right leg in the second ([below](#the-t3-of-a-tangent)) | `(a, 0)` and `(0, b)` |
 | [`reverse`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.reverse) | swapped | the vectors, swapped |
 | [`segment`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.segment) | at a cut, the bond that was cut | what the neighbouring piece contributes |
 | [`concatenate`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.concatenate) | those of the first and the last piece; a joined bond has the slots real in both pieces | the outer pieces' vectors |
 | [`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails) | the leg is contracted; what is left is one real slot, slot 0 | nothing: it is closed |
 
-Ones stay ones in every row. The same holds on the uniform frames, base points, tangents and cotangents, for the operations they have. A frame has the tensor's legs in
+Ones on the real slots stay ones on the real slots in every row. The same holds on the uniform frames, base points, tangents and cotangents, for the operations they have. A frame has the tensor's legs in
 `left[0]`, as wide as the left basis, and `right[d]`, as wide as the right one.
 
 ```python
@@ -436,6 +436,39 @@ Ones stay ones in every row. The same holds on the uniform frames, base points, 
 >>> t.tt_ranks.tolist(), t.masks.tt_edge_mask[-1].astype(int).tolist()
 ([3, 3, 3, 3], [1, 0, 1, 1])
 >>> bool(np.allclose(s.widened(r=6).to_dense(right_boundary=np.append(b, [7.0, 7.0])), closed))
+True
+
+```
+
+### The T3 of a tangent
+
+A tangent vector is a sum over the site of its varied core. With `a`, `b` closing the point's legs, and the Tucker cores left out, it is a chain with one form of core at every site:
+
+        a H R R b + a L H R b + a L L H b  =  [a, 0] [L, H] [L, H] [L, H] [0]
+                                                     [0, R] [0, R] [0, R] [b]
+
+On a bond, the first block says that the varied core has not been passed yet, and the second that it has. So the chain starts in the first block and ends in the second: the
+left leg is `[a, 0]` and the right leg `[0, b]`, and at a bond where it is cut both blocks are in use. `pushforward` is the same chain with `[[G, dG], [0, G]]`. Closed with ones, the default,
+it needs nothing special, since the end masks mark only the leg's own block. For the rest there are two functions beside each:
+
+| For a tangent `v`, and a corewise vector `w` at `x` | What it gives | When |
+|---|---|---|
+| [`v.to_ut3_boundaries(a, b)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3_boundaries), [`x.pushforward_boundaries(w, a, b)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.pushforward_boundaries) | the vectors `(a, 0)` and `(0, b)` that close the chain | the environment is given by closing vectors of the point |
+| [`v.to_ut3_on_point_legs()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3_on_point_legs), [`x.pushforward_on_point_legs(w)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.pushforward_on_point_legs) | the same T3 with the point's legs: slot `k` is the point's slot `k`, and the slots past the point's width are not real | something meets the legs slot by slot: `project_ambient`, `inner` with open legs |
+
+```python
+>>> import t3toolbox.manifold as t3m
+>>> p = t3m.MANIFOLD.base_point(ux)                                       # legs of sizes 2 and 1
+>>> v = t3m.MANIFOLD.randn(p.frame)
+>>> z, on_legs = v.to_ut3(), v.to_ut3_on_point_legs()
+>>> z.masks.tt_edge_mask[[0, -1]].astype(int).tolist()                    # the first block, the second block
+[[1, 1, 0, 0], [0, 0, 1, 0]]
+>>> on_legs.masks.tt_edge_mask[[0, -1]].astype(int).tolist()
+[[1, 1, 0, 0], [1, 0, 0, 0]]
+>>> a, b = np.random.randn(ux.r), np.random.randn(ux.r)
+>>> bool(np.allclose(z.to_dense(*v.to_ut3_boundaries(a, b)), v.to_dense(a, b)))
+True
+>>> bool(t3m.MANIFOLD.project_ambient(p.frame, on_legs).allclose(v))      # v is in the tangent space
 True
 
 ```

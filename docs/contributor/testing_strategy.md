@@ -53,7 +53,7 @@ Assert that the output's masks equal an expected mask derived from a different s
 implementation, so that the test is not the code checking itself. Examples:
 
 - the doubled-rank masks against the paper's rule, built from the frame ranks (the prefix-pair Tucker
-  mask and the `[R | L]` TT mask with zero boundaries), not against the implementation's own
+  mask and the `[L | R]` TT mask, its R block empty at bond 0 and its L block at bond `d`), not against the implementation's own
   concatenation;
 - `retract`'s ranks against the ragged `retract`'s ranks. These can fall below the frame ranks when
   `frame + tangent` really is of lower rank; that is correct;

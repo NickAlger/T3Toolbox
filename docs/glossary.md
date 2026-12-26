@@ -309,7 +309,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Transposes](transposes.md#corewise--xapply_corewise_transposeww-c-sum_over_samples--instance)
 - **doubled-rank representation** (`T3Tangent.to_t3`, `tv_to_t3`; uniform: `UT3Tangent.to_ut3`). The tangent as one
   T3 of about twice the frame's ranks. `x + v` is `(x.as_tangent() + v).to_t3()` for a base point `x` (uniform: `.to_ut3()`; in the
-  backend: add `fv_point_coordinates` to the coordinates first). [Frame-coordinates](frame_variations.md)
+  backend: add `fv_point_coordinates` to the coordinates first). On the uniform layer each leg is
+  [in one block of a doubled leg](boundary_legs.md#the-t3-of-a-tangent). [Frame-coordinates](frame_variations.md)
 - **empty frame** (`fv_empty_frame`). The frame of a rank-0 T3: every rank axis has width 0 except the tensor's
   boundary legs `rL0` and `rRd`, so every slot of an augmented frame built from it is a completion.
   [The zero point](aligned_augmented_frame.md#the-zero-point)
@@ -385,7 +386,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **pushforward** (`TuckerTensorTrain.pushforward`, `UniformTuckerTensorTrain.pushforward`; backend `t3_pushforward`,
   `ut3_pushforward`; also: `J v`, the tensor of a corewise vector). The derivative of `(B, G) ↦` the tensor along a
   corewise vector `v`: the sum of the `2d` T3s with one core replaced by its direction, as a T3 of doubled ranks with
-  the point's boundary legs. [Transposes](transposes.md#corewise--xapply_corewise_transposeww-c-sum_over_samples--instance)
+  the point's boundary legs (uniform: [each in one block of a doubled leg](boundary_legs.md#the-t3-of-a-tangent)). [Transposes](transposes.md#corewise--xapply_corewise_transposeww-c-sum_over_samples--instance)
 - **representation dependence**. The hint-free start depends on how `x_old`'s frame is represented, slot signs and
   bases at singular-value ties included, so layers and BLAS builds differ; the aligned frame does not, up to `tol`.
   [Representation dependence](aligned_augmented_frame.md#representation-dependence)
