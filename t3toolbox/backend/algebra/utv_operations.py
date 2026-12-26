@@ -487,7 +487,7 @@ def utv_retract(
             Spec(name='masks')
         ],
     ],
-    Spec(properties='orthogonal(tt[d-1]), tied if shared_data, prefix masks if frame_data')
+    Spec(properties='orthogonal(tt[d-1]), tied if shared_data, prefix masks')
 ]:  # q = max(rL, rR); no more real slots than the point: mm[i] than mnD[i], mq[i] than mrL[i] for 0 < i < d, all prefixes;
     #   mq[0] = mrL[0] and mq[d] = mrR[d], the point's legs
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_retract`: ``x + v`` truncated back

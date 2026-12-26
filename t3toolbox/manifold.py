@@ -332,7 +332,7 @@ class ManifoldGeometry:
             x: Annotated[Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain], Spec(point='X')],
     ) -> Annotated[
         Union[bvf.T3BasePoint, ubv.UT3BasePoint],
-        Spec(point='X', properties='orthonormal frame, squashed if x, prefix masks if x')
+        Spec(point='X', properties='orthonormal frame, squashed if x, prefix masks')
     ]:  # of x's layer
         """``x`` with an orthonormal frame at it: :py:func:`~t3toolbox.tangent_vectors.t3_orthogonal_representations`,
         or on the uniform layer :py:func:`~t3toolbox.uniform_tangent_vectors.ut3_orthogonal_representations`.
@@ -491,7 +491,7 @@ class ManifoldGeometry:
         ],
         Annotated[
             ut3.UniformTuckerTensorTrain,
-            Spec(properties='orthogonal(tt[d-1]), squashed if x, minimal ranks if x, prefix masks if x'),
+            Spec(properties='orthogonal(tt[d-1]), squashed if x, minimal ranks if x, prefix masks'),
             Spec(name='tucker_supercore',       shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
             Spec(name='tt_supercore',           shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
@@ -844,7 +844,7 @@ class SharedManifoldGeometry:
             x: Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
     ) -> Annotated[
         Union[bvf.T3BasePoint, ubv.UT3BasePoint],
-        Spec(properties='orthonormal frame, tied, squashed if x, prefix masks if x')
+        Spec(properties='orthonormal frame, tied, squashed if x, prefix masks')
     ]:  # x, tied
         """``x`` with an orthonormal frame at it, after tying its factors by the mean over each group.
 
@@ -999,7 +999,7 @@ class SharedManifoldGeometry:
         ],
         Annotated[
             ut3.UniformTuckerTensorTrain,
-            Spec(properties='orthogonal(tt[d-1]), tied, squashed if x, minimal ranks if x, prefix masks if x'),
+            Spec(properties='orthogonal(tt[d-1]), tied, squashed if x, minimal ranks if x, prefix masks'),
             Spec(name='tucker_supercore',       shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
             Spec(name='tt_supercore',           shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),

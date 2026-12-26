@@ -14,6 +14,7 @@ from typing import Annotated, Optional, Union
 
 import numpy as np
 
+import _properties
 import t3toolbox.manifold as t3m
 import t3toolbox.safety as safety
 import t3toolbox.tangent_vectors as bvf
@@ -283,6 +284,28 @@ class TestWhatShapesAndMasksDecide(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'x must have prefix masks: a mask has a slot of padding before a real one'):
             self.prefix(x + x)                                                   # a sum puts the summands side by side
         self.prefix(x)                                                           # and a refusal is not remembered
+
+    def test_prefix_masks_leave_the_legs_out(self):
+        """A gap in each mask row in turn: refused on a Tucker edge and an interior bond, and in a frame on the outer legs of its end
+        cores; allowed on the two legs of the tensor. The definition the returns are tested with agrees."""
+        def frame(x: Annotated[ubv.UT3Frame, Spec(properties='prefix masks')]):
+            return match_types(frame, locals())
+        x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 2, 2, 2)), n=4, r=3)
+        legs = {'T3': ((1, 0), (1, 3)), 'frame': ((2, 0), (3, 3))}
+        for name, y, check, rewrap in (
+                ('T3', x, self.prefix, lambda y, masks: ut3._from_data((*y.data[:3], masks))),
+                ('frame', t3m.MANIFOLD.base_point(x).frame, frame, lambda y, masks: ubv._frame_of((*y.data[:5], masks)))):
+            for k, i in [(k, i) for k, m in enumerate(y.masks.data) for i in range(len(m))]:
+                masks = tuple(np.array(m) for m in y.masks.data)
+                masks[k][i] = np.arange(masks[k].shape[-1]) == 1                  # slot 1 real, slot 0 padding
+                z = rewrap(y, masks)
+                with self.subTest(object=name, mask=k, row=i):
+                    self.assertEqual(_properties.holds('prefix masks', z), (k, i) in legs[name])
+                    if (k, i) in legs[name]:
+                        check(z)
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'must have prefix masks'):
+                            check(z)
 
     def test_the_letters_of_another_frame(self):
         """``F`` has its class's letters; ``G`` has its own, but for ``d``, ``N`` and the stacks."""

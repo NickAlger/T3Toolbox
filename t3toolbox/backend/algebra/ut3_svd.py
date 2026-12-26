@@ -91,7 +91,7 @@ def ut3svd(
                 Spec(name='masks')
             ],
         ],
-        Spec(properties='orthogonal(tt[d-1]), tied if sharing, squashed if data, prefix masks if data')
+        Spec(properties='orthogonal(tt[d-1]), tied if sharing, squashed if data, prefix masks')
     ],  # at the input's padded widths and the raw sweep's ranks: not necessarily minimal under truncation. mm and mq are prefixes,
         #   but at the two boundary legs: mq[0] = mr[0], mq[d] = mr[d]
     Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(n,)',   real='(mm[i],)')],
@@ -202,7 +202,7 @@ def ut3_rank_adjustment_sweep(
             Spec(name='masks')
         ],
     ],
-    Spec(properties='tied if sharing, squashed if data, prefix masks if data')
+    Spec(properties='tied if sharing, squashed if data, prefix masks')
 ]:  # at the input's padded widths, and the ranks one sweep reaches: the minimal ones if the input is orthogonal in the
     #   opposite direction. mm and mq are prefixes, but at the two boundary legs: mq[0] = mr[0], mq[d] = mr[d]
     """A single lossless directional sweep that drops structurally-redundant ranks -- the uniform analog
@@ -268,7 +268,7 @@ def _reduce_left_to_right(
             Spec(name='masks')
         ],
     ],
-    Spec(properties='tied if sharing, squashed if data, prefix masks if data')
+    Spec(properties='tied if sharing, squashed if data, prefix masks')
 ]:  # at the input's padded widths and the ranks of the left-to-right pass; mq[0] = mr[0], mq[d] = mr[d]
     """Single left-to-right pass with no orthogonalization first and no caps, lossless on any input: the ranks it
     reaches (with ``sharing``, those of the grouped two-phase sweep) are in the masks, the padded widths stay."""

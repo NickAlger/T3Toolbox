@@ -839,7 +839,8 @@ def ufv_zero_point_frame(
 
     It unpacks the template's real blocks (:py:func:`~t3toolbox.backend.algebra.ufv_conversions.ut3frame_to_t3frame`),
     builds the ragged canonical frame from their shapes, and packs it back at the template's own padded
-    sizes (:py:func:`~t3toolbox.backend.algebra.ufv_conversions.t3frame_to_ut3frame`). So its real blocks are the
+    sizes (:py:func:`~t3toolbox.backend.algebra.ufv_conversions.t3frame_to_ut3frame`), the two boundary legs on the template's
+    own slots. So its real blocks are the
     ragged construction's exactly, and the zero-tensor reference built on it is the same number on both
     layers. The output masks are the template's; the padding is zero.
 
@@ -871,7 +872,14 @@ def ufv_zero_point_frame(
     ragged = fv_operations.fv_zero_point_frame(ufv_conversions.ut3frame_to_t3frame(frame_data), groups, seed)
     packed = ufv_conversions.t3frame_to_ut3frame(
         ragged, N=down_sc.shape[-1], nD=down_sc.shape[-2], nU=up_sc.shape[-2], rL=left_sc.shape[-1], rR=right_sc.shape[-1])
-    return packed[:5] + (masks,)
+    # packed has the real slots of every edge first; so has the template, but on its two legs, whose own slots are filled here
+    D, U, L, R = packed[:4]
+    xnp, _, _ = get_backend(False, tree_contains_jax(D))
+    at_slots = lambda A, leg, axis: xnp.take(A, np.maximum(np.cumsum(leg) - 1, 0), axis=axis)
+    left, right = masks[2][0], masks[3][-1]
+    U, L = (xnp.concatenate([at_slots(A[:1], left, -3), A[1:]]) for A in (U, L))
+    U, R = (xnp.concatenate([A[:-1], at_slots(A[-1:], right, -1)]) for A in (U, R))
+    return ufv_masking.ufv_apply_frame_masks((D, U, L, R, packed[4], masks)) + (packed[4], masks)
 
 
 def _real_rcond(

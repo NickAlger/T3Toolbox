@@ -545,7 +545,7 @@ class UT3Weights(common.ExplicitEquality):
             **kwargs,                  # passed to UniformTuckerTensorTrain.t3svd (max_*_ranks, sharing, the boundary arguments)
     ) -> Annotated[
         'UT3Weights',
-        Spec(properties='prefix masks if x'),
+        Spec(properties='prefix masks'),
         Spec(name='tucker_weight_supercore', shape='(d,)+C+(m,)',   real='(mm[i],)'),
         Spec(name='tt_weight_supercore',     shape='(d+1,)+C+(k,)', real='(mk[i],)'),
         Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),

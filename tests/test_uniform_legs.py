@@ -18,10 +18,12 @@ import t3toolbox.safety as safety
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.uniform_tucker_tensor_train as ut3
+import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
 import t3toolbox.backend.optimization.fitting as bfit
+from t3toolbox.backend.base.common import jax_available
 
 WIDTHS = (5, 6)                       # (n, r)
 OPEN = ('open', 'open')
@@ -265,17 +267,118 @@ class TestFramesAreCompactedAroundTheLegs(unittest.TestCase):
                 np.testing.assert_array_equal(a, b)
 
 
-class TestTheOptimizersAskForSlotZero(unittest.TestCase):
-    def test_the_refusal_names_squash_tails(self):
-        """A limitation of the optimizers: one real slot at each end, and it is slot 0. ``squash_tails`` puts it there."""
-        x = uniform('one slot', tied=False).t3svd(**CAPS)[0]
+def one_slot_legs(gaps, slots_at=(2, 3), ranks=(3, 4, 3), bonds=(3, 3)):
+    """A uniform T3 with one real slot at each end, at ``slots_at``; the interior masks prefixes or with gaps; junk in the padding."""
+    rng, (n, r), shape = np.random.default_rng(3), (5, 4), (6, 5, 6)
+
+    def mask(count, width):
+        return np.isin(np.arange(width), rng.permutation(width)[:count] if gaps else np.arange(count))
+    leg = lambda k: np.arange(r) == k
+    masks = ut3.UT3Masks(np.stack([mask(k, n) for k in ranks]),
+                         np.stack([leg(slots_at[0]), *(mask(k, r) for k in bonds), leg(slots_at[1])]))
+    return ut3.UniformTuckerTensorTrain(rng.standard_normal((3, n, 7)), rng.standard_normal((3, r, n, r)), shape, masks)
+
+
+def ends(x):
+    return x.masks.tt_edge_mask[[0, -1]]
+
+
+class TestAFitLeavesTheSlotOfALeg(unittest.TestCase):
+    """The optimizers work at one real slot at each end. Which slot it is does not matter, and the fitted point has it there."""
+    def setUp(self):
         rng = np.random.default_rng(0)
-        index = np.stack([rng.integers(0, N, 40) for N in x.shape])
-        batch = fitting.EntriesBatch(index, rng.standard_normal(40))
-        f = lambda start: opt.newton_cg(t3m.MANIFOLD, batch, start, max_newton=1)
-        with self.assertRaisesRegex(ValueError, 'squash_tails'):
-            f(x)
-        f(x.squash_tails())
+        self.ww = [rng.standard_normal((90, N)) for N in (6, 5, 6)]
+        np.random.seed(1)
+        y = t3.TuckerTensorTrain.randn((6, 5, 6), (3, 4, 3), (1, 3, 3, 1)).apply(self.ww)
+        self.batch = fitting.ApplyBatch((), self.ww, y / np.linalg.norm(y)).pack(N=7)
+
+    def assert_same_tensor(self, a, b, tol):
+        A, B = np.asarray(a.to_dense()), np.asarray(b.to_dense())
+        self.assertLessEqual(np.linalg.norm(A - B), tol * np.linalg.norm(B))
+
+    def fits(self):
+        shared = t3m.shared(t3m.MANIFOLD, (0, 1, 2))
+        draw = lambda: dict(rng=np.random.default_rng(5), batch_size=30, max_iter=4)
+        return {
+            'newton_cg':             lambda x, **k: opt.newton_cg(t3m.MANIFOLD, self.batch, x, max_newton=3, **k),
+            'newton_cg, exact':      lambda x, **k: opt.newton_cg(t3m.MANIFOLD, self.batch, x, max_newton=3, hessian='exact', **k),
+            'newton_cg, shared':     lambda x, **k: opt.newton_cg(shared, self.batch, x, max_newton=3, **k),
+            'newton_cg, corewise':   lambda x, **k: opt.newton_cg(t3m.COREWISE, self.batch, x, max_newton=2, **k),
+            'gradient_descent':      lambda x: opt.gradient_descent(t3m.MANIFOLD, self.batch, x, n_iter=4),
+            'mc_sgd':                lambda x, **k: opt.mc_sgd(t3m.MANIFOLD, self.batch, x, **draw(), **k),
+            'adam':                  lambda x, **k: opt.adam(t3m.COREWISE, self.batch, x, **draw(), **k),
+        }
+
+    def test_every_optimizer(self):
+        """Against the fit from the same point with its legs in slot 0."""
+        for gaps in (False, True):
+            x = one_slot_legs(gaps)
+            x0 = x.squash_tails()
+            self.assertTrue(ends(x0)[:, 0].all())
+            self.assert_same_tensor(x0, x, 1e-12)
+            for name, fit in self.fits().items():
+                with self.subTest(optimizer=name, gaps=gaps):
+                    y, y0 = fit(x)[0], fit(x0)[0]
+                    self.assert_same_tensor(y, y0, 1e-6)
+                    self.assertGreater(np.linalg.norm(y.to_dense() - x.to_dense()), 1e-3 * np.linalg.norm(x.to_dense()))   # it moved
+                    np.testing.assert_array_equal(ends(y), ends(x))
+
+    def test_compiled(self):
+        if not jax_available:
+            self.skipTest('no jax')
+        x = one_slot_legs(True)
+        for name in ('newton_cg', 'adam'):
+            with self.subTest(optimizer=name):
+                fit = self.fits()[name]
+                y = fit(x, use_jit=True)[0]
+                self.assert_same_tensor(y, fit(x.squash_tails(), use_jit=True)[0], 1e-2)            # float32
+                np.testing.assert_array_equal(ends(y), ends(x))
+
+    def test_the_frame_at_the_zero_tensor(self):
+        """Its real blocks are the ragged one's, on the template's own slots, legs of any size."""
+        points = [one_slot_legs(False)] + [uniform(name, tied=False).t3svd()[0] for name in ('wide', 'one slot', 'one mode', 'two modes')]
+        for x in points:
+            with self.subTest(ranks=str(x.tt_ranks), d=x.d):
+                frame = t3m.MANIFOLD.base_point(x).frame
+                z = ubv._frame_of(ufv_operations.ufv_zero_point_frame(frame.data))
+                for a, b in zip(z.masks.data, frame.masks.data):
+                    np.testing.assert_array_equal(a, b)
+                self.assertTrue(np.all(z.is_orthogonal()))
+                for A, masked in zip(z.supercores, ufv_masking.ufv_apply_frame_masks(z.data)):
+                    np.testing.assert_array_equal(A, masked)
+                for got, want in zip(z.to_t3frame().data, fv_operations.fv_zero_point_frame(frame.to_t3frame().data)):
+                    for a, b in zip(got, want):
+                        np.testing.assert_allclose(a, b, atol=1e-13)
+
+    def test_the_empty_frame(self):
+        """The frame of a zero tensor of rank 0 has the legs of that tensor, for each element of a stack; augmented, it keeps them."""
+        left, right = bits([0, 0, 1, 0, 0], [0, 1, 0, 0, 0]), bits([0, 0, 0, 1, 0], [1, 0, 0, 0, 0])
+        frame = uniform_augmented_frames.ufv_empty_frame((6, 5, 6), 7, (2,), legs=(left, right))
+        self.assertEqual([m.shape[-1] for m in frame[5]], [0, 0, 3, 4])                     # as far as the last real slot
+        out, _ = uniform_augmented_frames.ufv_augmented_frame(frame, (3, 4, 3), (1, 3, 3, 1), tucker_block=4, tt_block=3)
+        for f in (frame, out):
+            for got, want in ((f[5][2][0], left), (f[5][3][-1], right)):
+                k = min(got.shape[-1], want.shape[-1])
+                np.testing.assert_array_equal(got[:, :k], want[:, :k])
+                self.assertEqual([int(m.sum()) for m in got], [1, 1])
+        self.assertTrue(np.all(ubv._frame_of(out).is_orthogonal()))
+
+    def test_an_augmented_start(self):
+        """From a point and from the zero tensor: the start has the end masks of ``x_old``, and is the start from slot 0."""
+        for name, x in (('prefix', one_slot_legs(False, ranks=(2, 2, 2), bonds=(2, 2))),
+                        ('gaps', one_slot_legs(True, ranks=(2, 2, 2), bonds=(2, 2))),
+                        ('zero', one_slot_legs(False, ranks=(0, 0, 0), bonds=(0, 0)))):
+            for max_passes in (0, 4):
+                with self.subTest(x_old=name, max_passes=max_passes):
+                    start = lambda y: fitting.augmented_start(t3m.MANIFOLD, self.batch, y, (3, 4, 3), (1, 3, 3, 1), max_passes=max_passes)[0]
+                    p, p0 = start(x), start(x.squash_tails())
+                    np.testing.assert_array_equal(p.frame.masks.frame_left_mask[0], ends(x)[0])
+                    np.testing.assert_array_equal(p.frame.masks.frame_right_mask[-1], ends(x)[1])
+                    self.assertTrue(p.frame.is_orthogonal())
+                    self.assertLessEqual(np.linalg.norm(p.to_ut3().to_dense() - x.to_dense()), 1e-10)
+                    y, y0 = (opt.newton_cg(t3m.MANIFOLD, self.batch, q.to_ut3(), start_base_point=q, max_newton=3)[0] for q in (p, p0))
+                    self.assert_same_tensor(y, y0, 1e-6)
+                    np.testing.assert_array_equal(ends(y), ends(x))
 
 
 if __name__ == '__main__':

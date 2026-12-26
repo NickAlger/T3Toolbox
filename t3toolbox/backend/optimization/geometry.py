@@ -1275,13 +1275,13 @@ class UniformManifoldGeometryOps(GeometryOps):
         **``x0`` must have minimal ranks** (with ``sharing``, the shared notion), checked structurally from its host
         masks: from a non-minimal point the retraction truncates to the realizable rank, which no longer matches the
         masks held here, so an optimizer's next step would desync mid-run. Its masks must be prefixes for the same reason: the
-        retraction puts the real slots of the edges it re-bases first (a leg's one slot has to be slot 0 too, a limitation:
-        ``squash_tails`` puts it there). Reduce it first with
+        retraction puts the real slots of the edges it re-bases first. A boundary leg is not re-based, and its one real slot may
+        be any slot. Reduce it first with
         :py:func:`~t3toolbox.backend.optimization.fitting.uniform_minimal` (the same tensor). A local model at a
         non-minimal point (which is never retracted) builds its geometry from the frame in hand with
         :py:meth:`from_frame`, which does not check."""
         match_types(UniformManifoldGeometryOps.from_point, locals(), notes={
-            'x0_data': 'Close wide boundary legs with squash_tails, which also puts the slot of a leg first, and then reduce to minimal ranks with '
+            'x0_data': 'Close wide boundary legs with squash_tails, and then reduce to minimal ranks with '
                        'backend.optimization.fitting.uniform_minimal(x0_data, sharing), the same tensor. A local model at a '
                        'point of other ranks builds its geometry with from_frame.'})
         shape, base_masks = x0_data[2:]

@@ -1999,7 +1999,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     ) -> Tuple[
         Annotated[
             'UniformTuckerTensorTrain',
-            Spec(properties='orthogonal(tt[d-1]), tied if sharing, squashed if self, prefix masks if self'),
+            Spec(properties='orthogonal(tt[d-1]), tied if sharing, squashed if self, prefix masks'),
             Spec(name='tucker_supercore',       shape='(d,)+C+(n, N)',    real='(mm[i], N[i])'),
             Spec(name='tt_supercore',           shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
@@ -2071,7 +2071,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             sharing:    Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(properties='tied if sharing, squashed if self, prefix masks if self'),
+        Spec(properties='tied if sharing, squashed if self, prefix masks'),
         Spec(name='tucker_supercore',       shape='(d,)+C+(n, N)',    real='(mm[i], N[i])'),
         Spec(name='tt_supercore',           shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),

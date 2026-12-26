@@ -1856,7 +1856,7 @@ def uniform_minimal(
             Spec(name='masks')
         ],
     ],
-    Spec(properties='minimal ranks, squashed, prefix masks if x, tied if sharing')
+    Spec(properties='minimal ranks, squashed, prefix masks, tied if sharing')
 ]:  # the same tensor at minimal ranks, read through its masks; x itself if already minimal. mm and mq are prefixes, but at
     #   the two boundary legs: mq[0] = mr[0], mq[d] = mr[d]
     """The uniform twin of :py:func:`ragged_minimal`: the same three steps on the uniform layer
@@ -2000,8 +2000,11 @@ def augmented_start(
             raise ValueError('augmented_start: the target ranks %s and %s do not fit the padded widths of x_old, n=%d and r=%d. '
                              'Widen it first: x_old.widened(n=%d, r=%d).'
                              % (tuple(tucker_ranks), tuple(tt_ranks), n, r, max(n, *tucker_ranks), max(r, *tt_ranks)))
-        old_frame, old_centers, old_masks = uniform_augmented_frames.ufv_empty_frame(x_old[2], N, (), use_jax), None, None
-        if not zero:
+        old_centers = old_masks = None
+        if zero:
+            legs = x_old[3][1][0], x_old[3][1][-1]
+            old_frame = uniform_augmented_frames.ufv_empty_frame(x_old[2], N, (), use_jax, legs)
+        else:
             old_frame, old_centers = ufv_conversions.ut3_orthogonal_representations(x_old)
             old_masks = ufv_masking.ufv_coordinate_masks(old_frame[5])
         widths = ufv_masking.ufv_frame_widths(N, n, r)

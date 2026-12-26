@@ -2434,7 +2434,7 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
 def ut3_orthogonal_representations(
         x: Annotated[ut3.UniformTuckerTensorTrain, Spec(point='X', properties='orthogonal(tt[d-1]) if already_left_orthogonal')],
         already_left_orthogonal:  bool = False,  # x's TT cores are left-orthogonal and its Tucker cores orthonormal
-) -> Annotated[UT3BasePoint, Spec(point='X', properties='orthonormal frame, prefix masks if x')]:  # x at an orthonormal frame
+) -> Annotated[UT3BasePoint, Spec(point='X', properties='orthonormal frame, prefix masks')]:  # x at an orthonormal frame
     '''``x`` with an orthonormal frame at it: the frame and ``x``'s centers. The uniform twin of
     :py:func:`~t3toolbox.tangent_vectors.t3_orthogonal_representations`, element by element. The masks of the frame are prefix masks from the
     representation's ranks, except the two boundary legs ``left[0]`` and ``right[d]``, which keep ``x``'s masks
@@ -2466,7 +2466,7 @@ def ut3svd_orthogonal_representations(
 ) -> Tuple[
     Annotated[
         UT3BasePoint,
-        Spec(properties='orthonormal frame, prefix masks if x')
+        Spec(properties='orthonormal frame, prefix masks')
     ],  # the T3-SVD of x at an orthonormal frame in the T3-SVD's gauge (its Tucker basis the singular one)
     Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(n,)',   real='(mm[i],)')],
     Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(r,)', real='(mk[i],)')],
@@ -2571,7 +2571,8 @@ def _old_base_point_data(
             raise ValueError('%s: the stack mixes structurally zero and nonzero old points; align the elements '
                              'separately' % who)
         return uniform_augmented_frames.ufv_empty_frame(x_old.shape, x_old.N, x_old.stack_shape,
-                                                     use_jax=common.tree_contains_jax(x_old.supercores)), None
+                                                     use_jax=common.tree_contains_jax(x_old.supercores),
+                                                     legs=(x_old.masks.tt_edge_mask[0], x_old.masks.tt_edge_mask[-1])), None
     if sharing is not None and safety_mod.checks_active(*x_old.supercores):
         safety_mod.require(bool(np.all(x_old.has_shared_tucker_factors(sharing))),
                            '%s: x_old does not have tied Tucker factors under sharing=%r (share it first)'
@@ -2620,7 +2621,7 @@ def ufv_aligned_augmented_frame(
 ) -> Tuple[
     Annotated[
         UT3Frame,
-        Spec(properties='orthonormal frame, prefix masks if old_frame'),
+        Spec(properties='orthonormal frame, prefix masks'),
         Spec(name='down_tucker_supercore',  shape='(d,)+(nD, N)',      real='(mnD[i], N[i])'),
         Spec(name='up_tt_supercore',        shape='(d,)+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])'),
         Spec(name='left_tt_supercore',      shape='(d,)+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])'),

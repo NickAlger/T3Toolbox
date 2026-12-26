@@ -472,8 +472,12 @@ def riesz(
 | `tied` | a T3, a frame, a base point, a tangent, a corewise vector | tied within each sharing group |
 | `gauged` | a tangent | its coordinates satisfy the gauge conditions |
 | `minimal ranks` | a T3 | its ranks are the structural minimum, its boundary legs as they are (with sharing, the shared one) |
-| `prefix masks` | a uniform object | on every edge the real slots come first, and the padding after them |
-| `squashed` | a T3, a frame, a base point | both boundary legs have size 1, as `squash_tails` leaves them |
+| `prefix masks` | a uniform object | on every Tucker edge and interior bond the real slots come first, and the padding after them. The two boundary legs may have their real slots anywhere (of a frame: `left[0]` and `right[d]`) |
+| `squashed` | a T3, a frame, a base point | both boundary legs have size 1, whichever slot that is on the uniform layer |
+
+`prefix masks` leaves the boundary legs out because their slots are not the library's to order. An interior edge is a basis that an
+SVD may choose, so a function can put its real slots first, and can ask for it. Slot `k` of a leg is component `k` of what the caller
+joins to it ([Boundary legs](boundary_legs.md)).
 
 A property may end in a condition: `gauged if not entrywise` reads the argument `entrywise`, and on a return
 `minimal ranks if x` says that the result has the property if the argument `x` has it. An argument that is not a flag counts

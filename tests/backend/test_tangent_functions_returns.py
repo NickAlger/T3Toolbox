@@ -126,7 +126,7 @@ class TestStatedProperties(unittest.TestCase):
                         uy = utvo.utv_retract(uframe, uc, uv, ucompanion if shared else None)
                         self.assertTrue(_properties.holds('orthogonal(tt[d-1])', y))
                         self.assertTrue(_properties.holds('orthogonal(tt[d-1])', uy))
-                        self.assertEqual(_properties.holds('prefix masks', uy), not gaps)              # inherited: the legs' stay
+                        self.assertTrue(_properties.holds('prefix masks', uy))
                         if shared:
                             for x in (y, uy, tvo.tv_to_t3(frame, tied, companion), utvo.utv_to_ut3(uframe, uv, ucompanion)):
                                 self.assertTrue(_properties.holds('tied', x, SHARING))

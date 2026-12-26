@@ -1012,8 +1012,9 @@ class Spec:
 #: The words of ``Spec(properties=)``. ``orthogonal(tt[i])``: every other core is orthogonal towards TT core ``i``, so
 #: ``orthogonal(tt[d-1])`` is left-orthogonal form and ``orthogonal(tt[0])`` right-orthogonal form; ``orthogonal(tucker[i])``
 #: likewise. ``tied``: tied within each sharing group, the Tucker factors of a point, or a vector. ``minimal ranks`` and
-#: ``prefix masks`` (the real slots of every mask come first) are read from shapes and masks, and so is ``squashed`` (both boundary
-#: legs have size 1, as ``squash_tails`` leaves them): :py:func:`match_types` checks them. ``Spec(limitations=)`` has the same words.
+#: ``prefix masks`` (the real slots of every Tucker edge and interior bond come first; the slots of the two boundary legs are the
+#: caller's, and not asked about) are read from shapes and masks, and so is ``squashed`` (both boundary legs have size 1, whichever
+#: slot that is): :py:func:`match_types` checks them. ``Spec(limitations=)`` has the same words.
 PROPERTIES = ('orthonormal frame', 'orthogonal(tt[i])', 'orthogonal(tucker[i])', 'tied', 'gauged', 'minimal ranks',
               'prefix masks', 'squashed')
 
@@ -1162,13 +1163,16 @@ def _wide_legs(fields: typ.Sequence, sharing=None) -> typ.Optional[str]:
 
 
 def _with_gaps(fields: typ.Sequence, sharing=None) -> typ.Optional[str]:
-    """Says that a mask among the arrays of an object has a slot of padding before a real one; ``None`` if none has."""
-    for value in fields:
-        if isinstance(value, (tuple, list)) and _with_gaps(value):
-            return _with_gaps(value)
-        if type(value) is np.ndarray and value.dtype == bool and np.any(value[..., 1:] & ~value[..., :-1]):
-            return 'a mask has a slot of padding before a real one'
-    return None
+    """Says that a mask of an interior edge of an object has a slot of padding before a real one; ``None`` if none has. The
+    boundary legs are left out: rows ``0`` and ``d`` of a T3's TT masks, ``left[0]`` and ``right[d]`` of a frame's."""
+    masks = [value for value in fields if type(value) is np.ndarray and value.dtype == bool]
+    if len(masks) == 2:                                                           # (mn, mr)
+        masks = [masks[0], masks[1][1:-1]]
+    elif len(masks) == 4:                                                         # (mnD, mnU, mrL, mrR)
+        masks = [masks[0], masks[1], masks[2][1:], masks[3][:-1]]
+    if any(np.any(m[..., 1:] & ~m[..., :-1]) for m in masks):
+        return 'a mask has a slot of padding before a real one'
+    return next(filter(None, (_with_gaps(value) for value in fields if isinstance(value, (tuple, list)))), None)
 
 
 # property -> (how a refusal says it, the function that says why an object has it not, or None)

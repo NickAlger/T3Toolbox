@@ -90,7 +90,8 @@ of the start, the passes and the loop is a function of the input's widths and of
 plus `oversampling`, and the target fits the level. The passes after the truncation stay at that width.
 
 - **The empty frame** (`fv_empty_frame` / `ufv_empty_frame`, `Na = 0`, `Rb = 1`) is the orthogonal representation
-  of the rank-0 T3: zero-width rank axes except the boundary bonds. The zero point then needs no special case: every
+  of the rank-0 T3: zero-width rank axes except the boundary bonds. A uniform one of a given zero tensor has its end masks (`legs=`), and
+  `Rb` reaches as far as the last real slot of a leg. The zero point then needs no special case: every
   slot is a completion, and the zero tensor and a structurally zero old point run the same code.
 - **The edge** (`_u_edge`, `_pad_safe_basis`) is the ragged edge's `pinned_leading_columns` in padded form: one
   `linalg.pad_safe_svd` of `[Ā | Y⊥/(4‖Y⊥‖_F)]`. The pins have singular value 1, and the scaled content's are at

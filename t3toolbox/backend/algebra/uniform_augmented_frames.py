@@ -167,6 +167,11 @@ def ufv_empty_frame(
         N:            Optional[int] = None,                                       # the padded mode size; None = max(shape)
         stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),
         use_jax:      bool = False,                                               # the supercores' array type
+
+        legs: Optional[Tuple[
+            Annotated[NDArray, Spec(name='left_leg',  tags='HOST bool', shape='C+(k,)')],
+            Annotated[NDArray, Spec(name='right_leg', tags='HOST bool', shape='C+(l,)')],
+        ]] = None,  # the zero tensor's end masks, rows 0 and d of its TT masks; None: legs of one slot
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
@@ -184,10 +189,11 @@ def ufv_empty_frame(
             Spec(name='masks')
         ],
     ],
-    Spec(properties='orthonormal frame, squashed, prefix masks')
-]:  # the frame of the zero tensor (default float), at the padded widths nD = nU = 0 and rL = rR = 1; the masks are host
-    #   arrays, True at left bond 0 and right bond d only
-    """The frame of the zero tensor in block layout: its orthogonal representation's prefix masks at widths (0, 0, 1, 1).
+    Spec(properties='orthonormal frame, squashed if not legs, prefix masks')
+]:  # the frame of the zero tensor (default float), at the padded widths nD = nU = 0 and rL = rR = 1, or up to the last real slot
+    #   of each of the legs; the masks are host arrays, True at left bond 0 and right bond d only
+    """The frame of the zero tensor in block layout: its orthogonal representation's masks at widths (0, 0, 1, 1). With
+    ``legs`` the frame has those end masks, cut after their last real slot.
 
     Examples
     --------
@@ -206,10 +212,14 @@ def ufv_empty_frame(
         raise ValueError('N = %d is below the largest mode size %d' % (N, max(shape)))
     zeros = np.zeros((d,) + C, dtype=int)
     bonds = np.zeros((d + 1,) + C, dtype=int)
-    bonds[0], bonds[d] = 1, 1
+    left, right = (np.ones(C + (1,), dtype=bool),) * 2 if legs is None else \
+        (m[..., :int(np.max(np.nonzero(m)[-1], initial=0)) + 1] for m in legs)
+    bonds[0], bonds[d] = left.sum(axis=-1), right.sum(axis=-1)
     stores = ranks.compute_orthogonal_representation_ranks(shape, zeros, bonds)
-    masks = ufv_masking.ufv_make_frame_masks(*stores, 0, 0, 1, 1)
-    cores = tuple(xnp.zeros((d,) + C + (1, 0, 1)) for _ in range(3))
+    rL, rR = left.shape[-1], right.shape[-1]
+    masks = ufv_masking.ufv_make_frame_masks(*stores, 0, 0, rL, rR)
+    masks[2][0], masks[3][d] = left, right
+    cores = tuple(xnp.zeros((d,) + C + (a, 0, b)) for a, b in ((rL, rR), (rL, rL), (rR, rR)))
     return (xnp.zeros((d,) + C + (0, N)),) + cores + (tuple(int(n) for n in shape), masks)
 
 
@@ -1060,7 +1070,7 @@ def ufv_compact_frame(
             Spec(name='masks')
         ],
     ],
-    Spec(properties='prefix masks if frame_data, orthonormal frame if frame_data, squashed if frame_data')
+    Spec(properties='prefix masks, orthonormal frame if frame_data, squashed if frame_data')
 ]:  # at the padded widths (WD, WU, WL, WR), junk zeroed; every mask the prefix of its count, but mnew_rL[0] = mrL[0] and
     #   mnew_rR[d] = mrR[d]
     """The frame at ``level_widths`` with every store's real slots first, in their order: static gathers, prefix masks. The
@@ -1324,7 +1334,7 @@ def ufv_aligned_augmented_frame(
                 Spec(name='masks')
             ],
         ],
-        Spec(properties='orthonormal frame if old_frame_data, squashed, prefix masks if old_frame_data, tied if sharing')
+        Spec(properties='orthonormal frame if old_frame_data, squashed, prefix masks, tied if sharing')
     ],  # the aligned frame compacted to level_widths; the boundary legs' masks are the old frame's
     Annotated[NDArray, Spec(name='movements', shape='(passes,)')],  # the movement of each pass
 ]:

@@ -317,7 +317,8 @@ True
 ```
 
 The optimizers and the local model work at boundary legs of size 1, a limitation: a start with a wide leg raises
-`ValueError`. Squash it first (`x.squash_tails()`). On the uniform layer the one real slot of a leg has to be slot 0, where `squash_tails` puts it.
+`ValueError`. Squash it first (`x.squash_tails()`). On the uniform layer the one real slot of a leg may be any slot, and the result of a fit
+has it in the same place.
 
 ## Squashing a frame or a tangent
 

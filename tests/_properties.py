@@ -98,8 +98,11 @@ def _untied(factors, sharing) -> float:
 
 
 def _with_gaps(x) -> bool:
-    masks = getattr(x, 'masks', None) or x.frame.masks
-    return any(np.any(np.asarray(m)[..., 1:] & ~np.asarray(m)[..., :-1]) for m in masks.data)
+    """Whether an interior edge has padding before a real slot. The boundary legs are the first row of a T3's TT masks and the
+    last; of a frame's masks (or a frame weight's), the first row of the left ones and the last of the right ones."""
+    masks = [np.asarray(m) for m in (getattr(x, 'masks', None) or x.frame.masks).data]
+    legs = {(1, 0), (1, len(masks[1]) - 1)} if len(masks) == 2 else {(2, 0), (3, len(masks[3]) - 1)}
+    return any(np.any(np.diff(row.astype(int), axis=-1) > 0) for k, m in enumerate(masks) for i, row in enumerate(m) if (k, i) not in legs)
 
 
 def holds(word: str, x, sharing=None, tolerance: float = 1e-8, i_d: typ.Optional[int] = None) -> bool:

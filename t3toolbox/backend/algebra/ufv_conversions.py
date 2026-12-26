@@ -94,7 +94,7 @@ def ut3_orthogonal_representations(
                 Spec(name='masks')
             ],
         ],
-        Spec(properties='orthonormal frame, squashed if data, prefix masks if data')
+        Spec(properties='orthonormal frame, squashed if data, prefix masks')
     ],
     Tuple[
         Annotated[NDArray, Spec(name='Vc', shape='(d,)+C+(nU, N)',    real='(mnU[i], N[i])')],
@@ -181,8 +181,9 @@ def ut3_corewise_frame(
             Spec(name='masks')
         ],
     ],
-    Spec(properties='squashed if data, minimal ranks if data, prefix masks if data')
-]:  # (B, G, G, G, shape, (tucker, tucker, tt, tt) masks)
+    Spec(properties='squashed if data, minimal ranks if data')
+]:  # (B, G, G, G, shape, (tucker, tucker, tt, tt) masks); prefixes where the point's are, its legs' masks at left[d] and
+    #   right[0] too
     '''The uniform **corewise** frame: the twin of :py:func:`t3_corewise_frame`, carrying the
     ``(B, G, G, G)`` supercores and the matching ``(tucker, tucker, tt, tt)`` frame mask set.
 

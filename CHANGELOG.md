@@ -10,7 +10,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **No uniform function moves the slots of a boundary leg.** `t3svd`, `rank_adjustment_sweep`, `MANIFOLD.retract`, `uniform_minimal`, `ufv_compact_frame` and
   `ufv_aligned_augmented_frame`, and what is built on them, return the input's end masks, gaps included; they moved the real slots of a leg to the front. The
   interior bonds and the Tucker edges still come out with their real slots first. `t3svd` puts the singular values of a leg on its real slots, so `ss_tt` is read through the
-  masks at every bond. A leg with one real slot that is not slot 0 now stays there, and an optimizer refuses such a start: `x.squash_tails()` first. `narrowed` and
+  masks at every bond. A fit or an `augmented_start` from a point whose legs have one real slot each, wherever it is, returns the end masks it was given; the zero tensor's too. `narrowed` and
   `ufv_compact_frame` raise where a smaller width would cut a leg's real slot off. Nothing changes where the real slots of the legs come first.
 - **The uniform T3-SVD and rank-adjustment sweep keep the padded widths.** `UniformTuckerTensorTrain.t3svd` and `rank_adjustment_sweep`, `ut3svd` and
   `ut3_rank_adjustment_sweep`, return arrays and masks at the input's `n` and `r`, and singular values of those lengths, zero past the ranks; they returned them cut
