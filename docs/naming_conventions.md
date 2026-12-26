@@ -242,8 +242,6 @@ decision, not an unfinished port:
   the ragged layer.
 - **`UniformTuckerTensorTrain` has no `+`, `-` or `sum_stack`**, but `direct_sum` and `direct_sum_stack`: its boundary legs are as wide as its
   bonds, and a sum would widen the bonds and keep the legs ([`boundary_legs.md`](boundary_legs.md#the-uniform-layer)).
-- **`UniformTuckerTensorTrain.to_dense()` takes no boundary arguments** (ragged: `left_boundary=`,
-  `right_boundary=`).
 - **`UniformTuckerTensorTrain.t3svd(...)` has no `rtol`/`atol`** — uniform truncation is
   structural (max-rank masks), never numerical; per-element numerical truncation could give
   different ranks per stack element, which the uniform shape cannot represent (see
