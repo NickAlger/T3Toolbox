@@ -7,11 +7,22 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
-- **No uniform function moves the slots of a boundary leg.** `t3svd`, `rank_adjustment_sweep`, `MANIFOLD.retract`, `uniform_minimal`, `ufv_compact_frame` and
-  `ufv_aligned_augmented_frame`, and what is built on them, return the input's end masks, gaps included; they moved the real slots of a leg to the front. The
-  interior bonds and the Tucker edges still come out with their real slots first. `t3svd` puts the singular values of a leg on its real slots, so `ss_tt` is read through the
-  masks at every bond. A fit or an `augmented_start` from a point whose legs have one real slot each, wherever it is, returns the end masks it was given; the zero tensor's too. `narrowed` and
-  `ufv_compact_frame` raise where a smaller width would cut a leg's real slot off. Nothing changes where the real slots of the legs come first.
+- **A boundary leg of a uniform object is as wide as its bonds, slot `k` is component `k`, and no function moves the slots** (`docs/boundary_legs.md`,
+  "The uniform layer"). Legs and what closes them had the leg's number of real slots, and several functions reordered them.
+  - A closing vector (`left_boundary=`, `right_boundary=`, `incoming_left=`, `incoming_right=`) and each part of a `BoundaryMessage` have the padded width: `(r,)`, not
+    `(tt_ranks[0],)`. Entry `k` closes slot `k`; entries at slots that are not real are ignored. An `'open'` leg is an axis of length `r`, zero at those slots, in `to_dense` and
+    in the sampling functions, and so is the leg of a transpose's seed and what a piece sends. `'ones'` is as before. Of a uniform T3 made by `from_t3`, the vector
+    of the ragged T3 fits with anything appended, `np.pad(a, (0, r - len(a)))`; in general the real slots are listed in ascending order. A stack
+    whose elements have legs of different sizes takes all of these, where a vector or an open leg was refused.
+  - Between two operands slot `k` meets slot `k`: `inner`, the backend's inner products and their derivatives, `project_ambient`, `transport`. They paired the `k`-th real slot of one with the
+    `k`-th of the other, and raised where the counts differed; a slot that is not real in both now adds nothing. `inner` with an open leg needs one width in both (`widened`), and a matrix
+    between two legs is `(r, r_other)`. `ut3_masking.ut3_end_slots` is removed.
+  - The legs of `utv_to_ut3` and `UT3Tangent.to_ut3` are `rR + rL` slots wide, the vector's left leg at the last `rL` slots and its right leg at the first `rR`. `transport` accounts for it.
+    To project such a chain yourself, close its legs first (`squash_tails`).
+  - `t3svd`, `rank_adjustment_sweep`, `MANIFOLD.retract`, `uniform_minimal`, `ufv_compact_frame` and `ufv_aligned_augmented_frame`, and what is built on them, return the input's end
+    masks, gaps included. The interior bonds and the Tucker edges still come out with their real slots first. `t3svd` puts the singular values of a leg on its real slots, so `ss_tt` is
+    read through the masks at every bond. A fit or an `augmented_start` from a point whose legs have one real slot each, wherever it is, returns the end masks it was given; the zero
+    tensor's too. `narrowed` and `ufv_compact_frame` raise where a smaller width would cut a leg's real slot off.
 - **The uniform T3-SVD and rank-adjustment sweep keep the padded widths.** `UniformTuckerTensorTrain.t3svd` and `rank_adjustment_sweep`, `ut3svd` and
   `ut3_rank_adjustment_sweep`, return arrays and masks at the input's `n` and `r`, and singular values of those lengths, zero past the ranks; they returned them cut
   to the largest new rank. Only the masks say what the ranks are. `x.narrowed(n=, r=)` gives the smaller arrays. The functions built on them keep the widths too: the frame of
@@ -671,8 +682,8 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **Degenerate points on the uniform layer.** A tensor whose every Tucker rank, or every TT rank, is 0 is padded to width 1 by default; a width of 0
   made `t3svd`, `base_point` and `retract` fail inside numpy. A tangent of one mode (`d = 1`) has its `to_ut3`, `to_dense`, `retract` and `transport`,
   which raised a `NotImplementedError`.
-- **A uniform stack may have boundary legs of different sizes in `x + y`, `x - y`, `sum_stack`, `transport`, `project_ambient`, and in inner products with the
-  legs open**: the legs are matched element by element, where a stack of this kind was refused.
+- **A uniform stack may have boundary legs of different sizes in `x + y`, `x - y`, `sum_stack`**: the legs are matched element by element, where a stack of this
+  kind was refused.
 - **A rank cap of 0 gives rank 0**, the zero tensor, on both layers and in the dense decompositions; it kept rank 1. A tolerance alone still keeps
   at least rank 1.
 - **The relative step `‖Δx‖/‖x‖` in Newton's display and history** (`step_rel`) measured the point by its stored cores, padding included: too small on the manifold for a
@@ -687,8 +698,7 @@ All notable changes to T3Toolbox are documented here. The format follows
   start's slots are put in order first.
 - **The uniform `augmented_start` on a shared geometry took a point whose factors were not tied**, and started from another tensor. Refused, as on the
   ragged layer.
-- **The uniform `project_ambient` works with a single mode, and the uniform sampling functions take a stack whose legs, closed with ones, have different
-  lengths.**
+- **The uniform `project_ambient` works with a single mode.**
 - **`LocalModel.evaluate` takes a stack of trial vectors**, as the model's other members do.
 - **The backend geometries have `pair(frame, covector, vector)`** beside `inner`, which is the metric.
 - **A regularized local model takes a stack of points.** It was refused for a reason that no longer holds. `curvature_damping` in the backend

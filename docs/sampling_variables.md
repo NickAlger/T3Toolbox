@@ -319,7 +319,8 @@ are its coefficients, `None` where one is zero:
 The shorter forms: one vector, `(r,)` or one per sample and base point `W + C + (r,)`, is the message that does not move;
 `'ones'` (the default) is the vector of ones; `'open'` leaves the leg open. Every chain starts from the coefficient of its own
 grade: `mu[0]` is the plain part of `incoming_left`, `mu_dot[0]` its dot part, `nu[d-1]` the plain part of `incoming_right`,
-and so on. For `apply` and `entries` the seed is one array, which every piece is given. It multiplies what arrives at bond `d`,
+and so on. On the uniform layout the size `r` of a leg is its padded width, and what a part holds at a slot that is not real is ignored. For
+`apply` and `entries` the seed is one array, which every piece is given. It multiplies what arrives at bond `d`,
 so `nu_tilde` starts from the seed times `nu`, and no tilde part is read.
 
 What each quantity reads, at each end:

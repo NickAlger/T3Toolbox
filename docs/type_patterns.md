@@ -155,7 +155,7 @@ decided before any shape is matched.
 
 | Tag | Set by | Read by |
 |---|---|---|
-| `left_open`, `right_open` | an argument named `left_boundary` or `right_boundary`, `incoming_left` or `incoming_right`: the end is open if and only if it is `'open'` (or a boolean of the tag's name in `given`) | a bracketed leg with nothing else written, `[(r[0],)]`, `[(r[d],)]`: present at an open end ([Boundary legs](boundary_legs.md)) |
+| `left_open`, `right_open` | an argument named `left_boundary` or `right_boundary`, `incoming_left` or `incoming_right`: the end is open if and only if it is `'open'` (or a boolean of the tag's name in `given`) | a bracketed leg with nothing else written, `[(r[0],)]`, `[(r[d],)]`: present at an open end ([Boundary legs](boundary_legs.md)); or a guard, `[(r,) if left_open]`, where the leg is as wide as the padding |
 | a flag | a boolean in `given`, or the parameter of that name in `match_types(f, locals())` | a term that writes its guard, `[W if not sum_over_samples]` |
 | `form` | the containers of the arguments that say `ragged or uniform` | section 5 |
 
