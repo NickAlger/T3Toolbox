@@ -17,6 +17,7 @@ masks until it says what "tied" promises).
 | File | What it is |
 |---|---|
 | `PLAN.html` | The plan, standing on its own: the meaning, the rules, the design of each piece, the eight steps, what is not yet shown. Read this. |
+| `BUILD.md` | The playbook of the build and its log: how a piece is run, where each step stands, the decisions taken on the way, the next action. Read it second; keep it current. |
 | `STATEMENT.md` | The six sentences, the maintainer's rulings with their firmness and his words, the rules that follow, the known catches. For whoever builds. |
 | `steps/S1.md` ... `S8.md` | Each step: what it touches function by function, its tests, its traps. A first cut made with the plan; brought up to date against the code when the step starts. |
 | `proto/` | Working prototypes of every piece, outside the library, on its kernels; `RESULTS*.md` beside them. Each check there becomes a test. |
@@ -27,7 +28,7 @@ masks until it says what "tied" promises).
 
 | Step | What | State |
 |---|---|---|
-| 1 | Widths never chosen from the values of a mask | not started |
+| 1 | Widths never chosen from the values of a mask | started 2026-12-25 |
 | 2 | Legs: the environment model on today's layer | not started |
 | 3 | Functions of the chain, without masks | not started |
 | 4 | Masks as data in the functions that take them | not started |
@@ -36,8 +37,8 @@ masks until it says what "tied" promises).
 | 7 | The frontend classes unbundled | not started |
 | 8 | Documentation and closing | not started |
 
-Planned on 2026-12-25 in one session with the maintainer. The plan waits for his go-ahead; nothing is built in the
-library.
+Planned on 2026-12-25 in one session with the maintainer, who approved the plan that day ("The plan is good, start step
+1"). The build is on the branch `uniform-masks`; its state, piece by piece, is in `BUILD.md`.
 
 ## Records not to plan from
 
