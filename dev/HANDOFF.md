@@ -22,11 +22,11 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   the Cauchy length. Faults found and fixed: the retraction's loss of accuracy with the tensor's norm, a ragged fit with six modes,
   norms taken by squaring at extreme sizes, a finished model's arrays not freed under `use_jit`. What it left open is one unit,
   **U24** (`dev/units/performance_followups/`).
-- **The uniform layer with masks as data is planned: U25** (`dev/units/uniform_masks/`, 2026-12-25). Read `PLAN.html` there. A
+- **The uniform layer with masks as data is being built: U25** (`dev/units/uniform_masks/`, plan of 2026-12-25). Read `PLAN.html` there, then `BUILD.md`. A
   uniform object becomes arrays alone, a T3 in its own right; masks are a second object, passed as data to the functions that need
   them; boundary legs follow one rule, the environment model, with no special cases (no sum on the uniform layer, only
   `direct_sum`; no function moves a leg's slots). Every piece has a working prototype outside the library. Eight steps from the
-  inside out; **it waits for the maintainer's go-ahead, and nothing is built.** `dev/als_cg_recon/` and `dev/test_tensors_recon/`
+  inside out; **the build is on the branch `uniform-masks`, merged into `graded-messages` as each step closes.** `dev/als_cg_recon/` and `dev/test_tensors_recon/`
   are his reconnaissance from parallel sessions: not units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
 
@@ -41,16 +41,17 @@ right"), given by the dependencies; units with him run one at a time, the indepe
 Kinds of session: **with him** (interactive throughout); **plan, then build** (a planning session with him, then
 independent work); **a ruling / a decision, then a list**; **a list** (independent work through small items).
 
-**Open, 10:**
+**Open, 11:**
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| On his go-ahead | U25 The uniform layer with masks as data | planned 2026-12-25: the plan, eight steps, working prototypes of every piece; nothing built | his go-ahead on the plan | steps 1, 2, 7 with him; the others plan, then build | `units/uniform_masks/` |
+| Now | U25 The uniform layer with masks as data | being built since 2026-12-25 on the branch `uniform-masks`: step 1 (widths) merged; step 2 (legs) in progress; the state, piece by piece, is in the unit's `BUILD.md` | nothing | steps 1, 2, 7 with him; the others plan, then build | `units/uniform_masks/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | After the straightforward units | U15 Shared factors: what "tied" promises | arithmetic and counts fixed 2026-12-23; the rest waits | nothing | plan, then build | `units/shared_factors/` |
 | Beside the others | U24 After the performance arc: follow-ups | opened 2026-12-25: small faults of the kind the arc fixed, things to measure on a GPU, engine efficiencies listed and not built, stale text | nothing (a GPU machine for its part B) | a list; two questions for him | `units/performance_followups/` |
 | When he chooses | U11 Per-site data: the packed layout | not planned; its first item is the answer on open legs, which came from U10 | nothing | with him, then build | `units/packed_layout/` |
+| When he chooses | U26 The arrows checked outside the sampling engine | a candidate, noted 2026-12-26; not sized | nothing | plan, then build | `units/leg_typing/` |
 | Late | U19 The API surface and names | not started | U2, most building | with him | `units/api_surface/` |
 | Late, by page | U21 How-do-I pages | the sampling pages can be written now | the unit each page names | writer and critic, then him | `units/howdoi/` |
 | Late | U22 Release documentation (P19) | not started | every interface-changing unit | with him | `units/release_docs/` |
