@@ -397,7 +397,9 @@ Complete program: [ranks_uniform_frames.py](../../examples/howdoi/ranks_uniform_
 The uniform twins take uniform `x_old` and hint, padded to the same `N`.
 [`UT3BasePoint.augmented`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.augmented) returns the base point
 in block layout (old slots, then new slots) and the widths of the old block, `split`, which
-[`align_augmented`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.align_augmented) needs.
+[`align_augmented`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.align_augmented) needs. The new block is as wide as
+the old one, whatever the ranks; `tucker_block=` and `tt_block=` set other widths, and a rank that gains more slots than
+the block holds raises `ValueError`.
 [`ufv_aligned_augmented_frame`](#t3toolbox.uniform_tangent_vectors.ufv_aligned_augmented_frame)
 returns the frame compacted to `level_widths`, the widths of the frame of the grown point,
 [`ufv_frame_widths(N, n, r)`](#t3toolbox.backend.algebra.ufv_masking.ufv_frame_widths) of its padded
@@ -437,7 +439,7 @@ print(UF1.is_orthogonal(), float(movement) > 0.1)
 ```
 
 ```text
-UT3Frame(shape=(10, 11, 12), N=12, nD=6, nU=6, rL=4, rR=4) (5, 3) True
+UT3Frame(shape=(10, 11, 12), N=12, nD=10, nU=10, rL=6, rR=6) (5, 3) True
 UT3Frame(shape=(10, 11, 12), N=12, nD=6, nU=6, rL=4, rR=4)
 UT3Frame(shape=(10, 11, 12), N=12, nD=6, nU=6, rL=4, rR=4)
 True
@@ -623,7 +625,8 @@ The old frame comes from
 [`ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations).
 The aligned frame needs `project` and the widths to compact to;
 [`ufv_frame_widths(N, n, r)`](#t3toolbox.backend.algebra.ufv_masking.ufv_frame_widths) gives the widths of
-the frame of a point padded to `(N, n, r)`:
+the frame of a point padded to `(N, n, r)`. The new block of `ufv_augmented_frame` is as wide as the old one, or
+`tucker_block` and `tt_block` wide, which the empty frame of the zero tensor needs:
 
 ```python
 import numpy as np
@@ -650,12 +653,12 @@ F1, movement = uniform_augmented_frames.utv_align_augmented_frame(F, project(F, 
 print(float(movement) > 0.1)
 
 empty = uniform_augmented_frames.ufv_empty_frame((10, 11, 12))  # the frame of the zero tensor
-Fz, split_z = uniform_augmented_frames.ufv_augmented_frame(empty, n, r)
+Fz, split_z = uniform_augmented_frames.ufv_augmented_frame(empty, n, r, tucker_block=6, tt_block=4)  # no old block to copy
 print(Fz[0].shape, split_z)
 ```
 
 ```text
-(3, 6, 12) (5, 3) True
+(3, 10, 12) (5, 3) True
 (3, 6, 12) (6, 6, 4, 4) True
 True
 (3, 6, 12) (0, 1)

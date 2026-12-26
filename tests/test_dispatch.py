@@ -3755,15 +3755,16 @@ class TestDispatch(unittest.TestCase):
                                                                              np.array([[1, 1], [3, 3], [2, 3], [1, 1]])),
                                                  None)}
         for name, (old, target, sharing) in cases.items():
+            blocks = dict(tucker_block=3, tt_block=3) if name == 'zero, shared' else {}
             with self.subTest(case=name):
-                (F_np, split) = uniform_augmented_frames.ufv_augmented_frame(old, *target, sharing=sharing)
+                (F_np, split) = uniform_augmented_frames.ufv_augmented_frame(old, *target, sharing=sharing, **blocks)
                 self.assertTrue(all(common.is_numpy_ndarray(a) for a in F_np[:4] + F_np[5]))
                 jax_old = tuple(jnp.asarray(a) for a in old[:4]) + tuple(old[4:])
-                F_e, _ = uniform_augmented_frames.ufv_augmented_frame(jax_old, *target, sharing=sharing)
+                F_e, _ = uniform_augmented_frames.ufv_augmented_frame(jax_old, *target, sharing=sharing, **blocks)
                 self._leaves_all_jax(F_e[:4])
                 self.assertTrue(all(common.is_numpy_ndarray(m) for m in F_e[5]))
                 f = jax.jit(lambda sc: uniform_augmented_frames.ufv_augmented_frame(
-                    tuple(sc) + tuple(old[4:]), *target, sharing=sharing)[0][:4])
+                    tuple(sc) + tuple(old[4:]), *target, sharing=sharing, **blocks)[0][:4])
                 F_j = f(jax_old[:4])
                 self._leaves_all_jax(F_j)
                 F_j = tuple(np.asarray(a) for a in F_j)
@@ -4196,8 +4197,7 @@ class TestAugmentedStartSeam(unittest.TestCase):
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import test_augmented_start as seam
         setup, old, _, _ = self.case('uniform')
-        zero = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.zeros((4, 5, 4), (0, 0, 0), (1, 0, 0, 1)),
-                                                    N=setup.x0_cores[0].shape[-1]).data
+        zero = seam.padded_like(setup.x0_cores, t3.TuckerTensorTrain.zeros((4, 5, 4), (0, 0, 0), (1, 0, 0, 1))).data
         for name, x_old in (('the old point', old), ('the zero tensor', zero)):
             with self.subTest(old=name):
                 (F_e, _), m_e, _ = setup.problem.augmented_start(x_old, *self.TARGET)
@@ -4444,6 +4444,7 @@ class TestPlanUnderJit(unittest.TestCase):
             return real(*args, **kwargs)
         for layer in ('ragged', 'uniform'):
             batch, x = jax.tree_util.tree_map(jnp.asarray, self.case(layer))
+            x = x if layer == 'ragged' else x.widened(n=4, r=3)                  # room for the target ranks
             with self.subTest(layer=layer):
                 run = lambda plan: fitting.augmented_start(t3m.MANIFOLD, batch, x, (3, 4, 3), (1, 3, 3, 1), max_passes=2,
                                                            use_jit=True, plan=plan)[1]
@@ -4854,7 +4855,7 @@ class TestAlignedAugmentedFrameFrontend(unittest.TestCase):
             with self.subTest(layer=layer):
                 geometry = t3m.MANIFOLD
                 start = x0 if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x0)
-                old = x_old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x_old, N=start.N)
+                old = x_old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x_old, N=start.N, n=3, r=3)
                 batch = fitting.ProbeBatch((), ww, data)
                 batch = batch if layer == 'ragged' else batch.pack(N=start.N)
                 runs = []

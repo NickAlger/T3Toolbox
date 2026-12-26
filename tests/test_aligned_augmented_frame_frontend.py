@@ -192,7 +192,7 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         batch = ProbeBatch((), ww, data)
         for layer in ('ragged', 'uniform'):
             with self.subTest(layer=layer):
-                old = x_old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x_old)
+                old = x_old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x_old, n=4, r=3)
                 fbatch = batch if layer == 'ragged' else batch.pack(N=old.N)
                 bbatch = batch.data if layer == 'ragged' else uniform_fitting.pack_batch(batch.data, old.N)
                 P, m, seconds = fitting.augmented_start(t3m.MANIFOLD, fbatch, old, *TARGET, max_passes=4)
@@ -215,12 +215,12 @@ class TestZeroOldPoint(unittest.TestCase):
                     if layer == 'ragged':
                         frames.append(bvf.T3BasePoint.augmented(x_old, *TARGET).frame.data)
                     else:
-                        frames.append(ubv.UT3BasePoint.augmented(ut3.UniformTuckerTensorTrain.from_t3(x_old, N=6), *TARGET)[0]
+                        frames.append(ubv.UT3BasePoint.augmented(ut3.UniformTuckerTensorTrain.from_t3(x_old, N=6, n=4, r=3), *TARGET)[0]
                                       .frame.data)
                 self.assertTrue(equal_trees(frames[0], frames[1]))
                 empty = (augmented_frames.fv_augmented_frame(augmented_frames.fv_empty_frame(SHAPE), *TARGET) if layer == 'ragged'
                          else uniform_augmented_frames.ufv_augmented_frame(uniform_augmented_frames.ufv_empty_frame(SHAPE, 6),
-                                                                     *TARGET)[0])
+                                                                     *TARGET, tucker_block=4, tt_block=3)[0])
                 self.assertTrue(equal_trees(frames[0], empty))
 
     def test_augmented_start(self):
@@ -236,7 +236,7 @@ class TestZeroOldPoint(unittest.TestCase):
                 starts = []
                 for old_ranks in (ZERO, PARTIAL):
                     old = t3.TuckerTensorTrain.zeros(SHAPE, *old_ranks)
-                    old = old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(old, N=6)
+                    old = old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(old, N=6, n=4, r=3)
                     starts.append(fitting.augmented_start(t3m.MANIFOLD, batch, old, *TARGET)[0])
                 self.assertTrue(equal_trees(starts[0].frame.data, starts[1].frame.data))
                 self.assertTrue(all(not np.any(c) for cores in starts[0].centers for c in cores))

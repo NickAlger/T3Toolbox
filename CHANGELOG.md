@@ -11,6 +11,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   `ut3_rank_adjustment_sweep`, return arrays and masks at the input's `n` and `r`, and singular values of those lengths, zero past the ranks; they returned them cut
   to the largest new rank. Only the masks say what the ranks are. `x.narrowed(n=, r=)` gives the smaller arrays. The functions built on them keep the widths too: the frame of
   `ut3svd_orthogonal_representations`, the weights of `UT3Weights.from_ut3svd`, and the start of a uniform fit, whose ranks alone are reduced.
+- **The uniform augmented frame's padded widths are given, not computed from the ranks.** The new block of `UT3BasePoint.augmented` and `ufv_augmented_frame` is as
+  wide as the old one, or `tucker_block=` and `tt_block=` wide; it was as wide as the largest rank increase, and an increase that does not fit now raises. An
+  alignment pass (`UT3Tangent.align_augmented`, `utv_align_augmented_frame`) keeps its input's widths. A uniform `augmented_start` has the padded widths of `x_old`
+  in place of the target ranks', and refuses a target rank above them: `x_old.widened(n=, r=)` first.
 - **`ut3_operations.ut3_pad_ranks` is `ut3_widened`**; `n` and `r` may be left out.
 - **A full weight has no sample axes.** It is one number per measured number of one sample, the same for every sample: `F + C + (N_i,)` for a probe, `F + C` for an
   apply, `C` for entries, in the batches, `sampling_variables` and the data metrics. Weights that differ from sample to sample are removed: rescale the sample instead,

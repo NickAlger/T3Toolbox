@@ -148,6 +148,7 @@ class TestEveryQueryRunsUnderThePlan(Case):
         batch, x = on_layer(layer, batch_of('probe', 40, target), x)
         val_batch = on_layer(layer, batch_of('probe', 15, target), target)[0]
         old = on_layer(layer, batch_of('probe', 40, target), point(ranks=((1, 1, 1), (1, 1, 1, 1))))[1]
+        old = old if layer == 'ragged' else old.widened(n=3, r=2)               # room for RANKS
         rng = np.random.default_rng(0)
         newton = lambda **options: optimizers.newton_cg(t3m.MANIFOLD, batch, x, max_newton=3, plan=plan, **options)
 

@@ -1933,8 +1933,8 @@ def augmented_start(
 
         plan: Optional[Plan] = None,  # how the engine runs, for memory and time; None = Plan()
 ) -> Tuple[
-    Tuple[Tuple, Tuple],  # the start (frame, centers), at the target ranks; uniform: frame .data at the level's widths,
-                          #   centers two supercores
+    Tuple[Tuple, Tuple],  # the start (frame, centers), at the target ranks; uniform: frame .data at the widths of
+                          #   x_old's frame, centers two supercores
     Tuple[float, ...],    # the movement of each pass
     float,                # the seconds of the whole call, to a synchronized end
 ]:
@@ -1945,8 +1945,9 @@ def augmented_start(
     ``fv_aligned_augmented_frame`` / ``ufv_aligned_augmented_frame`` with the hint ``g``, the misfit gradient on
     ``batch``, which each pass evaluates at its own frame with the old point's centers padded there, through the
     Riesz map of the manifold geometry with ``sharing``. The centers of the start are the old point's, padded: the
-    start is ``x_old`` at the target ranks. A uniform start is compacted to the widths of a uniform T3 at the target
-    ranks (``ufv_frame_widths(N, max(tucker_ranks), max(tt_ranks))``). ``max_passes=0`` is the hint-free augmented start.
+    start is ``x_old`` at the target ranks. A uniform start has the widths of the frame of ``x_old``
+    (``ufv_frame_widths(N, n, r)``), so the ranks change its masks only; a target rank above ``x_old``'s width raises
+    ``ValueError``, and ``ut3_widened`` makes room first. ``max_passes=0`` is the hint-free augmented start.
     ``x_old`` has no stack (the loop stops on a tolerance; align the elements one at a time), and boundary legs of size 1. The
     seconds are those of the whole call, so that the alignment's cost can be set against the fit's.
 
@@ -1992,12 +1993,16 @@ def augmented_start(
     options = dict(sharing=sharing, oversampling=oversampling, oversampled_passes=oversampled_passes,
                    max_passes=max_passes, tol=tol, alternate=alternate, seed=seed, use_jit=use_jit)
     if uniform:
-        N = int(x_old[0].shape[-1])
+        n, N, r = x_old[0].shape[-2:] + x_old[1].shape[-1:]
+        if max(tucker_ranks) > n or max(tt_ranks) > r:
+            raise ValueError('augmented_start: the target ranks %s and %s do not fit the padded widths of x_old, n=%d and r=%d. '
+                             'Widen it first: x_old.widened(n=%d, r=%d).'
+                             % (tuple(tucker_ranks), tuple(tt_ranks), n, r, max(n, *tucker_ranks), max(r, *tt_ranks)))
         old_frame, old_centers, old_masks = uniform_augmented_frames.ufv_empty_frame(x_old[2], N, (), use_jax), None, None
         if not zero:
             old_frame, old_centers = ufv_conversions.ut3_orthogonal_representations(x_old)
             old_masks = ufv_masking.ufv_coordinate_masks(old_frame[5])
-        widths = ufv_masking.ufv_frame_widths(N, max(tucker_ranks), max(tt_ranks))
+        widths = ufv_masking.ufv_frame_widths(N, n, r)
         frame, movements = uniform_augmented_frames.ufv_aligned_augmented_frame(
             old_frame, tucker_ranks, tt_ranks, (batch, old_centers, old_masks), project, widths, **options)
         centers = uniform_augmented_frames.ufv_augmented_centers(old_centers, old_masks, frame)

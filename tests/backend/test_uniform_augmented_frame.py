@@ -161,7 +161,8 @@ class TestStartAgainstRagged(unittest.TestCase):
         return self.check_old(old, uold, shape, target, sharing)
 
     def check_old(self, old, uold, shape, target, sharing=None):
-        F, split = uniform_augmented_frames.ufv_augmented_frame(uold, *target, sharing=sharing)
+        Ka, Kb = 7, 8                                                       # wider than any count of the cases
+        F, split = uniform_augmented_frames.ufv_augmented_frame(uold, *target, sharing=sharing, tucker_block=Ka, tt_block=Kb)
         want = augmented_frames.fv_augmented_frame(old, *target, sharing=sharing)
         self.assertLessEqual(max_difference(testing.ragged(F), want), 1e-12)
         self.assertTrue(testing.junk_is_zero(F))
@@ -170,7 +171,6 @@ class TestStartAgainstRagged(unittest.TestCase):
         self.assertEqual(split, (Na, Rb))
         counts = [np.array(t) - np.array(o) for t, o in
                   zip(ranks.compute_orthogonal_representation_ranks(shape, *target), testing.stores_of(old))]
-        Ka, Kb = max(counts[0].max(), counts[1].max()), max(counts[2].max(), counts[3].max())
         for m_out, m_old, k, A, K in zip(F[5], uold[5], counts, (Na, Na, Rb, Rb), (Ka, Ka, Kb, Kb)):
             expected = np.zeros(m_old.shape[:-1] + (A + K,), bool)
             expected[..., :m_old.shape[-1]] = m_old
@@ -190,8 +190,7 @@ class TestStartAgainstRagged(unittest.TestCase):
     def test_the_zero_tensor_padded_with_garbage(self):
         """The empty frame scattered at widths (1, 2, 3, 2): A-blocks of junk only, the split (2, 3)."""
         label, seed, shape, _, target, _ = CASES[7]
-        F = self.check(label, seed, shape, None, target, None, padded_zero=True)
-        self.assertEqual((F[0].shape[-2] - 2, F[2].shape[-1] - 3), (4, 4))   # Ka = max(kD, kU), Kb = max(kL, kR)
+        self.check(label, seed, shape, None, target, None, padded_zero=True)
 
     def test_an_old_frame_in_block_layout(self):
         """The old frame is itself an augmented frame in block layout (gappy masks in both of its blocks, garbage): the
@@ -317,6 +316,17 @@ class TestStartStructuralErrors(unittest.TestCase):
         with self.assertRaises(TypeError):
             uniform_augmented_frames.ufv_augmented_frame(self.uold, (3.0, 4, 5, 3), self.target[1])
 
+    def test_a_block_too_narrow(self):
+        """The Tucker and the bond block, each one short of its largest count; at the count it passes."""
+        call = functools.partial(uniform_augmented_frames.ufv_augmented_frame, self.uold, *self.target)
+        call(tucker_block=3, tt_block=3)
+        with self.assertRaisesRegex(ValueError, r'the down store gains 3 slots .* tucker_block = 2 wide(.|\n)*widened'):
+            call(tucker_block=2, tt_block=3)
+        with self.assertRaisesRegex(ValueError, r'the left store gains 3 slots .* tt_block = 2 wide(.|\n)*widened'):
+            call(tucker_block=3, tt_block=2)
+        with self.assertRaisesRegex(ValueError, 'tucker_block = 0 wide'):       # the empty frame has no width to take
+            uniform_augmented_frames.ufv_augmented_frame(uniform_augmented_frames.ufv_empty_frame(self.shape), *self.target)
+
     def test_unequal_old_down_masks_in_a_group(self):
         """Sharing labels on an untied scatter (the members' down slots at different positions)."""
         with self.assertRaisesRegex(ValueError, 'unequal old down masks'):
@@ -347,12 +357,10 @@ def frame_distance(Fa, Fb):
 
 
 def expected_masks(frame, split, s0, s1):
-    """``[the input A-mask | prefix(s1 - s0)]`` at the counts' maxima, derived from the ragged stores."""
-    k1 = [np.subtract(b, a) for a, b in zip(s0, s1)]
-    Ka1, Kb1 = max(k1[0].max(), k1[1].max()), max(k1[2].max(), k1[3].max())
+    """``[the input A-mask | prefix(s1 - s0)]`` at the input's widths, derived from the ragged stores."""
     out = []
-    for m, k, A, K in zip(frame[5], k1, (split[0], split[0], split[1], split[1]), (Ka1, Ka1, Kb1, Kb1)):
-        out.append(np.concatenate([m[..., :A], np.arange(K) < np.asarray(k)[..., None]], axis=-1))
+    for m, a, b, A in zip(frame[5], s0, s1, (split[0], split[0], split[1], split[1])):
+        out.append(np.concatenate([m[..., :A], np.arange(m.shape[-1] - A) < np.subtract(b, a)[..., None]], axis=-1))
     return out
 
 

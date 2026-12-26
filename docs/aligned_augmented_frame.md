@@ -137,9 +137,9 @@ x, stats = optimizers.newton_cg(MANIFOLD, batch, start.to_t3(), start_base_point
 
 `gradient_descent(..., g0norm=g0)` takes the same number.
 
-On the uniform layer the zero tensor is `UniformTuckerTensorTrain.from_t3(zero, N=...)` at the batch's `N`, and its
-point `start0.to_ut3()`. `max_passes=0` there gives the zero tensor's hint-free start, a different frame from
-`'zero'`'s, so the two references differ.
+On the uniform layer the zero tensor is `UniformTuckerTensorTrain.from_t3(zero, N=..., n=..., r=...)`, at the batch's `N`
+and padded widths `n`, `r` with room for the target ranks, and its point `start0.to_ut3()`. `max_passes=0` there gives
+the zero tensor's hint-free start, a different frame from `'zero'`'s, so the two references differ.
 
 ### The zero point
 
@@ -171,10 +171,22 @@ one width with its own mask. The old block is `x_old`'s frame as its masks give 
 `(Na, Rb)` is the old block's Tucker and bond widths. `UT3BasePoint.augmented` returns this layout and the split, which
 `UT3Tangent.align_augmented` takes.
 
+The widths never depend on the ranks; the ranks are in the masks. A new block is as wide as the old one, unless
+`tucker_block=` (down and up slots) or `tt_block=` (left and right slots) gives another width, and a rank increase that
+does not fit raises `ValueError`. A pass keeps the widths, truncating or not. The loop's new blocks are as wide as the level plus
+`oversampling`, so every target that fits the level fits them.
+
 `ufv_aligned_augmented_frame` returns the frame **compacted** to the level's widths (`level_widths`): real slots first,
 with the prefix masks of the frame `ut3_orthogonal_representations` gives a point padded to that level. Newton can
-start from it without compiling anything new. A uniform T3 at ranks `n`, `r` with padded mode size `N` is at the level
-`ufv_frame_widths(N, max(n), max(r))`, the widths `augmented_start` uses.
+start from it without compiling anything new. A uniform T3 `x` is at the level `ufv_frame_widths(x.N, x.n, x.r)`.
+
+`augmented_start` uses the level of `x_old`, so the start has `x_old`'s padded widths. A target rank above them raises
+`ValueError`; widen the old point first:
+
+```python
+ux_old = ux_old.widened(n=max(ux_old.n, *tucker_ranks), r=max(ux_old.r, *tt_ranks))
+start, movements, seconds = fitting.augmented_start(MANIFOLD, packed_batch, ux_old, tucker_ranks, tt_ranks)
+```
 
 Its movements are one per pass run, as on the ragged layer.
 

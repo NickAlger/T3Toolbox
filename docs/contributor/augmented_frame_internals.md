@@ -84,6 +84,11 @@ only positional fact is the static split `(Na, Rb)`, the old block's Tucker and 
 frame's supercores as given, with whatever gappy mask pattern they have; junk is zeroed once, at entry, and nothing
 assumes the junk comes last on input.
 
+The widths `(Ka, Kb)` of the new blocks are static integers the caller gives, never the largest count of a mask, so every shape
+of the start, the passes and the loop is a function of the input's widths and of integers. The loop's new blocks are
+`max(WD, WU) + oversampling` (at most `N`) and `max(WL, WR) + oversampling`: an oversampled rank is at most the target's
+plus `oversampling`, and the target fits the level. The passes after the truncation stay at that width.
+
 - **The empty frame** (`fv_empty_frame` / `ufv_empty_frame`, `Na = 0`, `Rb = 1`) is the orthogonal representation
   of the rank-0 T3: zero-width rank axes except the boundary bonds. The zero point then needs no special case: every
   slot is a completion, and the zero tensor and a structurally zero old point run the same code.
@@ -132,8 +137,8 @@ Nothing jits unless asked.
     `('U', 'R')`. The projection runs eagerly between steps.
   - **Uniform** (`ufv_aligned_augmented_frame(use_jit=True)`): the whole loop is
     `_jitted(_ufv_aligned_loop_kernel, (2, 3, 4, 5))`. The statics are the skeleton (structure and masks), `project`,
-    the hashable `schedule` (working and target ranks, sharing, seed, `n_over`, `max_passes`, `alternate`, level
-    widths) and `use_jit`. The traced part is the old frame's and the hint's arrays, and `tol`. Inside: a `fori_loop`
+    the hashable `schedule` (working and target ranks, sharing, seed, `n_over`, `max_passes`, `alternate`, the new
+    blocks' and the level's widths) and `use_jit`. The traced part is the old frame's and the hint's arrays, and `tol`. Inside: a `fori_loop`
     of oversampled passes, the truncating pass, a `while_loop` of `(('D', 'L'), ('U', 'R'))` pairs, a `cond` for the
     final `('D', 'L')`, and the compaction. One compile per structure; new values of `tol` or of the arrays do not
     recompile.
@@ -159,10 +164,10 @@ uniform twin), calls the layer's loop with the hint `(batch, old centers[, old m
 `_augmented_misfit_gradient(sharing, plan)`, and pads the old centers to the aligned frame. The projection pads the old
 centers to each pass's frame (`fv_augmented_centers`, `ufv_augmented_centers`), makes one call of `fit_variables` wanting `g` at that
 point, and takes its Riesz image by the manifold geometry at that frame (the ragged geometry with `sharing`; on the
-uniform layer `from_frame` with the frame's own masks, since the loop's frames change width). It is memoized on
+uniform layer `from_frame` with the frame's own masks, since the loop's frames change ranks). It is memoized on
 `sharing` and the plan, so the uniform whole-loop jit, which takes it as a static, sees one key per fit. On the uniform
-layer the start is compacted to `ufv_frame_widths(N, max(tucker_ranks), max(tt_ranks))`, the widths of a uniform T3 at
-the target ranks, so `newton_cg(start_base_point=)` takes it without a new structure.
+layer the start is compacted to `ufv_frame_widths(N, n, r)`, the widths of `x_old`'s frame, which the target ranks must fit, so
+`newton_cg(start_base_point=)` takes it for a point at `x_old`'s widths and the target ranks without a new structure.
 
 `require_frame_structure(x_cores, frame)`, a geometry member, is the structural check for `local_model(base_point=)`
 and `start_base_point`. It works from integers (the frame's core shapes against

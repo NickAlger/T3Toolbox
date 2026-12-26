@@ -235,7 +235,8 @@ for level in range(max_levels):
 
 The augmented start exists on both layers: inside this loop, `augmented_start(MANIFOLD, packed_batch, ux_old,
 new_tucker, new_tt)` takes the previous level's uniform point (the batch's padded `N`) and aligns on the uniform layer,
-returning a `UT3BasePoint` at the level's widths, whose point `start.to_ut3()` is the next level's start. Only the
+returning a `UT3BasePoint` at `ux_old`'s padded widths, whose point `start.to_ut3()` is the next level's start. The new
+ranks have to fit those widths; `ux_old.widened(n=, r=)` makes room. Only the
 bookkeeping (`continuation_ranks`, `resize`) stays ragged.
 
 `examples/fit_hilbert_uniform_newton_cg.py` runs this end to end. Each level's reference is computed on

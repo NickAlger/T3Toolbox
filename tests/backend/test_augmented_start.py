@@ -236,7 +236,8 @@ SHAPE, OLD, TARGET = (5, 6, 5, 6), ((2, 2, 2, 2), (1, 2, 2, 2, 1)), ((3, 4, 4, 3
 
 def fit_case(layer, shape=SHAPE, old=OLD, target=TARGET, seed=0, kind='probe', sharing=None, M=80):
     """(setup, the old point in the layer's backend form, the frontend x_old, x0): a probe (or probe-derivative)
-    fit of a random point at the target ranks, x0 = x_old zero-padded to them. ``layer``: 'ragged' | 'uniform'."""
+    fit of a random point at the target ranks, x0 = x_old zero-padded to them. ``layer``: 'ragged' | 'uniform'; the
+    uniform x_old is padded to x0's widths."""
     np.random.seed(seed)
     ww = [np.random.randn(M, n) for n in shape]
     pp = [np.random.randn(M, n) for n in shape]
@@ -252,7 +253,13 @@ def fit_case(layer, shape=SHAPE, old=OLD, target=TARGET, seed=0, kind='probe', s
     if layer == 'ragged':
         return Setup(fit, x0.data), x_old.data, x_old, x0
     ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0)
-    return Setup(*F.uniform(fit, ux0, sharing)), ut3.UniformTuckerTensorTrain.from_t3(x_old, N=ux0.N).data, x_old, x0
+    return Setup(*F.uniform(fit, ux0, sharing)), padded_like(ux0.data, x_old).data, x_old, x0
+
+
+def padded_like(cores, x):
+    """The ragged ``x`` as a uniform T3 at the widths of the supercores ``cores``."""
+    n, N = cores[0].shape[-2:]
+    return ut3.UniformTuckerTensorTrain.from_t3(x, N=N, n=n, r=cores[1].shape[-1])
 
 
 def ragged_view(layer, frame):
@@ -367,8 +374,7 @@ class TestAugmentedStart(unittest.TestCase):
                 setup, _, _, _ = fit_case(layer)
                 problem, x = setup.problem, setup.x0_cores
                 zero = t3.TuckerTensorTrain.zeros(SHAPE, (0,) * 4, (1, 0, 0, 0, 1))
-                zero = zero.data if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(
-                    zero, N=x[0].shape[-1]).data
+                zero = zero.data if layer == 'ragged' else padded_like(x, zero).data
 
                 def gradient_norm(**kw):
                     start, _, _ = problem.augmented_start(zero, *TARGET, **kw)
@@ -480,7 +486,7 @@ class TestSeamNumerics(unittest.TestCase):
         batch = ProbeBatch((), ww, [np.zeros((7, n)) for n in shape])
         want = augmented_frames.fv_augmented_frame(augmented_frames.fv_empty_frame(shape), *target)
         uwant = uniform_augmented_frames.ufv_compact_frame(uniform_augmented_frames.ufv_augmented_frame(
-            uniform_augmented_frames.ufv_empty_frame(shape, 6), *target)[0], umasking.ufv_frame_widths(6, 2, 2))
+            uniform_augmented_frames.ufv_empty_frame(shape, 6), *target, tucker_block=2, tt_block=2)[0], umasking.ufv_frame_widths(6, 2, 2))
         ubatch = uf.pack_batch(batch, 6)
         for name, ranks_ in {'rank 0': ((0, 0, 0), (1, 0, 0, 1)), 'partially zero': ((0, 2, 2), (1, 0, 2, 1))}.items():
             with self.subTest(old=name):
@@ -488,7 +494,7 @@ class TestSeamNumerics(unittest.TestCase):
                 (got, _), _, _ = bfit.augmented_start(batch, x_old.data, *target, max_passes=0)
                 for a, b in zip(got, want):
                     self.assertTrue(all(np.array_equal(x_, y_) for x_, y_ in zip(a, b)))
-                ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=6)
+                ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=6, n=2, r=2)
                 (ugot, _), _, _ = bfit.augmented_start(ubatch, ux_old.data, *target, max_passes=0)
                 for a, b in zip(ugot[:4], uwant[:4]):
                     self.assertLessEqual(float(np.max(np.abs(a - b), initial=0.0)), 1e-14)
@@ -546,8 +552,7 @@ class TestTheAugmentedFrameCenters(unittest.TestCase):
             ww = [np.random.RandomState(5).randn(9, n) for n in SHAPE]
             want = probing.dense_probe(np.asarray(x0.to_dense()), ww)
             zero = t3.TuckerTensorTrain.zeros(SHAPE, (0,) * 4, (1, 0, 0, 0, 1))
-            zero = zero.data if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(
-                zero, N=setup.x0_cores[0].shape[-1]).data
+            zero = zero.data if layer == 'ragged' else padded_like(setup.x0_cores, zero).data
             for name, kw in self.PASSES.items():
                 for x_old in (old, None):
                     with self.subTest(layer=layer, passes=name, old='the zero tensor' if x_old is None else 'x_old'):

@@ -1530,7 +1530,9 @@ def augmented_start(
     step depends on it. The alignment (:py:func:`~t3toolbox.tangent_vectors.fv_aligned_augmented_frame`, its uniform twin
     on the uniform layer) takes the misfit gradient as its hint, evaluated at each pass's own frame; the options are
     the alignment's, and ``max_passes=0`` is the hint-free augmented start. ``x_old`` is reduced to minimal ranks first;
-    a structurally zero ``x_old`` (any Tucker or interior TT rank 0) is the zero tensor. In safe mode, on a shared
+    a structurally zero ``x_old`` (any Tucker or interior TT rank 0) is the zero tensor. A uniform start keeps the
+    padded widths of ``x_old``, and a target rank above them raises ``ValueError``: widen it first,
+    ``x_old.widened(n=, r=)``. In safe mode, on a shared
     geometry ``x_old``'s factors must be tied. The movements and the seconds are there to tune the alignment against
     the fit (``tol``, ``max_passes``) or to decide to go without it. User guide: :doc:`/aligned_augmented_frame`.
 

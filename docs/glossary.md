@@ -261,7 +261,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   coordinates zero except the last TT coordinate, the last TT center `Hc[d-1]`, so `‖X‖² = ‖Hc[d-1]‖²`.
   [`d` cores, `d+1` bonds](frame_variations.md#d-cores-d1-bonds-and-the-two-end-cores)
 - **block layout** (split `(Na, Rb)`). The uniform alignment's internal layout: every rank slot is `[old block | new
-  block]`, each padded to one width with its own mask; `(Na, Rb)` are the old block's Tucker and bond widths.
+  block]`, each padded to one width with its own mask; `(Na, Rb)` are the old block's Tucker and bond widths. The new
+  block's are `tucker_block` and `tt_block`, by default the same.
   [The uniform layer](aligned_augmented_frame.md#the-uniform-layer)
 - **captured hint energy** (`E = ‖Π_{T(F)} hint‖²`). How much of the hint a frame's tangent space holds. The
   alignment's fixed point is stationary for it but not a maximum: a saddle (proved for matrices; on T3s, stationarity

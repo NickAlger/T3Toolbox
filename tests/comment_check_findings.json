@@ -63,7 +63,7 @@
   "t3toolbox.backend.algebra.ufv_operations:ufv_segment": "intended: a slice of the input's masks; the language indexes no family from start, so the note says it",
   "t3toolbox.backend.algebra.ufv_operations:ufv_squash_tails": "intended: a closed end has one real slot; the note says it",
   "t3toolbox.backend.algebra.uniform_augmented_frames:ufv_aligned_augmented_frame": "intended: as ufv_augmented_frame, at the padded widths level_widths",
-  "t3toolbox.backend.algebra.uniform_augmented_frames:ufv_augmented_frame": "intended: the frame's true stores are those of the target ranks, by compute_orthogonal_representation_ranks (per stack element, so the ranks bind no family); its padded widths are the split plus the widest completions",
+  "t3toolbox.backend.algebra.uniform_augmented_frames:ufv_augmented_frame": "intended: the frame's true stores are those of the target ranks, by compute_orthogonal_representation_ranks (per stack element, so the ranks bind no family); its padded widths are the split plus tucker_block and tt_block",
   "t3toolbox.backend.algebra.uniform_augmented_frames:ufv_compact_frame": "intended: the same ranks with their real slots moved to the front, so new masks",
   "t3toolbox.backend.algebra.uniform_augmented_frames:utv_align_augmented_frame": "intended: the output frame's stores new_nD and so on, the frame's own or those of the output ranks by compute_orthogonal_representation_ranks",
   "t3toolbox.backend.algebra.ut3_linalg:_corewise_inputs": "intended: both padded to one width, so new masks; the note says which",

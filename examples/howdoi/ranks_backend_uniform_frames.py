@@ -31,5 +31,5 @@ F1, movement = uniform_augmented_frames.utv_align_augmented_frame(F, project(F, 
 print(float(movement) > 0.1)
 
 empty = uniform_augmented_frames.ufv_empty_frame((10, 11, 12))  # the frame of the zero tensor
-Fz, split_z = uniform_augmented_frames.ufv_augmented_frame(empty, n, r)
+Fz, split_z = uniform_augmented_frames.ufv_augmented_frame(empty, n, r, tucker_block=6, tt_block=4)  # no old block to copy
 print(Fz[0].shape, split_z)

@@ -6,7 +6,9 @@
 
 Every rank slot of an augmented frame is ``[old block | new block]``: the old frame's supercores as given (any mask pattern,
 junk masked to zero once), then the completion, each padded to one width with its own mask. Tucker slots are
-``[Na | Ka]`` and bond slots ``[Rb | Kb]``, so the only positional fact is the split ``(Na, Rb)``.
+``[Na | Ka]`` and bond slots ``[Rb | Kb]``, so the only positional fact is the split ``(Na, Rb)``. The widths ``Ka`` and
+``Kb`` of the new blocks are given (``tucker_block``, ``tt_block``), never read from the masks: other target ranks change
+the masks, not the shapes.
 
 ``ufv_empty_frame`` is the frame of the zero tensor (``Na = 0``, ``Rb = 1``). ``ufv_augmented_frame`` is the hint-free start,
 the uniform twin of ``augmented_frames.fv_augmented_frame``: the same seeds (every store's slot-indexed rows of its keyed Gaussian
@@ -51,7 +53,7 @@ __all__ = [
 # In the signatures below a family letter (nD, nU, rL, rR, N) is a true size and the array axis written with it is padded
 # to one width (docs/type_patterns.md, section 5). The old frame's families are old_nD and so on, an alignment step's
 # output's new_nD and so on. In a block layout the padded widths are nT = Na + Ka for nD and nU, and rT = Rb + Kb for
-# rL and rR; a step's output has nT1 = Na + Ka1 and rT1 = Rb + Kb1.
+# rL and rR. A step's output has the same widths; its slots are written nT1 = Na + Ka1 and rT1 = Rb + Kb1.
 
 
 def _rank_array(
@@ -209,6 +211,10 @@ def ufv_augmented_frame(
 
         sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a group label per mode
         seed:     int = ZERO_FRAME_SEED,                                # the keyed seed streams
+
+        tucker_block:  Optional[int] = None,  # Ka, the width of the new block of the down and up stores, at least every
+                                              #   completion count there; None: the old block's, Na
+        tt_block:      Optional[int] = None,  # Kb, that of the left and right stores;                None: Rb
 ) -> Tuple[
     Annotated[
         Tuple[
@@ -228,10 +234,26 @@ def ufv_augmented_frame(
             ],
         ],
         Spec(properties='orthonormal frame if old_frame_data, squashed, tied if sharing')
-    ],  # block layout: [old block | new block] per slot, old frame as given (junk zeroed), completions real-first
+    ],  # block layout: [old block | new block] per slot, old frame as given (junk zeroed), completions real-first;
+        #   nD = nU = Na + Ka and rL = rR = Rb + Kb
     Annotated[Tuple[int, int], Spec(name='split', value='(Na, Rb)')],  # the static old-block widths
 ]:
-    """The hint-free augmented frame in block layout: the old frame in the old blocks, the completions by the hint-free convention."""
+    """The hint-free augmented frame in block layout: the old frame in the old blocks, the completions by the hint-free convention.
+
+    The widths of the result come from the old frame's widths and the two integers alone, so different target ranks give
+    arrays of one shape. A store that gains more slots than its new block is wide raises ``ValueError``. The empty frame
+    of the zero tensor has no old block to take a width from, so there the integers have to be given.
+
+    Examples
+    --------
+    >>> import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
+    >>> empty = uniform_augmented_frames.ufv_empty_frame((5, 6, 7))
+    >>> for ranks in (((1, 1, 1), (1, 1, 1, 1)), ((3, 4, 3), (1, 3, 3, 1))):
+    ...     frame, split = uniform_augmented_frames.ufv_augmented_frame(empty, *ranks, tucker_block=4, tt_block=3)
+    ...     print(split, frame[0].shape, frame[2].shape, frame[5][0].sum(axis=-1))
+    (0, 1) (3, 4, 7) (3, 4, 4, 4) [1 1 1]
+    (0, 1) (3, 4, 7) (3, 4, 4, 4) [3 4 3]
+    """
     s = match_types(ufv_augmented_frame, locals())
     d, C = s['d'], s['C']
     D0, U0, L0, R0, shape, masks = old_frame_data
@@ -258,7 +280,13 @@ def ufv_augmented_frame(
                              'structure' % name)
 
     Na, Rb = max(D0.shape[-2], U0.shape[-2]), max(L0.shape[-1], R0.shape[-1])
-    Ka, Kb = int(max(kD.max(), kU.max())), int(max(kL.max(), kR.max()))
+    Ka, Kb = Na if tucker_block is None else int(tucker_block), Rb if tt_block is None else int(tt_block)
+    for name, k, option, width in (('down', kD, 'tucker_block', Ka), ('up', kU, 'tucker_block', Ka),
+                                   ('left', kL, 'tt_block', Kb), ('right', kR, 'tt_block', Kb)):
+        if np.any(k > width):
+            raise ValueError('the %s store gains %d slots at an edge, and its new block is %s = %d wide (None: the width of '
+                             'the old block). Give a larger %s, or widen the old point first: x_old.widened(n=, r=).'
+                             % (name, k.max(), option, width, option))
     nT, rT = Na + Ka, Rb + Kb
     D0, U0, L0, R0 = ufv_masking.ufv_apply_frame_masks(old_frame_data)              # masked once
     D0, U0 = _pad_trailing(D0, (Na, N)), _pad_trailing(U0, (Rb, Na, Rb))
@@ -857,23 +885,23 @@ def utv_align_augmented_frame(
 ) -> Tuple[
     Annotated[
         Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(new_nD, N)',              real='(mnew_nD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(new_rL, new_nU, new_rR)', real='(mnew_rL[i], mnew_nU[i], mnew_rR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(new_rL, new_nD, new_rL)', real='(mnew_rL[i], mnew_nD[i], mnew_rL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(new_rR, new_nD, new_rR)', real='(mnew_rR[i], mnew_nD[i], mnew_rR[i+1])')],
+            Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnew_nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mnew_rL[i], mnew_nU[i], mnew_rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mnew_rL[i], mnew_nD[i], mnew_rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mnew_rR[i], mnew_nD[i], mnew_rR[i+1])')],
             Annotated[Tuple[int, ...], Spec(name='shape',                 value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(new_nD,)',   value='mnew_nD')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(new_nU,)',   value='mnew_nU')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(new_rL,)', value='mnew_rL')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(new_rR,)', value='mnew_rR')],
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnew_nD')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnew_nU')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mnew_rL')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mnew_rR')],
                 ],
                 Spec(name='masks')
             ],
         ],
         Spec(properties='orthonormal frame if frame_data, squashed, tied if sharing')
-    ],  # new blocks at the output widths (the counts' maxima), real-first; old blocks as given
+    ],  # at the widths of frame_data: new blocks real-first, truncation changing their masks alone; old blocks as given
     Annotated[NDArray, Spec(name='movement', shape='C')],
 ]:
     """One alignment step in block layout: the uniform twin of ``augmented_frames.tv_align_augmented_frame``."""
@@ -933,9 +961,8 @@ def utv_align_augmented_frame(
                              'per group' % (group,))
 
     k1 = tuple(np.asarray(s1) - o for s1, o in zip(out, old))                  # the output completion counts
-    Ka1, Kb1 = int(max(k1[0].max(), k1[1].max(), 0)), int(max(k1[2].max(), k1[3].max(), 0))
-    nT1, rT1 = Na + Ka1, Rb + Kb1
-    pD, pU, pL, pR = prefix_mask(k1[0], Ka1), prefix_mask(k1[1], Ka1), prefix_mask(k1[2], Kb1), prefix_mask(k1[3], Kb1)
+    Ka, Kb = nT - Na, rT - Rb                                                  # the new blocks keep their widths
+    pD, pU, pL, pR = prefix_mask(k1[0], Ka), prefix_mask(k1[1], Ka), prefix_mask(k1[2], Kb), prefix_mask(k1[3], Kb)
     mD1, mU1 = np.concatenate([mD[..., :Na], pD], -1), np.concatenate([mU[..., :Na], pU], -1)
     mL1, mR1 = np.concatenate([mL[..., :Rb], pL], -1), np.concatenate([mR[..., :Rb], pR], -1)
 
@@ -1166,7 +1193,7 @@ def _ufv_aligned_loop_kernel(
         skeleton:  StaticSkeleton,   # the rest of (old frame data, hint)
         project:   Callable,         # project(frame_data, hint) -> coordinates (module-level under jit)
         schedule:  Tuple,            # (working ranks, target ranks, sharing, seed, n_over, max_passes, alternate,
-                                     #   level_widths), hashable
+                                     #   the new blocks' widths, level_widths), hashable
         use_jit:   bool,             # True: inside jax.jit (lax loops); False: Python loops, eager
 ) -> Tuple[
     Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+(nD, N)',      real='(mnD[i], N[i])')],
@@ -1184,9 +1211,9 @@ def _ufv_aligned_loop_kernel(
     ``use_jit``; eagerly the loops are Python loops. This binding is accepted in this instance only and sets no
     precedent for other loop bodies."""
     old_frame_data, hint = rebuild_static(dynamic, skeleton)
-    working, target, sharing, seed, n_over, max_passes, alternate, level_widths = schedule
+    working, target, sharing, seed, n_over, max_passes, alternate, blocks, level_widths = schedule
     working, target = tuple(tuple(np.asarray(r) for r in ranks_) for ranks_ in (working, target))
-    frame, split = ufv_augmented_frame(old_frame_data, *working, sharing=sharing, seed=seed)
+    frame, split = ufv_augmented_frame(old_frame_data, *working, sharing, seed, *blocks)
     xnp, _, _ = get_backend(True, tree_contains_jax(frame[:4]))
     shape, masks = frame[4], frame[5]
     movements = xnp.full((max_passes,), np.nan, dtype=frame[0].dtype)
@@ -1268,7 +1295,11 @@ def ufv_aligned_augmented_frame(
     Annotated[NDArray, Spec(name='movements', shape='(passes,)')],  # the movement of each pass
 ]:
     """The aligned augmented frame in block layout, compacted to ``level_widths``: the uniform twin of
-    ``fv_aligned_augmented_frame``, which it follows in its preconditions; it takes no stack either."""
+    ``fv_aligned_augmented_frame``, which it follows in its preconditions; it takes no stack either.
+
+    Every pass runs at the widths of the old frame plus a new block of ``max(WD, WU) + oversampling`` Tucker slots (at
+    most ``N``) and ``max(WL, WR) + oversampling`` bond slots: room for the oversampled ranks of any target that fits the level.
+    So the shapes come from the widths and ``oversampling``, not from the ranks."""
     match_types(ufv_aligned_augmented_frame, locals(), notes={'old_frame_data': _NO_STACK_NOTES['old_frame']})
     for name, value in (('max_passes', max_passes), ('oversampled_passes', oversampled_passes),
                         ('oversampling', oversampling)):
@@ -1293,9 +1324,11 @@ def ufv_aligned_augmented_frame(
                              "structure" % name)
         if np.any(s > W):
             raise ValueError('a target %s store (%d) exceeds its level width %d' % (name, int(np.max(s)), W))
+    WD, WU, WL, WR = level_widths
+    blocks = min(max(WD, WU) + int(oversampling), int(D0.shape[-1])), max(WL, WR) + int(oversampling)
     no_pass = np.zeros((0,), dtype=D0.dtype)
     if max_passes == 0:                                         # the hint-free start at the target, compacted
-        start, _ = ufv_augmented_frame(old_frame_data, tucker, tt, sharing=sharing, seed=seed)
+        start, _ = ufv_augmented_frame(old_frame_data, tucker, tt, sharing, seed, *blocks)
         return ufv_compact_frame(start, level_widths), no_pass
     if all(np.array_equal(s, o) for s, o in zip(target_stores, old)):   # nothing to complete
         return ufv_compact_frame(old_frame_data, level_widths), no_pass
@@ -1306,7 +1339,7 @@ def ufv_aligned_augmented_frame(
     n_over = min(0 if same else oversampled_passes, max_passes - 1)   # the cap counts the truncating pass
     schedule = (tuple(_nested_tuple(np.asarray(r)) for r in working), (_nested_tuple(tucker), _nested_tuple(tt)),
                 None if sharing is None else tuple(sharing), int(seed), int(n_over), int(max_passes), bool(alternate),
-                level_widths)
+                blocks, level_widths)
     dynamic, skeleton = partition_static((old_frame_data, hint))
     if jitted:
         out = _jitted(_ufv_aligned_loop_kernel, (2, 3, 4, 5))(dynamic, tol, skeleton, project, schedule, True)

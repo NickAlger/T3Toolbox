@@ -151,7 +151,7 @@ class TestAPointAtHigherRanks(unittest.TestCase):
             if low != (n, r) and all(a >= b for a, b in zip(target[0] + target[1], n + r)):
                 found += 1
                 x = T3.randn(self.SHAPE, n, r)
-                yield (UT3.from_t3(x) if uniform else x), target
+                yield (UT3.from_t3(x, n=max(target[0]), r=max(target[1])) if uniform else x), target
             if found == 12:
                 return
 
@@ -197,7 +197,7 @@ class TestAPointAtHigherRanks(unittest.TestCase):
         with self.assertWarnsRegex(RuntimeWarning, 'T3BasePoint.augmented: ' + says):
             self.assertEqual(bvf.T3BasePoint.augmented(x, *asked).to_t3().ranks, used)
         with self.assertWarnsRegex(RuntimeWarning, 'UT3BasePoint.augmented: ' + says):
-            y = ubv.UT3BasePoint.augmented(UT3.from_t3(x), *asked)[0].to_ut3()
+            y = ubv.UT3BasePoint.augmented(UT3.from_t3(x), *asked, tucker_block=3, tt_block=3)[0].to_ut3()
         self.assertEqual((tuple(y.tucker_ranks), tuple(y.tt_ranks)), used)
         with self.assertWarnsRegex(RuntimeWarning, 'fv_aligned_augmented_frame: ' + says):
             f, _ = bvf.fv_aligned_augmented_frame(frame, *asked, hint, M.project_ambient)

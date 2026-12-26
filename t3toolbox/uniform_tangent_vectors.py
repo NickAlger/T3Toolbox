@@ -1270,6 +1270,9 @@ class UT3BasePoint(common.ExplicitEquality):
 
             sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
             seed:     int = ZERO_FRAME_SEED,                                # the keyed seed streams of the completions
+
+            tucker_block:  Optional[int] = None,  # the width of the new block of every down and up slot; None: min(x_old.n, N)
+            tt_block:      Optional[int] = None,  # that of every left and right slot;                    None: x_old.r
     ) -> Tuple[
         Annotated[
             'UT3BasePoint',
@@ -1283,9 +1286,16 @@ class UT3BasePoint(common.ExplicitEquality):
         Every rank slot is ``[old block | new block]``: ``x_old``'s own frame as its orthogonal representation gives
         it, then the completion, each with its own mask (gappy patterns are fine). The centers are ``x_old``'s in the
         old blocks, zero elsewhere. The split ``(Na, Rb)`` -- the old block's Tucker and bond widths -- is what
-        :py:meth:`UT3Tangent.align_augmented` needs. Target ranks may vary per stack element. ``x_old`` keeps
-        its ranks, minimal or not; one that is structurally zero is the zero tensor (empty frame). Ranks that no manifold has are
-        lowered to the nearest, with a warning.
+        :py:meth:`UT3Tangent.align_augmented` needs.
+
+        The new blocks are as wide as the old ones, whatever the ranks, unless ``tucker_block`` or ``tt_block`` says
+        otherwise: the ranks change the masks and not the shapes. A store that gains more slots than its block is wide
+        raises ``ValueError``; give a larger block, or widen ``x_old`` first
+        (:py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.widened`).
+
+        Target ranks may vary per stack element. ``x_old`` keeps its ranks, minimal or not; one that is
+        structurally zero is the zero tensor (empty frame). Ranks that no manifold has are lowered to the nearest, with a
+        warning.
 
         The completions use the same Gaussian, slot-indexed seeds as the ragged twin, so a start is a function of the
         old frame's representation, slot signs included. The uniform and ragged representations of one point can
@@ -1303,12 +1313,16 @@ class UT3BasePoint(common.ExplicitEquality):
         >>> p, split = ubv.UT3BasePoint.augmented(x_old, (3, 4, 3), (1, 3, 3, 1))
         >>> split, p.frame.down_ranks.tolist(), bool(p.frame.is_orthogonal()), bool(p.to_ut3().allclose(x_old))
         ((2, 2), [3, 4, 3], True, True)
+        >>> print(p.frame.down_tucker_supercore.shape, p.frame.left_tt_supercore.shape)     # 2 + 2 Tucker slots, 2 + 2 bond slots
+        (3, 4, 6) (3, 4, 4, 4)
         """
         match_types(UT3BasePoint.augmented, locals(), notes=_X_OLD_NOTES)
         old_frame, old_centers = _old_base_point_data(x_old, sharing, 'UT3BasePoint.augmented')
         tucker_ranks, tt_ranks = _manifold_ranks(x_old.shape, tucker_ranks, tt_ranks, x_old.stack_shape, sharing, 'UT3BasePoint.augmented')
-        frame, split = uniform_augmented_frames.ufv_augmented_frame(old_frame, tucker_ranks, tt_ranks, sharing=sharing,
-                                                              seed=seed)
+        nD, _, rL, _ = masking.ufv_frame_widths(x_old.N, x_old.n, x_old.r)      # x_old's frame's; the zero tensor's is empty
+        frame, split = uniform_augmented_frames.ufv_augmented_frame(
+            old_frame, tucker_ranks, tt_ranks, sharing=sharing, seed=seed,
+            tucker_block=nD if tucker_block is None else tucker_block, tt_block=rL if tt_block is None else tt_block)
         old_masks = None if old_centers is None else masking.ufv_coordinate_masks(old_frame[5])
         return UT3BasePoint(_frame_of(frame), uniform_augmented_frames.ufv_augmented_centers(old_centers, old_masks,
                                                                                        frame)), split
@@ -2225,23 +2239,23 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         Annotated[
             'UT3Frame',
             Spec(properties='orthonormal frame'),
-            Spec(name='down_tucker_supercore',  shape='(d,)+C+(new_nD, N)',              real='(mnew_nD[i], N[i])'),
-            Spec(name='up_tt_supercore',        shape='(d,)+C+(new_rL, new_nU, new_rR)', real='(mnew_rL[i], mnew_nU[i], mnew_rR[i+1])'),
-            Spec(name='left_tt_supercore',      shape='(d,)+C+(new_rL, new_nD, new_rL)', real='(mnew_rL[i], mnew_nD[i], mnew_rL[i+1])'),
-            Spec(name='right_tt_supercore',     shape='(d,)+C+(new_rR, new_nD, new_rR)', real='(mnew_rR[i], mnew_nD[i], mnew_rR[i+1])'),
+            Spec(name='down_tucker_supercore',  shape='(d,)+C+(nD, N)',      real='(mnew_nD[i], N[i])'),
+            Spec(name='up_tt_supercore',        shape='(d,)+C+(rL, nU, rR)', real='(mnew_rL[i], mnew_nU[i], mnew_rR[i+1])'),
+            Spec(name='left_tt_supercore',      shape='(d,)+C+(rL, nD, rL)', real='(mnew_rL[i], mnew_nD[i], mnew_rL[i+1])'),
+            Spec(name='right_tt_supercore',     shape='(d,)+C+(rR, nD, rR)', real='(mnew_rR[i], mnew_nD[i], mnew_rR[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.down_mask',        tags='HOST bool', shape='(d,)+C+(new_nD,)',   value='mnew_nD'),
-            Spec(name='masks.up_mask',          tags='HOST bool', shape='(d,)+C+(new_nU,)',   value='mnew_nU'),
-            Spec(name='masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(new_rL,)', value='mnew_rL'),
-            Spec(name='masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(new_rR,)', value='mnew_rR')
+            Spec(name='masks.down_mask',        tags='HOST bool', shape='(d,)+C+(nD,)',   value='mnew_nD'),
+            Spec(name='masks.up_mask',          tags='HOST bool', shape='(d,)+C+(nU,)',   value='mnew_nU'),
+            Spec(name='masks.frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rL,)', value='mnew_rL'),
+            Spec(name='masks.frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rR,)', value='mnew_rR')
         ],  # the aligned frame, block layout, new blocks real-first, at the output ranks and the same padded widths
         Annotated[NDArray, Spec(name='movement', shape='C')],
     ]:
         """One alignment step of this tangent's block-layout augmented frame: the uniform twin of
         :py:meth:`T3Tangent.align_augmented <t3toolbox.tangent_vectors.T3Tangent.align_augmented>`. The old blocks
         are the leading ``split = (Na, Rb)`` slots (:py:meth:`UT3BasePoint.augmented` returns it); the new blocks come out
-        real-first at the output counts' widths. It works on block-layout frames only; a compacted frame (the loop
-        twin's output) has no split. See :doc:`/aligned_augmented_frame`.
+        real-first at the widths they had, and lower output ranks change their masks only. It works on block-layout
+        frames only; a compacted frame (the loop twin's output) has no split. See :doc:`/aligned_augmented_frame`.
 
         Examples
         --------
@@ -2643,9 +2657,9 @@ def ufv_aligned_augmented_frame(
       split.
       This function returns the frame COMPACTED to ``level_widths``: real slots first, prefix masks. That is the
       structure of the frame ``ut3_orthogonal_representations`` gives a point padded to that level, so Newton can
-      start from it without recompiling. The level of a uniform T3 at ranks ``n``, ``r`` with padded mode size ``N``
-      is ``ufv_frame_widths(N, max(n), max(r))``
-      (:py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_frame_widths`).
+      start from it without recompiling. The level of a uniform T3 ``x`` is ``ufv_frame_widths(x.N, x.n, x.r)``
+      (:py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_frame_widths`). The target ranks must fit it. No width depends
+      on the ranks: inside, the new blocks are as wide as the level plus ``oversampling``.
     - ``project(frame, hint)`` receives a :py:class:`UT3Frame` and returns a :py:class:`UT3Tangent` there; for a
       ``UniformTuckerTensorTrain`` hint, ``MANIFOLD.project_ambient``.
     - Returns ``(frame, movements)``: the aligned frame and one movement per pass run. The old point at the new frame

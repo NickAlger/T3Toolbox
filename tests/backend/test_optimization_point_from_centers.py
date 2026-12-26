@@ -171,7 +171,7 @@ def _padded_problem(labels, kind, layer):
     ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0)
     ufit, start = F.uniform(fit, ux0, labels)
     junk = ufit.with_(geom=_UniformJunkCarriers.from_point(ux0.data, labels))
-    old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=ux0.N).data
+    old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=ux0.N, n=ux0.n, r=ux0.r).data
 
     def dense(xc):
         B, G, shape_, masks = ufit.geom.point_data(xc)
