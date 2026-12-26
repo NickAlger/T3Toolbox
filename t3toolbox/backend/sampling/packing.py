@@ -81,7 +81,7 @@ Pack, sample, unpack. A tensor of mode sizes ``(4, 5, 6)``, its uniform twin pad
 >>> ww_packed = packing.pack_vectors(ww)
 >>> print(packing.form_of(ww), packing.form_of(ww_packed), ww_packed.shape)
 ragged uniform (3, 7, 6)
->>> z = packing.unpack_vectors(ut3_probe(ux.data, ww_packed), x.shape)    # sample packed, unpack the output
+>>> z = packing.unpack_vectors(ut3_probe(ux.apply_masks().supercores, ww_packed), x.shape)    # sample packed, unpack the output
 >>> print([zi.shape for zi in z], all(bool(np.allclose(a, b)) for a, b in zip(z, x.probe(ww))))
 [(7, 4), (7, 5), (7, 6)] True
 """
@@ -448,7 +448,7 @@ def _notes(
         jets:        bool = True,                   # False: the function takes no jet shape (an ambient transpose)
         order:       Any = (),                      # the jet shape as given: the packer of uniform input jets is told its len_P
         c_per_mode:  bool = True,                   # False: c has no mode axis (apply, entries)
-        **values:    Any,                           # argument -> as given: the point or the frame ('x', 'frame', 'data'), then
+        **values:    Any,                           # argument -> as given: the point or the frame ('x', 'cores', 'frame', 'data'), then
                                                     #   'coordinates', 'core_directions', 'centers' and the per-mode 'ww', 'c',
                                                     #   'index'
 ) -> Dict[str, str]:  # argument -> the sentence its refusal ends with: the way out
@@ -460,10 +460,10 @@ def _notes(
     point's padded widths on the uniform layer; an index numpy's rule; ragged input jets otherwise the rule of their
     axes.'''
     notes = {}
-    point = next((values[k] for k in ('x', 'frame', 'data') if k in values), None)
+    point = next((values[k] for k in ('x', 'cores', 'frame', 'data') if k in values), None)
     held = lambda value: isinstance(value, (tuple, list)) and len(value) > 0
     for name, value in values.items():
-        if name in ('x', 'frame', 'data'):
+        if name in ('x', 'cores', 'frame', 'data'):
             kind = 'frame' if name == 'frame' else 'point'
             if not held(value):
                 continue
@@ -476,6 +476,9 @@ def _notes(
                 notes[name] = ("A uniform %s's stores are supercores, one array each: stack padded slices with "
                                "np.stack(...); a ragged %s (tuples of cores) is the ragged layer's: call %s, or "
                                "convert it whole with %s." % (kind, kind, twin, _CONVERTERS[kind, 'uniform']))
+            elif layer == 'uniform' and twin is not None and len(value) == len(stores) + 2:     # the whole .data of an object with masks
+                notes[name] = ('This function takes the supercores alone, with every slot real: for a %s with masks, %s of its .data.'
+                               % (kind, 'ufv_masking.ufv_apply_frame_masks' if kind == 'frame' else 'ut3_masking.ut3_apply_masks'))
         elif name in ('coordinates', 'core_directions', 'centers'):
             if not held(value):
                 continue
@@ -483,7 +486,7 @@ def _notes(
                 notes[name] = ('Each part is a tuple or a list of d arrays, one per mode: for d arrays of one shape '
                                'pass tuple(...) of the part.')
             elif layer == 'uniform' and any(isinstance(part, (tuple, list)) for part in value) and held(point):
-                frame = len(point) == 6
+                frame = 'frame' in values
                 widths = dict(N=np.shape(point[0])[-1], nD=np.shape(point[0])[-2],
                               nU=np.shape(point[1 if frame else 0])[-2], rL=np.shape(point[2 if frame else 1])[-3],
                               rR=np.shape(point[3 if frame else 1])[-3])

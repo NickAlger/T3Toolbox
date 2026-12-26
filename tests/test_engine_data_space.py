@@ -764,7 +764,7 @@ class TestAHeldSeedIsNotWeighted(unittest.TestCase):
                 'ragged hessian': lambda: getattr(module, 't3_%s_corewise_hessian' % kind)(self.x.data, sample, c, cd,
                                                                                            **o),
                 'uniform hessian': lambda: getattr(ut3_sampling, 'ut3_%s_corewise_hessian' % kind)(
-                    u.data, packed_sample, packed_c, ucd, **o),
+                    u.supercores, packed_sample, packed_c, ucd, **o),
             }
             words = {'held w_tilde': 'the held w_tilde',          # the engine; a Hessian's parse: c has an axis too many
                      'ragged hessian': r'^t3_%s_corewise_hessian: c(\[0\])? has shape \(.*\): \d+ axes, where its '

@@ -29,8 +29,6 @@ import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ut3_operations as uops
-import t3toolbox.backend.sampling.ut3_sampling as ut3s
-import t3toolbox.backend.sampling.utv_sampling as utvs
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
@@ -786,8 +784,7 @@ def _indicator(rows, left, middle, right, shape, N):
 
 class TestTransposeOutputHygiene(unittest.TestCase):
     """S0c: every uniform transpose that holds the frame's / point's masks returns its padding as exact zeros. Per
-    face (probe, apply, entries; the tangent transposes ``utv_*_transpose`` and the corewise ones
-    ``ut3_*_corewise_transpose``), over default and forced padding, C stacks (multi-axis), a tangent stack K, both
+    face (probe, apply, entries; the methods ``UT3Frame.*_transpose`` and ``UniformTuckerTensorTrain.*_corewise_transpose``), over default and forced padding, C stacks (multi-axis), a tangent stack K, both
     ``sum_over_samples``, a varying-rank C stack and a non-minimal frame:
 
     (a) the exact output masks, derived from the RAGGED frame's / point's core shapes (not from any uniform
@@ -797,7 +794,7 @@ class TestTransposeOutputHygiene(unittest.TestCase):
     (c) every padded slot is exactly zero;
     (d) garbage (``1e6 * (1 - mask)``) in the frame's / point's padding leaves the whole output unchanged.
 
-    Without the masks (the engine's on entry and exit, and the tangent faces' own re-mask), (c) fails: the negative
+    Without the masks of the methods, on entry and on exit, (c) fails: the negative
     control, so that (c) and (d) cannot pass vacuously. Together (b) and (c) pin the effective output mask exactly
     wherever the real value is nonzero."""
 
@@ -831,11 +828,9 @@ class TestTransposeOutputHygiene(unittest.TestCase):
                     self.assertLess(float(np.abs(real - block).max(initial=0.0)), 1e-12 * scale, 'real block')
 
     def _assert_needs_the_masks(self, op, dirty, ind):
-        """The negative control: with every mask removed -- the engine's entry masks (``_UNIFORM_MASKS`` emptied), its
-        exit mask (``_mask_variable`` the identity) and the tangent faces' own re-mask -- (c) fails on the garbage."""
-        identity = lambda name, value, setting: value
-        with unittest.mock.patch.object(sampling_variables, '_UNIFORM_MASKS', {}), \
-                unittest.mock.patch.object(sampling_variables, '_mask_variable', identity), \
+        """The negative control: where the method masks nothing, neither on entry nor on exit, (c) fails on the garbage."""
+        with unittest.mock.patch.object(ut3_masking, 'ut3_apply_masks', lambda x: tuple(x[:2])), \
+                unittest.mock.patch.object(ufv_masking, 'ufv_apply_frame_masks', lambda frame: tuple(frame[:4])), \
                 unittest.mock.patch.object(ufv_masking, 'ufv_apply_coordinates_masks', lambda c, shape, masks: tuple(c)):
             unmasked = op(dirty)
         with self.assertRaisesRegex(AssertionError, 'padding not zero'):
@@ -848,7 +843,7 @@ class TestTransposeOutputHygiene(unittest.TestCase):
             tree = tree[k]
         return tree
 
-    # -- the tangent transposes (utv_*_transpose) -------------------------------------------------------------
+    # -- the tangent transposes (UT3Frame.*_transpose) --------------------------------------------------------
     def _frames(self):
         """(label, uniform frame, the ragged frame(s) it represents)."""
         np.random.seed(7)
@@ -870,20 +865,20 @@ class TestTransposeOutputHygiene(unittest.TestCase):
         return cases
 
     def _tangent_wrappers(self, shape, N, C, K):
-        """(name, uniform face, ragged face, residual) -- each face a function of (frame data, sum_over_samples); the
+        """(name, uniform face, ragged face, residual) -- each face a function of (frame, or its data if ragged, sum_over_samples); the
         uniform faces take the sample and the probe residual packed to the frame's ``N``."""
         ww, index = self._vectors(shape, 9), self._index(shape)
         np.random.seed(13)
         S = self._W + tuple(K) + tuple(C)
         z = [np.random.randn(*(S + (n,))) for n in shape]
         c = np.random.randn(*S)
-        ww_u, z_u = packing.pack_vectors(ww, N=N), packing.pack_vectors(z, N=N)
+        ww_u, z_u = ut3.PackedVectors.pack(ww, N=N), ut3.PackedVectors.pack(z, N=N)
         return [
-            ('probe', lambda f, s: utvs.utv_probe_transpose(f, ww_u, z_u, sum_over_samples=s),
+            ('probe', lambda f, s: f.probe_transpose(ww_u, z_u, sum_over_samples=s).coordinates,
              lambda f, r, s: bprobing.tv_probe_transpose(f, ww, r, sum_over_samples=s), z),
-            ('apply', lambda f, s: utvs.utv_apply_transpose(f, ww_u, c, sum_over_samples=s),
+            ('apply', lambda f, s: f.apply_transpose(ww_u, c, sum_over_samples=s).coordinates,
              lambda f, r, s: bapply.tv_apply_transpose(f, ww, r, sum_over_samples=s), c),
-            ('entries', lambda f, s: utvs.utv_entries_transpose(f, index, c, sum_over_samples=s),
+            ('entries', lambda f, s: f.entries_transpose(index, c, sum_over_samples=s).coordinates,
              lambda f, r, s: bentries.tv_entries_transpose(f, tuple(index), r, sum_over_samples=s), c),
         ]
 
@@ -899,13 +894,13 @@ class TestTransposeOutputHygiene(unittest.TestCase):
             tabs = [_ragged_frame_ranks(f) for f in rframes]
             sizes = (uframe.nD, uframe.nU, uframe.rL, uframe.rR)
             gauge_C = [_stacked_prefix([t[fam] for t in tabs], C, sizes[fam]) for fam in range(4)]
-            dirty_frame = _corrupt(uframe, _GARBAGE).data
+            dirty_frame = _corrupt(uframe, _GARBAGE)
             elements = uframe.to_t3frame()
             for K in [(), (3,)]:
                 for name, op, ragged, res in self._tangent_wrappers(uframe.shape, uframe.N, C, K):
                     for sop in (True, False):
                         with self.subTest(case=label, K=K, op=name, sum_over_samples=sop):
-                            out = op(uframe.data, sop)
+                            out = op(uframe, sop)
                             K_new = tuple(K) if sop else self._W + tuple(K)
                             exp = tuple(_bc_over_K(m, K_new) for m in gauge_C)
                             read = ufv_masking.ufv_coordinate_masks_over_stack(uframe.data[5], C, K_new + C)
@@ -922,7 +917,7 @@ class TestTransposeOutputHygiene(unittest.TestCase):
                                 K_new, C)
                             self._assert_needs_the_masks(lambda f: op(f, sop), dirty_frame, ind)
 
-    # -- the corewise transposes (ut3_*_corewise_transpose) ---------------------------------------------------
+    # -- the corewise transposes (*_corewise_transpose) --------------------------------------------------------
     def _points(self):
         """(label, uniform point, the ragged point(s) it represents)."""
         np.random.seed(8)
@@ -942,20 +937,20 @@ class TestTransposeOutputHygiene(unittest.TestCase):
         return cases
 
     def _corewise_wrappers(self, shape, N, C, K):
-        """(name, uniform face, ragged face, residual) -- each face a function of (point data, sum_over_samples); the
+        """(name, uniform face, ragged face, residual) -- each face a function of (point, or its data if ragged, sum_over_samples); the
         uniform faces take the sample and the probe residual packed to the point's ``N``."""
         ww, index = self._vectors(shape, 9), self._index(shape)
         np.random.seed(14)
         S = self._W + tuple(K) + tuple(C)
         z = [np.random.randn(*(S + (n,))) for n in shape]
         c = np.random.randn(*S)
-        ww_u, z_u = packing.pack_vectors(ww, N=N), packing.pack_vectors(z, N=N)
+        ww_u, z_u = ut3.PackedVectors.pack(ww, N=N), ut3.PackedVectors.pack(z, N=N)
         return [
-            ('probe', lambda d, s: ut3s.ut3_probe_corewise_transpose(d, ww_u, z_u, sum_over_samples=s),
+            ('probe', lambda x, s: x.probe_corewise_transpose(ww_u, z_u, sum_over_samples=s).coordinates,
              lambda x, r, s: bprobing.t3_probe_corewise_transpose(x, ww, r, sum_over_samples=s), z),
-            ('apply', lambda d, s: ut3s.ut3_apply_corewise_transpose(d, ww_u, c, sum_over_samples=s),
+            ('apply', lambda x, s: x.apply_corewise_transpose(ww_u, c, sum_over_samples=s).coordinates,
              lambda x, r, s: bapply.t3_apply_corewise_transpose(x, ww, r, sum_over_samples=s), c),
-            ('entries', lambda d, s: ut3s.ut3_entries_corewise_transpose(d, index, c, sum_over_samples=s),
+            ('entries', lambda x, s: x.entries_corewise_transpose(index, c, sum_over_samples=s).coordinates,
              lambda x, r, s: bentries.t3_entries_corewise_transpose(x, tuple(index), r, sum_over_samples=s), c),
         ]
 
@@ -964,22 +959,22 @@ class TestTransposeOutputHygiene(unittest.TestCase):
             C = tuple(xu.stack_shape)
             tk_C = _stacked_prefix([list(x.tucker_ranks) for x in xs], C, xu.n)       # (d,)+C+(n,)
             tt_C = _stacked_prefix([list(x.tt_ranks) for x in xs], C, xu.r)           # (d+1,)+C+(r,)
-            dirty_data = _corrupt(xu, _GARBAGE).data
+            dirty_point = _corrupt(xu, _GARBAGE)
             elements = xu.to_t3()
             for K in [(), (3,)]:
                 for name, op, ragged, res in self._corewise_wrappers(xu.shape, xu.N, C, K):
                     for sop in (True, False):
                         with self.subTest(case=label, K=K, op=name, sum_over_samples=sop):
-                            out = op(xu.data, sop)
+                            out = op(xu, sop)
                             lead = tuple(K) if sop else self._W + tuple(K)                # the output's extra stack
                             tk, tt = _bc_over_K(tk_C, lead), _bc_over_K(tt_C, lead)
                             ind = _indicator(tk, tt[:-1], tk, tt[1:], xu.shape, xu.N)     # (a) the point's masks
-                            self._assert_hygiene(out, ind, op(dirty_data, sop))           # (c), (d)
+                            self._assert_hygiene(out, ind, op(dirty_point, sop))           # (c), (d)
                             self._assert_real_block(                                      # (b)
                                 out, lambda cc: ragged(self._element(elements, cc).data,
                                                        self._residual_element(res, len(self._W) + len(K), cc), sop),
                                 lead, C)
-                            self._assert_needs_the_masks(lambda d: op(d, sop), dirty_data, ind)
+                            self._assert_needs_the_masks(lambda x: op(x, sop), dirty_point, ind)
 
 
 if __name__ == '__main__':

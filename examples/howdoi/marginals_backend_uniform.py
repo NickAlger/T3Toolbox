@@ -12,6 +12,7 @@ import t3toolbox as t3t
 from t3toolbox.backend.algebra import t3_operations, ut3_conversions, ut3_linalg, utv_operations
 from t3toolbox.backend.sampling import ut3_sampling
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra.ut3_masking import ut3_apply_masks
 
 np.random.seed(0)
 x_object = t3t.UniformTuckerTensorTrain.from_t3(
@@ -19,7 +20,7 @@ x_object = t3t.UniformTuckerTensorTrain.from_t3(
 x = x_object.data  # (tucker_supercore, tt_supercore, shape, masks)
 X = ut3_to_dense(x)
 
-print(np.isclose(ut3_sampling.ut3_full_sum(x), X.sum()))
+print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(x)), X.sum()))
 
 ws = [np.random.rand(N) for N in X.shape]
 d, N = x[0].shape[0], x[0].shape[-1]
@@ -28,7 +29,7 @@ for i, w in enumerate(ws):
     padded[i, :len(w)] = w
 B = x[0] * padded.reshape((d,) + (1,) * (x[0].ndim - 2) + (N,))  # broadcast over any stack and the rank axis n
 xw = (B,) + x[1:]
-print(np.isclose(ut3_sampling.ut3_full_sum(xw), np.einsum('ijk,i,j,k->', X, *ws)))
+print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(xw)), np.einsum('ijk,i,j,k->', X, *ws)))
 
 W = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.from_canonical([w[None, :] for w in ws])).data  # rank-1 weights
@@ -42,7 +43,7 @@ frame = point.data                                     # (down, up, left, right,
 u = t3t.MANIFOLD.randn(point).coordinates              # (tucker_coordinates, tt_coordinates)
 U = ut3_to_dense(utv_operations.utv_to_ut3(frame, u))
 
-print(np.isclose(ut3_sampling.ut3_full_sum(utv_operations.utv_to_ut3(frame, u)), U.sum()))
+print(np.isclose(ut3_sampling.ut3_full_sum(ut3_apply_masks(utv_operations.utv_to_ut3(frame, u))), U.sum()))
 
 integral = np.einsum('ijk,i,j,k->', U, *ws)
 t = utv_operations.utv_to_ut3(frame, u)

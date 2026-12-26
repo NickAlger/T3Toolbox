@@ -95,7 +95,7 @@ A tensor fitted to ``line3`` and ``y3`` lives in the rescaled mode coordinates; 
 gives it back in the original ones (its docstring has the example).
 """
 import numbers
-from typing import Annotated, Any, Dict, List, Sequence, Tuple, Union
+from typing import Annotated, Any, List, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -875,43 +875,22 @@ def t3_unscale_modes(
     >>> print([B.shape for B in x[0]] == [B.shape for B in x_fitted[0]])    # the ranks stay
     True
     """
-    match_types(t3_unscale_modes, locals(), notes={**jets._ragged_notes(scales=scales), **_layer_note(x, 2, (
-        "t3_unscale_modes is the ragged layer's function: x is a TuckerTensorTrain's .data (tuples of cores); for a "
-        "uniform tensor's .data call ut3_unscale_modes."))})
+    match_types(t3_unscale_modes, locals(), notes={**jets._ragged_notes(scales=scales), **packing._notes('ragged', 'data_preparation.ut3_unscale_modes', x=x)})
     tucker_cores, tt_cores = x
     xnp, _, _ = get_backend(False, tree_contains_jax((tucker_cores, scales)))   # once, over the arrays that meet
     return tuple(_scaled(B_Cio, s_o, xnp) for B_Cio, s_o in zip(tucker_cores, scales)), tuple(tt_cores)
 
 
 def ut3_unscale_modes(
-        x: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Sequence[int], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
+        cores: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
         ],  # fitted in rescaled mode coordinates
-        scales: Annotated[NDArray, Spec(shape='(d,)+(N,)', real='(N[i],)')],  # packed to the supercores' N
-) -> Annotated[
-    Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-        Annotated[Sequence[int], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
-            ],
-            Spec(name='masks')
-        ],
-    ],
-    Spec(properties='minimal ranks if x, prefix masks if x, squashed if x')
-]:  # the Tucker supercore's last axis scaled; the rest as given
+        scales: Annotated[NDArray, Spec(shape='(d,)+(N,)')],  # packed
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)')],
+    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)')],
+]:  # the Tucker supercore's last axis scaled; the TT supercore as given
     """A uniform Tucker tensor train fitted in rescaled mode coordinates, in the original mode coordinates.
 
     The uniform twin of :py:func:`t3_unscale_modes`: the last axis of the Tucker supercore is multiplied by
@@ -919,38 +898,27 @@ def ut3_unscale_modes(
     :py:func:`probe_rescale_modes` or :py:func:`apply_rescale_modes`, packed: one array ``(d, N)``
     (:py:func:`~t3toolbox.backend.sampling.packing.pack_vectors` ``(scales, N)``, ``N`` the supercore's width).
 
-    The ranks do not change: the masks and the shape are returned as given.
-
-    **Masking.** The scales (beyond each mode's size ``Ni``) and the Tucker supercore (beyond its rank and its mode
-    sizes, by the masks and the shape it holds) are masked before anything is computed. The TT supercore is returned
-    with its real slots as given and masked (the left bonds and the down mask).
-
-    **What is checked.** ``x`` is a uniform tensor's ``.data``: its TT supercore one array (a ``TypeError``), and
-    the TT supercore, the mode sizes and the two masks of the shapes its Tucker supercore gives (a ``ValueError``
-    naming the part). ``scales`` is one array of shape ``(d, N)`` (a tuple or a list: a ``TypeError``; another shape:
-    a ``ValueError``); the scales beyond each mode's size are padding, and read as such.
+    Every slot is real here. For a uniform tensor with masks, mask the supercores (``ut3_masking.ut3_apply_masks``): what the scales hold beyond a
+    mode's size then meets zeros. The masks and the mode sizes stay.
 
     Parameters
     ----------
-    x: tuple
-        The ``.data`` of the uniform tensor fitted in the rescaled mode coordinates:
-        ``(tucker_supercore, tt_supercore, shape, masks)``.
+    cores: tuple
+        The supercores of the uniform tensor fitted in the rescaled mode coordinates, ``(tucker_supercore, tt_supercore)``.
     scales: NDArray
         Packed, shape ``(d, N)``: one scale per mode coordinate.
 
     Returns
     -------
     tuple
-        ``(tucker_supercore, tt_supercore, shape, masks)``: the same tensor as a function of the original
-        coordinates.
+        ``(tucker_supercore, tt_supercore)``: the same tensor as a function of the original coordinates.
 
     Raises
     ------
     TypeError
-        If ``x`` is ragged, or its TT supercore or ``scales`` is not one array.
+        If ``cores`` is ragged, or ``scales`` is not one array.
     ValueError
-        If a part of ``x`` does not have the shape its Tucker supercore gives, or ``scales`` is not of shape
-        ``(d, N)``.
+        If the two supercores do not fit together, or ``scales`` is not of shape ``(d, N)``.
 
     See Also
     --------
@@ -969,50 +937,21 @@ def ut3_unscale_modes(
     >>> shape = (4, 5, 6)
     >>> x = t3_constructors.t3_corewise_randn(shape, (2, 3, 2), (1, 2, 2, 1))
     >>> scales = [10.0 ** np.random.randn(N) for N in shape]
-    >>> ux = ut3_conversions.t3_to_ut3(x)                           # the uniform .data of the same tensor
-    >>> ux_original = prep.ut3_unscale_modes(ux, packing.pack_vectors(scales, N=6))
-    >>> print(ux_original[0].shape, ux_original[2])                 # (d, n, N), and the mode sizes
-    (3, 3, 6) (4, 5, 6)
-    >>> x_original = prep.t3_unscale_modes(x, scales)         # the ragged function, for comparison
-    >>> dense = ut3_conversions.ut3_to_dense(ux_original)
+    >>> *cores, mode_sizes, masks = ut3_conversions.t3_to_ut3(x)    # its padding is zero: masked already
+    >>> cores_original = prep.ut3_unscale_modes(cores, packing.pack_vectors(scales, N=6))
+    >>> print(cores_original[0].shape)                              # (d, n, N)
+    (3, 3, 6)
+    >>> x_original = prep.t3_unscale_modes(x, scales)               # the ragged function, for comparison
+    >>> dense = ut3_conversions.ut3_to_dense((*cores_original, mode_sizes, masks))
     >>> print(bool(np.allclose(dense, t3_conversions.t3_to_dense(x_original))))
     True
     """
-    s = match_types(ut3_unscale_modes, locals(),
-                    notes={'scales': packing._packed_note(scales) if packing._is_packed_vectors(scales) else
-                                     "One scale per mode coordinate, packed to the supercores' N: pack them with "
-                                     'packing.pack_vectors(scales, N=N).',
-                           **_layer_note(x, 4, "ut3_unscale_modes is the uniform layer's function: x is a "
-                                               "UniformTuckerTensorTrain's .data (supercores); for a ragged tensor's "
-                                               '.data call t3_unscale_modes.')})
-    tucker_supercore, tt_supercore, shape, masks = x
+    match_types(ut3_unscale_modes, locals(),
+                notes={**packing._notes('uniform', 'data_preparation.t3_unscale_modes', cores=cores),
+                       'scales': packing._packed_note(scales) if packing._is_packed_vectors(scales) else
+                                 "One scale per mode coordinate, packed to the supercores' N: pack them with packing.pack_vectors(scales, N=N)."})
+    tucker_supercore, tt_supercore = cores
     xnp, _, _ = get_backend(True, tree_contains_jax((tucker_supercore, scales)))
-    d, N = s['d'], s.pads['x']['N']
-    down, left = (np.asarray(mask, dtype=bool) for mask in masks)       # host: (d,)+C+(n,), (d+1,)+C+(r,)
-    mode_mask_dN = np.arange(N)[None, :] < np.asarray(shape)[:, None]                   # host: the real coordinates
-    mode_mask = mode_mask_dN.reshape((d,) + (1,) * (tucker_supercore.ndim - 2) + (N,))
-    scales_dN = _selected(scales, mode_mask_dN)                                         # masked, then cast
-    tucker_supercore = _selected(tucker_supercore, down[..., None] & mode_mask)
-    tt_supercore = _selected(tt_supercore, left[:-1, ..., None, None] & down[..., None, :, None]
-                             & left[1:, ..., None, None, :])
-    dtype = _lowest_precision_dtype(xnp, tucker_supercore, scales_dN)
-    scales_dCnN = xnp.asarray(scales_dN, dtype=dtype).reshape((d,) + (1,) * (tucker_supercore.ndim - 2) + (N,))
-    return xnp.asarray(tucker_supercore, dtype=dtype) * scales_dCnN, tt_supercore, shape, masks
-
-
-def _layer_note(
-        x:      Any,  # a tensor's .data, as given
-        parts:  int,  # how many parts this layer's .data has: ragged 2, uniform 4
-        note:   str,  # the way out
-) -> Dict[str, str]:  # {'x': note} where x has the other layer's number of parts, else {}
-    return {'x': note} if isinstance(x, tuple) and len(x) in (2, 4) and len(x) != parts else {}
-
-
-def _selected(
-        x:     Annotated[NDArray, Spec(shape='S')],                     # an array of the uniform layout
-        mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='~S')],
-) -> Annotated[NDArray, Spec(shape='S')]:  # x, masked: x's dtype and array module
-    '''``x`` masked, on ``x``'s own array module: nothing is promoted or moved.'''
-    xnp, _, _ = get_backend(False, is_jax_ndarray(x))
-    x = xnp.asarray(x)
-    return xnp.where(mask, x, xnp.zeros((), dtype=x.dtype))
+    dtype = _lowest_precision_dtype(xnp, tucker_supercore, scales)
+    scales_dCnN = xnp.asarray(scales, dtype=dtype).reshape(scales.shape[:1] + (1,) * (tucker_supercore.ndim - 2) + scales.shape[1:])
+    return xnp.asarray(tucker_supercore, dtype=dtype) * scales_dCnN, tt_supercore

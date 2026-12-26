@@ -546,7 +546,8 @@ class TestUniformPlainKindsTwoHole(unittest.TestCase):
         rng = np.random.default_rng(91)
         W = 7
         for kind in _PLAIN_KINDS:
-            hess = _PLAIN_UNIFORM[kind]
+            hess = lambda x, s, c, D: ut3mask.ut3_apply_masks(_PLAIN_UNIFORM[kind](
+                ut3mask.ut3_apply_masks(x), s, c, ut3mask.ut3_apply_masks(D + x[2:])) + x[2:])         # as the frontend calls it
             ragged_hess = _plain_ragged_hessian(kind)
             for name in _CASES:
                 for K in _KS:

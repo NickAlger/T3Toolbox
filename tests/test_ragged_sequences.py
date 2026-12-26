@@ -452,13 +452,14 @@ class TestRaggedFacesRefuseAUniformObject(unittest.TestCase):
                     self.assertIn('t3toolbox.backend.sampling.' + self._twin(face), names)
 
     def test_the_twin_takes_the_same_arguments(self):
+        """But for the first of a point's: ``x``, a T3's ``.data``, and ``cores``, two supercores."""
         for module, faces in self.FACES.items():
             for face in faces:
                 with self.subTest(face=face):
                     twin_module, twin = self._twin(face).split('.')
                     twin_function = getattr({'ut3_sampling': ut3_sampling, 'utv_sampling': utv_sampling}[twin_module],
                                             twin)
-                    self.assertEqual(list(inspect.signature(twin_function).parameters),
+                    self.assertEqual([{'cores': 'x'}.get(name, name) for name in inspect.signature(twin_function).parameters],
                                      list(inspect.signature(getattr(module, face)).parameters))
 
 
@@ -557,10 +558,10 @@ class TestTheUniformLayer(unittest.TestCase):
         for label, index in (('bool', packed > 2), ('float', packed.astype(float))):
             with self.subTest(dtype=label, path='ut3_entries'):
                 with self.assertRaisesRegex(ValueError, r'\bindex\b'):
-                    ut3_sampling.ut3_entries(self.ux.data, index)
+                    ut3_sampling.ut3_entries(self.ux.supercores, index)
             with self.subTest(dtype=label, path='utv_entries_transpose'):
                 with self.assertRaisesRegex(ValueError, r'\bindex\b'):
-                    utv_sampling.utv_entries_transpose(frame, index, np.ones(7))
+                    utv_sampling.utv_entries_transpose(frame[:4], index, np.ones(7))
             for make in (EntriesBatch, fitting.EntriesBatch):
                 with self.subTest(dtype=label, path='a packed batch, when it is made', cls=make.__module__):
                     with self.assertRaisesRegex(ValueError, r'\bsample\b'):
@@ -568,7 +569,7 @@ class TestTheUniformLayer(unittest.TestCase):
             if jax_available:
                 with self.subTest(dtype=label, path='ut3_entries under jit'):
                     with self.assertRaisesRegex(ValueError, r'\bindex\b'):
-                        jax.jit(lambda i: ut3_sampling.ut3_entries(self.ux.data, i))(jnp.asarray(index))
+                        jax.jit(lambda i: ut3_sampling.ut3_entries(self.ux.supercores, i))(jnp.asarray(index))
 
 
 def _old_entries_problem(seed=0, W=40):
@@ -734,7 +735,7 @@ class TestTheUniformBackend(unittest.TestCase):
                 with self.subTest(held=name, given=type(given).__name__):
                     self.refused(TypeError, name, lambda: sv.sampling_variables(
                         'probe', self.u.data, packed_ww, (wanted,), held=sv.HeldVariables(**{name: given}), **extra))
-        got = ut3_sampling.ut3_probe_corewise_transpose(self.u.data, packed_ww, packing.pack_vectors(c, N=7))
+        got = ut3_sampling.ut3_probe_corewise_transpose(self.u.supercores, packed_ww, packing.pack_vectors(c, N=7))
         for G, ref in zip(got[1], want[1]):                                          # the fix, run: the TT blocks
             self.assertLess(_rel(G[:ref.shape[0], :ref.shape[1], :ref.shape[2]], ref), 1e-12)
 
@@ -756,9 +757,9 @@ class TestTheUniformBackend(unittest.TestCase):
                      lambda: sv.sampling_variables('probe', self.u.data, packed_ww, ('z',),
                                                    held=sv.HeldVariables(xi=self.packed_vectors(np.zeros((3, 7))))))
         c = self.rng.standard_normal(self.W)                                         # an apply c: one array, W
-        self.refused(TypeError, 'c', lambda: ut3_sampling.ut3_apply_corewise_transpose(self.u.data, packed_ww,
+        self.refused(TypeError, 'c', lambda: ut3_sampling.ut3_apply_corewise_transpose(self.u.supercores, packed_ww,
                                                                                     self.packed_vectors(np.zeros((3, 7)))))
-        ut3_sampling.ut3_apply_corewise_transpose(self.u.data, packed_ww, c)                     # one array: runs
+        ut3_sampling.ut3_apply_corewise_transpose(self.u.supercores, packed_ww, c)                     # one array: runs
 
     def test_E8_E9_E10_the_directions_and_Vc(self):
         packed_ww = packing.pack_vectors(self.ww, N=7)
@@ -905,19 +906,22 @@ class TestTheUniformBackend(unittest.TestCase):
         for name, (twin, on, call) in calls.items():
             entries_kind = 'entries' in name
             packed = packing.pack_index(self.index) if entries_kind else packing.pack_vectors(self.ww, N=7)
-            uniform, ragged = (self.u.data, self.x.data) if on == 'point' else (self.uf.data, self.rf.data)
+            uniform, ragged = (self.u.supercores, self.x.data) if on == 'point' else (self.uf.data[:4], self.rf.data)
             with self.subTest(twin=name):
-                given = 'data' if name == 'ut3_full_sum' else 'x' if on == 'point' else 'frame'
+                given = 'cores' if on == 'point' else 'frame'
                 self.refused(TypeError, given, lambda: call(ragged, packed))
                 module, function = twin.split('.')
                 self.assertTrue(callable(getattr(modules[module], function)))       # the twin it names exists
-                call(uniform, packed)                                                # the uniform object runs
+                call(uniform, packed)                                                # the uniform arrays run
+                whole, mask = (self.u.data, 'ut3_apply_masks') if on == 'point' else (self.uf.data, 'ufv_apply_frame_masks')
+                with self.assertRaisesRegex(TypeError, mask):                        # with its masks: told how to mask
+                    call(whole, packed)
 
     def test_E1_E2_each_twin_refuses_a_ragged_sample(self):
         for name, (twin, on, call) in self.twin_calls().items():
             if name == 'ut3_full_sum':                                                 # no sample
                 continue
-            uniform = self.u.data if on == 'point' else self.uf.data
+            uniform = self.u.supercores if on == 'point' else self.uf.data[:4]
             with self.subTest(twin=name):
                 if 'entries' in name:
                     self.refused(TypeError, 'index', lambda: call(uniform, self.index))
@@ -927,55 +931,50 @@ class TestTheUniformBackend(unittest.TestCase):
     def test_the_twins_give_the_ragged_values_on_packed_input(self):
         """What a 2026.5.0 caller meets with packed input: the numbers of the ragged twin (probe packed out)."""
         packed = packing.pack_vectors(self.ww, N=7)
-        self.assert_probe_close(ut3_sampling.ut3_probe(self.u.data, packed), probing.t3_probe(self.x.data, self.ww))
-        self.assertLess(_rel(ut3_sampling.ut3_apply(self.u.data, packed), apply.t3_apply(self.x.data, self.ww)), 1e-12)
-        self.assertLess(_rel(ut3_sampling.ut3_entries(self.u.data, packing.pack_index(self.index)),
+        self.assert_probe_close(ut3_sampling.ut3_probe(self.u.supercores, packed), probing.t3_probe(self.x.data, self.ww))
+        self.assertLess(_rel(ut3_sampling.ut3_apply(self.u.supercores, packed), apply.t3_apply(self.x.data, self.ww)), 1e-12)
+        self.assertLess(_rel(ut3_sampling.ut3_entries(self.u.supercores, packing.pack_index(self.index)),
                              entries.t3_entries(self.x.data, self.index)), 1e-12)
-        self.assert_probe_close(utv_sampling.utv_probe(self.uf.data, self.uv.coordinates, packed),
+        self.assert_probe_close(utv_sampling.utv_probe(self.uf.data[:4], self.uv.coordinates, packed),
                                 probing.tv_probe(self.rf.data, self.rv, self.ww))
-        self.assertLess(_rel(ut3_sampling.ut3_full_sum(self.u.data), np.sum(self.x.to_dense())), 1e-12)
+        self.assertLess(_rel(ut3_sampling.ut3_full_sum(self.u.supercores), np.sum(self.x.to_dense())), 1e-12)
 
     # ------------------------------------------------------------------------------ ut3_unscale_modes: S1 to S3
     def test_S1_S2_S3_ut3_unscale_modes(self):
         import t3toolbox.backend.sampling.data_preparation as prep
         scales = [1.0 + self.rng.random(n) for n in self.SHAPE]
         packed = packing.pack_vectors(scales, N=7)
-        self.refused(TypeError, 'x', lambda: prep.ut3_unscale_modes(self.x.data, packed))
-        self.refused(TypeError, 'scales', lambda: prep.ut3_unscale_modes(self.u.data, list(scales)))
-        self.refused(TypeError, 'scales', lambda: prep.ut3_unscale_modes(self.u.data, self.packed_vectors(packed)))
-        self.refused(ValueError, 'scales', lambda: prep.ut3_unscale_modes(self.u.data, packing.pack_vectors(scales, N=6)))
+        self.refused(TypeError, 'cores', lambda: prep.ut3_unscale_modes(self.x.data, packed))
+        self.refused(TypeError, 'scales', lambda: prep.ut3_unscale_modes(self.u.supercores, list(scales)))
+        self.refused(TypeError, 'scales', lambda: prep.ut3_unscale_modes(self.u.supercores, self.packed_vectors(packed)))
+        self.refused(ValueError, 'scales', lambda: prep.ut3_unscale_modes(self.u.supercores, packing.pack_vectors(scales, N=6)))
         for d in (1, 2):                                        # another d: (1, N) would broadcast, never allowed
-            self.refused(ValueError, 'scales', lambda: prep.ut3_unscale_modes(self.u.data, packed[:d]))
+            self.refused(ValueError, 'scales', lambda: prep.ut3_unscale_modes(self.u.supercores, packed[:d]))
         import t3toolbox.backend.algebra.t3_conversions as t3_conversions
         import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
-        got = prep.ut3_unscale_modes(self.u.data, packed)                                     # the fix, run
+        got = prep.ut3_unscale_modes(self.u.supercores, packed)                                     # the fix, run
         want = prep.t3_unscale_modes(self.x.data, scales)
-        self.assertLess(_rel(ut3_conversions.ut3_to_dense(got), t3_conversions.t3_to_dense(want)), 1e-12)
+        self.assertLess(_rel(ut3_conversions.ut3_to_dense((*got, *self.u.data[2:])), t3_conversions.t3_to_dense(want)), 1e-12)
 
-    def test_S4_S5_the_parts_of_x(self):
-        """``ut3_unscale_modes`` reads the parts of ``x`` against the shapes its Tucker supercore gives before
-        anything is selected: each part alone wrong, every other part good, a ``TypeError`` for a TT supercore that is
-        not one array and a ``ValueError`` naming the part, the shape found and the shape due (numpy's broadcast error
-        from the selection before)."""
+    def test_S4_S5_the_two_supercores(self):
+        """``ut3_unscale_modes`` reads the two supercores against each other: each alone wrong, a ``TypeError`` for one that is not one
+        array and a ``ValueError`` naming the part otherwise."""
         import t3toolbox.backend.sampling.data_preparation as prep
         packed = packing.pack_vectors([1.0 + self.rng.random(n) for n in self.SHAPE], N=7)
-        B, G, shape, (down, left) = self.u.data                 # (3, 3, 7), (3, 2, 3, 2): d = 3, n = 3, N = 7, r = 2
+        B, G = self.u.supercores                                # (3, 3, 7), (3, 2, 3, 2): d = 3, n = 3, N = 7, r = 2
         rows = (                                                # the parse names the part that does not fit
-            (TypeError, 'x.tt_supercore', (B, tuple(G), shape, (down, left))),
-            (ValueError, 'x.tucker_supercore', (B[:, 0], G, shape, (down, left))),
-            (ValueError, 'x.tt_supercore', (B, G[..., 0], shape, (down, left))),
-            (ValueError, 'x.tt_supercore', (B, G[..., :1], shape, (down, left))),
-            (ValueError, 'x.shape', (B, G, shape[:2], (down, left))),
-            (ValueError, 'x.masks.tucker_edge_mask', (B, G, shape, (down[:, :1], left))),
-            (ValueError, 'x.masks.tt_edge_mask', (B, G, shape, (down, left[:3]))),
+            (TypeError, 'cores.tt_supercore', (B, tuple(G))),
+            (ValueError, 'cores.tucker_supercore', (B[:, 0], G)),
+            (ValueError, 'cores.tt_supercore', (B, G[..., 0])),
+            (ValueError, 'cores.tt_supercore', (B, G[..., :1])),
         )
-        for error, part, x in rows:
-            with self.subTest(part=part, shapes=repr([np.shape(a) for a in x[:2]])):
+        for error, part, cores in rows:
+            with self.subTest(part=part, shapes=repr([np.shape(a) for a in cores])):
                 with self.assertRaises(error) as caught:
-                    prep.ut3_unscale_modes(x, packed)
+                    prep.ut3_unscale_modes(cores, packed)
                 self.assertTrue(str(caught.exception).startswith('ut3_unscale_modes: '), str(caught.exception))
-                self.assertIn(part, str(caught.exception).split('\n')[0] + str(caught.exception))
-        prep.ut3_unscale_modes((B, G, shape, (down, left)), packed)                      # the good parts: run
+                self.assertIn(part, str(caught.exception))
+        prep.ut3_unscale_modes((B, G), packed)                  # the good parts: run
 
     def test_E1_E5_a_PackedVectors_through_the_twins(self):
         """A frontend ``PackedVectors`` handed to a twin as its sample, or as the ``c`` a transpose flips, is refused;
@@ -983,10 +982,10 @@ class TestTheUniformBackend(unittest.TestCase):
         ww = ut3.PackedVectors.pack(self.ww, N=7)
         c_ragged = [self.rng.standard_normal(self.W + (n,)) for n in self.SHAPE]
         c = ut3.PackedVectors.pack(c_ragged, N=7)
-        self.refused(TypeError, 'ww', lambda: ut3_sampling.ut3_probe(self.u.data, ww))
-        self.refused(TypeError, 'c', lambda: ut3_sampling.ut3_probe_corewise_transpose(self.u.data, ww.array, c))
-        self.assert_probe_close(ut3_sampling.ut3_probe(self.u.data, ww.array), probing.t3_probe(self.x.data, self.ww))
-        got = ut3_sampling.ut3_probe_corewise_transpose(self.u.data, ww.array, c.array)
+        self.refused(TypeError, 'ww', lambda: ut3_sampling.ut3_probe(self.u.supercores, ww))
+        self.refused(TypeError, 'c', lambda: ut3_sampling.ut3_probe_corewise_transpose(self.u.supercores, ww.array, c))
+        self.assert_probe_close(ut3_sampling.ut3_probe(self.u.supercores, ww.array), probing.t3_probe(self.x.data, self.ww))
+        got = ut3_sampling.ut3_probe_corewise_transpose(self.u.supercores, ww.array, c.array)
         want = probing.t3_probe_corewise_transpose(self.x.data, self.ww, c_ragged)
         for G, ref in zip(got[1], want[1]):                                          # the TT blocks, the real slots
             self.assertLess(_rel(G[:ref.shape[0], :ref.shape[1], :ref.shape[2]], ref), 1e-12)
@@ -1015,8 +1014,8 @@ class TestTheUniformBackend(unittest.TestCase):
         ww = packing.pack_vectors(self.ww, N=7) if uniform else self.ww
         batch = ProbeBatch((), list(self.ww), list(self.y))
         batch = pack_batch(batch, 7) if uniform else batch
-        twin = {(True, 6): lambda: utv_sampling.utv_probe(frame, self.uv.coordinates, ww),
-                (True, 4): lambda: ut3_sampling.ut3_probe(frame, ww),
+        twin = {(True, 6): lambda: utv_sampling.utv_probe(frame[:4], self.uv.coordinates, ww),
+                (True, 4): lambda: ut3_sampling.ut3_probe(frame[:2], ww),
                 (False, 4): lambda: probing.tv_probe(frame, self.rv, ww),
                 (False, 2): lambda: probing.t3_probe(frame, ww)}[uniform, len(frame)]
         return (('the engine', lambda: sv.sampling_variables('probe', frame, ww, ('z',))),
@@ -1073,7 +1072,7 @@ class TestTheUniformBackend(unittest.TestCase):
             for reader, call in self.store_readers(frame, centers, uniform):
                 with self.subTest(row=label, reader=reader):
                     if reader == 'the twin':           # its parse names the argument, the frame or the point
-                        whole = 'frame' if len(frame) in (4, 6) and not (uniform and len(frame) == 4) else 'x'
+                        whole = 'cores' if uniform and len(frame) == 4 else 'frame' if len(frame) in (4, 6) else 'x'
                         self.refused(TypeError, whole, call)
                         continue
                     self.refused(TypeError, store, call)
@@ -1131,7 +1130,7 @@ class TestTheUniformBackend(unittest.TestCase):
         c_apply, c_entries = self.rng.standard_normal(self.W), self.rng.standard_normal((6,))
         c_apply_K, c_entries_K = self.rng.standard_normal(self.W + (2,)), self.rng.standard_normal((6, 2))
         cd, rcd = self.ud.data[:2], tuple(tuple(cores) for cores in self.direction.data)
-        u, uf, uv, rv = self.u.data, self.uf.data, self.uv.coordinates, tuple(tuple(cores) for cores in self.rv)
+        u, uf, uv, rv = self.u.supercores, self.uf.data[:4], self.uv.coordinates, tuple(tuple(cores) for cores in self.rv)
         E5, E6, E8, E9 = 'c', 'c', 'coordinates.V', 'core_directions.dB'    # the argument the parse names
         rows = (   # twin, argument, the call, the argument the refusal names
             ('ut3_probe_corewise_transpose', 'c', lambda: ut3_sampling.ut3_probe_corewise_transpose(u, ww, c_probe),

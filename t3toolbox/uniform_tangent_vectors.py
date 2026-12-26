@@ -34,7 +34,7 @@ from t3toolbox.backend.algebra.augmented_frames import (ALIGN_OVERSAMPLING, ALIG
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, match_types
-from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage
+from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
 
 
 __all__ = [
@@ -709,11 +709,12 @@ class UT3Frame(common.ExplicitEquality):
         match_types(UT3Frame.probe_transpose, locals(), given={'F': packing._box(order, 'UT3Frame.probe_transpose')},
                     notes={**ut3._sample_notes(self.shape, self.N, order, ww=ww, c=c),
                            'incoming_right': ut3._NO_OPEN_RIGHT_LEG})
-        coordinates = utv_sampling.utv_probe_transpose(self.data, ww.array, c.array, order=order,
+        frame = masking.ufv_apply_frame_masks(self.data)
+        coordinates = utv_sampling.utv_probe_transpose(frame, ww.array, c.array, order=order,
                                                        sum_over_samples=sum_over_samples,
                                                        incoming_left=incoming_left, incoming_right=incoming_right,
                                                        compiled=compiled)
-        return UT3Cotangent(self, tuple(coordinates))
+        return UT3Cotangent(self, _masked_coordinates(self, coordinates))
 
     def apply_transpose(
             self: Annotated['UT3Frame', Spec(frame='F')],
@@ -756,11 +757,12 @@ class UT3Frame(common.ExplicitEquality):
         caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UT3Frame.apply_transpose, locals(), given={'F': packing._box(order, 'UT3Frame.apply_transpose')},
                     notes=ut3._sample_notes(self.shape, self.N, order, ww=ww, c_array=c))
-        coordinates = utv_sampling.utv_apply_transpose(self.data, ww.array, c, order=order,
+        frame = masking.ufv_apply_frame_masks(self.data)
+        coordinates = utv_sampling.utv_apply_transpose(frame, ww.array, c, order=order,
                                                        sum_over_samples=sum_over_samples,
                                                        incoming_left=incoming_left, incoming_right=incoming_right,
                                                        compiled=compiled)
-        return UT3Cotangent(self, tuple(coordinates))
+        return UT3Cotangent(self, _masked_coordinates(self, coordinates))
 
     def entries_transpose(
             self: Annotated['UT3Frame', Spec(frame='F')],
@@ -800,10 +802,11 @@ class UT3Frame(common.ExplicitEquality):
         caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UT3Frame.entries_transpose, locals(),
                     notes=ut3._sample_notes(self.shape, self.N, (), index=index, c_array=c))
-        coordinates = utv_sampling.utv_entries_transpose(self.data, index, c, sum_over_samples=sum_over_samples,
+        frame = masking.ufv_apply_frame_masks(self.data)
+        coordinates = utv_sampling.utv_entries_transpose(frame, uniform_index(index, self.shape), c, sum_over_samples=sum_over_samples,
                                                          incoming_left=incoming_left, incoming_right=incoming_right,
                                                          compiled=compiled)
-        return UT3Cotangent(self, tuple(coordinates))
+        return UT3Cotangent(self, _masked_coordinates(self, coordinates))
 
 
 def _require_equal_frames(frame_a: UT3Frame, frame_b: UT3Frame, who: str) -> None:
@@ -840,6 +843,20 @@ def _coordinate_masks(
     """The masks the coordinates at ``frame`` are read through: the frame's gauge-shifted masks, broadcast over ``K``."""
     return masking.ufv_coordinate_masks_over_stack(frame.masks.data, frame.stack_shape,
                                                    tuple(coordinates[0].shape[1:-2]))
+
+
+def _masked_coordinates(
+        frame: UT3Frame,
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)')],
+            Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)')],
+        ],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+    Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+]:
+    """``coordinates``, zero outside the real slots of ``frame``."""
+    return masking.ufv_apply_coordinates_masks(coordinates, frame.shape, _coordinate_masks(frame, coordinates))
 
 
 def _ut3_from_data(
@@ -2208,7 +2225,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         match_types(UT3Tangent.probe, locals(), given={'F': packing._box(order, 'UT3Tangent.probe')},
                     notes={**ut3._sample_notes(self.shape, self.frame.N, order, ww=ww),
                            'incoming_right': ut3._NO_OPEN_RIGHT_LEG})
-        z = utv_sampling.utv_probe(self.frame.data, self.coordinates, ww.array, order=order,
+        frame, coordinates = masking.ufv_apply_frame_masks(self.frame.data), _masked_coordinates(self.frame, self.coordinates)
+        z = utv_sampling.utv_probe(frame, coordinates, ww.array, order=order,
                                    incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
         return ut3.PackedVectors(z, self.shape)
 
@@ -2252,7 +2270,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         """
         match_types(UT3Tangent.apply, locals(), given={'F': packing._box(order, 'UT3Tangent.apply')},
                     notes=ut3._sample_notes(self.shape, self.frame.N, order, ww=ww))
-        return utv_sampling.utv_apply(self.frame.data, self.coordinates, ww.array, order=order,
+        frame, coordinates = masking.ufv_apply_frame_masks(self.frame.data), _masked_coordinates(self.frame, self.coordinates)
+        return utv_sampling.utv_apply(frame, coordinates, ww.array, order=order,
                                       incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
 
     def entries(
@@ -2288,7 +2307,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         True
         """
         match_types(UT3Tangent.entries, locals(), notes=ut3._sample_notes(self.shape, self.frame.N, (), index=index))
-        return utv_sampling.utv_entries(self.frame.data, self.coordinates, index,
+        frame, coordinates = masking.ufv_apply_frame_masks(self.frame.data), _masked_coordinates(self.frame, self.coordinates)
+        return utv_sampling.utv_entries(frame, coordinates, uniform_index(index, self.shape),
                                         incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
 
     # ---- augmented frames --------------------------------------------------------------------------------------------

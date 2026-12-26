@@ -50,6 +50,7 @@ import t3toolbox.backend.algebra.ufv_conversions as ufvc
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.algebra.ufv_masking as masking
+import t3toolbox.backend.algebra.ut3_masking as ut3m
 import t3toolbox.backend.sampling.sampling_variables as sv
 from t3toolbox.backend.sampling import apply as bapply
 from t3toolbox.backend.sampling import entries as bentries
@@ -469,12 +470,12 @@ class TestTheRaggedFunctions(unittest.TestCase):
                 't3_%s_corewise_tangent': ['x', sample, 'core_directions'],
                 't3_%s_corewise_transpose': ['x', sample, 'c', 'sum_over_samples'],
                 't3_%s_corewise_hessian': ['x', sample, 'c', 'core_directions', 'sum_over_samples'],
-                'ut3_%s': ['x', sample],
+                'ut3_%s': ['cores', sample],
                 'utv_%s': ['frame', 'coordinates', sample],
                 'utv_%s_transpose': ['frame', sample, 'c', 'sum_over_samples'],
-                'ut3_%s_corewise_tangent': ['x', sample, 'core_directions'],
-                'ut3_%s_corewise_transpose': ['x', sample, 'c', 'sum_over_samples'],
-                'ut3_%s_corewise_hessian': ['x', sample, 'c', 'core_directions', 'sum_over_samples'],
+                'ut3_%s_corewise_tangent': ['cores', sample, 'core_directions'],
+                'ut3_%s_corewise_transpose': ['cores', sample, 'c', 'sum_over_samples'],
+                'ut3_%s_corewise_hessian': ['cores', sample, 'c', 'core_directions', 'sum_over_samples'],
             }
             for name, params in expected.items():
                 with self.subTest(kind=kind, name=name % kind):
@@ -677,8 +678,8 @@ class TestAgainstAutomaticDifferentiation(unittest.TestCase):
 
 
 class TestTheUniformTwins(unittest.TestCase):
-    """Each twin equals its ragged function on the real parts, whatever the padding holds; its padding is exactly
-    zero; a probe output is packed. (A ragged sample or point is refused: ``test_ragged_sequences``'
+    """Each twin, its caller masking the point or the frame, the directions, and what is shaped like them on the way out, equals its
+    ragged function on the real parts, whatever the padding holds; the padding is exactly zero; a probe output is packed. (A ragged sample or point is refused: ``test_ragged_sequences``'
     ``TestTheUniformBackend``.)"""
 
     def setUp(self):
@@ -721,7 +722,7 @@ class TestTheUniformTwins(unittest.TestCase):
             yield 'packed', packed_with_garbage(s, self.N, len(order)), True
 
     def test_the_point_twins(self):
-        x, xu, dirs = self.x.data, self.xu.data, self.dt.data
+        x, xu, dirs, du = self.x.data, self.masked(self.xu.supercores), self.dt.data, self.masked(self.du.supercores)
         for kind in KINDS:
             for order in ORDERS[kind]:
                 kw = order_kw(kind, order)
@@ -731,20 +732,20 @@ class TestTheUniformTwins(unittest.TestCase):
                         z = call(kind, 't3_%s', x, base, **kw)
                         self.assert_vectors(kind, getattr(ut3s, 'ut3_%s' % kind)(xu, s, **kw), z, packed)
                         J = call(kind, 't3_%s_corewise_tangent', x, base, dirs, **kw)
-                        self.assert_vectors(kind, getattr(ut3s, 'ut3_%s_corewise_tangent' % kind)(xu, s, self.du.data[:2], **kw),
+                        self.assert_vectors(kind, getattr(ut3s, 'ut3_%s_corewise_tangent' % kind)(xu, s, du, **kw),
                                             J, packed)
                         c = residual_like(kind, self.rng, z)
                         cu = packed_with_garbage(c, self.N) if (packed and kind == 'probe') else c
                         for sos in (True, False):
                             g = call(kind, 't3_%s_corewise_transpose', x, base, c, sum_over_samples=sos, **kw)
-                            self.assert_blocks(getattr(ut3s, 'ut3_%s_corewise_transpose' % kind)(
-                                xu, s, cu, sum_over_samples=sos, **kw), g)
+                            self.assert_blocks(self.masked(getattr(ut3s, 'ut3_%s_corewise_transpose' % kind)(
+                                xu, s, cu, sum_over_samples=sos, **kw)), g)
                             Kp = call(kind, 't3_%s_corewise_hessian', x, base, c, dirs, sum_over_samples=sos, **kw)
-                            self.assert_blocks(getattr(ut3s, 'ut3_%s_corewise_hessian' % kind)(
-                                xu, s, cu, self.du.data[:2], sum_over_samples=sos, **kw), Kp)
+                            self.assert_blocks(self.masked(getattr(ut3s, 'ut3_%s_corewise_hessian' % kind)(
+                                xu, s, cu, du, sum_over_samples=sos, **kw)), Kp)
 
     def test_the_tangent_twins(self):
-        rf, uf, rv, uv = self.rf.data, self.uf.data, self.rv, self.uv.coordinates
+        rf, uf, rv, uv = self.rf.data, masking.ufv_apply_frame_masks(self.uf.data), self.rv, self.masked_coordinates(self.uv.coordinates)
         for kind in KINDS:
             for order in ORDERS[kind]:
                 kw = order_kw(kind, order)
@@ -757,8 +758,16 @@ class TestTheUniformTwins(unittest.TestCase):
                         cu = packed_with_garbage(c, self.N) if (packed and kind == 'probe') else c
                         for sos in (True, False):
                             g = call(kind, 'tv_%s_transpose', rf, base, c, sum_over_samples=sos, **kw)
-                            self.assert_blocks(getattr(utvs, 'utv_%s_transpose' % kind)(
-                                uf, s, cu, sum_over_samples=sos, **kw), g)
+                            self.assert_blocks(self.masked_coordinates(getattr(utvs, 'utv_%s_transpose' % kind)(
+                                uf, s, cu, sum_over_samples=sos, **kw)), g)
+
+    def masked(self, arrays):
+        """The point's supercores, a direction or a transpose, masked with the point's masks."""
+        return ut3m.ut3_apply_masks((*arrays, *self.xu.data[2:]))
+
+    def masked_coordinates(self, arrays):
+        masks = masking.ufv_coordinate_masks_over_stack(self.uf.data[5], self.uf.stack_shape, arrays[0].shape[1:-2])
+        return masking.ufv_apply_coordinates_masks(arrays, self.uf.shape, masks)
 
     def _ragged_of(self, packed, order):
         """The ragged sample a packed one was made from: each mode sliced to its ``N_i`` (the jet zeros are

@@ -54,6 +54,19 @@ All notable changes to T3Toolbox are documented here. The format follows
 
   `ut3_concatenate` no longer pads the pieces to one width: widen them first, supercores and masks. Seams whose real slots differ are refused by `ut3_concatenate_masks`. The
   methods of `UniformTuckerTensorTrain` and of the corewise vectors are as before.
+
+  So do the uniform sampling functions, `ut3_entries`, `ut3_apply`, `ut3_probe`, their `_corewise_tangent`, `_corewise_transpose` and `_corewise_hessian`, `ut3_full_sum`, and
+  `ut3_unscale_modes`; and `utv_entries`, `utv_apply`, `utv_probe` and their transposes, on a frame's four supercores. They mask nothing. For raw data `x`, mask on the way in, a
+  direction too, and mask what is shaped like the cores on the way out:
+
+  ```python
+  cores = ut3_masking.ut3_apply_masks(x)
+  z = ut3_sampling.ut3_apply(cores, ww)                                                           # was ut3_apply(x, ww)
+  g = ut3_masking.ut3_apply_masks((*ut3_sampling.ut3_apply_corewise_transpose(cores, ww, c), *x[2:]))
+  ```
+
+  For a frame, `ufv_masking.ufv_apply_frame_masks` and `ufv_apply_coordinates_masks`. An entries index is read by the padded width `N`: `sampling_variables.uniform_index(index, shape)`, new,
+  first counts its negative coordinates from the real mode sizes and checks its range. The sampling methods of the frontend are as before.
 - **A full weight has no sample axes.** It is one number per measured number of one sample, the same for every sample: `F + C + (N_i,)` for a probe, `F + C` for an
   apply, `C` for entries, in the batches, `sampling_variables` and the data metrics. Weights that differ from sample to sample are removed: rescale the sample instead,
   for an apply one of its vectors and its data by `s`, for a probe with `d >= 2` every vector by `s^(1/(d-1))` and its data by `s`

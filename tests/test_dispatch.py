@@ -796,25 +796,20 @@ class TestDispatch(unittest.TestCase):
                 self.assert_jit_uniform(fn, self.ux, returns_ut3=True)
 
     def test_jit_ut3_unscale_modes(self):
-        """The uniform twin under jit: the Tucker supercore is a jax array, the masks stay host numpy arrays, and
-        the result is the numpy one. The methods of the two tensor classes jit too."""
+        """The uniform twin under jit: the Tucker supercore is a jax array, and the result is the numpy one. The methods of the two tensor classes jit too."""
         import t3toolbox.backend.sampling.data_preparation as prep
         rng = np.random.default_rng(0)
         scales = [0.5 + rng.random(N) for N in STRUCT[0]]
         jscales = [jnp.asarray(s) for s in scales]
         pscales, jpscales = (packing.pack_vectors(s, N=self.ux.N) for s in (scales, jscales))   # the backend's form
-        on_numpy = prep.ut3_unscale_modes(ut3.UniformTuckerTensorTrain.from_t3(self.x_np).data, pscales)
+        on_numpy = prep.ut3_unscale_modes(ut3.UniformTuckerTensorTrain.from_t3(self.x_np).supercores, pscales)
         self.assertTrue(common.is_numpy_ndarray(on_numpy[0]))
-        fn = lambda supercores, scales: prep.ut3_unscale_modes(supercores + self.ux.data[2:], scales)[:2]
-        self.assert_jit_jax(fn, self.ux.data[:2], jpscales)
-        out = jax.jit(fn)(self.ux.data[:2], jpscales)
+        self.assert_jit_jax(prep.ut3_unscale_modes, self.ux.supercores, jpscales)
+        out = jax.jit(prep.ut3_unscale_modes)(self.ux.supercores, jpscales)
         self.assertLess(norm(np.asarray(out[0]) - on_numpy[0]), 1e-12 * norm(on_numpy[0]))
-        mixed = jax.jit(lambda supercores: prep.ut3_unscale_modes(supercores + self.ux.data[2:], pscales)[0])
+        mixed = jax.jit(lambda supercores: prep.ut3_unscale_modes(supercores, pscales)[0])
         self.assertTrue(common.is_jax_ndarray(mixed(self.ux.data[:2])))             # numpy scales, jax supercores
-        eager = prep.ut3_unscale_modes(self.ux.data, jpscales)
-        self.assertTrue(common.is_jax_ndarray(eager[0]))
-        for m in eager[3]:
-            self.assertTrue(common.is_numpy_ndarray(m))
+        self.assertTrue(common.is_jax_ndarray(prep.ut3_unscale_modes(self.ux.supercores, jpscales)[0]))
         unscaled = jax.jit(lambda ux, scales: ux.unscale_modes(scales))(
             self.ux, ut3.PackedVectors.pack(jscales, N=self.ux.N))                 # the method's form (K4)
         self._leaves_all_jax(unscaled)
@@ -1204,8 +1199,7 @@ class TestDispatch(unittest.TestCase):
 
     def test_jit_the_sampling_functions(self):
         """P12b: every backend sampling function by its signature, ragged and uniform (the six new corewise tangents
-        included), at ``order = (2,)`` for probe and apply: jitted with jax in, every output leaf jax. The uniform
-        masks are closed over (host constants); the arrays are the jit's arguments."""
+        included), at ``order = (2,)`` for probe and apply: jitted with jax in, every output leaf jax."""
         import t3toolbox.backend.sampling.apply as bapply
         import t3toolbox.backend.sampling.entries as bentries
         import t3toolbox.backend.sampling.jets as jets
@@ -1218,8 +1212,6 @@ class TestDispatch(unittest.TestCase):
         ux = self.ux.data
         uf = ubv.UT3Frame.from_t3frame(self.frame).data
         uv = ubv.UT3Tangent.from_t3tangent(bvf.T3Tangent(self.frame, self.var)).coordinates
-        upt = lambda a, b: (a, b, ux[2], ux[3])
-        ufr = lambda a, b, c, d: (a, b, c, d, uf[4], uf[5])
         ww = [jnp.asarray(w) for w in jets.affine_jet(list(self.ww), list(self.zz))]     # input jets, (2,) + W
         index = jnp.array([[0, 3], [1, 4], [5, 2]])
         for kind, module in modules.items():
@@ -1241,17 +1233,16 @@ class TestDispatch(unittest.TestCase):
                     x_, s_, c_, **kw), x, tuple(s), z),
                 'corewise_hessian': (lambda x_, s_, c_, d_: getattr(module, 't3_%s_corewise_hessian' % kind)(
                     x_, s_, c_, d_, sum_over_samples=False, **kw), x, tuple(s), z, dirs),
-                'ut3': (lambda a, b, s_: getattr(ut3s, 'ut3_%s' % kind)(upt(a, b), s_, **kw), ux[0], ux[1], su),
-                'utv': (lambda a, b, c, d, va, vb, s_: getattr(utvs, 'utv_%s' % kind)(
-                    ufr(a, b, c, d), (va, vb), s_, **kw), *uf[:4], *uv[:2], su),
-                'utv_transpose': (lambda a, b, c, d, s_, r_: getattr(utvs, 'utv_%s_transpose' % kind)(
-                    ufr(a, b, c, d), s_, r_, **kw)[:2], *uf[:4], su, Jpu),
-                'ut3_corewise_tangent': (lambda a, b, s_, da, db: getattr(ut3s, 'ut3_%s_corewise_tangent' % kind)(
-                    upt(a, b), s_, (da, db), **kw), ux[0], ux[1], su, ux[0], ux[1]),
-                'ut3_corewise_transpose': (lambda a, b, s_, r_: getattr(ut3s, 'ut3_%s_corewise_transpose' % kind)(
-                    upt(a, b), s_, r_, **kw), ux[0], ux[1], su, zu),
-                'ut3_corewise_hessian': (lambda a, b, s_, r_, da, db: getattr(ut3s, 'ut3_%s_corewise_hessian' % kind)(
-                    upt(a, b), s_, r_, (da, db), **kw), ux[0], ux[1], su, zu, ux[0], ux[1]),
+                'ut3': (lambda x_, s_: getattr(ut3s, 'ut3_%s' % kind)(x_, s_, **kw), ux[:2], su),
+                'utv': (lambda f_, v_, s_: getattr(utvs, 'utv_%s' % kind)(f_, v_, s_, **kw), uf[:4], uv, su),
+                'utv_transpose': (lambda f_, s_, c_: getattr(utvs, 'utv_%s_transpose' % kind)(f_, s_, c_, **kw),
+                                  uf[:4], su, Jpu),
+                'ut3_corewise_tangent': (lambda x_, s_, d_: getattr(ut3s, 'ut3_%s_corewise_tangent' % kind)(
+                    x_, s_, d_, **kw), ux[:2], su, ux[:2]),
+                'ut3_corewise_transpose': (lambda x_, s_, c_: getattr(ut3s, 'ut3_%s_corewise_transpose' % kind)(
+                    x_, s_, c_, **kw), ux[:2], su, zu),
+                'ut3_corewise_hessian': (lambda x_, s_, c_, d_: getattr(ut3s, 'ut3_%s_corewise_hessian' % kind)(
+                    x_, s_, c_, d_, **kw), ux[:2], su, zu, ux[:2]),
             }
             for name, (fn, *args) in calls.items():
                 with self.subTest(kind=kind, function=name):
@@ -2161,12 +2152,10 @@ class TestDispatch(unittest.TestCase):
                 self.assert_jit_jax(lambda zz, th, dd: hess(th, tuple(s), zz, dd), z, theta, dirs)
                 su = s if name == 'entries' else packing.pack_vectors(s, N=ux.N)       # the uniform calls: packed
                 zu = packing.pack_vectors(z, N=ux.N) if name == 'probe' else z
-                u = lambda a, b: (a, b, ux.data[2], ux.data[3])                  # masks: host constants, closed over
-                jitted = jax.jit(lambda zz, a, b, da, db: uhess(u(a, b), su, zz, (da, db)))(zu, *ux.data[:2], *u_dirs)
+                jitted = jax.jit(lambda zz, x, dd: uhess(x, su, zz, dd))(zu, ux.supercores, u_dirs)
                 self._leaves_all_jax(jitted)
                 to_np = lambda t: jax.tree_util.tree_map(np.asarray, t)
-                eager = uhess((np.asarray(ux.data[0]), np.asarray(ux.data[1]), ux.data[2], ux.data[3]),
-                              np.asarray(su), to_np(zu), to_np(u_dirs))
+                eager = uhess(to_np(ux.supercores), np.asarray(su), to_np(zu), to_np(u_dirs))
                 for a, b in zip(jitted, eager):
                     self.assertLess(norm(np.asarray(a) - b), 1e-12 * norm(b))
                 # the exact local model, ragged and uniform: one cache key across points
@@ -3243,7 +3232,7 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(ragged, x, left, right)
         u, pad = ut3.UniformTuckerTensorTrain.from_t3(x, r=4), lambda vs: jnp.stack([jnp.pad(v, ((0, 0), (0, 6 - v.shape[1]))) for v in vs])
         self.assert_jit_jax(lambda y, l, r: ut3_sampling.ut3_probe_corewise_hessian(
-            y.data, pad(ww), pad(c), y.data[:2], incoming_left=l, incoming_right=r), u,
+            y.supercores, pad(ww), pad(c), y.supercores, incoming_left=l, incoming_right=r), u,
             *(BoundaryMessage(*(jnp.pad(part, ((0, 0), (0, 4 - part.shape[1]))) for part in message.parts)) for message in (left, right)))
         self._leaves_all_jax(jax.grad(lambda l: sum(jnp.sum(b) for part in ragged(x.to_numpy(), l, right) for b in part))(left))
 
@@ -4980,11 +4969,11 @@ class TestJetDtypeUnderX64(unittest.TestCase):
             'tv_entries_transpose': lambda X: bentries.tv_entries_transpose(X['frame'], index, X['ce']),
             'ut3_probe_corewise_hessian': lambda X: ut3s.ut3_probe_corewise_hessian(X['ux'], X['uline'], X['ucp'],
                                                                                    X['udirs'], order),
-            'utv_probe_transpose': lambda X: utvs.utv_probe_transpose(X['uframe'], X['uline'], X['ucp'], order)[:2],
+            'utv_probe_transpose': lambda X: utvs.utv_probe_transpose(X['uframe'], X['uline'], X['ucp'], order),
             'utv_apply': lambda X: utvs.utv_apply(X['uframe'], X['uv'], X['uline'], order),
         }
         base = dict(x=x.data, frame=tangent.frame.data, v=tangent.coordinates, line=line, cp=cp, ca=ca, ce=ce,
-                    dirs=dirs, ux=ux.data, udirs=udirs, uframe=utangent.frame.data, uv=utangent.coordinates,
+                    dirs=dirs, ux=ux.supercores, udirs=udirs, uframe=utangent.frame.data[:4], uv=utangent.coordinates,
                     uline=packing.pack_vectors(line, N=ux.N, len_P=1), ucp=packing.pack_vectors(cp, N=ux.N))
         for xnp in (np, jnp):
             X = {k: cast(v, xnp) for k, v in base.items()}
@@ -5242,7 +5231,7 @@ class TestCurvatureJvpOracle(unittest.TestCase):
         W, order = 6, 2
         rnd = lambda *s: jnp.asarray(np.random.randn(*s))
         ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 1)))
-        Usc, Gsc, shape, masks = ux.data
+        Usc, Gsc, shape, _ = ux.data
         ww = tuple(rnd(W, N) for N in shape)
         pp = tuple(rnd(W, N) for N in shape)
         zt = tuple(rnd(order + 1, W, N) for N in shape)
@@ -5250,9 +5239,9 @@ class TestCurvatureJvpOracle(unittest.TestCase):
         line = affine_jet(ww, pp)                                                      # the jet shape (order,)
         line, zt = packing.pack_vectors(line, N=ux.N, len_P=1), packing.pack_vectors(zt, N=ux.N)   # packed (K5)
         transpose = lambda th: ut3s.ut3_probe_corewise_transpose(
-            (th[0], th[1], shape, masks), line, zt, order=(order,))
+            th, line, zt, order=(order,))
         hessian = lambda th, dd: tuple(jnp.moveaxis(a, 1, 0) for a in ut3s.ut3_probe_corewise_hessian(
-            (th[0], th[1], shape, masks), line, zt, dd, order=(order,)))               # (d, K, ...) -> (K, d, ...)
+            th, line, zt, dd, order=(order,)))               # (d, K, ...) -> (K, d, ...)
         dirs_k = tuple(jnp.moveaxis(a, 1, 0) for a in dirs)                            # K leading, for _check
         self._check('uniform probe at a line', transpose,
                     lambda th, dd: hessian(th, tuple(jnp.moveaxis(a, 0, 1) for a in dd)),

@@ -223,7 +223,7 @@ with warnings.catch_warnings():
     x = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
     ux = ut3.UniformTuckerTensorTrain.from_t3(x)
     on_numpy(prep.t3_unscale_modes(x.data, scales))
-    on_numpy(prep.ut3_unscale_modes(ux.data, packing.pack_vectors(scales, N=ux.N))[:2])
+    on_numpy(prep.ut3_unscale_modes(ux.supercores, packing.pack_vectors(scales, N=ux.N)))
     assert isinstance(x.unscale_modes(scales).tucker_cores[0], np.ndarray)
     assert isinstance(ux.unscale_modes(ut3.PackedVectors.pack(scales, N=ux.N)).tucker_supercore, np.ndarray)
     # the input jets (graded messages, P4b): numpy in, numpy out, with no jax

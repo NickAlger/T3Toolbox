@@ -40,12 +40,12 @@ def _counted(pattern):
                 return Sum(tuple(tuple(map(rank, product)) for product in axis.products))
             return axis._replace(name=axis.name[1:]) if axis.name[0] == 'm' else axis
         terms, slots = list(body.expr), (body.mask,) if body.mask is not None else body.real
+        core = next((k for k in range(len(terms))[-2:][::-1] if isinstance(terms[k], Axes)), None)       # an open right leg follows the mode
         if slots:
-            terms[-1 if isinstance(terms[-1], Axes) else -2] = Axes(tuple(map(rank, slots)))
-        elif isinstance(terms[-1], Axes):                       # no masks: a width n is every n[i], and r is r[i], then r[i+1]
-            widths = terms[-1].axes
-            terms[-1] = Axes(tuple(Axis(a.name, ('i', widths[:k].count(a))) if isinstance(a, Axis) and a.index is None else a
-                                   for k, a in enumerate(widths)))
+            terms[core] = Axes(tuple(map(rank, slots)))
+        elif core is not None:               # no masks: a width n is every n[i]; the third axis of a TT core is at bond i+1
+            terms[core] = Axes(tuple(Axis(a.name, ('i', int(k == 2))) if isinstance(a, Axis) and a.index is None else a
+                                     for k, a in enumerate(terms[core].axes)))
         kind = 'int, ' if 'int' in pattern.tags else ''
         return ['%slen=%s, elm_shape=%s' % (kind, _length_text(body.length), '+'.join(map(_term_text, terms)))]
     return [re.sub(r'(ragged or )?uniform, ', '', pattern.text)]

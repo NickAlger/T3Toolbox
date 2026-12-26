@@ -487,6 +487,7 @@ __all__ = [
     'frame_stack_shape',
     'frame_padded_width',
     'computed_names',
+    'uniform_index',
 ]
 
 
@@ -2408,15 +2409,21 @@ def _mask_variable(
     return _masked(value, _SIZE_MASKS[size], setting.masks)
 
 
-def _uniform_index(
+def uniform_index(
         index:  Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')],  # the entries kind's grid points
         shape:  Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],              # the real mode sizes
 ) -> Annotated[NDArray, Spec(space='index^d', tags='int', shape='(d,)+W')]:  # the index, a negative one wrapped by its real N[i]
-    """The entries kind's index on a padded ``D``, its range read by the real mode sizes. That it is one array of an
-    integer dtype (not bool) is the parse's (:py:func:`_parse_arguments`). As on the ragged layout, a numpy index
-    outside ``[-N_i, N_i)`` raises an ``IndexError`` (on the padded layout it would read a masked column, a silent
-    zero), and a negative one counts from ``N_i``, not from the padded ``N``. A jax index (maybe traced) cannot be
-    checked for its range: one out of range reads a zero column."""
+    """A packed entries index with its negative coordinates counted from the real mode sizes ``N[i]``, not from the padded width ``N``.
+
+    As on the ragged layer, a numpy index outside ``[-N[i], N[i])`` raises an ``IndexError``: on the padded arrays it would read a masked
+    column, a silent zero. The range of a jax index (maybe traced) cannot be checked: one out of range reads a zero column.
+
+    >>> import numpy as np
+    >>> from t3toolbox.backend.sampling.sampling_variables import uniform_index
+    >>> uniform_index(np.array([[0, -1], [4, -5]]), (4, 5)).tolist()
+    [[0, 3], [4, 0]]
+    """
+    match_types(uniform_index, locals())
     sizes = np.asarray(shape).reshape((len(shape),) + (1,) * (np.ndim(index) - 1))
     if not is_jax_ndarray(index):
         array = np.asarray(index)
@@ -3394,7 +3401,7 @@ def sampling_variables(
                                  'layout a boundary vector has the padded width of its leg, entry k for slot k'
                                  % (side, tuple(np.shape(boundary)), size))
         if kind == 'entries':                           # its range, by the real mode sizes
-            sample = _uniform_index(sample, frame[-2])
+            sample = uniform_index(sample, frame[-2])
     elif kind == 'entries':                             # kept as a tuple
         sample = tuple(sample)
     for given, what in ((y, 'the data y'), (full_weight, 'the full weight')):
@@ -3433,7 +3440,7 @@ def sampling_variables(
                     _check_message_part(boundary[k], k, side, _part_K(k, name, rules, setting),
                                         _part_leg(k, side, setting, call)[0], setting)
         if kind == 'entries' and not uniform and use_jax and 'w' in want and not tree_contains_jax(sample):
-            _uniform_index(np.stack(sample), frame_shape(frame))        # its range, which a scan cannot check
+            uniform_index(np.stack(sample), frame_shape(frame))         # its range, which a scan cannot check
         axis_z, incoming = _sample_axis('z', setting), {}
         for end, boundary in zip(('incoming_left', 'incoming_right'), boundaries):
             if isinstance(boundary, tuple):             # a message: laid out as an outgoing one

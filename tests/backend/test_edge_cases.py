@@ -124,7 +124,7 @@ class TestSamplingData(unittest.TestCase):
         np.random.seed(0)
         x = T3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 3))
         ux, w = UT3.from_t3(x), [np.random.randn(4, N) for N in x.shape]
-        z = ut3_sampling.ut3_probe(ux.data, packing.pack_vectors(w), incoming_right='open')
+        z = ut3_sampling.ut3_probe(ux.supercores, packing.pack_vectors(w), incoming_right='open')
         ragged = probing.t3_probe(x.data, w, incoming_right='open')
         for got, expected in zip(packing.unpack_vectors(np.moveaxis(z, -1, 1), x.shape), ragged):
             np.testing.assert_allclose(got, np.moveaxis(expected, -1, 0), atol=1e-12)

@@ -357,7 +357,7 @@ class TestALegIsAsWideAsThePadding(unittest.TestCase):
             self.check(lambda *b: x.entries(np.stack(index), **incoming(b)),
                        lambda c, *b: cut_out(x, c).entries(index, **incoming(b)), x, ends, W, 1)
             for i, N in enumerate(x.shape):
-                self.check(lambda *b: np.moveaxis(np.moveaxis(ut3_sampling.ut3_probe(x.data, pw.array, **incoming(b))[i], -1 - (str(b[1]) == 'open'), 0)[:N],
+                self.check(lambda *b: np.moveaxis(np.moveaxis(ut3_sampling.ut3_probe(x.apply_masks().supercores, pw.array, **incoming(b))[i], -1 - (str(b[1]) == 'open'), 0)[:N],
                                                   0, -1 - (str(b[1]) == 'open')),
                            lambda c, *b: cut_out(x, c).probe(ww, **incoming(b))[i], x, ends, W, 1)
 

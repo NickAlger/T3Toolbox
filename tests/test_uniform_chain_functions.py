@@ -2,14 +2,22 @@
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
 """The uniform functions of the chain, ``cores = (tucker_supercore, tt_supercore)`` alone, against dense contractions on the whole
-``N``-box: random full arrays, every slot real, no masks and no ragged layer; and beside them the functions of the masks,
+``N``-box: random full arrays, every slot real, no masks and no ragged layer (the sampling functions among them); and beside them the functions of the masks,
 ``masks = (shape, tucker_edge_mask, tt_edge_mask)``. A function that has both halves is also asked that masking and it commute."""
 import unittest
 
 import numpy as np
 
+import t3toolbox.backend.algebra.ufv_masking as fm
 import t3toolbox.backend.algebra.ut3_masking as um
 import t3toolbox.backend.algebra.ut3_operations as uo
+import t3toolbox.backend.sampling.ut3_sampling as us
+import t3toolbox.backend.sampling.utv_sampling as uvs
+import t3toolbox.corewise_vectors as cv
+import t3toolbox.uniform_tangent_vectors as ubv
+import t3toolbox.uniform_tucker_tensor_train as ut3
+from t3toolbox.backend.sampling.data_preparation import ut3_unscale_modes
+from t3toolbox.backend.sampling.sampling_variables import uniform_index
 
 n, r, N = 4, 6, 5                                       # and d is at most 3
 STACKS = ((), (2,), (2, 3))
@@ -138,6 +146,229 @@ class TestTheSupercores(Case):
                     leaf = leaf[k]
                 self.assert_close(dense(leaf), T[c])
             self.assert_equal_arrays(uo.ut3_stack(tree), x)
+
+
+# ---------------------------------------------------------------- the sampling functions
+W = (2,)
+nD, nU, rL, rR = 3, 4, 6, 7                             # the widths of a frame
+
+
+def frame_of(rng, d, C=()):
+    return tuple(rng.standard_normal((d,) + C + core) for core in ((nD, N), (rL, nU, rR), (rL, nD, rL), (rR, nD, rR)))
+
+
+def coordinates_of(rng, d, S=()):
+    return rng.standard_normal((d,) + S + (nU, N)), rng.standard_normal((d,) + S + (rL, nD, rR))
+
+
+def chain(B, G, S):
+    """The tensor of ``d`` Tucker cores and ``d`` TT cores, each repeated over the stack ``S``."""
+    return dense(tuple([np.broadcast_to(c, S + c.shape[-k:]) for c in cores] for cores, k in ((B, 2), (G, 3))))
+
+
+def derivative(x, p, S):
+    """The derivative of the tensor of ``x`` along ``p``: one core at a time replaced by its direction."""
+    (B, G), (dB, dG), d = map(list, x), map(list, p), len(x[0])
+    return sum(chain(B[:i] + [dB[i]] + B[i + 1:], G, S) + chain(B, G[:i] + [dG[i]] + G[i + 1:], S) for i in range(d))
+
+
+def second_derivative(x, p, q, S):
+    """Along ``p`` and ``q``: the derivative along ``p``, a sum over the core that is replaced, differentiated along ``q`` in the others."""
+    zero, total, d = [np.zeros_like(c) for c in q], 0.0, len(x[0])
+    for which in (0, 1):
+        for i in range(d):
+            y, others = [list(c) for c in x], [c.copy() for c in q]
+            y[which][i], others[which][i] = p[which][i], zero[which][i]
+            total = total + derivative(y, others, S)
+    return total
+
+
+def tangent(frame, v, S):
+    """``sum_i L .. L (H[i] over D[i], and U[i] over V[i]) R .. R``."""
+    (D, U, L, R), (V, H), d = map(list, frame), map(list, v), len(v[0])
+    return sum(chain(D, L[:i] + [H[i]] + R[i + 1:], S) + chain(D[:i] + [V[i]] + D[i + 1:], L[:i] + [U[i]] + R[i + 1:], S) for i in range(d))
+
+
+def sampled(kind, T, sample, d, left, right):
+    """The dense tensor ``T``, ``S + (r,) + (N,)*d + (r,)``, closed (or left open) at its legs and sampled: the definitions."""
+    is_open = [isinstance(b, str) and b == 'open' for b in (left, right)]
+    T = np.moveaxis(T, -1, -1 - d)                                  # S + (r, r) + (N,)*d
+    for b, axis in ((right, -1 - d), (left, -1 - d - is_open[1])):
+        if not (isinstance(b, str) and b == 'open'):
+            T = np.moveaxis(T, axis, -1) @ (np.ones(T.shape[axis]) if isinstance(b, str) else b)
+    if kind == 'entries':
+        return np.moveaxis(T[(...,) + tuple(sample)], -1, 0)
+    out = []
+    for i in range(d) if kind == 'probe' else (None,):              # the mode that is left
+        zz = []
+        for k in range(W[0]):
+            z = T if i is None else np.moveaxis(T, i - d, T.ndim - d)
+            for j in reversed([j for j in range(d) if j != i]):
+                z = z @ sample[j, k]
+            zz.append(z)
+        out.append(np.stack(zz))
+    if kind == 'apply':
+        return out[0]
+    return np.moveaxis(np.stack(out), -2, -1) if is_open[1] else np.stack(out)      # the right leg follows the mode
+
+
+class TestTheSamplingFunctions(Case):
+    """The value and the forward derivative of each kind against the dense tensor sampled by its definition; a transpose against the
+    derivative, ``<c, J p> = <J^T c, p>`` sample by sample; a Hessian against the dense second derivative, ``<c, D^2 z[p, q]> = <K p, q>``."""
+
+    def sampling_cases(self):
+        rng = np.random.default_rng(0)
+        for d in range(1, 4):
+            for C, K in (((), ()), ((2,), ()), ((), (3,)), ((2,), (3,))):
+                for ends in ('ones', 'given', 'open'):
+                    for kind in ('probe', 'apply', 'entries'):
+                        with self.subTest(d=d, C=C, K=K, ends=ends, kind=kind):
+                            sample = rng.integers(-N, N, (d,) + W) if kind == 'entries' else rng.standard_normal((d,) + W + (N,))
+                            legs = lambda *sizes: tuple(rng.standard_normal(k) if ends == 'given' else ends for k in sizes)
+                            yield rng, d, C, K, kind, sample, legs
+
+    def assert_pairs(self, lhs, blocks, q):
+        """``lhs`` a number per sample, and the pairing of ``blocks``, which keep the samples ``W`` after the sites."""
+        self.assert_close(sum((b * p[:, None]).sum(axis=(0,) + tuple(range(2, b.ndim))) for b, p in zip(blocks, q)), lhs)
+
+    def test_at_a_point(self):
+        for rng, d, C, K, kind, sample, legs in self.sampling_cases():
+            x, p, q, S = cores_of(rng, d, C), cores_of(rng, d, K + C), cores_of(rng, d, K + C), K + C
+            left, right = legs(r, r)
+            kw, of = dict(incoming_left=left, incoming_right=right), lambda T: sampled(kind, T, sample, d, left, right)
+            f = lambda name: getattr(us, 'ut3_%s%s' % (kind, name))
+            z = of(dense(x))
+            self.assert_close(f('')(x, sample, **kw), z)
+            Jp = of(derivative(x, p, S))
+            self.assert_close(f('_corewise_tangent')(x, sample, p, **kw), Jp)
+            samples_first = lambda a: (np.moveaxis(a, 1, 0) if kind == 'probe' else a).reshape(W + (-1,)).sum(axis=1)
+            if K and isinstance(left, str) and left == 'open':      # the engine: a seed with both does not run (steps/S3.md)
+                continue
+            c = rng.standard_normal(Jp.shape)
+            kept = f('_corewise_transpose')(x, sample, c, sum_over_samples=False, **kw)
+            self.assert_pairs(samples_first(c * Jp), kept, p)
+            for a, b in zip(f('_corewise_transpose')(x, sample, c, **kw), kept):
+                self.assert_close(a, b.sum(axis=1))
+            c = rng.standard_normal(z.shape)
+            over_K = np.expand_dims(c, 1 + (kind == 'probe')) if K else c
+            kept = f('_corewise_hessian')(x, sample, c, p, sum_over_samples=False, **kw)
+            self.assert_pairs(samples_first(over_K * of(second_derivative(x, p, q, S))), kept, q)
+            for a, b in zip(f('_corewise_hessian')(x, sample, c, p, **kw), kept):
+                self.assert_close(a, b.sum(axis=1))
+
+    def test_at_a_frame(self):
+        for rng, d, C, K, kind, sample, legs in self.sampling_cases():
+            frame, v = frame_of(rng, d, C), coordinates_of(rng, d, K + C)
+            left, right = legs(rL, rR)
+            kw = dict(incoming_left=left, incoming_right=right)
+            Jv = sampled(kind, tangent(frame, v, K + C), sample, d, left, right)
+            self.assert_close(getattr(uvs, 'utv_%s' % kind)(frame, v, sample, **kw), Jv)
+            if K and isinstance(left, str) and left == 'open':
+                continue
+            c, f = rng.standard_normal(Jv.shape), getattr(uvs, 'utv_%s_transpose' % kind)
+            kept = f(frame, sample, c, sum_over_samples=False, **kw)
+            pairs = c * Jv
+            self.assert_pairs((np.moveaxis(pairs, 1, 0) if kind == 'probe' else pairs).reshape(W + (-1,)).sum(axis=1), kept, v)
+            for a, b in zip(f(frame, sample, c, **kw), kept):
+                self.assert_close(a, b.sum(axis=1))
+
+    def test_full_sum(self):
+        for rng, d, C in self.cases():
+            x = cores_of(rng, d, C)
+            self.assert_close(us.ut3_full_sum(x), dense(x).sum(axis=tuple(range(len(C), len(C) + d + 2))))
+
+    def test_unscale_modes(self):
+        for rng, d, C in self.cases():
+            x, scales = cores_of(rng, d, C), rng.standard_normal((d, N))
+            want = np.moveaxis(dense(x), len(C), -1)                # the modes, then the two legs, last
+            for i in range(d):
+                want = want * scales[i].reshape((N,) + (1,) * (d - 1 - i + 2))
+            self.assert_close(np.moveaxis(dense(ut3_unscale_modes(x, scales)), len(C), -1), want)
+
+    def test_an_entries_index_is_read_by_the_width(self):
+        """``-1`` is slot ``N - 1``; ``uniform_index`` counts it from the real mode sizes, and refuses one outside them."""
+        rng = np.random.default_rng(0)
+        x, index = cores_of(rng, 3), np.array([-1, 0, -2])
+        self.assert_close(us.ut3_entries(x, index), us.ut3_entries(x, np.array([N - 1, 0, N - 2])))
+        with self.assertRaisesRegex(IndexError, 'index 5 is out of range for mode 1 of size 5'):
+            us.ut3_entries(x, np.array([0, N, 0]))
+        np.testing.assert_array_equal(uniform_index(index, (3, 4, 5)), [2, 0, 3])
+        for bad, mode in (([3, 0, 0], 0), ([0, -5, 0], 1)):
+            with self.assertRaisesRegex(IndexError, 'out of range for mode %d' % mode):
+                uniform_index(np.array(bad), (3, 4, 5))
+
+
+class TestTheMethodsMask(Case):
+    """The frontend's sampling methods at gappy masks, the legs' too: what the arrays hold outside the masks is not read, and a covector is
+    zero there."""
+
+    def junk(self, arrays, clean):
+        return tuple(np.where(c == 0.0, 1e3, a) for a, c in zip(arrays, clean))
+
+    def assert_same(self, clean, dirty, masked_result=None):
+        """The result at masked arrays, and at the same with junk outside the masks; ``masked_result``: the covector masked by hand."""
+        clean, dirty = (z.coordinates if hasattr(z, 'coordinates') else (getattr(z, 'array', z),) for z in (clean, dirty))
+        self.assert_equal_arrays(dirty, clean)
+        if masked_result is not None:
+            self.assert_equal_arrays(clean, masked_result(clean))
+            self.assertTrue(all(np.any(a) for a in clean))
+
+    def test_at_a_point(self):
+        for rng, d, C in self.cases():
+            shape, *edges = m = masks_of(rng, d, C)
+            for mask in edges:
+                mask[..., 1] = True
+            K, holder = (3,), ut3.UT3Masks(*edges)
+            zero_out = lambda arrays: um.ut3_apply_masks((*arrays, shape, tuple(edges)))
+            x, p = cores_of(rng, d, C), cores_of(rng, d, K + C)
+            x0, x1 = (ut3.UniformTuckerTensorTrain(*a, shape, holder) for a in (masked(x, m), self.junk(x, masked(x, m))))
+            p0, p1 = (cv.UT3CorewiseTangent(a, shape, holder) for a in (zero_out(p), self.junk(p, zero_out(p))))
+            pack = lambda S: ut3.PackedVectors(rng.standard_normal((d,) + S + (N,)), shape)
+            index = np.stack([rng.integers(-k, k, W) for k in shape])
+            for kind, s, c, cK in (('probe', pack(W), pack(W + C), pack(W + K + C)),
+                                   ('apply', pack(W), rng.standard_normal(W + C), rng.standard_normal(W + K + C)),
+                                   ('entries', index, rng.standard_normal(W + C), rng.standard_normal(W + K + C))):
+                with self.subTest(kind):
+                    f = lambda y, name, *args: getattr(y, kind + name)(s, *args)
+                    self.assert_same(f(x0, ''), f(x1, ''))
+                    self.assert_same(f(x0, '_corewise_tangent', p0), f(x1, '_corewise_tangent', p1))
+                    self.assert_same(f(x0, '_corewise_transpose', cK), f(x1, '_corewise_transpose', cK), zero_out)
+                    self.assert_same(f(x0, '_corewise_hessian', c, p0), f(x1, '_corewise_hessian', c, p1), zero_out)
+            self.assert_same(x0.sum(), x1.sum())
+            scales = ut3.PackedVectors(rng.standard_normal((d, N)), shape)
+            self.assert_equal_arrays(x1.unscale_modes(scales).supercores, x0.unscale_modes(scales).supercores)
+            T = x0.to_dense()                                       # a negative index counts from the real mode size
+            self.assert_close(x1.entries(index), np.moveaxis(T[(...,) + tuple(index)], -1, 0))
+
+    def test_at_a_frame(self):
+        for rng, d, C in self.cases():
+            shape, K = tuple(int(k) for k in rng.integers(2, N + 1, d)), (3,)
+            edges = tuple(rng.random((d + e,) + C + (k,)) < 0.6 for e, k in ((0, nD), (0, nU), (1, rL), (1, rR)))
+            for mask in edges:
+                mask[..., 1] = True
+            stores, v = frame_of(rng, d, C), coordinates_of(rng, d, K + C)
+            over_K = fm.ufv_coordinate_masks_over_stack(edges, C, K + C)
+            zero_out = lambda arrays: fm.ufv_apply_coordinates_masks(arrays, shape, over_K)
+            clean = fm.ufv_apply_frame_masks((*stores, shape, edges))
+            f0, f1 = (ubv.UT3Frame(*arrays, shape, ubv.UT3FrameMasks(*edges)) for arrays in (clean, self.junk(stores, clean)))
+            v0, v1 = ubv.UT3Tangent(f0, zero_out(v)), ubv.UT3Tangent(f1, self.junk(v, zero_out(v)))
+            pack = lambda S: ut3.PackedVectors(rng.standard_normal((d,) + S + (N,)), shape)
+            index = np.stack([rng.integers(-k, k, W) for k in shape])
+            for kind, s, c in (('probe', pack(W), pack(W + K + C)), ('apply', pack(W), rng.standard_normal(W + K + C)),
+                               ('entries', index, rng.standard_normal(W + K + C))):
+                with self.subTest(kind):
+                    self.assert_same(getattr(v0, kind)(s), getattr(v1, kind)(s))
+                    self.assert_same(getattr(f0, kind + '_transpose')(s, c), getattr(f1, kind + '_transpose')(s, c), zero_out)
+            self.assert_close(v1.entries(index), np.moveaxis(v0.to_dense()[(...,) + tuple(index)], -1, 0))
+
+    def test_concatenate_a_generator(self):
+        """The frontend reads its pieces twice, their widths and then their arrays: a generator gives what a list gives."""
+        rng = np.random.default_rng(0)
+        x = ut3.UniformTuckerTensorTrain(*cores_of(rng, 3), (3, 4, 5), ut3.UT3Masks(*masks_of(rng, 3)[1:]))
+        pieces = [x.segment(0, 1), x.segment(1, 3).widened(n=n + 1, r=r + 1)]
+        got, want = (ut3.UniformTuckerTensorTrain.concatenate(xx) for xx in ((y for y in pieces), pieces))
+        self.assertEqual(len(want.shape), 3)
+        self.assertTrue(got.corewise_equal(want))
 
 
 class TestTheMasks(Case):

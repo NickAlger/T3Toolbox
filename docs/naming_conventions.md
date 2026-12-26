@@ -23,9 +23,9 @@ cataloged at the end. (What to know when *changing* names is in
 | Prefix | Operand | Example |
 |---|---|---|
 | `t3_` | ragged Tucker tensor train data `(tucker_cores, tt_cores)` | `t3_probe`, `t3_to_dense`, `t3_inner_product` |
-| `ut3_` | uniform T3 data `(tucker_supercore, tt_supercore, shape, masks)`; the supercores alone, `cores = (tucker_supercore, tt_supercore)`; or, `ut3_<verb>_masks`, the masks alone, `(shape, tucker_edge_mask, tt_edge_mask)` | `ut3_probe`, `ut3_squash_tails`; `ut3_reverse`; `ut3_reverse_masks` |
+| `ut3_` | uniform T3 data `(tucker_supercore, tt_supercore, shape, masks)`; the supercores alone, `cores = (tucker_supercore, tt_supercore)`; or, `ut3_<verb>_masks`, the masks alone, `(shape, tucker_edge_mask, tt_edge_mask)` | `ut3_squash_tails`; `ut3_reverse`, `ut3_probe`; `ut3_reverse_masks` |
 | `tv_` | tangent vector: a `(frame, coordinates)` pair *treated as the sum of its terms* | `tv_apply`, `tv_retract`, `tv_to_t3` |
-| `utv_` | uniform tangent vector | `utv_apply`, `utv_retract`, `utv_to_ut3` |
+| `utv_` | uniform tangent vector; for sampling the supercores alone, a frame's four and the coordinates' two | `utv_apply`, `utv_retract`, `utv_to_ut3` |
 | `fv_` | frame / coordinates data as *indexed pieces* (coarse: frame-only and coordinates-only ops share it) | `fv_to_t3` (single indexed term), `fv_coordinates_zeros`, `fv_frame_reverse` |
 | `ufv_` | uniform frame / coordinates | `ufv_apply_frame_masks`, `ufv_coordinates_reverse` |
 | `tt_` | a bare TT core chain (no Tucker, no masks) | `tt_reverse`, `tt_squash_tails`, `tt_left_orthogonalize` |

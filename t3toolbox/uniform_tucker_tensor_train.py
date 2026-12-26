@@ -45,7 +45,7 @@ import t3toolbox.backend.base.corewise as cw
 import t3toolbox.corewise_vectors as cv
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
-from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage
+from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
 
 if common.jax_available:
     import jax
@@ -322,7 +322,7 @@ def _real_slots(
 
 
 _NO_OPEN_RIGHT_LEG = ('A PackedVectors keeps the mode edge last, and an open right leg follows the edge; close the leg with a vector, or call '
-                      'the backend (ut3_sampling, utv_sampling) on .data, which returns (d,)+F+W+[K]+C+[(r0,)]+(N,)+(rd,).')
+                      'the backend (ut3_sampling, utv_sampling) on the masked supercores, which returns (d,)+F+W+[K]+C+[(r0,)]+(N,)+(rd,).')
 
 
 def _require_right_leg_closed(
@@ -828,7 +828,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """
         who = 'UniformTuckerTensorTrain.unscale_modes'
         scales = _require_packed(scales, 'scales', who, 'this tensor', self.shape, self.N)
-        return _from_data(data_preparation.ut3_unscale_modes(self.data, scales))
+        return _from_cores_and_masks(data_preparation.ut3_unscale_modes(self._masked(self.supercores), scales),
+                                     (self.shape, *self.masks.data))
 
     # ----------------------------------------------------------------- linear algebra
     def __mul__(
@@ -1188,8 +1189,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """
         match_types(UniformTuckerTensorTrain.entries, locals(),
                     notes=_sample_notes(self.shape, self.N, (), index=index))
-        return ut3_sampling.ut3_entries(self.data, index, incoming_left=incoming_left, incoming_right=incoming_right,
-                                        compiled=compiled)
+        cores = self._masked(self.supercores)
+        return ut3_sampling.ut3_entries(cores, uniform_index(index, self.shape),
+                                        incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
 
     def apply(
             self,
@@ -1250,7 +1252,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         match_types(UniformTuckerTensorTrain.apply, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.apply')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww))
-        return ut3_sampling.ut3_apply(self.data, ww.array, order=order,
+        cores = self._masked(self.supercores)
+        return ut3_sampling.ut3_apply(cores, ww.array, order=order,
                                       incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
 
     def probe(
@@ -1324,7 +1327,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww))
         _require_right_leg_closed(incoming_right, 'UniformTuckerTensorTrain.probe')
-        return PackedVectors(ut3_sampling.ut3_probe(self.data, ww.array, order=order,
+        cores = self._masked(self.supercores)
+        return PackedVectors(ut3_sampling.ut3_probe(cores, ww.array, order=order,
                                                     incoming_left=incoming_left,
                                                     incoming_right=incoming_right, compiled=compiled), self.shape)
 
@@ -1402,7 +1406,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         match_types(UniformTuckerTensorTrain.apply_corewise_transpose, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.apply_corewise_transpose')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww, c_array=c))
-        return self._cotangent(ut3_sampling.ut3_apply_corewise_transpose(self.data, ww.array, c, order=order,
+        cores = self._masked(self.supercores)
+        return self._cotangent(ut3_sampling.ut3_apply_corewise_transpose(cores, ww.array, c, order=order,
                                                                          sum_over_samples=sum_over_samples,
                                                                          incoming_left=incoming_left,
                                                                          incoming_right=incoming_right, compiled=compiled))
@@ -1439,7 +1444,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UniformTuckerTensorTrain.entries_corewise_transpose, locals(),
                     notes=_sample_notes(self.shape, self.N, (), index=index, c_array=c))
-        return self._cotangent(ut3_sampling.ut3_entries_corewise_transpose(self.data, index, c,
+        cores = self._masked(self.supercores)
+        return self._cotangent(ut3_sampling.ut3_entries_corewise_transpose(cores, uniform_index(index, self.shape), c,
                                                                            sum_over_samples=sum_over_samples,
                                                                            incoming_left=incoming_left,
                                                                            incoming_right=incoming_right, compiled=compiled))
@@ -1489,10 +1495,24 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe_corewise_transpose')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww, c=c))
         _require_right_leg_closed(incoming_right, 'UniformTuckerTensorTrain.probe_corewise_transpose')
-        return self._cotangent(ut3_sampling.ut3_probe_corewise_transpose(self.data, ww.array, c.array, order=order,
+        cores = self._masked(self.supercores)
+        return self._cotangent(ut3_sampling.ut3_probe_corewise_transpose(cores, ww.array, c.array, order=order,
                                                                          sum_over_samples=sum_over_samples,
                                                                          incoming_left=incoming_left,
                                                                          incoming_right=incoming_right, compiled=compiled))
+
+    def _masked(
+            self,
+            arrays: Tuple[
+                Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n, N)')],
+                Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)')],
+            ],  # this tensor's supercores, a direction or a covector
+    ) -> Tuple[
+        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+    ]:
+        """``arrays``, zero outside this tensor's real slots."""
+        return ut3_masking.ut3_apply_masks((*arrays, self.shape, self.masks.data))
 
     def _cotangent(
             self,
@@ -1508,9 +1528,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
         Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
     ]:  # this tensor's masks
-        """The covector of the uniform core space at this tensor with the supercores ``arrays``."""
+        """The covector of the uniform core space at this tensor with the supercores ``arrays``, masked."""
         match_types(UniformTuckerTensorTrain._cotangent, locals())
-        return cv.UT3CorewiseCotangent((arrays[0], arrays[1]), self.shape, self.masks)
+        return cv.UT3CorewiseCotangent(self._masked(arrays), self.shape, self.masks)
 
     def pushforward(
             self,
@@ -1677,8 +1697,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe_corewise_tangent')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww))
         _require_right_leg_closed(incoming_right, 'UniformTuckerTensorTrain.probe_corewise_tangent')
-        directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.probe_corewise_tangent')
-        z = ut3_sampling.ut3_probe_corewise_tangent(self.data, ww.array, directions, order=order,
+        directions = self._masked(t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.probe_corewise_tangent'))
+        cores = self._masked(self.supercores)
+        z = ut3_sampling.ut3_probe_corewise_tangent(cores, ww.array, directions, order=order,
                                                     incoming_left=incoming_left, incoming_right=incoming_right,
                                                     compiled=compiled)
         return PackedVectors(z, self.shape)
@@ -1740,8 +1761,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe_corewise_hessian')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww, c=c))
         _require_right_leg_closed(incoming_right, 'UniformTuckerTensorTrain.probe_corewise_hessian')
-        directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.probe_corewise_hessian')
-        return self._cotangent(ut3_sampling.ut3_probe_corewise_hessian(self.data, ww.array, c.array, directions, order=order,
+        directions = self._masked(t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.probe_corewise_hessian'))
+        cores = self._masked(self.supercores)
+        return self._cotangent(ut3_sampling.ut3_probe_corewise_hessian(cores, ww.array, c.array, directions, order=order,
                                                                        sum_over_samples=sum_over_samples,
                                                                        incoming_left=incoming_left,
                                                                        incoming_right=incoming_right, compiled=compiled))
@@ -1782,8 +1804,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         match_types(UniformTuckerTensorTrain.apply_corewise_tangent, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.apply_corewise_tangent')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww))
-        directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.apply_corewise_tangent')
-        return ut3_sampling.ut3_apply_corewise_tangent(self.data, ww.array, directions, order=order,
+        directions = self._masked(t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.apply_corewise_tangent'))
+        cores = self._masked(self.supercores)
+        return ut3_sampling.ut3_apply_corewise_tangent(cores, ww.array, directions, order=order,
                                                        incoming_left=incoming_left, incoming_right=incoming_right,
                                                        compiled=compiled)
 
@@ -1834,8 +1857,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         match_types(UniformTuckerTensorTrain.apply_corewise_hessian, locals(),
                     given={'F': packing._box(order, 'UniformTuckerTensorTrain.apply_corewise_hessian')},
                     notes=_sample_notes(self.shape, self.N, order, ww=ww, c_array=c))
-        directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.apply_corewise_hessian')
-        return self._cotangent(ut3_sampling.ut3_apply_corewise_hessian(self.data, ww.array, c, directions, order=order,
+        directions = self._masked(t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.apply_corewise_hessian'))
+        cores = self._masked(self.supercores)
+        return self._cotangent(ut3_sampling.ut3_apply_corewise_hessian(cores, ww.array, c, directions, order=order,
                                                                        sum_over_samples=sum_over_samples,
                                                                        incoming_left=incoming_left,
                                                                        incoming_right=incoming_right, compiled=compiled))
@@ -1870,8 +1894,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UniformTuckerTensorTrain.entries_corewise_tangent, locals(),
                     notes=_sample_notes(self.shape, self.N, (), index=index))
-        directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.entries_corewise_tangent')
-        return ut3_sampling.ut3_entries_corewise_tangent(self.data, index, directions,
+        directions = self._masked(t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.entries_corewise_tangent'))
+        cores = self._masked(self.supercores)
+        return ut3_sampling.ut3_entries_corewise_tangent(cores, uniform_index(index, self.shape), directions,
                                                          incoming_left=incoming_left, incoming_right=incoming_right,
                                                          compiled=compiled)
 
@@ -1915,8 +1940,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         caller's trace or under ``jax.disable_jit()`` (:doc:`/sampling_variables`)."""
         match_types(UniformTuckerTensorTrain.entries_corewise_hessian, locals(),
                     notes=_sample_notes(self.shape, self.N, (), index=index, c_array=c))
-        directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.entries_corewise_hessian')
-        return self._cotangent(ut3_sampling.ut3_entries_corewise_hessian(self.data, index, c, directions,
+        directions = self._masked(t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.entries_corewise_hessian'))
+        cores = self._masked(self.supercores)
+        return self._cotangent(ut3_sampling.ut3_entries_corewise_hessian(cores, uniform_index(index, self.shape), c, directions,
                                                                          sum_over_samples=sum_over_samples,
                                                                          incoming_left=incoming_left,
                                                                          incoming_right=incoming_right, compiled=compiled))
@@ -1931,7 +1957,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             raise NotImplementedError(
                 'Partial sum (axis given) is not implemented for UniformTuckerTensorTrain; only the full '
                 'sum (axis=None) is. Use the ragged twin: x.to_t3().sum(axis).')
-        return ut3_sampling.ut3_full_sum(self.data)
+        return ut3_sampling.ut3_full_sum(self._masked(self.supercores))
 
     # ----------------------------------------------------------------- orthogonalization
     # Thin wrappers over the .data-level backend (ut3_orthogonalization): the Tucker-core ops are

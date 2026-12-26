@@ -58,8 +58,8 @@ TRANSPOSES = (
     (None,                     't3_%s_corewise_transpose',  'x',     None),
     (None,                     't3_%s_corewise_hessian',    'x',     'core_directions'),
     (utvs,                     'utv_%s_transpose',          'frame', None),
-    (ut3s,                     'ut3_%s_corewise_transpose', 'x',     None),
-    (ut3s,                     'ut3_%s_corewise_hessian',   'x',     'core_directions'),
+    (ut3s,                     'ut3_%s_corewise_transpose', 'cores', None),
+    (ut3s,                     'ut3_%s_corewise_hessian',   'cores', 'core_directions'),
     (T3Frame,                  '%s_transpose',              'self',  None),
     (UT3Frame,                 '%s_transpose',              'self',  None),
     (TuckerTensorTrain,        '%s_corewise_transpose',     'self',  None),
@@ -110,7 +110,7 @@ def the_78(kind):                 # the transposes, the forwards and tangents: e
             direction = {None: None, 'core': 'core_directions', 'coordinates': 'self'}[direction]
         else:
             function = getattr({'ut3': ut3s, 'utv': utvs}.get(name.split('_')[0], BACKEND[kind]), name)
-            base = {'point': 'x', 'frame': 'frame'}[base]
+            base = {'point': 'cores' if name.startswith('ut3') else 'x', 'frame': 'frame'}[base]
             direction = {None: None, 'core': 'core_directions', 'coordinates': 'coordinates'}[direction]
         forwards.append((function, (base, sample, direction)))
     return transposes, forwards
