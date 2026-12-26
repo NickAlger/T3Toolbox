@@ -9,3 +9,4 @@ built and what remains), `BUILD.md` (how a piece is built, and where the build s
 | File here | What it was |
 |---|---|
 | `STATEMENT.md` | The statement as it stood on the evening of 2026-12-26, with every ruling and its reversals in one table. |
+| `PLAN.html` | The plan of 2026-12-25 with its amendments of 2026-12-26: the shape in the masks, the six sentences in their first form, rules R1 to R12. |
