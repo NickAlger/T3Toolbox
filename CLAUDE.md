@@ -230,7 +230,8 @@ network may be joined.
   `->L-><-R<-` and `<-R<-->L->` do not. The sampling engine declares its arrows, and a test checks its contractions
   against them (`docs/sampling_variables.md`, "Types"). A plain T3 has no arrows.
 - *Real slots must match.* When masks are involved, two legs fit together when their real slots line up exactly:
-  `[1,0,0,1,0]` does not fit `[1,1,0,0,0]`, though both have two real slots.
+  `[1,0,0,1,0]` does not fit `[1,1,0,0,0]`, though both have two real slots. A slot that is not stored is not
+  real, so `[1,0,1]` fits `[1,0,1,0,0]`.
 
 **What should an operation do at the end of a chain?** If you get stuck trying to decide what to do at a boundary,
 imagine cutting the chain in two, taking one segment as the environment, and performing the operation on the other.
