@@ -1881,11 +1881,11 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
         Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
         Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
-    ]:  # m[i] = nD[i] + nU[i]; q[i] = rL[i] + rR[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
+    ]:  # m = nD+nU, q = rR+rL; mq[i] = mrR[i]⊕mrL[i] for 0 < i < d, mq[0] = mrL[0]⊕False, mq[d] = mrR[d]⊕False
         """The vector's tensor as a uniform Tucker tensor train of doubled ranks, with stack ``K + C``.
 
-        Its bonds are ``rR + rL`` slots wide, and so are its legs: the vector's left leg is at the last ``rL`` slots of the left one,
-        and its right leg at the first ``rR`` of the right one. :py:meth:`to_dense` takes and gives the vector's own legs.
+        Its boundary legs are the frame's, ``left[0]`` and ``right[d]``, slot for slot. They are as wide as its bonds, ``rR + rL``, and the slots
+        past the frame's width are not real; :py:meth:`to_dense` takes and gives legs of the frame's widths.
 
         The size of the coordinates is held in the last TT core, so the others hold blocks of comparable size, whatever the norm of the
         vector. The tensor ``x + v`` is ``(x.as_tangent() + v).to_ut3()``, with ``x`` the base point
@@ -1906,10 +1906,9 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         vector is one for all, ``(rL,)`` or ``(rR,)``, or one per base point, with ``C`` in front, shared by the stack ``K``."""
         match_types(UT3Tangent.to_dense, locals())
         rL, rR = self.frame.rL, self.frame.rR
-        doubled = ut3._from_data(utv_operations._on_the_points_legs(
-            utv_operations.utv_to_ut3(self.frame.data, self.coordinates), rR))      # slot k of a leg at slot k, of rL + rR
+        doubled = self.to_ut3()                      # on the frame's legs, rR + rL wide
 
-        def on_the_doubled_leg(b, end_mask, side):   # a closing vector per frame, broadcast over K, with zeros at the other block
+        def on_the_doubled_leg(b, end_mask, side):   # a closing vector per frame, broadcast over K, with zeros appended
             if isinstance(b, str):
                 return b
             b = ut3_masking.ut3_boundary_vector(b, end_mask, side, doubled.tt_supercore)           # checks its length

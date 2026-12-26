@@ -392,6 +392,9 @@ slots may have gaps between them. So
   the input. An interior bond is a basis of the chain's own, and a truncation orders its real slots, largest singular value first; a leg is
   shared with what stands beyond it. Only `squash_tails` changes a leg: to one real slot, slot 0. In a frame the
   tensor's legs are `left[0]`, as wide as the left basis, and `right[d]`, as wide as the right one.
+- The T3 of a tangent ([`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)) and
+  [`pushforward`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.pushforward) have the point's legs, slot for slot. Their bonds are
+  twice as wide, and so are their legs; the slots past the point's width are not real.
 - A sum shares the legs of its operands, the `k`-th real slots of all of them in one slot, so each element's legs must have as many
   real slots in every operand.
 - [`segment`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.segment) keeps the padded widths;

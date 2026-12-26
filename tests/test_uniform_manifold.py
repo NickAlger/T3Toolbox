@@ -168,17 +168,16 @@ def _corrupt_coordinates(frame, coordinates, scale=1e3):
 def _expected_doubled_masks(frame):
     """Independently build the doubled (tucker_edge_mask, tt_edge_mask) from the BASE ranks + the block
     rule of the doubled-rank cores -- a different derivation than utv_to_ut3's concat, so the comparison is
-    non-circular. Tucker = prefix-pair [down | up]; TT bond = [R-block | L-block] with honest boundaries
-    (R0=0, Ri=right_rank_i; Ld=0, Li=left_rank_i)."""
+    non-circular. Tucker = prefix-pair [down | up]; interior TT bond = [R-block | L-block] of
+    ranks right_rank_i, left_rank_i; a boundary leg is the frame's own, left_rank_0 or right_rank_d, from slot 0."""
     nD, nU, rL, rR = frame.nD, frame.nU, frame.rL, frame.rR
     down_r, up_r = np.asarray(frame.down_ranks), np.asarray(frame.up_ranks)        # (d,)  +C
     left_r, right_r = np.asarray(frame.left_ranks), np.asarray(frame.right_ranks)  # (d+1,)+C
     tucker = np.concatenate([np.arange(nD) < down_r[..., None],
                              np.arange(nU) < up_r[..., None]], axis=-1)            # (d,)+C+(nD+nU,)
-    q = right_r.copy(); q[0] = 0                                                   # R honest at the left boundary
-    p = left_r.copy();  p[-1] = 0                                                  # L honest at the right boundary
-    tt = np.concatenate([np.arange(rR) < q[..., None],
-                         np.arange(rL) < p[..., None]], axis=-1)                   # (d+1,)+C+(rR+rL,)  [R | L]
+    tt = np.concatenate([np.arange(rR) < right_r[..., None],
+                         np.arange(rL) < left_r[..., None]], axis=-1)              # (d+1,)+C+(rR+rL,)  [R | L]
+    tt[0], tt[-1] = (np.arange(rR + rL) < r[..., None] for r in (left_r[0], right_r[-1]))
     return tucker, tt
 
 

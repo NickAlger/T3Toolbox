@@ -23,9 +23,11 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.backend.algebra.fv_operations as fv_operations
+import t3toolbox.backend.algebra.t3_operations as t3_operations
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
+import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.sampling.ut3_sampling as ut3_sampling
@@ -429,6 +431,115 @@ class TestALegIsAsWideAsThePadding(unittest.TestCase):
                   lambda u, w, a, b: u.inner(u, a[:, :, None] * a[:, None, :], 'open'),
                   lambda u, w, a, b: u.apply(w, incoming_left=b, incoming_right='open')):
             np.testing.assert_allclose(jax.jit(f)(jx, jw, a, b), f(x, pw, a, b), rtol=1e-4, atol=1e-3)
+
+
+class TestTheTensorOfATangentIsOnThePointsLegs(unittest.TestCase):
+    """``utv_to_ut3``, ``UT3Tangent.to_ut3`` and ``pushforward``: slot ``k`` of a leg of the doubled chain is slot ``k`` of the point's leg, and the
+    slots past the point's width are not real. So the chain meets the point's frame, or another chain on those legs, as it is."""
+    def cases(self):
+        """The point, a vector's chain, its stack ``K``, and by element ``k + c`` the ragged T3 of the ragged vector."""
+        for name in CASES:
+            for sharing, K in ((None, ()), (None, (2,)), (CASES[name][-1], ()), (CASES[name][-1], (2,))):
+                np.random.seed(0)
+                x = uniform(name, tied=sharing is not None)
+                geometry = t3m.MANIFOLD if sharing is None else t3m.shared(t3m.MANIFOLD, sharing)
+                with self.subTest(case=name, sharing=sharing, K=K), safety.unsafe():    # rounding can read as untied: see test_retract
+                    p = geometry.base_point(x)
+                    v = geometry.randn(p.frame if sharing is None else p, K)
+                    yield geometry, x, p, v
+
+    def ragged(self, x, p, v):
+        """``(k + c, c, p, v)`` for each element: the point's and the vector's, cut out to ragged."""
+        for c in np.ndindex(x.stack_shape):
+            q, w = (p.unstack()[c[0]], v.unstack_frame()[c[0]]) if c else (p, v)
+            for k in np.ndindex(v.tangent_stack_shape):
+                yield k + c, c, q.to_t3basepoint(), (w.unstack_tangents()[k[0]] if k else w).to_t3tangent()
+
+    def chains(self, geometry, x, p, v):
+        """The chains of ``v``, of ``p + v`` and of a corewise vector, each with its ragged tensors, by ``k + c``."""
+        companion = {} if geometry is t3m.MANIFOLD else dict(shared_data=geometry.shared_frame_data(p))
+        shifted = utv_operations._add_point_coordinates(p.centers, v.coordinates)
+        elements = list(self.ragged(x, p, v))
+        V = {e: dense(w.to_t3()) for e, _, _, w in elements}
+        yield 'v', ut3._from_data(utv_operations.utv_to_ut3(p.frame.data, v.coordinates, **companion)), V
+        yield 'p + v', ut3._from_data(utv_operations.utv_to_ut3(p.frame.data, shifted, **companion)), {
+            e: V[e] + dense(q.to_t3()) for e, _, q, _ in elements}
+        if geometry is t3m.MANIFOLD:
+            yield 'to_ut3', v.to_ut3(), V
+            w = t3m.COREWISE.randn(x, v.tangent_stack_shape)
+            entries = lambda e, c: tuple(np.asarray(a)[(slice(None),) + e] for a in w.coordinates)
+            ragged = {}
+            for e, c, _, _ in elements:
+                kn, kr = slots(x, c)
+                dB, dG = entries(e, c)
+                at_c = cut_out(x, c)
+                directions = (tuple(dB[i][np.ix_(kn[i], np.arange(N))] for i, N in enumerate(x.shape)),
+                              tuple(dG[i][np.ix_(kr[i], kn[i], kr[i + 1])] for i in range(x.d)))
+                ragged[e] = dense(t3.TuckerTensorTrain(*t3_operations.t3_pushforward(at_c.data, directions)))
+            yield 'pushforward', x.pushforward(w), ragged
+
+    def assert_close(self, got, want, tol=1e-9):
+        self.assertEqual(np.shape(got), np.shape(want))
+        self.assertLessEqual(np.linalg.norm(got - want), tol * np.linalg.norm(want))
+
+    def test_the_chain(self):
+        for case in self.cases():
+            x = case[1]
+            for what, y, want in self.chains(*case):
+                with self.subTest(what):
+                    ends = [np.concatenate([m, np.zeros(m.shape[:-1] + (y.r - x.r,), bool)], axis=-1) for m in x.masks.tt_edge_mask[[0, -1]]]
+                    for got, end in zip(y.masks.tt_edge_mask[[0, -1]], ends):                     # the point's, then False
+                        np.testing.assert_array_equal(got, np.broadcast_to(end, got.shape))
+                    T, ones = y.to_dense(*OPEN), y.to_dense()
+                    a, b = np.random.randn(x.r), np.random.randn(x.r)
+                    pad = lambda u: np.pad(u, (0, y.r - x.r), constant_values=1e3)                # anything past the point's width
+                    closed = y.to_dense(pad(a), pad(b))
+                    for e, W in want.items():
+                        c = e[len(e) - len(x.stack_shape):]
+                        W = on_the_legs(W, ends[0][c], ends[1][c])                                # zero at the slots that are not real
+                        self.assert_close(T[e], W)
+                        self.assert_close(ones[e], W.sum(axis=(0, -1)))
+                        self.assert_close(closed[e], np.einsum('a,a...b,b->...', a, W[:x.r, ..., :x.r], b))
+
+    def test_projected_onto_the_points_frame(self):
+        """The chain of ``p + v`` gives back the coordinates of ``p`` plus those of ``v``."""
+        for geometry, x, p, v in self.cases():
+            shared_data = None if geometry is t3m.MANIFOLD else geometry.shared_frame_data(p)
+            shifted = utv_operations._add_point_coordinates(p.centers, v.coordinates)
+            chain = utv_operations.utv_to_ut3(p.frame.data, shifted, shared_data=shared_data)
+            got = utv_operations.utv_project_ut3_onto_tangent_space(p.frame.data, chain, shared_data=shared_data)
+            self.assertLessEqual(np.max((ubv.UT3Tangent(p.frame, got) - ubv.UT3Tangent(p.frame, shifted)).coordinate_norm()),
+                                 1e-9 * np.max(ubv.UT3Tangent(p.frame, shifted).coordinate_norm()))
+            if geometry is t3m.MANIFOLD:                          # J v is a tangent vector of the point: the projection keeps it
+                Jv = x.pushforward(t3m.COREWISE.randn(x))
+                self.assert_close(geometry.project_ambient(p.frame, Jv).to_ut3().to_dense(*OPEN)[..., :x.r],
+                                  Jv.to_dense(*OPEN)[..., :x.r])
+
+    def test_transported(self):
+        """At another point on the same legs, against the ragged transport, and the ragged projection of the ragged ``J v``."""
+        for geometry, x, p, v in self.cases():
+            y = ut3.UniformTuckerTensorTrain(x.tucker_supercore, np.random.randn(*x.tt_supercore.shape), x.shape, x.masks)
+            q = geometry.base_point(y)
+            unshared = geometry is t3m.MANIFOLD
+            moved = geometry.transport(v, q.frame if unshared else q)
+            pairs = [(moved, {e: w for e, _, _, w in self.ragged(x, p, v)}, geometry.transport)]
+            if unshared:
+                chain, tensors = [(c, t) for what, c, t in self.chains(geometry, x, p, v) if what == 'pushforward'][0]
+                pairs.append((geometry.project_ambient(q.frame, chain), tensors,
+                              lambda T, at: geometry.project_ambient(at, T, left_boundary='open', right_boundary='open')))
+            for got, sources, f in pairs:
+                for e, c, at, _ in self.ragged(x, q, v):
+                    want = dense(f(sources[e], at.frame if unshared else at).to_t3())
+                    self.assert_close(got.to_dense(*OPEN)[e], on_the_legs(want, *(m[c] for m in x.masks.tt_edge_mask[[0, -1]])))
+
+    def test_cut_and_joined(self):
+        for case in self.cases():
+            for what, y, _ in self.chains(*case):
+                for i in range(1, y.d):
+                    with self.subTest(what, bond=i):
+                        z = ut3.UniformTuckerTensorTrain.concatenate([y.segment(0, i), y.segment(i, y.d)])
+                        np.testing.assert_array_equal(z.masks.tt_edge_mask, y.masks.tt_edge_mask)
+                        self.assert_close(z.to_dense(*OPEN), y.to_dense(*OPEN))
 
 
 def legs_as_modes_truncation(p, v):

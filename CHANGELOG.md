@@ -17,8 +17,9 @@ All notable changes to T3Toolbox are documented here. The format follows
   - Between two operands slot `k` meets slot `k`: `inner`, the backend's inner products and their derivatives, `project_ambient`, `transport`. They paired the `k`-th real slot of one with the
     `k`-th of the other, and raised where the counts differed; a slot that is not real in both now adds nothing. `inner` with an open leg needs one width in both (`widened`), and a matrix
     between two legs is `(r, r_other)`. `ut3_masking.ut3_end_slots` is removed.
-  - The legs of `utv_to_ut3` and `UT3Tangent.to_ut3` are `rR + rL` slots wide, the vector's left leg at the last `rL` slots and its right leg at the first `rR`. `transport` accounts for it.
-    To project such a chain yourself, close its legs first (`squash_tails`).
+  - The T3 of a tangent (`utv_to_ut3`, `UT3Tangent.to_ut3`) and `pushforward` are on the point's legs, slot for slot: the end masks are the point's, followed by `False` up to
+    the doubled width. So such a chain can be projected or compared with the point as it is, and a closing vector of the point closes it with anything appended. The real slots of its left leg
+    (`to_ut3`) and of its right leg (`pushforward`) were in the second block of the doubled width.
   - `t3svd`, `rank_adjustment_sweep`, `MANIFOLD.retract`, `uniform_minimal`, `ufv_compact_frame` and `ufv_aligned_augmented_frame`, and what is built on them, return the input's end
     masks, gaps included. The interior bonds and the Tucker edges still come out with their real slots first. `t3svd` puts the singular values of a leg on its real slots, so `ss_tt` is
     read through the masks at every bond. A fit or an `augmented_start` from a point whose legs have one real slot each, wherever it is, returns the end masks it was given; the zero

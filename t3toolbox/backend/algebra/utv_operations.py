@@ -295,9 +295,10 @@ def utv_to_ut3(
         ],
     ],
     Spec(properties='tied if shared_data')
-]:  # mn[i] = mnD[i]⊕mnU[i], but mnD[i]⊕mnD[i] at a tied mode; mr[i] = mrR[i]⊕mrL[i], but its mrR part is empty at i = 0 and its
-    #   mrL part at i = d
-    """Doubled-rank uniform Tucker tensor train representing a uniform frame-coordinates tangent vector.
+]:  # mn[i] = mnD[i]⊕mnU[i], but mnD[i]⊕mnD[i] at a tied mode; r = rR+rL and mr[i] = mrR[i]⊕mrL[i] for 0 < i < d, but at the ends the
+    #   point's legs, then slots that are not real: mrL[0]⊕False and mrR[d]⊕False
+    """Doubled-rank uniform Tucker tensor train representing a uniform frame-coordinates tangent vector, on the boundary legs
+    of its frame.
 
     The uniform mirror of :py:func:`tv_operations.tv_to_t3`.
     The Tucker supercore becomes ``[D ; V / s]`` (concat along the
@@ -305,11 +306,12 @@ def utv_to_ut3(
     ``rL+rR`` for every core with the **frame-inner ``[R, L]`` bond order** (mirroring the ragged build), with ``H / s`` in the
     coordinate slots and its last core multiplied by ``s``: the size of the coordinates' real entries, as in the ragged build, so that
     the blocks of a core have comparable sizes.
-    The doubled rank masks are concatenations of the existing masks (the appended boundary
-    slots are masked ``False``: no content is there):
-    ``tucker_mask = concat([down, up])``; ``tt_mask = concat([right_ext, left_ext])`` with
-    ``left_ext = [var_left, False]`` and ``right_ext = [False, var_right]``. So the vector's left leg is at the slots
-    ``rR, ..., rR+rL-1`` of the chain's, and its right leg at ``0, ..., rR-1``.
+    The doubled rank masks are concatenations of the existing masks: ``[down, up]`` on the Tucker edges and ``[right, left]`` on the
+    interior bonds.
+
+    The legs are as wide as the bonds, and slot ``k`` of each is slot ``k`` of the frame's leg (``left[0]``, ``right[d]``), the slots past the
+    frame's width not real. So the result meets the frame, the point or anything else on those legs slot by slot, and a closing vector of
+    the frame's leg closes it with anything appended.
 
     Stack-aware: the coordinate supercores carry ``K + C``; the frame supercores (stack ``C``) are broadcast
     up to ``K + C`` (mirror ragged ``bcast``), and so are the frame's masks (host numpy; the coordinates' masks are
@@ -391,11 +393,11 @@ def utv_to_ut3(
     tucker_supercore = xnp.concatenate([D, tkv], axis=-2)       # (d,)+ss+(nD+nU, N)
 
     # ---- TT supercore: first / mid / last cores, [R, L] bond order, padded to (rR+rL, nD+nU, rR+rL). ----
-    def first_core():     # left bond is the boundary (the L-block); pad the R-block (rR rows) with zeros
+    def first_core():     # left bond is the boundary: the frame's leg, rL rows, then rR zero rows
         Gtop = xnp.concatenate([ttv[:1], L[:1]], axis=-1)                      # (rL, nD, rR+rL)
         Gbot = xnp.concatenate([U[:1], Z(1, rL, nU, rL)], axis=-1)             # (rL, nU, rR+rL)
         G = xnp.concatenate([Gtop, Gbot], axis=-2)                             # (rL, nD+nU, rR+rL)
-        return xnp.concatenate([Z(1, rR, nD + nU, rR + rL), G], axis=-3)       # (rR+rL, nD+nU, rR+rL)
+        return xnp.concatenate([G, Z(1, rR, nD + nU, rR + rL)], axis=-3)       # (rL+rR, nD+nU, rR+rL)
 
     def mid_cores():      # the full block-bidiagonal core (ragged-middle), vectorized over [1:-1]
         nd = d - 2
@@ -409,17 +411,17 @@ def utv_to_ut3(
         ], axis=-3)                                                            # (rR+rL, nU, rR+rL)
         return xnp.concatenate([Gtop, Gbot], axis=-2)                          # (rR+rL, nD+nU, rR+rL)
 
-    def last_core():      # right bond is the boundary (the R-block); pad the L-block (rL cols) with zeros
+    def last_core():      # right bond is the boundary: the frame's leg, rR columns, then rL zero columns
         H = ttv[-1:]
         Gtop = xnp.concatenate([R[-1:], H], axis=-3)                           # [R, H] -> (rR+rL, nD, rR)
         Gbot = xnp.concatenate([Z(1, rR, nU, rR), U[-1:]], axis=-3)            # (rR+rL, nU, rR)
         G = xnp.concatenate([Gtop, Gbot], axis=-2)                             # (rR+rL, nD+nU, rR)
         return xnp.concatenate([G, Z(1, rR + rL, nD + nU, rL)], axis=-1)       # (rR+rL, nD+nU, rR+rL)
 
-    def only_core():      # d = 1: both bonds are the boundary, the L-block on the left and the R-block on the right
+    def only_core():      # d = 1: both bonds are the boundary, the frame's legs rL and rR
         G = xnp.concatenate([ttv, U], axis=-2)                                 # [H ; U] -> (rL, nD+nU, rR)
-        G = xnp.concatenate([Z(1, rR, nD + nU, rR), G], axis=-3)               # (rR+rL, nD+nU, rR)
-        return xnp.concatenate([G, Z(1, rR + rL, nD + nU, rL)], axis=-1)       # (rR+rL, nD+nU, rR+rL)
+        G = xnp.concatenate([G, Z(1, rR, nD + nU, rR)], axis=-3)               # (rL+rR, nD+nU, rR)
+        return xnp.concatenate([G, Z(1, rL + rR, nD + nU, rL)], axis=-1)       # (rL+rR, nD+nU, rR+rL)
 
     last = (only_core() if d == 1 else last_core()) * size[..., None, None, None]
     blocks = ([first_core()] if d > 1 else []) + ([mid_cores()] if d > 2 else []) + [last]
@@ -428,13 +430,14 @@ def utv_to_ut3(
     # ---- Doubled rank masks (HOST numpy; carry K+C from the coordinate masks). The order respects the
     # block structure: Tucker axis [D | V] = [down | up]; the TT bond is [R | L], so
     # the right-chain mask sits in the R block and the left-chain mask in the L block -- the unique
-    # concatenation where each diagonal mask multiplies the core block it belongs to. At the two boundary
-    # bonds the global "1" sits in the CONTENT block (L at bond 0, R at bond d); the opposite (free) block
-    # has no core, hence rank 0 -- appended as zeros (not phantom ones), so the doubled ranks stay honest. ----
+    # concatenation where each diagonal mask multiplies the core block it belongs to. The two boundary
+    # legs are the frame's, left[0] and right[d], followed by slots that are not real. ----
     tucker_mask = np.concatenate([var_down_mask, var_up_mask], axis=-1)        # (d,)+ss+(nD+nU,)  [D | V]
-    left_ext  = np.concatenate([var_left_mask,  np.zeros((1,) + ss + (rL,), bool)], axis=0)  # (d+1,)+ss+(rL,): L-part
-    right_ext = np.concatenate([np.zeros((1,) + ss + (rR,), bool), var_right_mask], axis=0)  # (d+1,)+ss+(rR,): R-part
-    tt_mask = np.concatenate([right_ext, left_ext], axis=-1)                   # (d+1,)+ss+(rR+rL,)  [R | L] order
+    # var_left_mask[i] is of bond i, var_right_mask[i] of bond i+1
+    interior = np.concatenate([var_right_mask[:-1], var_left_mask[1:]], axis=-1)              # (d-1,)+ss+(rR+rL,)  [R | L] order
+    left_leg  = np.concatenate([var_left_mask[:1],   np.zeros((1,) + ss + (rR,), bool)], axis=-1)
+    right_leg = np.concatenate([var_right_mask[-1:], np.zeros((1,) + ss + (rL,), bool)], axis=-1)
+    tt_mask = np.concatenate([left_leg, interior, right_leg], axis=0)          # (d+1,)+ss+(rR+rL,)
 
     # a new tensor, masked
     tucker_supercore, tt_supercore = _select_real_slots(
@@ -528,45 +531,9 @@ def utv_retract(
     new_data, _ss_tucker, _ss_tt = ut3_svd.ut3svd(
         doubled, max_tucker_ranks=bcast_over_K(down_ranks), max_tt_ranks=bcast_over_K(tt_ranks),
         sharing=sharing_labels)
-    # From the doubled widths back to the frame's: the two legs on their own slots, the other edges prefixes.
+    # From the doubled widths back to the frame's: the legs are the frame's, the other edges prefixes.
     D, _U, L, R = frame_data[:4]
-    rL, rR = L.shape[-1], R.shape[-1]
-    return ut3_operations.ut3_narrowed(_on_the_points_legs(new_data, rR), n=D.shape[-2], r=max(rL, rR))
-
-
-def _on_the_points_legs(
-        doubled: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+S+(n, N)',    real='(mn[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+S+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+S+(n,)',   value='mn')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+S+(r,)', value='mr')],
-                ],
-                Spec(name='masks')
-            ],
-        ],  # from utv_to_ut3
-        rR: int,  # the padded width of the frame's right basis
-) -> Tuple[
-    Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+S+(n, N)',    real='(mn[i], N[i])')],
-    Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+S+(r, n, r)', real='(mq[i], mn[i], mq[i+1])')],
-    Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
-    Annotated[
-        Tuple[
-            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+S+(n,)',   value='mn')],
-            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+S+(r,)', value='mq')],
-        ],
-        Spec(name='masks')
-    ],
-]:  # mq[0] is mr[0] with its L block first; mq[i] = mr[i] for i > 0
-    """A tangent's doubled chain with slot ``k`` of each leg at slot ``k``. A doubled leg is ``[R | L]``: the point's left leg is the
-    L block of the left one, brought to the front here, and its right leg the R block of the right one, in front already."""
-    match_types(_on_the_points_legs, locals())
-    tk, tt, shape, (tkm, ttm) = doubled
-    xnp, _, _ = get_backend(False, tree_contains_jax(tt))
-    first, left_leg = xnp.roll(tt[:1], -rR, axis=-3), np.roll(ttm[:1], -rR, axis=-1)
-    return tk, xnp.concatenate([first, tt[1:]], axis=0), shape, (tkm, np.concatenate([left_leg, ttm[1:]], axis=0))
+    return ut3_operations.ut3_narrowed(new_data, n=D.shape[-2], r=max(L.shape[-1], R.shape[-1]))
 
 
 def _add_point_coordinates(

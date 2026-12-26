@@ -1513,15 +1513,15 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
         Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n+n,)', value='mn⊕mn'),
         Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
-    ]:  # q[i] = 2 r[i] for 0 < i < d, q[0] = r[0], q[d] = r[d]
+    ]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mr[i]⊕False at the two ends, this tensor's legs
         """The tensor of the core-space vector ``v`` at this point, a uniform T3 of doubled ranks.
 
         The uniform twin of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.pushforward`: the sum of the
         ``2d`` trains that each have one core replaced by its direction.
 
-        Each doubled slot axis is this tensor's masks twice, ``[m, m]``, so where ``x`` is padded the masks have gaps,
-        interior ones included. The boundary legs are this tensor's, closed by the masks: bond 0 keeps the first
-        block, ``[m0, False]``, and bond ``d`` the second, ``[False, md]`` (:doc:`/boundary_legs`). ``v`` must be a
+        Each doubled interior slot axis is this tensor's masks twice, ``[m, m]``, so where ``x`` is padded the masks have gaps.
+        The boundary legs are this tensor's, slot for slot, as wide as the doubled bonds: their masks are ``[m, False]``
+        (:doc:`/boundary_legs`). ``v`` must be a
         :py:class:`~t3toolbox.corewise_vectors.UT3CorewiseTangent` with this tensor's padded shapes and masks.
 
         Examples

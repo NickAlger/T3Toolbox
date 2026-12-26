@@ -206,12 +206,12 @@ def ut3_pushforward(
         ],
     ],
     Spec(properties='squashed if x')
-]:  # q[i] = 2r[i] for 0 < i < d, q[0] = r[0], q[d] = r[d]
+]:  # q = r+r; mq[i] = mr[i]⊕mr[i] for 0 < i < d, but mr[i]⊕False at the two ends, x's legs
     """The derivative of the uniform T3 ``x`` along core directions, as a uniform T3 of doubled ranks.
 
-    The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_pushforward`. Every slice is the full block core; the ends are closed by the masks instead of by slicing: bond 0 keeps the
-    top block's real slots and bond ``d`` the right block's, so the result has ``x``'s boundary legs. The padding of
-    ``x`` and of the directions is don't-care, as everywhere on this layer.
+    The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_pushforward`. The result has ``x``'s boundary legs, slot for
+    slot: they are as wide as the doubled bonds, and the slots past ``x``'s width are not real. The padding of ``x`` and of the directions is
+    don't-care, as everywhere on this layer.
 
     Examples
     --------
@@ -238,13 +238,12 @@ def ut3_pushforward(
     S, n_K = s['K'] + s['C'], len(s['K'])
     over_K = lambda a: a.reshape(a.shape[:1] + (1,) * n_K + a.shape[1:])     # (L,)+C+... -> (L,)+(1,)*|K|+C+...
     tucker, tt = _jet_cores(over_K(B), over_K(G), dB, dG, xnp)
+    tt = xnp.concatenate([tt[:-1], xnp.roll(tt[-1:], -G.shape[-1], axis=-1)], axis=0)   # bond d: the right block column, first
     m_tk = np.broadcast_to(over_K(tkm), tkm.shape[:1] + S + tkm.shape[-1:])
     m_tt = np.broadcast_to(over_K(ttm), ttm.shape[:1] + S + ttm.shape[-1:])
-    none = np.zeros_like(m_tt[0])
-    new_ttm = np.concatenate([np.concatenate([m_tt[0], none], axis=-1)[None],         # bond 0: the top block row
-                              np.concatenate([m_tt[1:-1], m_tt[1:-1]], axis=-1),
-                              np.concatenate([none, m_tt[-1]], axis=-1)[None]], axis=0)  # bond d: the right column
-    return tucker, tt, shape, (np.concatenate([m_tk, m_tk], axis=-1), new_ttm)
+    second = m_tt.copy()
+    second[[0, -1]] = False                                                               # a leg has one block, x's
+    return tucker, tt, shape, (np.concatenate([m_tk, m_tk], axis=-1), np.concatenate([m_tt, second], axis=-1))
 
 
 def ut3_widened(
