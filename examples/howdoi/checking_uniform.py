@@ -19,7 +19,7 @@ print(ux)
 print(ux_wide)
 
 print(np.allclose(ux_wide.to_dense(), X))
-print(ux.widened(r=5).allclose(ux_wide), ux.corewise_equal(ux_wide))
+print(ux.allclose(ux_wide), ux.corewise_equal(ux_wide))
 print(np.isclose(ux.direct_sum(-ux_wide).norm(), 0.0))
 
 try:

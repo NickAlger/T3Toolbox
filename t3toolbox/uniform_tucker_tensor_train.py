@@ -891,16 +891,16 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             rtol:  Optional[float] = None,  # None: the ambient default (safety.comparison_rtol)
             atol:  Optional[float] = None,  # None: 0.0
 
-            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'open',
-            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'open',
+            left_boundary:   Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+            right_boundary:  Union[Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
     ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
-        """True where the two tensors with their boundary legs open are numerically equal, slot for slot, per stack element:
+        """True where the two tensors are numerically equal, per stack element:
         ``||self - other|| <= atol + rtol * max(||self||, ||other||)``. Accurate as
-        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.allclose` is, whose legs are closed with ones by default.
+        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.allclose` is.
 
-        An open leg is one leg of both, so its two widths must agree: bring the narrower operand to the width of the other with
-        :py:meth:`widened`. ``'ones'`` or a vector compares the tensors closed with it, as in :py:meth:`to_dense`. Any other
-        difference of padded widths is no difference. Structural mismatches (shape, stack) raise. The bitwise representation check is
+        The boundary arguments are those of :py:meth:`to_dense`, for both operands: closed with ones by default, where the two may
+        differ in every padded width and in the slots of their legs. With ``'open'`` the leg is compared slot for slot, so both need one width ``r``: bring the
+        narrower operand to it with :py:meth:`widened`. Structural mismatches (shape, stack) raise. The bitwise representation check is
         :py:meth:`corewise_equal`; ``==`` is intentionally not defined."""
         t3._refuse_other_layer('UniformTuckerTensorTrain.allclose', self, other)
         match_types(UniformTuckerTensorTrain.allclose, locals())
@@ -909,8 +909,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         atol = 0.0 if atol is None else atol
         if self.r != other.r and any(tt_operations.tt_boundary_is_open(b) for b in (left_boundary, right_boundary)):
             raise ValueError('UniformTuckerTensorTrain.allclose: open boundary legs are compared slot for slot, so the two must be of one '
-                             'width; got %d and %d. Bring the narrower operand to the width of the other with widened(r=%d), or close '
-                             'the legs, x.allclose(y, left_boundary=\'ones\', right_boundary=\'ones\')' % (self.r, other.r, max(self.r, other.r)))
+                             'width; got %d and %d. Bring the narrower operand to the width of the other with widened(r=%d)' % (self.r, other.r, max(self.r, other.r)))
         x, y = (z.squash_tails(left_boundary, right_boundary) for z in (self, other))
         xnp, _, _ = common.get_backend(False, common.tree_contains_jax(x.supercores + y.supercores))
         diff = ut3_linalg._ut3_difference_norm(x.data, y.data)

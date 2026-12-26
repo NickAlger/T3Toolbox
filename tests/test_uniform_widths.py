@@ -374,7 +374,7 @@ class TestAugmentedFrameWidths(unittest.TestCase):
             x = ut3._from_data(_old_point(name, False)[0])
             p, (Na, Rb) = ubv.UT3BasePoint.augmented(x, (3, 3, 3), (1, 3, 3, 1))
             self.assertEqual((p.frame.nD - Na, p.frame.rL - Rb), OLD_WIDTHS)
-            self.assertTrue(p.to_ut3().allclose(x.widened(r=p.to_ut3().r)))
+            self.assertTrue(p.to_ut3().allclose(x))
             with self.assertRaisesRegex(ValueError, 'tucker_block = 3 wide'):
                 ubv.UT3BasePoint.augmented(x, (5, 6, 5), (1, 5, 5, 1))
             p, _ = ubv.UT3BasePoint.augmented(x, (5, 6, 5), (1, 5, 5, 1), tucker_block=6, tt_block=5)

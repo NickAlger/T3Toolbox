@@ -75,7 +75,7 @@ class TestNamedEqualityChecks(unittest.TestCase):
         self.assertTrue(bool(x.allclose(x * (1.0 + 1e-3), rtol=1e-2)))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         uz = ut3.UniformTuckerTensorTrain.from_t3(x, n=4, r=4)  # same tensor, different padding
-        self.assertTrue(bool(ux.widened(r=4).allclose(uz)))
+        self.assertTrue(bool(ux.allclose(uz)))
         self.assertFalse(ux.corewise_equal(uz))
         with self.assertRaises(ValueError):                     # different ambient space: raises
             x.allclose(t3.TuckerTensorTrain.randn((4, 4), (2, 2), (1, 2, 1)))

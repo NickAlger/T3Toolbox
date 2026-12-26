@@ -535,7 +535,7 @@ UT3Frame(shape=(10, 11, 12), N=12, nD=5, nU=5, rL=3, rR=3)
 
 ### Different padded sizes
 
-Two uniform T3s of the same shape can be padded differently. `direct_sum` and `inner` take any two paddings, and `allclose` needs the same `r`;
+Two uniform T3s of the same shape can be padded differently. `direct_sum`, `inner` and `allclose` take any two paddings;
 [`stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack) needs the same
 `N`, `n` and `r`. The messages say how to re-pad:
 

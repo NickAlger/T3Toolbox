@@ -128,8 +128,8 @@ True
 ```
 
 You set them when two uniform objects must share a layout. Stacking uniform T3s needs equal `N`,
-`n` and `r` ([below](#stacked-tucker-tensor-trains)); `direct_sum` and `inner` take any two paddings (the direct sum has the
-padded ranks added, and the larger `N`), and `allclose` needs equal `r`. Room above the real ranks also lets an algorithm raise the ranks later without changing
+`n` and `r` ([below](#stacked-tucker-tensor-trains)); `direct_sum`, `inner` and `allclose` take any two paddings (the direct sum has the
+padded ranks added, and the larger `N`). Room above the real ranks also lets an algorithm raise the ranks later without changing
 array shapes, so the grown T3 still stacks with the old layout. A jitted function still recompiles:
 the ranks are compiled in, not only the padded sizes ([what recompiles](numpy_jax.md#uniform-objects-under-jit)).
 

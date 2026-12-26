@@ -3,7 +3,7 @@
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """Uniform T3s are added by their direct sum, and the sum is in how it is closed: by the operands' closing vectors joined end to end.
-There is no sum that shares the legs. ``allclose`` compares tensors with their legs open, slot for slot.
+There is no sum that shares the legs. ``allclose`` compares tensors closed as ``to_dense`` closes them, or with their legs open, slot for slot.
 
 The operands have wide legs with gaps, masks of their own, other widths, and junk in the padding. Expected values come from the T3s cut out
 by the masks (``cut_out``), by plain contractions or by the ragged library."""
@@ -155,13 +155,19 @@ class TestAllclose(unittest.TestCase):
         for x, z in self.pairs():
             self.assertFalse(x.corewise_equal(z))
             self.assertEqual(np.shape(x.allclose(z)), x.stack_shape)
-            self.assertTrue(np.all(x.allclose(z)))
-            self.assertTrue(np.all(x.widened(r=x.r + 3).allclose(z.widened(r=x.r + 3))))
-            self.assertFalse(np.any(x.allclose(z * (1 + 1e-6))))
-            for scale, close in ((1e-10, False), (1e-12, True)):         # a relative difference below the root of rounding
-                self.assertEqual({close}, set(np.ravel(x.allclose(z * (1 + scale), rtol=1e-11)).tolist()))
-                for c in np.ndindex(x.stack_shape):
-                    self.assertEqual(close, bool(cut_out(x, c).allclose(cut_out(z, c) * (1 + scale), rtol=1e-11, **OPEN)))
+            a, b = np.random.default_rng(5).standard_normal((2,) + x.stack_shape + (x.r,))
+            for boundaries in ({}, OPEN, dict(left_boundary=a, right_boundary='open'), dict(left_boundary=a, right_boundary=b)):
+                self.assertTrue(np.all(x.allclose(z, **boundaries)))
+                self.assertFalse(np.any(x.allclose(z * (1 + 1e-6), **boundaries)))
+                for scale, close in ((1e-10, False), (1e-12, True)):     # a relative difference below the root of rounding
+                    self.assertEqual({close}, set(np.ravel(x.allclose(z * (1 + scale), rtol=1e-11, **boundaries)).tolist()))
+
+    def test_closed_with_ones_by_default(self):
+        """As the ragged one: legs of other widths and in other slots, closed with ones, are no difference."""
+        for x, z in self.pairs():
+            self.assertTrue(np.all(x.allclose(z.widened(r=x.r + 3))))
+            self.assertTrue(np.all(x.allclose(z.squash_tails())))
+            self.assertFalse(np.any(x.allclose(z.squash_tails() * (1 + 1e-6))))
 
     def test_the_norm_of_the_difference(self):
         """Of two unrelated chains, whose legs differ in their real slots and in their widths."""
@@ -173,21 +179,20 @@ class TestAllclose(unittest.TestCase):
                 expected = np.sqrt(np.sum((open_tensor(x) - Y) ** 2, axis=(-5, -4, -3, -2, -1)))
                 np.testing.assert_allclose(ut3_linalg._ut3_difference_norm(x.data, y.data), expected, rtol=1e-12)
 
-    def test_a_leg_is_compared_slot_for_slot(self):
+    def test_an_open_leg_is_compared_slot_for_slot(self):
         x = UT3.from_t3(t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 2, 2, 1)))
         G, masks = np.array(x.tt_supercore), np.array(x.masks.tt_edge_mask)
         G[0], masks[0] = G[0, ::-1], masks[0, ::-1]                                             # slot 0 of the left leg moved to slot 1
         moved = UT3(x.tucker_supercore, G, x.shape, ut3.UT3Masks(x.masks.tucker_edge_mask, masks))
-        self.assertFalse(x.allclose(moved))
-        self.assertTrue(x.allclose(moved, left_boundary='ones', right_boundary='ones'))
+        self.assertFalse(x.allclose(moved, **OPEN))
+        self.assertTrue(x.allclose(moved))
 
     def test_open_legs_of_two_widths_are_refused(self):
         for x, z in self.pairs():
             wide = z.widened(r=x.r + 1)
-            for boundaries in ({}, dict(left_boundary='ones'), dict(right_boundary='ones')):
+            for boundaries in (OPEN, dict(right_boundary='open'), dict(left_boundary='open')):
                 with self.assertRaisesRegex(ValueError, r'widened\(r=6\)'):
                     x.allclose(wide, **boundaries)
-            self.assertTrue(np.all(x.allclose(wide, left_boundary='ones', right_boundary='ones')))
 
 
 if __name__ == '__main__':

@@ -247,9 +247,7 @@ A [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuc
 pads its cores to common sizes. Its
 [`to_dense`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_dense) and
 [`allclose`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.allclose) ignore the
-padding, so two uniform T3s padded to different widths can be `allclose`. It compares the boundary legs slot for slot, so the padded TT ranks `r`
-must be equal first:
-[`widened`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.widened) adds padding.
+padding, so two uniform T3s padded to different widths can be `allclose`.
 [`corewise_equal`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.corewise_equal)
 compares everything stored, padding and masks included:
 
@@ -266,7 +264,7 @@ print(ux)
 print(ux_wide)
 
 print(np.allclose(ux_wide.to_dense(), X))
-print(ux.widened(r=5).allclose(ux_wide), ux.corewise_equal(ux_wide))
+print(ux.allclose(ux_wide), ux.corewise_equal(ux_wide))
 print(np.isclose(ux.direct_sum(-ux_wide).norm(), 0.0))
 ```
 

@@ -205,8 +205,8 @@ class TestLayerGaps(unittest.TestCase):
                 np.testing.assert_allclose(uy.direct_sum(-ux).to_dense(), Y - X, atol=1e-12)
                 for stable in (True, False):
                     np.testing.assert_allclose(ux.inner(uy, use_orthogonalization=stable), (X * Y).sum(axis=axes), atol=1e-11)
-                self.assertTrue(np.all(ux.direct_sum(uy).allclose(uy.direct_sum(ux), left_boundary='ones', right_boundary='ones')))
-                self.assertFalse(np.any(ux.allclose(uy, left_boundary='ones', right_boundary='ones')))
+                self.assertTrue(np.all(ux.direct_sum(uy).allclose(uy.direct_sum(ux))))
+                self.assertFalse(np.any(ux.allclose(uy)))
 
     def test_uniform_direct_sum_stack_over_some_axes(self):
         """Ranks that differ over the stack, and padding with gaps."""
@@ -292,16 +292,15 @@ class TestTheFrontend(unittest.TestCase):
         np.random.seed(0)
 
     def test_allclose_is_about_the_dense_tensors(self):
-        """Closed with ones, which is the default on the ragged layer alone: whether x.to_dense() - y.to_dense() is small, the legs of any sizes."""
-        ones = dict(left_boundary='ones', right_boundary='ones')
+        """Whether x.to_dense() - y.to_dense() is small: the legs closed with ones, and of any sizes."""
         for C in ((), (2,)):
             x, y = (T3.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 3), stack_shape=C) for _ in range(2))
             for f in (lambda z: z, lambda z: UT3.from_t3(z, n=6, r=6)):
                 total = f(x + y)
                 with self.subTest(C=C, layer=type(f(x)).__name__):
-                    self.assertTrue(np.all(total.allclose(total.t3svd()[0], **ones)))
-                    self.assertTrue(np.all(f(x).allclose(f(x.squash_tails()), **ones)))
-                    self.assertFalse(np.any(f(x).allclose(f(y), **ones)))
+                    self.assertTrue(np.all(total.allclose(total.t3svd()[0])))
+                    self.assertTrue(np.all(f(x).allclose(f(x.squash_tails()))))
+                    self.assertFalse(np.any(f(x).allclose(f(y))))
 
     def test_the_difference_of_two_forms_in_single_precision(self):
         """A left- and a right-orthogonal form of one tensor at 7 modes: the norm of the difference is roundoff of the norm."""
