@@ -53,9 +53,13 @@ changelog has its entry; this page and the unit's table are updated.
 |---|---|---|---|---|
 | plan | the design documents | done 2026-12-25 | `bc95b2a78` (on `graded-messages`) | |
 | 1 widths | 1a: the T3-SVD family, the retraction and `uniform_minimal` keep their widths; `widened` and `narrowed` | done 2026-12-26, pushed | `86e863886`, `8552e4940` | Verified by the orchestrator: new behaviour seen directly, `tests/test_uniform_widths.py` passes. The implementer ran the gate's `affected` step, `docs-check` and the hand-run tests; the whole suite and the older environment are left to CI and the step's close. |
-| 1 widths | 1b: the widths of the augmented frame and of `augmented_start` are given, not computed from ranks | started 2026-12-26 | | |
+| 1 widths | 1b: the widths of the augmented frame and of `augmented_start` are given, not computed from ranks | done 2026-12-26, pushed | `3aa4b11a5` | Verified by the orchestrator: 81 tests of the widths, the augmented start and the uniform augmented frame pass; the refusal names the exact `x_old.widened(n=, r=)` call. The implementer's sweep for rule R4 found nothing left to fix (constructors given integer ranks and packing from ragged are allowed). |
 | 1 widths | close: the whole gate, CI, the changelog, merge back | not started | | |
-| 2 legs | (pieces to be cut when step 1 closes; `steps/S2.md`) | not started | | |
+| 2 legs | 2a: closing vectors, open legs and messages are `r` wide (no leg of real length; the engine's leg code with it) | not started | | `steps/S2.md` is the function-level page for all of step 2 |
+| 2 legs | 2b: no function moves a leg's slots (the T3-SVD, the sweep, `uniform_minimal`, the retraction, compaction); the tangent's chain in block form with both blocks real and its closing a separate function; the retraction by two slices; transport and the curvature data follow | not started | | |
+| 2 legs | 2c: the shared-leg sum removed (`ut3_add`, `ut3_sum_stack`, `sum_stack`); `+` and `-` stay as refusals naming `direct_sum` and `squash_tails`; `allclose` no longer forms `x - y` | not started | | |
+| 2 legs | 2d: seam masks combine (the slots real in both) where `concatenate` refused; the tests of cutting and of legs untouched; `docs/boundary_legs.md`, the uniform part | not started | | |
+| 2 legs | close: CI, the report, merge back | not started | | |
 | 3 to 8 | | not started | | |
 
 ## Decisions during the build
@@ -76,8 +80,10 @@ changelog has its entry; this page and the unit's table are updated.
 | 1a | The grouped (shared-factor) T3-SVD pass still needs the bond caps, because it rounds bonds before the Tucker truncation; the completion columns outside the output mask are fixed on both paths, checked by hand on eight structures and not asserted by a test. | Step 4's test "the output is zero outside its mask" will assert it. |
 | 1a | Existing, both layers, untouched: with shared factors at full Tucker rank, `geometry.randn` gives a Tucker part of pure rounding, which safe mode's `retract` refuses as untied. | U15 (shared factors). |
 | 1a | Seen by a user and not in the plan: `UT3FrameWeights.from_ut3weights(UT3Weights.from_ut3svd(x))` fits `x`'s frame only if `x.n <= min(N, x.r**2)`; otherwise narrow `x` first (documented). A fit from a start of wasted rank runs at the start's widths. `stack`'s error names `widened`. | The step's report to the maintainer. |
+| 1b | `ufv_augmented_frame` and `UT3BasePoint.augmented` take `tucker_block=None`, `tt_block=None` (default: the old block's widths). The aligned loop has no block arguments: it computes its blocks from integers, `min(max(WD, WU) + oversampling, N)` and `max(WL, WR) + oversampling`, because the default block cannot hold the loop's oversampled ranks. So the plan's "smaller static integer" for the aligned start is not offered. | Step 6, which assembles the aligned loop with masks as data. |
+| 1b | Seen by a user: a uniform `x_old` packed at its own ranks (the zero tensor included) must be widened, or packed with `n=`, `r=`, before `augmented_start` raises its largest rank; `UT3BasePoint.augmented` refuses an increase larger than the old width unless a block is given; `ufv_augmented_frame` from `ufv_empty_frame` needs both blocks given. Not measured: the extra run time of the wider loop. From reading only: a direct backend call with non-minimal target ranks and `level_widths` below them could raise "tt_block" from inside the loop. | The step's report; step 6. |
 | 1a | One Opus implementer took 69 minutes and about 330 thousand tokens for this piece, the gate's `affected` step included. | Sizing later pieces. |
 
 ## Next action
 
-Step 1, piece 1b, is with an implementer. When it reports: verify, push. Then close the step: read the result of CI on `uniform-masks` (both environments; pushed with 1a on 2026-12-26), run the whole gate once, write the step's report for the maintainer, merge back into `graded-messages`, and cut step 2 into pieces from `steps/S2.md`.
+Close step 1: read the result of CI on `uniform-masks` at `3aa4b11a5` (both environments; it is the whole suite, so no local full run is needed if it is green), write the step's report for the maintainer, merge back into `graded-messages` and push, mark the step done here and in the unit's `README.md`. Then step 2 (legs), in the pieces listed below.
