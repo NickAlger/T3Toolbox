@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>U25: where "mask, then call" is a trap</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+td.n { text-align: right; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Where "mask, then call" is a trap</h1>
+<p class="meta">For Nick. 2026-12-26. The reconnaissance you asked for before choosing among your three options for
+<code>inner</code> on masked operands. The full census, one row per function, is
+<a href="../census/D_several_operands.md">census/D_several_operands.md</a>; each row says whether it was run or reasoned
+from the code.</p>
+
+<p class="ask"><strong>What I need from you:</strong> one answer, at the end: which way you lean now that the counts
+are in. Nothing has to be decided before step 7. Steps 3 to 6 are backend work and come out the same under every
+option.</p>
+
+<h2>Summary</h2>
+<p>The trap is not special to <code>inner</code>. By the line below, 43 frontend methods lose a refusal when the user
+composes with <code>masked</code>, 19 of them in sampling. Operations that return a chain leak too, as soon as the
+next call is bare. And unbundling adds a risk that cannot occur today: masking a T3 with another T3's mask.</p>
+
+<h2>The line that was counted by</h2>
+<p>On the ragged layer a function of several operands checks, from shapes, that the edges they share have one size.
+On the uniform layer that check has two parts: the widths, which a bare function can read, and the real slots, which
+only the masks know. "Operands" includes data that shares an edge with the T3: an index, inputs, data, directions,
+coordinates, weights.</p>
+<table>
+<thead><tr><th>Kind</th><th>What it is</th><th>Example</th><th>Where the comparison can live after unbundling</th></tr></thead>
+<tbody>
+<tr><td>A</td><td>One operand</td><td><code>norm</code>, <code>to_dense</code></td><td>Nothing to compare.</td></tr>
+<tr><td>B</td><td>Several operands, returns a chain</td><td><code>concatenate</code>, <code>direct_sum</code></td><td>In the function of the masks beside it.</td></tr>
+<tr><td>C</td><td>Several operands, tier 2 and up</td><td>a projection, <code>transport</code></td><td>In the function: it takes the masks.</td></tr>
+<tr><td>D</td><td>Several operands, tier 0 or 1, returns a value or bare arrays</td><td><code>inner</code>, <code>allclose</code>, <code>entries</code></td><td>Nowhere.</td></tr>
+</tbody>
+</table>
+
+<h2>The counts</h2>
+<table>
+<thead><tr><th>Family</th><th>Frontend methods: A / B / C / D / other</th><th>Backend functions: A / B / C / D / other</th></tr></thead>
+<tbody>
+<tr><td>T3</td><td>13 / 6 / 0 / <strong>2</strong> / 1</td><td>13 / 5 / 0 / 6 / 3</td></tr>
+<tr><td>Frames</td><td>4 / 2 / 0 / <strong>1</strong> / 0</td><td>6 / 3 / 0 / 0 / 0</td></tr>
+<tr><td>Base points</td><td>8 / 2 / 1 / <strong>1</strong> / 0</td><td>1 / 0 / 4 / 0 / 2</td></tr>
+<tr><td>Tangents and cotangents</td><td>14 / 2 / 4 / <strong>6</strong> / 0</td><td>3 / 2 / 11 / 2 / 7</td></tr>
+<tr><td>Manifold geometries</td><td>0 / 0 / 11 / 0 / 0</td><td>none</td></tr>
+<tr><td>Corewise vectors</td><td>8 / 2 / 0 / <strong>6</strong> / 0</td><td>0 / 1 / 1 / 0 / 0</td></tr>
+<tr><td>Sampling</td><td>0 / 0 / 0 / <strong>19</strong> / 2</td><td>1 / 0 / 0 / 20 / 1</td></tr>
+<tr><td>Weights (experimental)</td><td>4 / 7 / 0 / <strong>8</strong> / 0</td><td>3 / 4 / 0 / 6 / 0</td></tr>
+<tr><td><strong>All</strong></td><td>51 / 21 / 16 / <strong>43</strong> / 3</td><td>27 / 15 / 16 / 34 / 13</td></tr>
+</tbody>
+</table>
+
+<h2>Kind D by name: the 43 frontend methods</h2>
+<table>
+<thead><tr><th>Family</th><th>Methods</th><th>What they share</th></tr></thead>
+<tbody>
+<tr><td>T3 (2)</td><td><code>inner</code>, <code>allclose</code></td><td>The mode edges always; the legs when open.</td></tr>
+<tr><td>Sampling (19)</td><td><code>entries</code>, <code>apply</code>, <code>probe</code>, and the corewise transpose, tangent and Hessian of each (12); <code>unscale_modes</code>; the three of <code>UT3Tangent</code>; the three transposes of <code>UT3Frame</code></td><td>The mode edges with the index, the inputs, the data and the weights; a direction with the point's masks.</td></tr>
+<tr><td>Tangents and cotangents (6)</td><td><code>+</code>, <code>-</code>, <code>stack_tangents</code>, the two <code>coordinate_dot</code>, <code>unit</code></td><td>Every edge of the frame.</td></tr>
+<tr><td>Corewise vectors (6)</td><td><code>+</code>, <code>-</code>, <code>allclose</code>, <code>coordinate_dot</code>, <code>pair</code>, <code>COREWISE.inner</code></td><td>Every edge of the point.</td></tr>
+<tr><td>Frames and base points (2)</td><td><code>allclose</code> of each</td><td>Every edge.</td></tr>
+<tr><td>Weights (8)</td><td>two <code>allclose</code>, <code>absorb_weights</code>, <code>weighted_norm</code>, <code>weighted_inner</code> and their <code>ut3_</code> forms</td><td>Every edge that carries a weight.</td></tr>
+</tbody>
+</table>
+
+<h2>What goes wrong, silently</h2>
+<p>All four were run. "Bare" is the function on masked arrays, with no masks passed.</p>
+<table>
+<thead><tr><th>Case</th><th>Bare</th><th>Ragged, and today's uniform frontend</th></tr></thead>
+<tbody>
+<tr><td><code>inner</code>, open leg, real slots <code>1010</code> against <code>1110</code></td><td>216.6</td><td>Both refuse.</td></tr>
+<tr><td><code>allclose</code> of shapes (5, 6, 6) and (5, 6, 7), the extra slice zero</td><td>"equal": the difference is 2e-14 against a norm of 14.9</td><td>Both refuse.</td></tr>
+<tr><td><code>entries</code>, index -1 in a mode of size 4 packed to 7</td><td>0.0</td><td>-1.640, the right value.</td></tr>
+<tr><td><code>u.masked(m1).concatenate(v.masked(m2)).norm()</code>, a seam that does not fit</td><td>1883; the tensor is off by 0.74 relative</td><td>Ragged gives 2715; the frontend refuses.</td></tr>
+</tbody>
+</table>
+
+<h2>Where the line fits badly</h2>
+<table>
+<thead><tr><th>Finding</th><th>What it means</th></tr></thead>
+<tbody>
+<tr><td><strong>Kind B leaks.</strong> A chain built by a bare <code>concatenate</code> can go straight into a bare <code>norm</code>; the function of the masks is never called.</td><td>"The caller has to call the mask half anyway" is false whenever the next step returns a value. So the trap covers the 21 methods of kind B as well, in chains.</td></tr>
+<tr><td><strong>A new risk for every function:</strong> <code>masked</code> with another T3's mask of the same widths. Measured: a norm of 8.0 for 76.2.</td><td>It cannot happen while arrays and masks travel together. It is the price of unbundling itself, not of any one function.</td></tr>
+<tr><td><strong>Having the masks is not comparing them.</strong> Functions of two operands in one subspace (two tangents at a frame, a point and a direction) take one set of masks and mask both to it.</td><td>This is your rule that operands in one subspace share one mask argument. There is nothing to compare; the remaining risk is the wrong mask, as above.</td></tr>
+<tr><td>Kind D is harmless in three cases: closed legs and one <code>shape</code>; derivatives along a direction that has extra interior slots only; an <code>allclose</code> that answers <code>False</code>.</td><td>The trap is at shared mode edges and at legs that meet, not at interior edges.</td></tr>
+<tr><td>Tangent <code>+</code> and <code>coordinate_dot</code> are still caught by numbers in safe mode.</td><td>The refusal is lost only in unsafe mode and under a trace.</td></tr>
+<tr><td>Kind A has one trap: <code>has_shared_tucker_factors</code> can answer "shared" for unequal ranks or mode sizes.</td><td>A verdict about structure, not a multilinear function.</td></tr>
+</tbody>
+</table>
+
+<h2>The pairs the line splits</h2>
+<table>
+<thead><tr><th>One side</th><th>Other side</th><th>Kinds</th></tr></thead>
+<tbody>
+<tr><td><code>norm</code></td><td><code>inner</code> (T3s, corewise vectors, tangents, the backend)</td><td>A / D</td></tr>
+<tr><td><code>norm</code>, <code>to_dense</code></td><td><code>allclose</code></td><td>A / D</td></tr>
+<tr><td><code>s * v</code></td><td><code>u + v</code></td><td>A / D</td></tr>
+<tr><td><code>to_dense</code>, <code>sum</code></td><td><code>entries</code>, <code>apply</code></td><td>A / D</td></tr>
+<tr><td><code>corewise_equal</code>, <code>COREWISE.retract</code></td><td><code>allclose</code>, <code>u + v</code></td><td>B / D</td></tr>
+<tr><td><code>UT3Cotangent.pair</code></td><td>its <code>coordinate_dot</code></td><td>C / D</td></tr>
+</tbody>
+</table>
+<p><code>MANIFOLD.norm</code> and <code>MANIFOLD.inner</code> are not split: both are tier 2 and take the masks.</p>
+
+<h2>The sampling engine</h2>
+<table>
+<thead><tr><th>Operand</th><th>What the caller does before the bare call</th><th>If they do not</th></tr></thead>
+<tbody>
+<tr><td>Cores, frame, coordinates, centers</td><td>Mask each by its own masks.</td><td>Junk in the padding enters the result.</td></tr>
+<tr><td>A direction</td><td>Mask by the point's masks.</td><td>The same.</td></tr>
+<tr><td>An index of <code>entries</code></td><td>Pass it through <code>uniform_index</code> with the real mode sizes.</td><td>A negative or out-of-range index reads padding: a zero with no error.</td></tr>
+<tr><td>A probe's data <code>y</code> and full weight</td><td>Mask by the real mode sizes.</td><td>Junk changes the objective.</td></tr>
+<tr><td>A transpose or a Hessian</td><td>Mask the result on the way out.</td><td>It is not zero at slots that are not real.</td></tr>
+<tr><td>The sample, <code>c</code>, closing vectors, messages, held variables</td><td>Nothing.</td><td>Their padding meets zeros.</td></tr>
+<tr><td>The mode sizes of a sample</td><td>Nothing can be checked after the call.</td><td>A sample of another length is cut or extended by zeros, silently.</td></tr>
+</tbody>
+</table>
+<p>Two gaps exist already today and are not part of this question: the bundled frontend accepts a message from a piece
+whose leg has other real slots, where <code>concatenate</code> refuses the same two pieces; and a raw
+<code>fit_variables</code> cuts a batch of other mode sizes without a word, where the frontend refuses.</p>
+
+<h2>Your three options against the counts, and a fourth</h2>
+<table>
+<thead><tr><th>Option</th><th>Two masked T3s</th><th>Refusals kept</th><th>Chains through kind B</th><th>The wrong mask</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>1. The caller is responsible</td><td><code>u.masked(m1).inner(v.masked(m2))</code></td><td>None of the 43, unless the caller calls the comparison.</td><td>Leak.</td><td>Possible.</td><td>Nothing to build. The model is kept whole.</td></tr>
+<tr><td>2. Two forms, named apart</td><td><code>masked_inner(u, m1, v, m2)</code> beside <code>u.inner(v)</code></td><td>Where the masked form is used.</td><td>Leak, unless kind B gets masked forms too.</td><td>Less likely: arrays and mask enter one call together.</td><td>Up to 43 more names, 19 of them in sampling; 64 with kind B.</td></tr>
+<tr><td>3. Module functions with optional masks</td><td><code>uniform_inner(u, v, m1=m1, m2=m2)</code></td><td>When the masks are given.</td><td>As option 2.</td><td>As option 2.</td><td>The same number of functions, and the classes lose those methods. <code>direct_sum</code> follows, since kind B leaks.</td></tr>
+<tr><td>4. A masked T3 as a value: the pair of a chain and its mask, with the mask as data</td><td><code>x.inner(y)</code>, where <code>x</code> and <code>y</code> are pairs</td><td>All, as today's frontend.</td><td>Closed: an operation on pairs returns a pair.</td><td>Closed: the arrays and their mask travel together.</td><td>One class instead of 43 functions. It is close to the bundle you ruled out.</td></tr>
+</tbody>
+</table>
+
+<h2>What I would do, and why I am not sure</h2>
+<p>The counts say the checks live in the pairing of an object with its mask, in every family, not in a few functions.
+So I read option 4 as the form option 2 takes at this scale: a bare class whose methods are right for chains with
+every slot real, and beside it a masked value whose methods are "compare, mask, call, mask on the way out".</p>
+<p>The mathematical reading: a mask is the type of a masked T3, as sizes are the type of a ragged one. Comparing masks
+on shared edges is type checking. The trouble with today's bundle was that this type is static structure, so a change
+of rank recompiles. Making it data fixes that in the backend whether or not the frontend offers typed values.</p>
+<table>
+<thead><tr><th>How option 4 differs from today's bundle</th><th>How it does not</th></tr></thead>
+<tbody>
+<tr><td>The mask is data and may be traced. The compiled programs take arrays and masks apart, so a new rank pattern compiles nothing. A user differentiates with respect to the arrays and builds the pair inside the function. The bare class and the mask class exist for everything else.</td><td>At the frontend a mask is again part of an operand, against the fifth sentence as worded. There are three kinds of object where the plan has two.</td></tr>
+</tbody>
+</table>
+<p>Against my own lean: you were firm that the frontend is not to stay as it is, and you have seen such conveniences
+come back to bite. Options 2 and 3 keep the fifth sentence whole and pay for it in names.</p>
+
+<h2>The question</h2>
+<p><strong>1. Which way do you lean now: option 1, 2, 3 or 4, or something else to count first?</strong></p>
+<p>Cost to reverse: none until step 7. Nothing in steps 3 to 6 depends on the answer. In step 3 the frontend still
+compares before it masks, and the raw backend names the public comparison in its docstrings.</p>
+
+</main>
+</body>
+</html>
