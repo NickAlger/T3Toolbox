@@ -1845,13 +1845,13 @@ def uniform_minimal(
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
 ) -> Annotated[
     Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])')],
+        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
         Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         Annotated[
             Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
             ],
             Spec(name='masks')
         ],
@@ -1861,9 +1861,10 @@ def uniform_minimal(
     """The uniform twin of :py:func:`ragged_minimal`: the same three steps on the uniform layer
     (:py:func:`~t3toolbox.backend.algebra.ut3_svd.ut3svd`, then if needed
     :py:func:`~t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep`), the ranks read from the masks, per
-    element of the stack, after moving real slots with gaps between them to the front. The padded widths are kept. A uniform manifold fit needs this: its geometry holds the
-    masks of the start fixed, the retraction puts the real slots first, and from a start that is not minimal the retraction drops to the realizable rank and
-    leaves those masks behind (:py:meth:`~t3toolbox.backend.optimization.geometry.UniformManifoldGeometryOps.from_point`).
+    element of the stack, after moving real slots with gaps between them to the front. The padded widths are kept.
+    A uniform manifold fit needs this: its geometry holds the masks of the start fixed, the retraction puts the real slots first,
+    and from a start that is not minimal the retraction drops to the realizable rank and leaves those masks behind
+    (:py:meth:`~t3toolbox.backend.optimization.geometry.UniformManifoldGeometryOps.from_point`).
 
     >>> import numpy as np
     >>> from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn

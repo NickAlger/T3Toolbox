@@ -30,4 +30,4 @@ up = t3t.UniformTuckerTensorTrain.from_t3(ux.to_t3() * uy.to_t3())
 print(np.allclose(up.to_dense(), X * Y))
 
 us, _, _ = (ux + uy).t3svd(max_tucker_ranks=4, max_tt_ranks=3)
-print(us)
+print(us, us.tucker_ranks, us.tt_ranks)

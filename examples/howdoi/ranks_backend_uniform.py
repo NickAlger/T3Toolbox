@@ -19,6 +19,7 @@ X = ut3_to_dense(ux)
 
 uw = ut3_operations.ut3_widened(ux, 8, 6)
 print(uw[0].shape, uw[1].shape, uw[3][0].sum(axis=-1), np.allclose(ut3_to_dense(uw), X))
+print(ut3_operations.ut3_narrowed(uw, 5, 3)[0].shape)
 
 tucker_cores, tt_cores = ut3_to_t3(uw)
 x0 = (t3_operations.tucker_change_core_shapes(tucker_cores, shape, n),

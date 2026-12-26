@@ -540,8 +540,8 @@ class UT3Weights(common.ExplicitEquality):
             cls,
             x: 'UniformTuckerTensorTrain',
 
-            n:  Optional[int] = None,  # padded Tucker width of the result; must be >= the t3svd result's (only grows)
-            r:  Optional[int] = None,  # padded TT width of the result;     e.g. n=x.n, r=x.r to pair with x itself
+            n:  Optional[int] = None,  # padded Tucker width of the result, at least x.n (None: x.n)
+            r:  Optional[int] = None,  # padded TT width of the result,     at least x.r (None: x.r)
             **kwargs,                  # passed to UniformTuckerTensorTrain.t3svd (max_*_ranks, sharing, the boundary arguments)
     ) -> Annotated[
         'UT3Weights',
@@ -555,16 +555,15 @@ class UT3Weights(common.ExplicitEquality):
         ``from_ut3svd(x).reciprocal()`` is the inverse-sigma (Grasedyck-Kramer) weighting. Uniform twin of
         :py:meth:`~t3toolbox.experimental.weights.T3Weights.from_t3svd`.
 
-        By default the weights carry the **t3svd result's** (tight) masks, so they pair with that
-        result -- which is ``x`` itself only when ``x`` already has minimal ranks and tight padding:
+        The weights carry the **t3svd result's** masks, at ``x``'s padded widths, so they pair with that
+        result -- and with ``x`` itself when ``x`` already has minimal ranks, its real slots first:
 
             ``xs, _, _ = x.t3svd(); W = UT3Weights.from_ut3svd(x); absorb_weights(xs, W)``
 
-        On a train padded ABOVE its minimal ranks -- the rank-continuation warm start -- pass
-        ``n``/``r`` (typically ``n=x.n, r=x.r``, mirroring :py:meth:`from_t3weights`) to zero-pad the
-        weights to the train's own widths, so ``W`` has ``x``'s masks and the headline GK
-        route ``UT3FrameWeights.from_ut3weights(W).reciprocal()`` pairs with ``x``'s frame with no
-        ragged detour. Padding only grows: smaller-than-tight ``n``/``r`` raise.
+        ``n`` and ``r`` zero-pad the weights further, to pair with a wider train; smaller ones raise. As a tangent
+        metric (:py:meth:`UT3FrameWeights.from_ut3weights`) they pair with ``x``'s frame when ``x.n`` is at most ``N``
+        and ``x.r**2``, which bound the widths of a frame; otherwise, narrow ``x`` first
+        (:py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.narrowed`).
         """
         match_types(UT3Weights.from_ut3svd, locals())
         new_x, tucker_svals, tt_svals = x.t3svd(**kwargs)
@@ -574,8 +573,8 @@ class UT3Weights(common.ExplicitEquality):
             r2 = new_x.r if r is None else int(r)
             if n2 < new_x.n or r2 < new_x.r:
                 raise ValueError(
-                    'from_ut3svd: n/r must be >= the t3svd result\'s padded widths (%d, %d); got (%d, %d). '
-                    'These kwargs only GROW the padding (e.g. n=x.n, r=x.r to pair with a padded-above train).'
+                    'from_ut3svd: n/r must be >= the padded widths (%d, %d) of x; got (%d, %d). '
+                    'These kwargs only GROW the padding; narrow x first (x.narrowed) for smaller weights.'
                     % (new_x.n, new_x.r, n2, r2))
             xnp, _, _ = common.get_backend(False, common.tree_contains_jax((tucker_svals, tt_svals)))
             if n2 > new_x.n:

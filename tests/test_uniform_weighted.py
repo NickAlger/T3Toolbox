@@ -444,9 +444,9 @@ class TestUT3WeightsFromSvd(unittest.TestCase):
                         self.assertTrue(np.allclose(np.abs(a), np.abs(b), atol=1e-10))
 
     def test_from_ut3svd_padded_above(self):
-        """R10-4: on a train padded ABOVE its minimal ranks (the continuation warm start), n=/r=
-        make the weights pair with the train itself, so the headline GK route needs no ragged
-        detour. The default stays tight (pairs with the t3svd result); shrinking pads raises."""
+        """R10-4: on a train padded ABOVE its minimal ranks (the continuation warm start), the weights
+        pair with the train itself, so the headline GK route needs no ragged detour: they have the
+        train's widths, by default as with n=/r=. A smaller n or r raises."""
         import t3toolbox.uniform_tangent_vectors as ubvf
         np.random.seed(0)
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1))
@@ -461,7 +461,8 @@ class TestUT3WeightsFromSvd(unittest.TestCase):
         gk = t3w.UT3FrameWeights.from_ut3weights(W).reciprocal()
         v = t3m.MANIFOLD.randn(frame, entrywise=True)
         self.assertTrue(np.isfinite(float(t3w.weighted_norm(v, gk))))
-        W0 = t3w.UT3Weights.from_ut3svd(ux)                              # default: tight, unchanged
+        W0 = t3w.UT3Weights.from_ut3svd(ux)                              # default: the train's widths
+        self.assertTrue(bool(W0.allclose(W)))
         xs, _, _ = ux.t3svd()
         t3w.ut3_absorb_weights(xs, W0)                                   # pairs with the t3svd result
         with self.assertRaises(ValueError):                              # padding only grows

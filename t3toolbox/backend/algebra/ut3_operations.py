@@ -28,6 +28,7 @@ __all__ = [
     'ut3_segment',
     'ut3_concatenate',
     'ut3_widened',
+    'ut3_narrowed',
     'ut3_unstack',
     'ut3_stack',
     'ut3_leaf_structure',
@@ -278,7 +279,8 @@ def ut3_widened(
     Spec(properties='squashed if data, minimal ranks if data, prefix masks if data, orthogonal(tt[0]) if data, orthogonal(tt[d-1]) if data')
 ]:  # the same tensor and the same real slots, stored at the padded widths m = n, q = r that are asked for
     """The same uniform T3 at larger padded widths ``(n, r)``: the new slots are padding (mask False, value 0), so the tensor,
-    the ranks and the real slots do not change. A boundary leg is as wide as the bonds, so it widens with them."""
+    the ranks and the real slots do not change. A boundary leg is as wide as the bonds, so it widens with them.
+    :py:func:`ut3_narrowed` is the reverse."""
     match_types(ut3_widened, locals())
     tk, tt, shape, (tkm, ttm) = data
     n0, r0 = tk.shape[-2], tt.shape[-1]
@@ -294,6 +296,79 @@ def ut3_widened(
     tkm = np.pad(tkm, ((0, 0),) * (tkm.ndim - 1) + ((0, n - n0),))      # host np: masks are static structure
     ttm = np.pad(ttm, ((0, 0),) * (ttm.ndim - 1) + ((0, r - r0),))
     return tk, tt, shape, (tkm, ttm)
+
+
+def ut3_narrowed(
+        data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        n:  Optional[int] = None,  # the padded Tucker width of the result, at most the present one (None: the present one)
+        r:  Optional[int] = None,  # the padded TT width of the result,     at most the present one (None: the present one)
+) -> Annotated[
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])')],
+        Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
+        Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
+            ],
+            Spec(name='masks')
+        ],
+    ],
+    Spec(properties='squashed if data, minimal ranks if data, prefix masks if data, orthogonal(tt[0]) if data, orthogonal(tt[d-1]) if data')
+]:  # the same tensor and the same real slots, stored at the padded widths m = n, q = r that are asked for
+    """The same uniform T3 at smaller padded widths ``(n, r)``: the trailing slots of every edge are dropped, the boundary legs'
+    with the bonds'. The dropped slots must be padding: a real slot past the new width raises ``ValueError``, since
+    dropping it would change the tensor. The T3-SVD puts the real slots first, so its result can be narrowed to its
+    largest ranks. The reverse of :py:func:`ut3_widened`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.algebra.t3_constructors as t3_constructors
+    >>> import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
+    >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
+    >>> import t3toolbox.backend.algebra.ut3_svd as ut3_svd
+    >>> np.random.seed(0)
+    >>> x = ut3_conversions.t3_to_ut3(t3_constructors.t3_corewise_randn((6, 7, 5), (4, 5, 3), (1, 4, 3, 1)))
+    >>> y, _, _ = ut3_svd.ut3svd(x, max_tucker_ranks=2, max_tt_ranks=2)
+    >>> print(y[0].shape, y[1].shape)                           # the widths of x
+    (3, 5, 7) (3, 4, 5, 4)
+    >>> z = ut3_operations.ut3_narrowed(y, n=2, r=2)
+    >>> print(z[0].shape, z[1].shape)
+    (3, 2, 7) (3, 2, 2, 2)
+    >>> bool(np.allclose(ut3_conversions.ut3_to_dense(z), ut3_conversions.ut3_to_dense(y)))
+    True
+    >>> ut3_operations.ut3_narrowed(y, r=1)
+    Traceback (most recent call last):
+        ...
+    ValueError: ut3_narrowed: TT edge 1 has 1 real slot(s) past the width 1; dropping them would change the tensor (t3svd lowers ranks, and moves the real slots to the front)
+    """
+    match_types(ut3_narrowed, locals())
+    tk, tt, shape, (tkm, ttm) = data
+    n0, r0 = tk.shape[-2], tt.shape[-1]
+    n, r = n0 if n is None else n, r0 if r is None else r
+    if not (0 <= n <= n0 and 0 <= r <= r0):
+        raise ValueError('ut3_narrowed: the widths (n=%d, r=%d) must be between 0 and the present ones (n=%d, r=%d)'
+                         % (n, r, n0, r0))
+    for name, mask, width in (('Tucker', tkm, n), ('TT', ttm, r)):
+        lost = mask[..., width:].sum(axis=tuple(range(1, mask.ndim)))    # per edge, over the stack
+        if np.any(lost):
+            ii = int(np.argmax(lost > 0))
+            raise ValueError('ut3_narrowed: %s edge %d has %d real slot(s) past the width %d; dropping them would change the '
+                             'tensor (t3svd lowers ranks, and moves the real slots to the front)' % (name, ii, lost[ii], width))
+    return tk[..., :n, :], tt[..., :r, :n, :r], shape, (tkm[..., :n], ttm[..., :r])
 
 
 def ut3_segment(

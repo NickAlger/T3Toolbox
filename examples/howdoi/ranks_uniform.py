@@ -19,6 +19,7 @@ print(ux)
 uw = ux.widened(n=8, r=6)  # or from_t3(x, n=8, r=6)
 print(uw)
 print(uw.tucker_ranks, uw.tt_ranks, np.allclose(uw.to_dense(), X))
+print(uw.narrowed(n=5, r=3))  # raises if a real slot would be dropped
 
 uy = t3t.UniformTuckerTensorTrain.from_t3(uw.to_t3().resize(x.shape, (4, 6, 3), (1, 4, 3, 1)), n=uw.n, r=uw.r)
 print(uy)

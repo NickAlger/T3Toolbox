@@ -7,6 +7,10 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **The uniform T3-SVD and rank-adjustment sweep keep the padded widths.** `UniformTuckerTensorTrain.t3svd` and `rank_adjustment_sweep`, `ut3svd` and
+  `ut3_rank_adjustment_sweep`, return arrays and masks at the input's `n` and `r`, and singular values of those lengths, zero past the ranks; they returned them cut
+  to the largest new rank. Only the masks say what the ranks are. `x.narrowed(n=, r=)` gives the smaller arrays. The functions built on them keep the widths too: the frame of
+  `ut3svd_orthogonal_representations`, the weights of `UT3Weights.from_ut3svd`, and the start of a uniform fit, whose ranks alone are reduced.
 - **`ut3_operations.ut3_pad_ranks` is `ut3_widened`**; `n` and `r` may be left out.
 - **A full weight has no sample axes.** It is one number per measured number of one sample, the same for every sample: `F + C + (N_i,)` for a probe, `F + C` for an
   apply, `C` for entries, in the batches, `sampling_variables` and the data metrics. Weights that differ from sample to sample are removed: rescale the sample instead,
@@ -550,7 +554,8 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Added
 
-- **`UniformTuckerTensorTrain.widened(n=, r=)`**: the same uniform T3 at larger padded widths.
+- **`UniformTuckerTensorTrain.widened(n=, r=)` and `narrowed(n=, r=)`**, and `ut3_narrowed` beside `ut3_widened` in the backend: the same uniform T3 at larger or
+  smaller padded widths. `narrowed` drops trailing padding, and raises if a real slot would be lost.
 - **`sampling_variables` can split its samples over several devices**: with `mesh=mesh`, a `jax.sharding.Mesh`, the first axis of the
   sample stack `W` is split over the devices. Each works on its own samples, the sums are added up, and what keeps `W` stays where
   its samples are. No sample is moved: an array laid out otherwise raises (inside `jax.jit` this cannot be checked).
@@ -624,6 +629,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **A uniform manifold fit runs from a start padded wider than its modes**, `n > N`, where the second step raised.
 - **A ragged T3 with exactly six modes is no longer taken for a uniform frame** by the check that an argument is squashed (boundary legs of size 1).
   The six Tucker cores were read as a uniform frame's six fields, so `local_model`, `plan_within` and the optimizers refused a ragged point with `d = 6` when its
   entries were large ("its boundary legs have sizes 70 and 40"), and raised `TracerArrayConversionError` under `jit`. Other `d` were not affected.

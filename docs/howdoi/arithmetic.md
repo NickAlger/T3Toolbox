@@ -359,19 +359,20 @@ Two things differ. The elementwise product is not available on uniform T3s, so c
 convert back with
 [`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3). And the
 uniform [`t3svd`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.t3svd) truncates
-by maximum rank only, with no tolerances:
+by maximum rank only, with no tolerances, and keeps the padded sizes
+([`narrowed`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.narrowed) drops the padding):
 
 ```python
 up = t3t.UniformTuckerTensorTrain.from_t3(ux.to_t3() * uy.to_t3())
 print(np.allclose(up.to_dense(), X * Y))
 
 us, _, _ = (ux + uy).t3svd(max_tucker_ranks=4, max_tt_ranks=3)
-print(us)
+print(us, us.tucker_ranks, us.tt_ranks)
 ```
 
 ```text
 True
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=4, r=3)
+UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=8, r=5) [4 4 3] [1 3 3 1]
 ```
 
 [How do I convert between ragged and uniform representations?](ragged_uniform.md) covers
@@ -663,7 +664,8 @@ print(np.isclose(ut3_linalg.ut3_norm(x), np.linalg.norm(X)))
 
 z, tucker_singular_values, tt_singular_values = ut3_svd.ut3svd(
     ut3_linalg.ut3_add(x, y), max_tucker_ranks=4, max_tt_ranks=3)
-print(z[0].shape, z[1].shape)  # the two supercores
+print(z[0].shape, z[1].shape)  # the two supercores, at the widths of the sum
+print(z[3][0].sum(axis=-1), z[3][1].sum(axis=-1))  # the ranks
 ```
 
 ```text
@@ -671,7 +673,8 @@ True
 True
 True
 True
-(3, 4, 12) (3, 3, 4, 3)
+(3, 8, 12) (3, 5, 8, 5)
+[4 4 3] [1 3 3 1]
 ```
 
 To go between the two kinds of raw data, use

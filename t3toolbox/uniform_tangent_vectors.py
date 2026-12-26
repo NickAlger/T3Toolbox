@@ -2454,9 +2454,9 @@ def ut3svd_orthogonal_representations(
         UT3BasePoint,
         Spec(properties='orthonormal frame, prefix masks')
     ],  # the T3-SVD of x at an orthonormal frame in the T3-SVD's gauge (its Tucker basis the singular one)
-    Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(m,)',   real='(mm[i],)')],
-    Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(k,)', real='(mk[i],)')],
-]:  # the singular values, as t3svd returns them; m and k the padded ranks of the T3-SVD, mm and mk its masks
+    Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(n,)',   real='(mm[i],)')],
+    Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(r,)', real='(mk[i],)')],
+]:  # the singular values, as t3svd returns them, at x's padded widths; mm and mk the masks of the T3-SVD
     '''The T3-SVD of ``x`` at an orthonormal frame whose Tucker basis is the singular basis, with the singular
     values: the uniform twin of :py:func:`~t3toolbox.tangent_vectors.t3svd_orthogonal_representations`
     (``x.t3svd(**t3svd_kwargs)``, then :py:func:`ut3_orthogonal_representations`

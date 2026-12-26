@@ -2000,23 +2000,24 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Annotated[
             'UniformTuckerTensorTrain',
             Spec(properties='orthogonal(tt[d-1]), tied if sharing, squashed if self, prefix masks'),
-            Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
-            Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
+            Spec(name='tucker_supercore',       shape='(d,)+C+(n, N)',    real='(mm[i], N[i])'),
+            Spec(name='tt_supercore',           shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')
         ],  # left-orthogonal; q[0] = r[0], q[d] = r[d]
-        Annotated[NDArray, Spec(name='Tucker singular values', shape='(d,)+C+(m,)',   real='(mm[i],)')],
-        Annotated[NDArray, Spec(name='TT singular values',     shape='(d+1,)+C+(q,)', real='(mq[i],)')],
+        Annotated[NDArray, Spec(name='Tucker singular values', shape='(d,)+C+(n,)',   real='(mm[i],)')],
+        Annotated[NDArray, Spec(name='TT singular values',     shape='(d+1,)+C+(r,)', real='(mq[i],)')],
     ]:
         """Mask-truncated T3-SVD -- the basic algorithm, matching ragged :py:meth:`TuckerTensorTrain.t3svd`
         on real parts. Always **left-orthogonal**; under truncation **not** necessarily minimal (use
         :py:meth:`rank_adjustment_sweep` to minimize). ``assume_orthogonal=True`` skips the
         orthogonalization, asserting the input is already right-orthogonal (:py:meth:`is_right_orthogonal`;
         checked in safe mode). Uniform truncates by **max rank only** -- unlike
-        ragged ``t3svd`` there is no ``rtol``/``atol`` (a tolerance would make the output shape
-        data-dependent, which the uniform layer forbids; see ``docs/uniform_ranks_and_varieties.md``).
-        Per-stack-element ``max_*_ranks`` arrays are allowed. Returns ``(new UT3, Tucker svals, TT svals)``.
+        ragged ``t3svd`` there is no ``rtol``/``atol`` (a tolerance would make the output masks
+        depend on the numbers, which the uniform layer forbids; see ``docs/uniform_ranks_and_varieties.md``).
+        The new ranks are in the masks: the padded widths ``n`` and ``r`` stay, the singular values are zero past the
+        ranks, and :py:meth:`narrowed` gives the smaller arrays. Per-stack-element ``max_*_ranks`` arrays are allowed. Returns ``(new UT3, Tucker svals, TT svals)``.
 
         ``sharing`` (one hashable group label per mode) is the grouped SF-T3 truncation, matching the
         ragged ``t3svd(sharing=)`` on real parts: one shared basis per group (one rank mask at every
@@ -2071,11 +2072,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     ) -> Annotated[
         'UniformTuckerTensorTrain',
         Spec(properties='tied if sharing, squashed if self, prefix masks'),
-        Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
-        Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+C+(n, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')
     ]:  # q[0] = r[0], q[d] = r[d]
         """A single directional sweep that drops structurally-redundant ranks (the separate
         rank-minimization step; :py:meth:`t3svd` does not minimize). ``'right_to_left'`` returns a
@@ -2106,6 +2107,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> print(other.has_minimal_ranks(), np.allclose(other.to_dense(), x2.to_dense()))
         False True
 
+        The new ranks are in the masks; the padded widths stay (:py:meth:`narrowed` drops trailing padding).
+
         With ``sharing``, the reduction is the SHARED one (the group ceiling; tied factors stay tied --
         the per-mode reduction would clip a group rank the ceiling admits and untie the group). The
         factors must already be tied within groups (safe mode checks).
@@ -2132,7 +2135,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     ]:  # m = n, q = r, the widths asked for; the same real slots
         """The same UT3 at larger padded widths: the arrays and masks grow by padding, the tensor and the ranks stay.
         Two UT3s that differ only in their widths can be stacked once both have the larger ones. The boundary legs
-        are as wide as the bonds, so they widen with them.
+        are as wide as the bonds, so they widen with them. :py:meth:`narrowed` is the reverse.
 
         Examples
         --------
@@ -2146,6 +2149,41 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """
         match_types(UniformTuckerTensorTrain.widened, locals())
         return _from_data(ut3_operations.ut3_widened(self.data, n=n, r=r))
+
+    def narrowed(
+            self,
+            n:  Optional[int] = None,  # the padded Tucker width of the result, at most self.n (None: self.n)
+            r:  Optional[int] = None,  # the padded TT width of the result,     at most self.r (None: self.r)
+    ) -> Annotated[
+        'UniformTuckerTensorTrain',
+        Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq'),
+        Spec(properties='squashed if self, minimal ranks if self, prefix masks if self, orthogonal(tt[0]) if self, orthogonal(tt[d-1]) if self')
+    ]:  # m = n, q = r, the widths asked for; the same real slots
+        """The same UT3 at smaller padded widths: the trailing slots of every edge are dropped from the arrays and masks.
+        They must be padding: a real slot past the new width raises ``ValueError``. The uniform operations that lower
+        ranks (:py:meth:`t3svd`, :py:meth:`rank_adjustment_sweep`) keep the widths and put the real slots first, so this is
+        how to get smaller arrays afterwards. The reverse of :py:meth:`widened`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> np.random.seed(0)
+        >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((6, 7, 5), (4, 5, 3), (1, 4, 3, 1)))
+        >>> y, _, _ = x.t3svd(max_tucker_ranks=2, max_tt_ranks=2)
+        >>> print((y.n, y.r), y.tucker_ranks.tolist(), y.tt_ranks.tolist())    # lower ranks, the widths of x
+        (5, 4) [2, 2, 2] [1, 2, 2, 1]
+        >>> z = y.narrowed(n=int(y.tucker_ranks.max()), r=int(y.tt_ranks.max()))
+        >>> print((z.n, z.r), bool(np.allclose(z.to_dense(), y.to_dense())))
+        (2, 2) True
+        """
+        match_types(UniformTuckerTensorTrain.narrowed, locals())
+        return _from_data(ut3_operations.ut3_narrowed(self.data, n=n, r=r))
 
     # ----------------------------------------------------------------- stacking
     def unstack(self):  # an array-like tree (shaped like C) of unstacked UT3s

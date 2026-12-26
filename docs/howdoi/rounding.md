@@ -266,7 +266,9 @@ Complete program: [rounding_uniform.py](../../examples/howdoi/rounding_uniform.p
 The uniform
 [`t3svd`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.t3svd) rounds by
 maximum rank only. A tolerance would make the ranks depend on the data, and the ranks of a uniform
-T3 are fixed when `jit` compiles ([NumPy and JAX](numpy_jax.md#rank-caps-and-tolerances)). It agrees with the ragged `t3svd`, and the ranks are arrays:
+T3 are fixed when `jit` compiles ([NumPy and JAX](numpy_jax.md#rank-caps-and-tolerances)). It agrees with the ragged `t3svd`, and the ranks are arrays.
+The padded sizes `n` and `r` stay, whatever the new ranks;
+[`narrowed`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.narrowed) then drops the padding:
 
 ```python
 import numpy as np
@@ -283,6 +285,7 @@ zc, _, _ = z.t3svd(max_tucker_ranks=4, max_tt_ranks=3)
 print(uc)
 print(uc.tucker_ranks, uc.tt_ranks, np.allclose(uc.to_dense(), zc.to_dense()))
 print(ss_tucker.shape, ss_tt.shape)  # one padded array each: (d, n) and (d + 1, r)
+print(uc.narrowed(n=4, r=3))         # smaller arrays, the same tensor
 
 try:
     uz.t3svd(rtol=1e-3)
@@ -291,9 +294,10 @@ except TypeError:
 ```
 
 ```text
-UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=4, r=3)
+UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=8, r=5)
 [4 4 3] [1 3 3 1] True
-(3, 4) (4, 3)
+(3, 8) (4, 5)
+UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=4, r=3)
 rtol raises TypeError
 ```
 
@@ -456,12 +460,14 @@ The raw data of a uniform T3 is
 `(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`,
 and a rank is the number of `True` entries in its mask row.
 [`ut3svd`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) returns `(new data, ss_tucker, ss_tt)`, the singular
-values as padded arrays of shape `(d,) + stack_shape + (n,)` and `(d + 1,) + stack_shape + (r,)`:
+values as padded arrays of shape `(d,) + stack_shape + (n,)` and `(d + 1,) + stack_shape + (r,)`.
+The padded sizes stay;
+[`ut3_narrowed`](#t3toolbox.backend.algebra.ut3_operations.ut3_narrowed) drops the padding:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ranks, ut3_svd
+from t3toolbox.backend.algebra import ranks, ut3_operations, ut3_svd
 from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense
 
 np.random.seed(0)
@@ -478,13 +484,17 @@ print(ranks.compute_minimal_ranks(zc[2], tucker_mask.sum(axis=-1), tt_mask.sum(a
 
 z_min = ut3_svd.ut3_rank_adjustment_sweep(zc, 'right_to_left')
 print(z_min[3][0].sum(axis=-1), np.allclose(ut3_to_dense(z_min), ut3_to_dense(zc)))
+
+zn = ut3_operations.ut3_narrowed(zc, n=4, r=3)
+print(zn[0].shape, zn[1].shape, np.allclose(ut3_to_dense(zn), ut3_to_dense(zc)))
 ```
 
 ```text
-(3, 4, 12) (3, 3, 4, 3) (3, 4) (4, 3)
+(3, 8, 12) (3, 5, 8, 5) (3, 8) (4, 5)
 [4 4 3] [1 3 3 1]
 (array([3, 4, 3]), array([1, 3, 3, 1]))
 [3 4 3] True
+(3, 4, 12) (3, 3, 4, 3) True
 ```
 
 ## See also
@@ -529,6 +539,7 @@ Everything used on this page.
 [`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),
 [`t3svd`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.t3svd),
 [`rank_adjustment_sweep`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.rank_adjustment_sweep),
+[`narrowed`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.narrowed),
 [`has_minimal_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.has_minimal_ranks),
 [`tucker_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tucker_ranks),
 [`tt_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tt_ranks),
@@ -559,6 +570,8 @@ Backend, ragged T3s. [`t3_svd`](#t3toolbox.backend.algebra.t3_svd):
 Backend, uniform T3s. [`ut3_svd`](#t3toolbox.backend.algebra.ut3_svd):
 [`ut3svd`](#t3toolbox.backend.algebra.ut3_svd.ut3svd),
 [`ut3_rank_adjustment_sweep`](#t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep).
+[`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
+[`ut3_narrowed`](#t3toolbox.backend.algebra.ut3_operations.ut3_narrowed).
 [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
 [`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails).
 [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):

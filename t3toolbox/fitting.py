@@ -1204,11 +1204,11 @@ def _minimal(
     Annotated[
         ut3.UniformTuckerTensorTrain,
         Spec(properties='minimal ranks, squashed, prefix masks, tied if sharing'),
-        Spec(name='tucker_supercore',       shape='(d,)+C+(m, N)',    real='(mm[i], N[i])'),
-        Spec(name='tt_supercore',           shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
+        Spec(name='tucker_supercore',       shape='(d,)+C+(n, N)',    real='(mm[i], N[i])'),
+        Spec(name='tt_supercore',           shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
-        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')
     ],
 ]:  # the same tensor at minimal ranks, of x's class
     '''``x`` reduced to minimal ranks by the fitting layer's reduction

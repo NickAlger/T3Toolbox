@@ -139,6 +139,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   The common sizes a uniform object's cores are padded to: Tucker `n`, TT `r`, mode `N ≥ max Ni`. A frame's stores
   each have their own: `nD` the down store's (the Tucker factor's rows), `nU` the up store's (the up core's mode leg),
   `rL`, `rR` the left and right stores' bonds. `nD` and `nU` swapped meaning in 2026.5.0.
+  No function takes them from the ranks: `x.widened(n=, r=)` and `x.narrowed(n=, r=)` change them, and the tensor stays.
   [The layout](uniform_supercore_layout.md#the-layout)
 - **prefix mask** (`common.prefix_mask`; also: canonical form). A mask whose real slots are `[0, rank)`. `ut3svd` and
   SVD-based orthogonalization produce it; it is an output property, never an input assumption.

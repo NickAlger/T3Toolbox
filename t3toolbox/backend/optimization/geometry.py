@@ -79,6 +79,7 @@ from t3toolbox.backend.algebra import ufv_masking
 from t3toolbox.backend.algebra import sharing as sharing_module
 from t3toolbox.backend.algebra import t3_linalg
 from t3toolbox.backend.algebra import ut3_linalg
+from t3toolbox.backend.algebra import ut3_operations
 from t3toolbox.backend.algebra import ut3_masking
 from t3toolbox.backend.algebra import t3_orthogonalization as ragged_orth
 from t3toolbox.backend.algebra import ranks
@@ -1526,11 +1527,12 @@ class UniformManifoldGeometryOps(GeometryOps):
             ],  # a vector
             aux: Optional[sharing_module.SharedFrameData] = None,   # this frame's precompute companion
     ) -> Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(nD, N)',    real='(mm[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(q, nD, q)', real='(mq[i], mm[i], mq[i+1])')],
-    ]:  # q = rL, or the right leg's size if larger; no more real slots than the point; orthogonal(tt[d-1]); tied if self.groups
+        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+K+C+(n, N)',    real='(mm[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+K+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
+    ]:  # n, r: the widths of self.masks; no more real slots than the point; orthogonal(tt[d-1]); tied if self.groups
         """The manifold retraction of the point ``(frame_data, centers)`` (the tied embedding + grouped SVD when
-        shared); bare pair out."""
+        shared); bare pair out, at the padded widths of the point masks held here (a frame is narrower than a point
+        padded past its mode size: ``nD = min(n, N)``)."""
         match_types(UniformManifoldGeometryOps.retract, locals())
         if not self.groups:
             new_x = utv_ops.utv_retract(frame_data, centers, var_sc)
@@ -1538,7 +1540,8 @@ class UniformManifoldGeometryOps(GeometryOps):
             new_x = utv_ops.utv_retract(
                 frame_data, centers, var_sc,
                 shared_data=aux if aux is not None else self.precompute(frame_data, centers))
-        return (new_x[0], new_x[1])
+        point_tucker_mask, point_tt_mask = self.masks
+        return ut3_operations.ut3_widened(new_x, n=point_tucker_mask.shape[-1], r=point_tt_mask.shape[-1])[:2]
 
     def inner(
             self,

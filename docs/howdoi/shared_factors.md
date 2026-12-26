@@ -388,7 +388,7 @@ print(uz.tucker_ranks, np.allclose(uz.to_dense(), ux.to_dense()))
 ```text
 True
 [2 2 2] True
-(3, 2) True
+(3, 3) True
 [3 3 2] True
 ```
 

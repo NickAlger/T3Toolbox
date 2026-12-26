@@ -952,9 +952,7 @@ class TestRetract(unittest.TestCase):
 
     def _check(self, x, v):
         ru = _wrap_ut3(self.utv_operations.utv_retract(v.frame.data, x.centers, v.coordinates))
-        # retracted padded dims = max actual rank across the stack, never exceeding the frame padding
-        self.assertLessEqual(ru.n, v.frame.nD)
-        self.assertLessEqual(ru.r, v.frame.rL)
+        self.assertEqual((ru.n, ru.r), (v.frame.nD, max(v.frame.rL, v.frame.rR)))    # the frame's padded widths
         self.assertTrue(_is_prefix(ru.masks.tucker_edge_mask) and _is_prefix(ru.masks.tt_edge_mask))  # canonical
         dense = np.asarray(ru.to_dense())
         flat = _full_unstack(v)

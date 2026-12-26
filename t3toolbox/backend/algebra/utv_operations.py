@@ -488,7 +488,7 @@ def utv_retract(
         ],
     ],
     Spec(properties='orthogonal(tt[d-1]), tied if shared_data, prefix masks')
-]:  # q = rL, or the right leg's size if larger; no more real slots than the point: mm[i] than mnD[i], mq[i] than mrL[i] for
+]:  # q = max(rL, rR); no more real slots than the point: mm[i] than mnD[i], mq[i] than mrL[i] for
     #   0 < i < d; mq[0] has as many as mrL[0], mq[d] as mrR[d]
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_retract`: ``x + v`` truncated back
     to the point's ranks.
@@ -497,8 +497,8 @@ def utv_retract(
     coordinates, :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_coordinates`), as a doubled-rank UT3
     (:py:func:`utv_to_ut3`). It is truncated by the mask-truncated uniform T3-SVD to the point's ranks, read off the
     frame masks: the Tucker ``down`` ranks and the interior ``left`` ranks. The boundary legs are kept open, so the
-    result has the point's legs. The output is a UT3 at the frame's padded widths ``nD`` and ``rL`` (the right leg's
-    size, if that is larger than ``rL``), one retracted point per stack element.
+    result has the point's legs. The output is a UT3 at the frame's padded widths ``nD`` and
+    ``max(rL, rR)`` (the right leg is ``R``'s), one retracted point per stack element.
 
     **Varying ranks across ``C``** work for free: the per-``C`` frame ranks are the per-element truncation
     targets. **The ``K`` (tangent) stack:** the frame ranks have stack ``C`` while the shifted UT3 has stack
@@ -527,12 +527,10 @@ def utv_retract(
     new_data, _ss_tucker, _ss_tt = ut3_svd.ut3svd(
         doubled, max_tucker_ranks=bcast_over_K(down_ranks), max_tt_ranks=bcast_over_K(tt_ranks),
         sharing=sharing_labels)
-    # ut3svd slices its output to the max rank it kept; the retracted point must live at the FRAME's padded
-    # dims (the docstring's promise, and what the optimizers' loop-invariant masks need) -- a slack-padded
-    # x0 (from_t3(x, n=, r=) above the real ranks) used to crash every uniform manifold optimizer at step 2.
-    # The last bond is the right leg, which is R's and may be wider than L's padding.
-    return ut3_operations.ut3_widened(new_data, frame_data[0].shape[-2],
-                                        max(frame_data[2].shape[-1], new_data[1].shape[-1]))
+    # From the doubled widths back to the frame's. The real slots come first, no more of them than the frame has; the last
+    # bond is the right leg, which is R's, so the TT width covers R's as well as L's.
+    D, _U, L, R = frame_data[:4]
+    return ut3_operations.ut3_narrowed(new_data, n=D.shape[-2], r=max(L.shape[-1], R.shape[-1]))
 
 
 def _add_point_coordinates(

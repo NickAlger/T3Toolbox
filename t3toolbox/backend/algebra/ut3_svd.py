@@ -79,28 +79,30 @@ def ut3svd(
 ) -> Tuple[
     Annotated[
         Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])')],
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
             Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
                 ],
                 Spec(name='masks')
             ],
         ],
         Spec(properties='orthogonal(tt[d-1]), tied if sharing, squashed if data, prefix masks')
-    ],  # at the raw sweep's ranks: not necessarily minimal under truncation
-    Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(m,)',   real='(mm[i],)')],
-    Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(q,)', real='(mq[i],)')],
+    ],  # at the input's padded widths and the raw sweep's ranks: not necessarily minimal under truncation
+    Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(n,)',   real='(mm[i],)')],
+    Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(r,)', real='(mq[i],)')],
 ]:
     """Mask-truncated T3-SVD of a uniform Tucker tensor train -- the basic algorithm, matching ragged
     ``t3svd`` on real parts. Always **left-orthogonal**; under truncation **not** necessarily minimal.
 
     Truncation is by **max rank only** (no rtol/atol -- those would make data-dependent shapes): a single
-    left-to-right sweep, shrinking the padded supercore to the raw-sweep content ranks
-    (`compute_raw_sweep_ranks`). It does **not** re-tune to minimal ranks -- use
+    left-to-right sweep. The new ranks (`compute_raw_sweep_ranks`) are in the masks; the padded widths stay the
+    input's, whatever the ranks, and the singular values are zero past the ranks
+    (:py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_narrowed` drops trailing padding).
+    It does **not** re-tune to minimal ranks -- use
     :py:func:`ut3_rank_adjustment_sweep`. Per-stack-element ``max_*_ranks`` arrays are allowed (the
     variety / rank sweep). ``assume_orthogonal=True`` skips the orthogonalization, asserting the input is
     already right-orthogonal (not enforced). See ``docs/t3svd_minimal_ranks.md``.
@@ -141,37 +143,24 @@ def ut3svd(
     capped_tt = _cap_ranks(tt_mask.sum(axis=-1), max_tt_ranks, d + 1)
     capped_tt[0], capped_tt[-1] = tt_mask[0].sum(axis=-1), tt_mask[-1].sum(axis=-1)   # end legs: never capped
 
-    cap_masks = ut3_masking.ut3_make_masks(capped_tucker, capped_tt, n, r)
+    # The ranks the sweep gives; with groups, this also validates that the input ranks AND the caps are equal within a group.
+    new_tucker, new_tt = ranks.compute_raw_sweep_ranks(
+        shape, tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1), capped_tucker, capped_tt,
+        sharing=sharing, assume_orthogonal=assume_orthogonal)
+    new_masks = ut3_masking.ut3_make_masks(new_tucker, new_tt, n, r)
     if groups is None:
+        # truncated by the new ranks, not by the caps: a cap above the rank of the content would keep columns that
+        # complete the basis, of size 1 and outside the new masks
         (out_tucker, out_tt), ss_tucker, ss_tt = ut3svd_supercores(
-            (masked_tucker, masked_tt), cap_masks,
+            (masked_tucker, masked_tt), new_masks,
             skip_orthogonalization=assume_orthogonal, content=(shape, tucker_mask, tt_mask))
-        raw_tucker, raw_tt = ranks.compute_raw_sweep_ranks(
-            shape, tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1), capped_tucker, capped_tt,
-            assume_orthogonal=assume_orthogonal)
     else:
+        # the bond rounding comes before the Tucker truncation here, so it is capped by the caps: the new TT ranks can be lower
+        cap_masks = ut3_masking.ut3_make_masks(new_tucker, capped_tt, n, r)
         (out_tucker, out_tt), ss_tucker, ss_tt = _ut3svd_shared_supercores(
             (masked_tucker, masked_tt), cap_masks, groups, skip_orthogonalization=assume_orthogonal,
             content=(shape, tucker_mask, tt_mask))
-        # the grouped recurrence also validates within-group equality of the input ranks AND the caps
-        raw_tucker, raw_tt = ranks.compute_raw_sweep_ranks(
-            shape, tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1), capped_tucker, capped_tt,
-            sharing=sharing, assume_orthogonal=assume_orthogonal)
-
-    # Shrink the (left-orthogonal) result to the raw-sweep content ranks -- the actual ranks the SVDs
-    # kept (= what the masks would be once the loose padding is removed; possibly non-minimal).
-    n2 = max(1, int(np.max(raw_tucker)))
-    r2 = max(1, int(np.max(raw_tt)))
-    out_tucker = out_tucker[..., :n2, :]
-    out_tt = out_tt[..., :r2, :n2, :r2]
-    raw_masks = ut3_masking.ut3_make_masks(raw_tucker, raw_tt, n, r)
-    new_masks = (raw_masks[0][..., :n2], raw_masks[1][..., :r2])
-    ss_tucker, ss_tt = ss_tucker[..., :n2], ss_tt[..., :r2]
-    if groups is not None:
-        # trim the reported spectra to the FINAL ranks (the ragged two-phase trims its phase-1 bond
-        # spectra to the final bond dims; masking is the uniform trim)
-        ss_tucker = ss_tucker * new_masks[0]
-        ss_tt = ss_tt * new_masks[1]
+        ss_tucker, ss_tt = ss_tucker * new_masks[0], ss_tt * new_masks[1]    # to the FINAL ranks, as the ragged two-phase
     return (out_tucker, out_tt, shape, new_masks), ss_tucker, ss_tt
 
 
@@ -195,19 +184,20 @@ def ut3_rank_adjustment_sweep(
         sharing:    Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode, static
 ) -> Annotated[
     Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])')],
+        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
         Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         Annotated[
             Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
             ],
             Spec(name='masks')
         ],
     ],
     Spec(properties='tied if sharing, squashed if data, prefix masks')
-]:  # at the ranks one sweep reaches: the minimal ones if the input is orthogonal in the opposite direction
+]:  # at the input's padded widths, and the ranks one sweep reaches: the minimal ones if the input is orthogonal in the
+    #   opposite direction
     """A single lossless directional sweep that drops structurally-redundant ranks -- the uniform analog
     of ragged ``rank_adjustment_sweep`` (the minimization step; :py:func:`ut3svd` does not minimize).
 
@@ -222,14 +212,16 @@ def ut3_rank_adjustment_sweep(
     it and untie the group) and the sweep is the grouped two-phase (tied factors stay tied, one array's
     worth of content at every group mode). The partition is remapped through the mode reversal.
 
-    The boundary legs are kept, as in :py:func:`ut3svd`, and bound the minimal ranks next to them (:doc:`/boundary_legs`).
+    The padded widths stay the input's; the new ranks are in the masks. The boundary legs are kept, as in
+    :py:func:`ut3svd`, and bound the minimal ranks next to them (:doc:`/boundary_legs`).
     """
     match_types(ut3_rank_adjustment_sweep, locals())
     if sharing is not None:                          # the slots of tied factors correspond place by place
         sharing_module._validate_group_tucker_rank_masks(data[3][0], sharing_module.validate_sharing(sharing, data[2]))
     data = ut3_masking._real_slots_first(data)
     if np.any(np.moveaxis(data[3][0].sum(axis=-1), 0, -1) > np.asarray(data[2])):   # n_i > N_i, which the TT steps cannot see
-        data = ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores(data)
+        n, r = data[0].shape[-2], data[1].shape[-1]
+        data = ut3_operations.ut3_widened(ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores(data), n, r)
     if direction == 'right_to_left':
         rev_sharing = None if sharing is None else tuple(reversed(tuple(sharing)))
         return ut3_operations.ut3_reverse(
@@ -258,21 +250,21 @@ def _reduce_left_to_right(
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode, static
 ) -> Annotated[
     Tuple[
-        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(m, N)',    real='(mm[i], N[i])')],
-        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])')],
+        Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
         Annotated[Tuple[int, ...], Spec(name='shape',            value='(N[0],...,N[d-1])')],
         Annotated[
             Tuple[
-                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(m,)',   value='mm')],
-                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')],
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
             ],
             Spec(name='masks')
         ],
     ],
     Spec(properties='tied if sharing, squashed if data, prefix masks')
-]:  # at the ranks of the left-to-right pass
-    """Single left-to-right pass with no orthogonalization first and no caps, lossless on any input; the padded
-    supercores and masks shrink to the ranks it reaches (with ``sharing``: those of the grouped two-phase sweep)."""
+]:  # at the input's padded widths and the ranks of the left-to-right pass
+    """Single left-to-right pass with no orthogonalization first and no caps, lossless on any input: the ranks it
+    reaches (with ``sharing``, those of the grouped two-phase sweep) are in the masks, the padded widths stay."""
     masked_tucker, masked_tt = ut3_masking.ut3_apply_masks(data)   # guards: masks must be host
     shape = data[2]                                                     # static int tuple
     tucker_mask, tt_mask = data[3]                                      # HOST bool rank masks
@@ -288,21 +280,16 @@ def _reduce_left_to_right(
     n_in, r_in = tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1)
     new_tucker, new_tt = ranks.compute_raw_sweep_ranks(shape, n_in, r_in, n_in, r_in, sharing=sharing,
                                                        assume_orthogonal=True)
-    no_caps = ut3_masking.ut3_make_masks(n_in, r_in, n, r)
+    new_masks = ut3_masking.ut3_make_masks(new_tucker, new_tt, n, r)
     if groups is None:
         (out_tucker, out_tt), _, _ = ut3svd_supercores(
-            (masked_tucker, masked_tt), no_caps, skip_orthogonalization=True,
+            (masked_tucker, masked_tt), new_masks, skip_orthogonalization=True,
             content=(shape, tucker_mask, tt_mask))
     else:
+        no_caps = ut3_masking.ut3_make_masks(new_tucker, r_in, n, r)         # on the bond rounding, as in ut3svd
         (out_tucker, out_tt), _, _ = _ut3svd_shared_supercores(
             (masked_tucker, masked_tt), no_caps, groups, skip_orthogonalization=True,
             content=(shape, tucker_mask, tt_mask))
-
-    n2 = max(1, int(np.max(new_tucker)))
-    r2 = max(1, int(np.max(new_tt)))
-    out_tucker = out_tucker[..., :n2, :]
-    out_tt = out_tt[..., :r2, :n2, :r2]
-    new_masks = ut3_masking.ut3_make_masks(new_tucker, new_tt, n2, r2)
     return (out_tucker, out_tt, shape, new_masks)
 
 
@@ -496,7 +483,7 @@ def ut3svd_supercores(
 ]:
     """The T3-SVD sweep: orthogonalize, then a left-to-right scan that SVDs each Tucker/TT edge, pads the
     factors back to the padded size, and multiplies by the prefix truncation masks. Operates at the input
-    padded ``(n, r)``; :py:func:`ut3svd` builds the masks and shrinks afterward.
+    padded ``(n, r)``; :py:func:`ut3svd` builds the masks.
 
     A raw primitive: **zero padding in** -- both supercores must be masked (as :py:func:`ut3svd` does with
     ``ut3_masking.ut3_apply_masks``); nonzero padding changes the result.
@@ -684,8 +671,7 @@ def _ut3svd_shared_supercores(
     factor once per group; (4) a lossless left re-orthogonalization restores the left-orthogonal output
     contract. The boundary legs are taken as they are: a caller closes them first (:py:func:`ut3svd` does), and an
     end mask must be a prefix. Operates at the input padded ``(n, r)``: masks multiply, nothing is sliced --
-    :py:func:`ut3svd` builds the masks and shrinks afterward (same conventions as
-    :py:func:`ut3svd_supercores`).
+    :py:func:`ut3svd` builds the masks (same conventions as :py:func:`ut3svd_supercores`).
     """
     use_jax = tree_contains_jax(cores)
     xnp, _, xscan = get_backend(True, use_jax)

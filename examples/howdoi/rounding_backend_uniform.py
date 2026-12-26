@@ -9,7 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/rounding.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ranks, ut3_svd
+from t3toolbox.backend.algebra import ranks, ut3_operations, ut3_svd
 from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense
 
 np.random.seed(0)
@@ -26,3 +26,6 @@ print(ranks.compute_minimal_ranks(zc[2], tucker_mask.sum(axis=-1), tt_mask.sum(a
 
 z_min = ut3_svd.ut3_rank_adjustment_sweep(zc, 'right_to_left')
 print(z_min[3][0].sum(axis=-1), np.allclose(ut3_to_dense(z_min), ut3_to_dense(zc)))
+
+zn = ut3_operations.ut3_narrowed(zc, n=4, r=3)
+print(zn[0].shape, zn[1].shape, np.allclose(ut3_to_dense(zn), ut3_to_dense(zc)))

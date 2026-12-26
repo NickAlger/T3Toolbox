@@ -21,6 +21,7 @@ zc, _, _ = z.t3svd(max_tucker_ranks=4, max_tt_ranks=3)
 print(uc)
 print(uc.tucker_ranks, uc.tt_ranks, np.allclose(uc.to_dense(), zc.to_dense()))
 print(ss_tucker.shape, ss_tt.shape)  # one padded array each: (d, n) and (d + 1, r)
+print(uc.narrowed(n=4, r=3))         # smaller arrays, the same tensor
 
 try:
     uz.t3svd(rtol=1e-3)

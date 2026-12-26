@@ -15,6 +15,8 @@ from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reducti
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
+import t3toolbox.fitting as fitting
+import t3toolbox.optimizers as optimizers
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.corewise_vectors as cv
@@ -443,6 +445,21 @@ class TestSlackAugmentedStart(unittest.TestCase):
         prob.newton_cg(xc, max_newton=2)
         prob.mc_sgd(xc, rng, 5, max_iter=3)
         prob.gradient_descent(xc, n_iter=2)
+
+    def test_a_start_wider_than_the_modes(self):
+        """A Tucker width above every mode size, for minimal ranks and for ranks the fit reduces: as the ragged fit."""
+        rng = np.random.default_rng(2)
+        ww = tuple(rng.standard_normal((40, n)) for n in (4, 5, 4))
+        batch = fitting.ApplyBatch((), ww, rng.standard_normal(40))
+        for tucker_ranks, tt_ranks in (((2, 2, 2), (1, 2, 2, 1)), ((6, 6, 6), (1, 7, 7, 1))):
+            with self.subTest(tucker_ranks=tucker_ranks):
+                np.random.seed(3)
+                x0 = t3.TuckerTensorTrain.randn((4, 5, 4), tucker_ranks, tt_ranks)
+                ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0, n=7, r=8)
+                x, _ = optimizers.newton_cg(t3m.MANIFOLD, batch, x0, max_newton=2, error_table=False)
+                y, _ = optimizers.newton_cg(t3m.MANIFOLD, batch.pack(N=5), ux0, max_newton=2, error_table=False)
+                self.assertEqual((y.n, y.r), (7, 8))
+                self.assertLess(np.linalg.norm(y.to_dense() - x.to_dense()), 1e-6 * np.linalg.norm(x.to_dense()))
 
 if __name__ == '__main__':
     unittest.main()

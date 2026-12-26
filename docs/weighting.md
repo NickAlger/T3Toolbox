@@ -187,10 +187,10 @@ Three differences from ragged are worth knowing, and none of them are ports-in-p
 - **The masks must match.** Ragged catches a rank mismatch as a shape error; uniform pads both sides to a
   common width, so a mismatched weight would *silently* zero a real slot. So `ut3_absorb_weights` compares
   the masks and refuses a misfit, and every `(train, weights)` op goes through it — the one precondition
-  uniform adds. For a train padded *above*
-  its minimal ranks (the rank-continuation warm start), build the weights at the train's own widths —
-  `UT3Weights.from_ut3svd(ux, n=ux.n, r=ux.r)`, mirroring `from_t3weights` — since the default pads
-  tightly to the t3svd result and would be rejected against `ux` and its frame.
+  uniform adds. `UT3Weights.from_ut3svd(ux)` has the widths of `ux`, so it pairs with `ux` when the ranks of
+  `ux` are minimal, however wide the padding. As a metric on tangents it pairs with the frame of `ux` when
+  `ux.n` is at most `N` and `ux.r**2` (they bound the widths of a frame); otherwise, narrow `ux` first
+  (`ux.narrowed(n=, r=)`).
 - **`reciprocal` guards the padding.** The padding is a canonical zero, and `1/0 = inf` would poison every
   masked reduction downstream (`0 × inf = nan`). Real-slot zeros are deliberately *not* guarded: a zero
   singular value is real data, and clamping it would hide a rank-deficient point.

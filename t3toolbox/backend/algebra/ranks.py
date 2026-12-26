@@ -642,8 +642,8 @@ def compute_raw_sweep_ranks(
     right-orthogonalize, then a left-to-right pass that caps each Tucker/TT edge: at each mode the SVD
     keeps ``min(structural rank, cap)``, so a downstream cap can leave an upstream rank above the
     structural minimum (non-minimal -- see :py:func:`compute_minimal_ranks`). The caps enter the forward
-    pass via the pre-capped ranks. (Used by uniform ``ut3svd`` to shrink the padded supercore to the
-    actual content ranks.) With ``assume_orthogonal`` the two orthogonalizations are skipped, and with them the
+    pass via the pre-capped ranks. (Uniform ``ut3svd`` builds its output masks from
+    these ranks.) With ``assume_orthogonal`` the two orthogonalizations are skipped, and with them the
     ranks they drop: these are the ranks of the left-to-right pass alone.
 
     With ``sharing`` (a partition with a real group), the predicted ranks are those of the TWO-PHASE
