@@ -635,12 +635,12 @@ def ut3_concatenate(
     tt = xnp.concatenate([x[1] for x in padded], axis=0)
     shape = sum((tuple(x[2]) for x in padded), ())
     tkm = np.concatenate([x[3][0] for x in padded], axis=0)                 # host np: masks are structure
-    return tk, tt, shape, (tkm, _join_bond_masks([x[3][1] for x in padded], 'end', 'ut3_concatenate'))
+    return tk, tt, shape, (tkm, _join_bond_masks([x[3][1] for x in padded], ('right leg', 'left leg'), 'ut3_concatenate'))
 
 
 def _join_bond_masks(
         masks:  Sequence[NDArray],  # the bond masks of the pieces, in order, at one padded width
-        which:  str,                # what an error calls them
+        which:  Tuple[str, str],    # what an error calls the leg where a piece ends, and where the next begins
         who:    str,                # the caller named in an error
 ) -> Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(r,)')]:
     """The bond masks of the pieces joined. At a seam two masks lie on one bond, slot ``k`` on slot ``k``; where they differ the two
@@ -648,12 +648,8 @@ def _join_bond_masks(
     bond = 0
     for i, (a, b) in enumerate(zip(masks[:-1], masks[1:])):
         bond += len(a) - 1
-        differ = a[-1] != b[0]
-        if np.any(differ):
-            at = np.flatnonzero(np.any(differ, axis=tuple(range(differ.ndim - 1)))).tolist()             # in any stack element
-            raise ValueError('%s: pieces %d and %d do not fit at bond %d: their %s masks there differ at slots %s (%s and %s). Slot k of '
-                             'one leg is joined to slot k of the other, so the same slots must be real in both'
-                             % (who, i, i + 1, bond, which, at, a[-1].astype(int).tolist(), b[0].astype(int).tolist()))
+        ut3_masking.ut3_require_same_slots(a[-1], b[0], 'the %s of piece %d' % (which[0], i), 'the %s of piece %d' % (which[1], i + 1),
+                                           '%s, at bond %d' % (who, bond))
     return np.concatenate([masks[0][:1]] + [m[1:] for m in masks], axis=0)
 
 

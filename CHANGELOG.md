@@ -27,9 +27,9 @@ All notable changes to T3Toolbox are documented here. The format follows
   - **What meets a leg is `r` wide**: a closing vector (`left_boundary=`, `right_boundary=`, `incoming_left=`, `incoming_right=`), each part of a `BoundaryMessage`, coming in or going
     out, and an `'open'` leg, of a result or of a transpose's seed. Entries at slots that are not real are ignored, and zero in an open leg. `'ones'` is as before. A stack
     whose elements have legs of different sizes takes all of these, where a vector or an open leg was refused.
-  - **Between two operands slot `k` meets slot `k`**, and one that is not real in both adds nothing: `inner`, the backend's inner products and their derivatives, `project_ambient`, `transport`. They
-    paired the `k`-th real slot of one with the `k`-th of the other, and raised where the counts differed. `inner` with an open leg needs one width in both (`widened`), and a matrix between
-    two legs is `(r, r_other)`. `concatenate` refuses pieces whose masks differ at a seam, as it did; the message names the bond and the slots.
+  - **Where two legs meet, slot `k` meets slot `k`, and the same slots must be real in both** (`ValueError` otherwise, with the legs and the slots): `inner` and `allclose` with an open leg, the
+    backend's inner products and their derivatives, `project_ambient`, `transport`, and the seams of `concatenate`. The widths may differ. The inner
+    products and the projections paired the `k`-th real slot of one with the `k`-th of the other, and raised where the counts differed. A matrix between two legs is `(r, r_other)`. `project_ambient(frame, v.to_ut3())` is refused; project `v.to_ut3_on_point_legs()`.
   - **No function moves a leg's slots.** `t3svd`, `rank_adjustment_sweep`, `MANIFOLD.retract`, `uniform_minimal`, `ufv_compact_frame`, `ufv_aligned_augmented_frame`, and what is built on
     them, return the input's end masks, gaps included; interior bonds and Tucker edges still come out with their real slots first. So the singular values `ss_tt` are read through the
     masks at every bond. A fit or an `augmented_start` takes a start whose legs have one real slot each, wherever it is.

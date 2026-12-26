@@ -898,20 +898,17 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.allclose` is.
 
         The boundary arguments are those of :py:meth:`to_dense`, for both operands: closed with ones by default, where the two may
-        differ in every padded width and in the slots of their legs. With ``'open'`` the leg is compared slot for slot, so both need one width ``r``: bring the
-        narrower operand to it with :py:meth:`widened`. Structural mismatches (shape, stack) raise. The bitwise representation check is
+        differ in every padded width and in the slots of their legs. With ``'open'`` the leg is compared slot for slot, so the same slots must be
+        real in both (``ValueError`` otherwise); the widths may differ. Structural mismatches (shape, stack) raise. The bitwise representation check is
         :py:meth:`corewise_equal`; ``==`` is intentionally not defined."""
         t3._refuse_other_layer('UniformTuckerTensorTrain.allclose', self, other)
         match_types(UniformTuckerTensorTrain.allclose, locals())
         if rtol is None:
             rtol = safety.comparison_rtol(self.supercores + other.supercores)
         atol = 0.0 if atol is None else atol
-        if self.r != other.r and any(tt_operations.tt_boundary_is_open(b) for b in (left_boundary, right_boundary)):
-            raise ValueError('UniformTuckerTensorTrain.allclose: open boundary legs are compared slot for slot, so the two must be of one '
-                             'width; got %d and %d. Bring the narrower operand to the width of the other with widened(r=%d)' % (self.r, other.r, max(self.r, other.r)))
         x, y = (z.squash_tails(left_boundary, right_boundary) for z in (self, other))
         xnp, _, _ = common.get_backend(False, common.tree_contains_jax(x.supercores + y.supercores))
-        diff = ut3_linalg._ut3_difference_norm(x.data, y.data)
+        diff = ut3_linalg._ut3_difference_norm(x.data, y.data, 'UniformTuckerTensorTrain.allclose')
         x_norm, y_norm = (z.norm(left_boundary='open', right_boundary='open') for z in (x, y))
         ref = xnp.maximum(x_norm, y_norm)
         return diff <= atol + rtol * ref
@@ -1055,10 +1052,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ],
             left_boundary: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r, r_other) | C+(r, r_other)')]
-            ] = 'ones',  # 'open' needs r_other = r
+            ] = 'ones',  # 'open' needs the same slots real in both
             right_boundary: Union[
                 Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r, r_other) | C+(r, r_other)')]
-            ] = 'ones',  # 'open' needs r_other = r
+            ] = 'ones',  # 'open' needs the same slots real in both
 
             *,
             use_orthogonalization: bool = True,  # for numerical stability
@@ -1067,8 +1064,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
         Boundary legs as on the ragged :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner`:
         ``'ones'`` closes each operand's leg with ones, a matrix, ``(r, r_other)``,
-        stands between the two, ``'open'`` contracts the leg between the operands slot by slot, so the two must be of one
-        width (:py:meth:`widened`). See :doc:`/boundary_legs`. ``use_orthogonalization=True`` orthogonalizes both
+        stands between the two, ``'open'`` contracts the leg between the operands, slot ``k`` with slot ``k``, so the same slots
+        must be real in both (``ValueError`` otherwise); the widths may differ. See :doc:`/boundary_legs`. ``use_orthogonalization=True`` orthogonalizes both
         operands first, for numerical stability; ``False`` is the plain zipper.
 
         Examples
@@ -1082,7 +1079,6 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x), ut3.UniformTuckerTensorTrain.from_t3(y)
         >>> print(np.allclose(ux.inner(uy), np.sum(x.to_dense() * y.to_dense())))
         True
-        >>> uy = uy.widened(n=uy.n, r=ux.r)                                 # an open leg has one width in both
         >>> print(np.allclose(ux.inner(uy, left_boundary='open'), x.inner(y, left_boundary='open')))
         True
         """

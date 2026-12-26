@@ -1069,8 +1069,9 @@ def utv_project_ut3_onto_tangent_space(
     :py:func:`tv_operations.tt_zipper_*` (uniform ``xscan``, mask-free since the operands are masked);
     contract each environment into the ungauged Tucker/TT coordinates (a ``d``-axis map); then gauge.
 
-    The boundary legs of ``x`` are contracted with the frame's, slot ``k`` with slot ``k``: a slot that is not real in both
-    adds nothing.
+    The boundary legs of ``x`` are contracted with the frame's, slot ``k`` with slot ``k``, so the same slots must be real in its
+    left leg and in ``left[0]``, and in its right leg and in ``right[d]`` (``ValueError`` otherwise). The T3 of a tangent has the frame's legs
+    in :py:func:`utv_to_ut3_on_point_legs`; those of :py:func:`utv_to_ut3` are two blocks wide, the right one in the second block.
 
     ``x`` has the frame's mode sizes ``N[i]``; its padded widths, the mode axis included, may be other than the
     frame's: the narrower one reads as widened."""
@@ -1086,6 +1087,14 @@ def utv_project_ut3_onto_tangent_space(
     if N_x != N_frame:
         other_tk = linalg.pad_or_truncate(other_tk, [(0, 0)] * (other_tk.ndim - 1) + [(0, N_frame - N_x)])
     _down_mask, _up_mask, frame_left_mask, frame_right_mask = frame_data[5]
+    left_leg, right_leg = x_data[3][1][0], x_data[3][1][-1]
+    who = 'utv_project_ut3_onto_tangent_space' if who is None else who
+    ut3_masking.ut3_require_same_slots(left_leg, frame_left_mask[0], 'the left leg of the T3', 'left[0] of the frame', who)
+    ut3_masking.ut3_require_same_slots(
+        right_leg, frame_right_mask[-1], 'the right leg of the T3', 'right[d] of the frame', who,
+        hint='' if right_leg[..., :frame_right_mask.shape[-1]].any() else
+        'None of the real slots of the T3 is within the frame\'s width. That is so for the T3 of a tangent, to_ut3(), and for pushforward(), '
+        'whose right leg is in the second of two blocks; to_ut3_on_point_legs() and pushforward_on_point_legs() are on the point\'s legs.')
     xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, up_sc, left_sc, right_sc, other_tk, other_tt)))
 
     # Re-express x's TT cores in the frame's down-Tucker basis (vectorized over d).
@@ -1094,10 +1103,10 @@ def utv_project_ut3_onto_tangent_space(
 
     # Accumulate the left/right TT environments, each from its boundary matrix: x's leg against the frame's, slot k with slot k
     stack = other_tt2.shape[1:-3]                                              # K + C: the scan's carry keeps it
-    def start(mask_x, mask):   # the boundary matrix at one end, (K+C)+(rA, r_frame): the identity on the slots real in both
-        M = np.eye(mask_x.shape[-1], mask.shape[-1], dtype=bool) & mask_x[..., :, None] & mask[..., None, :]
+    def start(mask_x, mask):   # the boundary matrix at one end, (K+C)+(rA, r_frame): the identity on the real slots, the same in both
+        M = np.eye(mask_x.shape[-1], mask.shape[-1], dtype=bool) & mask[..., None, :]
         return xnp.asarray(np.broadcast_to(M, stack + M.shape[-2:]), dtype=other_tt2.dtype)
-    first, last = start(x_data[3][1][0], frame_left_mask[0]), start(x_data[3][1][-1], frame_right_mask[-1])
+    first, last = start(left_leg, frame_left_mask[0]), start(right_leg, frame_right_mask[-1])
     if len(other_tt2) == 1:                                                    # no bond between modes: the ends alone
         zl, zr = first[None], last[None]
     else:

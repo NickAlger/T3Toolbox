@@ -10,6 +10,7 @@ an axis of that length, zero off its real slots.
 
 Tensors are compared slot for slot. The expected one is the ragged library's result for the T3 cut out by the masks, put back
 into those slots."""
+import re
 import unittest
 
 import numpy as np
@@ -24,6 +25,8 @@ import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.t3_operations as t3_operations
+import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.uniform_augmented_frames as uniform_augmented_frames
@@ -103,6 +106,12 @@ def on_the_legs(T, left, right):
     out = np.zeros((len(left),) + T.shape[1:-1] + (len(right),))
     out[np.ix_(left, *(range(N) for N in T.shape[1:-1]), right)] = T
     return out
+
+
+def with_ends(u, left, right):
+    """``u`` with other end masks: the same cores."""
+    tkm, ttm = u.masks.data
+    return ut3.UniformTuckerTensorTrain(*u.supercores, u.shape, ut3.UT3Masks(tkm, np.concatenate([left[None], ttm[1:-1], right[None]])))
 
 
 def scales(x):
@@ -298,16 +307,17 @@ class TestALegIsAsWideAsThePadding(unittest.TestCase):
             np.testing.assert_array_equal(y[-1], np.broadcast_to(np.arange(x.r) == 0, ends[1].shape))
 
     def test_inner(self):
-        """Slot ``k`` of one operand's leg with slot ``k`` of the other's, whatever is real in each."""
+        """Slot ``k`` of one operand's leg with slot ``k`` of the other's. Two open legs have the same real slots; at a closed end, and with a
+        matrix between the legs, each operand has its own."""
         letters = {'open': np.eye(6), 'ones': np.ones((6, 6))}
         for x, ends in self.cases():
             C = x.stack_shape
-            masks = np.array(x.masks.tt_edge_mask)
-            masks[0], masks[-1] = np.roll(masks[0], 1, axis=-1), ~masks[-1]
-            y = ut3.UniformTuckerTensorTrain(x.tucker_supercore, self.rng.standard_normal(x.tt_supercore.shape), x.shape,
-                                             ut3.UT3Masks(x.masks.tucker_edge_mask, masks))
+            tt = self.rng.standard_normal(x.tt_supercore.shape)
             M = self.rng.standard_normal(C + (6, 6))
             for left, right in (('open', 'ones'), ('ones', 'open'), ('open', 'open'), (M, 'ones'), ('open', M), (M, M)):
+                open_ = [isinstance(b, str) and b == 'open' for b in (left, right)]
+                y = with_ends(ut3.UniformTuckerTensorTrain(x.tucker_supercore, tt, x.shape, x.masks),
+                              ends[0] if open_[0] else np.roll(ends[0], 1, axis=-1), ends[1] if open_[1] else ~ends[1])
                 L, R = (np.broadcast_to(letters[b] if isinstance(b, str) else b, C + (6, 6)) for b in (left, right))
                 want = []
                 for c in np.ndindex(C):
@@ -318,26 +328,22 @@ class TestALegIsAsWideAsThePadding(unittest.TestCase):
                     np.testing.assert_allclose(x.inner(y, left, right, use_orthogonalization=orth), np.reshape(want, C), atol=1e-8)
 
     def test_a_projection_meets_the_frame_slot_by_slot(self):
-        """Against the ragged projection of the dense tensor, its legs read at the frame's real slots: a component of a leg that the
-        frame has not is lost, and one that the tensor has not is zero. The tensor is padded as much as the frame, or more."""
+        """Against the ragged projection of the dense tensor. The tensor is padded as much as the frame, or more."""
         for x, ends in self.cases():
             frame, C = t3m.MANIFOLD.base_point(x).frame, x.stack_shape
-            masks = np.array(x.masks.tt_edge_mask)
-            masks[0], masks[-1] = np.roll(masks[0], 1, axis=-1), np.roll(masks[-1], -1, axis=-1)
-            z = ut3.UniformTuckerTensorTrain(x.tucker_supercore, self.rng.standard_normal(x.tt_supercore.shape), x.shape,
-                                             ut3.UT3Masks(x.masks.tucker_edge_mask, masks))
+            z = ut3.UniformTuckerTensorTrain(x.tucker_supercore, self.rng.standard_normal(x.tt_supercore.shape), x.shape, x.masks)
             q = t3m.MANIFOLD.base_point(z).frame
 
-            def check(v, at_frame, legs, Z):
+            def check(v, at_frame, Z):
                 for c in np.ndindex(C):
-                    left, right = (np.flatnonzero(m[c]) for m in legs)
+                    left, right = (np.flatnonzero(m[c]) for m in ends)
                     ragged = (at_frame.unstack()[c[0]] if c else at_frame).to_t3frame()
                     want = t3m.MANIFOLD.project_ambient(ragged, Z[c][left][..., right], left_boundary='open', right_boundary='open').to_dense(*OPEN)
-                    self.assert_close(v.to_dense(*OPEN)[c], on_the_legs(want, legs[0][c], legs[1][c]), 1e-9)
+                    self.assert_close(v.to_dense(*OPEN)[c], on_the_legs(want, ends[0][c], ends[1][c]), 1e-9)
             for y in (z, z.widened(n=z.n + 1, r=z.r + 2)):
                 v = t3m.MANIFOLD.project_ambient(frame, y)
-                check(v, frame, ends, z.to_dense(*OPEN))
-            check(t3m.MANIFOLD.transport(v, q), q, masks[[0, -1]], v.to_dense(*OPEN))              # the tangent's chain is twice as wide
+                check(v, frame, z.to_dense(*OPEN))
+            check(t3m.MANIFOLD.transport(v, q), q, v.to_dense(*OPEN))              # the tangent's chain is twice as wide
 
     def samples(self, x):
         ww = [self.rng.standard_normal(W + (N,)) for N in x.shape]
@@ -786,10 +792,10 @@ class TestCutting(unittest.TestCase):
                     differ = np.flatnonzero((mask != other).any(axis=tuple(range(mask.ndim - 1)))).tolist()
                     with self.assertRaises(ValueError) as raised:
                         ut3.UniformTuckerTensorTrain.concatenate([first, self.with_first_masks(second, other)])
-                    self.assertIn('pieces 0 and 1 do not fit at bond %d' % first.d, str(raised.exception))
+                    self.assertIn('at bond %d: the right leg of piece 0 and the left leg of piece 1 do not fit' % first.d, str(raised.exception))
                     self.assertIn('differ at slots %s' % differ, str(raised.exception))
         x = uniform('wide', tied=False)                                                           # at the second of two seams
-        with self.assertRaisesRegex(ValueError, 'pieces 1 and 2 do not fit at bond 2'):
+        with self.assertRaisesRegex(ValueError, 'at bond 2: the right leg of piece 1 and the left leg of piece 2 do not fit'):
             last = x.segment(2, 3)
             ut3.UniformTuckerTensorTrain.concatenate([x.segment(0, 1), x.segment(1, 2), self.with_first_masks(last, ~last.masks.tt_edge_mask[0])])
 
@@ -832,7 +838,7 @@ class TestCutting(unittest.TestCase):
                     with self.subTest(type(u).__name__, basis=which):
                         moved = self.with_first_masks(second if u is frame else second.frame, *rows)
                         piece = moved if u is frame else type(u)(moved, second.data[1])
-                        with self.assertRaisesRegex(ValueError, 'do not fit at bond 1: their %s masks there differ at slots' % which):
+                        with self.assertRaisesRegex(ValueError, 'at bond 1: the {0} mask of piece 0 and the {0} mask of piece 1 do not fit: their real slots differ at slots'.format(which)):
                             type(u).concatenate([first, piece])
 
 
@@ -857,6 +863,131 @@ def with_a_slot_in_front(frame):
     U, L, R = grow(U, -1, last), grow(L, -1, ()), grow(R, -1, last)
     return (grow(D, -2, ()), *(grow(A, -2, ()) for A in (U, L, R)), shape,
             tuple(grow(m.astype(float), -1, legs) == 1 for m, legs in ((mD, ()), (mU, ()), (mL, (0,)), (mR, (d,)))))
+
+
+def paired(y, cores):
+    """``y``'s cores with arrays of their shapes, entry with entry, for each element of the stack."""
+    s = len(y.stack_shape)
+    return sum(np.sum(a * b, axis=(0,) + tuple(range(1 + s, a.ndim))) for a, b in zip(y.apply_masks().supercores, cores))
+
+
+class TestWhereTwoLegsMeet(unittest.TestCase):
+    """Wherever a leg of one object is joined to a leg of another, slot ``k`` to slot ``k``, the same slots must be real in both, at any
+    two widths. The seams of ``concatenate`` are in ``TestCutting``."""
+    M, SHARED = t3m.MANIFOLD, t3m.shared(t3m.MANIFOLD, (0, 1, 0))
+    AS_AXES = dict(left_boundary='open', right_boundary='open')
+    OF_TWO_T3S = lambda side: 'the %s leg of x and the %s leg of y do not fit' % (side, side)
+    AT_A_FRAME = lambda side: 'the %s leg of the T3 and %s of the frame do not fit' % (side, dict(left='left[0]', right='right[d]')[side])
+
+    # name: (f(x, y), its error at one side,
+    #        the same of one element of the stack, from the ragged x and the tensors X, Y with the real slots of the legs as axes)
+    SITES = {
+        'inner':              (lambda x, y: x.inner(y, *OPEN), OF_TWO_T3S, lambda x, X, Y: np.sum(X * Y)),
+        'inner, the zipper':  (lambda x, y: x.inner(y, *OPEN, use_orthogonalization=False), OF_TWO_T3S, lambda x, X, Y: np.sum(X * Y)),
+        # <x, Phi(y)> is linear in each of the 2d cores of y, so y with the gradient is 2d of it, and y with the Hessian of y 2d (2d - 1)
+        'its gradient':       (lambda x, y: paired(y, ut3_linalg.ut3_inner_product_corewise_transpose(x.data, y.data, *OPEN)),
+                               OF_TWO_T3S, lambda x, X, Y: 2 * x.d * np.sum(X * Y)),
+        'its Hessian':        (lambda x, y: paired(y, ut3_linalg.ut3_inner_product_corewise_hessian(x.data, y.data, y.supercores, *OPEN)),
+                               OF_TWO_T3S, lambda x, X, Y: 2 * x.d * (2 * x.d - 1) * np.sum(X * Y)),
+        'the difference':     (lambda x, y: ut3_linalg._ut3_difference_norm(x.data, y.data), OF_TWO_T3S, lambda x, X, Y: np.linalg.norm(X - Y)),
+        'allclose':           (lambda x, y: x.allclose(y, *(0.0, 1e9) + OPEN), OF_TWO_T3S, lambda x, X, Y: 1.0),
+        'project_ambient':    (lambda x, y, M=M: M.project_ambient(M.base_point(x).frame, y), AT_A_FRAME,
+                               lambda x, X, Y, M=M, legs=AS_AXES: M.project_ambient(M.base_point(x).frame, Y, **legs)),
+        'project_ambient, shared': (lambda x, y, S=SHARED: S.project_ambient(S.base_point(x), y), AT_A_FRAME,
+                               lambda x, X, Y, S=SHARED, legs=AS_AXES: S.project_ambient(S.base_point(x), Y, **legs)),
+        # y is a tangent vector at itself
+        'transport':          (lambda x, y, M=M: M.transport(M.project_ambient(M.base_point(y).frame, y), M.base_point(x).frame), AT_A_FRAME,
+                               lambda x, X, Y, M=M, legs=AS_AXES: M.project_ambient(M.base_point(x).frame, Y, **legs)),
+    }
+
+    def pairs(self):
+        """Two T3s on the same legs, at different interior ranks and Tucker widths."""
+        for name in ('wide', 'stacked', 'uneven stack'):
+            x, rng = uniform(name, tied=True), np.random.default_rng(1)
+            tkm, ttm = (np.array(m) for m in x.masks.data)
+            ttm[1:-1] &= np.cumsum(ttm[1:-1], axis=-1) > 1                                        # one slot fewer on each bond
+            y = ut3.UniformTuckerTensorTrain(rng.standard_normal(x.tucker_supercore.shape), rng.standard_normal(x.tt_supercore.shape), x.shape,
+                                             ut3.UT3Masks(np.roll(tkm, 1, axis=-1), ttm)).widened(n=x.n + 1)
+            yield name, x, y
+
+    def cases(self):
+        for name, x, y in self.pairs():
+            for site, (f, error, ragged) in self.SITES.items():
+                with self.subTest(site, case=name):
+                    yield x, y, f, error, ragged
+
+    def value(self, out):
+        """A number for each element, or a tangent vector's tensor with its legs as axes, on the slots of the unwidened leg."""
+        r = WIDTHS[1]
+        if not isinstance(out, ubv.UT3Tangent):
+            return np.asarray(out, dtype=float)
+        T = np.moveaxis(out.to_dense(*OPEN), len(out.stack_shape), 0)
+        self.assertFalse(np.any(T[r:]) or np.any(T[..., r:]))
+        return np.moveaxis(T[:r, ..., :r], 0, len(out.stack_shape))
+
+    def test_the_same_slots(self):
+        """The value is the ragged one, and does not depend on the two widths."""
+        for x, y, f, _, ragged in self.cases():
+            got, masks = self.value(f(x, y)), x.masks.tt_edge_mask
+            for c in np.ndindex(x.stack_shape):
+                want = ragged(cut_out(x, c), dense(cut_out(x, c)), dense(cut_out(y, c)))
+                if isinstance(want, bvf.T3Tangent):
+                    want = on_the_legs(want.to_dense(*OPEN), masks[0][c], masks[-1][c])
+                self.assertLessEqual(relerr(got[c], want), 1e-9)
+            for a, b in ((x.widened(r=x.r + 2), y), (x, y.widened(r=y.r + 3))):
+                self.assertLessEqual(relerr(self.value(f(a, b)), got), 1e-9)
+
+    def test_other_slots_are_refused(self):
+        """As many real slots elsewhere, and a real slot past the other's width, in either operand and at either end."""
+        for x, y, f, error, _ in self.cases():
+            for end, side in ((0, 'left'), (-1, 'right')):
+                def moved(u, mask):
+                    ends = list(u.masks.tt_edge_mask[[0, -1]])
+                    ends[end] = mask
+                    return with_ends(u, *ends)
+                mask = x.masks.tt_edge_mask[end]
+                rolled = np.roll(mask, 1, axis=-1)
+                late = np.concatenate([mask, np.ones(mask.shape[:-1] + (1,), dtype=bool)], axis=-1)
+                np.testing.assert_array_equal(rolled.sum(axis=-1), mask.sum(axis=-1))
+                for a, b, slots_ in ((x, moved(y, rolled), np.flatnonzero((mask != rolled).reshape(-1, x.r).any(axis=0))),
+                                     (moved(x, rolled), y, np.flatnonzero((mask != rolled).reshape(-1, x.r).any(axis=0))),
+                                     (x, moved(y.widened(r=x.r + 1), late), [x.r]), (moved(x.widened(r=x.r + 1), late), y, [x.r])):
+                    with self.assertRaises(ValueError) as raised:
+                        f(a, b)
+                    self.assertIn(error(side), str(raised.exception))
+                    self.assertIn('differ at slots %s' % list(map(int, slots_)), str(raised.exception))
+
+    def test_what_fits(self):
+        """A slot that is not stored is not real; and over a stack, two legs fit where they do in every element."""
+        fits = lambda x, y: ut3_masking.ut3_require_same_slots(bits(*x), bits(*y), 'one', 'the other', 'f')
+        one = [[1, 0, 1]], [[1, 0, 1, 0, 0]]
+        fits(*one)
+        fits(*one[::-1])
+        fits(one[0] * 2, one[1] * 2)
+        for x, y, slots_ in ((one[0], [[1, 0, 0, 0, 1]], [2, 4]), (one[0], [[1, 0, 1, 0, 1]], [4]), ([[1, 0, 1, 0, 1]], one[0], [4]),
+                             ([[1, 1, 1]], [[1, 1]], [2]), ([[1, 0, 0, 1, 0]], [[1, 1, 0, 0, 0]], [1, 3]), (one[0] * 2, [[1, 0, 1], [1, 1, 0]], [1, 2])):
+            with self.assertRaisesRegex(ValueError, re.escape('f: one and the other do not fit: their real slots differ at slots %s' % slots_)):
+                fits(x, y)
+
+    def test_a_closed_leg_meets_nothing(self):
+        """A closing vector has no mask, so the slots of a leg that is closed are not compared with the other operand's."""
+        _, x, y = next(self.pairs())
+        left, right = y.masks.tt_edge_mask[[0, -1]]
+        z = with_ends(y, np.roll(left, 1), right)
+        X, Z = dense(cut_out(x, ())).sum(axis=0), dense(cut_out(z, ())).sum(axis=0)                # the left legs closed with ones
+        self.assertAlmostEqual(float(x.inner(z, 'ones', 'open')) / np.sum(X * Z), 1.0, places=9)
+
+    def test_the_t3_of_a_tangent(self):
+        """The chain of a tangent has its right leg in the second block, past the frame's slots: refused, where it gave zero."""
+        for name in ('wide', 'stacked', 'one slot'):
+            x = uniform(name, tied=False)
+            for u in (x, x.squash_tails()):
+                with self.subTest(name, legs=u.tt_ranks[[0, -1]].tolist()):
+                    frame = self.M.base_point(u).frame
+                    v = self.M.randn(frame)
+                    with self.assertRaisesRegex(ValueError, r'the right leg of the T3 and right\[d\] of the frame do not fit.*to_ut3_on_point_legs'):
+                        self.M.project_ambient(frame, v.to_ut3())
+                    self.assertTrue(np.all(self.M.project_ambient(frame, v.to_ut3_on_point_legs()).allclose(v)))
 
 
 class TestFramesAreCompactedAroundTheLegs(unittest.TestCase):

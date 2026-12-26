@@ -384,8 +384,8 @@ A [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuc
 |---|---|---|
 | a closing vector; a part of a [message](#pieces-that-exchange-messages) | `(r,)` or `stack_shape + (r,)`; in sampling also one per sample | its entry is ignored; `'ones'` is ones on the real slots |
 | nothing, the leg is `'open'` | an axis of length `r` | zero; so the elements of a stack may have legs of different sizes |
-| the leg of another tensor, in `inner` | `'open'`: both of one width `r`, which [`widened`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.widened) gives the narrower one; a matrix: `(r, r_other)` | slot `k` meets slot `k`, and one that is not real in both adds nothing |
-| the leg of a frame, in `project_ambient` and `transport` | any two widths | the same |
+| a matrix between it and the leg of another tensor, in `inner` | `(r, r_other)` | its entries there are ignored |
+| the leg of another tensor or of a frame | any two widths | it must not be real in the other either ([below](#where-two-legs-meet)) |
 
 A ragged T3 has no slots to spare. `from_t3` puts the components of its leg in the first slots, so its closing vector `a` closes the uniform T3 as
 `np.pad(a, (0, r - len(a)))`. `to_t3` lists the real slots in ascending order, so a vector `b` of the uniform T3 closes the ragged one as `b[real]`.
@@ -440,6 +440,33 @@ True
 
 ```
 
+### Where two legs meet
+
+Slot `k` of one is joined to slot `k` of the other, so **the same slots must be real in both**. It is the uniform form of the ragged rule that the two sizes agree, and a mismatch raises `ValueError`:
+`[1, 0, 0, 1, 0]` does not fit `[1, 1, 0, 0, 0]`, although each has two real slots. The width of a uniform object is how many slots it stores, and a slot that is not stored is not real: `widened` gives the same object. So the widths may differ, `[1, 0, 1]` fits `[1, 0, 1, 0, 0]`,
+and a real slot past the other's width is a mismatch: it does not fit `[1, 0, 1, 0, 1]`.
+
+| Where | The two legs |
+|---|---|
+| `inner` with `'open'`, `allclose` with `'open'` | the left legs of the two T3s; the right legs |
+| `project_ambient`, `transport` | the left leg of the T3, or of the tangent, and the frame's `left[0]`; the right leg and `right[d]` |
+| `concatenate` | the right leg of a piece and the left leg of the next; of frames, their left masks at the seam, and their right masks |
+
+A leg that is closed, by ones, a vector or a message, meets no other leg, and the entries of what closes it are ignored at slots that are not real. In `inner`, a matrix between two legs that do not fit says what is
+joined to what.
+
+```python
+>>> bool(np.allclose(ux.inner(ux.widened(r=6), 'open', 'open'), x.inner(x, 'open', 'open')))      # one leg, at two widths
+True
+>>> ux.inner(uy, left_boundary='open')
+Traceback (most recent call last):
+...
+ValueError: ut3_inner_product: the left leg of x and the left leg of y do not fit: their real slots differ at slots [1] ([1, 1] and [1, 0]). Slot k of one leg is joined to slot k of the other, so the same slots must be real in both.
+>>> bool(np.isclose(ux.inner(uy, left_boundary=np.eye(ux.r, uy.r)), np.sum(x.to_dense('open')[0] * y.to_dense('open')[0])))      # what both have
+True
+
+```
+
 ### The T3 of a tangent
 
 A tangent vector is a sum over the site of its varied core. With `a`, `b` closing the point's legs, and the Tucker cores left out, it is a chain with one form of core at every site:
@@ -454,7 +481,7 @@ it needs nothing special, since the end masks mark only the leg's own block. For
 | For a tangent `v`, and a corewise vector `w` at `x` | What it gives | When |
 |---|---|---|
 | [`v.to_ut3_boundaries(a, b)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3_boundaries), [`x.pushforward_boundaries(w, a, b)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.pushforward_boundaries) | the vectors `(a, 0)` and `(0, b)` that close the chain | the environment is given by closing vectors of the point |
-| [`v.to_ut3_on_point_legs()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3_on_point_legs), [`x.pushforward_on_point_legs(w)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.pushforward_on_point_legs) | the same T3 with the point's legs: slot `k` is the point's slot `k`, and the slots past the point's width are not real | something meets the legs slot by slot: `project_ambient`, `inner` with open legs |
+| [`v.to_ut3_on_point_legs()`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3_on_point_legs), [`x.pushforward_on_point_legs(w)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.pushforward_on_point_legs) | the same T3 with the point's legs: slot `k` is the point's slot `k`, and the slots past the point's width are not real | [another leg meets them](#where-two-legs-meet): `project_ambient`, which refuses the chain of `to_ut3`; `inner` with open legs |
 
 ```python
 >>> import t3toolbox.manifold as t3m

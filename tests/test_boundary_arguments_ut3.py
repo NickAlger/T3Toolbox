@@ -251,8 +251,8 @@ class TestInnerAndNorm(_Case):
                                                    np.sqrt(np.sum(S * S, axis=n_axes)), rtol=1e-10)
 
     def test_open_legs_pair_slot_with_slot(self):
-        """Component ``k`` of one leg with component ``k`` of the other: a slot that is not real in both adds nothing. Two
-        legs of different widths are not one leg, and are refused; a matrix stands between them, or one is widened."""
+        """Component ``k`` of one leg with component ``k`` of the other. Two open legs whose real slots differ do not fit; a matrix between
+        them says what is joined to what: the identity joins what both have."""
         s = self.gappy_sum((4, 5, 6), (2, 3, 2), (2, 3, 3, 3), ())
         ttm = np.array(s.masks.tt_edge_mask)
         ttm[0] = np.roll(ttm[0], 1)
@@ -263,15 +263,14 @@ class TestInnerAndNorm(_Case):
         expected = np.einsum('aijkz,bijkz,ab->', S, Wd, (a[:, None] == b[None, :]).astype(float))
         wider = w.widened(n=w.n, r=w.r + 2)
         for orth in (True, False):
-            np.testing.assert_allclose(s.inner(w, 'open', 'open', use_orthogonalization=orth), expected, rtol=1e-9)
-            for x, y in ((s, wider), (wider, s)):
-                with self.assertRaisesRegex(ValueError, r'of one width; got \d+ and \d+\. .*widened\(r=%d\)' % wider.r):
-                    x.inner(y, right_boundary='open', use_orthogonalization=orth)
-                with self.assertRaisesRegex(ValueError, 'of one width'):                     # beside a matrix as well
-                    x.inner(y, np.ones((x.r, y.r)), 'open', use_orthogonalization=orth)
+            for x, y in ((s, w), (s, wider), (wider, s)):
+                with self.assertRaisesRegex(ValueError, 'the left leg of x and the left leg of y do not fit'):
+                    x.inner(y, 'open', use_orthogonalization=orth)
+                with self.assertRaisesRegex(ValueError, 'the left leg of x and the left leg of y do not fit'):      # beside a matrix as well
+                    x.inner(y, 'open', np.ones((x.r, y.r)), use_orthogonalization=orth)
+                np.testing.assert_allclose(x.inner(y, np.eye(x.r, y.r), 'open', use_orthogonalization=orth), expected, rtol=1e-9)
                 np.testing.assert_allclose(x.inner(y, np.eye(x.r, y.r), np.eye(x.r, y.r), use_orthogonalization=orth), expected, rtol=1e-9)
                 np.testing.assert_allclose(x.inner(y, use_orthogonalization=orth), np.sum(S.sum(axis=(0, -1)) * Wd.sum(axis=(0, -1))), rtol=1e-9)
-            np.testing.assert_allclose(s.widened(n=s.n, r=wider.r).inner(wider, 'open', 'open', use_orthogonalization=orth), expected, rtol=1e-9)
 
 
 class TestTruncation(_Case):
@@ -482,7 +481,7 @@ class TestSegments(_Case):
         with self.assertRaisesRegex(ValueError, 'at least one site'):
             s.segment(2, 2)
         a, b = s.segment(0, 1), s.segment(1, 3)
-        with self.assertRaisesRegex(ValueError, 'pieces 0 and 1 do not fit at bond 2'):
+        with self.assertRaisesRegex(ValueError, 'at bond 2: the right leg of piece 0 and the left leg of piece 1 do not fit'):
             UT3.concatenate([b, a])
         stacked = UT3.stack([b, b])
         with self.assertRaisesRegex(ValueError, 'stack'):
@@ -515,8 +514,8 @@ class TestRaises(_Case):
                         wrong()
 
     def test_legs_of_different_sizes_across_a_stack(self):
-        """A uniform stack may vary its boundary legs, as its other ranks: everything is done element by element. A leg that is
-        real in one operand only adds nothing to an inner product, and to a projection."""
+        """A uniform stack may vary its boundary legs, as its other ranks: everything is done element by element. So
+        two legs fit where they fit in every element."""
         M, OPEN = t3m.MANIFOLD, ('open', 'open')
         legs = ((2, 3, 1), (3, 3, 2))
         xs, ys = ([self.randn_t3((5, 6), (3, 4), r, ()) for r in legs] for _ in range(2))
@@ -535,9 +534,9 @@ class TestRaises(_Case):
             np.testing.assert_allclose(dense(projected, i), v.to_dense(*OPEN), atol=1e-10)
             np.testing.assert_allclose(dense(moved, i), w.to_dense(*OPEN), atol=1e-10)
         exchanged = UT3.stack([UT3.from_t3(z, r=4, n=4) for z in ys[::-1]])
-        k, l = 2, 1                                                                       # the slots both have: the first of each leg
-        common = lambda z: t3.TuckerTensorTrain(z.tucker_cores, (z.tt_cores[0][:k], z.tt_cores[1][..., :l])).to_dense(*OPEN)
-        np.testing.assert_allclose(x.inner(exchanged, *OPEN), [np.sum(common(a) * common(b)) for a, b in zip(xs, ys[::-1])], rtol=1e-10)
+        for f in (lambda: x.inner(exchanged, *OPEN), lambda: M.project_ambient(frame, exchanged)):
+            with self.assertRaisesRegex(ValueError, r'differ at slots \[2\]'):
+                f()
 
 
 class TestSamplingOnGappyLegs(_Case):

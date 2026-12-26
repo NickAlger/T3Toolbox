@@ -569,7 +569,10 @@ class ManifoldGeometry:
         function it gives the Riemannian gradient. On the uniform layer ``z`` is a ``UniformTuckerTensorTrain``: there
         is no dense input, and ``method=`` raises.
 
-        A T3 ``z`` has boundary legs, which are contracted with the frame's, so their sizes must agree (uniform legs meet slot by slot). A dense ``z`` has none
+        A T3 ``z`` has boundary legs, which are contracted with the frame's, so their sizes must agree. Uniform legs
+        meet slot ``k`` with slot ``k``, so the same slots must be real in the left leg of ``z`` and in the frame's ``left[0]``, and in its right leg and
+        in ``right[d]`` (``ValueError`` otherwise); the widths may differ. The T3 to project for a uniform tangent ``v`` is
+        ``v.to_ut3_on_point_legs()``: the right leg of ``v.to_ut3()`` is in the second of its two blocks, and is refused. A dense ``z`` has none
         unless they are asked for, and the boundary arguments say how it meets the frame's (:doc:`/boundary_legs`): with ``'ones'``
         (the default) or a vector ``a``, the result is the vector that represents ``v -> <v closed with a, z>``, which on
         legs of size 1 is the projection of ``z``; with ``'open'`` the leg is an axis of ``z``, the left leg first and the right leg last,
@@ -655,8 +658,8 @@ class ManifoldGeometry:
         """Projective transport: ``v``'s tensor projected onto the tangent space at ``frame``.
 
         ``v`` is read through its tensor (``to_t3``), which asks nothing of its frame. Its boundary legs
-        must have the sizes of the new frame's (on the uniform layer slot ``k`` meets slot ``k``, and one that is not real in both
-        adds nothing); close them first with ``v.squash_tails(a, b)``.
+        must have the sizes of the new frame's (on the uniform layer the same real slots, at any two widths,
+        ``ValueError`` otherwise); close them first with ``v.squash_tails(a, b)``.
 
         Examples
         --------

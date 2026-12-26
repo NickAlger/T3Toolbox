@@ -491,7 +491,8 @@ def ufv_concatenate(
     stores = tuple(xnp.concatenate([f[k] for f in padded], axis=0) for k in range(4))
     shape = sum((f[4] for f in padded), ())
     masks = tuple(np.concatenate([f[5][k] for f in padded], axis=0) for k in (0, 1)) + tuple(   # host np
-        ut3_operations._join_bond_masks([f[5][k] for f in padded], which, 'ufv_concatenate') for k, which in ((2, 'left'), (3, 'right')))
+        ut3_operations._join_bond_masks([f[5][k] for f in padded], (leg, leg), 'ufv_concatenate')
+        for k, leg in ((2, 'left mask'), (3, 'right mask')))
     return stores + (shape, masks)
 
 

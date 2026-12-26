@@ -15,7 +15,7 @@ import numpy as np
 import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-from test_uniform_legs import cut_out, dense, on_the_legs
+from test_uniform_legs import cut_out, dense, on_the_legs, with_ends
 
 UT3 = ut3.UniformTuckerTensorTrain
 SHAPE = (4, 5, 3)
@@ -172,13 +172,15 @@ class TestAllclose(unittest.TestCase):
             self.assertFalse(np.any(x.allclose(z.squash_tails() * (1 + 1e-6))))
 
     def test_the_norm_of_the_difference(self):
-        """Of two unrelated chains, whose legs differ in their real slots and in their widths."""
+        """Of two unrelated chains on the same legs, at one width and at two."""
         for C in ((), (2,)):
             rng = np.random.default_rng(4)
-            for y in (randn(rng, C, n=3), randn(rng, C, n=3, r=4)):
-                x = randn(rng, C)
-                Y = np.pad(open_tensor(y), [(0, 0)] * len(C) + [(0, x.r - y.r)] + [(0, 0)] * 3 + [(0, x.r - y.r)])
-                expected = np.sqrt(np.sum((open_tensor(x) - Y) ** 2, axis=(-5, -4, -3, -2, -1)))
+            for r in (5, 7):
+                x, y = randn(rng, C), randn(rng, C, n=3, r=r)
+                ends = np.pad(x.masks.tt_edge_mask, [(0, 0)] * (1 + len(C)) + [(0, r - x.r)])
+                y = with_ends(y, ends[0], ends[-1])
+                X = np.pad(open_tensor(x), [(0, 0)] * len(C) + [(0, r - x.r)] + [(0, 0)] * 3 + [(0, r - x.r)])
+                expected = np.sqrt(np.sum((X - open_tensor(y)) ** 2, axis=(-5, -4, -3, -2, -1)))
                 np.testing.assert_allclose(ut3_linalg._ut3_difference_norm(x.data, y.data), expected, rtol=1e-12)
 
     def test_an_open_leg_is_compared_slot_for_slot(self):
@@ -186,15 +188,16 @@ class TestAllclose(unittest.TestCase):
         G, masks = np.array(x.tt_supercore), np.array(x.masks.tt_edge_mask)
         G[0], masks[0] = G[0, ::-1], masks[0, ::-1]                                             # slot 0 of the left leg moved to slot 1
         moved = UT3(x.tucker_supercore, G, x.shape, ut3.UT3Masks(x.masks.tucker_edge_mask, masks))
-        self.assertFalse(x.allclose(moved, **OPEN))
+        with self.assertRaisesRegex(ValueError, r'UniformTuckerTensorTrain.allclose: the left leg of x .* differ at slots \[0, 1\]'):
+            x.allclose(moved, **OPEN)
         self.assertTrue(x.allclose(moved))
 
-    def test_open_legs_of_two_widths_are_refused(self):
+    def test_open_legs_of_two_widths(self):
         for x, z in self.pairs():
             wide = z.widened(r=x.r + 1)
             for boundaries in (OPEN, dict(right_boundary='open'), dict(left_boundary='open')):
-                with self.assertRaisesRegex(ValueError, r'widened\(r=6\)'):
-                    x.allclose(wide, **boundaries)
+                self.assertTrue(np.all(x.allclose(wide, **boundaries)))
+                self.assertFalse(np.any(x.allclose(wide * (1 + 1e-6), **boundaries)))
 
 
 if __name__ == '__main__':

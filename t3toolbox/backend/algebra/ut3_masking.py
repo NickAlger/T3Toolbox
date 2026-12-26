@@ -5,14 +5,14 @@
 """The plain-ut3 mask layer: build, validate, apply.
 
 ``ut3_make_masks`` and ``ut3_apply_masks``; ``ut3_boundary_vector``, which masks a boundary argument
-(``docs/boundary_legs.md``) with an end mask. (The jit tracer guard ``require_concrete_masks`` is
+(``docs/boundary_legs.md``) with an end mask; ``ut3_require_same_slots``, which refuses two legs that do not fit where they meet. (The jit tracer guard ``require_concrete_masks`` is
 infrastructure and lives in ``common``, beside the ``ValueHashedMasks`` mixin -- the two halves of the
 uniform mask-representation contract, shared by every uniform object's masks.)
 Masks are boolean vectors (prefix in canonical form, possibly gappy after arithmetic),
 static structure, and ALWAYS host numpy (``np``, never ``xnp``) -- do not "fix" that
 (``docs/uniform_masks_vs_ranks.md``, ``docs/contributor/uniform_rank_masks_rationale.md``).
 
-``ut3_boundary_vector`` is internal to the library.
+``ut3_boundary_vector`` and ``ut3_require_same_slots`` are internal to the library.
 """
 import numpy as np
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
@@ -127,6 +127,30 @@ def ut3_boundary_vector(
                          'stack_shape + (%d,) = %s' % (side, boundary.shape, s['r'], s['r'], s['r'], s['C'] + (s['r'],)))
     xnp, _, _ = get_backend(False, tree_contains_jax((like, boundary)))
     return xnp.asarray(boundary) * real
+
+
+def ut3_require_same_slots(
+        mask_x:  Annotated[NDArray, Spec(tags='HOST bool', shape='K+~C+(rx,)')],  # the end mask of one leg
+        mask_y:  Annotated[NDArray, Spec(tags='HOST bool', shape='C+(ry,)')],     # and of the leg that it meets
+        leg_x:   str,                                                             # what an error calls them
+        leg_y:   str,
+        who:     str,                                                             # the caller named in an error
+        hint:    str = '',                                                        # a last sentence for the error
+) -> None:  # raises ValueError unless the same slots are real in both
+    """Where two legs meet, slot ``k`` of one is joined to slot ``k`` of the other, so the same slots must be real in both: equal
+    numbers of real slots are not enough. The widths may differ: a width is how many slots an object stores, and a slot that is not stored is
+    not real. So a real slot past the other's width is a mismatch. See :doc:`/boundary_legs`.
+
+    It reads the values of the masks, and nothing computed depends on it."""
+    match_types(ut3_require_same_slots, locals(), who=who)
+    r = max(mask_x.shape[-1], mask_y.shape[-1])
+    x, y = (np.concatenate([m, np.zeros(m.shape[:-1] + (r - m.shape[-1],), dtype=bool)], axis=-1) for m in (mask_x, mask_y))
+    differ = (x != y).reshape(-1, r).any(axis=0)                   # in any stack element
+    if differ.any():
+        raise ValueError('%s: %s and %s do not fit: their real slots differ at slots %s (%s and %s). Slot k of one leg is joined to slot k '
+                         'of the other, so the same slots must be real in both.%s'
+                         % (who, leg_x, leg_y, np.flatnonzero(differ).tolist(), mask_x.astype(int).tolist(), mask_y.astype(int).tolist(),
+                            hint and ' ' + hint))
 
 
 def _real_slots_first(
