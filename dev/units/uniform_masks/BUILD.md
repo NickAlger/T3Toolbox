@@ -8,6 +8,22 @@ never to learn what to build.
 
 ## Next action
 
+**0. FIRST: `STATEMENT.md` is to be rebuilt once more (the maintainer, 2026-12-26, on its first rewrite).** His words:
+"Something is wrong with this. It muddles behavior in the frontend and the backend and the rules seem weird and overly
+specific where they should instead fall out from general principles. One that immediately stands out is Point 4: 'A
+function takes a mask only if what it computes...'. In the backend this is true but in the frontend it is not. The
+broader principle is that in the backend we (a) assume the masks are already applied and the real slots fit together,
+and (b) provide tools in the backend for the user to apply the masks and check the real slot alignment. In the frontend
+we make functions take masks anywhere that masking would be meaningful; 'when in doubt, break it out'. For example,
+norm in the frontend must be a standalone and take a mask with no default. The user must supply 'None' to mean all real
+slots." So: a few general principles, with the backend and the frontend kept apart, and the specific rules shown as
+what follows from them, not as a flat list. The orchestrator proposed seven principles to him and asked one thing
+(whether a backend function that takes masks also assumes its inputs are already masked); rebuild the statement when he
+answers, then `PLAN.html` section 3 and the rule letters cited in it and in this page. The agent rewriting the step
+pages was told to pause (it resumes with the rebuilt statement); the auditor continues, with the principle added to
+its brief (it also lists backend functions that apply masks to their inputs on a caller's behalf).
+
+
 1. **The build is paused** (the maintainer, 2026-12-26). No piece is started until he has seen the audit. The stopping
    point is the commit `b0d2f211b` (the algebra carries the shape), verified and pushed.
 2. The plans are rewritten as a direction: `STATEMENT.md`, `PLAN.html` and this page are done. **Two agents are at work
