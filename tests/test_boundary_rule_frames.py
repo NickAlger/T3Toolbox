@@ -627,7 +627,7 @@ def _leaves(tree):
 
 class TestRaggedCutJoin(_CutJoin, unittest.TestCase):
     def test_a_seam_mismatch_raises(self):
-        """Bases of two sizes do not meet. The uniform pieces do, slot by slot: ``test_uniform_legs.TestCutting``."""
+        """Bases of two sizes do not meet. For the uniform pieces, slot by slot: ``test_uniform_legs.TestCutting``."""
         frame = bvf.T3Frame.random_orthogonal((4, 5, 6), (3, 3, 3), (1, 2, 3, 1))
         other = bvf.T3Frame.random_orthogonal((4, 5, 6), (3, 3, 3), (1, 3, 3, 1))
         with self.assertRaisesRegex(ValueError, 'seam 0'):

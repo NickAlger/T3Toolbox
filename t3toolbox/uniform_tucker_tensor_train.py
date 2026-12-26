@@ -713,13 +713,13 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     @staticmethod
     def concatenate(
-            xx: Sequence['UniformTuckerTensorTrain'],  # the pieces, in order; equal stacks
+            xx: Sequence['UniformTuckerTensorTrain'],  # the pieces, in order; equal stacks, and seam masks equal slot by slot
     ) -> 'UniformTuckerTensorTrain':                   # the joined chain, at the largest padded widths
         """Join pieces end to end, as on the ragged
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.concatenate`; the inverse of :py:meth:`segment`.
 
-        The pieces are zero-padded to common widths ``N``, ``n``, ``r``. The join contracts slot with slot, so the slots of a
-        joined bond that are real are those real in both pieces. Pieces with different stacks raise ``ValueError``.
+        The pieces are zero-padded to common widths ``N``, ``n``, ``r``. The join contracts slot with slot, so at each seam the right end
+        mask of one piece must equal the left end mask of the next slot by slot, and the stacks must be equal; otherwise ``ValueError``.
 
         Examples
         --------

@@ -358,7 +358,7 @@ True
 
 `segment(start, stop)` cuts a frame, a base point, a tangent or a cotangent: every store sliced to the sites
 `start, ..., stop - 1`. `concatenate` joins pieces, and checks that both bases agree in size at each seam (on the
-uniform layer slot `k` meets slot `k`, and a joined bond has the slots real in both). A piece's legs at the cut are interior bonds, so a piece is read
+uniform layer, that the same slots are real in both pieces, since slot `k` meets slot `k`). A piece's legs at the cut are interior bonds, so a piece is read
 with them open. Orthonormality survives a cut and a join; the gauge does not survive a join, and neither do the
 centers of base points made separately.
 
@@ -425,7 +425,7 @@ function moves a leg's slots**. Where an operation changes the legs, it does to 
 | the T3 of a tangent ([`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)), [`pushforward`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.pushforward) | two blocks wide like the bonds: the point's left leg in the first block, its right leg in the second ([below](#the-t3-of-a-tangent)) | `(a, 0)` and `(0, b)` |
 | [`reverse`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.reverse) | swapped | the vectors, swapped |
 | [`segment`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.segment) | at a cut, the bond that was cut | what the neighbouring piece contributes |
-| [`concatenate`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.concatenate) | those of the first and the last piece; a joined bond has the slots real in both pieces | the outer pieces' vectors |
+| [`concatenate`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.concatenate) | those of the first and the last piece; where two pieces meet, the same slots must be real in both | the outer pieces' vectors |
 | [`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails) | the leg is contracted; what is left is one real slot, slot 0 | nothing: it is closed |
 
 Ones on the real slots stay ones on the real slots in every row. The same holds on the uniform frames, base points, tangents and cotangents, for the operations they have. A frame has the tensor's legs in

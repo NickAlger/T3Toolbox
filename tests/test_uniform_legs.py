@@ -688,6 +688,10 @@ class TestTheChainOfATangent(unittest.TestCase):
                     self.assert_close(got.to_dense(*OPEN)[e], self.on_the_points_legs(x, want, c))
 
 
+def _leaves(tree):
+    return [leaf for sub in tree for leaf in _leaves(sub)] if isinstance(tree, (tuple, list)) else [tree]
+
+
 def relerr(got, want):
     return np.linalg.norm(got - want) / np.linalg.norm(want)
 
@@ -760,46 +764,76 @@ class TestCutting(unittest.TestCase):
             a, b = rng.standard_normal((2,) + x.stack_shape + (x.r + 2,))
             self.assertLessEqual(relerr(x.widened(r=x.r + 2).to_dense(a, b), x.to_dense(a[..., :-2], b[..., :-2])), 1e-12)
 
-    def test_a_seam_whose_masks_differ(self):
-        """Slot ``k`` of one leg meets slot ``k`` of the other, so what is real in one piece only adds nothing."""
+    def with_first_masks(self, u, *rows):
+        """``u`` with other masks on its first bond, a T3's one or a frame's left and right ones: the same cores."""
+        if isinstance(u, ut3.UniformTuckerTensorTrain):
+            tkm, ttm = u.masks.data
+            return ut3.UniformTuckerTensorTrain(*u.supercores, u.shape, ut3.UT3Masks(tkm, np.concatenate([rows[0][None], ttm[1:]])))
+        *stores, (dm, um, lm, rm) = u.data
+        return ubv.UT3Frame(*stores, ubv.UT3FrameMasks(dm, um, np.concatenate([rows[0][None], lm[1:]]), np.concatenate([rows[1][None], rm[1:]])))
+
+    def other_masks(self, mask):
+        """Masks unlike this one, one of them with as many real slots."""
+        return {'other slots': np.roll(mask, 1, axis=-1), 'fewer': mask & (np.cumsum(mask, axis=-1) > 1), 'more': np.ones_like(mask), 'none in common': ~mask}
+
+    def test_a_seam_whose_masks_differ_is_refused(self):
+        """Slot ``k`` of one leg meets slot ``k`` of the other, so the same slots have to be real in both. The message names the bond, counted
+        in the whole chain, and the slots."""
         for x, first, second in self.cuts():
-            masks = np.array(second.masks.tt_edge_mask)
-            kept = {'other slots': np.roll(masks[0], 1, axis=-1), 'fewer': masks[0] & (np.cumsum(masks[0], axis=-1) > 1),
-                    'more': np.ones_like(masks[0]), 'none in common': ~masks[0]}
-            for what, mask in kept.items():
+            mask = np.asarray(second.masks.tt_edge_mask[0])
+            for what, other in self.other_masks(mask).items():
                 with self.subTest(what):
-                    other = ut3.UniformTuckerTensorTrain(second.tucker_supercore, second.tt_supercore, second.shape, ut3.UT3Masks(
-                        second.masks.tucker_edge_mask, np.concatenate([mask[None], masks[1:]])))
-                    X, Y = self.open_tensor(first), self.open_tensor(other)
-                    want = np.reshape([np.tensordot(X[c], Y[c], axes=1) for c in np.ndindex(x.stack_shape)],
-                                      x.stack_shape + (x.r,) + x.shape + (x.r,))
-                    y = ut3.UniformTuckerTensorTrain.concatenate([first, other])
-                    np.testing.assert_array_equal(y.masks.tt_edge_mask, np.concatenate(
-                        [first.masks.tt_edge_mask[:-1], (first.masks.tt_edge_mask[-1] & mask)[None], masks[1:]]))
-                    np.testing.assert_array_equal(y.tt_supercore, x.tt_supercore)                 # the cores are joined as they are
-                    for got in (self.open_tensor(y), y.to_dense(*OPEN)):
-                        self.assertLessEqual(np.linalg.norm(got - want), 1e-12 * np.linalg.norm(self.open_tensor(x)))
+                    differ = np.flatnonzero((mask != other).any(axis=tuple(range(mask.ndim - 1)))).tolist()
+                    with self.assertRaises(ValueError) as raised:
+                        ut3.UniformTuckerTensorTrain.concatenate([first, self.with_first_masks(second, other)])
+                    self.assertIn('pieces 0 and 1 do not fit at bond %d' % first.d, str(raised.exception))
+                    self.assertIn('differ at slots %s' % differ, str(raised.exception))
+        x = uniform('wide', tied=False)                                                           # at the second of two seams
+        with self.assertRaisesRegex(ValueError, 'pieces 1 and 2 do not fit at bond 2'):
+            last = x.segment(2, 3)
+            ut3.UniformTuckerTensorTrain.concatenate([x.segment(0, 1), x.segment(1, 2), self.with_first_masks(last, ~last.masks.tt_edge_mask[0])])
+
+    def test_a_seam_whose_masks_agree(self):
+        """With gaps, and at two padded widths, the slots past a piece's own being not real: the arrays and the masks are the whole's."""
+        with_gaps = 0
+        for x, first, second in self.cuts():
+            seam = first.masks.tt_edge_mask[-1]
+            with_gaps += np.any(seam[..., 1:] & ~seam[..., :-1])
+            wide = x.widened(r=x.r + 2)
+            for pieces, whole in (([first, second], x), ([first, second.widened(r=x.r + 2)], wide), ([first.widened(r=x.r + 2), second], wide)):
+                y = ut3.UniformTuckerTensorTrain.concatenate(pieces)
+                for got, want in zip(y.supercores + y.masks.data, whole.supercores + whole.masks.data):
+                    np.testing.assert_array_equal(got, want)
+            late = np.concatenate([second.widened(r=x.r + 2).masks.tt_edge_mask[0][..., :-1], np.ones(x.stack_shape + (1,), bool)], axis=-1)
+            with self.assertRaisesRegex(ValueError, r'differ at slots \[%d\]' % (x.r + 1)):       # a real slot past the other's width
+                ut3.UniformTuckerTensorTrain.concatenate([first, self.with_first_masks(second.widened(r=x.r + 2), late)])
+        self.assertGreaterEqual(with_gaps, 3)
 
     def test_a_seam_of_frames(self):
-        """The slots real in both, in the left basis and in the right one; a base point's and a tangent's stores follow."""
+        """In the left basis and in the right one, for frames and what stands at them; the pieces of one frame, with gaps, join into it."""
         for x, _, _ in self.cuts(('wide', 'stacked')):
             p = t3m.MANIFOLD.base_point(x)
             v = t3m.MANIFOLD.randn(p.frame, (2,))
-            first, second = p.frame.segment(0, 1), p.frame.segment(1)
-            D, U, L, R, shape, (dm, um, lm, rm) = second.data
-            lm, rm = np.array(lm), np.array(rm)
-            lm[0], rm[0] = np.roll(lm[0], 1, axis=-1), rm[0] & (np.cumsum(rm[0], axis=-1) > 1)
-            moved = ubv.UT3Frame(D, U, L, R, shape, ubv.UT3FrameMasks(dm, um, lm, rm))
-            joined = ubv.UT3Frame.concatenate([first, moved])
-            old = p.frame.masks
-            for got, mask, m in ((joined.masks.frame_left_mask, old.frame_left_mask, lm), (joined.masks.frame_right_mask, old.frame_right_mask, rm)):
-                np.testing.assert_array_equal(got, np.concatenate([mask[:1], (mask[1] & m[0])[None], mask[2:]]))
-            self.assertFalse(np.all(joined.is_orthogonal()))                                      # whoever needs an orthonormal one asks
-            point = ubv.UT3BasePoint.concatenate([p.segment(0, 1), ubv.UT3BasePoint(moved, p.segment(1).centers)])
-            tangent = ubv.UT3Tangent.concatenate([v.segment(0, 1), ubv.UT3Tangent(moved, v.segment(1).coordinates)])
-            for y, old_stores in ((point, p.centers), (tangent, v.coordinates)):
-                for got, want in zip(y.frame.masks.data + y.data[1], joined.masks.data + tuple(old_stores)):
+            D, U, L, R, shape, masks = p.frame.data
+            gaps = lambda a, axis: np.flip(np.asarray(a), axis)                                   # a gauge: every edge's slots in the other order
+            frame = ubv.UT3Frame(gaps(D, -2), gaps(U, (-3, -2, -1)), gaps(L, (-3, -2, -1)), gaps(R, (-3, -2, -1)), shape,
+                                 ubv.UT3FrameMasks(*(np.flip(m, -1) for m in masks)))
+            V, H = v.coordinates
+            Vc, Hc = p.centers
+            stands = [frame, ubv.UT3BasePoint(frame, (gaps(Vc, -2), gaps(Hc, (-3, -2, -1)))), ubv.UT3Tangent(frame, (gaps(V, -2), gaps(H, (-3, -2, -1))))]
+            left, right = (m[1] for m in frame.masks.data[2:])
+            for u in stands:
+                first, second = u.segment(0, 1), u.segment(1)
+                whole = type(u).concatenate([first, second])
+                for got, want in zip(_leaves(whole.data), _leaves(u.data)):
                     np.testing.assert_array_equal(got, want)
+                for which, rows in ((which, (m, right) if which == 'left' else (left, m))
+                                    for which, mask in (('left', left), ('right', right)) for m in self.other_masks(mask).values()):
+                    with self.subTest(type(u).__name__, basis=which):
+                        moved = self.with_first_masks(second if u is frame else second.frame, *rows)
+                        piece = moved if u is frame else type(u)(moved, second.data[1])
+                        with self.assertRaisesRegex(ValueError, 'do not fit at bond 1: their %s masks there differ at slots' % which):
+                            type(u).concatenate([first, piece])
 
 
 def legs_as_modes_truncation(p, v):

@@ -482,6 +482,8 @@ class TestSegments(_Case):
         with self.assertRaisesRegex(ValueError, 'at least one site'):
             s.segment(2, 2)
         a, b = s.segment(0, 1), s.segment(1, 3)
+        with self.assertRaisesRegex(ValueError, 'pieces 0 and 1 do not fit at bond 2'):
+            UT3.concatenate([b, a])
         stacked = UT3.stack([b, b])
         with self.assertRaisesRegex(ValueError, 'stack'):
             UT3.concatenate([UT3.stack([a]), stacked])

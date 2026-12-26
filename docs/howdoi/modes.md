@@ -276,8 +276,8 @@ A uniform T3 has [`segment`](#t3toolbox.uniform_tucker_tensor_train.UniformTucke
 [`concatenate`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.concatenate),
 [`reverse`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.reverse)
 and [`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails), on a
-stack too. A segment keeps the padded sizes; a join pads the pieces to common sizes, and joins
-slot `k` of one leg to slot `k` of the next ([Boundary legs](../boundary_legs.md#the-uniform-layer)):
+stack too. A segment keeps the padded sizes; a join pads the pieces to common sizes, and the masks at each
+seam must agree slot by slot ([Boundary legs](../boundary_legs.md#the-uniform-layer)):
 
 ```python
 import numpy as np
@@ -480,7 +480,7 @@ print(z[2], np.allclose(ut3_to_dense(z), np.einsum('sijk,slm->sijklm', X, Y)))
 
 [`ut3_segment`](#t3toolbox.backend.algebra.ut3_operations.ut3_segment) and
 [`ut3_concatenate`](#t3toolbox.backend.algebra.ut3_operations.ut3_concatenate) do the same with the
-checks: a join pads the pieces to common sizes, and a joined bond has the slots real in both pieces.
+checks: a join pads the pieces to common sizes and raises when the masks at a seam differ.
 
 ## Backend: tangent vectors
 

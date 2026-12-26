@@ -448,7 +448,7 @@ def _pad_trailing(
 def ufv_concatenate(
         frames: Sequence[
             Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, NDArray, NDArray, NDArray]]
-        ],  # uniform frame .data pieces in order; equal stacks C
+        ],  # uniform frame .data pieces in order; equal stacks C; seam masks equal slot by slot
 ) -> Tuple[
     Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
     Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
@@ -464,14 +464,13 @@ def ufv_concatenate(
         ],
         Spec(name='masks')
     ],
-]:  # the joined frame, at the largest padded widths of the pieces; at a seam each mask is the slots real in both pieces
+]:  # the joined frame, at the largest padded widths of the pieces
     """Join uniform frame pieces end to end: the uniform twin of
     :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_concatenate` (inverse of :py:func:`ufv_segment`).
 
-    The pieces are zero-padded to common widths ``N, nD, nU, rL, rR``. The join contracts slot with slot, so
-    in either basis the slots of a joined bond that are real are those real in both pieces. The cores are joined as they are, so
-    pieces that are orthonormal and whose masks differ at a seam need not join into an orthonormal frame. Pieces with different
-    stacks ``C`` raise ``ValueError``.
+    The pieces are zero-padded to common widths ``N, nD, nU, rL, rR``. The join contracts slot with slot, so at each seam the last
+    left and right masks of one piece must equal the first ones of the next, slot by slot, and the pieces must have one stack ``C``;
+    otherwise ``ValueError``.
     """
     if len(frames) < 1:
         raise ValueError('ufv_concatenate needs at least one piece; got none')
@@ -492,7 +491,7 @@ def ufv_concatenate(
     stores = tuple(xnp.concatenate([f[k] for f in padded], axis=0) for k in range(4))
     shape = sum((f[4] for f in padded), ())
     masks = tuple(np.concatenate([f[5][k] for f in padded], axis=0) for k in (0, 1)) + tuple(   # host np
-        ut3_operations._join_bond_masks([f[5][k] for f in padded]) for k in (2, 3))
+        ut3_operations._join_bond_masks([f[5][k] for f in padded], which, 'ufv_concatenate') for k, which in ((2, 'left'), (3, 'right')))
     return stores + (shape, masks)
 
 

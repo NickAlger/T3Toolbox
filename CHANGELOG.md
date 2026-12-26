@@ -29,7 +29,7 @@ All notable changes to T3Toolbox are documented here. The format follows
     whose elements have legs of different sizes takes all of these, where a vector or an open leg was refused.
   - **Between two operands slot `k` meets slot `k`**, and one that is not real in both adds nothing: `inner`, the backend's inner products and their derivatives, `project_ambient`, `transport`. They
     paired the `k`-th real slot of one with the `k`-th of the other, and raised where the counts differed. `inner` with an open leg needs one width in both (`widened`), and a matrix between
-    two legs is `(r, r_other)`. `concatenate`, of T3s, frames, base points, tangents and cotangents, joins pieces whose masks differ at a seam, where it raised: the joined bond has the slots real in both.
+    two legs is `(r, r_other)`. `concatenate` refuses pieces whose masks differ at a seam, as it did; the message names the bond and the slots.
   - **No function moves a leg's slots.** `t3svd`, `rank_adjustment_sweep`, `MANIFOLD.retract`, `uniform_minimal`, `ufv_compact_frame`, `ufv_aligned_augmented_frame`, and what is built on
     them, return the input's end masks, gaps included; interior bonds and Tucker edges still come out with their real slots first. So the singular values `ss_tt` are read through the
     masks at every bond. A fit or an `augmented_start` takes a start whose legs have one real slot each, wherever it is.
