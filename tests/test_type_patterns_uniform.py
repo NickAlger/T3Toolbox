@@ -153,6 +153,13 @@ class TestMatching(unittest.TestCase):
             self.assertEqual((s['C'], s.pads['z']['N']), ((3,), 6))
         self.refused(r'N\[1\] = 5 slots are real', z=(np.zeros((2, 3, 4, 7)), z), N=sizes,
                      left_boundary=('ones', "'open' | 'ones'"), right_boundary=('open', "'open' | 'ones'"))
+        z = 'shape=(d,)+C+[(r,) if left_open]+(N,)+[(r,) if right_open], real=(N[i],)'                     # a leg as wide as the padding
+        for left, right, shape in (('ones', 'ones', (6,)), ('open', 'ones', (2, 6)), ('ones', 'open', (6, 2)), ('open', 'open', (2, 6, 2))):
+            s = match_types('f', z=(np.zeros((2, 3) + shape), z), N=sizes, given=dict(left_open=left == 'open', right_open=right == 'open'))
+            self.assertEqual((s['C'], s.pads['z']['N']), ((3,), 6))
+            with self.assertRaisesRegex(ValueError, r'N\[1\] = 5 slots are real'):
+                match_types('f', z=(np.zeros((2, 3) + tuple(4 if n == 6 else 7 for n in shape)), z), N=sizes,
+                            given=dict(left_open=left == 'open', right_open=right == 'open'))
 
     def test_one_number_per_bond(self):
         self.assertEqual(match_types('f', x=(np.zeros(4, int), 'int, shape=(d+1,)'))['d'], 3)

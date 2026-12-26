@@ -307,7 +307,7 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
                         _record(spec, 'returns refused', '%s: %s is not at the frame %s' % (spec.who, target, statement.frame), None)
                 for p in statement.properties:
                     given = flags.get(p.condition)
-                    if hasattr(given, 'data') or isinstance(given, tuple) and p.condition != 'sharing':      # it has it if the argument has
+                    if not p.negated and (hasattr(given, 'data') or isinstance(given, tuple) and p.condition != 'sharing'):   # it has it if the argument has
                         if not has(p.word, given, spec.inputs.get(p.condition)):
                             continue
                     elif not is_asked_for(p, flags, spec.who, target):

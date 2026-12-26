@@ -2314,11 +2314,11 @@ def _slots(mask) -> str:                             # a mask, for a refusal
     return 'a mask of shape %s, with %d real slots' % (mask.shape, int(mask.sum()))
 
 
-def _check_real(occurrences, masks, values) -> None:
+def _check_real(occurrences, masks, values, tags) -> None:
     """Each ``real=``, against the array's own axes: a mask is as long as its axis, a size at most that."""
     for o in (o for o in occurrences if o.leaf.real is not None):
-        end = len(o.shape) - (isinstance(o.leaf.expr[-1], Bracket) and isinstance(o.items[-1], Axis) and
-                              o.items[-1].index == ('d', 0))                       # a right leg, where it is open
+        last = o.leaf.expr[-1]
+        end = len(o.shape) - bool(isinstance(last, Bracket) and _decided(last, tags)[1])       # a right leg, where it is open
         for width, entry in zip(o.shape[end - len(o.leaf.real):end], o.leaf.real):
             for mode in range(o.uniform):
                 if isinstance(entry, Axis) and not _is_mask(entry):
@@ -2433,7 +2433,7 @@ def _steps(arguments, patterns, kinds, beyond_d, static, tags) -> 'TypeMatch':
         _bind(widths, (name, None), size, source, 'the padded width %s' % name)
     _check_sums(sums, d)
     padded = [o for group in per_leaf for o in group if o.leaf is not None]
-    _check_real(padded, _bind_masks(padded, values), values)
+    _check_real(padded, _bind_masks(padded, values), values, tags)
     for (argument, family), (pad, source) in pads.items():      # a pad is at least every true size that is known
         for (name, member), (true, true_source) in values.items():
             if name == family and member is not None and true > pad:
