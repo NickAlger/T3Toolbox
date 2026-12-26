@@ -487,9 +487,9 @@ def utv_retract(
             Spec(name='masks')
         ],
     ],
-    Spec(properties='orthogonal(tt[d-1]), tied if shared_data, prefix masks')
-]:  # q = max(rL, rR); no more real slots than the point: mm[i] than mnD[i], mq[i] than mrL[i] for
-    #   0 < i < d; mq[0] has as many as mrL[0], mq[d] as mrR[d]
+    Spec(properties='orthogonal(tt[d-1]), tied if shared_data, prefix masks if frame_data')
+]:  # q = max(rL, rR); no more real slots than the point: mm[i] than mnD[i], mq[i] than mrL[i] for 0 < i < d, all prefixes;
+    #   mq[0] = mrL[0] and mq[d] = mrR[d], the point's legs
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_retract`: ``x + v`` truncated back
     to the point's ranks.
 
@@ -497,7 +497,8 @@ def utv_retract(
     coordinates, :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_coordinates`), as a doubled-rank UT3
     (:py:func:`utv_to_ut3`). It is truncated by the mask-truncated uniform T3-SVD to the point's ranks, read off the
     frame masks: the Tucker ``down`` ranks and the interior ``left`` ranks. The boundary legs are kept open, so the
-    result has the point's legs. The output is a UT3 at the frame's padded widths ``nD`` and
+    result has the point's legs, with their masks and slots: ``left[0]`` and ``right[d]`` of the frame. The output is a
+    UT3 at the frame's padded widths ``nD`` and
     ``max(rL, rR)`` (the right leg is ``R``'s), one retracted point per stack element.
 
     **Varying ranks across ``C``** work for free: the per-``C`` frame ranks are the per-element truncation
@@ -527,10 +528,16 @@ def utv_retract(
     new_data, _ss_tucker, _ss_tt = ut3_svd.ut3svd(
         doubled, max_tucker_ranks=bcast_over_K(down_ranks), max_tt_ranks=bcast_over_K(tt_ranks),
         sharing=sharing_labels)
-    # From the doubled widths back to the frame's. The real slots come first, no more of them than the frame has; the last
-    # bond is the right leg, which is R's, so the TT width covers R's as well as L's.
+    # From the doubled widths back to the frame's. A doubled leg is [R | L]: the point's left leg is the L block of the left one,
+    # brought to the front here, and its right leg the R block of the right one, in front already. The other edges are prefixes.
     D, _U, L, R = frame_data[:4]
-    return ut3_operations.ut3_narrowed(new_data, n=D.shape[-2], r=max(L.shape[-1], R.shape[-1]))
+    rL, rR = L.shape[-1], R.shape[-1]
+    tk, tt, shape, (tkm, ttm) = new_data
+    xnp, _, _ = get_backend(False, tree_contains_jax(tt))
+    first = xnp.concatenate([tt[:1, ..., rR:, :, :], tt[:1, ..., :rR, :, :]], axis=-3)
+    left_leg = np.concatenate([ttm[:1, ..., rR:], ttm[:1, ..., :rR]], axis=-1)
+    tt, ttm = xnp.concatenate([first, tt[1:]], axis=0), np.concatenate([left_leg, ttm[1:]], axis=0)
+    return ut3_operations.ut3_narrowed((tk, tt, shape, (tkm, ttm)), n=D.shape[-2], r=max(rL, rR))
 
 
 def _add_point_coordinates(

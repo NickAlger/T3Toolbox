@@ -256,7 +256,7 @@ In this case:
 We keep track of which parts of the cores are supposed to be zero (to prevent filling in these parts
 during computations) with *edge masks*. For each edge, the mask is a boolean vector; in the canonical
 form it is a prefix ``(1,...,1,0,...,0)``, but ``+`` (and, for edge weights, ``kronecker``) produces *gappy*
-working-form masks (the real slots are no longer a prefix) which the T3-SVD re-canonicalizes -- see
+working-form masks (the real slots are no longer a prefix) which the T3-SVD re-canonicalizes, except on the two boundary legs -- see
 ``docs/uniform_masks_vs_ranks.md``.
 
 - The masks for the edges between Tucker cores and TT-cores have length n. For the ith edge, in

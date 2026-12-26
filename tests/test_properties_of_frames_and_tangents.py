@@ -72,7 +72,7 @@ class TestTheReturns(unittest.TestCase):
                 p = make(x)
                 self.check(make, p, x=x)
                 q, *svals = svd(x, max_tt_ranks=2)
-                self.check(svd, q, 'return[0]')
+                self.check(svd, q, 'return[0]', x=x)
                 self.check(Point.reverse, p.reverse(), self=p)
                 self.check(Point.segment, p.segment(0, 2), self=p)
                 self.check(Point.to_ut3 if uniform else Point.to_t3, p.to_ut3() if uniform else p.to_t3(), self=p)

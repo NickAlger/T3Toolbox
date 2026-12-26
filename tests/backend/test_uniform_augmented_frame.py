@@ -25,7 +25,7 @@ T8-T12 and T17; the jitted loop's T12 and T13 rows are in ``tests/test_dispatch.
 - **T10, stacks.** C = (3,) with different old, frame and output ranks per element, and C = (2, 2): each element of
   the stacked step equals its own call (frames by the same measure, movements, to 1e-13) and the ragged step; the
   start likewise, at C = (3,) and (2, 2).
-- **T11, the compaction.** Masks exactly the prefix masks of the counts at the level widths; the real entries moved
+- **T11, the compaction.** Masks exactly the prefix masks of the counts at the level widths, the boundary legs' the input's; the real entries moved
   bitwise (the read-back equal); junk exactly 0; narrower and wider widths; a stack; ``utv_retract`` of the zero
   tangent at the compacted frame returns X_old; ``UniformManifoldGeometryOps.from_frame`` of the compacted start has
   ``from_point``'s coordinate masks at the zero-padded point; a count above its width raises.
@@ -593,6 +593,15 @@ def level_of(x_old, shape, target):
     return upoint, (frame[0].shape[-2], frame[1].shape[-2], frame[2].shape[-1], frame[3].shape[-1])
 
 
+def compacted_masks(stores, widths, frame):
+    """The masks of a compacted frame, derived independently: the prefixes of the counts, but the tensor's boundary legs left[0] and
+    right[d], which keep the slots they have in ``frame``."""
+    out = [np.arange(W) < np.asarray(count)[:, None] for count, W in zip(stores, widths)]
+    out[2][0] = np.isin(np.arange(widths[2]), np.flatnonzero(frame[5][2][0]))
+    out[3][-1] = np.isin(np.arange(widths[3]), np.flatnonzero(frame[5][3][-1]))
+    return out
+
+
 def loop_case(shape, old_ranks, target, sharing=None, seed=0, garbage=True):
     """(x_old, the ragged old frame, the uniform old frame scattered at four own widths, the ragged hint, its uniform
     twin at the frame's N, the level widths)."""
@@ -637,8 +646,8 @@ class TestCompaction(unittest.TestCase):
             with self.subTest(widths=widths):
                 Fc = uniform_augmented_frames.ufv_compact_frame(frame, widths)
                 self.assertEqual((Fc[0].shape[-2], Fc[1].shape[-2], Fc[2].shape[-1], Fc[3].shape[-1]), widths)
-                for m, count, W in zip(Fc[5], stores, widths):
-                    self.assertTrue(np.array_equal(m, np.arange(W) < np.asarray(count)[:, None]))
+                for m, want in zip(Fc[5], compacted_masks(stores, widths, frame)):
+                    self.assertTrue(np.array_equal(m, want))
                 for a, b in zip(testing.ragged(Fc), testing.ragged(frame)):     # the real entries, moved bitwise
                     self.assertTrue(all(np.array_equal(x, y) for x, y in zip(a, b)))
                 self.assertTrue(testing.junk_is_zero(Fc))
@@ -654,7 +663,7 @@ class TestCompaction(unittest.TestCase):
 
     def test_the_level_geometry(self):
         """At the level: the zero tangent retracts to X_old, and the compacted frame's coordinate masks are the
-        zero-padded point's (from_frame vs from_point)."""
+        zero-padded point's (from_frame vs from_point), but for the boundary legs, whose one slot stays where the old frame has it."""
         x_old, _, frame, shape, target, old_centers = self.padded()
         upoint, widths = level_of(x_old, shape, target)
         Fc = uniform_augmented_frames.ufv_compact_frame(frame, widths)
@@ -668,7 +677,8 @@ class TestCompaction(unittest.TestCase):
         self.assertLessEqual(np.linalg.norm(X - X_old), 1e-12 * np.linalg.norm(X_old))
         from_frame = geometry.UniformManifoldGeometryOps.from_frame(Fc, upoint.masks.data)
         from_point = geometry.UniformManifoldGeometryOps.from_point(upoint.data)
-        self.assertTrue(all(np.array_equal(a, b) for a, b in zip(from_frame.coordinate_masks, from_point.coordinate_masks)))
+        sites = (slice(None), slice(None), slice(1, None), slice(None, -1))              # without left[0] and right[d]
+        self.assertTrue(all(np.array_equal(a[i], b[i]) for i, a, b in zip(sites, from_frame.coordinate_masks, from_point.coordinate_masks)))
 
     def test_a_count_above_its_width(self):
         _, _, frame, _, _, _ = self.padded()
@@ -705,8 +715,8 @@ class TestLoopAgainstRagged(unittest.TestCase):
                 self.assertLessEqual(max(abs(float(a) - float(b)) for a, b in zip(mu, movements)), 1e-12)
                 self.assertLessEqual(frame_distance(testing.ragged(Fu), F), 1e-9)
                 stores = ranks.compute_orthogonal_representation_ranks(shape, *target)
-                for m, count, W in zip(Fu[5], stores, widths):
-                    self.assertTrue(np.array_equal(m, np.arange(W) < np.asarray(count)[:, None]))
+                for m, want in zip(Fu[5], compacted_masks(stores, widths, uold)):
+                    self.assertTrue(np.array_equal(m, want))
                 self.assertTrue(testing.junk_is_zero(Fu))
 
     def test_nothing_to_complete(self):

@@ -7,7 +7,8 @@ might reach for a QR because it is cheaper, or build the masks some other way.
 ranks alone. They are right only if the orthogonalization puts the real content in the leading slots
 of each padded core. An SVD does that for any input; a QR does not. So the orthogonalizations are
 SVD-based, and the masks are computed from the ranks (in `ufv_conversions.ut3_orthogonal_representations`
-and the sweeps' rank recurrences), not read off the supercores' contents.
+and the sweeps' rank recurrences), not read off the supercores' contents. The two boundary legs are no
+basis of the chain's own, so no sweep touches them: they keep the input's masks, gaps included.
 
 ## The contract
 

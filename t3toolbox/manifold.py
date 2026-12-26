@@ -491,7 +491,7 @@ class ManifoldGeometry:
         ],
         Annotated[
             ut3.UniformTuckerTensorTrain,
-            Spec(properties='orthogonal(tt[d-1]), squashed if x, minimal ranks if x, prefix masks'),
+            Spec(properties='orthogonal(tt[d-1]), squashed if x, minimal ranks if x, prefix masks if x'),
             Spec(name='tucker_supercore',       shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
             Spec(name='tt_supercore',           shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
@@ -999,7 +999,7 @@ class SharedManifoldGeometry:
         ],
         Annotated[
             ut3.UniformTuckerTensorTrain,
-            Spec(properties='orthogonal(tt[d-1]), tied, squashed if x, minimal ranks if x, prefix masks'),
+            Spec(properties='orthogonal(tt[d-1]), tied, squashed if x, minimal ranks if x, prefix masks if x'),
             Spec(name='tucker_supercore',       shape='(d,)+K+C+(m, N)',    real='(mm[i], N[i])'),
             Spec(name='tt_supercore',           shape='(d,)+K+C+(q, m, q)', real='(mq[i], mm[i], mq[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),

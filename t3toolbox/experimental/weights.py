@@ -545,7 +545,7 @@ class UT3Weights(common.ExplicitEquality):
             **kwargs,                  # passed to UniformTuckerTensorTrain.t3svd (max_*_ranks, sharing, the boundary arguments)
     ) -> Annotated[
         'UT3Weights',
-        Spec(properties='prefix masks'),
+        Spec(properties='prefix masks if x'),
         Spec(name='tucker_weight_supercore', shape='(d,)+C+(m,)',   real='(mm[i],)'),
         Spec(name='tt_weight_supercore',     shape='(d+1,)+C+(k,)', real='(mk[i],)'),
         Spec(name='masks.tucker_edge_mask',  tags='HOST bool', shape='(d,)+C+(m,)',   value='mm'),
@@ -556,7 +556,7 @@ class UT3Weights(common.ExplicitEquality):
         :py:meth:`~t3toolbox.experimental.weights.T3Weights.from_t3svd`.
 
         The weights carry the **t3svd result's** masks, at ``x``'s padded widths, so they pair with that
-        result -- and with ``x`` itself when ``x`` already has minimal ranks, its real slots first:
+        result -- and with ``x`` itself when ``x`` already has minimal ranks, the real slots of its Tucker edges and interior bonds first:
 
             ``xs, _, _ = x.t3svd(); W = UT3Weights.from_ut3svd(x); absorb_weights(xs, W)``
 

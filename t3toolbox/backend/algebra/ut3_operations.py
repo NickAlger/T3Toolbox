@@ -330,8 +330,8 @@ def ut3_narrowed(
 ]:  # the same tensor and the same real slots, stored at the padded widths m = n, q = r that are asked for
     """The same uniform T3 at smaller padded widths ``(n, r)``: the trailing slots of every edge are dropped, the boundary legs'
     with the bonds'. The dropped slots must be padding: a real slot past the new width raises ``ValueError``, since
-    dropping it would change the tensor. The T3-SVD puts the real slots first, so its result can be narrowed to its
-    largest ranks. The reverse of :py:func:`ut3_widened`.
+    dropping it would change the tensor. The T3-SVD puts the real slots of every edge first, except the boundary legs', so its
+    result can be narrowed to its largest ranks where the legs' slots fit too. The reverse of :py:func:`ut3_widened`.
 
     Examples
     --------
@@ -353,7 +353,7 @@ def ut3_narrowed(
     >>> ut3_operations.ut3_narrowed(y, r=1)
     Traceback (most recent call last):
         ...
-    ValueError: ut3_narrowed: TT edge 1 has 1 real slot(s) past the width 1; dropping them would change the tensor (t3svd lowers ranks, and moves the real slots to the front)
+    ValueError: ut3_narrowed: TT edge 1 has 1 real slot(s) past the width 1; dropping them would change the tensor (t3svd lowers ranks, and moves the real slots to the front, but for a boundary leg's)
     """
     match_types(ut3_narrowed, locals())
     tk, tt, shape, (tkm, ttm) = data
@@ -367,7 +367,8 @@ def ut3_narrowed(
         if np.any(lost):
             ii = int(np.argmax(lost > 0))
             raise ValueError('ut3_narrowed: %s edge %d has %d real slot(s) past the width %d; dropping them would change the '
-                             'tensor (t3svd lowers ranks, and moves the real slots to the front)' % (name, ii, lost[ii], width))
+                             'tensor (t3svd lowers ranks, and moves the real slots to the front, but for a boundary leg\'s)'
+                             % (name, ii, lost[ii], width))
     return tk[..., :n, :], tt[..., :r, :n, :r], shape, (tkm[..., :n], ttm[..., :r])
 
 

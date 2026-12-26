@@ -1999,13 +1999,13 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     ) -> Tuple[
         Annotated[
             'UniformTuckerTensorTrain',
-            Spec(properties='orthogonal(tt[d-1]), tied if sharing, squashed if self, prefix masks'),
+            Spec(properties='orthogonal(tt[d-1]), tied if sharing, squashed if self, prefix masks if self'),
             Spec(name='tucker_supercore',       shape='(d,)+C+(n, N)',    real='(mm[i], N[i])'),
             Spec(name='tt_supercore',           shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
             Spec(name='shape',                  value='(N[0],...,N[d-1])'),
             Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm'),
             Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')
-        ],  # left-orthogonal; q[0] = r[0], q[d] = r[d]
+        ],  # left-orthogonal; mm and mq are prefixes, but at the two boundary legs: mq[0] = mr[0], mq[d] = mr[d]
         Annotated[NDArray, Spec(name='Tucker singular values', shape='(d,)+C+(n,)',   real='(mm[i],)')],
         Annotated[NDArray, Spec(name='TT singular values',     shape='(d+1,)+C+(r,)', real='(mq[i],)')],
     ]:
@@ -2016,16 +2016,16 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         checked in safe mode). Uniform truncates by **max rank only** -- unlike
         ragged ``t3svd`` there is no ``rtol``/``atol`` (a tolerance would make the output masks
         depend on the numbers, which the uniform layer forbids; see ``docs/uniform_ranks_and_varieties.md``).
-        The new ranks are in the masks: the padded widths ``n`` and ``r`` stay, the singular values are zero past the
-        ranks, and :py:meth:`narrowed` gives the smaller arrays. Per-stack-element ``max_*_ranks`` arrays are allowed. Returns ``(new UT3, Tucker svals, TT svals)``.
+        The new ranks are in the masks: the padded widths ``n`` and ``r`` stay, the singular values are zero off the
+        masks, and :py:meth:`narrowed` gives the smaller arrays. Per-stack-element ``max_*_ranks`` arrays are allowed. Returns ``(new UT3, Tucker svals, TT svals)``.
 
         ``sharing`` (one hashable group label per mode) is the grouped SF-T3 truncation, matching the
         ragged ``t3svd(sharing=)`` on real parts: one shared basis per group (one rank mask at every
         group mode), the group spectrum ``s_g`` reported at every group mode. The factors must already
         be tied within groups (safe mode checks; see :py:meth:`has_shared_tucker_factors`).
 
-        The boundary legs are kept as outer legs and never truncated, as on the ragged layer, their real slots moved to the front
-        of the padded leg (:doc:`/boundary_legs`)."""
+        The boundary legs are kept as outer legs and never truncated, as on the ragged layer. Their masks and slots stay as they
+        are, gaps included (:doc:`/boundary_legs`), and the singular values of a leg stand on its real slots, the largest on the first."""
         match_types(UniformTuckerTensorTrain.t3svd, locals())
         safety.check_numerical_properties(UniformTuckerTensorTrain.t3svd, locals())
         new_data, ss_tucker, ss_tt = ut3_svd.ut3svd(
@@ -2071,13 +2071,13 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             sharing:    Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> Annotated[
         'UniformTuckerTensorTrain',
-        Spec(properties='tied if sharing, squashed if self, prefix masks'),
+        Spec(properties='tied if sharing, squashed if self, prefix masks if self'),
         Spec(name='tucker_supercore',       shape='(d,)+C+(n, N)',    real='(mm[i], N[i])'),
         Spec(name='tt_supercore',           shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),
         Spec(name='masks.tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm'),
         Spec(name='masks.tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')
-    ]:  # q[0] = r[0], q[d] = r[d]
+    ]:  # mm and mq are prefixes, but at the two boundary legs: mq[0] = mr[0], mq[d] = mr[d]
         """A single directional sweep that drops structurally-redundant ranks (the separate
         rank-minimization step; :py:meth:`t3svd` does not minimize). ``'right_to_left'`` returns a
         right-orthogonal UT3, ``'left_to_right'`` a left-orthogonal one (fully so when the input's Tucker
@@ -2113,7 +2113,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         the per-mode reduction would clip a group rank the ceiling admits and untie the group). The
         factors must already be tied within groups (safe mode checks).
 
-        The boundary legs are kept, and bound the minimal ranks next to them (:doc:`/boundary_legs`).
+        The boundary legs are kept, with their masks and slots, and bound the minimal ranks next to them (:doc:`/boundary_legs`).
         """
         match_types(UniformTuckerTensorTrain.rank_adjustment_sweep, locals())
         safety.check_numerical_properties(UniformTuckerTensorTrain.rank_adjustment_sweep, locals())
@@ -2165,8 +2165,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     ]:  # m = n, q = r, the widths asked for; the same real slots
         """The same UT3 at smaller padded widths: the trailing slots of every edge are dropped from the arrays and masks.
         They must be padding: a real slot past the new width raises ``ValueError``. The uniform operations that lower
-        ranks (:py:meth:`t3svd`, :py:meth:`rank_adjustment_sweep`) keep the widths and put the real slots first, so this is
-        how to get smaller arrays afterwards. The reverse of :py:meth:`widened`.
+        ranks (:py:meth:`t3svd`, :py:meth:`rank_adjustment_sweep`) keep the widths and put the real slots of every edge
+        first, except the boundary legs', which stay where they are; so this is how to get smaller arrays afterwards. The reverse of :py:meth:`widened`.
 
         Examples
         --------

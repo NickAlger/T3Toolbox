@@ -96,7 +96,9 @@ plus `oversampling`, and the target fits the level. The passes after the truncat
   `linalg.pad_safe_svd` of `[Ā | Y⊥/(4‖Y⊥‖_F)]`. The pins have singular value 1, and the scaled content's are at
   most 1/4, so the pins lead. A host one-hot (`_selection`) then picks the `k⁺` triplets after the pin count. Every
   count comes from the masks. No rank is decided from content: degenerate content is completed by `pad_safe_svd`.
-- **The compaction** (`ufv_compact_frame`) gathers the real slots first at a level's widths, with prefix masks. The
+- **The compaction** (`ufv_compact_frame`) gathers the real slots first at a level's widths, with prefix masks. The tensor's legs
+  `left[0]` and `right[d]` keep their slots; the end cores' outer legs `left[d]` and `right[0]` are gathered like the other edges (from the
+  zero tensor their real slot is in the new block). The
   loop's output then has the structure that `ut3_orthogonal_representations` gives a point padded to that level, so
   Newton reuses its compiled programs. If the level is wider than the input frame, the frame is zero-padded first.
 

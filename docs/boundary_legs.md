@@ -317,7 +317,7 @@ True
 ```
 
 The optimizers and the local model work at boundary legs of size 1, a limitation: a start with a wide leg raises
-`ValueError`. Squash it first (`x.squash_tails()`).
+`ValueError`. Squash it first (`x.squash_tails()`). On the uniform layer the one real slot of a leg has to be slot 0, where `squash_tails` puts it.
 
 ## Squashing a frame or a tangent
 
@@ -381,8 +381,12 @@ arguments, with the same meanings. Its boundary legs are padded like every bond,
 - A closing vector has the leg's real length, shape `(k,)` or `stack_shape + (k,)`, and closes the real slots in
   order. An open leg in a dense result is an axis of that length.
 - The end masks may have gaps: `direct_sum` concatenates them, as `+` does the interior masks, and `from_t3`
-  keeps the legs as they are. `squash_tails` brings a leg to one real slot, slot 0; the truncations (`t3svd`,
-  `rank_adjustment_sweep`) move the real slots of a leg to the front.
+  keeps the legs as they are.
+- **A function that keeps the legs leaves their slots where they are**, gaps included: the orthogonalizations, the truncations
+  (`t3svd`, `rank_adjustment_sweep`), the frame of a point and the retraction. The end masks of the result are those of
+  the input. An interior bond is a basis of the chain's own, and a truncation orders its real slots, largest singular value first; a leg is
+  shared with what stands beyond it. Only `squash_tails` changes a leg: to one real slot, slot 0. In a frame the
+  tensor's legs are `left[0]` and `right[d]`.
 - An open leg is contracted, or in a sum shared, between two operands real slot by real slot, so their real lengths must agree; their
   gaps and padded widths need not. A closing vector or an open leg needs one length across a stack.
 - [`segment`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.segment) keeps the padded widths;
@@ -400,6 +404,9 @@ arguments, with the same meanings. Its boundary legs are padded like every bond,
 >>> s = ut3.UniformTuckerTensorTrain.from_t3(x).direct_sum(ut3.UniformTuckerTensorTrain.from_t3(y))
 >>> s.tt_ranks.tolist(), s.masks.tt_edge_mask[-1].astype(int).tolist()   # a gap in the right end mask
 ([3, 4, 4, 3], [1, 0, 1, 1])
+>>> t = s.t3svd(max_tt_ranks=3)[0]                                        # the bonds are truncated, the legs stay
+>>> t.tt_ranks.tolist(), t.masks.tt_edge_mask[-1].astype(int).tolist()
+([3, 3, 3, 3], [1, 0, 1, 1])
 >>> b = np.random.randn(3)                                                # the right leg's real length
 >>> bool(np.allclose(s.to_dense(right_boundary=b), x.direct_sum(y).to_dense(right_boundary=b)))
 True

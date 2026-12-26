@@ -2,10 +2,11 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Uniform T3-SVD: minimal-rank reduction of ut3 data with prefix-mask output.
+"""Uniform T3-SVD: rank reduction of ut3 data, with prefix masks on every edge but the boundary legs.
 
 ``ut3svd`` / ``ut3svd_supercores`` / ``ut3_rank_adjustment_sweep`` -- SVD-based so the output
-masks are a deterministic prefix (``docs/contributor/uniform_svd_prefix_orthogonalization.md``).
+masks are a deterministic prefix (``docs/contributor/uniform_svd_prefix_orthogonalization.md``). The boundary legs are not
+re-based: they keep their masks, gaps included, and the sweeps read them as they are.
 """
 import numpy as np
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
@@ -90,8 +91,9 @@ def ut3svd(
                 Spec(name='masks')
             ],
         ],
-        Spec(properties='orthogonal(tt[d-1]), tied if sharing, squashed if data, prefix masks')
-    ],  # at the input's padded widths and the raw sweep's ranks: not necessarily minimal under truncation
+        Spec(properties='orthogonal(tt[d-1]), tied if sharing, squashed if data, prefix masks if data')
+    ],  # at the input's padded widths and the raw sweep's ranks: not necessarily minimal under truncation. mm and mq are prefixes,
+        #   but at the two boundary legs: mq[0] = mr[0], mq[d] = mr[d]
     Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(n,)',   real='(mm[i],)')],
     Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(r,)', real='(mq[i],)')],
 ]:
@@ -100,7 +102,7 @@ def ut3svd(
 
     Truncation is by **max rank only** (no rtol/atol -- those would make data-dependent shapes): a single
     left-to-right sweep. The new ranks (`compute_raw_sweep_ranks`) are in the masks; the padded widths stay the
-    input's, whatever the ranks, and the singular values are zero past the ranks
+    input's, whatever the ranks, and the singular values are zero off the masks
     (:py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_narrowed` drops trailing padding).
     It does **not** re-tune to minimal ranks -- use
     :py:func:`ut3_rank_adjustment_sweep`. Per-stack-element ``max_*_ranks`` arrays are allowed (the
@@ -116,8 +118,9 @@ def ut3svd(
     group modes carry the group spectrum ``s_g``, ``sqrt(k)``-inflated -- see
     :py:class:`~t3toolbox.backend.algebra.sharing.SharedFrameData`).
 
-    The boundary legs are kept as outer legs and never truncated (a cap on one is ignored), their real slots moved to a prefix
-    of the padded leg, in order; as in the ragged ``t3svd``, close a leg first if it is to be closed (:doc:`/boundary_legs`).
+    The boundary legs are kept as outer legs, their masks and slots as they are, and never truncated (a cap on one is
+    ignored); as in the ragged ``t3svd``, close a leg first if it is to be closed (:doc:`/boundary_legs`). The singular values
+    of a leg stand on its real slots, the largest on the first.
     """
     match_types(ut3svd, locals())
     if sharing is not None:                          # the slots of tied factors correspond place by place
@@ -147,12 +150,13 @@ def ut3svd(
     new_tucker, new_tt = ranks.compute_raw_sweep_ranks(
         shape, tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1), capped_tucker, capped_tt,
         sharing=sharing, assume_orthogonal=assume_orthogonal)
-    new_masks = ut3_masking.ut3_make_masks(new_tucker, new_tt, n, r)
+    truncation = ut3_masking.ut3_make_masks(new_tucker, new_tt, n, r)       # counts singular values, also at a leg
+    new_masks = truncation[0], ut3_orthogonalization._rebased_bond_masks(tt_mask, new_tt, r)
     if groups is None:
         # truncated by the new ranks, not by the caps: a cap above the rank of the content would keep columns that
         # complete the basis, of size 1 and outside the new masks
         (out_tucker, out_tt), ss_tucker, ss_tt = ut3svd_supercores(
-            (masked_tucker, masked_tt), new_masks,
+            (masked_tucker, masked_tt), truncation,
             skip_orthogonalization=assume_orthogonal, content=(shape, tucker_mask, tt_mask))
     else:
         # the bond rounding comes before the Tucker truncation here, so it is capped by the caps: the new TT ranks can be lower
@@ -160,7 +164,10 @@ def ut3svd(
         (out_tucker, out_tt), ss_tucker, ss_tt = _ut3svd_shared_supercores(
             (masked_tucker, masked_tt), cap_masks, groups, skip_orthogonalization=assume_orthogonal,
             content=(shape, tucker_mask, tt_mask))
-        ss_tucker, ss_tt = ss_tucker * new_masks[0], ss_tt * new_masks[1]    # to the FINAL ranks, as the ragged two-phase
+        ss_tucker, ss_tt = ss_tucker * truncation[0], ss_tt * truncation[1]    # to the FINAL ranks, as the ragged two-phase
+    xnp, _, _ = get_backend(False, tree_contains_jax(ss_tt))
+    kth_real_slot = np.argsort(~new_masks[1], axis=-1, kind='stable')
+    ss_tt = xnp.take_along_axis(ss_tt, np.argsort(kth_real_slot, axis=-1), axis=-1)  # onto the real slots: moves a leg's only
     return (out_tucker, out_tt, shape, new_masks), ss_tucker, ss_tt
 
 
@@ -195,9 +202,9 @@ def ut3_rank_adjustment_sweep(
             Spec(name='masks')
         ],
     ],
-    Spec(properties='tied if sharing, squashed if data, prefix masks')
+    Spec(properties='tied if sharing, squashed if data, prefix masks if data')
 ]:  # at the input's padded widths, and the ranks one sweep reaches: the minimal ones if the input is orthogonal in the
-    #   opposite direction
+    #   opposite direction. mm and mq are prefixes, but at the two boundary legs: mq[0] = mr[0], mq[d] = mr[d]
     """A single lossless directional sweep that drops structurally-redundant ranks -- the uniform analog
     of ragged ``rank_adjustment_sweep`` (the minimization step; :py:func:`ut3svd` does not minimize).
 
@@ -212,8 +219,8 @@ def ut3_rank_adjustment_sweep(
     it and untie the group) and the sweep is the grouped two-phase (tied factors stay tied, one array's
     worth of content at every group mode). The partition is remapped through the mode reversal.
 
-    The padded widths stay the input's; the new ranks are in the masks. The boundary legs are kept, as in
-    :py:func:`ut3svd`, and bound the minimal ranks next to them (:doc:`/boundary_legs`).
+    The padded widths stay the input's; the new ranks are in the masks. The boundary legs are kept with
+    their masks and slots, as in :py:func:`ut3svd`, and bound the minimal ranks next to them (:doc:`/boundary_legs`).
     """
     match_types(ut3_rank_adjustment_sweep, locals())
     if sharing is not None:                          # the slots of tied factors correspond place by place
@@ -246,7 +253,7 @@ def _reduce_left_to_right(
                 ],
             ],
             Spec(properties='tied if sharing')
-        ],  # the boundary legs a prefix
+        ],  # mn and the interior mr prefixes
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode, static
 ) -> Annotated[
     Tuple[
@@ -261,8 +268,8 @@ def _reduce_left_to_right(
             Spec(name='masks')
         ],
     ],
-    Spec(properties='tied if sharing, squashed if data, prefix masks')
-]:  # at the input's padded widths and the ranks of the left-to-right pass
+    Spec(properties='tied if sharing, squashed if data, prefix masks if data')
+]:  # at the input's padded widths and the ranks of the left-to-right pass; mq[0] = mr[0], mq[d] = mr[d]
     """Single left-to-right pass with no orthogonalization first and no caps, lossless on any input: the ranks it
     reaches (with ``sharing``, those of the grouped two-phase sweep) are in the masks, the padded widths stay."""
     masked_tucker, masked_tt = ut3_masking.ut3_apply_masks(data)   # guards: masks must be host
@@ -280,16 +287,17 @@ def _reduce_left_to_right(
     n_in, r_in = tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1)
     new_tucker, new_tt = ranks.compute_raw_sweep_ranks(shape, n_in, r_in, n_in, r_in, sharing=sharing,
                                                        assume_orthogonal=True)
-    new_masks = ut3_masking.ut3_make_masks(new_tucker, new_tt, n, r)
+    truncation = ut3_masking.ut3_make_masks(new_tucker, new_tt, n, r)       # counts singular values, also at a leg
     if groups is None:
         (out_tucker, out_tt), _, _ = ut3svd_supercores(
-            (masked_tucker, masked_tt), new_masks, skip_orthogonalization=True,
+            (masked_tucker, masked_tt), truncation, skip_orthogonalization=True,
             content=(shape, tucker_mask, tt_mask))
     else:
         no_caps = ut3_masking.ut3_make_masks(new_tucker, r_in, n, r)         # on the bond rounding, as in ut3svd
         (out_tucker, out_tt), _, _ = _ut3svd_shared_supercores(
             (masked_tucker, masked_tt), no_caps, groups, skip_orthogonalization=True,
             content=(shape, tucker_mask, tt_mask))
+    new_masks = truncation[0], ut3_orthogonalization._rebased_bond_masks(tt_mask, new_tt, r)
     return (out_tucker, out_tt, shape, new_masks)
 
 
@@ -405,8 +413,7 @@ def _ut3svd_step_pad_safe(
 def _raw_sweep_step_masks(
         shape:    Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
         tkm:      Annotated[NDArray, Spec(tags='HOST bool', shape='(d,)+C+(n,)',   value='mn')],  # input content masks
-        ttm_sq:   Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],  # input content masks, the
-                                                                                                  #   boundaries POST-SQUASH
+        ttm:      Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')],  # input content masks
         cap_tkm:  Annotated[NDArray, Spec(tags='HOST bool', shape='(d,)+C+(n,)',   value='mcn')],  # the truncation cap masks
         cap_ttm:  Annotated[NDArray, Spec(tags='HOST bool', shape='(d+1,)+C+(r,)', value='mcr')],  # the truncation cap masks
         skip_orthogonalization: bool = False,  # the scan starts from the input's own content ranks
@@ -423,13 +430,14 @@ def _raw_sweep_step_masks(
     """Per-step pad-safe masks for the (unshared) ut3svd scan: the raw-sweep rank recurrence
     (:py:func:`~t3toolbox.backend.algebra.ranks.compute_raw_sweep_ranks`), evaluated stepwise on the host.
     Returns stacked (d, ...) arrays (row1, col1, row2, col2) plus the pre-scan content ranks
-    (n0, rr) the pre-orthogonalization needs."""
+    (n0, rr) the pre-orthogonalization needs. The first step reads the left leg's own mask and the last the right leg's,
+    gaps included; the bonds between are re-based by the sweep, so there a rank is a prefix."""
     d = tkm.shape[0]
     n_w = tkm.shape[-1]
-    r_w = ttm_sq.shape[-1]
+    r_w = ttm.shape[-1]
     shape_col = np.asarray(shape).reshape((d,) + (1,) * (tkm.ndim - 2))
     n0 = tkm.sum(axis=-1)
-    rr = ttm_sq.sum(axis=-1).copy()
+    rr = ttm.sum(axis=-1).copy()
     if not skip_orthogonalization:
         n0 = np.minimum(n0, shape_col)                         # after down-orthogonalization
         for ii in range(d - 1, 0, -1):                         # after right-orthogonalization
@@ -439,8 +447,8 @@ def _raw_sweep_step_masks(
     rin = rr[0]                                                # evolving capped left bond
     row1 = []; col1 = []; row2 = []; col2 = []
     for ii in range(d):
-        lm = prefix_mask(rin, r_w)
-        rm = prefix_mask(rr[ii + 1], r_w)
+        lm = ttm[0] if ii == 0 else prefix_mask(rin, r_w)
+        rm = ttm[d] if ii == d - 1 else prefix_mask(rr[ii + 1], r_w)
         k2 = lm[..., :, None] & rm[..., None, :]
         row1.append(k2.reshape(k2.shape[:-2] + (-1,)))
         col1.append(prefix_mask(n0[ii], n_w))
@@ -479,7 +487,7 @@ def ut3svd_supercores(
         Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
     ],  # at the INPUT padded widths
     Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(n,)',   real='(mm[i],)')],
-    Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(r,)', real='(mq[i],)')],
+    Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(r,)', real='(mq[i],)')],  # at a leg: in the first slots, by size
 ]:
     """The T3-SVD sweep: orthogonalize, then a left-to-right scan that SVDs each Tucker/TT edge, pads the
     factors back to the padded size, and multiplies by the prefix truncation masks. Operates at the input
@@ -490,7 +498,8 @@ def ut3svd_supercores(
 
     ``skip_orthogonalization=True`` assumes the input is already right-orthogonal (Tucker down-orthogonal,
     TT right-orthogonal -- the gauge the L->R scan needs) and skips the orthogonalization passes. Silently
-    wrong if the input is not in that form (not checked). The boundary legs are kept open.
+    wrong if the input is not in that form (not checked). The boundary legs are kept open, their slots as they are; with
+    ``content``, their masks may have gaps.
     """
     match_types(ut3svd_supercores, locals())
     use_jax = tree_contains_jax(cores)
@@ -508,8 +517,7 @@ def ut3svd_supercores(
     if content is not None:
         shape_c, tkm_c, ttm_c = content
         stack_c = tkm_c.shape[1:-1]
-        ttm_sq = ttm_c
-        step_masks, n0_c, rr_c = _raw_sweep_step_masks(shape_c, tkm_c, ttm_sq, frame_masks, tt_masks,
+        step_masks, n0_c, rr_c = _raw_sweep_step_masks(shape_c, tkm_c, ttm_c, frame_masks, tt_masks,
                                                           skip_orthogonalization)
 
     if not skip_orthogonalization:
@@ -524,11 +532,10 @@ def ut3svd_supercores(
                 row_mask=prefix_mask(shape_col, N), col_mask=tkm_c,
                 out_mask=prefix_mask(n0_c, min(n, N)))
             n0_masks = prefix_mask(n0_c, tt_supercore.shape[-2])
-            bond_in = prefix_mask(ttm_sq.sum(axis=-1), r)
             tt_supercore = orth.tt_right_orthogonalize(
                 tt_supercore,
                 pad_masks=ut3_orthogonalization._tt_left_sweep_pad_masks(
-                    bond_in[::-1], n0_masks[::-1], rr_c[::-1]))
+                    ttm_c[::-1], n0_masks[::-1], rr_c[::-1]))
 
     # keep everything the same shape, for consistency with masks
     n2 = frame_supercore.shape[-2]
@@ -659,7 +666,7 @@ def _ut3svd_shared_supercores(
         Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
     ],  # at the INPUT padded widths
     Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(n,)',   real='(mm[i],)')],  # group modes: the group spectrum s_g
-    Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(r,)', real='(mq[i],)')],
+    Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(r,)', real='(mq[i],)')],  # at a leg: in the first slots, by size
 ]:
     """The grouped (SF-T3) uniform T3-SVD sweep -- the two-phase rounding of ragged ``_t3svd_shared``
     on supercores (Molozhavenko & Rakhuba 2026, Algorithm 1): (1) a TT-bond rounding scan with the
@@ -669,9 +676,9 @@ def _ut3svd_shared_supercores(
     of its statically-gathered concatenation ``[W2_i1 | ... | W2_ik]`` (zero-padded columns contribute
     zero singular values, so the fixed padded widths are harmless), applying the rotation to the shared
     factor once per group; (4) a lossless left re-orthogonalization restores the left-orthogonal output
-    contract. The boundary legs are taken as they are: a caller closes them first (:py:func:`ut3svd` does), and an
-    end mask must be a prefix. Operates at the input padded ``(n, r)``: masks multiply, nothing is sliced --
-    :py:func:`ut3svd` builds the masks (same conventions as :py:func:`ut3svd_supercores`).
+    contract. The boundary legs are taken as they are, their slots and gaps included. Operates at the input padded
+    ``(n, r)``: masks multiply, nothing is sliced -- :py:func:`ut3svd` builds the masks (same conventions as
+    :py:func:`ut3svd_supercores`).
     """
     use_jax = tree_contains_jax(cores)
     xnp, _, xscan = get_backend(True, use_jax)
@@ -697,10 +704,10 @@ def _ut3svd_shared_supercores(
     if content is not None:
         shape_c, tkm_c, ttm_c = content
         stack_c = tkm_c.shape[1:-1]
-        ttm_sq = ttm_c                                                 # the ends as given (prefix masks)
+        bonds = lambda ranks_: ut3_orthogonalization._rebased_bond_masks(ttm_c, ranks_, r)   # prefixes, but for the legs' own
         shape_col = np.asarray(shape_c).reshape((d,) + (1,) * len(stack_c))
         n0 = tkm_c.sum(axis=-1)
-        rr = ttm_sq.sum(axis=-1).copy()
+        rr = ttm_c.sum(axis=-1).copy()
         if not skip_orthogonalization:
             n0 = np.minimum(n0, shape_col)                             # after down-orth
             for ii in range(d - 1, 0, -1):                             # after right-orth
@@ -710,11 +717,12 @@ def _ut3svd_shared_supercores(
         rin = list(rr)                                                 # phase 1: capped bond rounding
         for ii in range(d - 1):
             rin[ii + 1] = np.minimum(np.minimum(rin[ii + 1], rin[ii] * n0[ii]), cap_r[ii + 1])
+        rrm, rinm = bonds(rr), bonds(np.stack(rin))
         row1 = []; col1 = []
         for ii in range(d):
-            k2 = prefix_mask(rin[ii], r)[..., :, None] & n0m[ii][..., None, :]
+            k2 = rinm[ii][..., :, None] & n0m[ii][..., None, :]
             row1.append(k2.reshape(k2.shape[:-2] + (-1,)))
-            col1.append(prefix_mask(rr[ii + 1], r))
+            col1.append(rrm[ii + 1])
         r2 = list(rin)                                                 # phase 2: lossless right sweep
         for ii in range(d - 1, 0, -1):
             r2[ii] = np.minimum(rin[ii], n0[ii] * r2[ii + 1])
@@ -728,9 +736,9 @@ def _ut3svd_shared_supercores(
         r4 = list(r2)                                                  # phase 4: lossless left sweep
         for ii in range(d - 1):
             r4[ii + 1] = np.minimum(r4[ii + 1], r4[ii] * n3[ii])
-        ph = dict(n0=n0, n0m=n0m, rr=rr, rin=np.stack(rin), r2=np.stack(r2),
+        ph = dict(n0=n0, n0m=n0m, rr=rr, rinm=rinm, r2=np.stack(r2), r2m=bonds(np.stack(r2)),
                   n3=np.stack(n3), r4=np.stack(r4),
-                  row1=np.stack(row1), col1=np.stack(col1), ttm_sq=ttm_sq, shape_col=shape_col)
+                  row1=np.stack(row1), col1=np.stack(col1), shape_col=shape_col)
 
     if not skip_orthogonalization:
         if ph is None:
@@ -743,11 +751,10 @@ def _ut3svd_shared_supercores(
                 row_mask=prefix_mask(ph['shape_col'], N), col_mask=tkm_c,
                 out_mask=prefix_mask(ph['n0'], min(n, N)))
             n0m_now = prefix_mask(ph['n0'], tt_supercore.shape[-2])
-            bond_in = prefix_mask(ph['ttm_sq'].sum(axis=-1), r)
             tt_supercore = orth.tt_right_orthogonalize(
                 tt_supercore,
                 pad_masks=ut3_orthogonalization._tt_left_sweep_pad_masks(
-                    bond_in[::-1], n0m_now[::-1], ph['rr'][::-1]))
+                    ttm_c[::-1], n0m_now[::-1], ph['rr'][::-1]))
 
     # keep everything the same shape, for consistency with masks
     n2 = frame_supercore.shape[-2]
@@ -778,11 +785,10 @@ def _ut3svd_shared_supercores(
     if ph is None:
         right_tt, HH = orth.tt_right_orthogonalize(rounded_tt, return_coordinate_cores=True)
     else:
-        rin_m = prefix_mask(ph['rin'], r)
         right_tt, HH = orth.tt_right_orthogonalize(
             rounded_tt, return_coordinate_cores=True,
             pad_masks=ut3_orthogonalization._tt_left_sweep_pad_masks(
-                rin_m[::-1], ph['n0m'][::-1], ph['r2'][::-1]))
+                ph['rinm'][::-1], ph['n0m'][::-1], ph['r2'][::-1]))
 
     # ---- phase 3: all Tucker truncations at once, per group (static gathers, no segment sums) ----
     new_tucker_modes = [None] * d
@@ -796,8 +802,7 @@ def _ut3svd_shared_supercores(
         else:
             col_blocks = []
             for ii in group:                     # per-mode kron of the phase-2 bond masks
-                k2 = (prefix_mask(ph['r2'][ii], r)[..., :, None]
-                      & prefix_mask(ph['r2'][ii + 1], r)[..., None, :])
+                k2 = ph['r2m'][ii][..., :, None] & ph['r2m'][ii + 1][..., None, :]
                 col_blocks.append(k2.reshape(k2.shape[:-2] + (-1,)))
             Y, ss, _ = linalg.pad_safe_svd(
                 M, ph['n0m'][group[0]], np.concatenate(col_blocks, axis=-1))
@@ -823,7 +828,7 @@ def _ut3svd_shared_supercores(
         new_tt_cores = orth.tt_left_orthogonalize(
             new_tt_cores,
             pad_masks=ut3_orthogonalization._tt_left_sweep_pad_masks(
-                prefix_mask(ph['r2'], r), prefix_mask(ph['n3'], n), ph['r4']))
+                ph['r2m'], prefix_mask(ph['n3'], n), ph['r4']))
 
     # boundary norm at the right edge (of the FINAL tensor), as the ragged sweep reports it
     _, ss_last0, _ = xnp.linalg.svd(new_tt_cores[-1].reshape(stack_shape + (r * n, r)), full_matrices=False)

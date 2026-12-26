@@ -66,7 +66,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   [The frame-inner convention](batching_and_stacking.md#3-the-frame-inner-convention-and-why)
 - **gappy mask** (also: working form; non-prefix mask). A mask whose real slots are not a prefix. On the uniform layer
   `+` concatenates rank masks (and a weights' `kronecker` Kroneckers weight masks), leaving gaps; arithmetic never
-  compacts them, while `ut3svd` and frame compaction return prefix masks. Code selects real slots through the mask.
+  compacts them, while `ut3svd` and frame compaction return prefix masks on every edge but the boundary legs, which keep theirs. Code selects real slots through the mask.
   [Canonical form vs working form](uniform_masks_vs_ranks.md#canonical-form-vs-working-form)
 - **group ceiling**. The largest useful rank of a sharing group:
   `n_g ≤ min(N_g, Σ_{i∈g} min(N_g, r_i·r_{i+1}))`, so per-mode Tucker ceilings add across a group.
@@ -271,7 +271,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   coordinates). The `2d` arrays of a base point, one in each slot of its frame, each of which alone in its slot gives
   the point. `consistency_residual` measures how far they are from that. [Frame-coordinates](frame_variations.md)
 - **compaction** (`ufv_compact_frame`). Rewrite a block-layout frame at a level's widths, real slots first with prefix
-  masks, so Newton reuses its compiled programs. [The uniform layer](aligned_augmented_frame.md#the-uniform-layer)
+  masks (the boundary legs keep their slots), so Newton reuses its compiled programs. [The uniform layer](aligned_augmented_frame.md#the-uniform-layer)
 - **completion** (also: orthonormal completion). The orthonormal content of a store's new block, orthogonal to the
   old block. Also: the orthonormal vectors an SVD supplies at zero singular values.
   [The augmented frame](aligned_augmented_frame.md#the-augmented-frame)

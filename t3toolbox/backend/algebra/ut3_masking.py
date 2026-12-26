@@ -169,7 +169,6 @@ def _real_slots_first(
                 Spec(name='masks')
             ],
         ],
-        ends: bool = True,  # the boundary legs too; False: they keep their masks
 ) -> Annotated[
     Tuple[
         Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],
@@ -184,18 +183,18 @@ def _real_slots_first(
         ],
     ],
     Spec(properties='orthogonal(tt[0]) if data, orthogonal(tt[d-1]) if data, squashed if data, minimal ranks if data')
-]:  # mm, mq: as many real slots as mn, mr, the first ones
-    """The same T3 with the real slots of every edge moved to the front, in their order: a permutation of each edge's index, so
-    the tensor, the ranks and the orthogonality are the input's. For the sweeps that read masks as prefixes."""
+]:  # mm, mq: as many real slots as mn, mr, the first ones; but mq[0] = mr[0], mq[d] = mr[d]
+    """The same T3 with the real slots of every Tucker edge and interior bond moved to the front, in their order: a permutation
+    of each such edge's index, so the tensor, the ranks and the orthogonality are the input's. The boundary legs are not
+    touched: slot ``k`` of a leg is component ``k`` of what the caller joins to it. For the sweeps that read the masks of the edges
+    they re-base as prefixes."""
     tk, tt, shape, (tkm, ttm) = data
-    ttm_moved = ttm if ends else ttm[1:-1]
-    if not any(np.any(m[..., 1:] & ~m[..., :-1]) for m in (tkm, ttm_moved)):
+    if not any(np.any(m[..., 1:] & ~m[..., :-1]) for m in (tkm, ttm[1:-1])):
         return data
     xnp, _, _ = get_backend(True, tree_contains_jax((tk, tt)))
     first = lambda m: np.argsort(~m, axis=-1, kind='stable')
     order_n, order_r = first(tkm), first(ttm)
-    if not ends:
-        order_r[[0, -1]] = np.arange(ttm.shape[-1])
+    order_r[[0, -1]] = np.arange(ttm.shape[-1])                # the legs stay
     tk = xnp.take_along_axis(tk, order_n[..., :, None], axis=-2)
     tt = xnp.take_along_axis(tt, order_r[:-1][..., :, None, None], axis=-3)
     tt = xnp.take_along_axis(tt, order_n[..., None, :, None], axis=-2)

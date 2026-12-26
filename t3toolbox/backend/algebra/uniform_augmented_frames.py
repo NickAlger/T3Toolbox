@@ -17,7 +17,8 @@ their ragged row-major order), completed by ``linalg.pad_safe_pinned_completion`
 ``utv_align_augmented_frame`` is one alignment step, the uniform twin of ``augmented_frames.tv_align_augmented_frame``: the maps over modes are batched contractions, the
 sweeps scans with module-level bodies, and every edge's completion one ``linalg.pad_safe_svd``. The host prepares the
 masks, selections and group tables; the arithmetic is one jittable kernel, run eagerly here.
-``ufv_compact_frame`` gathers a frame junk-last at a level's widths. ``ufv_aligned_augmented_frame`` is the loop, the
+``ufv_compact_frame`` gathers a frame junk-last at a level's widths; the tensor's boundary legs keep their slots.
+``ufv_aligned_augmented_frame`` is the loop, the
 twin of ``augmented_frames.fv_aligned_augmented_frame`` (the same schedule and pair stop rule), compacted at exit; it runs
 eagerly, or under ``use_jit`` as ONE ``jax.jit`` of the whole loop.
 """
@@ -81,6 +82,34 @@ def _pad_mask(
 ) -> Annotated[NDArray, Spec(tags='HOST bool', shape='S+(width,)')]:  # False appended
     """A mask with junk slots appended."""
     return np.concatenate([mask, np.zeros(mask.shape[:-1] + (width - mask.shape[-1],), dtype=bool)], axis=-1)
+
+
+def _level_masks(
+        counts: Tuple[
+            Annotated[NDArray, Spec(name='down',  tags='HOST int', shape='(d,)+C')],
+            Annotated[NDArray, Spec(name='up',    tags='HOST int', shape='(d,)+C')],
+            Annotated[NDArray, Spec(name='left',  tags='HOST int', shape='(d+1,)+C')],
+            Annotated[NDArray, Spec(name='right', tags='HOST int', shape='(d+1,)+C')],
+        ],
+        left_leg:      Annotated[NDArray, Spec(tags='HOST bool', shape='C+(rL,)')],  # the mask of left[0]
+        right_leg:     Annotated[NDArray, Spec(tags='HOST bool', shape='C+(rR,)')],  # the mask of right[d]
+        level_widths:  Annotated[Tuple[int, int, int, int], Spec(value='(WD, WU, WL, WR)')],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(WD,)')],
+    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(WU,)')],
+    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(WL,)')],
+    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(WR,)')],
+]:
+    """The masks of a compacted frame: prefixes of the counts, but the tensor's two legs ``left[0]`` and ``right[d]`` keep their
+    own masks, padded or cut to the level's width. Raises ``ValueError`` where the cut would drop a real slot."""
+    down, up, left, right = ufv_masking.ufv_make_frame_masks(*counts, *level_widths)
+    for name, leg, store, at in (('left', left_leg, left, 0), ('right', right_leg, right, -1)):
+        W = store.shape[-1]
+        if np.any(leg[..., W:]):
+            raise ValueError("a real slot of the %s boundary leg exceeds its level width %d: slot %d. A leg's slots stay "
+                             "where they are" % (name, W, int(np.max(np.nonzero(leg)[-1]))))
+        store[at] = _pad_mask(leg, max(leg.shape[-1], W))[..., :W]
+    return down, up, left, right
 
 
 def _store_seeds(
@@ -377,7 +406,8 @@ def ufv_augmented_centers(
     On every rank axis the old centers' real slots, in their order, go to the frame's first real slots, and every
     other slot is zero. That is where an augmented frame keeps the old frame, in both layouts: the block layout of
     :py:func:`ufv_augmented_frame` and of each alignment pass (the old block, then the completion), and the compacted
-    result of :py:func:`ufv_aligned_augmented_frame` (real slots first). The masks of both arguments are host arrays.
+    result of :py:func:`ufv_aligned_augmented_frame` (real slots first). On the two boundary legs an augmented frame of the old one has
+    the old frame's mask, so there every slot stays. The masks of both arguments are host arrays.
     In the frame's array type and dtype. From the zero tensor, which has no centers, ``old_centers`` and
     ``old_masks`` are both ``None`` and the result is zero. A store of the frame with fewer real slots than the old
     centers' raises ``ValueError``.
@@ -1030,9 +1060,12 @@ def ufv_compact_frame(
             Spec(name='masks')
         ],
     ],
-    Spec(properties='prefix masks, orthonormal frame if frame_data, squashed if frame_data')
-]:  # at the padded widths (WD, WU, WL, WR): junk-last, junk zeroed; masks = ufv_make_frame_masks of the counts
-    """The frame with every store's real slots first (in their order) at ``level_widths``: static gathers, prefix masks."""
+    Spec(properties='prefix masks if frame_data, orthonormal frame if frame_data, squashed if frame_data')
+]:  # at the padded widths (WD, WU, WL, WR), junk zeroed; every mask the prefix of its count, but mnew_rL[0] = mrL[0] and
+    #   mnew_rR[d] = mrR[d]
+    """The frame at ``level_widths`` with every store's real slots first, in their order: static gathers, prefix masks. The
+    tensor's two boundary legs, ``left[0]`` and ``right[d]``, are only padded or cut: their slots stay where they are, and a real
+    one past the level's width raises ``ValueError``. The end cores' outer legs, ``right[0]`` and ``left[d]``, are bases like the others."""
     match_types(ufv_compact_frame, locals())
     D, U, L, R, shape, masks = frame_data
     xnp, _, _ = get_backend(True, tree_contains_jax((D, U, L, R)))
@@ -1048,13 +1081,14 @@ def ufv_compact_frame(
     L, R = _pad_trailing(L, (wide[2], wide[0], wide[2])), _pad_trailing(R, (wide[3], wide[0], wide[3]))
     iD, iU, iL, iR = (np.argsort(~_pad_mask(m, w), axis=-1, kind='stable')[..., :W]          # real slots first
                       for m, w, W in zip(masks, wide, (WD, WU, WL, WR)))
+    iL[0], iR[-1] = np.arange(WL), np.arange(WR)                                             # the tensor's legs stay
     take = lambda A, index, axis: xnp.take_along_axis(A, xnp.asarray(index), axis=axis)
     a3, b3, c3 = (lambda i: i[..., :, None, None]), (lambda i: i[..., None, :, None]), (lambda i: i[..., None, None, :])
     D = take(D, iD[..., :, None], -2)
     U = take(take(take(U, a3(iL[:-1]), -3), b3(iU), -2), c3(iR[1:]), -1)
     L = take(take(take(L, a3(iL[:-1]), -3), b3(iD), -2), c3(iL[1:]), -1)
     R = take(take(take(R, a3(iR[:-1]), -3), b3(iD), -2), c3(iR[1:]), -1)
-    masks = ufv_masking.ufv_make_frame_masks(*counts, WD, WU, WL, WR)
+    masks = _level_masks(counts, masks[2][0], masks[3][-1], (WD, WU, WL, WR))
     return ufv_masking.ufv_apply_frame_masks((D, U, L, R, shape, masks)) + (tuple(shape), masks)
 
 
@@ -1290,8 +1324,8 @@ def ufv_aligned_augmented_frame(
                 Spec(name='masks')
             ],
         ],
-        Spec(properties='orthonormal frame if old_frame_data, squashed, prefix masks, tied if sharing')
-    ],  # the aligned frame compacted to level_widths
+        Spec(properties='orthonormal frame if old_frame_data, squashed, prefix masks if old_frame_data, tied if sharing')
+    ],  # the aligned frame compacted to level_widths; the boundary legs' masks are the old frame's
     Annotated[NDArray, Spec(name='movements', shape='(passes,)')],  # the movement of each pass
 ]:
     """The aligned augmented frame in block layout, compacted to ``level_widths``: the uniform twin of
@@ -1345,5 +1379,5 @@ def ufv_aligned_augmented_frame(
         out = _jitted(_ufv_aligned_loop_kernel, (2, 3, 4, 5))(dynamic, tol, skeleton, project, schedule, True)
     else:
         out = _ufv_aligned_loop_kernel(dynamic, tol, skeleton, project, schedule, False)
-    level_masks = ufv_masking.ufv_make_frame_masks(*target_stores, *level_widths)
+    level_masks = _level_masks(target_stores, np.asarray(masks[2][0], dtype=bool), np.asarray(masks[3][-1], dtype=bool), level_widths)
     return tuple(out[:4]) + (shape, level_masks), out[4][:int(out[5])]

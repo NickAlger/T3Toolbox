@@ -116,10 +116,10 @@ class TestWidths(unittest.TestCase):
                         ragged = [t3_svd.t3svd(cores, sharing=sharing, **caps) for cores in _elements(x)]
                         self.assert_same_tensor(y, [_dense(z) for z, _, _ in ragged])
                         for c, (_, s_tucker, s_tt) in zip(np.ndindex(C), ragged):
-                            for got, want in ((ss_tucker, s_tucker), (ss_tt, s_tt)):
+                            for got, want, mask in ((ss_tucker, s_tucker, y[3][0]), (ss_tt, s_tt, y[3][1])):
                                 for i, s in enumerate(want):
                                     padded = np.zeros(got.shape[-1])
-                                    padded[:len(s)] = s
+                                    padded[np.flatnonzero(mask[(i,) + c])[:len(s)]] = s      # on the real slots
                                     self.assertLessEqual(np.linalg.norm(got[(i,) + c] - padded), 1e-11 * np.linalg.norm(s))
 
     def test_rank_adjustment_sweep(self):
@@ -204,7 +204,9 @@ class TestWidenedAndNarrowed(unittest.TestCase):
         for name in PATTERNS:
             with self.subTest(pattern=name):
                 x, _, _ = ut3._from_data(_point(name)).t3svd()
-                n, r = int(x.tucker_ranks.max()), int(x.tt_ranks.max())
+                n = int(x.tucker_ranks.max())
+                r = int(np.nonzero(x.masks.tt_edge_mask)[-1].max(initial=-1)) + 1       # a leg's slots stay, so the last one counts
+                self.assertTrue(name in ('gaps', 'gaps, wide legs', 'stack, gaps, legs') or r == x.tt_ranks.max())
                 y = x.narrowed(n=n, r=r)
                 self.assert_widths(y.data, x.stack_shape, n, r)
                 self.assert_same_tensor(y.data, [_dense(cores) for cores in _elements(x.data)], tol=0)

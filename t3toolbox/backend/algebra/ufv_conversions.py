@@ -127,7 +127,7 @@ def ut3_orthogonal_representations(
     '''
     s = match_types(ut3_orthogonal_representations, locals())
     if already_left_orthogonal:                      # no sweep re-bases the bonds first, and the next one reads prefixes
-        data = ut3_masking._real_slots_first(data, ends=False)
+        data = ut3_masking._real_slots_first(data)
     tk_sc, tt_sc, shape, (tkm, ttm) = data
     masked_tk, masked_tt = ut3_masking.ut3_apply_masks(data)   # zero the garbage before the SVD sweep
 

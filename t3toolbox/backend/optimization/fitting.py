@@ -1856,12 +1856,14 @@ def uniform_minimal(
             Spec(name='masks')
         ],
     ],
-    Spec(properties='minimal ranks, squashed, prefix masks, tied if sharing')
-]:  # the same tensor at minimal ranks, read through its masks; x itself if already minimal
+    Spec(properties='minimal ranks, squashed, prefix masks if x, tied if sharing')
+]:  # the same tensor at minimal ranks, read through its masks; x itself if already minimal. mm and mq are prefixes, but at
+    #   the two boundary legs: mq[0] = mr[0], mq[d] = mr[d]
     """The uniform twin of :py:func:`ragged_minimal`: the same three steps on the uniform layer
     (:py:func:`~t3toolbox.backend.algebra.ut3_svd.ut3svd`, then if needed
     :py:func:`~t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep`), the ranks read from the masks, per
-    element of the stack, after moving real slots with gaps between them to the front. The padded widths are kept.
+    element of the stack, after moving real slots with gaps between them to the front, except those of the boundary legs, which stay
+    where they are. The padded widths are kept.
     A uniform manifold fit needs this: its geometry holds the masks of the start fixed, the retraction puts the real slots first,
     and from a start that is not minimal the retraction drops to the realizable rank and leaves those masks behind
     (:py:meth:`~t3toolbox.backend.optimization.geometry.UniformManifoldGeometryOps.from_point`).

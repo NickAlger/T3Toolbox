@@ -60,9 +60,11 @@ most operations do with it (masking-to-zero inside contractions, where any patte
 The **prefix** mask is the *canonical form*; the general (possibly gappy) mask is the *working
 form*. Exactly one operation needs the canonical form — SVD truncation keeps top-`k` singular
 values, which come out in prefix order — and the T3-SVD *produces* it: `ut3svd` orthogonalizes,
-runs fresh SVDs, and applies freshly built prefix masks, ignoring whatever pattern the input had.
+runs fresh SVDs, and applies freshly built prefix masks to the Tucker edges and the interior bonds, ignoring whatever pattern the input had.
 So **re-canonicalize with `ut3svd` whenever you want the prefix form**; between SVDs the
-working form flows freely.
+working form flows freely. The two boundary legs are the exception: they are shared with what stands beyond the chain,
+so no sweep reorders them, and their masks stay the input's, gaps included
+([boundary legs](boundary_legs.md#the-uniform-layer)).
 
 The T3-SVD changes the masks and not the padded widths: the output has the input's `n` and `r`, however low the
 new ranks are. `x.narrowed(n=, r=)` then drops trailing padding, and `x.widened(n=, r=)` adds some; both keep the

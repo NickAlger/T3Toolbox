@@ -176,8 +176,8 @@ The widths never depend on the ranks; the ranks are in the masks. A new block is
 does not fit raises `ValueError`. A pass keeps the widths, truncating or not. The loop's new blocks are as wide as the level plus
 `oversampling`, so every target that fits the level fits them.
 
-`ufv_aligned_augmented_frame` returns the frame **compacted** to the level's widths (`level_widths`): real slots first,
-with the prefix masks of the frame `ut3_orthogonal_representations` gives a point padded to that level. Newton can
+`ufv_aligned_augmented_frame` returns the frame **compacted** to the level's widths (`level_widths`): real slots first
+(those of the boundary legs stay where they are), with the prefix masks of the frame `ut3_orthogonal_representations` gives a point padded to that level. Newton can
 start from it without compiling anything new. A uniform T3 `x` is at the level `ufv_frame_widths(x.N, x.n, x.r)`.
 
 `augmented_start` uses the level of `x_old`, so the start has `x_old`'s padded widths. A target rank above them raises

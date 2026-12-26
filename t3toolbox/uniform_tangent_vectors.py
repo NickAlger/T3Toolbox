@@ -2466,7 +2466,7 @@ def ut3svd_orthogonal_representations(
 ) -> Tuple[
     Annotated[
         UT3BasePoint,
-        Spec(properties='orthonormal frame, prefix masks')
+        Spec(properties='orthonormal frame, prefix masks if x')
     ],  # the T3-SVD of x at an orthonormal frame in the T3-SVD's gauge (its Tucker basis the singular one)
     Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(n,)',   real='(mm[i],)')],
     Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(r,)', real='(mk[i],)')],
@@ -2620,7 +2620,7 @@ def ufv_aligned_augmented_frame(
 ) -> Tuple[
     Annotated[
         UT3Frame,
-        Spec(properties='orthonormal frame, prefix masks'),
+        Spec(properties='orthonormal frame, prefix masks if old_frame'),
         Spec(name='down_tucker_supercore',  shape='(d,)+(nD, N)',      real='(mnD[i], N[i])'),
         Spec(name='up_tt_supercore',        shape='(d,)+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])'),
         Spec(name='left_tt_supercore',      shape='(d,)+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])'),
@@ -2655,7 +2655,8 @@ def ufv_aligned_augmented_frame(
     - Internally every rank slot is ``[old block | new block]`` (block layout): the old frame as its masks give it
       (gappy patterns are fine), then the completions. :py:meth:`UT3BasePoint.augmented` returns that layout and its
       split.
-      This function returns the frame COMPACTED to ``level_widths``: real slots first, prefix masks. That is the
+      This function returns the frame COMPACTED to ``level_widths``: real slots first, prefix masks; the boundary legs
+      ``left[0]`` and ``right[d]`` keep their slots. That is the
       structure of the frame ``ut3_orthogonal_representations`` gives a point padded to that level, so Newton can
       start from it without recompiling. The level of a uniform T3 ``x`` is ``ufv_frame_widths(x.N, x.n, x.r)``
       (:py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_frame_widths`). The target ranks must fit it. No width depends

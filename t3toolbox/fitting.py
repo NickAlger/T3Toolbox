@@ -1203,7 +1203,7 @@ def _minimal(
     ],
     Annotated[
         ut3.UniformTuckerTensorTrain,
-        Spec(properties='minimal ranks, squashed, prefix masks, tied if sharing'),
+        Spec(properties='minimal ranks, squashed, prefix masks if x, tied if sharing'),
         Spec(name='tucker_supercore',       shape='(d,)+C+(n, N)',    real='(mm[i], N[i])'),
         Spec(name='tt_supercore',           shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])'),
         Spec(name='shape',                  value='(N[0],...,N[d-1])'),

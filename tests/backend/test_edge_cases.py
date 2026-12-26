@@ -823,10 +823,13 @@ class TestSVDs(unittest.TestCase):
     def test_a_fit_does_not_depend_on_where_the_real_slots_are(self):
         x = UT3.from_t3(T3.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1)), n=4, r=4)
         gaps = ubv._ut3_from_data(self._scattered(x))
+        self.assertFalse(gaps.masks.tt_edge_mask[0][0] and gaps.masks.tt_edge_mask[-1][0])
         ww = [np.random.randn(40, N) for N in x.shape]
         batch = t3t.ApplyBatch((), ww, T3.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1)).apply(ww)).pack(N=7)
-        a, b = (t3t.newton_cg(M, batch, start, max_newton=3)[0] for start in (x, gaps))
+        a, b = (t3t.newton_cg(M, batch, start, max_newton=3)[0] for start in (x, gaps.squash_tails()))
         self.assertSameTensor(b.to_dense(), a.to_dense(), 1e-6)
+        with self.assertRaisesRegex(ValueError, 'squash_tails'):             # a leg's slot stays, and an optimizer asks for slot 0
+            t3t.newton_cg(M, batch, gaps, max_newton=3)
 
     def test_tied_modes_with_slots_in_different_places(self):
         x = T3.randn((6, 6, 5), (2, 2, 2), (1, 2, 2, 1))
