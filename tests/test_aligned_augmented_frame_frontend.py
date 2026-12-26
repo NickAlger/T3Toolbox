@@ -219,7 +219,7 @@ class TestZeroOldPoint(unittest.TestCase):
                                       .frame.data)
                 self.assertTrue(equal_trees(frames[0], frames[1]))
                 empty = (augmented_frames.fv_augmented_frame(augmented_frames.fv_empty_frame(SHAPE), *TARGET) if layer == 'ragged'
-                         else uniform_augmented_frames.ufv_augmented_frame(uniform_augmented_frames.ufv_empty_frame(SHAPE, 6),
+                         else uniform_augmented_frames.ufv_augmented_frame(uniform_augmented_frames.ufv_empty_frame(SHAPE, 6, legs=(np.arange(3) == 0,) * 2),
                                                                      *TARGET, tucker_block=4, tt_block=3)[0])
                 self.assertTrue(equal_trees(frames[0], empty))
 
