@@ -358,7 +358,7 @@ True
 
 `segment(start, stop)` cuts a frame, a base point, a tangent or a cotangent: every store sliced to the sites
 `start, ..., stop - 1`. `concatenate` joins pieces, and checks that both bases agree in size at each seam (on the
-uniform layer, that the masks agree slot by slot). A piece's legs at the cut are interior bonds, so a piece is read
+uniform layer slot `k` meets slot `k`, and a joined bond has the slots real in both). A piece's legs at the cut are interior bonds, so a piece is read
 with them open. Orthonormality survives a cut and a join; the gauge does not survive a join, and neither do the
 centers of base points made separately.
 
@@ -375,37 +375,20 @@ centers of base points made separately.
 
 ## The uniform layer
 
-A [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain) takes the same two
-arguments, with the same meanings. Its two legs are padded like every bond: each is `r` slots wide, and the end mask,
-`masks.tt_edge_mask[0]` or `[-1]`, says which slots are real. **Slot `k` is component `k` of what stands beyond the leg**, and the real
-slots may have gaps between them. So
+A [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain) takes the same two arguments, with the same meanings. Its legs are padded like every bond: each is
+`r` slots wide, and the end mask, `masks.tt_edge_mask[0]` or `[-1]`, says which slots are real. They need not be the first ones.
 
-- A closing vector has shape `(r,)` or `stack_shape + (r,)`, and entry `k` closes slot `k`. Its entries at slots that are not real are
-  ignored. `'ones'` is ones on the real slots.
-- An open leg is an axis of length `r`, zero at the slots that are not real. So the elements of a stack may have legs of different sizes.
-- Between two operands, slot `k` of one meets slot `k` of the other, and a slot that is not real in both adds nothing. `inner` with an
-  open leg needs both legs of one width: bring the narrower operand to it with
-  [`widened`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.widened). A matrix between them is `(r, r_other)`.
-  A projection onto a tangent space (`project_ambient`, `transport`) takes a tensor of any width.
-- **A function that keeps the legs leaves their slots where they are**, gaps included: the orthogonalizations, the truncations
-  (`t3svd`, `rank_adjustment_sweep`), the frame of a point and the retraction. The end masks of the result are those of
-  the input. An interior bond is a basis of the chain's own, and a truncation orders its real slots, largest singular value first; a leg is
-  shared with what stands beyond it. Only `squash_tails` changes a leg: to one real slot, slot 0. In a frame the
-  tensor's legs are `left[0]`, as wide as the left basis, and `right[d]`, as wide as the right one.
-- The T3 of a tangent ([`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)) and
-  [`pushforward`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.pushforward) have the point's legs, slot for slot. Their bonds are
-  twice as wide, and so are their legs; the slots past the point's width are not real.
-- **Uniform T3s are added by [`direct_sum`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum)**, and the sum is in how the result is
-  closed ([below](#adding-uniform-t3s)). `+`, `-` and `sum_stack` are ragged only.
-- `allclose` compares two uniform T3s with their legs open, slot for slot, so both need one width `r`. Closed as `to_dense` closes them, it
-  is `x.allclose(y, left_boundary='ones', right_boundary='ones')`, for any widths; that is the ragged default.
-- [`segment`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.segment) keeps the padded widths;
-  [`concatenate`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.concatenate) pads the pieces to
-  common widths and requires the masks at each seam to agree slot by slot, since the join contracts slot with slot.
-  The same holds on the uniform frames, base points, tangents and cotangents.
+**Slot `k` of a leg is component `k` of what stands beyond it.** So whatever meets a leg has an entry for each slot, real or not:
 
-`to_t3` lists the real slots of a leg in ascending order, and `from_t3` puts them first. That is how a closing vector of a ragged T3
-and one of a uniform T3 are related.
+| What meets the leg | Shape | At a slot that is not real |
+|---|---|---|
+| a closing vector; a part of a [message](#pieces-that-exchange-messages) | `(r,)` or `stack_shape + (r,)`; in sampling also one per sample | its entry is ignored; `'ones'` is ones on the real slots |
+| nothing, the leg is `'open'` | an axis of length `r` | zero; so the elements of a stack may have legs of different sizes |
+| the leg of another tensor, in `inner` | `'open'`: both of one width `r`, which [`widened`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.widened) gives the narrower one; a matrix: `(r, r_other)` | slot `k` meets slot `k`, and one that is not real in both adds nothing |
+| the leg of a frame, in `project_ambient` and `transport` | any two widths | the same |
+
+A ragged T3 has no slots to spare. `from_t3` puts the components of its leg in the first slots, so its closing vector `a` closes the uniform T3 as
+`np.pad(a, (0, r - len(a)))`. `to_t3` lists the real slots in ascending order, so a vector `b` of the uniform T3 closes the ragged one as `b[real]`.
 
 ```python
 >>> import numpy as np
@@ -414,16 +397,14 @@ and one of a uniform T3 are related.
 >>> np.random.seed(0)
 >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 2, 2, 1))
 >>> y = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 2))
->>> s = ut3.UniformTuckerTensorTrain.from_t3(x).direct_sum(ut3.UniformTuckerTensorTrain.from_t3(y))
->>> real = s.masks.tt_edge_mask[-1]                                       # a gap in the right end mask
+>>> ux, uy = (ut3.UniformTuckerTensorTrain.from_t3(z) for z in (x, y))
+>>> s = ux.direct_sum(uy)
+>>> real = s.masks.tt_edge_mask[-1]                                       # the right leg: slot 1 is not real
 >>> s.r, s.tt_ranks.tolist(), real.astype(int).tolist()
 (4, [3, 4, 4, 3], [1, 0, 1, 1])
->>> t = s.t3svd(max_tt_ranks=3)[0]                                        # the bonds are truncated, the legs stay
->>> t.tt_ranks.tolist(), t.masks.tt_edge_mask[-1].astype(int).tolist()
-([3, 3, 3, 3], [1, 0, 1, 1])
->>> b = np.random.randn(4)                                                # one entry for each slot of the right leg
+>>> b = np.random.randn(4)                                                # one entry for each slot
 >>> closed = s.to_dense(right_boundary=b)
->>> bool(np.allclose(closed, x.direct_sum(y).to_dense(right_boundary=b[real])))
+>>> bool(np.allclose(closed, s.to_t3().to_dense(right_boundary=b[real])))
 True
 >>> S = s.to_dense(right_boundary='open')
 >>> S.shape, bool(np.all(S[..., ~real] == 0)), bool(np.allclose(S @ b, closed))
@@ -431,30 +412,53 @@ True
 
 ```
 
-### Adding uniform T3s
+### What an operation does to the legs
 
-A sum that shares the legs, `x + y` on the ragged layer, widens the bonds and keeps the legs, while the legs of a uniform T3 are as wide as
-its bonds. Nor does such a sum go with cutting: done on two pieces of a chain and joined, it has cross terms, the first piece of `x` with the second of
-`y`. The direct sum joins the legs and the end masks end to end, `x`'s slots first, like every bond, and the direct sums of the pieces, joined, are the direct sum of the wholes.
+An interior bond is a basis of the chain's own, and a truncation orders its real slots, largest singular value first. A leg is shared with what stands beyond it, so **no
+function moves a leg's slots**. Where an operation changes the legs, it does to them what it does to every bond, and the closing vectors change in the same way:
 
-What stands beyond the joined legs is what stood beyond each, joined in the same way. So the closing vectors are joined end to end:
+| Operation | The legs of the result | It is closed by |
+|---|---|---|
+| a multiple, the orthogonalizations, `t3svd`, `rank_adjustment_sweep`, the frame of a point, the retraction | the same slots, the same end masks | the same vectors |
+| [`direct_sum`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum), [`direct_sum_stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.direct_sum_stack) | joined end to end | the vectors joined end to end |
+| [`widened`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.widened), [`narrowed`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.narrowed) | slots that are not real, appended or dropped | the vectors with anything appended, or cut |
+| the T3 of a tangent ([`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)), [`pushforward`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.pushforward) | the point's, widened, since the chain is about twice as wide as the point | the point's vectors with anything appended |
+| [`reverse`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.reverse) | swapped | the vectors, swapped |
+| [`segment`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.segment) | at a cut, the bond that was cut | what the neighbouring piece contributes |
+| [`concatenate`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.concatenate) | those of the first and the last piece; a joined bond has the slots real in both pieces | the outer pieces' vectors |
+| [`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails) | the leg is contracted; what is left is one real slot, slot 0 | nothing: it is closed |
 
-| `x` is closed by | `y` is closed by | `x.direct_sum(y)`, closed by | is |
-|---|---|---|---|
-| ones | ones | ones, the default | the sum of the two tensors |
-| `a`, `b` | the same `a`, `b` | `(a, a)`, `(b, b)` | the sum of the two tensors in one environment |
-| `a_x`, `b_x` | `a_y`, `b_y` | `(a_x, a_y)`, `(b_x, b_y)` | the sum of the two closed tensors |
-
-Each vector is as wide as its operand's leg. `squash_tails` with the joined vectors gives the sum with one-slot legs; do that before truncating it, since a truncation approximates
-the tensor with its legs. The difference is `x.direct_sum(-y)`, and `direct_sum_stack` adds the elements of a stack, `k` of them closed by `np.tile(a, k)`.
+Ones stay ones in every row. The same holds on the uniform frames, base points, tangents and cotangents, for the operations they have. A frame has the tensor's legs in
+`left[0]`, as wide as the left basis, and `right[d]`, as wide as the right one.
 
 ```python
->>> ux, uy = (ut3.UniformTuckerTensorTrain.from_t3(z) for z in (x, y))
+>>> t = s.t3svd(max_tt_ranks=3)[0]                                        # the bonds are truncated, the legs stay
+>>> t.tt_ranks.tolist(), t.masks.tt_edge_mask[-1].astype(int).tolist()
+([3, 3, 3, 3], [1, 0, 1, 1])
+>>> bool(np.allclose(s.widened(r=6).to_dense(right_boundary=np.append(b, [7.0, 7.0])), closed))
+True
+
+```
+
+### Adding uniform T3s
+
+The recipe is a direct sum, and then the closing. With ones, the default, `x.direct_sum(y)` is the sum of the two tensors. In a known environment, squash it with the closing
+vectors of the operands joined end to end, each as wide as its operand's leg:
+
+```python
+>>> bool(np.allclose(ux.direct_sum(uy).to_dense(), x.to_dense() + y.to_dense()))
+True
 >>> a_x, a_y = np.random.randn(ux.r), np.random.randn(uy.r)
->>> total = ux.direct_sum(uy).squash_tails(np.concatenate([a_x, a_y]))      # the right legs closed with ones
+>>> total = ux.direct_sum(uy).squash_tails(np.concatenate([a_x, a_y]))    # the right legs closed with ones
 >>> total.tt_ranks.tolist()
 [1, 4, 4, 1]
 >>> bool(np.allclose(total.to_dense(), ux.to_dense(a_x) + uy.to_dense(a_y)))
 True
 
 ```
+
+Two T3s in one environment `a`, `b` are closed by `(a, a)` and `(b, b)`, and `k` elements of a stack, added by `direct_sum_stack`, by `np.tile(a, k)`. The difference is
+`x.direct_sum(-y)`. Squash a sum before truncating it, since a truncation approximates the tensor with its legs.
+
+`+`, `-` and `sum_stack` are ragged only. A sum that shares the legs keeps them and widens the bonds, and here a leg is as wide as the bonds. Nor does it go with cutting: done on
+two pieces of a chain and joined, it has cross terms, the first piece of `x` with the second of `y`.
