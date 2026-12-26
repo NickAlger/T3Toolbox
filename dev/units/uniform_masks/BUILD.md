@@ -69,7 +69,7 @@ changelog has its entry; this page and the unit's table are updated.
 | 2 legs | 2e: the uniform `allclose` closes with ones by default again; `__radd__`/`__rsub__` refuse like `+`; seam masks combine (the slots real in both) where `concatenate` refused; the table-driven tests of cutting and of legs untouched completed; `docs/boundary_legs.md`, the uniform part, read through as one page; CI's test-mode findings cleared; the whole suite once in test mode | done 2026-12-26, pushed | `99d6c3269`, `f9b5c3f5e`, `098074941`, `ef68d3047`, `97affa3d0`, `d91490798`, `d938c2664` | The whole run in test mode at `d91490798`: 3,063 passed, 3 failed (tests left over from 2d, then fixed and rerun alone); doctests, pages and docs check clean; `check-findings` clean. The `ut3_probe` finding was the matcher's fault (it knew an open right leg by the size name `r[d]`) and had also refused a valid `c` in the uniform probe transposes: fixed in `type_patterns.py` with no change to the language. **`098074941` (seams combine) goes against a recorded ruling of the maintainer and is undone in 2f: see the decisions.** | CI at `b60fca14f` (piece 2b): every test passed in both environments, and the run failed on three test-mode findings: `ut3_probe`'s return `Spec` with an open right leg (the matcher reads `real=(N[i],)` against the leg's axis); `ufv_empty_frame` ("the tool cannot ask a stated property", from `squashed if not legs`); `manifold._uniform_tensor` (deleted by 2c). |
 | 2 legs | 2f: the T3 of a tangent and `pushforward` are the two-block chain `[[L, H], [0, R]]` at every site, the left leg in the first block and the right leg in the second (end masks `mrL[0]⊕False`, `False⊕mrR[d]`); beside each producer, the same T3 on the point's legs and the chain's closing vectors; a seam whose masks differ is refused again (T3s, frames, base points, tangents, cotangents), and the maintainer's entry in `deferred_and_rejected.md` is back | done 2026-12-26, pushed | `db037392d`, `c43ad91c9`, `5cade83ed` | Verified by the orchestrator: 172 tests of legs, direct sums, widths and the uniform manifold pass; on a point with gappy legs 6 wide the chain is 12 wide with end masks as derived, an interior bond has both blocks real, the chain closed by `(a, 0)`, `(0, b)` and the T3 on the point's legs closed by padded `a`, `b` both equal `v.to_dense(a, b)` exactly, the default closing (ones on real slots) is `v.to_dense()`, and it is the tensor of `v`, not of `x + v`. The implementer's last `affected` run, `docs-check`, the hand-run tests and test mode on 11 files passed. The orchestrator's push of notes carried these commits to the remote before this check (a slip; nothing was wrong with them); CI on them: see the close. | The closing vectors are returned masked by the leg's mask (zeros at slots that are not real). |
 | 2 legs | 2g: where two masked legs of two objects meet, the same slots must be real in both (width is storage: compared on the common width; a real slot past the other's width is a mismatch): the open legs of `inner`, its gradient, sweep and Hessian, and of `allclose`; an ambient T3 and a frame in a projection; `transport`; a hint of the aligned augmented frame; the centers of a point at an augmented frame; the seams of `concatenate` | done 2026-12-26, pushed | `c5cf90b24`, `a4a478f49`, `fbe8e9de0`, `e5bf04496` | Verified by the orchestrator: 269 tests of legs, direct sums, widths, the uniform manifold, boundary arguments and the augmented frames pass; seen directly on a point with gappy legs 6 wide: `project_ambient(frame, v.to_ut3())` is refused (the message names both legs, the slots, both patterns, and `to_ut3_on_point_legs()`); the T3 on the point's legs, 12 wide, projected at the frame, 6 wide, returns `v` (1.6e-14); `inner` and `allclose` with open legs accept `x` and `x` widened by 3 and give the same value; legs with the same number of real slots at other slot numbers are refused when open and accepted when closed with ones; at a seam, differing real slots are refused, and two widths with the same real slots join at the wider width. The implementer's gate (`affected docs-check`): 1,032 passed, 1 failed (a test that projected `v.to_ut3()` at its own frame and checked only the shape; changed); hand-run tests 242 passed; test mode on ten files clean. The piece went through a detour (equal widths, built and withdrawn): see the decisions. | Rule R9 of the plan. The comparison is `ut3_masking.ut3_require_same_slots(mask_x, mask_y, leg_x, leg_y, who, hint='')`, internal. |
-| 2 legs | close: CI, the report, merge back | not started | | |
+| 2 legs | close | done 2026-12-26 | merged into `graded-messages` at the commit that adds `reports/STEP2.html` | CI at `1b669e60c` (piece 2g): the whole suite in both environments, the examples, the docs and the check of test-mode findings passed; so did the runs on 2e (`a2a43471f`) and 2f (`08218a1b5`). The report: `reports/STEP2.html`. One question in it is with the maintainer (`local_model` and a base point on other leg slots). |
 | 3 to 8 | | not started | | |
 
 ## Decisions during the build
@@ -147,28 +147,24 @@ CI). After any fix of your own, run `tools/run_gate.sh -n 4 affected`.
 
 ## Next action
 
-**Written for a session that starts after a compaction (2026-12-26, evening): this section is complete on its own.**
+**Written 2026-12-26, after step 2 closed. This section is complete on its own.**
 
-1. **Piece 2f is done and verified** (the state table). CI on its commits (`08218a1b5`) was running when this was written: read it with `gh run list --branch uniform-masks`.
-2. **Piece 2g is done and verified** (the state table). CI on its commits: read it with `gh run list --branch uniform-masks`.
-   One question from it is with the maintainer (`local_model` and a base point on other leg slots; see "What was learned").
-3. **The two models into the library** (the maintainer, 2026-12-26: "these mental models may be broadly useful to record
-   in the library itself and not just your memories. Perhaps CLAUDE.md in the architecture section, or perhaps in
-   docs/contributor?"). **DONE 2026-12-26: the section "Connecting cores and subnetworks" is in `CLAUDE.md`, in the maintainer's own words (his second draft, after "width as storage"). A contributor page with worked examples was not asked for.** History of the item: He asked for it in `CLAUDE.md`, framed around boundaries and how cores or subnetworks connect, short, as ideas to reason with and not rules, without the environment paragraph (already there). The orchestrator wrote it into the file before showing him, was stopped, and undid it: **nothing goes into `CLAUDE.md` until he approves the wording.** The second draft he has not yet answered is a section "Connecting cores and subnetworks" with two parts, "Do these two legs fit?" (arrows; pins) and "What should an operation do at the end of a chain?" (cut in two). The first note was: propose to him, before writing: one short paragraph in `CLAUDE.md` beside "A chain is a segment in
-   an environment" naming the two models and their tests, and a page in `docs/contributor/` (or a section of
-   `docs/boundary_legs.md`) with the tests, the oriented pins of frames, and the worked examples (the direct sum against
-   the shared-leg sum; the tangent's `[a, 0] [L, H; 0, R] ... [0; b]`; the re-based interior edge). CLAUDE.md is guidance
-   read by every agent: keep it to aims with reasons, and show him the wording.
-4. **Close step 2** as step 1 was closed: CI green on `uniform-masks` (tests in both environments AND the findings
-   check); `reports/STEP2.html` (model: `reports/STEP1.html`) with what was built piece by piece, what a user sees
-   (closing vectors `r` wide; `+`/`-`/`sum_stack` gone, `direct_sum` then `squash_tails`; the T3-SVD and retraction keep a
-   gappy leg in place; a fit works with a leg's slot anywhere; the tangent's chain and its two helper functions; seams and
-   meeting legs refused on a mask mismatch), the decisions the maintainer might have made differently, and the
-   orchestrator's three reversals (slot 0; the tangent's T3 on the point's legs; M3); then
-   `git branch -f graded-messages <the step's last commit> && git push origin graded-messages`; mark the step in this
-   page's table, in the unit's `README.md` and in `dev/HANDOFF.md`.
-5. **Then step 3** (functions of the chain, without masks): cut it into pieces from `steps/S3.md`; it is large and
-   mechanical; the engine losing its masks (P6 of the plan) is its one design piece.
+1. **A question is with the maintainer** (question 1 of `reports/STEP2.html`): should `local_model(x, base_point=p)`
+   refuse a `p` whose leg has its real slot at another slot than `x`'s? The orchestrator would refuse it with
+   `ut3_masking.ut3_require_same_slots`, as the optimizers already refuse such a start. If he says yes: a small piece (the
+   refusal, a test in `tests/test_uniform_legs.py`, the changelog), on `uniform-masks`.
+2. **Step 3** (functions of the chain, without masks: the plan's section 11 and `steps/S3.md`). Before briefing anyone:
+   bring `steps/S3.md` up to date against the code as step 2 left it (it was a first cut made with the plan), and cut the
+   step into pieces of one implementer each. It is large and mechanical; the engine losing its masks (P6 of the plan) is
+   its one design piece, and goes first or alone. Steps 3 to 6 are "plan, then build": tell the maintainer the cut before
+   starting, in a few lines.
+3. Rules for every brief, each broken once already: no width from the values of a mask (R4); no leg's slots moved, and no
+   refusal added so that a caller works (R6); **width is storage** where legs meet (compare on the common width; a real
+   slot past the other's width is a mismatch); anything that touches a ruling of the maintainer comes back as a question.
+4. Notes for later steps are in "What was learned while building" (the rows say which step). For step 7's naming pass:
+   `widened`, `narrowed`, `direct_sum_stack`, `to_ut3_on_point_legs`, `to_ut3_boundaries`, `pushforward_on_point_legs`,
+   `pushforward_boundaries`. For a later arc: the ragged `tv_to_t3` block order; U26 (`dev/units/leg_typing/`).
 
 Standing: commits on `uniform-masks` end with the two trailer lines of "Commits" above (the Claude-Session line of the
-session doing the work); implementers do not push; after any fix of your own run `tools/run_gate.sh -n 4 affected`.
+session doing the work); implementers do not push; before a push read `git log origin/uniform-masks..HEAD`; after any fix
+of your own run `tools/run_gate.sh -n 4 affected`; nothing goes into `CLAUDE.md` before the maintainer has seen the words.

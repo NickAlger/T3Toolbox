@@ -45,7 +45,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| Now | U25 The uniform layer with masks as data | being built since 2026-12-25 on the branch `uniform-masks`: step 1 (widths) merged; step 2 (legs) in progress; the state, piece by piece, is in the unit's `BUILD.md` | nothing | steps 1, 2, 7 with him; the others plan, then build | `units/uniform_masks/` |
+| Now | U25 The uniform layer with masks as data | being built since 2026-12-25 on the branch `uniform-masks`: steps 1 (widths) and 2 (legs) merged, each with a report in the unit's `reports/`; step 3 (functions of the chain) is next; the state, piece by piece, is in the unit's `BUILD.md` | nothing | steps 1, 2, 7 with him; the others plan, then build | `units/uniform_masks/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | After the straightforward units | U15 Shared factors: what "tied" promises | arithmetic and counts fixed 2026-12-23; the rest waits | nothing | plan, then build | `units/shared_factors/` |

@@ -29,7 +29,7 @@ masks until it says what "tied" promises).
 | Step | What | State |
 |---|---|---|
 | 1 | Widths never chosen from the values of a mask | done 2026-12-26 (`reports/STEP1.html`) |
-| 2 | Legs: the environment model on today's layer | started 2026-12-26 |
+| 2 | Legs: the environment model on today's layer | done 2026-12-26 (`reports/STEP2.html`) |
 | 3 | Functions of the chain, without masks | not started |
 | 4 | Masks as data in the functions that take them | not started |
 | 5 | The optimization layer | not started |
