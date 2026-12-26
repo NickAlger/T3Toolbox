@@ -7,39 +7,38 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
-- **A boundary leg of a uniform object is as wide as its bonds, slot `k` is component `k`, and no function moves the slots** (`docs/boundary_legs.md`,
-  "The uniform layer"). Legs and what closes them had the leg's number of real slots, and several functions reordered them.
-  - A closing vector (`left_boundary=`, `right_boundary=`, `incoming_left=`, `incoming_right=`) and each part of a `BoundaryMessage` have the padded width: `(r,)`, not
-    `(tt_ranks[0],)`. Entry `k` closes slot `k`; entries at slots that are not real are ignored. An `'open'` leg is an axis of length `r`, zero at those slots, in `to_dense` and
-    in the sampling functions, and so is the leg of a transpose's seed and what a piece sends. `'ones'` is as before. Of a uniform T3 made by `from_t3`, the vector
-    of the ragged T3 fits with anything appended, `np.pad(a, (0, r - len(a)))`; in general the real slots are listed in ascending order. A stack
+- **The uniform layer: a boundary leg is as wide as the bonds, and slot `k` of it is component `k` of what stands beyond it; the padded widths of a result do not depend on its
+  ranks.** What closes a leg had the leg's number of real slots, several functions reordered those slots or cut the arrays to the new ranks, and `+` shared the legs of its operands.
+  The rules and examples: `docs/boundary_legs.md`, "The uniform layer". What to write instead, for uniform `x` and `y`:
+
+  | Before | Now |
+  |---|---|
+  | a closing vector `a` of length `tt_ranks[0]` | one of length `r`, an entry for each slot; where `x` was made by `from_t3`, `np.pad(a, (0, x.r - len(a)))` |
+  | `x + y`, `x - y`, `sum([x, y])`: each raises `TypeError` now | `x.direct_sum(y)`, `x.direct_sum(-y)`, closed with ones by default |
+  | `x + y` in a known environment | `x.direct_sum(y).squash_tails(np.concatenate([a_x, a_y]), np.concatenate([b_x, b_y]))`, the operands' closing vectors joined end to end |
+  | `(x + y).t3svd(...)` | `x.direct_sum(y).squash_tails().t3svd(...)` |
+  | `x.sum_stack(axis)` | `x.direct_sum_stack(axis)` |
+  | `x.t3svd(...)[0]`, for its smaller arrays | the same, then `.narrowed(n=, r=)` |
+  | `UT3BasePoint.augmented` or `augmented_start` at ranks above the padded widths | widen the old point first, `x_old.widened(n=, r=)`; for `augmented`, `tucker_block=`, `tt_block=` also do |
+  | `ut3_add`, `ut3_sum_stack`, `ut3_pad_ranks` | `ut3_direct_sum`, `ut3_direct_sum_stack`, `ut3_widened` |
+  | `ut3_masking.ut3_end_slots` | removed; `np.flatnonzero` of an end mask |
+
+  - **What meets a leg is `r` wide**: a closing vector (`left_boundary=`, `right_boundary=`, `incoming_left=`, `incoming_right=`), each part of a `BoundaryMessage`, coming in or going
+    out, and an `'open'` leg, of a result or of a transpose's seed. Entries at slots that are not real are ignored, and zero in an open leg. `'ones'` is as before. A stack
     whose elements have legs of different sizes takes all of these, where a vector or an open leg was refused.
-  - Between two operands slot `k` meets slot `k`: `inner`, the backend's inner products and their derivatives, `project_ambient`, `transport`. They paired the `k`-th real slot of one with the
-    `k`-th of the other, and raised where the counts differed; a slot that is not real in both now adds nothing. `inner` with an open leg needs one width in both (`widened`), and a matrix
-    between two legs is `(r, r_other)`. `ut3_masking.ut3_end_slots` is removed.
-  - The T3 of a tangent (`utv_to_ut3`, `UT3Tangent.to_ut3`) and `pushforward` are on the point's legs, slot for slot: the end masks are the point's, followed by `False` up to
-    the doubled width. So such a chain can be projected or compared with the point as it is, and a closing vector of the point closes it with anything appended. The real slots of its left leg
-    (`to_ut3`) and of its right leg (`pushforward`) were in the second block of the doubled width.
-  - `t3svd`, `rank_adjustment_sweep`, `MANIFOLD.retract`, `uniform_minimal`, `ufv_compact_frame` and `ufv_aligned_augmented_frame`, and what is built on them, return the input's end
-    masks, gaps included. The interior bonds and the Tucker edges still come out with their real slots first. `t3svd` puts the singular values of a leg on its real slots, so `ss_tt` is
-    read through the masks at every bond. A fit or an `augmented_start` from a point whose legs have one real slot each, wherever it is, returns the end masks it was given; the zero
-    tensor's too. `narrowed` and `ufv_compact_frame` raise where a smaller width would cut a leg's real slot off.
-- **Uniform T3s are added by `direct_sum`; `+` and `-` between them raise `TypeError`, and `sum_stack` is `direct_sum_stack`.** A sum keeps the boundary legs and widens the bonds, and the
-  legs of a uniform T3 are as wide as its bonds. `x.direct_sum(y)` joins legs and masks end to end; closed with ones, the default, it is the sum. In a known environment close it with the
-  closing vectors of the operands joined end to end, `x.direct_sum(y).squash_tails(np.concatenate([a_x, a_y]), np.concatenate([b_x, b_y]))`, which leaves legs of size 1. The difference is
-  `x.direct_sum(-y)`. A sum about to be truncated is squashed first: `x.direct_sum(y).squash_tails().t3svd(...)`. In the backend `ut3_add` and `ut3_sum_stack` are removed for `ut3_direct_sum` and
-  `ut3_direct_sum_stack`. The ragged layer keeps `x + y`, `x - y` and `sum_stack`.
-- **`UniformTuckerTensorTrain.allclose` compares the tensors with their boundary legs open** by default, slot for slot, and needs both at one padded bond width: `x.widened(r=y.r).allclose(y)`. It closed them
-  with ones, as the ragged one does: `x.allclose(y, left_boundary='ones', right_boundary='ones')`.
-- **The uniform T3-SVD and rank-adjustment sweep keep the padded widths.** `UniformTuckerTensorTrain.t3svd` and `rank_adjustment_sweep`, `ut3svd` and
-  `ut3_rank_adjustment_sweep`, return arrays and masks at the input's `n` and `r`, and singular values of those lengths, zero past the ranks; they returned them cut
-  to the largest new rank. Only the masks say what the ranks are. `x.narrowed(n=, r=)` gives the smaller arrays. The functions built on them keep the widths too: the frame of
-  `ut3svd_orthogonal_representations`, the weights of `UT3Weights.from_ut3svd`, and the start of a uniform fit, whose ranks alone are reduced.
-- **The uniform augmented frame's padded widths are given, not computed from the ranks.** The new block of `UT3BasePoint.augmented` and `ufv_augmented_frame` is as
-  wide as the old one, or `tucker_block=` and `tt_block=` wide; it was as wide as the largest rank increase, and an increase that does not fit now raises. An
-  alignment pass (`UT3Tangent.align_augmented`, `utv_align_augmented_frame`) keeps its input's widths. A uniform `augmented_start` has the padded widths of `x_old`
-  in place of the target ranks', and refuses a target rank above them: `x_old.widened(n=, r=)` first.
-- **`ut3_operations.ut3_pad_ranks` is `ut3_widened`**; `n` and `r` may be left out.
+  - **Between two operands slot `k` meets slot `k`**, and one that is not real in both adds nothing: `inner`, the backend's inner products and their derivatives, `project_ambient`, `transport`. They
+    paired the `k`-th real slot of one with the `k`-th of the other, and raised where the counts differed. `inner` with an open leg needs one width in both (`widened`), and a matrix between
+    two legs is `(r, r_other)`. `concatenate`, of T3s, frames, base points, tangents and cotangents, joins pieces whose masks differ at a seam, where it raised: the joined bond has the slots real in both.
+  - **No function moves a leg's slots.** `t3svd`, `rank_adjustment_sweep`, `MANIFOLD.retract`, `uniform_minimal`, `ufv_compact_frame`, `ufv_aligned_augmented_frame`, and what is built on
+    them, return the input's end masks, gaps included; interior bonds and Tucker edges still come out with their real slots first. So the singular values `ss_tt` are read through the
+    masks at every bond. A fit or an `augmented_start` takes a start whose legs have one real slot each, wherever it is.
+  - **The T3 of a tangent (`UT3Tangent.to_ut3`, `utv_to_ut3`) and `pushforward` are on the point's legs**: the end masks are the point's, followed by `False` up to the doubled width, where the real slots
+    of one leg were in the second block. A closing vector of the point closes them with anything appended.
+  - **The T3-SVD and the rank-adjustment sweep keep the padded widths** `n` and `r`, and the singular values have those lengths, zero past the ranks; only the masks say what the ranks are. So do the
+    functions built on them: the frame of `ut3svd_orthogonal_representations`, the weights of `UT3Weights.from_ut3svd`, the start of a uniform fit.
+  - **The widths of an augmented frame are given.** The new block of `UT3BasePoint.augmented` and `ufv_augmented_frame` is as wide as the old one, or as `tucker_block=` and `tt_block=` say, and an
+    increase that does not fit raises; it was as wide as the largest increase. An alignment pass (`UT3Tangent.align_augmented`, `utv_align_augmented_frame`) keeps its input's widths, and a
+    uniform `augmented_start` those of `x_old`.
 - **A full weight has no sample axes.** It is one number per measured number of one sample, the same for every sample: `F + C + (N_i,)` for a probe, `F + C` for an
   apply, `C` for entries, in the batches, `sampling_variables` and the data metrics. Weights that differ from sample to sample are removed: rescale the sample instead,
   for an apply one of its vectors and its data by `s`, for a probe with `d >= 2` every vector by `s^(1/(d-1))` and its data by `s`
@@ -637,7 +636,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **`allclose` of T3s takes `left_boundary` and `right_boundary`**, for both operands, as `to_dense` does.
 - **A dense tensor or a number on the left of a T3**: `X + x`, `X - x`, `1.5 + x`, `1.5 - x`. Python's `sum(xx)` now runs and starts from
   the number 0, which adds 1 to every rank; `sum(xx[1:], xx[0])` does not.
-- **Uniform T3s padded to different mode widths `N`** have a `direct_sum`, an `inner` and a `ut3_weighted_inner`.
+- **Uniform T3s padded to different mode widths `N`** have a `direct_sum`, an `inner`, an `allclose` and a `ut3_weighted_inner`.
 - **On the uniform layer**: `direct_sum_stack(axis=)`; `size` and `data_size` of a T3, the real entries counted; `reverse`, `stack` and `unstack` of `UT3Weights`; `UT3Masks`
   at the top level.
 - **`safety.frames_equal` takes frames**, not only their raw arrays.
@@ -668,7 +667,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 - **The T3-SVD works at norms whose square is not representable**, above about `1e19` in float32 and `1e154` in float64. The uniform `t3svd` and `retract` returned nan
   there under jax, and raised `LinAlgError` in numpy; the ragged `t3svd` with `rtol` or `atol` kept the wrong ranks, also for small tensors, of norm
   below about `1e-20` in float32 and `1e-155` in float64. The norms inside `truncated_svd` and `pad_safe_svd` are now taken of the matrix divided by its largest entry.
-- **`x - y`, `allclose` and `norm` are right at norms whose square is not representable**, on both layers. In numpy, `x - y` could come out as the zero tensor and
+- **`allclose` and `norm`, on both layers, and the ragged `x - y` are right at norms whose square is not representable.** In numpy, `x - y` could come out as the zero tensor and
   `x.allclose(2 * x)` was `True` for a norm above about `1e19` in float32 and `1e154` in float64 (under jax also nan); `allclose` was also `True` for any two tensors of norm
   below about `1e-23` in float32 (`1e-19` under jax) and `1e-162` in float64, and `norm` returned inf or 0 there. The norms inside `t3_even_out`, `t3_norm` and their uniform twins are now taken
   of a core divided by its largest entry. `inner` and `norm` with `use_orthogonalization=False` returned nan or 0 for a tensor of ordinary norm with a very large and a very small core;
