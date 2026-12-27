@@ -24,14 +24,8 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   **U24** (`dev/units/performance_followups/`).
 - **In progress: U25, masks unbundled from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md`: one page, with the
   idea, how we work, and what is next. The plans of the two attempts before are in its `obsolete/` and `obsolete2/`, for looking things up and not to be worked from.
-  **In flight on 2026-12-27:** the first half of the frames piece (the functions that read a frame) is written and in the working tree, its wider check running; it is to be committed
-  when that passes. Three commits before it are not pushed.
-  **CI failed on `b0b331607`; fix these first** (`gh run view 52082964125 --log-failed`):
-  1. Test mode: `manifold._transport_uniform` states the padded mode width `N` of its two frames as one, and they may differ. `ManifoldGeometry.transport` states them as `Nv` and `N`.
-  2. Test mode: `utv_to_ut3` states `tied if shared_data`, and in some call the suite makes the returned Tucker cores are not. It has no `real=`, so the statement is about every slot. Find
-     the call before deciding whether the statement or the call is wrong.
-  3. One test fails under Python 3.9 with numpy 1.22 and jax 0.4.30, and passes on the newer versions: `tests/backend/test_uniform_augmented_frame.py::TestLoopAgainstRagged::test_zero_passes`, at oversampling 5.
-     It is not known whether this came with the branch's changes or is a rounding difference between versions.
+  **2026-12-27:** the first half of the frames piece (the functions that read a frame) and the fixes of the CI failures on `b0b331607` are committed. The second half (the functions that make a
+  frame or a uniform T3) is being worked through with the maintainer case by case, starting from `ut3_orthogonal_representations(cores, shape, masks) -> frame, frame_masks, centers`.
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
