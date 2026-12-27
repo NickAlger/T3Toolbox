@@ -271,7 +271,7 @@ class UT3ManifoldGeometry:
         through those of the T3 that ``p`` came from.
 
         It is a retraction of second order: ``p + v`` up to an error of size ``||v||^2``, whose part in the tangent space is of size ``||v||^3``
-        (:doc:`/contributor/retraction_order`). The smaller the smallest singular value of ``p``, the shorter the steps for which this shows. Where a singular
+        (:doc:`/retraction_order`). The smaller the smallest singular value of ``p``, the shorter the steps for which this shows. Where a singular
         value is zero that the ranks leave room for, as at a zero T3 or one padded with zeros to larger ranks, the result need not be near ``p + v`` even to
         first order.
 

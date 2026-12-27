@@ -1178,7 +1178,7 @@ class TestNoGaugePrecondition(unittest.TestCase):
 
 
 class TestTheOrderOfTheRetraction(unittest.TestCase):
-    """``docs/contributor/retraction_order.md``: ``retract(x, v) - (x + v)`` is ``O(|v|^2)`` and its part in the tangent space ``O(|v|^3)``, for minimal
+    """``docs/retraction_order.md``: ``retract(x, v) - (x + v)`` is ``O(|v|^2)`` and its part in the tangent space ``O(|v|^3)``, for minimal
     and for redundant ranks; neither at a singular value that is zero inside the minimal ranks. The tangent space is spanned densely here."""
 
     def errors(self, x, sizes, legs='ones'):

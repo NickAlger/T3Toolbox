@@ -546,7 +546,7 @@ class ManifoldGeometry:
         """The point ``x + v`` truncated back to ``x``'s ranks by the T3-SVD.
 
         A retraction of second order: ``x + v`` up to an error of size ``||v||^2``, whose part in the tangent space is of
-        size ``||v||^3`` (:doc:`/contributor/retraction_order`). The smaller the smallest singular value of ``x``, the
+        size ``||v||^3`` (:doc:`/retraction_order`). The smaller the smallest singular value of ``x``, the
         shorter the steps for which this shows. Where a singular value is zero that the ranks leave room for, as at a zero
         T3 or one padded with zeros to larger ranks, the result need not be near ``x + v`` even to first order.
 

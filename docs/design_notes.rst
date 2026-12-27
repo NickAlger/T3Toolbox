@@ -24,6 +24,7 @@ Core design
    weighting
    sharing
    numerical_contracts
+   retraction_order
    rank_continuation
    aligned_augmented_frame
    naming_conventions

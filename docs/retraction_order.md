@@ -1,7 +1,13 @@
-# Why the retraction is of second order
+# How accurate the retraction is
 
-For someone who relies on how closely `MANIFOLD.retract(p, v)` follows `p + v`: the exact Hessian does, and so does the
-trust region that predicts with it. The page proves the order, for minimal and for redundant ranks, and says where it fails.
+`MANIFOLD.retract(p, v)` is a retraction of second order, and redundant ranks do not change that. It means that
+
+- the new point is `p + v` up to an error of size `‖v‖²`;
+- the slope and the curvature of an objective along `t -> retract(p, t v)` are the Riemannian gradient and Hessian in the direction `v`. So an optimizer with
+  the exact Hessian predicts the decrease of a step correctly, and a trust region can rely on the prediction.
+
+It fails where a singular value is zero that the ranks leave room for, such as at the zero tensor or after padding with zeros to larger ranks: see
+[Where it fails](#where-it-fails). The rest of the page is the proof.
 
 **Claim.** Let `X` be a point, `T` its tangent space, and `Y(V)` the T3-SVD truncation of `X + V` to the ranks of the frame, for `V` in `T`. If every
 unfolding of `X` has the largest rank that the ranks of the frame allow, then for small `V`
@@ -47,4 +53,4 @@ The part of the error in `T`, on tensors of shape `(5, 6, 7)`:
 `tests/test_manifold.py::TestTheOrderOfTheRetraction` checks the three columns.
 
 **The shared retraction** truncates by the grouped T3-SVD, one basis for all modes of a group, which is not the nearest matrix for any one of them. The argument
-does not cover it. That it is of second order is measured ([`curvature_internals.md`](curvature_internals.md#shared-factors)).
+does not cover it. That it is of second order is measured ([`curvature_internals.md`](contributor/curvature_internals.md#shared-factors)).
