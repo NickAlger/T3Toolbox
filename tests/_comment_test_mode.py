@@ -268,15 +268,19 @@ def _ask_properties(function, spec: _Spec, stated, args, kwargs, result) -> None
                             if getattr(a.dtype, 'kind', '') == 'f'])           # what rounding in the answer is relative to
         flags = {'sharing': sharing, **values}
         at = {}                                      # frame letter -> the frame of an argument
+        call = [(p, values[name]) for name, c in spec.inputs.items() if name in values for p in c.patterns]
+        call += [(p, _element(result, c.target)) for c in spec.returns for p in c.patterns]
 
         def is_coordinates(comment):                 # a pair (V, H), by the names its signature gives the parts
-            return any(isinstance(p.body, Parts) and len(p.body.names) == 2 and not p.body.names[0].startswith('tucker_core')
+            return any(isinstance(p.body, Parts) and len(p.body.names) == 2 and not p.body.names[0].startswith(('tucker_core', 'tucker_supercore'))
                        for p in (comment.patterns if comment else ()))
 
         def has(word, x, comment):
             if word == 'tied' and isinstance(x, (tuple, list)) and is_coordinates(comment):
                 raise LookupError('tied coordinates are those their shared geometry leaves alone: ask with the base point')
-            if isinstance(x, (tuple, list)):         # raw data: the object it is
+            if isinstance(x, (tuple, list)):         # raw data: the object it is, on the slots that real= names
+                for p in comment.patterns if comment else ():
+                    x = _properties.with_its_masks(x, p, call, values.get('shape'))
                 frame = next((v for v in values.values() if isinstance(v, tuple)
                               and (len(v) == 6 or len(v) == 4 and isinstance(v[0], tuple))), None)
                 if word == 'gauged' and frame is None:

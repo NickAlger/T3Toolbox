@@ -475,6 +475,26 @@ def riesz(
 | `prefix masks` | a uniform object | on every Tucker edge and interior bond the real slots come first, and the padding after them. The two boundary legs may have their real slots anywhere (of a frame: `left[0]` and `right[d]`) |
 | `squashed` | a T3, a frame, a base point | both boundary legs have size 1, whichever slot that is on the uniform layer |
 
+**A property is about the slots that `real=` names.** Without `real=`, it is about every slot. So a function may take or return the cores and their
+masks as separate values, and still say that the cores are orthogonal: `real='(mq[i], mm[i], mq[i+1])'` names the masks, and the arrays with
+`value='mm'` and `value='mq'`, wherever they stand in the signature, are those masks.
+
+```python
+def ut3svd(...) -> Tuple[
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mm[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mq[i], mm[i], mq[i+1])')],
+        ],
+        Spec(properties='orthogonal(tt[d-1])')    # on the slots mm, mq
+    ],
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mm')],
+        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mq')],
+    ],
+    ...
+```
+
 `prefix masks` leaves the boundary legs out because their slots are not the library's to order. An interior edge is a basis that an
 SVD may choose, so a function can put its real slots first, and can ask for it. Slot `k` of a leg is component `k` of what the caller
 joins to it ([Boundary legs](boundary_legs.md)).

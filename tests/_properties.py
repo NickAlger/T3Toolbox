@@ -15,6 +15,7 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.uniform_tucker_tensor_train as ut3
 from t3toolbox.backend.algebra.ranks import compute_minimal_ranks
+from t3toolbox.backend.base.type_patterns import real_masks
 
 
 def as_object(data, frame=None):
@@ -45,6 +46,19 @@ def as_object(data, frame=None):
     if len(data) == 6:
         return ubv.UT3Frame(*data[:5], ubv.UT3FrameMasks(*data[5]))
     raise LookupError('data of %d parts: which object it is, is not known here' % len(data))
+
+
+def with_its_masks(x, pattern, call, shape=None):
+    """The raw T3 ``(tucker_supercore, tt_supercore)`` as the property of its signature means it: with the masks that ``real=`` in its ``pattern``
+    names, found in the ``call``, the pairs of a pattern and a value (``type_patterns.real_masks``). ``x`` as it is where ``real=`` names none,
+    or where it is not such a pair. Without ``shape`` every mode has the padded width."""
+    if getattr(pattern and pattern.body, 'names', None) != ('tucker_supercore', 'tt_supercore'):
+        return x
+    masks = real_masks(pattern, call)
+    if not masks:
+        return x
+    shape = (x[0].shape[-1],) * len(x[0]) if shape is None else tuple(shape)
+    return (*x, shape, (masks['tucker_supercore'][0], masks['tt_supercore'][0]))
 
 
 def elements(x) -> typ.List:

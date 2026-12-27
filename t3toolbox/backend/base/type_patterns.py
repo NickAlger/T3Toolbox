@@ -65,6 +65,7 @@ __all__ = [
     'signature_patterns',
     'class_pattern',
     'signature_statements',
+    'real_masks',
     'Statement',
     'Property',
     #
@@ -1014,7 +1015,8 @@ class Spec:
 #: likewise. ``tied``: tied within each sharing group, the Tucker factors of a point, or a vector. ``minimal ranks`` and
 #: ``prefix masks`` (the real slots of every Tucker edge and interior bond come first; the slots of the two boundary legs are the
 #: caller's, and not asked about) are read from shapes and masks, and so is ``squashed`` (both boundary legs have size 1, whichever
-#: slot that is): :py:func:`match_types` checks them. ``Spec(limitations=)`` has the same words.
+#: slot that is): :py:func:`match_types` checks them. A property is about the slots that ``real=`` names, and about every slot where
+#: there is no ``real=`` (:py:func:`real_masks`). ``Spec(limitations=)`` has the same words.
 PROPERTIES = ('orthonormal frame', 'orthogonal(tt[i])', 'orthogonal(tucker[i])', 'tied', 'gauged', 'minimal ranks',
               'prefix masks', 'squashed')
 
@@ -1178,6 +1180,53 @@ def _with_gaps(fields: typ.Sequence, sharing=None) -> typ.Optional[str]:
 # property -> (how a refusal says it, the function that says why an object has it not, or None)
 _STRUCTURAL = {'minimal ranks': ('have minimal ranks', _above_minimal), 'prefix masks': ('have prefix masks', _with_gaps),
                'squashed': ('be squashed', _wide_legs)}
+
+
+def real_masks(
+        pattern:  'TypePattern',                                    # of an object given as its arrays, such as a T3's supercores
+        call:     typ.Iterable[typ.Tuple['TypePattern', typ.Any]],  # the patterns of a call, each with its value; the masks are among them
+) -> typ.Dict[str, typ.Tuple]:                                      # array's name -> the mask on each of its last axes, None on a mode axis
+    """The masks that the ``real=`` of an object's arrays name, found by those names in the ``value=`` of the call's other arrays: which slots
+    a property of the object is about. Empty where no array has a ``real=``: the property is then about every slot. A named mask that is
+    not in the call raises ``LookupError``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from t3toolbox.backend.base.type_patterns import real_masks, tuple_pattern
+    >>> CORES = tuple_pattern(tucker_supercore='shape=(d,)+C+(n, N), real=(mn[i], N[i])',
+    ...                       tt_supercore='shape=(d,)+C+(r, n, r), real=(mr[i], mn[i], mr[i+1])')
+    >>> MASKS = tuple_pattern(tucker_edge_mask='HOST bool, shape=(d,)+C+(n,), value=mn', tt_edge_mask='HOST bool, shape=(d+1,)+C+(r,), value=mr')
+    >>> mn, mr = np.ones((3, 2), dtype=bool), np.ones((4, 5), dtype=bool)
+    >>> found = real_masks(CORES, [(MASKS, (mn, mr))])
+    >>> found['tucker_supercore'][0] is mn, found['tt_supercore'][0] is mr, found['tucker_supercore'][1]
+    (True, True, None)
+    """
+    def name(slots):                                     # mn[i] and mn[i+1] are of one mask; a joined mask by the names joined
+        return tuple(tuple(axis.name for axis in product) for product in slots.products) if isinstance(slots, Sum) else slots.name
+
+    def is_size(slots):                                  # N[i], or a literal
+        return isinstance(slots, Axis) and not str(slots.name).startswith('m')
+
+    masks = {}
+
+    def collect(pattern, value):
+        body = pattern.body
+        if isinstance(body, Parts) and isinstance(value, (tuple, list)) and len(value) == len(body.patterns):
+            for part, v in zip(body.patterns, value):
+                collect(part, v)
+        elif isinstance(body, Leaf) and body.mask is not None and getattr(body.mask, 'index', None) in (None, ('i', 0)):
+            masks.setdefault(name(body.mask), value)
+    for other, value in call:
+        collect(other, value)
+
+    found = {}
+    for part, p in zip(pattern.body.names, pattern.body.patterns) if isinstance(pattern.body, Parts) else ():
+        for slots in getattr(p.body, 'real', None) or ():
+            if not is_size(slots) and name(slots) not in masks:
+                raise LookupError('real= of %s names the mask %s, and no array of the call is it' % (part, name(slots)))
+            found.setdefault(part, []).append(None if is_size(slots) else masks[name(slots)])
+    return {part: tuple(on_axes) for part, on_axes in found.items()}
 
 
 def is_asked_for(p: Property, names: typ.Mapping[str, typ.Any], who: str, argument: str) -> bool:
