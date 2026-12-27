@@ -351,16 +351,16 @@ def oversampled_ranks(
         return (tuple(max(a, b) for a, b in zip(tucker_ranks, min_tucker)),
                 tuple(max(a, b) for a, b in zip(tt_ranks, min_tt)))
 
-    tucker_ranks = np.asarray(tucker_ranks)                           # HOST: ranks are static structure
-    tt_ranks = np.asarray(tt_ranks)
+    xnp = mask_numpy(tucker_ranks, tt_ranks)
+    tucker_ranks, tt_ranks = xnp.asarray(tucker_ranks), xnp.asarray(tt_ranks)
     if tucker_ranks.shape[1:] != tt_ranks.shape[1:]:                  # one a sequence, the other an array with a stack
         raise ValueError('oversampled_ranks: tucker_ranks has the shape %s and tt_ranks the shape %s; they share one '
                          'stack C, (d,)+C and (d+1,)+C.' % (tucker_ranks.shape, tt_ranks.shape))
 
     plus_tucker = tucker_ranks + p
-    plus_tt = np.concatenate([tt_ranks[:1], tt_ranks[1:-1] + p, tt_ranks[-1:]], axis=0)
+    plus_tt = xnp.concatenate([tt_ranks[:1], tt_ranks[1:-1] + p, tt_ranks[-1:]], axis=0)
     min_tucker, min_tt = compute_minimal_ranks(shape, plus_tucker, plus_tt, sharing=sharing)
-    return np.maximum(tucker_ranks, min_tucker), np.maximum(tt_ranks, min_tt)
+    return xnp.maximum(tucker_ranks, min_tucker), xnp.maximum(tt_ranks, min_tt)
 
 
 def _edge_condition_number(
@@ -836,6 +836,7 @@ def compute_manifold_dim(
     '''
     s = match_types(compute_manifold_dim, locals())
     sharing = None if sharing is None else tuple(sharing)
+    tucker_ranks, tt_ranks = host_masks((tucker_ranks, tt_ranks), 'compute_manifold_dim', 'ranks')              # the dimension is a Python integer
     if np.ndim(tucker_ranks) > 1:
         n, r = np.asarray(tucker_ranks), np.asarray(tt_ranks)
         dims = np.empty(n.shape[1:], dtype=int)
@@ -894,13 +895,15 @@ def has_minimal_ranks(
     (False, True)
     '''
     match_types(has_minimal_ranks, locals())
-    tucker, tt = np.array(tucker_ranks), np.asarray(tt_ranks)
-    tied = tucker.copy()
+    xnp = mask_numpy(tucker_ranks, tt_ranks)
+    tucker, tt = xnp.asarray(tucker_ranks), xnp.asarray(tt_ranks)
+    tied = tucker
     if sharing is not None:                 # the largest in each group: where they differ, one of them is not the minimal one
         for group in sharing_module.validate_sharing(tuple(sharing), shape):
-            tied[list(group)] = tucker[list(group)].max(axis=0)
+            for i in group:
+                tied = with_entry(tied, i, tucker[np.array(group)].max(axis=0))
     min_tucker, min_tt = compute_minimal_ranks(shape, tied, tt, sharing=sharing)
-    return np.all(tucker == min_tucker, axis=0) & np.all(tt == min_tt, axis=0)
+    return xnp.all(tucker == min_tucker, axis=0) & xnp.all(tt == min_tt, axis=0)
 
 
 def frame_has_minimal_ranks(
@@ -938,8 +941,9 @@ def frame_has_minimal_ranks(
     freshly rank-padded warm start legitimately sits below full shared rank).
     '''
     match_types(frame_has_minimal_ranks, locals())
-    down, up, left, right = (np.asarray(m) for m in (down_ranks, up_ranks, left_ranks, right_ranks))
-    ends = (right[0] == np.minimum(left[0], down[0] * right[1])) & (left[-1] == np.minimum(left[-2] * down[-1], right[-1]))
-    filled = np.all(up == np.minimum(down, left[:-1] * right[1:]), axis=0)                         # what each mode's TT core can fill
-    return (np.all(left[1:-1] == right[1:-1], axis=0) & ends & filled
-            & has_minimal_ranks(shape, down, np.concatenate([left[:-1], right[-1:]]), sharing=sharing))     # the tensors' TT ranks
+    xnp = mask_numpy(down_ranks, up_ranks, left_ranks, right_ranks)
+    down, up, left, right = (xnp.asarray(m) for m in (down_ranks, up_ranks, left_ranks, right_ranks))
+    ends = (right[0] == xnp.minimum(left[0], down[0] * right[1])) & (left[-1] == xnp.minimum(left[-2] * down[-1], right[-1]))
+    filled = xnp.all(up == xnp.minimum(down, left[:-1] * right[1:]), axis=0)                         # what each mode's TT core can fill
+    return (xnp.all(left[1:-1] == right[1:-1], axis=0) & ends & filled
+            & has_minimal_ranks(shape, down, xnp.concatenate([left[:-1], right[-1:]]), sharing=sharing))     # the tensors' TT ranks

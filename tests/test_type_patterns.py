@@ -376,8 +376,10 @@ class TestBodies(unittest.TestCase):
         self.assertEqual(jax.jit(lambda x, y: read(x, y) + 0)(a, b), 2)                    # no values to compare
         with self.assertRaisesRegex(ValueError, 'bool dtype'):
             jax.jit(read)(a.astype(int), b)
-        with self.assertRaises(ValueError):
-            jax.jit(read)(a, b[:, :2])
+        real = lambda x, mask: match_types('f', x=(x, 'shape=(d,)+(n,), real=(mn[i],)'), mask=(mask, pattern))['d']          # noqa: E731
+        self.assertEqual(jax.jit(lambda x, m: real(x, m) + 0)(np.zeros((2, 3)), a), 2)
+        with self.assertRaisesRegex(ValueError, 'width'):
+            jax.jit(real)(np.zeros((2, 3)), a[:, :2])
 
     def test_a_host_array_is_numpy_s_not_a_jax_array_concrete_or_traced(self):
         import jax

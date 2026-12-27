@@ -444,9 +444,14 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
 
     The methods from :py:meth:`direct_sum` on are those of the arrays, under the same names: ``masks.reverse()`` are the masks of ``x.reverse()``.
 
-    The masks are numpy arrays, also where the cores are jax arrays, and read-only copies of what was given. Two ``UT3Masks`` with the same entries are
-    equal and have one hash. So under ``jax.jit`` masks can be used from the enclosing scope or passed as a static argument (``static_argnums``), and
-    masks made anew with the same entries do not compile the function again.
+    **Under** ``jax.jit`` masks are data or constants, as you choose:
+
+    - Pass them as an argument, ``jax.jit(f)(x, masks)``, and one program serves all ranks at one set of padded widths. The values are not known inside, so
+      masks that do not fit are not noticed there.
+    - Use them from the enclosing scope, or as a static argument (``static_argnums``), and they are constants of the program. Masks made anew with the same
+      entries are equal, with one hash, and do not compile it again; other ranks do.
+
+    Masks given as numpy arrays are copied, and the copies cannot be written to. Masks on jax, as a compiled function returns them, stay there.
 
     Examples
     --------
@@ -470,12 +475,14 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
     tt_edge_mask:      Annotated[NDArray, Spec(tags='bool', shape='(d+1,)+C+(r,)', value='mr')]
 
     def __post_init__(self):
-        # Defensive READ-ONLY copies: the value key is cached on this frozen holder, so an aliased
-        # writeable caller array mutated in place would leave a stale jit cache key.
+        # Masks on jax, traced ones among them, stay as they are. Of others READ-ONLY copies: the value key is cached on this frozen
+        # holder, so an aliased writeable caller array mutated in place would leave a stale jit cache key.
         for _f in ('tucker_edge_mask', 'tt_edge_mask'):
-            _m = np.array(getattr(self, _f), copy=True)
-            _m.setflags(write=False)
-            object.__setattr__(self, _f, _m)
+            _m = getattr(self, _f)
+            if not common.is_jax_ndarray(_m):
+                _m = np.array(_m, copy=True)
+                _m.setflags(write=False)
+                object.__setattr__(self, _f, _m)
         self.validate()
 
     def validate(self) -> None:
@@ -2762,6 +2769,13 @@ if common.jax_available:
         UniformTuckerTensorTrain,
         lambda x: ((x.tucker_supercore, x.tt_supercore), (x.shape, x.masks)),
         lambda aux, children: UniformTuckerTensorTrain(children[0], children[1], aux[0], aux[1]),
+    )
+    # Masks by themselves are data, their arrays leaves: a function of (supercores, masks) is one program for every rank pattern. In
+    # the aux of the class above, and as a static argument, they are constants, a key by value.
+    jax.tree_util.register_pytree_node(
+        UT3Masks,
+        lambda m: (m.data, None),
+        lambda _, arrays: common._rebuilt(UT3Masks, arrays, dict(tucker_edge_mask=arrays[0], tt_edge_mask=arrays[1])),
     )
     # PackedVectors as a jax pytree: the array is the (traced) child; the mode sizes, a tuple of Python ints, are the
     # static aux_data (value-hashed: two objects of the same sizes are one compilation key, so a fit that draws a new

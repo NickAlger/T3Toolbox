@@ -2054,7 +2054,7 @@ def _read_leaf(argument, path, value, pattern: TypePattern, tags, forms, occurre
                                % (path, _describe(value), text))
             counts.append((leaf.length, whole.shape[0], whole.source))
             whole = whole._replace(shape=whole.shape[1:], uniform=whole.shape[0], leaf=leaf,
-                                   array=None if leaf.mask is None or _traced(value) else np.asarray(value))
+                                   array=None if leaf.mask is None else value)
         occurrences.append(whole)
         return
     if leaf.keyword == 'value':
@@ -2367,14 +2367,37 @@ def _bind_loose(loose, values) -> None:
     values.update({(name, None): entry for name, entry in together.items()})
 
 
+class _MaskAt(typ.NamedTuple):
+    """The mask of one edge, a row of an array of masks, read when it is asked for."""
+    array: typ.Any
+    mode: int
+
+    @property
+    def shape(self) -> typ.Tuple[int, ...]:
+        return tuple(self.array.shape[1:])
+
+    @property
+    def traced(self) -> bool:
+        return _traced(self.array)
+
+    @property
+    def values(self) -> np.ndarray:
+        return np.asarray(self.array)[self.mode]
+
+
 def _bind_masks(occurrences, values) -> typ.Dict:
     """Step 5, the masks: one name is one pattern of slots at each member, compared along the stacks they share. Returns
-    name -> {member: (the mask there, where it was read)}. A traced mask has no values to compare: of it the shape and the dtype are checked, no more."""
+    name -> {member: (the mask there, where it was read)}. The values are read only where there is something to compare them with, since
+    those of a mask on a GPU have to be waited for. A traced mask has none: of it the shape and the dtype are checked, no more."""
     def bind(entry, mode, mask, source):
         kept, known = known_masks.setdefault(entry.name, {}).setdefault(mode + entry.index[1], (mask, source))
-        differ(entry, mode, mask, source, kept, known)
+        if kept is not mask:
+            differ(entry, mode, mask, source, kept, known)
 
     def differ(entry, mode, mask, source, due, known):
+        if mask.traced or due.traced:                # their widths are compared as sizes
+            return
+        mask, due = mask.values, due.values
         try:
             equal = np.array_equal(*np.broadcast_arrays(mask, due))
         except ValueError:                           # of other widths
@@ -2386,21 +2409,23 @@ def _bind_masks(occurrences, values) -> typ.Dict:
                                                            isinstance(entry, Sum) else '', _slots(mask), source.path,
                                                            _slots(due), known.path))
 
-    known_masks, masks = {}, [o for o in occurrences if o.array is not None]
+    known_masks, masks = {}, [o for o in occurrences if o.leaf.mask is not None]
     for o in (o for o in masks if isinstance(o.leaf.mask, Axis)):
         for mode in range(o.uniform):
-            bind(o.leaf.mask, mode, o.array[mode], o.source)
+            bind(o.leaf.mask, mode, _MaskAt(o.array, mode), o.source)
     for o in (o for o in masks if isinstance(o.leaf.mask, Sum)):
         for mode in range(o.uniform):                # one of whose parts no argument shows is not compared
             parts = [[known_masks.get(a.name, {}).get(mode + a.index[1]) for a in p] for p in o.leaf.mask.products]
-            if all(part is not None for p in parts for part in p):
-                due = _joined([functools.reduce(_multiplied, [part[0] for part in p]) for p in parts])
-                differ(o.leaf.mask, mode, o.array[mode], o.source, due, parts[0][0][1])
+            if all(part is not None and not part[0].traced for p in parts for part in p):
+                due = _joined([functools.reduce(_multiplied, [part[0].values for part in p]) for p in parts])
+                differ(o.leaf.mask, mode, _MaskAt(o.array, mode), o.source, _MaskAt(due[None], 0), parts[0][0][1])
     for name, members in known_masks.items():        # mn[i] has n[i] real slots, where another argument shows the size n[i]
         for mode, (mask, source) in members.items():
             size, known = values.get((name[1:], mode), (None, None))
-            slots = int(mask.sum(axis=-1).max(initial=0))
-            if size is not None and size != slots:
+            if size is None or mask.traced:
+                continue
+            slots = int(mask.values.sum(axis=-1).max(initial=0))
+            if size != slots:
                 raise _Refusal(ValueError, (source.argument, known.argument), '%s and %s disagree on %s[%d]: the mask has %d '
                                'real slots, and %s[%d] = %d.' % (source.path, known.path, name[1:], mode, slots, name[1:],
                                                                  mode, size))

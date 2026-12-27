@@ -708,7 +708,9 @@ class ValueHashedMasks:
         # shape + dtype + bytes: the ONE key both __hash__ and __eq__ use, so the hash/eq contract
         # (a == b => hash(a) == hash(b)) holds BY CONSTRUCTION -- the old pair (bytes-based hash,
         # dtype-blind array_equal eq that also zip-truncated) could disagree.
-        return tuple((m.shape, m.dtype.str, m.tobytes()) for m in self.data)
+        if is_traced(self.data):
+            raise TypeError('%s: traced masks have no values, so they are not hashed or compared' % type(self).__name__)
+        return tuple((m.shape, m.dtype.str, m.tobytes()) for m in map(np.asarray, self.data))
 
     def __hash__(self) -> int:
         return hash(self._content_key)

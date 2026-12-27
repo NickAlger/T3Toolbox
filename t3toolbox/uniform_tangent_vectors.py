@@ -78,9 +78,9 @@ class UT3FrameMasks(common.ValueHashedMasks):
 
     The real slots need not come first. They may differ from element to element of the stack ``C``, and so may the ranks.
 
-    You rarely make one by hand: masks come with the frame, from :py:func:`~t3toolbox.uniform.tangent_vectors.orthogonal_representations` for one. The
-    arrays are numpy arrays even where the cores are jax arrays; they are copied, and cannot be written to. Two objects with the same entries are
-    equal and have one hash, so a function that jax compiled with masks as a static argument is not compiled again for equal ones.
+    You rarely make one by hand: masks come with the frame, from :py:func:`~t3toolbox.uniform.tangent_vectors.orthogonal_representations` for one. Under
+    ``jax.jit`` they are data as an argument, and constants from the enclosing scope, as :py:class:`~t3toolbox.uniform_tucker_tensor_train.UT3Masks` are.
+    Masks given as numpy arrays are copied, and cannot be written to; masks on jax stay there. Two objects with the same entries are equal and have one hash.
 
     Examples
     --------
@@ -99,12 +99,14 @@ class UT3FrameMasks(common.ValueHashedMasks):
     frame_right_mask:  Annotated[NDArray, Spec(tags='bool', shape='(d+1,)+C+(rR,)', value='mrR')]
 
     def __post_init__(self):
-        # Defensive READ-ONLY copies: the value key is cached on this frozen holder, so an aliased
-        # writeable caller array mutated in place would leave a stale jit cache key.
+        # Masks on jax, traced ones among them, stay as they are. Of others READ-ONLY copies: the value key is cached on this frozen
+        # holder, so an aliased writeable caller array mutated in place would leave a stale jit cache key.
         for _f in ('down_mask', 'up_mask', 'frame_left_mask', 'frame_right_mask'):
-            _m = np.array(getattr(self, _f), copy=True)
-            _m.setflags(write=False)
-            object.__setattr__(self, _f, _m)
+            _m = getattr(self, _f)
+            if not common.is_jax_ndarray(_m):
+                _m = np.array(_m, copy=True)
+                _m.setflags(write=False)
+                object.__setattr__(self, _f, _m)
         self.validate()
 
     def validate(self) -> None:
@@ -2670,6 +2672,11 @@ if common.jax_available:
     # UT3Frame as a jax pytree: the four supercores are the (traced) children; the static aux_data is (shape,
     # UT3FrameMasks), value-hashed, so a rebuilt but identical frame is the same jit cache key
     # (test_mask_rebuild_does_not_recompile). See docs/contributor/uniform_pytree_composition.md.
+    jax.tree_util.register_pytree_node(                # masks by themselves are data; in the aux of a class below, constants
+        UT3FrameMasks,
+        lambda m: (m.data, None),
+        lambda _, arrays: common._rebuilt(UT3FrameMasks, arrays, dict(zip(('down_mask', 'up_mask', 'frame_left_mask', 'frame_right_mask'), arrays))),
+    )
     jax.tree_util.register_pytree_node(
         UT3Frame,
         lambda x: ((x.down_tucker_supercore, x.up_tt_supercore,

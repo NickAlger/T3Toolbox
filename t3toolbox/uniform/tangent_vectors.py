@@ -1222,7 +1222,7 @@ def base_point_allclose(
 
 def _tensor_tt_ranks(masks):
     """The TT ranks of the tensors at a frame: those of the left basis at bonds ``0, ..., d-1``, of the right one at ``d``."""
-    return np.concatenate([masks.left_ranks[:-1], masks.right_ranks[-1:]])
+    return common.mask_numpy(masks.data).concatenate([masks.left_ranks[:-1], masks.right_ranks[-1:]])
 
 
 def frame_minimal_ranks(
