@@ -22,9 +22,9 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   the Cauchy length. Faults found and fixed: the retraction's loss of accuracy with the tensor's norm, a ragged fit with six modes,
   norms taken by squaring at extreme sizes, a finished model's arrays not freed under `use_jit`. What it left open is one unit,
   **U24** (`dev/units/performance_followups/`).
-- **In progress: U25, masks apart from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md` and then `t3toolbox/ut3.py`, which is the
+- **In progress: U25, masks apart from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md` and then the package `t3toolbox/ut3/`, which is the
   design. The backend and the uniform T3 are done; frames and tangents are next, beginning with a few examples talked through with the maintainer.
-  On 2026-12-27 CI was running on `c1a6ee16b`; the commits after it (sampling in `ut3.py`, notes) were not pushed, and the wider check had not been run on `ut3.py`, only its own tests.
+  On 2026-12-27 CI was running on `c1a6ee16b`; the commits after it (sampling in `ut3/`, its split into files, notes) were not pushed, and the wider check had not been run on `ut3/`, only its own tests.
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
