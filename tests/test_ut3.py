@@ -449,6 +449,77 @@ class TestTangents(unittest.TestCase):
             w = ut3.tangent_add(-u / 4.0, np.float64(2.0) * v, m)
             self.assert_close(dense_tangent(w, m, *ends), 2.0 * dense_tangent(v, m, *ends) - 0.25 * dense_tangent(u, m, *ends))
 
+    def ends(self):
+        """Random closing vectors, as the matrices of :py:func:`dense_tangent`."""
+        return self.rng.standard_normal((1, W_FRAME['L'])), self.rng.standard_normal((W_FRAME['R'], 1))
+
+    def test_the_methods_that_move_slots(self):
+        for v, m in self.cases():
+            C, K, k = v.frame.stack_shape, v.tangent_stack_shape, len(v.stack_shape)
+            A, B = self.ends()
+            T = dense_tangent(v, m, A, B)
+            w, w_m = v.reverse(), m.reverse()
+            self.assertEqual((w.frame.rL, w.frame.rR, w.shape), (v.frame.rR, v.frame.rL, v.shape[::-1]))
+            self.assert_close(dense_tangent(w, w_m, B.T, A.T), np.moveaxis(T, (k, k + 1, k + 2, k + 3, k + 4), (k + 4, k + 3, k + 2, k + 1, k)))
+            pieces = [(v.segment(*s), m.segment(*s)) for s in ((0, 1), (1, None))]
+            w, w_m = ut3.UT3TangentSupercores.concatenate([p for p, _ in pieces]), ut3.UT3FrameMasks.concatenate([p for _, p in pieces])
+            self.assert_close(dense_tangent(w, w_m, A, B), T)
+            self.assertEqual(w_m, m)
+            if C:
+                one, one_m = v.unstack()[1], m.unstack()[1]
+                self.assertEqual(one.stack_shape, K)
+                self.assert_close(dense_tangent(one, one_m, A, B), T.take(1, axis=len(K)))
+                self.assert_close(dense_tangent(ut3.UT3TangentSupercores.stack(v.unstack()), ut3.UT3FrameMasks.stack(m.unstack()), A, B), T)
+            if K:
+                self.assert_close(dense_tangent(v.unstack_tangents()[1] if len(K) == 1 else v.unstack_tangents()[1][0], m, A, B), T[1] if len(K) == 1 else T[1, 0])
+                self.assert_close(dense_tangent(ut3.stack_tangents(v.unstack_tangents(), m), m, A, B), T)
+                self.assert_close(dense_tangent(v.sum_tangents(), m, A, B), T.sum(axis=tuple(range(len(K)))))
+                self.assert_close(dense_tangent(v.sum_tangents(-1), m, A, B), T.sum(axis=len(K) - 1))
+            self.assertFalse(np.any(dense_tangent(ut3.UT3TangentSupercores.zeros(v.frame, K), m, A, B)))
+
+    def test_a_piece_fits_its_neighbour(self):
+        """The left piece of a vector, and the frame's right cores beyond it: a piece is the same kind of object, its legs open."""
+        v, m = random_tangent(self.rng)
+        A, B = self.ends()
+        left, left_m = v.segment(0, 2), m.segment(0, 2)
+        beyond = np.zeros((W_FRAME['R'], 1, SHAPE[2], 1))                      # what stands to the right of the cut: R[2] D[2] b
+        a, n, b = m.frame_right_mask[2], m.down_mask[2], m.frame_right_mask[3]
+        beyond[a, 0, :, 0] = np.einsum('anb,no,b->ao', v.frame.right_tt_supercore[2][np.ix_(a, n, b)], v.frame.down_tucker_supercore[2][n, :SHAPE[2]], B[b, 0])
+        T = np.einsum('pijb,bqkr->pijkr', dense_tangent(left, left_m, A, np.eye(W_FRAME['R'])), beyond)
+        in_the_last = ut3.UT3TangentSupercores(v.frame, tuple(np.where(np.arange(3).reshape((-1,) + (1,) * (X.ndim - 1)) < 2, X, 0.0) for X in v.coordinates))
+        self.assert_close(T, dense_tangent(in_the_last, m, A, B))
+
+    def test_what_a_stack_and_a_join_refuse(self):
+        v, m = random_tangent(self.rng, (2,), (3,))
+        g = ut3.UT3CotangentSupercores(v.frame, v.coordinates)
+        w, _ = random_tangent(self.rng, (2,), (3,))
+        with self.assertRaisesRegex(ValueError, 'stack_tangents: .*different frames'):
+            ut3.stack_tangents((v, w), m)
+        for call in (lambda: ut3.stack_tangents((v, g), m), lambda: ut3.UT3TangentSupercores.stack((v, g)), lambda: ut3.UT3TangentSupercores.concatenate((v, g))):
+            with self.assertRaisesRegex(TypeError, 'takes objects of this class; got a UT3Cotangent'):
+                call()
+        with self.assertRaisesRegex(ValueError, 'one shape and one N'):
+            ut3.UT3FrameSupercores.stack((v.frame, v.reverse().frame))
+        first, last = m.segment(0, 1), m.segment(1)
+        other = np.array(last.frame_right_mask)
+        other[0] = ~other[0]
+        with self.assertRaisesRegex(ValueError, 'right mask'):
+            ut3.UT3FrameMasks.concatenate([first, ut3.UT3FrameMasks(*last.data[:3], other)])
+        with self.assertRaisesRegex(TypeError, 'cotangent_add'):
+            g + g
+        self.assertTrue(all(np.array_equal(a, 3.0 * b) for a, b in zip(ut3.cotangent_add(g, 2.0 * g, m).coordinates, g.coordinates)))
+
+    def test_points(self):
+        x, x_m = random_t3(self.rng, stack=(2,))
+        p, m = ut3.orthogonal_representations(x, x_m)
+        a, b = self.rng.standard_normal((2, x.r))
+        tensor = lambda q, q_m, a=a, b=b: dense_tangent(q.as_tangent(), q_m, a[None], b[:, None])[..., 0, :, :, :, 0]
+        self.assert_close(tensor(p, m), dense(x, x_m, a, b))
+        self.assert_close(tensor(p.reverse(), m.reverse(), b, a), dense(x, x_m, a, b).transpose(0, 3, 2, 1))
+        self.assert_close(tensor(ut3.UT3BasePointSupercores.stack(p.unstack()), ut3.UT3FrameMasks.stack(m.unstack())), dense(x, x_m, a, b))
+        self.assert_close(tensor(ut3.UT3BasePointSupercores.concatenate([p.segment(0, 2), p.segment(2)]), m), dense(x, x_m, a, b))
+        self.assertEqual([r.tolist() for r in (m.down_ranks, m.up_ranks, m.left_ranks, m.right_ranks)], [M.sum(axis=-1).tolist() for M in m.data])
+
     def test_a_sum_is_at_one_frame(self):
         """The frames are compared at the slots in use, and there only."""
         u, m = random_tangent(self.rng, (2,), (3,))

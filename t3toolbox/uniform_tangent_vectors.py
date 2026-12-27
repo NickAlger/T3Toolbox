@@ -83,6 +83,77 @@ class UT3FrameMasks(common.ValueHashedMasks):
         """The four raw rank-mask arrays, ``(down_mask, up_mask, frame_left_mask, frame_right_mask)``."""
         return self.down_mask, self.up_mask, self.frame_left_mask, self.frame_right_mask
 
+    @ft.cached_property
+    def down_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]:
+        """The number of slots in use on each down edge."""
+        return self.down_mask.sum(axis=-1)
+
+    @ft.cached_property
+    def up_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d,)+C')]:
+        """The number of slots in use on each up edge."""
+        return self.up_mask.sum(axis=-1)
+
+    @ft.cached_property
+    def left_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]:
+        """The number of slots in use on each bond, in the left basis."""
+        return self.frame_left_mask.sum(axis=-1)
+
+    @ft.cached_property
+    def right_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', shape='(d+1,)+C')]:
+        """The number of slots in use on each bond, in the right basis."""
+        return self.frame_right_mask.sum(axis=-1)
+
+    @property
+    def stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='C')]:
+        """The stack ``C``; ``()`` if there is none."""
+        return self.down_mask.shape[1:-1]
+
+    # ---- each of these is the masks of the result of the method of its name on the arrays of a frame, or of what stands at it
+    def reverse(self) -> Annotated[
+        'UT3FrameMasks',
+        Spec(properties='squashed if self, prefix masks if self'),
+        Spec(name='down_mask',        tags='HOST bool', shape='(d,)+C+(mD,)',   value='mmD'),
+        Spec(name='up_mask',          tags='HOST bool', shape='(d,)+C+(mU,)',   value='mmU'),
+        Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(sL,)', value='msL'),
+        Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(sR,)', value='msR')
+    ]:  # mmD[i] = mnD[d-1-i], mmU[i] = mnU[d-1-i], msL[i] = mrR[d-i], msR[i] = mrL[d-i]
+        """The masks of ``frame.reverse()``: the sites and the bonds in the other order, left and right exchanged."""
+        return UT3FrameMasks(*masking.ufv_frame_reverse_masks(self.data))
+
+    def segment(
+            self,
+            start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
+            stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+    ) -> Annotated[
+        'UT3FrameMasks',
+        Spec(properties='prefix masks if self'),
+        Spec(name='down_mask',        tags='HOST bool', shape='(e,)+C+(mD,)',   value='mmD'),
+        Spec(name='up_mask',          tags='HOST bool', shape='(e,)+C+(mU,)',   value='mmU'),
+        Spec(name='frame_left_mask',  tags='HOST bool', shape='(e+1,)+C+(sL,)', value='msL'),
+        Spec(name='frame_right_mask', tags='HOST bool', shape='(e+1,)+C+(sR,)', value='msR')
+    ]:  # e = stop - start; mmD[i] = mnD[start+i], and so mmU, msL, msR
+        """The masks of ``frame.segment(start, stop)``: the down and up masks at its sites, the left and right masks at its bonds, one more."""
+        return UT3FrameMasks(*masking.ufv_segment_masks(self.data, start, stop))
+
+    @staticmethod
+    def concatenate(
+            pieces: Sequence['UT3FrameMasks'],  # in order, with one stack
+    ) -> 'UT3FrameMasks':
+        """The masks of the pieces joined, at their largest widths. At a seam two legs are joined, slot ``k`` with slot ``k``, so the same slots must be in
+        use in both, ``ValueError`` otherwise."""
+        return UT3FrameMasks(*masking.ufv_concatenate_masks([m.data for m in pieces]))
+
+    def unstack(self):  # a nested tuple shaped like C of UT3FrameMasks without a stack
+        """The masks of the elements of ``frame.unstack()``."""
+        return ut3._map_leaf_pairs(lambda masks, _: UT3FrameMasks(*masks), *(masking.ufv_unstack_masks(self.data),) * 2, len(self.stack_shape))
+
+    @staticmethod
+    def stack(
+            tree,  # a nested tuple of UT3FrameMasks, of one nD, nU, rL, rR
+    ) -> 'UT3FrameMasks':
+        """The inverse of :py:meth:`unstack`. The masks of the elements may differ, and so may their ranks."""
+        return UT3FrameMasks(*masking.ufv_stack_masks(stacking.apply_func_to_leaf_subtrees(tree, lambda m: m.data, None)))
+
 
 def _squashed(cls, frame, coordinates, left_boundary, right_boundary):
     """The object of class ``cls``, a base point or a tangent, with its boundary legs closed; its arrays are masked first."""
