@@ -343,8 +343,7 @@ def utv_to_ut3(
     block = lambda a, b, c, e: xnp.concatenate([xnp.concatenate([a, b], axis=-1),
                                                 xnp.concatenate([c, e], axis=-1)], axis=-3)
 
-    # One block form at every site. (The ragged tv_to_t3 orders its bond blocks the other way, [[R, 0], [H, L]]; it is to be brought to
-    # this order later.)
+    # One block form at every site.
     tucker_supercore = xnp.concatenate([D, tkv], axis=-2)                      # (d,)+ss+(nD+nU, N)
     at_D = block(L, ttv, Z(rR, nD, rL), R)                                     # (d,)+ss+(rL+rR, nD, rL+rR)
     at_V = block(Z(rL, nU, rL), U, Z(rR, nU, rL), Z(rR, nU, rR))               # (d,)+ss+(rL+rR, nU, rL+rR)

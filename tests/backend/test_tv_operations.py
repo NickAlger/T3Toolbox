@@ -93,6 +93,33 @@ class TestStackConverters(unittest.TestCase):
         self.assertIsInstance(v.unstack_frame(), bvf.T3Tangent)  # frontend: C=() unstack is the tangent
 
 
+class TestTheBlocksOfTheT3(unittest.TestCase):
+    def test_not_yet_passed_first(self):
+        """``[L, H; 0, R]`` at every site, as ``t3_pushforward`` and the uniform layer have it: ``L`` leads from first block to first block, ``R`` from
+        second to second, and nothing from second to first. The legs are the frame's. That the tensor is right is tested elsewhere, against the dense sum."""
+        rng = np.random.default_rng(0)
+        for d, K in ((1, ()), (2, ()), (4, ()), (3, (2,))):
+            N, r = (4, 5, 6, 3)[:d], ((2,) + (3, 4, 2)[:d - 1] + (3,))
+            nD, nU, rR = (2, 3, 2, 3)[:d], (3, 2, 4, 2)[:d], tuple(k + 1 for k in r[:-1]) + (3,)
+            draw = lambda *shapes: tuple(rng.standard_normal(s) for s in shapes)
+            D, V = draw(*zip(nD, N)), draw(*(K + s for s in zip(nU, N)))
+            U, L, R = draw(*zip(r[:-1], nU, rR[1:])), draw(*zip(r[:-1], nD, r[1:])), draw(*zip(rR[:-1], nD, rR[1:]))
+            H = draw(*(K + s for s in zip(r[:-1], nD, rR[1:])))
+            with self.subTest(d=d, K=K):
+                tucker, tt = tv.tv_to_t3((D, U, L, R), (V, H))
+                self.assertEqual([G.shape[-3] for G in tt] + [tt[-1].shape[-1]], [r[0]] + [a + b for a, b in zip(r[1:-1], rR[1:-1])] + [rR[-1]])
+                for i in range(d):
+                    a, b = (0 if i == 0 else r[i]), (0 if i == d - 1 else r[i + 1])         # where the second blocks begin
+                    G = tt[i]
+                    if i < d - 1:
+                        np.testing.assert_array_equal(G[..., :r[i], :nD[i], :b], np.broadcast_to(L[i], K + L[i].shape))
+                        self.assertFalse(G[..., :, nD[i]:, :b].any())
+                    if i > 0:
+                        self.assertFalse(G[..., a:, :nD[i], :b].any() or G[..., a:, nD[i]:, :].any())
+                        if i < d - 1:
+                            np.testing.assert_array_equal(G[..., a:, :nD[i], b:], np.broadcast_to(R[i], K + R[i].shape))
+
+
 class TestObliqueGaugeProjection(unittest.TestCase):
     """R4-15 / ``r4_03``: ``tv_oblique_gauge_projection`` is a projection onto the gauged subspace
     ALONG the vertical (pure-gauge) directions: it preserves the represented tangent, lands gauged,

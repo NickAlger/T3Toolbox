@@ -304,8 +304,10 @@ def tv_to_t3(
     Its ranks are doubled: ``n[i] = nD[i] + nU[i]`` (``nD[i] + nD[i]`` at a tied mode), and ``r[i] = rL[i] + rR[i]``
     for ``0 < i < d``, with ``r[0] = rL[0]`` and ``r[d] = rR[d]``.
 
-    The Tucker cores become ``[D_i; V_i / s]`` (stacked along the Tucker-rank axis); the TT cores form
-    the standard block-bidiagonal embedding, with ``H_i / s`` in the coordinate slots, and the last one is multiplied by ``s``.
+    The Tucker cores become ``[D_i; V_i / s]`` (stacked along the Tucker-rank axis); the TT cores are the blocks ``[L, H/s; 0, R]``,
+    and the last one is multiplied by ``s``. On a bond, the first block is "the varied core is not yet passed" and the second "passed", the order of
+    :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_pushforward` and of the uniform layer. The first core keeps its top row and the last its
+    right column, so the boundary legs are the frame's, and what closes the point closes the result.
     ``s`` is the size of the coordinates (a power of 2 near their largest entry, one for each tangent of the stack), so the blocks
     of a core have comparable sizes, and a truncation of the result is accurate whatever the norm of the tensor.
     Stack-aware. For the point plus the tangent, add ``Hc[d-1]`` to the last TT coordinate first.
@@ -369,54 +371,20 @@ def tv_to_t3(
             for ii in group[1:]:
                 x_tucker_cores[ii] = x_tucker_cores[group[0]]
 
-    if num_cores == 1:
-        H = tt_coordinates[0]
-        U = up_tt_cores[0]
-        G = xnp.concatenate([H, U], axis=-2)
-        return (x_tucker_cores[0],), (G * size[..., None, None, None],)
+    # Every site is [L, H; 0, R] at the slots of D and [0, U; 0, 0] at those of V. The first block of a bond: the varied core is not yet
+    # passed. The left leg is in the first block and the right leg in the second, so the first core keeps its top row and the last its right column.
+    def zeros(ii, a, n, b):
+        return xnp.zeros(KC + (a, n, b), dtype=up_tt_cores[ii].dtype)
 
     x_tt_cores = []
-
-    # First TT core.
-    H = tt_coordinates[0]
-    U = up_tt_cores[0]
-    L = left_tt_cores[0]
-    Z = xnp.zeros(KC + (rL[0], nV[0], rL[1]), dtype=U.dtype)
-    G_top = xnp.concatenate([H, L], axis=-1)
-    G_bot = xnp.concatenate([U, Z], axis=-1)
-    G = xnp.concatenate([G_top, G_bot], axis=-2)
-    x_tt_cores.append(G)
-
-    # Middle TT cores.
-    for ii in range(1, num_cores - 1):
-        L = left_tt_cores[ii]
-        R = right_tt_cores[ii]
-        U = up_tt_cores[ii]
-        H = tt_coordinates[ii]
-        Z001 = xnp.zeros(KC + (rR[ii], nD[ii], rL[ii + 1]), dtype=U.dtype)
-        Z100 = xnp.zeros(KC + (rR[ii], nV[ii], rR[ii + 1]), dtype=U.dtype)
-        Z101 = xnp.zeros(KC + (rR[ii], nV[ii], rL[ii + 1]), dtype=U.dtype)
-        Z111 = xnp.zeros(KC + (rL[ii], nV[ii], rL[ii + 1]), dtype=U.dtype)
-        G_top = xnp.concatenate([
-            xnp.concatenate([R, Z001], axis=-1),
-            xnp.concatenate([H, L], axis=-1),
-        ], axis=-3)
-        G_bot = xnp.concatenate([
-            xnp.concatenate([Z100, Z101], axis=-1),
-            xnp.concatenate([U, Z111], axis=-1),
-        ], axis=-3)
-        G = xnp.concatenate([G_top, G_bot], axis=-2)
-        x_tt_cores.append(G)
-
-    # Last TT core.
-    H = tt_coordinates[-1]
-    R = right_tt_cores[-1]
-    U = up_tt_cores[-1]
-    Z = xnp.zeros(KC + (rR[num_cores - 1], nV[num_cores - 1], rR[num_cores]), dtype=U.dtype)
-    G_top = xnp.concatenate([R, H], axis=-3)
-    G_bot = xnp.concatenate([Z, U], axis=-3)
-    G = xnp.concatenate([G_top, G_bot], axis=-2)
-    x_tt_cores.append(G * size[..., None, None, None])
+    for ii in range(num_cores):
+        L, R, U, H = left_tt_cores[ii], right_tt_cores[ii], up_tt_cores[ii], tt_coordinates[ii]
+        top    = [xnp.concatenate([L, zeros(ii, rL[ii], nV[ii], rL[ii + 1])], axis=-2), xnp.concatenate([H, U], axis=-2)]
+        bottom = [zeros(ii, rR[ii], nD[ii] + nV[ii], rL[ii + 1]),
+                  xnp.concatenate([R, zeros(ii, rR[ii], nV[ii], rR[ii + 1])], axis=-2)]
+        rows = [xnp.concatenate(row[1:] if ii == num_cores - 1 else row, axis=-1) for row in ((top,) if ii == 0 else (top, bottom))]
+        x_tt_cores.append(xnp.concatenate(rows, axis=-3))
+    x_tt_cores[-1] = x_tt_cores[-1] * size[..., None, None, None]
 
     return tuple(x_tucker_cores), tuple(x_tt_cores)
 

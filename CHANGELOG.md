@@ -40,6 +40,8 @@ All notable changes to T3Toolbox are documented here. The format follows
     each: the closing vectors (`UT3Tangent.to_ut3_boundaries`, `UniformTuckerTensorTrain.pushforward_boundaries`, `utv_to_ut3_boundaries`, `ut3_pushforward_boundaries`; the last two take the supercores of the frame or of the T3). With `'open'`
     they give the matrices `(I, 0)` and `(0, I)`, which join the chain to an object on the point's legs: `project_ambient` of a uniform T3 and `utv_project_ut3_onto_tangent_space` take them as
     `left_boundary=`, `right_boundary=`, new there.
+  - **The ragged T3 of a tangent (`T3Tangent.to_t3`, `tv_to_t3`) orders its bond blocks as the uniform one and `pushforward` do**, `[[L, H], [0, R]]`, where it had `[[R, 0], [H, L]]`. The tensor,
+    the ranks and the boundary legs are the same. Only code that reads the two blocks of an interior bond by position sees it.
   - **The T3-SVD and the rank-adjustment sweep keep the padded widths** `n` and `r`, and the singular values have those lengths; only the masks say what the ranks are. So do the
     functions built on them: the frame of `ut3svd_orthogonal_representations`, the weights of `UT3Weights.from_ut3svd`, the start of a uniform fit.
   - **The widths of an augmented frame are given.** The new block of `UT3BasePoint.augmented` and `ufv_augmented_frame` is as wide as the old one, or as `tucker_block=` and `tt_block=` say, and an
