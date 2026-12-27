@@ -464,12 +464,12 @@
     "orthogonal(tt[0]) if assume_orthogonal"
    ]
   },
-  "ut3:rank_adjustment_sweep": {
+  "ut3.tucker_tensor_train:rank_adjustment_sweep": {
    "x": [
     "tied if sharing"
    ]
   },
-  "ut3:t3svd": {
+  "ut3.tucker_tensor_train:t3svd": {
    "x": [
     "tied if sharing",
     "orthogonal(tt[0]) if assume_orthogonal"

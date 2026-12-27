@@ -35,6 +35,7 @@ Ten facts are pinned:
 import ast
 import importlib
 import importlib.util
+import os
 import pathlib
 import unittest
 
@@ -245,6 +246,24 @@ class TestImportGraph(unittest.TestCase):
             module = importlib.import_module(name)
             with self.subTest(module=name):
                 self.assertEqual([n for n in getattr(module, '__all__', ()) if not hasattr(module, n)], [])
+
+
+class TestTheUniformFrontend(unittest.TestCase):
+    """The files of ``t3toolbox.ut3`` stand in a line, the T3 first: each imports only from those before it, and ``__init__`` only gathers names."""
+    LINE = ('tucker_tensor_train', 'corewise_vectors')
+
+    def test_the_files_stand_in_a_line(self):
+        folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 't3toolbox', 'ut3')
+        self.assertEqual({name[:-3] for name in os.listdir(folder) if name.endswith('.py')}, {'__init__', *self.LINE})
+        for k, name in enumerate(self.LINE):
+            with open(os.path.join(folder, name + '.py'), encoding='utf-8') as f:
+                imported = [node for node in ast.walk(ast.parse(f.read())) if isinstance(node, (ast.Import, ast.ImportFrom))]
+            modules = {a.name for node in imported if isinstance(node, ast.Import) for a in node.names} | {
+                node.module for node in imported if isinstance(node, ast.ImportFrom)}
+            inside = {m.split('.')[-1] for m in modules if m and m.startswith('t3toolbox.ut3')}
+            self.assertLessEqual(inside, set(self.LINE[:k]), name)
+        with open(os.path.join(folder, '__init__.py'), encoding='utf-8') as f:
+            self.assertFalse([node for node in ast.parse(f.read()).body if isinstance(node, (ast.FunctionDef, ast.ClassDef))])
 
 
 if __name__ == '__main__':
