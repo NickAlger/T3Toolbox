@@ -25,13 +25,9 @@ For a conversation, one at a time; what seems right is said, and is only a sugge
 - ~~A uniform `share`~~, and `shared(...).base_point` tying by the mean: **left for the arc on shared factors**, `dev/units/shared_factors/README.md`.
 - ~~The order of `retract`~~ **Settled:** second order wherever no singular value is zero inside the minimal ranks, redundant ranks or not. Proved in `docs/retraction_order.md`; the docs that said first order are corrected.
 - ~~Older docs on the core space~~ **Settled:** Newton-CG runs there without a regularizer; the docstring of `COREWISE` and the table in `fitting_and_optimization.md` 2.4 say so.
-
-**Parked (2026-12-27)**, so that fitting and the optimizers come next. None of these blocks them:
-
-- **Comments in signatures are not on the documentation pages** where a signature has a `Spec` (`docs/conf.py`), nor in `help()`. The whole library writes facts there. Show them on the pages?
-- **Small fixes**: `==` on the new classes recommends `a.allclose(b)`, which they do not have; `print(masks)` prints both arrays; a tuple given as `index` is sent to a backend function where `np.stack` would do; a uniform T3 is loaded with messages that name the old classes; `import *` replaces Python's
-  `sum`, as numpy's does.
-- **Masks of the right widths and the wrong slots** give a wrong number without an error, `MANIFOLD.retract` with last step's masks among them. It follows from holding them apart; the docs say so. Is that enough?
+- ~~Comments in signatures are not on the documentation pages~~: **a unit of its own**, `dev/units/release_docs/README.md` item 10.
+- ~~Small fixes~~ **Done:** what `==` names, how masks print, an index given as a tuple, a ragged file given to `ut3.load`. `import *` replaces Python's `sum`, as before.
+- ~~Masks of the right widths and the wrong slots~~ **Settled:** nothing checks them. The caller holds the masks and answers for them; the docs say so.
 
 ## The larger ones
 

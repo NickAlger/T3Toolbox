@@ -61,11 +61,19 @@ If you notice yourself doing one of these, stop and step back to the idea at the
 
 ## What comes next, in this order
 
-1. **The smaller questions**: settled, or parked in `audit_2026-12-27/README.md`. Item 3 comes next.
+1. **The smaller questions**: settled (`audit_2026-12-27/README.md`). Item 3 comes next.
 2. **What to move and what to drop.** `audit_2026-12-27/old_against_new.md`, part 1, has every old name. Nothing is dropped, neither a function nor an option nor a test, without the maintainer's yes to that item. For each, it helps to say what it does, who uses it,
    and what you would do.
 3. **The rest of the implementation**: the augmented frames, fitting, the optimizers, the weights. The flagship is the manifold trust-region Newton-CG. This is where masks held apart should pay: one compiled program for every rank pattern. That needs masks that jax can trace, which today
    it cannot: they can be closed over or be static arguments. So this part is less mechanical than what came before; begin with an example of a fit whose ranks grow, as a user would write it.
+   Part of this arc is a **driver for rank continuation in `t3toolbox/experimental/`**: fit, propose larger ranks from the edges' condition numbers, warm start, fit again, all with one compiled program as long as the ranks fit the padded widths. It stays experimental until it has been used
+   enough to know when to raise the widths and by how much; then it moves into the library. What there is to start from:
+   - the proposal, `ranks.compute_continuation_ranks` and `TuckerTensorTrain.continuation_ranks`; both ragged, by design until now. It reads a rank from the length of a spectrum, so spectra padded to a width give wrong ranks: a uniform one has to take them with the masks;
+   - the loop: `examples/fit_varied_rank_tensor_newton_cg.py` (written out), `docs/rank_continuation.md` ("On the uniform layer": through ragged between levels), and `fit_rank_continuation_adaptive` in T3Polynomial, a downstream project that uses the recipe a lot: what it needs (selection by validation, options for each level, `padded_from=`,
+     sharing) is a good test of the driver;
+   - when to raise the widths: `dev/archive/performance_2026-12-25/IDEA_traced_masks_for_part2.md`, an analysis not yet measured: steps that shrink as the ranks grow, chosen so that the time wasted on padding is about the time spent compiling.
+   - **Wide boundary legs** (tried 2026-12-27): the proposal runs, and keeps the legs. But the condition number of a leg counts in the largest one, to which every edge is compared, though a leg never grows. A leg with one small component (1e-4) had condition number 1e4, and two edges of 190 then grew that are held when the legs are
+     left out. Leaving the legs out of the largest seems right; to be settled with the maintainer.
 4. **The tests**, once the new code is all there. Today's tests of the new package are weak where nobody looked: of 24 faults planted where a gap was expected they saw one, and the old tests saw all that they were tried on. So until then "the tests pass" says less than it sounds:
    check new work against the old code and against dense tensors. `audit_2026-12-27/tests.md` has the gaps and a proposal, an adapter that runs the old test files on the new code; look at it critically before relying on it, since a fault in it can hide one in the code.
 5. **Remove the old modules**, when all of this is good; the docs pages, which describe the old classes, with it.
