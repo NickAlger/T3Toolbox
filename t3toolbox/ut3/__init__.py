@@ -23,9 +23,11 @@ True
 """
 from t3toolbox.ut3.corewise_vectors import *
 from t3toolbox.ut3.corewise_vectors import __all__ as _corewise_vectors
+from t3toolbox.ut3.tangent_sampling import *
+from t3toolbox.ut3.tangent_sampling import __all__ as _tangent_sampling
 from t3toolbox.ut3.tangent_vectors import *
 from t3toolbox.ut3.tangent_vectors import __all__ as _tangent_vectors
 from t3toolbox.ut3.tucker_tensor_train import *
 from t3toolbox.ut3.tucker_tensor_train import __all__ as _tucker_tensor_train
 
-__all__ = _tucker_tensor_train + _corewise_vectors + _tangent_vectors
+__all__ = _tucker_tensor_train + _corewise_vectors + _tangent_vectors + _tangent_sampling

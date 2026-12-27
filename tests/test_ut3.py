@@ -291,6 +291,46 @@ class TestSampling(unittest.TestCase):
         difference = (dense(moved, m, a, b) - dense(x, m, a, b)) / s
         np.testing.assert_allclose(ut3.to_dense(*ut3.pushforward(x, v, m), *ut3.pushforward_boundaries(x, v, a, b)), difference, atol=1e-3)
 
+    def tangents(self, W=(2,)):
+        for (x, _, _, kinds), (C, K) in zip(self.cases(W), (((), ()), ((), (3,)), ((2,), (3,)), ((2, 3), (2, 2)))):
+            v, m = random_tangent(self.rng, C, K)
+            T = dense_tangent(v, m, np.ones((1, W_FRAME['L'])), np.ones((W_FRAME['R'], 1))).reshape(v.stack_shape + SHAPE)
+            yield v, m, T, kinds
+
+    def test_values_of_a_tangent(self):
+        for v, m, T, kinds in self.tangents():
+            for kind, (sample, of) in kinds.items():
+                self.assert_values(getattr(ut3, 'tangent_' + kind)(v, sample, m), of(T))
+                self.assert_values(getattr(ut3, 'tangent_' + kind)(ut3.tangent_apply_masks(v, m), sample, None), of(T))
+
+    def test_transposes_at_a_frame(self):
+        """``<J^T c, v> = <c, J v>`` for every coordinate of ``v``, gauged or not, one covector for all samples or one for each."""
+        for v, m, T, kinds in self.tangents():
+            for kind, (sample, _) in kinds.items():
+                Jv = getattr(ut3, 'tangent_' + kind)(v, sample, m)
+                c, transpose = self.random_value(Jv), getattr(ut3, 'tangent_%s_transpose' % kind)
+                np.testing.assert_allclose(ut3.cotangent_coordinate_dot(transpose(v.frame, sample, c, m), v, m), self.dot(c, Jv, 1), rtol=1e-7)
+                each = transpose(v.frame, sample, c, m, sum_over_samples=False)
+                over_W = ut3.UT3TangentSupercores(v.frame, tuple(np.stack([A] * 2, axis=1) for A in v.coordinates))
+                np.testing.assert_allclose(ut3.cotangent_coordinate_dot(each, over_W, m), self.dot(c, Jv, 0), rtol=1e-7)
+
+    def test_jets_and_open_legs_of_a_tangent(self):
+        v, m = random_tangent(self.rng)
+        u, order = ut3.to_t3tangent(v, m), (2,)
+        ww = [self.rng.standard_normal((3, 4, N)) for N in SHAPE]                       # a jet of three terms, W = (4,)
+        packed = ut3.PackedVectors.pack(ww, N=v.frame.N, order=order)
+        self.assert_values(ut3.tangent_probe(v, packed, m, order=order), u.probe(ww, order=order))
+        z = ut3.tangent_apply(v, packed, m, order=order, incoming_left='open')
+        np.testing.assert_allclose(z[..., m.frame_left_mask[0]], u.apply(ww, order=order, incoming_left='open'), rtol=1e-7)
+        self.assertTrue(np.all(z[..., ~m.frame_left_mask[0]] == 0.0))
+        c = self.rng.standard_normal(z.shape)
+        g = ut3.tangent_apply_transpose(v.frame, packed, c, m, order=order, incoming_left='open')
+        np.testing.assert_allclose(ut3.cotangent_coordinate_dot(g, v, m), np.sum(c * z), rtol=1e-7)
+        for call in (lambda: ut3.tangent_probe(v, packed, m, order=order, incoming_right='open'),
+                     lambda: ut3.tangent_probe_transpose(v.frame, packed, ut3.tangent_probe(v, packed, m, order=order), m, order=order, incoming_right='open')):
+            with self.assertRaisesRegex(ValueError, 'open'):
+                call()
+
 
 W_FRAME = dict(D=4, U=3, L=5, R=6)                                      # the padded widths of the edges
 
