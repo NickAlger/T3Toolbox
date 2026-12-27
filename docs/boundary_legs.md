@@ -483,7 +483,8 @@ left leg is `[a, 0]` and the right leg `[0, b]`, and at a bond where it is cut b
 it needs nothing special, since the end masks mark only the leg's own block.
 
 The environment is the point's, `a` and `b`. What differs is how an object is attached to it: a point directly, the chain of a tangent by the matrices `[I, 0]` and `[0, I]`, which take `a` to
-`(a, 0)` and `b` to `(0, b)`. One function gives both:
+`(a, 0)` and `b` to `(0, b)`. The ragged T3 of a tangent has the same blocks in the same order, but its end cores keep only the leg's own block, so `a` and `b` close it. For the tasks a user meets, with code:
+[How do I close the boundary legs of a tangent vector?](howdoi/closing_tangents.md) On the uniform layer one function gives both:
 
 | For a tangent `v`, and a corewise vector `w` at `x` | What it gives | When |
 |---|---|---|

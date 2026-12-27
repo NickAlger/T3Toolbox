@@ -168,6 +168,17 @@ and backend), and every section is a complete program you can download and run.
   the backend functions for [ragged](tangent_vectors.md#backend-ragged-frames-and-coordinates) or
   [uniform](tangent_vectors.md#backend-uniform-frames-and-coordinates) data
 
+**... close the boundary legs of a tangent vector, when the T3 is a piece of a larger network?** → [Closing tangents](closing_tangents.md)
+
+- [the dense tensor](closing_tangents.md#close-a-tangent-vector), or [samples](closing_tangents.md#sample-it-without-the-dense-tensor), for given closing vectors
+- [the derivative when the closing vectors change too](closing_tangents.md#when-the-closing-vectors-change-too)
+- [inner products and projections for the closed tensor](closing_tangents.md#inner-products-and-projections-for-the-closed-tensor)
+- [split a tangent vector into two pieces](closing_tangents.md#split-a-tangent-vector-into-two-pieces)
+- [close the T3 of a uniform tangent vector](closing_tangents.md#uniform-tangent-vectors): `(a, 0)` and `(0, b)`
+- [tell which block order other code uses, and convert](closing_tangents.md#use-code-from-elsewhere)
+- do it with the backend functions, [ragged](closing_tangents.md#backend-ragged-frames-and-coordinates) or
+  [uniform](closing_tangents.md#backend-uniform-frames-and-coordinates)
+
 **... weight a Tucker tensor train or a tangent vector?** → [Weights](weights.md)
 
 - [see what an edge weight does to a T3](weights.md#what-a-weight-does), and take
@@ -290,6 +301,7 @@ Orthogonalizing <orthogonalize>
 Modes <modes>
 Stacking <stacking>
 Tangent vectors <tangent_vectors>
+Closing tangents <closing_tangents>
 Weights <weights>
 Shared factors <shared_factors>
 NumPy and JAX <numpy_jax>

@@ -873,6 +873,8 @@ True
 
 - [How do I do arithmetic with Tucker tensor trains?](arithmetic.md#tangent-vectors): adding,
   scaling, inner products and norms of tangent vectors.
+- [How do I close the boundary legs of a tangent vector?](closing_tangents.md): for a T3 that is a
+  piece of a larger network, with first or last TT rank above 1.
 - [How do I work with stacked objects?](stacking.md#stacked-tangent-vectors): the frame stack `C`
   and the tangent stack `K`.
 - [How do I turn the numerical safety checks on and off?](safety.md): what each operation checks, and
