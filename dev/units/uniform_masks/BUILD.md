@@ -8,25 +8,25 @@ never to learn what to build.
 
 ## Next action
 
-1. **The build is paused** (the maintainer, 2026-12-26). The stopping point is the commit `b0d2f211b` (the algebra
-   carries the shape), verified and pushed. No piece is started, and nothing the audit found is fixed, until he has
-   answered.
-2. **The rewrite of the plans is done**: `STATEMENT.md` (seven principles), `PLAN.html`, this page, `README.md`, and
-   the step pages `steps/S3.md` to `S8.md`. The earlier pages are in `obsolete/`.
-3. **With the maintainer:**
-   - `reports/AUDIT.html` (26 findings; `AUDIT.md` behind it), with the order the builder would fix things in, and two
-     questions: who masks between backend calls (the builder: the caller, before any backend call that needs masked
-     input, said once in the backend's docs), and whether `fit_variables` is the backend or a caller that holds masks
-     (the builder: a caller; "the backend" of principle 3 is the algebra and the sampling folders).
-   - `PLAN.html`, section 7: the open issues, 27 of them, each with what the builder would do. The ones that are his:
-     20 (six backend functions take masks their computation does not need), 21 (may a function that takes masks depend
-     on junk it is handed), 22 (the two layers' frames at the zero tensor part), 14 (in which modes real slots are
-     compared), 16 (how masks travel through the optimizers), 6 (one family of functions for both layers).
-4. **When he has answered:** put his answers into `STATEMENT.md` as principles or as rows of what follows (not as a
-   log), close the issues they settle in `PLAN.html`, bring the step pages in line where an answer changes a piece, and
-   resume. The first pieces, in the audit page's order: one small piece for the two wrong answers (`local_model`; a
-   concrete jax index of `entries`), the text that is false today and the leftovers; then the tests that require zeros
-   in junk slots; then step 3's remaining pieces as `steps/S3.md` cuts them.
+**The build has resumed.** The maintainer has read the statement and the plan, settled issues 1 to 18, and asked the
+builder to continue while he is away. Issues 19 to 29 of `PLAN.html`, section 7, wait for him (28 and 29 are the two
+questions of the audit); none of them stops step 3. The stopping point before the audit was the commit `b0d2f211b`.
+
+The queue, one implementer at a time, in this order. Each brief points at "The standing part of a brief" below, at
+`STATEMENT.md`, and at the findings of `reports/AUDIT.md` it names (that file cites the statement's earlier lettered
+rules: read its findings for where and what, and the statement for why).
+
+| Piece | What | From |
+|---|---|---|
+| 3x1, small fixes | `local_model(x, base_point=p)` refuses a `p` whose boundary leg has other real slots than `x`'s, with `ut3_require_same_slots`, and a test. An `entries` index that is a concrete jax array is checked as a numpy one is, **only if that stays simple; if it starts to need decisions, leave it out and say so**. The text that is false today, and the leftovers. | Audit findings 1, 2, 14 (its first contradiction), 15, 16 (the two false pages), 17, 19, 20, 22; `steps/S3.md` piece 6 |
+| 3x2, junk | The tests and helpers that require zeros in junk slots compare real entries instead; docstrings that promise zeros lose the clause; the two docs pages that require a finite fill say that nan or inf there is the caller's. No code is added to zero anything. | Audit findings 11, 12, 13; principle 7 |
+| 3x3, returns | A backend function of the supercores returns its arrays alone when the shape is the one it was given, and a shape only when it made one; a direction, a gradient or a Hessian shaped like the supercores is a bare pair; the two functions that give a chain's closing vectors take widths and no masks. Applied to everything step 3 has built. | The statement, "In both layers", the row on returns; audit findings 9, 23. **The builder's reading of the ruling was put to the maintainer for confirmation; if he has answered otherwise, follow his answer.** |
+| then | `steps/S3.md`, its pieces 1 to 5 and 7, as that page cuts them (piece 6 is in 3x1). | |
+
+After each piece: verify (its tests rerun, the new behaviour seen directly, `git show --stat`), list what is unpushed,
+push by commit id, read CI, update the state table below, brief the next. When the maintainer answers issues 19 to 29:
+put each answer into `STATEMENT.md` or the step page it belongs to, as a statement of the design with its reason, and
+remove the issue from the plan's list.
 
 ## How the build is run
 
