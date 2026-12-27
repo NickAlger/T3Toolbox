@@ -1126,6 +1126,27 @@ class TestAFitLeavesTheSlotOfALeg(unittest.TestCase):
                 self.assert_same_tensor(y, fit(x.squash_tails(), use_jit=True)[0], 1e-2)            # float32
                 np.testing.assert_array_equal(ends(y), ends(x))
 
+    def test_a_given_base_point_is_on_the_legs_of_its_point(self):
+        """``local_model`` takes a base point with the point's real slot on each leg, here not slot 0, at any width; and refuses one that is the
+        same tensor closed with ones with a leg in another slot, also in unsafe mode."""
+        x = one_slot_legs(True)                                           # its legs are in the slots 2 and 3
+        model = lambda y: fitting.local_model(t3m.MANIFOLD, self.batch, x, base_point=t3m.MANIFOLD.base_point(y))
+        want = float(fitting.local_model(t3m.MANIFOLD, self.batch, x).objective_value)
+        for y in (x, x.widened(r=x.r + 2)):
+            np.testing.assert_allclose(float(model(y).objective_value), want, rtol=1e-10)
+        for slots_at, leg in (((1, 3), 'left'), ((2, 0), 'right')):
+            y = with_ends(x, *(np.arange(x.r) == k for k in slots_at))
+            tt = np.array(y.tt_supercore)
+            tt[0, slots_at[0]], tt[-1, ..., slots_at[1]] = x.tt_supercore[0, 2], x.tt_supercore[-1, ..., 3]
+            y = ut3.UniformTuckerTensorTrain(y.tucker_supercore, tt, y.shape, y.masks)
+            self.assert_same_tensor(y, x, 1e-12)
+            with self.subTest(leg=leg):
+                message = r"local_model: .* of the base point's frame and the %s leg of the point do not fit" % leg
+                with self.assertRaisesRegex(ValueError, message):
+                    model(y)
+                with safety.unsafe(), self.assertRaisesRegex(ValueError, message):
+                    model(y)
+
     def test_the_frame_at_the_zero_tensor(self):
         """Its real blocks are the ragged one's, on the template's own slots, legs of any size."""
         points = [one_slot_legs(False)] + [uniform(name, tied=False).t3svd()[0] for name in ('wide', 'one slot', 'one mode', 'two modes')]

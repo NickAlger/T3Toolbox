@@ -82,6 +82,7 @@ import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.tv_operations as tv_operations
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.algebra.ranks as ranks
@@ -1159,10 +1160,15 @@ def check_given_base_point(
     point's cores (``fv_point_cores``) represent ``x``, and on a shared geometry that the frame's down cores are tied
     under the geometry's sharing. Skipped in unsafe mode and under a jax trace. Before them, always, the parse of the
     frame, the centers and the point against one another (structural: a frame of other mode sizes, or of another
-    stack, is not a frame of ``x``).'''
+    stack, is not a frame of ``x``); and on the uniform layer that the boundary legs of the frame have the real slots of
+    ``x``'s, slot by slot.'''
     match_types(check_given_base_point, locals(), who=who)
     uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
     data = frame.data
+    if uniform:
+        (_, _, left, right), (_, bonds) = data[5], x.masks.data
+        for name, leg, side, end in (('left[0]', left[0], 'left', bonds[0]), ('right[d]', right[-1], 'right', bonds[-1])):
+            ut3_masking.ut3_require_same_slots(leg, end, "%s of the base point's frame" % name, 'the %s leg of the point' % side, who)
     arrays = data[:4] if uniform else data[0]
     if not safety.checks_active(*arrays):
         return
@@ -1305,8 +1311,9 @@ def local_model(
     :py:class:`~t3toolbox.tangent_vectors.T3BasePoint` or
     :py:class:`~t3toolbox.uniform_tangent_vectors.UT3BasePoint`) (:py:func:`check_given_base_point`: orthonormal,
     consistent, tied on a shared
-    geometry, representing ``x``), then calls the
-    backend :py:func:`~t3toolbox.backend.optimization.fitting.local_model`. The model keeps the user's point: no reduction to
+    geometry, representing ``x``; and in every mode, on the uniform layer, that its boundary legs have the real slots of
+    ``x``'s), then calls the backend
+    :py:func:`~t3toolbox.backend.optimization.fitting.local_model`. The model keeps the user's point: no reduction to
     minimal ranks (the tangents the user builds live at its frame). A shared geometry ties ``x``'s factors first, as
     its ``frame`` does. A uniform manifold model is built from the frame (``from_frame``), so a non-minimal ``x``
     works (D5). ``base_point=`` is for a manifold geometry; on a corewise one the base point is the point itself, and
