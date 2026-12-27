@@ -14,13 +14,23 @@ were acted on were checked, the rest are to be checked before use.
 `adapter/bundled.py` gives the new arrays and masks the interface of the old classes, so that an old test file runs on the new code with other imports. In the trial 854 of 943 tests passed, and none failed on a number.
 `tests.md` says what the others failed on, and proposes to run the old files on both layers in this way. The adapter is a trial, not reviewed.
 
-## For the maintainer to decide
+## The smaller questions
 
-- What to move, what to drop: `old_against_new.md`, part 1. Without an equivalent: saving frames, points and vectors; augmented frames; stacking, `allclose` and conversion of core-space vectors and covectors.
-- The tests: the adapter, or another way.
-- Transposes leave numbers in slots that are not in use; the old ones cleared them. No public function clears them for a covector.
-- `base_point_consistency_residual` divides by `max(1, norm)`, so it is absolute for a small point.
-- One term: the glossary says "real slot", the package "slot in use".
-- A uniform `share`: tying by the mean, as `shared(...).base_point` does, changes a tensor whose factors are unrelated altogether.
-- Older docs say that `retract` is of first order above minimal ranks (it is of second order, measured), and that Newton in the core space needs a regularizer (conjugate gradients do not).
-- `==` on the new classes recommends a method they do not have; `print(masks)` prints both arrays; a refused tuple of indices points to a backend function where `np.stack` would do.
+For a conversation, one at a time; what seems right is said, and is only a suggestion.
+
+- **Numbers in slots that are not in use.** Transposes and Hessians leave them there; the old ones cleared them. It fits "nothing is promised about those slots", but a user who gives the raw arrays to optax or scipy sees them, up to the size of the real entries. No public function clears
+  them for a covector (`tangent_apply_masks` takes vectors). One such function, or clearing them again, would settle it.
+- **One term.** The glossary and the old code say "real slot", the package "slot in use".
+- **`base_point_consistency_residual`** divides by `max(1, norm)`, in the old code too: a point of norm 1e-4 with centers half too large gives 5e-5. A relative one needs a rule for the zero point.
+- **A uniform `share`.** `shared(...).base_point` ties factors by their mean, which gives another tensor altogether if they are unrelated. The ragged layer has `TuckerTensorTrain.share` for that.
+- **Older docs that are wrong.** `retract` is of second order above minimal ranks too (measured twice, not proved; it fails where a singular value inside the ranks is zero), and the ragged and old docstrings say first order. In the core space only a method that factors or inverts the Hessian needs a
+  regularizer: `docs/numerical_contracts.md`, `docs/fitting_and_optimization.md` 2.4, `t3toolbox/manifold.py`.
+- **Comments in signatures are not on the documentation pages** where a signature has a `Spec` (`docs/conf.py`), nor in `help()`. The whole library writes facts there. Show them on the pages?
+- **Small fixes**: `==` on the new classes recommends `a.allclose(b)`, which they do not have; `print(masks)` prints both arrays; a tuple given as `index` is sent to a backend function where `np.stack` would do; a uniform T3 is loaded with messages that name the old classes; `import *` replaces Python's
+  `sum`, as numpy's does.
+- **Masks of the right widths and the wrong slots** give a wrong number without an error, `MANIFOLD.retract` with last step's masks among them. It follows from holding them apart; the docs say so. Is that enough?
+
+## The larger ones
+
+- **What to move, what to drop**: `old_against_new.md`, part 1. Without an equivalent: saving frames, points and vectors; augmented frames; stacking, `allclose` and conversion of core-space vectors and covectors; unit covectors, `random_orthogonal_like`, `has_numerically_minimal_ranks`; `zero_padding=` of `randn`.
+- **The tests**: the adapter, or another way. After the rest of the code is in.

@@ -56,10 +56,21 @@ If you notice yourself doing one of these, stop and step back to the idea at the
 - **`safety.check_numerical_properties` finds masks that are another argument**, by the names in the signature. So a function states what it needs of the numbers beside its argument, and checks it in one line.
 - **The geometries are done**: `uniform/manifold.py`, with `MANIFOLD`, `COREWISE` and `shared(...)`. `tests/test_ut3_manifold.py` has a trust-region Newton-CG and gradient descent, each written once and run on all four; a good place to see how it
   all is used. The flagship optimizer is the manifold trust-region Newton-CG, so what serves its inner loop matters most: many products and inner products at one frame, through one set of masks.
-- **The new package was compared with the old modules** (`audit_2026-12-27/README.md`): its types, checks and docstrings were put right. Two things are open, and come before the old modules can go: which functions to move and which to
-  drop, each with the maintainer's yes, and the tests, which today protect the new code much less than the old. The old modules stay until then.
-- **After that: fitting and the optimizers**, with the augmented frames, which only they use; then moving the callers and removing the old classes; letting jax trace the masks; the docs pages, which describe the old classes. The way that worked so far: take one
-  operation, write how a user would call it, talk about it with the maintainer, go to the next; after a few, the pattern is plain. Draft and run code early.
+- **The new package was compared with the old modules** (`audit_2026-12-27/README.md`), and its types, checks and docstrings were put right. It had been written beside the old modules and not made from them, so what nobody thought to carry over was lost
+  without anyone deciding it. That is the thing to avoid from here on: **start from the old function**, its signature, checks, docstring and tests, and let each departure from it have a reason.
+
+## What comes next, in this order
+
+1. **The smaller questions**, one at a time with the maintainer: the list in `audit_2026-12-27/README.md`. Each is a short conversation; several are a few lines of code.
+2. **What to move and what to drop.** `audit_2026-12-27/old_against_new.md`, part 1, has every old name. Nothing is dropped, neither a function nor an option nor a test, without the maintainer's yes to that item. For each, it helps to say what it does, who uses it,
+   and what you would do.
+3. **The rest of the implementation**: the augmented frames, fitting, the optimizers, the weights. The flagship is the manifold trust-region Newton-CG. This is where masks held apart should pay: one compiled program for every rank pattern. That needs masks that jax can trace, which today
+   it cannot: they can be closed over or be static arguments. So this part is less mechanical than what came before; begin with an example of a fit whose ranks grow, as a user would write it.
+4. **The tests**, once the new code is all there. Today's tests of the new package are weak where nobody looked: of 24 faults planted where a gap was expected they saw one, and the old tests saw all that they were tried on. So until then "the tests pass" says less than it sounds:
+   check new work against the old code and against dense tensors. `audit_2026-12-27/tests.md` has the gaps and a proposal, an adapter that runs the old test files on the new code; look at it critically before relying on it, since a fault in it can hide one in the code.
+5. **Remove the old modules**, when all of this is good; the docs pages, which describe the old classes, with it.
+
+The way that has worked: take one operation, write how a user would call it, talk about it with the maintainer, go to the next; after a few, the pattern is plain. Draft and run code early. Where the maintainer asks for thinking and not for building, do not build.
 
 ## Practical
 
@@ -68,6 +79,9 @@ If you notice yourself doing one of these, stop and step back to the idea at the
 - What the wider check does not choose, to run by hand: `tests/test_what_functions_ask.py` (run as a script it rewrites its list), `test_comment_checks.py` (`python tools/signature_comments.py write-check-findings`, then give the new entries
   a reason), `test_signature_comment_ratchet.py`, `test_ragged_twins.py`, `test_howdoi.py`, `tools/check_signature_columns.py`.
 - Whether the signatures are true: `T3TOOLBOX_TYPE_TEST_MODE=<empty folder> pytest <files>`, then `python tools/signature_comments.py check-findings <folder>`.
+- Before changing a helper, look for its callers in the whole library, private ones too: `safety._require_tied` is called by `fitting.py`, and a change to it broke fits that the tests chosen by hand did not run. For a change in `safety.py`, `type_patterns.py` or `backend/`, run
+  `tests/test_fitting.py` and `tests/test_oracle_sweep.py` (8 minutes) as well, or the wider check.
+- The package is imported as `ut3`: `import t3toolbox.uniform as ut3`. Its tests are `tests/test_ut3.py` and `tests/test_ut3_manifold.py`; `UT3Masks`, `UT3FrameMasks` and `PackedVectors` are still defined in the old modules, which use them too.
 - `scripts/`: `rep.py` replaces exact strings and counts them, `gen.py` writes signature tables with straight columns, `codemod.py` rewrites calls by parsing the code.
 - `tests/_masking_caller.py` and `tests/_frames_as_data.py` help tests that hold a frame as one tuple.
 - `obsolete/`, `obsolete2/`: good derivations and measurements, for looking up one thing. They do not say what to do.

@@ -22,9 +22,10 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   the Cauchy length. Faults found and fixed: the retraction's loss of accuracy with the tensor's norm, a ragged fit with six modes,
   norms taken by squaring at extreme sizes, a finished model's arrays not freed under `use_jit`. What it left open is one unit,
   **U24** (`dev/units/performance_followups/`).
-- **In progress: U25, masks apart from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md` and then the package `t3toolbox/uniform/`, which is the
-  design. The backend, the uniform T3, frames, points, tangent vectors, covectors and the geometries are done; next, the open points of the audit below, with the maintainer; then fitting and the optimizers.
-  The package `t3toolbox/uniform/` stands beside the old uniform modules, and an audit compared the two: `dev/units/uniform_masks/audit_2026-12-27/README.md` says what was done and what is open (what to move, what to drop, the tests).
+- **In progress: U25, masks apart from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md` (the idea, where it stands, what comes next and in what order), then the package `t3toolbox/uniform/`, which is the design.
+  Done: the backend; the uniform T3, frames, points, tangent vectors, covectors, the core space, sampling and the geometries, with their documentation. The old uniform modules stand beside the package, and the rest of the library uses them.
+  Next: the smaller questions of the audit; what to move and what to drop, each with the maintainer's yes; then augmented frames, fitting and the optimizers; then the tests; then the old modules go.
+  On 2026-12-27: CI was running on `acf503064`, the fixes from the audit. The commits after it change docstrings and notes only, and were not pushed, since a push cancels the run before it. Look at the result (`gh run list --branch uniform-masks`), then push.
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
@@ -44,7 +45,7 @@ independent work); **a ruling / a decision, then a list**; **a list** (independe
 
 | When | Unit | State | Waits on | Session | Page |
 |---|---|---|---|---|---|
-| Now | U25 The uniform layer: masks apart from supercores | in progress on `uniform-masks`; backend, uniform T3, frames, tangents and geometries done, fitting next | nothing | in conversation with him | `units/uniform_masks/` |
+| Now | U25 The uniform layer: masks apart from supercores | in progress on `uniform-masks`; the new package `t3toolbox/uniform/` done and documented but for fitting; open questions of the audit next | nothing | in conversation with him | `units/uniform_masks/` |
 | When he chooses | U12 The optimizers after the mini-arc | not planned; one item agreed | nothing | plan, then build | `units/optimizers/` |
 | When he chooses | U17 Rewrites toward the mathematics | mechanical part done 2026-12-22; the rewrites wait on sketches | nothing | sketches shown, then a list | `units/readability/` |
 | After the straightforward units | U15 Shared factors: what "tied" promises | arithmetic and counts fixed 2026-12-23; the rest waits | nothing | plan, then build | `units/shared_factors/` |
