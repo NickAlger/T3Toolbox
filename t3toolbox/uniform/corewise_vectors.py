@@ -79,8 +79,8 @@ if common.jax_available:
     import jax
 
 __all__ = [
-    'UT3CorewiseTangentSupercores', 'UT3CorewiseCotangentSupercores', 'coordinate_dot', 'coordinate_norm', 'pair',
-    'from_t3corewisetangent', 'pushforward', 'pushforward_boundaries', 'entries_corewise_tangent',
+    'UT3CorewiseTangentSupercores', 'UT3CorewiseCotangentSupercores', 'corewise_apply_masks', 'coordinate_dot',
+    'coordinate_norm', 'pair', 'from_t3corewisetangent', 'pushforward', 'pushforward_boundaries', 'entries_corewise_tangent',
     'apply_corewise_tangent', 'probe_corewise_tangent', 'entries_corewise_transpose', 'apply_corewise_transpose',
     'probe_corewise_transpose', 'entries_corewise_hessian', 'apply_corewise_hessian', 'probe_corewise_hessian',
 ]
@@ -243,8 +243,9 @@ class UT3CorewiseCotangentSupercores(_CorewiseCoordinates):
     The transposes, such as :py:func:`apply_corewise_transpose`, give covectors, and ``ut3.COREWISE.riesz(g, masks)`` the vector that represents one, the
     gradient. A covector has no tensor.
 
-    What the arrays hold at the slots that are not in use is arbitrary, also in a result of the library. The functions here, which take the masks, leave
-    it out; a norm of the raw arrays, as a general optimizer may take it, counts it.
+    What the arrays hold at the slots that are not in use is arbitrary, also in a result of the library, and two arrays that differ only there are the same
+    covector. An optimizer from elsewhere that takes norms or dots of the raw arrays, as line searches and BFGS do, would count it: give that one the
+    vector, masked, ``corewise_apply_masks(ut3.COREWISE.riesz(g, masks), masks)`` (:py:func:`corewise_apply_masks`).
 
     Examples
     --------
@@ -280,6 +281,49 @@ def _masks_over_the_stack(u, masks):
 def _dot(u, v, masks) -> Annotated[NDArray, Spec(shape='S')]:
     """The dot of the entries in use, per stack element."""
     return utv_operations.utv_corewise_inner(u.coordinates, v.coordinates, u.shape, _masks_over_the_stack(u, masks), len(u.stack_shape))
+
+
+def corewise_apply_masks(
+        v: Annotated[
+            UT3CorewiseTangentSupercores,
+            Spec(name='coordinates.dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+            Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+            Spec(name='shape',          value='(N[0],...,N[d-1])')
+        ],
+        masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
+) -> Annotated[
+    UT3CorewiseTangentSupercores,
+    Spec(name='coordinates.dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+    Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+    Spec(name='shape',          value='(N[0],...,N[d-1])')
+]:
+    """The same vector of the core space with zeros in all the padding: at the rank slots that are not in use, and past the mode sizes.
+
+    No function here needs it first. It is for an optimizer from elsewhere that takes norms or dots of the raw arrays, as line searches and BFGS do: they
+    would count the padding, and the steps would go wrong. One that treats each entry by itself, such as Adam, does not need it.
+
+    On the manifold it is :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_apply_masks`.
+
+    Examples
+    --------
+    The gradient of ``1/2 ||apply(x, ww) - y||^2`` in the cores, as arrays for another library:
+
+    >>> import numpy as np
+    >>> import t3toolbox.uniform as ut3
+    >>> np.random.seed(0)
+    >>> x, masks = ut3.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> ww, y = ut3.PackedVectors.pack([np.random.randn(20, N) for N in x.shape]), np.random.randn(20)
+    >>> g = ut3.apply_corewise_transpose(x, ww, ut3.apply(x, ww, masks) - y, masks)          # the derivative, a covector
+    >>> v = ut3.COREWISE.riesz(g, masks)                                                     # the gradient, a vector
+    >>> dB, dG = ut3.corewise_apply_masks(v, masks).coordinates
+    >>> raw_norm = lambda arrays: np.sqrt(sum(np.sum(A ** 2) for A in arrays))
+    >>> print([bool(np.isclose(raw_norm(arrays), ut3.coordinate_norm(v, masks))) for arrays in (v.coordinates, (dB, dG))])
+    [False, True]
+    """
+    match_types(corewise_apply_masks, locals())
+    if masks is None:
+        masks = _given(UT3Supercores(*v.coordinates, v.shape), None)               # every slot, over the whole stack K+C
+    return v._like(ut3_masking.ut3_apply_masks(v.coordinates, v.shape, masks.data))
 
 
 def coordinate_dot(
@@ -748,8 +792,9 @@ def apply_corewise_transpose(
     - ``ww``, ``order``, ``compiled`` and the closing of the legs are as in ``apply``. A leg that is open is an axis of ``c``, and is contracted. Of a
       ``BoundaryMessage`` only the ``plain`` part is read.
 
-    The arrays of the result hold arbitrary numbers at the slots that are not in use (:py:class:`UT3CorewiseCotangentSupercores`). The derivative on the
-    manifold is :py:func:`~t3toolbox.uniform.tangent_sampling.tangent_apply_transpose`; :doc:`/transposes` compares the two.
+    The arrays of the result hold arbitrary numbers at the slots that are not in use. For raw arrays without them, take ``ut3.COREWISE.riesz``, then
+    :py:func:`corewise_apply_masks`. The derivative on the manifold is
+    :py:func:`~t3toolbox.uniform.tangent_sampling.tangent_apply_transpose`; :doc:`/transposes` compares the two.
 
     Examples
     --------

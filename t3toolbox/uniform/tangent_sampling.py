@@ -295,7 +295,8 @@ def tangent_apply_transpose(
       Of a ``BoundaryMessage`` only the ``plain`` part is read.
 
     The coordinates of the result hold arbitrary numbers at the slots that are not in use: a norm of the raw arrays counts them, the functions that take
-    the masks do not. The derivative in the cores is :py:func:`~t3toolbox.uniform.corewise_vectors.apply_corewise_transpose`; :doc:`/transposes` compares
+    the masks do not. For raw arrays without them, take ``ut3.MANIFOLD.riesz``, then
+    :py:func:`~t3toolbox.uniform.tangent_vectors.tangent_apply_masks`. The derivative in the cores is :py:func:`~t3toolbox.uniform.corewise_vectors.apply_corewise_transpose`; :doc:`/transposes` compares
     the two.
 
     Examples

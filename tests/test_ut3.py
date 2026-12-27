@@ -833,6 +833,31 @@ class TestCorewiseVectors(unittest.TestCase):
         everything = sum((a * b * r[:, None]).sum(axis=(0,) + tuple(range(3, a.ndim))) for a, b, r in zip(self.u.coordinates, self.v.coordinates, real_modes))
         np.testing.assert_allclose(ut3.coordinate_dot(self.u, self.v, None), everything, rtol=1e-10)
 
+    def test_apply_masks(self):
+        """Zeros exactly at the slots that are not in use, for a stack K at a stack of points of different ranks, and the entries in use untouched."""
+        v = self.v
+        out = ut3.corewise_apply_masks(v, self.m)
+        self.assertIsInstance(out, ut3.UT3CorewiseTangentSupercores)
+        mn, mr = self.m.data
+        for i, N in enumerate(self.x.shape):
+            for k in range(3):
+                for c in range(2):
+                    modes = np.arange(self.x.N) < N
+                    for A, B, legs in ((out.coordinates[0], v.coordinates[0], (mn[i, c], modes)), (out.coordinates[1], v.coordinates[1], (mr[i, c], mn[i, c], mr[i + 1, c]))):
+                        used = np.zeros(A[i, k, c].shape, dtype=bool)
+                        used[np.ix_(*legs)] = True
+                        self.assertFalse(np.array_equal(A[i, k, c], B[i, k, c]))                 # there was junk
+                        np.testing.assert_array_equal(A[i, k, c], np.where(used, B[i, k, c], 0.0))
+        dB, dG = ut3.corewise_apply_masks(v, None).coordinates                                   # None: the ranks fill the widths; the modes do not
+        np.testing.assert_array_equal(dG, v.coordinates[1])
+        for i, N in enumerate(self.x.shape):
+            np.testing.assert_array_equal(dB[i, ..., :N], v.coordinates[0][i, ..., :N])
+            self.assertTrue(np.all(dB[i, ..., N:] == 0.0))
+        with self.assertRaisesRegex(TypeError, 'UT3CorewiseTangentSupercores'):
+            ut3.corewise_apply_masks(ut3.UT3CorewiseCotangentSupercores(v.coordinates, v.shape), self.m)
+        with self.assertRaises(ValueError):
+            ut3.corewise_apply_masks(v, self.m.widened(self.x.n + 1, self.x.r))
+
     def test_from_a_ragged_vector(self):
         a = t3t.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1))
         v = t3t.COREWISE.randn(a)

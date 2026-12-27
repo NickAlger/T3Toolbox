@@ -18,8 +18,8 @@ were acted on were checked, the rest are to be checked before use.
 
 For a conversation, one at a time; what seems right is said, and is only a suggestion.
 
-- **Numbers in slots that are not in use.** Transposes and Hessians leave them there; the old ones cleared them. It fits "nothing is promised about those slots", but a user who gives the raw arrays to optax or scipy sees them, up to the size of the real entries. No public function clears
-  them for a covector (`tangent_apply_masks` takes vectors). One such function, or clearing them again, would settle it.
+- ~~Numbers in slots that are not in use.~~ **Settled:** they stay, in derivatives too. They reach nothing in the library, and do not build up over steps, since the gradient does not see the padding of `x`. They matter only to outside code that takes dots or norms of raw arrays (scipy's BFGS did worse with them);
+  that caller takes `riesz` and masks the vector, with `tangent_apply_masks` or the new `corewise_apply_masks`.
 - **One term.** The glossary and the old code say "real slot", the package "slot in use".
 - **`base_point_consistency_residual`** divides by `max(1, norm)`, in the old code too: a point of norm 1e-4 with centers half too large gives 5e-5. A relative one needs a rule for the zero point.
 - **A uniform `share`.** `shared(...).base_point` ties factors by their mean, which gives another tensor altogether if they are unrelated. The ragged layer has `TuckerTensorTrain.share` for that.

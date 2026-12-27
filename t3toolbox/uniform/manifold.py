@@ -869,7 +869,7 @@ class UT3CorewiseGeometry(_Sharing):
         Spec(name='shape',          value='(N[0],...,N[d-1])')
     ]:
         """The vector that represents the covector ``g``: ``inner(riesz(g), v) = pair(g, v)`` for every ``v``. Of a derivative it is the gradient. It has the
-        same arrays.
+        same arrays, with what they hold at the slots that are not in use; :py:func:`~t3toolbox.uniform.corewise_vectors.corewise_apply_masks` clears those.
 
         Shared, the Tucker coordinates are replaced by their mean over each group. This represents ``g`` on the tied vectors.
 
