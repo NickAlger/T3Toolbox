@@ -247,6 +247,19 @@ class TestCorewise(unittest.TestCase):
             geom.retract(loose, geom.randn(loose, l_m), l_m)
 
 
+    def test_groups_that_do_not_fit(self):
+        """Sizes, the number of labels, and the slots in use of a group, by every member."""
+        x, m = random_t3(self.rng, shape=(5, 5, 6))
+        v, g = ut3.COREWISE.randn(x, m), ut3.UT3CorewiseCotangentSupercores(x.supercores, x.shape)
+        mn = np.array(m.tucker_edge_mask)
+        mn[1] = ~mn[0]
+        for sharing, masks in (((0, 1, 1), m), ((0, 0), m), ((0, 0, 1), ut3.UT3Masks(mn, m.tt_edge_mask))):
+            geom = ut3.shared(ut3.COREWISE, sharing)
+            for call in (lambda: geom.inner(v, v, masks), lambda: geom.norm(v, masks), lambda: geom.riesz(g, masks), lambda: geom.base_point(x, masks), lambda: geom.randn(x, masks)):
+                with self.assertRaises(ValueError):
+                    call()
+
+
 class TestSharing(unittest.TestCase):
 
     def test_shared(self):
@@ -254,12 +267,29 @@ class TestSharing(unittest.TestCase):
             a, b, c = (ut3.shared(flat, s) for s in ((0, 0, 1), ('x', 'x', 'y'), (0, 1, 1)))
             self.assertIsInstance(a, cls)
             self.assertTrue(a == b and hash(a) == hash(b) and a != c and a != flat)
-            with self.assertRaisesRegex(ValueError, 'ut3.shared takes'):
+            with self.assertRaisesRegex(ValueError, 'already shared'):
                 ut3.shared(a, (0, 0, 1))
         with self.assertRaisesRegex(TypeError, 'ut3.shared takes'):
             ut3.shared(t3t.MANIFOLD, (0, 0, 1))
         with self.assertRaisesRegex(ValueError, 'hashable'):
             ut3.shared(ut3.MANIFOLD, ([0], 0, 1))
+
+
+    @unittest.skipUnless(common.jax_available, 'needs jax')
+    def test_a_geometry_passes_through_jit(self):
+        """As a static argument, compared by value: equal geometries share a compiled program."""
+        import jax
+        x, m = ut3.randn((5, 5, 6), (2, 2, 2), (1, 2, 2, 1))
+        traces = []
+        def size(geom, v):
+            traces.append(geom)
+            return geom.norm(v, m)
+        size = jax.jit(size)
+        v = ut3.COREWISE.randn(x.to_jax(), m)
+        for labels in ((0, 0, 1), ('a', 'a', 'b'), (0, 1, 2)):
+            size(ut3.shared(ut3.COREWISE, labels), v)
+        self.assertEqual(len(traces), 2)
+        self.assertEqual(jax.tree_util.tree_leaves(ut3.MANIFOLD), [])
 
 
 class Problem:

@@ -72,6 +72,11 @@ class UT3FrameMasks(common.ValueHashedMasks):
             _m = np.array(getattr(self, _f), copy=True)
             _m.setflags(write=False)
             object.__setattr__(self, _f, _m)
+        self.validate()
+
+    def validate(self) -> None:
+        """Check that these are the masks of one frame: boolean, one ``d`` and one stack, left and right masks for ``d+1`` bonds."""
+        match_types(UT3FrameMasks.validate, locals(), who='UT3FrameMasks')
 
     @property
     def data(self) -> Tuple[
@@ -141,7 +146,7 @@ class UT3FrameMasks(common.ValueHashedMasks):
     ) -> 'UT3FrameMasks':
         """The masks of the pieces joined, at their largest widths. At a seam two legs are joined, slot ``k`` with slot ``k``, so the same slots must be in
         use in both, ``ValueError`` otherwise."""
-        return UT3FrameMasks(*masking.ufv_concatenate_masks([m.data for m in pieces]))
+        return UT3FrameMasks(*masking.ufv_concatenate_masks([m.data for m in ut3._all_of(UT3FrameMasks, list(pieces), 'UT3FrameMasks.concatenate')]))
 
     def unstack(self):  # a nested tuple shaped like C of UT3FrameMasks without a stack
         """The masks of the elements of ``frame.unstack()``."""
@@ -152,6 +157,9 @@ class UT3FrameMasks(common.ValueHashedMasks):
             tree,  # a nested tuple of UT3FrameMasks, of one nD, nU, rL, rR
     ) -> 'UT3FrameMasks':
         """The inverse of :py:meth:`unstack`. The masks of the elements may differ, and so may their ranks."""
+        sizes = {tuple(a.shape for a in m.data) for m in ut3._all_of(UT3FrameMasks, tree, 'UT3FrameMasks.stack')}
+        if len(sizes) > 1:
+            raise ValueError('UT3FrameMasks.stack: the elements must have one d, one nD, nU, rL, rR and one stack; got masks of the shapes %s' % sorted(sizes))
         return UT3FrameMasks(*masking.ufv_stack_masks(stacking.apply_func_to_leaf_subtrees(tree, lambda m: m.data, None)))
 
 

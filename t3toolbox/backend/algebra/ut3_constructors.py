@@ -50,7 +50,12 @@ def _broadcast_ranks(
     per stack element). ``np`` (host): ranks are mask (structure) metadata, never supercore data.
     """
     target = (length,) + stack_shape
-    arr = np.asarray(ranks_spec, dtype=int)
+    arr = np.asarray(ranks_spec)
+    if arr.dtype.kind not in 'iu':                       # 2.7 is not a rank, and is not rounded to one
+        raise TypeError('ranks are integers; got %r' % (ranks_spec,))
+    if np.any(arr < 0):
+        raise ValueError('ranks are at least 0; got %r' % (ranks_spec,))
+    arr = arr.astype(int)
     if arr.ndim == 0:                                   # scalar -> fill every position
         return np.full(target, int(arr))
     if arr.shape == (length,):                          # per-mode, uniform across the stack

@@ -23,8 +23,8 @@ import t3toolbox.corewise_vectors as cv
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
-from t3toolbox.uniform.tucker_tensor_train import UT3Supercores, _given, _masked
-from t3toolbox.uniform_tucker_tensor_train import PackedVectors, UT3Masks, _NO_OPEN_RIGHT_LEG, _sample_notes
+from t3toolbox.uniform.tucker_tensor_train import UT3Supercores, _given, _masked, _notes
+from t3toolbox.uniform_tucker_tensor_train import PackedVectors, UT3Masks, _NO_OPEN_RIGHT_LEG
 
 if common.jax_available:
     import jax
@@ -96,12 +96,14 @@ class _CorewiseCoordinates(common.ExplicitEquality):
             stack:  Annotated[Sequence[int], Spec(value='K')] = (),  # of the vectors, in front of the point's
     ) -> '_CorewiseCoordinates':  # of this class
         """Zeros in the layout of ``x``."""
+        match_types(_CorewiseCoordinates.zeros, locals(), who='%s.zeros' % cls.__name__)
         xnp, _, _ = common.get_backend(True, x.contains_jax)
         return cls(tuple(xnp.zeros(A.shape[:1] + tuple(stack) + A.shape[1:], dtype=A.dtype) for A in x.supercores), x.shape)
 
     def _combined(self, other, combine, op):
         if type(other) is not type(self):
-            raise TypeError('v %s w takes two of one class; got a %s and a %s. The tensor of a vector is ut3.pushforward(x, v, masks).'
+            raise TypeError('v %s w takes two of one class; got a %s and a %s. The point x + v is ut3.COREWISE.retract(x, v, masks), and '
+                            'the tensor of a vector ut3.pushforward(x, v, masks).'
                             % (op, type(self).__name__, type(other).__name__))
         shapes = [(v.shape, tuple(A.shape for A in v.coordinates)) for v in (self, other)]
         if shapes[0] != shapes[1]:
@@ -135,6 +137,7 @@ class _CorewiseCoordinates(common.ExplicitEquality):
             self,
             s: Annotated[Union[float, NDArray], Spec(shape='()')],
     ) -> '_CorewiseCoordinates':  # of this class
+        match_types(_CorewiseCoordinates.__truediv__, locals(), who='%s / s' % type(self).__name__)
         return self * (1.0 / s)
 
     def __neg__(self) -> '_CorewiseCoordinates':  # of this class
@@ -351,7 +354,7 @@ def entries_corewise_tangent(
 ) -> Annotated[NDArray, Spec(name='J v', space='Y*', shape='W+K+C+[(r,) if left_open]+[(r,) if right_open]')]:
     """The derivative ``J v`` of :py:func:`entries` as the cores of ``x`` move along ``v``: the same values of the tensor
     :py:func:`pushforward`, without forming it."""
-    match_types(entries_corewise_tangent, locals(), notes=_sample_notes(x.shape, x.N, (), index=index))
+    match_types(entries_corewise_tangent, locals(), notes=_notes(x, (), index=index))
     z = ut3_sampling.ut3_entries_corewise_tangent(
         _masked(x, masks), uniform_index(index, x.shape), _masked_at(x, v, masks),
         incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -386,7 +389,7 @@ def apply_corewise_tangent(
 ) -> Annotated[NDArray, Spec(name='J v', space='P', shape='F+W+K+C+[(r,) if left_open]+[(r,) if right_open]')]:
     """The derivative ``J v`` of :py:func:`apply` as the cores of ``x`` move along ``v``: the same values of the tensor
     :py:func:`pushforward`, without forming it."""
-    match_types(apply_corewise_tangent, locals(), given={'F': packing._box(order, 'ut3.apply_corewise_tangent')}, notes=_sample_notes(x.shape, x.N, order, ww=ww))
+    match_types(apply_corewise_tangent, locals(), given={'F': packing._box(order, 'ut3.apply_corewise_tangent')}, notes=_notes(x, order, ww=ww))
     z = ut3_sampling.ut3_apply_corewise_tangent(
         _masked(x, masks), ww.array, _masked_at(x, v, masks),
         order=order, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -425,7 +428,7 @@ def probe_corewise_tangent(
 ]:
     """The derivative ``J v`` of :py:func:`probe` as the cores of ``x`` move along ``v``: the same values of the tensor
     :py:func:`pushforward`, without forming it."""
-    match_types(probe_corewise_tangent, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_tangent')}, notes={**_sample_notes(x.shape, x.N, order, ww=ww), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    match_types(probe_corewise_tangent, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_tangent')}, notes={**_notes(x, order, ww=ww), 'incoming_right': _NO_OPEN_RIGHT_LEG})
     z = ut3_sampling.ut3_probe_corewise_tangent(
         _masked(x, masks), ww.array, _masked_at(x, v, masks),
         order=order, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -456,7 +459,7 @@ def entries_corewise_transpose(
 ]:
     """The transpose of the derivative of :py:func:`entries`: the covector ``v -> <c, J v>`` of the core space, the gradient of ``<c, entries(x)>`` in
     the cores. ``c`` is a value of :py:func:`entries`, with a stack ``K`` if there are several. ``sum_over_samples=False`` gives a covector for each sample."""
-    match_types(entries_corewise_transpose, locals(), notes=_sample_notes(x.shape, x.N, (), index=index, c_array=c))
+    match_types(entries_corewise_transpose, locals(), notes=_notes(x, (), index=index, c_array=c))
     z = ut3_sampling.ut3_entries_corewise_transpose(
         _masked(x, masks), uniform_index(index, x.shape), c,
         sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -503,7 +506,7 @@ def apply_corewise_transpose(
     >>> print(np.isclose(ut3.pair(g, v, masks), c @ ut3.apply_corewise_tangent(x, ww, v, masks)))
     True
     """
-    match_types(apply_corewise_transpose, locals(), given={'F': packing._box(order, 'ut3.apply_corewise_transpose')}, notes=_sample_notes(x.shape, x.N, order, ww=ww, c_array=c))
+    match_types(apply_corewise_transpose, locals(), given={'F': packing._box(order, 'ut3.apply_corewise_transpose')}, notes=_notes(x, order, ww=ww, c_array=c))
     z = ut3_sampling.ut3_apply_corewise_transpose(
         _masked(x, masks), ww.array, c,
         order=order, sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -543,7 +546,7 @@ def probe_corewise_transpose(
 ]:
     """The transpose of the derivative of :py:func:`probe`: the covector ``v -> <c, J v>`` of the core space, the gradient of ``<c, probe(x)>`` in
     the cores. ``c`` is a value of :py:func:`probe`, with a stack ``K`` if there are several. ``sum_over_samples=False`` gives a covector for each sample."""
-    match_types(probe_corewise_transpose, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_transpose')}, notes={**_sample_notes(x.shape, x.N, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    match_types(probe_corewise_transpose, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_transpose')}, notes={**_notes(x, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
     z = ut3_sampling.ut3_probe_corewise_transpose(
         _masked(x, masks), ww.array, c.array,
         order=order, sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -580,7 +583,7 @@ def entries_corewise_hessian(
 ]:
     """The Hessian of ``<c, entries(x)>`` in the cores of ``x``, applied to ``v``: a covector of the core space. At ``c = M r``, with ``r`` a residual, it is
     the term that the exact Hessian of a least squares fit adds to Gauss-Newton."""
-    match_types(entries_corewise_hessian, locals(), notes=_sample_notes(x.shape, x.N, (), index=index, c_array=c))
+    match_types(entries_corewise_hessian, locals(), notes=_notes(x, (), index=index, c_array=c))
     z = ut3_sampling.ut3_entries_corewise_hessian(
         _masked(x, masks), uniform_index(index, x.shape), c, _masked_at(x, v, masks),
         sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -622,7 +625,7 @@ def apply_corewise_hessian(
 ]:
     """The Hessian of ``<c, apply(x)>`` in the cores of ``x``, applied to ``v``: a covector of the core space. At ``c = M r``, with ``r`` a residual, it is
     the term that the exact Hessian of a least squares fit adds to Gauss-Newton."""
-    match_types(apply_corewise_hessian, locals(), given={'F': packing._box(order, 'ut3.apply_corewise_hessian')}, notes=_sample_notes(x.shape, x.N, order, ww=ww, c_array=c))
+    match_types(apply_corewise_hessian, locals(), given={'F': packing._box(order, 'ut3.apply_corewise_hessian')}, notes=_notes(x, order, ww=ww, c_array=c))
     z = ut3_sampling.ut3_apply_corewise_hessian(
         _masked(x, masks), ww.array, c, _masked_at(x, v, masks),
         order=order, sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -668,7 +671,7 @@ def probe_corewise_hessian(
 ]:
     """The Hessian of ``<c, probe(x)>`` in the cores of ``x``, applied to ``v``: a covector of the core space. At ``c = M r``, with ``r`` a residual, it is
     the term that the exact Hessian of a least squares fit adds to Gauss-Newton."""
-    match_types(probe_corewise_hessian, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_hessian')}, notes={**_sample_notes(x.shape, x.N, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    match_types(probe_corewise_hessian, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_hessian')}, notes={**_notes(x, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
     z = ut3_sampling.ut3_probe_corewise_hessian(
         _masked(x, masks), ww.array, c.array, _masked_at(x, v, masks),
         order=order, sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)

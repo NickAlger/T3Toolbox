@@ -503,8 +503,8 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
     def test_validate_raises_on_nonbool_mask(self):
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 4, 2), (1, 3, 2, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        bad = ut3.UT3Masks(ux.masks.tucker_edge_mask.astype(float), ux.masks.tt_edge_mask)
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ValueError):                                  # the masks refuse, before the T3 is made
+            bad = ut3.UT3Masks(ux.masks.tucker_edge_mask.astype(float), ux.masks.tt_edge_mask)
             ut3.UniformTuckerTensorTrain(ux.tucker_supercore, ux.tt_supercore, ux.shape, bad)
 
     def test_validate_raises_on_bad_shape_tuple(self):

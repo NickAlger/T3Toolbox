@@ -5,6 +5,7 @@
 """The uniform Tucker tensor train: :py:class:`UT3Supercores`, and the functions of it and its masks. The public names are in
 :py:mod:`t3toolbox.uniform`, whose docstring says how the two parts work together."""
 import math
+import operator
 import os
 from dataclasses import dataclass
 from functools import cached_property
@@ -32,7 +33,7 @@ import t3toolbox.tucker_tensor_train as t3
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
-from t3toolbox.uniform_tucker_tensor_train import PackedVectors, UT3Masks, _require_packed, _NO_OPEN_RIGHT_LEG, _sample_notes
+from t3toolbox.uniform_tucker_tensor_train import PackedVectors, UT3Masks, _NO_OPEN_RIGHT_LEG, _all_of, _sample_notes
 
 if common.jax_available:
     import jax
@@ -156,6 +157,7 @@ class UT3Supercores(common.ExplicitEquality):
             s: Annotated[Union[float, NDArray], Spec(shape='() | C')],
     ) -> Annotated['UT3Supercores', Spec(properties='orthogonal(tt[d-1]) if self')]:
         """The tensor times ``1/s``, as in ``s * x``."""
+        match_types(UT3Supercores.__truediv__, locals())
         return self * (1.0 / s)
 
     def __neg__(self) -> Annotated['UT3Supercores', Spec(properties='orthogonal(tt[d-1]) if self')]:
@@ -177,8 +179,8 @@ class UT3Supercores(common.ExplicitEquality):
     ) -> 'UT3Supercores':
         """The tensor of a fit in rescaled mode coordinates, as a function of the original ones: the uniform twin of
         :py:meth:`TuckerTensorTrain.unscale_modes <t3toolbox.tucker_tensor_train.TuckerTensorTrain.unscale_modes>`. The masks stay the same."""
-        scales = _require_packed(scales, 'scales', 'UT3Supercores.unscale_modes', 'this tensor', self.shape, self.N)
-        return UT3Supercores(*data_preparation.ut3_unscale_modes(self.supercores, scales), self.shape)
+        match_types(UT3Supercores.unscale_modes, locals(), notes=_notes(self, scales=scales))
+        return UT3Supercores(*data_preparation.ut3_unscale_modes(self.supercores, scales.array), self.shape)
 
     # ---- the masks have the same method
     def direct_sum(
@@ -260,7 +262,7 @@ class UT3Supercores(common.ExplicitEquality):
     ) -> 'UT3Supercores':                       # the joined chain, at the largest widths of the pieces
         """The pieces joined end to end; the inverse of :py:meth:`segment`. The masks: :py:meth:`UT3Masks.concatenate`, which refuses a seam whose
         real slots differ."""
-        pieces = list(pieces)
+        pieces = _all_of(UT3Supercores, list(pieces), 'UT3Supercores.concatenate')
         N, n, r = (max((getattr(x, width) for x in pieces), default=0) for width in ('N', 'n', 'r'))    # no piece: refused below
         cores = [ut3_operations.ut3_widened(x.supercores, n=n, r=r) for x in pieces]
         return UT3Supercores(*ut3_operations.ut3_concatenate([(ut3_operations._widen_modes(B, N), G) for B, G in cores]),
@@ -316,18 +318,24 @@ class UT3Supercores(common.ExplicitEquality):
             tree,  # a nested tuple of UT3Supercores, of one shape and one N, n, r
     ) -> 'UT3Supercores':
         """The inverse of :py:meth:`unstack`. The masks: :py:meth:`UT3Masks.stack`; the ranks may differ from element to element."""
-        layouts = set()
-        stacking.apply_func_to_leaf_subtrees(tree, lambda x: layouts.add((x.shape, x.N, x.n, x.r)), None)
+        layouts = {(x.shape, x.N, x.n, x.r, x.stack_shape) for x in _all_of(UT3Supercores, tree, 'UT3Supercores.stack')}
         if len(layouts) > 1:
-            raise ValueError('UT3Supercores.stack: the elements must have one shape and one N, n, r; got %s. Widen the narrower ones first: x.widened(n=, r=), '
+            raise ValueError('UT3Supercores.stack: the elements must have one shape, one N, n, r and one stack; got %s. Widen the narrower ones first: x.widened(n=, r=), '
                              'or ut3.from_t3(x, N=) for N.' % sorted(layouts))
         cores = ut3_operations.ut3_stack(stacking.apply_func_to_leaf_subtrees(tree, lambda x: x.supercores, None))
         return UT3Supercores(*cores, *(shape for shape, *_ in layouts))
 
 
+def _notes(x, order=(), **values):
+    """The ways out that refusals of samples end with (:py:func:`_sample_notes`), at the layout of ``x``, a T3, a vector or a frame. None if ``x`` is something else, which the
+    match then says."""
+    layout = getattr(x, 'frame', x)
+    return _sample_notes(layout.shape, layout.N, order, **values) if hasattr(layout, 'shape') and hasattr(layout, 'N') else {}
+
+
 def _narrower(who, n, r, n0, r0):
     """The widths asked for, checked: at least 1 and at most the present ones."""
-    n, r = n0 if n is None else int(n), r0 if r is None else int(r)
+    n, r = n0 if n is None else operator.index(n), r0 if r is None else operator.index(r)          # an integer: 2.7 raises TypeError
     if not (1 <= n <= n0 and 1 <= r <= r0):
         raise ValueError('%s: the widths n=%d, r=%d must be at least 1 and at most the present ones, n=%d, r=%d' % (who, n, r, n0, r0))
     return n, r
@@ -392,6 +400,7 @@ def zeros(
         use_jax:       bool = False,                                                                        # the supercores' type
 ) -> Tuple[UT3Supercores, Annotated[UT3Masks, Spec(properties='prefix masks')]]:
     """The zero tensor at the given ranks. Ranks are one number, one per edge, or arrays ``(d,)+C``, ``(d+1,)+C``, which may vary over the stack."""
+    match_types(zeros, locals())
     cores, masks = ut3_constructors.ut3_zeros(shape, tucker_ranks, tt_ranks, tuple(stack_shape), use_jax=use_jax)
     return UT3Supercores(*cores, shape), UT3Masks(*masks)
 
@@ -402,6 +411,7 @@ def ones(
         use_jax:      bool = False,  # the supercores' type
 ) -> Tuple[UT3Supercores, Annotated[UT3Masks, Spec(properties='squashed, minimal ranks(N[i]), prefix masks')]]:
     """The tensor of ones, at ranks 1."""
+    match_types(ones, locals())
     cores, masks = ut3_constructors.ut3_ones(shape, tuple(stack_shape), use_jax=use_jax)
     return UT3Supercores(*cores, shape), UT3Masks(*masks)
 
@@ -414,6 +424,7 @@ def randn(
         use_jax:       bool = False,                                                           # the supercores' type
 ) -> Tuple[UT3Supercores, Annotated[UT3Masks, Spec(properties='prefix masks')]]:
     """A uniform T3 whose core entries are standard normal, from numpy's global state."""
+    match_types(randn, locals())
     cores, masks = ut3_constructors.ut3_corewise_randn(shape, tucker_ranks, tt_ranks, tuple(stack_shape), use_jax=use_jax)
     return UT3Supercores(*cores, shape), UT3Masks(*masks)
 
@@ -571,8 +582,9 @@ def corewise_equal(
             None
         ],                               # required; None: every slot is in use
 ) -> bool:
-    """Whether the two are stored alike: one shape, equal masks, and equal supercores at the slots in use, bit by bit. ``False`` on any mismatch, never
-    an error. For equality of the tensors, :py:func:`allclose`."""
+    """Whether the two are stored alike: one shape, equal masks, and equal supercores at the slots in use, bit by bit. ``False`` where they differ,
+    in shape or widths too. For equality of the tensors, :py:func:`allclose`."""
+    match_types(corewise_equal, locals())
     if x.shape != y.shape or x.uniform_structure != y.uniform_structure:
         return False
     x_masks, y_masks = _given(x, x_masks).data, _given(y, y_masks).data
@@ -923,7 +935,7 @@ def entries(
     >>> print(np.allclose(ut3.entries(x, np.stack(idx), masks), ut3.to_dense(x, masks)[idx]))
     True
     """
-    match_types(entries, locals(), notes=_sample_notes(x.shape, x.N, (), index=index))
+    match_types(entries, locals(), notes=_notes(x, (), index=index))
     z = ut3_sampling.ut3_entries(
         _masked(x, masks), uniform_index(index, x.shape),
         incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -963,7 +975,7 @@ def apply(
     >>> print(np.allclose(ut3.apply(x, ut3.PackedVectors.pack(ww), masks), np.einsum('ijk,i,j,k->', ut3.to_dense(x, masks), *ww)))
     True
     """
-    match_types(apply, locals(), given={'F': packing._box(order, 'ut3.apply')}, notes=_sample_notes(x.shape, x.N, order, ww=ww))
+    match_types(apply, locals(), given={'F': packing._box(order, 'ut3.apply')}, notes=_notes(x, order, ww=ww))
     z = ut3_sampling.ut3_apply(
         _masked(x, masks), ww.array,
         order=order, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -1008,7 +1020,7 @@ def probe(
     >>> print(np.allclose(z[0], np.einsum('ijk,j,k->i', ut3.to_dense(x, masks), ww[1], ww[2])))
     True
     """
-    match_types(probe, locals(), given={'F': packing._box(order, 'ut3.probe')}, notes={**_sample_notes(x.shape, x.N, order, ww=ww), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    match_types(probe, locals(), given={'F': packing._box(order, 'ut3.probe')}, notes={**_notes(x, order, ww=ww), 'incoming_right': _NO_OPEN_RIGHT_LEG})
     z = ut3_sampling.ut3_probe(
         _masked(x, masks), ww.array,
         order=order, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)

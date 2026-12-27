@@ -319,6 +319,7 @@ def check_numerical_properties(
         values:    typ.Mapping[str, typ.Any],        # its arguments: locals(), before any is reassigned
 
         sharing: typ.Optional[typ.Sequence] = None,  # the group label of each mode, for "tied"; None: that of an argument of this name
+        who:     typ.Optional[str] = None,           # the name a refusal starts with, where the function speaks for its caller; None: its own
 ) -> None:
     '''Check what a signature states of the numbers in its arguments, ``Spec(frame='F', properties='orthonormal frame')``, or
     raise a ``ValueError`` that names the function, the argument and the way out. In safe mode, and not under a jax trace.
@@ -362,7 +363,7 @@ def check_numerical_properties(
         ...
     ValueError: cosine, the arguments u and v: the two are at different frames. ...
     '''
-    who, at = function.__qualname__, {}              # at: letter -> (argument, frame)
+    who, at = who or function.__qualname__, {}              # at: letter -> (argument, frame)
     sharing = values.get('sharing') if sharing is None else sharing
     for name, found in signature_statements(function).items():
         value = values.get(name)
@@ -382,9 +383,9 @@ def check_numerical_properties(
             if p.word == 'orthonormal frame':
                 _frames(frame)._require_orthogonal_frame(frame, *masks, who)
             elif p.word in ('orthogonal(tt[0])', 'orthogonal(tt[d-1])'):
-                _require_canonical(value, *masks, p=p, who=who, argument='the T3 itself' if name == 'self' else name)
+                _require_canonical(value, p, who, 'the T3 itself' if name == 'self' else name, *masks)
             elif p.word == 'tied':
-                _require_tied(value, *masks, sharing=sharing, who=who, argument='the T3 itself' if name == 'self' else name)
+                _require_tied(value, sharing, who, 'the T3 itself' if name == 'self' else name, *masks)
             else:
                 raise SyntaxError('%s, the annotation of %s: %r has no check, so an argument cannot ask for it'
                                   % (who, name, p.word))
@@ -419,7 +420,7 @@ def _separate_masks(function: typ.Callable, values: typ.Mapping[str, typ.Any], n
     return ()
 
 
-def _require_canonical(x: typ.Any, *masks: typ.Any, p: Property, who: str, argument: str) -> None:
+def _require_canonical(x: typ.Any, p: Property, who: str, argument: str, *masks: typ.Any) -> None:
     '''Safe mode: the T3 ``x``, with its ``masks`` if it does not hold them, is in right- (``orthogonal(tt[0])``) or left-orthogonal form
     (``orthogonal(tt[d-1])``).'''
     import t3toolbox.backend.algebra.ut3_orthogonalization as ut3_orthogonalization
@@ -433,7 +434,7 @@ def _require_canonical(x: typ.Any, *masks: typ.Any, p: Property, who: str, argum
                                               'R' if p.condition is None else 'Leave out %s, or r' % p.condition))
 
 
-def _require_tied(x: typ.Any, *masks: typ.Any, sharing: typ.Sequence, who: str, argument: str) -> None:
+def _require_tied(x: typ.Any, sharing: typ.Sequence, who: str, argument: str, *masks: typ.Any) -> None:
     '''Safe mode: the Tucker cores of ``x`` (a T3, a base point's frame, a corewise vector) are equal within each group. ``masks``: of a T3 that
     does not hold them.'''
     import t3toolbox.backend.algebra.sharing as backend_sharing

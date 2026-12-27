@@ -26,6 +26,9 @@ from t3toolbox.uniform.tangent_vectors import (UT3BasePointSupercores, UT3Cotang
                                            _over_stack, gauged, orthogonal_representations, tangent_coordinate_dot, tangent_coordinate_norm)
 from t3toolbox.uniform.tucker_tensor_train import UT3Masks, UT3Supercores, _given as _given_of_t3
 
+if common.jax_available:
+    import jax
+
 __all__ = ['UT3ManifoldGeometry', 'UT3SharedManifoldGeometry', 'UT3CorewiseGeometry', 'MANIFOLD', 'COREWISE', 'shared']
 
 
@@ -335,6 +338,7 @@ class UT3SharedManifoldGeometry(_Sharing):
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged, tied')]:
         """The tied vector that represents the covector ``g`` on the tied vectors at ``p``."""
         match_types(UT3SharedManifoldGeometry.riesz, locals())
+        self._groups(p.shape, _given(p.frame, masks).down_mask)
         safety.check_numerical_properties(UT3SharedManifoldGeometry.riesz, locals(), sharing=self.sharing)
         return _projected(p.frame, g.coordinates, masks, self._companion(p, masks, shared_data), 'UT3SharedManifoldGeometry.riesz')
 
@@ -380,6 +384,7 @@ class UT3SharedManifoldGeometry(_Sharing):
         """The point ``p + v`` truncated to the ranks of ``p`` by the grouped T3-SVD, which keeps the factors tied, and its masks. That ``v`` is tied is checked in safe mode;
         :py:meth:`project_tied` makes one."""
         match_types(UT3SharedManifoldGeometry.retract, locals())
+        self._groups(p.shape, _given(p.frame, masks).down_mask)
         safety.check_numerical_properties(UT3SharedManifoldGeometry.retract, locals(), sharing=self.sharing)
         companion = self._companion(p, masks, shared_data)
         v = gauged(v, masks)
@@ -416,6 +421,7 @@ class UT3SharedManifoldGeometry(_Sharing):
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged, tied')]:
         """The orthogonal projection of the tensor ``z`` onto the tied tangent space at ``p``, as :py:meth:`UT3ManifoldGeometry.project_ambient`."""
         match_types(UT3SharedManifoldGeometry.project_ambient, locals())
+        self._groups(p.shape, _given(p.frame, masks).down_mask)
         safety.check_numerical_properties(UT3SharedManifoldGeometry.project_ambient, locals(), sharing=self.sharing)
         return _ambient(p.frame, z, masks, z_masks, left_boundary, right_boundary, self._companion(p, masks, shared_data), 'UT3SharedManifoldGeometry.project_ambient')
 
@@ -449,6 +455,7 @@ class UT3SharedManifoldGeometry(_Sharing):
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged, tied')]:
         """The tensor of ``v`` projected orthogonally onto the tied tangent space at another point, as :py:meth:`UT3ManifoldGeometry.transport`."""
         match_types(UT3SharedManifoldGeometry.transport, locals())
+        self._groups(p.shape, _given(p.frame, masks).down_mask)
         safety.check_numerical_properties(UT3SharedManifoldGeometry.transport, locals(), sharing=self.sharing)
         return _transported(v, p.frame, v_masks, masks, self._companion(p, masks, shared_data), 'UT3SharedManifoldGeometry.transport')
 
@@ -462,6 +469,7 @@ class UT3SharedManifoldGeometry(_Sharing):
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged, tied')]:
         """A standard Gaussian vector of the tied tangent space, or a stack ``K`` of them, from numpy's global state."""
         match_types(UT3SharedManifoldGeometry.randn, locals())
+        self._groups(p.shape, _given(p.frame, masks).down_mask)
         safety.check_numerical_properties(UT3SharedManifoldGeometry.randn, locals(), sharing=self.sharing)
         noise = ufv_operations.ufv_coordinates_randn(p.frame.supercores, tuple(stack))
         return _projected(p.frame, noise, masks, self._companion(p, masks, shared_data), 'UT3SharedManifoldGeometry.randn')
@@ -476,6 +484,7 @@ class UT3SharedManifoldGeometry(_Sharing):
     ) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged, tied')]:
         """The tied vector nearest to ``v``: the orthogonal projection of the tangent space onto its tied vectors."""
         match_types(UT3SharedManifoldGeometry.project_tied, locals())
+        self._groups(p.shape, _given(p.frame, masks).down_mask)
         safety.check_numerical_properties(UT3SharedManifoldGeometry.project_tied, locals(), sharing=self.sharing)
         return UT3TangentSupercores(p.frame, sharing_module.ufv_share_tucker_coordinates(
             gauged(v, masks).coordinates, p.shape, _over_stack(v, masks), self._companion(p, masks, shared_data)))
@@ -576,6 +585,9 @@ class UT3CorewiseGeometry(_Sharing):
             masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The dot of two vectors, over the entries in use: :py:func:`~t3toolbox.uniform.coordinate_dot`."""
+        match_types(UT3CorewiseGeometry.inner, locals())
+        if self.sharing is not None:
+            self._groups(v.shape, _masks_over_the_stack(v, masks)[0])
         return coordinate_dot(u, v, masks)
 
     def norm(
@@ -589,6 +601,9 @@ class UT3CorewiseGeometry(_Sharing):
             masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The norm of a vector, over the entries in use: :py:func:`~t3toolbox.uniform.coordinate_norm`."""
+        match_types(UT3CorewiseGeometry.norm, locals())
+        if self.sharing is not None:
+            self._groups(v.shape, _masks_over_the_stack(v, masks)[0])
         return coordinate_norm(v, masks)
 
     def retract(
@@ -652,4 +667,11 @@ def shared(
         return UT3SharedManifoldGeometry(sharing)
     if type(geometry) is UT3CorewiseGeometry and geometry.sharing is None:
         return UT3CorewiseGeometry(sharing)
-    raise (ValueError if isinstance(geometry, _Sharing) else TypeError)('ut3.shared takes ut3.MANIFOLD or ut3.COREWISE; got %r' % (geometry,))
+    if isinstance(geometry, _Sharing):
+        raise ValueError('ut3.shared: the geometry is already shared, %r; share ut3.MANIFOLD or ut3.COREWISE' % (geometry,))
+    raise TypeError('ut3.shared takes ut3.MANIFOLD or ut3.COREWISE; got %r' % (geometry,))
+
+
+if common.jax_available:                               # no leaves, the geometry itself is static: it passes through jit, and equal ones share a compiled program
+    for _cls in (UT3ManifoldGeometry, UT3SharedManifoldGeometry, UT3CorewiseGeometry):
+        jax.tree_util.register_pytree_node(_cls, lambda geometry: ((), geometry), lambda geometry, _: geometry)

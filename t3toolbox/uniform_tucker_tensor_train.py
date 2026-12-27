@@ -21,7 +21,7 @@ import os
 import numpy as np
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Annotated, BinaryIO, Dict, Literal, NoReturn, Optional, Sequence, Tuple, Union
+from typing import Annotated, BinaryIO, Dict, List, Literal, NoReturn, Optional, Sequence, Tuple, Union
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.backend.algebra.tt_operations as tt_operations
@@ -407,6 +407,22 @@ def _sample_notes(
     return notes
 
 
+def _all_of(
+        cls:     type,    # the class every one must have
+        things:  object,  # the pieces of a join, a sequence, or the elements of a stack, nested tuples or lists
+        who:     str,     # the caller, for the message
+) -> List:                # them, flat and in order
+    """The pieces or elements given to ``concatenate`` or ``stack``. Refuses one of another class, a bundled T3 or frame among them, whose masks would be lost."""
+    if isinstance(things, (tuple, list)):
+        found = [x for thing in things for x in _all_of(cls, thing, who)]
+        if not found:
+            raise ValueError('%s needs at least one %s; got none' % (who, cls.__name__))
+        return found
+    if type(things) is not cls:
+        raise TypeError('%s takes %s, in a tuple or a list; got a %s' % (who, cls.__name__, type(things).__name__))
+    return [things]
+
+
 @dataclass(frozen=True, eq=False)  # eq=False -> the mixin's VALUE-based __hash__/__eq__ stand (a bare
 class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See ValueHashedMasks.
     """The static rank structure of a uniform Tucker tensor train: its two boolean edge masks.
@@ -428,6 +444,11 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
             _m = np.array(getattr(self, _f), copy=True)
             _m.setflags(write=False)
             object.__setattr__(self, _f, _m)
+        self.validate()
+
+    def validate(self) -> None:
+        """Check that these are the masks of one T3: boolean, one ``d`` and one stack, a TT mask for ``d+1`` bonds."""
+        match_types(UT3Masks.validate, locals(), who='UT3Masks')
 
     @property
     def data(self) -> Tuple[
@@ -476,6 +497,7 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
         Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r+ry,)', value='mr⊕mry')
     ]:
         """The masks of ``x.direct_sum(y)``: those of the two joined end to end."""
+        match_types(UT3Masks.direct_sum, locals())
         return UT3Masks(*ut3_masking.ut3_direct_sum_masks(self.data, other.data))
 
     def direct_sum_stack(
@@ -517,7 +539,7 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
     ) -> 'UT3Masks':
         """The masks of the pieces joined, at their largest widths. At a seam two legs are joined, slot ``k`` with slot ``k``, so the same slots must be in
         use in both, ``ValueError`` otherwise."""
-        pieces = list(pieces)
+        pieces = _all_of(UT3Masks, list(pieces), 'UT3Masks.concatenate')
         n, r = (max((getattr(m, width) for m in pieces), default=0) for width in ('n', 'r'))        # no piece: refused below
         return UT3Masks(*ut3_masking.ut3_concatenate_masks([m.widened(n=n, r=r).data for m in pieces]))
 
@@ -562,6 +584,9 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
             tree,  # a nested tuple of UT3Masks, of one n and r
     ) -> 'UT3Masks':
         """The inverse of :py:meth:`unstack`. The masks of the elements may differ, and so may their ranks."""
+        sizes = {(len(m.tucker_edge_mask), m.n, m.r, m.stack_shape) for m in _all_of(UT3Masks, tree, 'UT3Masks.stack')}
+        if len(sizes) > 1:
+            raise ValueError('UT3Masks.stack: the elements must have one d, n, r and stack; got %s. Widen the narrower ones first: masks.widened(n=, r=)' % sorted(sizes))
         return UT3Masks(*ut3_masking.ut3_stack_masks(stacking.apply_func_to_leaf_subtrees(tree, lambda m: m.data, None)))
 
 

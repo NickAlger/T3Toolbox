@@ -23,7 +23,7 @@ import t3toolbox.tangent_vectors as bvf
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.uniform_tangent_vectors import UT3FrameMasks
-from t3toolbox.uniform.tucker_tensor_train import UT3Masks, UT3Supercores, _given as _given_of_t3, _map_leaves, randn, t3svd
+from t3toolbox.uniform.tucker_tensor_train import UT3Masks, UT3Supercores, _all_of, _given as _given_of_t3, _map_leaves, randn, t3svd
 
 if common.jax_available:
     import jax
@@ -160,7 +160,7 @@ class UT3FrameSupercores(common.ExplicitEquality):
     ) -> 'UT3FrameSupercores':                       # the joined frame, at the largest widths of the pieces
         """The pieces joined end to end; the inverse of :py:meth:`segment`. The masks: :py:meth:`UT3FrameMasks.concatenate`, which refuses a seam whose
         slots in use differ."""
-        pieces = list(pieces)
+        pieces = _all_of(UT3FrameSupercores, list(pieces), 'UT3FrameSupercores.concatenate')
         return UT3FrameSupercores(*ufv_operations.ufv_concatenate([f.supercores for f in pieces]), tuple(N_i for f in pieces for N_i in f.shape))
 
     def unstack(self):  # a nested tuple shaped like C of UT3FrameSupercores without a stack
@@ -172,17 +172,17 @@ class UT3FrameSupercores(common.ExplicitEquality):
             tree,  # a nested tuple of UT3FrameSupercores, of one shape and one N, nD, nU, rL, rR
     ) -> 'UT3FrameSupercores':
         """The inverse of :py:meth:`unstack`. The masks: :py:meth:`UT3FrameMasks.stack`; the ranks may differ from element to element."""
-        shape = _one_layout(tree, 'UT3FrameSupercores.stack', lambda f: f)
+        shape = _one_layout(UT3FrameSupercores, tree, 'UT3FrameSupercores.stack')
         return UT3FrameSupercores(*ufv_operations.ufv_stack(stacking.apply_func_to_leaf_subtrees(tree, lambda f: f.supercores, None)), shape)
 
 
-def _one_layout(tree, who, frame_of):
-    """The shape that the frames of the leaves share, checked with their widths."""
-    layouts = set()
-    stacking.apply_func_to_leaf_subtrees(tree, lambda x: layouts.add((frame_of(x).shape, frame_of(x).N, frame_of(x).nD, frame_of(x).nU, frame_of(x).rL,
-                                                                      frame_of(x).rR)), None)
-    if len(layouts) != 1:
-        raise ValueError('%s: the elements must have one shape and one N, nD, nU, rL, rR; got %s' % (who, sorted(layouts)))
+def _one_layout(cls, tree, who):
+    """The shape that the elements of a stack share, objects of ``cls``: checked with their class, widths and stacks."""
+    frames = [(getattr(x, 'frame', x), x.stack_shape) for x in _all_of(cls, tree, who)]
+    layouts = {(f.shape, f.N, f.nD, f.nU, f.rL, f.rR, f.stack_shape, stack) for f, stack in frames}
+    if len(layouts) > 1:
+        raise ValueError('%s: the elements must have one shape, one N, nD, nU, rL, rR and one stack; got (shape, N, nD, nU, rL, rR, stack of the frame, stack) = %s'
+                         % (who, sorted(layouts)))
     return next(iter(layouts))[0]
 
 
@@ -235,7 +235,7 @@ class _AtFrame(common.ExplicitEquality):
     ) -> '_AtFrame':  # of this class, at the largest widths of the pieces
         """The pieces joined end to end, at their largest widths; the inverse of :py:meth:`segment`. A join does not keep the gauge. The masks:
         :py:meth:`UT3FrameMasks.concatenate`."""
-        pieces = [cls._of_this_class(v, 'concatenate') for v in pieces]
+        pieces = _all_of(cls, list(pieces), cls.__name__ + '.concatenate')
         frame, pair = utv_operations.utv_concatenate([(v.frame.supercores, v._pair) for v in pieces])
         return cls(UT3FrameSupercores(*frame, tuple(N_i for v in pieces for N_i in v.shape)), pair)
 
@@ -250,15 +250,9 @@ class _AtFrame(common.ExplicitEquality):
             tree,  # a nested tuple of objects of this class, of one shape, one N, nD, nU, rL, rR and one K
     ) -> '_AtFrame':  # of this class
         """The inverse of :py:meth:`unstack`. The masks: :py:meth:`UT3FrameMasks.stack`; the ranks may differ from element to element."""
-        shape = _one_layout(tree, cls.__name__ + '.stack', lambda v: cls._of_this_class(v, 'stack').frame)
+        shape = _one_layout(cls, tree, cls.__name__ + '.stack')
         frame, pair = utv_operations.utv_stack_frame_stack(stacking.apply_func_to_leaf_subtrees(tree, lambda v: (v.frame.supercores, v._pair), None))
         return cls(UT3FrameSupercores(*frame, shape), pair)
-
-    @classmethod
-    def _of_this_class(cls, v, who):
-        if type(v) is not cls:
-            raise TypeError('%s.%s takes objects of this class; got a %s' % (cls.__name__, who, type(v).__name__))
-        return v
 
 
 @dataclass(frozen=True, eq=False, repr=False)
@@ -287,6 +281,7 @@ class _Coordinates(_AtFrame):
             stack:  Annotated[Sequence[int], Spec(value='K')] = (),
     ) -> Annotated['_Coordinates', Spec(frame='F')]:  # of this class
         """Zeros in the slots of ``frame``."""
+        match_types(_Coordinates.zeros, locals(), who='%s.zeros' % cls.__name__)
         xnp, _, _ = common.get_backend(True, frame.contains_jax)
         full = (frame.d,) + tuple(stack) + frame.stack_shape
         return cls(frame, tuple(xnp.zeros(full + slot, dtype=frame.up_tt_supercore.dtype) for slot in ((frame.nU, frame.N), (frame.rL, frame.nD, frame.rR))))
@@ -309,6 +304,7 @@ class _Coordinates(_AtFrame):
             s:     Annotated[Union[float, NDArray], Spec(shape='()')],
     ) -> Annotated['_Coordinates', Spec(frame='F')]:  # of this class
         """Times ``1/s``."""
+        match_types(_Coordinates.__truediv__, locals(), who='%s / s' % type(self).__name__)
         return self * (1.0 / s)
 
     def __neg__(
@@ -507,7 +503,7 @@ def _require_orthogonal_frame(frame, masks, who):
         residual = ufv_operations.ufv_frame_orthogonality_residual(frame.supercores, frame.shape, masks)
         safety.require((residual <= safety.effective_rtol(frame.supercores)).all(),
                        '%s requires an orthonormal frame, and at the slots that the masks say are in use this one is not (the largest deviation is %.1e). Are '
-                       'the masks those of this frame? To skip this check, run in unsafe mode (safety.unsafe()).' % (who, residual.max()))
+                       'the masks those of this frame? ut3.orthogonal_representations(x, masks) makes an orthonormal one. To skip this check, run in unsafe mode (safety.unsafe()).' % (who, residual.max()))
 
 
 # --------------------------------------------------------------------------------------------------
@@ -1074,19 +1070,26 @@ def stack_tangents(
 ):  # of the class of the leaves
     """Vectors, or covectors, at one frame as one object with a stack ``K`` of the shape of ``tree``. That the frames are equal at the slots in use is
     checked in safe mode. The inverse is the method ``unstack_tangents``; vectors at different frames are stacked with ``UT3TangentSupercores.stack``."""
-    leaves = []
-    stacking.apply_func_to_leaf_subtrees(tree, leaves.append, None)
-    first = leaves[0]
+    first = tree
+    while isinstance(first, (tuple, list)) and first:
+        first = first[0]
     if not isinstance(first, _Coordinates):
         raise TypeError('stack_tangents takes a nested tuple of UT3TangentSupercores or of UT3CotangentSupercores; got a %s in it' % type(first).__name__)
-    for v in leaves:
-        type(first)._of_this_class(v, 'stack_tangents')
-        shapes = [tuple(A.shape for A in w.frame.supercores + w.coordinates) + (w.shape,) for w in (first, v)]
-        if shapes[0] != shapes[1]:
-            raise ValueError('stack_tangents: the elements are at one frame and have one stack; got %r and %r' % (first, v))
-        given = _given(first.frame, masks).data
-        _require_equal_frames(first.frame, given, v.frame, given, 'stack_tangents')
+    for v in _all_of(type(first), tree, 'stack_tangents'):
+        _require_at(first.frame, v, masks)
+        if v.stack_shape != first.stack_shape:
+            raise ValueError('stack_tangents: the elements have one stack; got %s and %s' % (first.stack_shape, v.stack_shape))
     return type(first)(first.frame, utv_operations.utv_stack_tangent_stack(stacking.apply_func_to_leaf_subtrees(tree, lambda v: v.coordinates, None)))
+
+
+def _require_at(
+        frame:  Annotated[UT3FrameSupercores, Spec(frame='F')],
+        v:      Annotated[Union[UT3TangentSupercores, UT3CotangentSupercores], Spec(frame='F')],
+        masks:  Union[UT3FrameMasks, None],
+) -> None:
+    """An element of :py:func:`stack_tangents` is at the frame of the first."""
+    match_types(_require_at, locals(), who='stack_tangents')
+    safety.check_numerical_properties(_require_at, locals(), who='stack_tangents')
 
 
 def gauged(

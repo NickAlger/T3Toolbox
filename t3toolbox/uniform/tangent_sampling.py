@@ -11,8 +11,9 @@ import t3toolbox.backend.sampling.utv_sampling as utv_sampling
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
-from t3toolbox.uniform_tucker_tensor_train import PackedVectors, _NO_OPEN_RIGHT_LEG, _sample_notes
+from t3toolbox.uniform_tucker_tensor_train import PackedVectors, _NO_OPEN_RIGHT_LEG
 from t3toolbox.uniform.tangent_vectors import UT3CotangentSupercores, UT3FrameMasks, UT3FrameSupercores, UT3TangentSupercores, _given, _masked
+from t3toolbox.uniform.tucker_tensor_train import _notes
 
 __all__ = [
     'tangent_entries', 'tangent_apply', 'tangent_probe', 'tangent_entries_transpose', 'tangent_apply_transpose',
@@ -46,7 +47,7 @@ def tangent_entries(
     >>> print(np.allclose(ut3.tangent_entries(v, np.stack(idx), masks), ut3.tangent_to_dense(v, masks)[idx]))
     True
     """
-    match_types(tangent_entries, locals(), notes=_sample_notes(v.shape, v.frame.N, (), index=index))
+    match_types(tangent_entries, locals(), notes=_notes(v, (), index=index))
     frame, coordinates = _masked(v, masks)
     z = utv_sampling.utv_entries(
         frame, coordinates, uniform_index(index, v.shape),
@@ -86,7 +87,7 @@ def tangent_apply(
     >>> print(np.allclose(ut3.tangent_apply(v, ut3.PackedVectors.pack(ww), masks), np.einsum('ijk,i,j,k->', ut3.tangent_to_dense(v, masks), *ww)))
     True
     """
-    match_types(tangent_apply, locals(), given={'F': packing._box(order, 'ut3.tangent_apply')}, notes=_sample_notes(v.shape, v.frame.N, order, ww=ww))
+    match_types(tangent_apply, locals(), given={'F': packing._box(order, 'ut3.tangent_apply')}, notes=_notes(v, order, ww=ww))
     frame, coordinates = _masked(v, masks)
     z = utv_sampling.utv_apply(
         frame, coordinates, ww.array,
@@ -131,7 +132,7 @@ def tangent_probe(
     >>> print(np.allclose(z[0], np.einsum('ijk,j,k->i', ut3.tangent_to_dense(v, masks), ww[1], ww[2])))
     True
     """
-    match_types(tangent_probe, locals(), given={'F': packing._box(order, 'ut3.tangent_probe')}, notes={**_sample_notes(v.shape, v.frame.N, order, ww=ww), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    match_types(tangent_probe, locals(), given={'F': packing._box(order, 'ut3.tangent_probe')}, notes={**_notes(v, order, ww=ww), 'incoming_right': _NO_OPEN_RIGHT_LEG})
     frame, coordinates = _masked(v, masks)
     z = utv_sampling.utv_probe(
         frame, coordinates, ww.array,
@@ -168,7 +169,7 @@ def tangent_entries_transpose(
 ]:
     """The transpose of :py:func:`tangent_entries`: the covector at ``frame`` whose value at a vector ``v`` is ``<c, tangent_entries(v, index, masks)>``, summed over the samples, or one for each sample. A leg
     that is open in ``c`` is contracted."""
-    match_types(tangent_entries_transpose, locals(), notes=_sample_notes(frame.shape, frame.N, (), index=index, c_array=c))
+    match_types(tangent_entries_transpose, locals(), notes=_notes(frame, (), index=index, c_array=c))
     coordinates = utv_sampling.utv_entries_transpose(
         ufv_masking.ufv_apply_frame_masks(frame.supercores, frame.shape, _given(frame, masks).data), uniform_index(index, frame.shape), c,
         sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -221,7 +222,7 @@ def tangent_apply_transpose(
     >>> print(np.isclose(ut3.tangent_pair(g, v, masks), c @ ut3.tangent_apply(v, ww, masks)))
     True
     """
-    match_types(tangent_apply_transpose, locals(), given={'F': packing._box(order, 'ut3.tangent_apply_transpose')}, notes=_sample_notes(frame.shape, frame.N, order, ww=ww, c_array=c))
+    match_types(tangent_apply_transpose, locals(), given={'F': packing._box(order, 'ut3.tangent_apply_transpose')}, notes=_notes(frame, order, ww=ww, c_array=c))
     coordinates = utv_sampling.utv_apply_transpose(
         ufv_masking.ufv_apply_frame_masks(frame.supercores, frame.shape, _given(frame, masks).data), ww.array, c,
         order=order, sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -266,7 +267,7 @@ def tangent_probe_transpose(
 ]:
     """The transpose of :py:func:`tangent_probe`: the covector at ``frame`` whose value at a vector ``v`` is ``<c, tangent_probe(v, ww, masks)>``, summed over the samples, or one for each sample. A leg
     that is open in ``c`` is contracted."""
-    match_types(tangent_probe_transpose, locals(), given={'F': packing._box(order, 'ut3.tangent_probe_transpose')}, notes={**_sample_notes(frame.shape, frame.N, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
+    match_types(tangent_probe_transpose, locals(), given={'F': packing._box(order, 'ut3.tangent_probe_transpose')}, notes={**_notes(frame, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
     coordinates = utv_sampling.utv_probe_transpose(
         ufv_masking.ufv_apply_frame_masks(frame.supercores, frame.shape, _given(frame, masks).data), ww.array, c.array,
         order=order, sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)

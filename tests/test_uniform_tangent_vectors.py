@@ -1341,9 +1341,9 @@ class TestTheClassesParseTheirParts(unittest.TestCase):
     def test_a_frame(self):
         D, U, L, R = self.frame.supercores
         shape, masks = self.frame.shape, self.frame.masks
-        integer = ubv.UT3FrameMasks(*(m.astype(int) for m in masks.data))
+        with self.assertRaisesRegex(ValueError, 'down_mask must have a bool dtype'):                    # the masks refuse, before the frame is made
+            ubv.UT3FrameMasks(*(m.astype(int) for m in masks.data))
         for name, parts, refusal in (
-                ('integer masks', (D, U, L, R, shape, integer), (ValueError, 'masks.down_mask must have a bool dtype')),
                 ('masks as a tuple', (D, U, L, R, shape, masks.data), (TypeError, 'masks must be a UT3FrameMasks')),
                 ('a store of another width', (D, U[..., :-1, :], L, R, shape, masks), (ValueError, 'the padded width nU')),
                 ('a store of another stack', (D, U, np.stack([L, L], axis=1), R, shape, masks), (ValueError, 'axes of C')),

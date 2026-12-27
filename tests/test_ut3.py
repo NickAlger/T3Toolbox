@@ -533,12 +533,12 @@ class TestTangents(unittest.TestCase):
         v, m = random_tangent(self.rng, (2,), (3,))
         g = ut3.UT3CotangentSupercores(v.frame, v.coordinates)
         w, _ = random_tangent(self.rng, (2,), (3,))
-        with self.assertRaisesRegex(ValueError, 'stack_tangents: .*different frames'):
+        with self.assertRaisesRegex(ValueError, 'stack_tangents.*different frames'):
             ut3.stack_tangents((v, w), m)
         for call in (lambda: ut3.stack_tangents((v, g), m), lambda: ut3.UT3TangentSupercores.stack((v, g)), lambda: ut3.UT3TangentSupercores.concatenate((v, g))):
-            with self.assertRaisesRegex(TypeError, 'takes objects of this class; got a UT3Cotangent'):
+            with self.assertRaisesRegex(TypeError, 'takes UT3TangentSupercores, in a tuple or a list; got a UT3Cotangent'):
                 call()
-        with self.assertRaisesRegex(ValueError, 'one shape and one N'):
+        with self.assertRaisesRegex(ValueError, 'one shape, one N'):
             ut3.UT3FrameSupercores.stack((v.frame, v.reverse().frame))
         first, last = m.segment(0, 1), m.segment(1)
         other = np.array(last.frame_right_mask)
@@ -961,6 +961,82 @@ class TestRefusals(unittest.TestCase):
         self.assertGreater(found, 35)
         with self.assertRaisesRegex(TypeError, "missing 1 required positional argument: 'masks'"):
             ut3.norm(self.x)
+
+    def test_masks_check_themselves(self):
+        """At once, and not at the first function that they are given to."""
+        mn, mr = self.m.data
+        ranks = np.array([2, 3, 2]), np.array([1, 2, 2, 1])
+        for wrong in (ranks, (mn.astype(int), mr), (0.5 * mn, mr), (mn, mr[:-1]), (mr, mn), (np.stack([mn, mn], axis=1), mr), (None, None)):
+            with self.assertRaisesRegex((TypeError, ValueError), 'UT3Masks: '):
+                ut3.UT3Masks(*wrong)
+        v, m = random_tangent(self.rng)
+        D, U, L, R = m.data
+        for wrong in ((D, U, L, R[:-1]), (D.astype(int), U, L, R), (L, U, D, R), (D, np.stack([U, U], axis=1), L, R), (None,) * 4):
+            with self.assertRaisesRegex((TypeError, ValueError), 'UT3FrameMasks: '):
+                ut3.UT3FrameMasks(*wrong)
+
+    def test_joins_and_stacks_take_one_class_and_layout(self):
+        """A bundled object among them would lose its masks."""
+        import t3toolbox.uniform_tangent_vectors as bundled_frames
+        a = t3t.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1))
+        bundled = t3t.UniformTuckerTensorTrain.from_t3(a)
+        frame = bundled_frames.ut3_orthogonal_representations(bundled).frame
+        v, v_m = random_tangent(self.rng, (), (3,))
+        w, w_m = random_tangent(self.rng, (), (2,))
+        for cls, good, bad in ((ut3.UT3Supercores, self.x, bundled), (ut3.UT3Supercores, self.x, a), (ut3.UT3Masks, self.m, self.x), (ut3.UT3FrameSupercores, v.frame, frame),
+                               (ut3.UT3FrameMasks, v_m, self.m), (ut3.UT3TangentSupercores, v, v.frame)):
+            for join in (cls.concatenate, cls.stack):
+                for pieces in ((good, bad), (bad, bad), (None, good)):
+                    with self.assertRaisesRegex(TypeError, r'%s\.(concatenate|stack) takes %s' % (cls.__name__, cls.__name__)):
+                        join(pieces)
+                with self.assertRaisesRegex(ValueError, 'at least one'):
+                    join(())
+        stacked, s_m = random_t3(self.rng, stack=(2,))
+        for join, pieces in ((ut3.UT3Supercores.stack, (self.x, stacked)), (ut3.UT3Masks.stack, (self.m, s_m)), (ut3.UT3Masks.stack, (self.m, self.m.widened(n=9))),
+                             (ut3.UT3FrameMasks.stack, (v_m, v_m.reverse())), (ut3.UT3TangentSupercores.stack, (v, w)), (ut3.UT3FrameSupercores.stack, (v.frame, v.reverse().frame))):
+            with self.assertRaisesRegex(ValueError, 'stack: the elements must have one'):
+                join(pieces)
+
+    def test_stack_tangents_looks_at_the_masks(self):
+        v, m = random_tangent(self.rng)
+        for masks in (self.m, m.reverse(), ut3.UT3FrameMasks.stack((m, m)), m.segment(0, 2)):
+            with self.assertRaisesRegex((TypeError, ValueError), 'stack_tangents'):
+                ut3.stack_tangents((v, v), masks)
+        with self.assertRaisesRegex(TypeError, 'stack_tangents takes'):
+            ut3.stack_tangents((), m)
+
+    def test_corewise_equal_of_what_does_not_fit(self):
+        stacked, s_m = random_t3(self.rng, stack=(2,))
+        with self.assertRaisesRegex(ValueError, 'corewise_equal'):
+            ut3.corewise_equal(stacked, stacked, self.m, self.m)
+        with self.assertRaisesRegex(TypeError, 'corewise_equal'):
+            ut3.corewise_equal(self.x, ut3.to_t3(self.x, self.m), self.m, None)
+        for y, y_m in ((stacked, s_m), (self.x.reverse(), self.m.reverse()), (self.x.segment(0, 2), self.m.segment(0, 2)), (self.x.widened(n=9), self.m.widened(n=9))):
+            self.assertFalse(ut3.corewise_equal(self.x, y, self.m, y_m))
+
+    def test_numbers_that_are_not_what_is_asked_for(self):
+        for call in (lambda: self.x.narrowed(n=2.7), lambda: ut3.randn(SHAPE, (2.7, 2, 2), 2), lambda: ut3.zeros(SHAPE, 2, 1.5)):
+            with self.assertRaisesRegex((TypeError, ValueError), 'integer|int dtype'):
+                call()
+        with self.assertRaisesRegex(ValueError, 'at least 0'):
+            ut3.randn(SHAPE, -1, 2)
+        for call in (lambda: self.x / 'a', lambda: self.x / self.x, lambda: ut3.randn(SHAPE, 2, 2, 3), lambda: ut3.zeros(SHAPE, stack_shape=None)):
+            with self.assertRaisesRegex((TypeError, ValueError), 'truediv|randn|zeros'):
+                call()
+
+    def test_a_refusal_names_the_function_and_the_way_out(self):
+        a = t3t.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1))
+        ww = ut3.PackedVectors.pack([np.ones(N) for N in SHAPE], N=self.x.N)
+        for call, words in ((lambda: ut3.apply(a, ww, None), 'apply: x must be a UT3Supercores'), (lambda: ut3.tangent_apply(self.x, ww, None), 'tangent_apply: v must be'),
+                            (lambda: ut3.tangent_apply_transpose(a, ww, 1.0, None), 'tangent_apply_transpose: frame must be'),
+                            (lambda: ut3.UT3TangentSupercores.zeros(self.x), 'UT3TangentSupercores.zeros: frame must be'),
+                            (lambda: ut3.UT3CorewiseTangentSupercores.zeros(a), 'UT3CorewiseTangentSupercores.zeros: x must be'),
+                            (lambda: self.x.unscale_modes([np.ones(N) for N in SHAPE]), r'PackedVectors.pack\(scales'),
+                            (lambda: self.m.direct_sum(self.x), 'UT3Masks.direct_sum: other must be')):
+            with self.assertRaisesRegex(TypeError, words):
+                call()
+        scales = [np.ones(N) for N in SHAPE]
+        np.testing.assert_allclose(self.x.unscale_modes(ut3.PackedVectors.pack(scales, N=self.x.N)).tt_supercore, self.x.tt_supercore)
 
     def test_masks_of_something_else(self):
         for masks in (self.m.widened(n=7), self.m.segment(0, 2)):
