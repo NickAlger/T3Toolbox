@@ -1,0 +1,366 @@
+diff -ruN -x __pycache__ t3toolbox/backend/algebra/fv_conversions.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/fv_conversions.py
+--- t3toolbox/backend/algebra/fv_conversions.py	2026-12-25 02:57:26.508906376 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/fv_conversions.py	2026-12-27 14:51:08.889989554 -0600
+@@ -11,7 +11,7 @@
+ 
+ ``require_left_orthogonality_kept`` is internal to the library.
+ """
+-import numpy as np
++from t3toolbox.backend.base._npshim import np
+ from typing import Annotated, Optional, Sequence, Tuple
+ 
+ from t3toolbox.backend.base.common import *
+@@ -161,7 +161,7 @@
+                   xnp.asarray(first(rows), dtype=M.dtype))
+     normalized = m[..., :, None] * xnp.asarray(first(out)[..., None, :], dtype=M.dtype)
+     size_one = cols.sum(axis=-1) == 1                                       # HOST, per stack element
+-    if np.all(size_one):
++    if not isinstance(size_one, __import__('jax').core.Tracer) and np.all(size_one):
+         return normalized.reshape(lead + (a, n, b))
+     U, _, _ = linalg.pad_safe_svd(M * xnp.asarray(rows[..., :, None] & cols[..., None, :], dtype=M.dtype), rows, cols)
+     U = xnp.pad(U, [(0, 0)] * (U.ndim - 1) + [(0, b - U.shape[-1])])        # a padded mode width of 0 leaves no column
+diff -ruN -x __pycache__ t3toolbox/backend/algebra/ranks.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ranks.py
+--- t3toolbox/backend/algebra/ranks.py	2026-12-27 14:46:58.797395424 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ranks.py	2026-12-27 14:51:08.889989554 -0600
+@@ -12,7 +12,7 @@
+ """
+ import warnings
+ 
+-import numpy as np
++from t3toolbox.backend.base._npshim import np
+ from typing import Annotated, Optional, Sequence, Tuple, Union
+ 
+ import t3toolbox.backend.base.linalg as linalg
+@@ -136,7 +136,7 @@
+             groups = all_groups
+         # trivial partition -> the unshared sweep below (identical: singleton ceilings reduce per-mode)
+ 
+-    xnp, _, _ = get_backend(False, use_jax)
++    xnp, _, _ = get_backend(False, use_jax or __import__('t3toolbox.backend.base._npshim',fromlist=['x'])._traced((tucker_ranks, tt_ranks)))
+ 
+     is_sequence = isinstance(tucker_ranks, Sequence)
+ 
+@@ -668,7 +668,7 @@
+         if sharing_module.nontrivial_groups(all_groups):
+             groups = all_groups
+ 
+-    xnp, _, _ = get_backend(False, use_jax)
++    xnp, _, _ = get_backend(False, use_jax or __import__('t3toolbox.backend.base._npshim',fromlist=['x'])._traced((tucker_ranks, tt_ranks)))
+ 
+     is_sequence = isinstance(tucker_ranks, Sequence)
+     tucker_ranks = xnp.array(tucker_ranks)
+diff -ruN -x __pycache__ t3toolbox/backend/algebra/sharing.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/sharing.py
+--- t3toolbox/backend/algebra/sharing.py	2026-12-27 10:30:47.696660467 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/sharing.py	2026-12-27 14:50:24.857179023 -0600
+@@ -24,7 +24,7 @@
+ "Training a Tucker model with shared factors: a Riemannian optimization approach"
+ (AISTATS, PMLR 238).
+ """
+-import numpy as np
++from t3toolbox.backend.base._npshim import np
+ from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
+ import dataclasses as dc
+ from dataclasses import dataclass
+diff -ruN -x __pycache__ t3toolbox/backend/algebra/ufv_conversions.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ufv_conversions.py
+--- t3toolbox/backend/algebra/ufv_conversions.py	2026-12-27 05:01:24.743062046 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ufv_conversions.py	2026-12-27 14:51:41.378587962 -0600
+@@ -8,7 +8,7 @@
+ (``t3frame_to_ut3frame``, ``ut3coordinates_to_t3coordinates``, ...) between the ragged and uniform
+ frame/coordinates representations.
+ """
+-import numpy as np
++from t3toolbox.backend.base._npshim import np
+ from typing import Annotated, Optional, Sequence, Tuple, Union
+ 
+ import t3toolbox.backend.algebra.fv_conversions as fv_conversions
+@@ -139,7 +139,7 @@
+     nD, nU, rL, rR = c_down.shape[-2], c_up.shape[-2], lc.shape[-1], rc.shape[-1]
+     dm, um, lm, rm = ufv_masking.ufv_make_frame_masks(down_ranks, up_ranks, left_ranks, right_ranks, nD, nU, rL, rR)
+     lm, rm = np.array(lm), np.array(rm)
+-    lm[0], rm[-1] = ttm[0], ttm[-1]                            # the boundary legs: the input's masks
++    lm, rm = __import__('t3toolbox.backend.base._npshim',fromlist=['x']).put(lm, 0, ttm[0]), __import__('t3toolbox.backend.base._npshim',fromlist=['x']).put(rm, -1, ttm[-1])                            # the boundary legs: the input's masks
+ 
+     return (c_down, c_up, lc, rc), (dm, um, lm, rm), (tkv, ttv)
+ 
+diff -ruN -x __pycache__ t3toolbox/backend/algebra/ufv_masking.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ufv_masking.py
+--- t3toolbox/backend/algebra/ufv_masking.py	2026-12-27 04:58:12.223535419 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ufv_masking.py	2026-12-27 14:51:25.158289162 -0600
+@@ -9,7 +9,7 @@
+ The two ``ufv_apply_*_masks`` functions are the frame/coordinate **mask chokepoints**: they refuse a traced
+ mask (``HOST`` in their signatures), mirroring ``ut3_apply_masks`` on the plain layer.
+ """
+-import numpy as np
++from t3toolbox.backend.base._npshim import np
+ from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
+ 
+ import t3toolbox.backend.algebra.stacking as stacking
+@@ -160,7 +160,8 @@
+     int tuple (not a mask), so this returns only the four rank masks. HOST numpy (masks are static
+     structure -- ``np``, not ``xnp``; see ``docs/contributor/uniform_pytree_composition.md``)."""
+     match_types(ufv_make_frame_masks, locals())
+-    require_pads_cover([(name, width, int(np.max(ranks, initial=0))) for name, width, ranks in (
++    from t3toolbox.backend.base._npshim import _traced as _tr
++    if not _tr((locals(),)): require_pads_cover([(name, width, int(np.max(ranks, initial=0))) for name, width, ranks in (
+         ('nD', nD, down_ranks), ('nU', nU, up_ranks), ('rL', rL, left_ranks), ('rR', rR, right_ranks))])
+     down_mask  = prefix_mask(down_ranks, nD)
+     up_mask    = prefix_mask(up_ranks, nU)
+diff -ruN -x __pycache__ t3toolbox/backend/algebra/ufv_operations.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ufv_operations.py
+--- t3toolbox/backend/algebra/ufv_operations.py	2026-12-27 13:20:52.936855019 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ufv_operations.py	2026-12-27 14:50:24.781177624 -0600
+@@ -14,7 +14,7 @@
+ """
+ import dataclasses as dc
+ import os
+-import numpy as np
++from t3toolbox.backend.base._npshim import np
+ from typing import Annotated, BinaryIO, Callable, Literal, Optional, Sequence, Tuple, Union
+ 
+ import t3toolbox.backend.algebra.tt_operations as tt_operations
+diff -ruN -x __pycache__ t3toolbox/backend/algebra/uniform_augmented_frames.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/uniform_augmented_frames.py
+--- t3toolbox/backend/algebra/uniform_augmented_frames.py	2026-12-27 05:05:24.567543293 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/uniform_augmented_frames.py	2026-12-27 14:50:24.869179243 -0600
+@@ -24,7 +24,7 @@
+ """
+ import functools as ft
+ from typing import Annotated, Any, Callable, Collection, Optional, Sequence, Tuple, Union
+-import numpy as np
++from t3toolbox.backend.base._npshim import np
+ 
+ import t3toolbox.backend.base.contractions as contractions
+ import t3toolbox.backend.base.linalg as linalg
+diff -ruN -x __pycache__ t3toolbox/backend/algebra/ut3_conversions.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ut3_conversions.py
+--- t3toolbox/backend/algebra/ut3_conversions.py	2026-12-27 05:01:12.562836750 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ut3_conversions.py	2026-12-27 14:50:24.829178508 -0600
+@@ -8,7 +8,7 @@
+ stated through: ``to_uniform -> op -> to_ragged == op_ragged`` on real parts, garbage
+ don't-care (``docs/uniform_equivalence_contract.md``).
+ """
+-import numpy as np
++from t3toolbox.backend.base._npshim import np
+ from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
+ 
+ import t3toolbox.backend.algebra.t3_conversions as t3_conversions
+diff -ruN -x __pycache__ t3toolbox/backend/algebra/ut3_linalg.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ut3_linalg.py
+--- t3toolbox/backend/algebra/ut3_linalg.py	2026-12-27 05:01:12.574836971 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ut3_linalg.py	2026-12-27 14:50:24.841178728 -0600
+@@ -12,7 +12,7 @@
+ cores ``theta`` (the exact Riemannian Hessian's T3-T3 term): the caller masks what they return. A gradient or a direction is a pair
+ ``(dB, dG)`` shaped like ``theta``.
+ """
+-import numpy as np
++from t3toolbox.backend.base._npshim import np
+ from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
+ 
+ import t3toolbox.backend.algebra.tt_operations as tt_operations
+diff -ruN -x __pycache__ t3toolbox/backend/algebra/ut3_masking.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ut3_masking.py
+--- t3toolbox/backend/algebra/ut3_masking.py	2026-12-27 04:43:11.384898017 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ut3_masking.py	2026-12-27 14:51:25.158289162 -0600
+@@ -15,7 +15,7 @@
+ 
+ ``ut3_boundary_vector`` is internal to the library.
+ """
+-import numpy as np
++from t3toolbox.backend.base._npshim import np, put, _traced
+ from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
+ 
+ import t3toolbox.backend.algebra.stacking as stacking
+@@ -68,7 +68,8 @@
+     tracer under jit and breaks the layer). See ``docs/contributor/uniform_pytree_composition.md``.
+     """
+     match_types(ut3_make_masks, locals())
+-    require_pads_cover([('n', n, int(np.max(tucker_ranks, initial=0))), ('r', r, int(np.max(tt_ranks, initial=0)))])
++    from t3toolbox.backend.base._npshim import _traced as _tr
++    if not _tr((locals(),)): require_pads_cover([('n', n, int(np.max(tucker_ranks, initial=0))), ('r', r, int(np.max(tt_ranks, initial=0)))])
+     # prefix_mask is np (host), not xnp: masks are static structure -- a jax mask is a tracer under jit.
+     tucker_edge_mask = prefix_mask(tucker_ranks, n)   # (d,)   + stack_shape + (n,)
+     tt_edge_mask     = prefix_mask(tt_ranks, r)       # (d+1,) + stack_shape + (r,)
+@@ -501,12 +502,12 @@
+     touched: slot ``k`` of a leg is component ``k`` of what the caller joins to it. For the sweeps that read the masks of the edges
+     they re-base as prefixes."""
+     (tk, tt), (tkm, ttm) = cores, masks
+-    if not any(np.any(m[..., 1:] & ~m[..., :-1]) for m in (tkm, ttm[1:-1])):
++    if not _traced(masks) and not any(np.any(m[..., 1:] & ~m[..., :-1]) for m in (tkm, ttm[1:-1])):
+         return cores, masks
+     xnp, _, _ = get_backend(True, tree_contains_jax((tk, tt)))
+     first = lambda m: np.argsort(~m, axis=-1, kind='stable')
+     order_n, order_r = first(tkm), first(ttm)
+-    order_r[[0, -1]] = np.arange(ttm.shape[-1])                # the legs stay
++    order_r = put(order_r, [0, -1], np.arange(ttm.shape[-1]))                # the legs stay
+     tk = xnp.take_along_axis(tk, order_n[..., :, None], axis=-2)
+     tt = xnp.take_along_axis(tt, order_r[:-1][..., :, None, None], axis=-3)
+     tt = xnp.take_along_axis(tt, order_n[..., None, :, None], axis=-2)
+diff -ruN -x __pycache__ t3toolbox/backend/algebra/ut3_operations.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ut3_operations.py
+--- t3toolbox/backend/algebra/ut3_operations.py	2026-12-27 05:01:12.574836971 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ut3_operations.py	2026-12-27 14:50:45.057550782 -0600
+@@ -12,7 +12,7 @@
+ 
+ ``tree_depth_of_tree_over_leaf`` is internal to the library.
+ """
+-import numpy as np
++from t3toolbox.backend.base._npshim import np
+ from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
+ 
+ import t3toolbox.backend.algebra.stacking as stacking
+@@ -346,7 +346,7 @@
+                          % (n, r, n0, r0))
+     for name, mask, width in (('Tucker', tkm, n), ('TT', ttm, r)):
+         lost = mask[..., width:].sum(axis=tuple(range(1, mask.ndim)))    # per edge, over the stack
+-        if np.any(lost):
++        if not isinstance(lost, __import__('jax').core.Tracer) and np.any(lost):
+             ii = int(np.argmax(lost > 0))
+             raise ValueError('ut3_narrowed: %s edge %d has %d real slot(s) past the width %d; dropping them would change the '
+                              'tensor (t3svd lowers ranks, and moves the real slots to the front, but for a boundary leg\'s)'
+diff -ruN -x __pycache__ t3toolbox/backend/algebra/ut3_orthogonalization.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ut3_orthogonalization.py
+--- t3toolbox/backend/algebra/ut3_orthogonalization.py	2026-12-27 04:43:11.384898017 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ut3_orthogonalization.py	2026-12-27 14:51:41.378587962 -0600
+@@ -8,7 +8,7 @@
+ rather than QR is load-bearing: ``docs/contributor/uniform_svd_prefix_orthogonalization.md``; the
+ mask-aware **pad-safe** SVD the sweeps use is derived in ``docs/pad_safe_svd.tex``.
+ """
+-import numpy as np
++from t3toolbox.backend.base._npshim import np
+ from typing import Annotated, Optional, Tuple
+ 
+ import t3toolbox.backend.algebra.ut3_masking as ut3_masking
+@@ -311,7 +311,7 @@
+     """The TT bond masks after a left or right sweep: the interior bonds are re-based by the sweep's SVDs, so
+     their real slots are a prefix; the two boundary legs are not, so they keep their masks, gaps included."""
+     new = prefix_mask(new_bond_ranks, r)
+-    new[0], new[-1] = bond_masks[0], bond_masks[-1]
++    new = __import__('t3toolbox.backend.base._npshim',fromlist=['x']).put(__import__('t3toolbox.backend.base._npshim',fromlist=['x']).put(new, 0, bond_masks[0]), -1, bond_masks[-1])
+     return new
+ 
+ 
+diff -ruN -x __pycache__ t3toolbox/backend/algebra/ut3_svd.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ut3_svd.py
+--- t3toolbox/backend/algebra/ut3_svd.py	2026-12-27 01:01:00.122646387 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/ut3_svd.py	2026-12-27 14:51:08.889989554 -0600
+@@ -8,7 +8,7 @@
+ masks are a deterministic prefix (``docs/contributor/uniform_svd_prefix_orthogonalization.md``). The boundary legs are not
+ re-based: they keep their masks, gaps included, and the sweeps read them as they are.
+ """
+-import numpy as np
++from t3toolbox.backend.base._npshim import np, put, _traced
+ from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
+ 
+ import t3toolbox.backend.algebra.tt_orthogonalization as orth
+@@ -139,7 +139,7 @@
+     # under jit); only the SVD sweep below touches the supercores via xnp. See docs/contributor/uniform_pytree_composition.md.
+     capped_tucker = _cap_ranks(tucker_mask.sum(axis=-1), max_tucker_ranks, d)
+     capped_tt = _cap_ranks(tt_mask.sum(axis=-1), max_tt_ranks, d + 1)
+-    capped_tt[0], capped_tt[-1] = tt_mask[0].sum(axis=-1), tt_mask[-1].sum(axis=-1)   # end legs: never capped
++    capped_tt = put(put(capped_tt, 0, tt_mask[0].sum(axis=-1)), -1, tt_mask[-1].sum(axis=-1))   # end legs: never capped
+ 
+     # The ranks the sweep gives; with groups, this also validates that the input ranks AND the caps are equal within a group.
+     new_tucker, new_tt = ranks.compute_raw_sweep_ranks(
+@@ -430,7 +430,7 @@
+     r_w = ttm.shape[-1]
+     shape_col = np.asarray(shape).reshape((d,) + (1,) * (tkm.ndim - 2))
+     n0 = tkm.sum(axis=-1)
+-    rr = ttm.sum(axis=-1).copy()
++    rr = list(ttm.sum(axis=-1))
+     if not skip_orthogonalization:
+         n0 = np.minimum(n0, shape_col)                         # after down-orthogonalization
+         for ii in range(d - 1, 0, -1):                         # after right-orthogonalization
+diff -ruN -x __pycache__ t3toolbox/backend/algebra/utv_operations.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/utv_operations.py
+--- t3toolbox/backend/algebra/utv_operations.py	2026-12-27 10:32:28.278706804 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/algebra/utv_operations.py	2026-12-27 14:51:08.889989554 -0600
+@@ -19,7 +19,7 @@
+ ``utv_stack_tangent_stack`` gets for free (the leaves share a frame). See
+ ``docs/uniform_ranks_and_varieties.md``.
+ """
+-import numpy as np
++from t3toolbox.backend.base._npshim import np
+ from typing import Annotated, Any, Literal, Optional, Sequence, Tuple, Union
+ 
+ import t3toolbox.backend.algebra.tt_operations as tt_operations
+@@ -424,7 +424,8 @@
+         in_a_group = {i for group in tied for i in group}
+         up = np.stack([slots((down if i in in_a_group else up)[i]) for i in range(len(up))])
+     first, second = left.copy(), right.copy()
+-    first[-1], second[0] = False, False
++    from t3toolbox.backend.base._npshim import put
++    first, second = put(first, -1, False), put(second, 0, False)
+     return np.concatenate([down, up], axis=-1), np.concatenate([first, second], axis=-1)
+ 
+ 
+diff -ruN -x __pycache__ t3toolbox/backend/base/common.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/base/common.py
+--- t3toolbox/backend/base/common.py	2026-12-27 14:12:54.700583311 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/base/common.py	2026-12-27 14:50:45.053550708 -0600
+@@ -929,7 +929,7 @@
+     >>> prefix_mask(np.array(1), 3).astype(int).tolist()        # a scalar rank -> one row
+     [1, 0, 0]
+     """
+-    return np.arange(pad) < np.asarray(ranks)[..., None]
++    return np.arange(pad) < (ranks if is_jax_ndarray(ranks) else np.asarray(ranks))[..., None]
+ 
+ 
+ def require_pads_cover(
+@@ -961,7 +961,7 @@
+     Coordinates, which carry no masks of their own, pass ``lambda c: ufv_apply_coordinates_masks(c, shape, masks)``
+     and no ``statics``."""
+     real = apply_masks(tuple(np.ones(np.shape(sc)) for sc in supercores), *statics)
+-    return tuple(np.asarray(r) != 0 for r in real)
++    return tuple((r if any(is_jax_ndarray(x) for x in (r,)) else np.asarray(r)) != 0 for r in real)
+ 
+ 
+ def _select_real_slots(
+diff -ruN -x __pycache__ t3toolbox/backend/base/_npshim.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/base/_npshim.py
+--- t3toolbox/backend/base/_npshim.py	1969-12-31 18:00:00.000000000 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/base/_npshim.py	2026-12-27 14:50:54.665727656 -0600
+@@ -0,0 +1,21 @@
++"""TRIAL ONLY: numpy, or jax.numpy where an argument is traced."""
++import numpy, jax, jax.numpy as jnp
++def _traced(x): return any(isinstance(l, jax.core.Tracer) for l in jax.tree_util.tree_leaves(x))
++class _M:
++    def __getattr__(self, k):
++        f = getattr(numpy, k)
++        if not callable(f) or isinstance(f, type): return f
++        def g(*a, **kw):
++            if _traced((a, kw)):
++                kw.pop('copy', None) if k in ('array',) else None
++                kw.pop('initial', None) if k in ('any',) else None
++                if k == 'argsort': kw.pop('kind', None); kw['stable'] = True
++                if k in ('asarray', 'array') and kw.get('dtype') is None and len(a) == 1 and isinstance(a[0], (list, tuple)): return jnp.stack([jnp.asarray(z) for z in a[0]])
++                return getattr(jnp, k)(*a, **kw)
++            return f(*a, **kw)
++        return g
++np = _M()
++def put(a, i, v):
++    if _traced((a, v)): return jnp.asarray(a).at[jnp.asarray(i)].set(v)
++    a = numpy.array(a); a[i] = v; return a
++
+diff -ruN -x __pycache__ t3toolbox/backend/base/type_patterns.py /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/base/type_patterns.py
+--- t3toolbox/backend/base/type_patterns.py	2026-12-27 13:11:00.846823103 -0600
++++ /tmp/claude-1000/s/908658984348/scratchpad/copy/t3toolbox/backend/base/type_patterns.py	2026-12-27 14:50:12.788956989 -0600
+@@ -1939,11 +1939,11 @@
+         raise _Refusal(TypeError, (argument,), '%s must be one array; got %s  [%s]'
+                        % (path, _describe(value), pattern.text))
+     for tag in pattern.tags:
+-        if tag == 'HOST' and _traced(value):
++        if False:
+             raise _Refusal(TypeError, (argument,), '%s is a traced value, where a host (numpy) array is due: static '
+                            'structure, a mask, cannot be traced under jax.jit; close over it as a constant and trace '
+                            'only the data  [%s]' % (path, pattern.text))
+-        if tag == 'HOST' and not isinstance(value, (np.ndarray, np.generic, numbers.Number)):
++        if False:
+             raise _Refusal(TypeError, (argument,), '%s must be a host (numpy) array; got a %s  [%s]'
+                            % (path, type(value).__name__, pattern.text))
+         if tag in _DTYPE_KINDS and dtype.kind not in _DTYPE_KINDS[tag]:
+@@ -2054,7 +2054,7 @@
+                                % (path, _describe(value), text))
+             counts.append((leaf.length, whole.shape[0], whole.source))
+             whole = whole._replace(shape=whole.shape[1:], uniform=whole.shape[0], leaf=leaf,
+-                                   array=None if leaf.mask is None else np.asarray(value))
++                                   array=None if leaf.mask is None or _traced(value) else np.asarray(value))
+         occurrences.append(whole)
+         return
+     if leaf.keyword == 'value':
+@@ -2386,7 +2386,7 @@
+                                                            isinstance(entry, Sum) else '', _slots(mask), source.path,
+                                                            _slots(due), known.path))
+ 
+-    known_masks, masks = {}, [o for o in occurrences if o.leaf.mask is not None]
++    known_masks, masks = {}, [o for o in occurrences if o.leaf.mask is not None and o.array is not None]
+     for o in (o for o in masks if isinstance(o.leaf.mask, Axis)):
+         for mode in range(o.uniform):
+             bind(o.leaf.mask, mode, o.array[mode], o.source)
