@@ -555,6 +555,8 @@ class TestCallsOnAnnotations(unittest.TestCase):
         't3toolbox.backend.algebra.uniform_augmented_frames:ufv_aligned_augmented_frame hint: may be an array, and has no '
         'pattern':
             "opaque: handed to project unread, so its type is project's",
+        't3toolbox.uniform.augmented_frames:aligned_augmented_frame hint: may be an array, and has no pattern':
+            "opaque: anything project takes, so its type is project's",
         't3toolbox.tangent_vectors:fv_aligned_augmented_frame hint: may be an array, and has no pattern':
             "opaque: anything project takes, so its type is project's",
         't3toolbox.tangent_vectors:t3svd_orthogonal_representations t3svd_kwargs: may be an array, and has no pattern':
@@ -574,7 +576,7 @@ class TestCallsOnAnnotations(unittest.TestCase):
             'a uniform point of t3toolbox.uniform is given as the pair of its arrays and its masks. The language states no tuple of objects, so the signature '
             'states the arrays; _with_masks matches the masks against them'
            for function, names in [('backend_geometry', ['x']), ('prepare_batch', ['x']), ('check_given_base_point', ['frame', 'x']),
-                                   ('local_model', ['x', 'base_point']), ('plan_within', ['x0']), ('measured_plan', ['x0'])]},
+                                   ('local_model', ['x', 'base_point']), ('plan_within', ['x0']), ('measured_plan', ['x0']), ('augmented_start', ['x_old'])]},
         't3toolbox.corewise_vectors:_UniformCorewiseCoordinates._check_same: the call is not the first statement':
             'an operand of another class (a tensor, a covector beside a vector, a ragged vector) is refused first, by '
             'a message that names the class',

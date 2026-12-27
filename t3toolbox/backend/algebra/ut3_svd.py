@@ -26,6 +26,7 @@ __all__ = [
     'ut3svd',
     'ut3svd_supercores',
     'ut3_rank_adjustment_sweep',
+    'ut3_continuation_ranks',
 ]
 
 
@@ -835,3 +836,61 @@ def _ut3svd_shared_supercores(
          ss_tt_scan[:-1],
          ss_last.reshape((1,) + stack_shape + (r,))], axis=0)
     return (new_frame_cores, new_tt_cores), frame_singular_values, tt_singular_values
+
+
+def ut3_continuation_ranks(
+        cores: Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='tucker_supercore', shape='(d,)+(n, N)',    real='(mn[i], N[i])')],
+                Annotated[NDArray, Spec(name='tt_supercore',     shape='(d,)+(r, n, r)', real='(mr[i], mn[i], mr[i+1])')],
+            ],
+            Spec(properties='tied if sharing')
+        ],  # no stack: a limitation
+        shape: Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='bool', shape='(d,)+(n,)',   value='mn')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='bool', shape='(d+1,)+(r,)', value='mr')],
+        ],
+
+        tau:          float = 10.0,             # as compute_continuation_ranks
+        n_chunk:      int = 1,
+        kappa_guard:  float = 1e12,
+        max_grow:     Optional[int] = None,
+        rtol:         Optional[float] = None,   # go on from the numerical rank at this tolerance, relative or
+        atol:         Optional[float] = None,   #   absolute: the discarded tail of a spectrum has a smaller norm
+
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+) -> Tuple[
+    Annotated[Tuple[int, ...], Spec(value='(m[0],...,m[d-1])')],  # the new Tucker ranks
+    Annotated[Tuple[int, ...], Spec(value='(q[0],...,q[d])')],    # the new TT ranks
+]:
+    """The ranks to go on with in a rank continuation, from the spectra of this T3: :py:func:`~t3toolbox.backend.algebra.ranks.compute_continuation_ranks` of its
+    T3-SVD, whose padded spectra are read through the masks here. A decision on the host, so the masks must have values. New ranks above the padded widths are
+    given as they are: the caller widens.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3
+    >>> from t3toolbox.backend.algebra.ut3_svd import ut3_continuation_ranks
+    >>> i, j, k = np.ogrid[1:7, 1:7, 1:7]
+    >>> X = t3.TuckerTensorTrain.t3svd_dense(1.0 / (i + 2 * j + 4 * k), max_tucker_ranks=2, max_tt_ranks=2)[0]
+    >>> print(X.continuation_ranks(tau=1.5), ut3_continuation_ranks(*t3_to_ut3(X.data), tau=1.5))
+    ((2, 3, 3), (1, 2, 3, 1)) ((2, 3, 3), (1, 2, 3, 1))
+    """
+    match_types(ut3_continuation_ranks, locals())
+    masks = host_masks(masks, 'ut3_continuation_ranks')
+
+    def spectra(max_tucker_ranks=None, max_tt_ranks=None):
+        _, (tucker_mask, tt_mask), ss_tucker, ss_tt = ut3svd(cores, shape, masks, max_tt_ranks=max_tt_ranks, max_tucker_ranks=max_tucker_ranks, sharing=sharing)
+        return tuple(tuple(np.asarray(s)[np.asarray(m)] for s, m in zip(ss, mask)) for ss, mask in ((ss_tucker, tucker_mask), (ss_tt, tt_mask)))
+
+    def kept(s):                                                 # the least rank whose discarded tail is within the tolerance, at least 1
+        tails = np.sqrt(np.cumsum(s[::-1] ** 2)[::-1])           # tails[k] = ||s[k:]||
+        return max(1, int(np.sum(tails >= max(atol or 0.0, (rtol or 0.0) * tails[0])))) if s.size and tails[0] > 0 else min(1, s.size)
+
+    ss_tucker, ss_tt = spectra()
+    if rtol is not None or atol is not None:
+        ss_tucker, ss_tt = spectra([kept(s) for s in ss_tucker], [None] + [kept(s) for s in ss_tt[1:-1]] + [None])
+    return ranks.compute_continuation_ranks(shape, ss_tucker, ss_tt, tau=tau, n_chunk=n_chunk, kappa_guard=kappa_guard, max_grow=max_grow, sharing=sharing)

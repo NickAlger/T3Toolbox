@@ -906,11 +906,12 @@ def _step_structure(
             Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', shape='(d+1,)+C+(rT,)')],
             Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', shape='(d+1,)+C+(rT,)')],
         ],  # block layout
-        split:      Annotated[Tuple[int, int], Spec(value='(Na, Rb)')],
-        N:          int,             # the padded mode size
-        out_ranks:  Tuple[Any, Any], # tucker_ranks and tt_ranks of utv_align_augmented_frame
-        sharing:    Optional[Annotated[Sequence, Spec(len='d')]],
-        update:     Tuple[str, ...], # canonical letters
+        split:         Annotated[Tuple[int, int], Spec(value='(Na, Rb)')],
+        N:             int,                                                                  # the padded mode size
+        tucker_ranks:  Optional[Annotated[Union[Sequence[int], NDArray], Spec(len='d')]],    # as utv_align_augmented_frame
+        tt_ranks:      Optional[Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]],
+        sharing:       Optional[Annotated[Sequence, Spec(len='d')]],
+        update:        Tuple[str, ...],                                                      # canonical letters
 ) -> Tuple[
     Tuple,  # what _utv_align_kernel reads beside the arrays: shape, masks, row masks, pins, selections, group tables, end cores
     Tuple[NDArray, NDArray, NDArray, NDArray],  # the masks of the step's output
@@ -921,7 +922,6 @@ def _step_structure(
     d, C = s['d'], s['C']
     mD, mU, mL, mR = frame_masks
     Na, Rb = split
-    tucker_ranks, tt_ranks = out_ranks
 
     old = (mD[..., :Na].sum(-1), mU[..., :Na].sum(-1), mL[..., :Rb].sum(-1), mR[..., :Rb].sum(-1))   # HOST int
     own = (mD.sum(-1), mU.sum(-1), mL.sum(-1), mR.sum(-1))
@@ -1060,7 +1060,7 @@ def utv_align_augmented_frame(
     if not (0 <= Na <= nT and 1 <= Rb <= rT):
         raise ValueError('split %r is outside the widths (nT, rT) = (%d, %d)' % ((Na, Rb), nT, rT))
 
-    host, new_masks = _step_structure(shape, (mD, mU, mL, mR), (Na, Rb), N, (tucker_ranks, tt_ranks), sharing, update)
+    host, new_masks = _step_structure(shape, (mD, mU, mL, mR), (Na, Rb), N, tucker_ranks, tt_ranks, sharing, update)
     dynamic, skeleton = partition_static(((D, U, L, R), (V, H), host))
     D1, U1, L1, R1, movement = _utv_align_kernel(dynamic, skeleton, (Na, Rb), update)
     return (D1, U1, L1, R1), new_masks, movement
@@ -1419,9 +1419,9 @@ def ufv_aligned_augmented_frame(
     n_over = min(0 if same else oversampled_passes, max_passes - 1)   # the cap counts the truncating pass
     sharing = None if sharing is None else tuple(sharing)
     frame, working_masks, split = start(working)
-    step = lambda frame_masks, out_ranks: _step_structure(shape, frame_masks, split, int(D0.shape[-1]), out_ranks, sharing, _STORE_LETTERS)
-    truncating, target_masks = step(working_masks, (tucker, tt))
-    structures = step(working_masks, (None, None))[0], truncating, step(target_masks, (None, None))[0]
+    step = lambda frame_masks, *ranks_: _step_structure(shape, frame_masks, split, int(D0.shape[-1]), *ranks_, sharing, _STORE_LETTERS)
+    truncating, target_masks = step(working_masks, tucker, tt)
+    structures = step(working_masks, None, None)[0], truncating, step(target_masks, None, None)[0]
     if as_data:                                                 # all but the shape and the group tables
         structures = tuple((shape_, *tree_to_jax(arrays), groups, tree_to_jax(ends)) for shape_, *arrays, groups, ends in structures)
         n_over = tree_to_jax(np.asarray(n_over))

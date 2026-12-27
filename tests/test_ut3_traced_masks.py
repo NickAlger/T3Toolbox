@@ -19,6 +19,8 @@ SHARING = (0, 0, 1)
 NOT_TRACED = {
     'to_t3': 'ragged', 'to_t3frame': 'ragged', 'to_t3basepoint': 'ragged', 'to_t3tangent': 'ragged', 'to_t3cotangent': 'ragged', 'save': 'a file',
     'from_t3corewisetangent': 'from ragged cores, whose ranks it compares', 'tangent_unit': 'the index is compared with the masks',
+    'continuation_ranks': 'Python ints, a decision between fits', 'augmented_base_point': 'the completion is drawn on the host, by the ranks',
+    'tangent_align_augmented': 'checks the ranks on the host; aligned_augmented_frame compiles its loop itself',
     'corewise_equal': 'a Python bool', 'data_size': 'a Python int', 'tangent_space_dimension': 'a Python int',
 }
 
@@ -49,6 +51,8 @@ CALLS = {
     'allclose': lambda q: ut3.allclose(q['x'], 2.0 * q['x'], q['m'], q['m']),
     'has_shared_tucker_factors': lambda q: ut3.has_shared_tucker_factors(q['x'], q['m'], SHARING),
     'oversampled_ranks': lambda q: ut3.oversampled_ranks(q['x'], q['m'], 1),
+    'resize': lambda q: ut3.resize(q['x'], q['m'], (3, 3, 5), (1, 5, 4, 1)),
+    'base_point_at_augmented_frame': lambda q: ut3.base_point_at_augmented_frame(q['p'], q['p'].frame, q['fm'], q['fm']),
     'entries': lambda q: ut3.entries(q['x'], q['index'], q['m']),
     'apply': lambda q: ut3.apply(q['x'], q['ww'], q['m']),
     'probe': lambda q: ut3.probe(q['x'], q['ww'], q['m']),
@@ -140,7 +144,8 @@ class TestMasksAsArguments(unittest.TestCase):
         import jax
         q = problem(0)
         for call in (lambda m: ut3.to_t3(q['x'], m), lambda m: ut3.to_t3frame(q['p'].frame, q['fm'].segment() if m is None else ut3.UT3FrameMasks(
-                m.tucker_edge_mask, m.tucker_edge_mask, m.tt_edge_mask, m.tt_edge_mask))):
+                m.tucker_edge_mask, m.tucker_edge_mask, m.tt_edge_mask, m.tt_edge_mask)),
+                     lambda m: ut3.continuation_ranks(q['x'], m), lambda m: ut3.augmented_base_point(q['x'], m, (2, 2, 2), (1, 2, 2, 1))):
             with self.assertRaisesRegex(TypeError, 'traced value.*Call it outside jax.jit, or close over the masks'):
                 jax.jit(call)(q['m'])
 

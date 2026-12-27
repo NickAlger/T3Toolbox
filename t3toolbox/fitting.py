@@ -1737,6 +1737,24 @@ def measured_plan(
     return fb.measured_plan(geom, bbatch, backend_point(x0), memory, regularizer, hessian, plan, pairs, margin, repeats)
 
 
+def _require_tied_pair(
+        x:        ut3_apart.UT3Supercores,
+        masks:    ut3_apart.UT3Masks,
+        sharing:  Optional[Sequence],
+) -> None:
+    """Safe mode: the old point of an augmented start is tied under the geometry's sharing."""
+    if sharing is not None:
+        safety._require_tied(x, sharing, 'augmented_start', 'x_old', masks.data)
+
+
+def _start_data(
+        x:        Tuple[Any, Any],  # a pair, its masks on the host
+        use_jit:  bool,
+) -> Tuple:  # as the backend's augmented_start takes it; under use_jit the masks on jax, so that they are data of the programs
+    (cores, masks), shape = backend_point(x), x[0].shape
+    return (*cores, shape, common.tree_to_jax(masks) if use_jit and common.jax_available else masks)
+
+
 def augmented_start(
         geometry: Union[
             t3m.ManifoldGeometry, t3m.SharedManifoldGeometry,
@@ -1760,6 +1778,12 @@ def augmented_start(
                 Spec(name='masks.tucker_edge_mask', tags='bool', shape='(d,)+(old_n,)',   value='mold_n'),
                 Spec(name='masks.tt_edge_mask',     tags='bool', shape='(d+1,)+(old_r,)', value='mold_r')
             ],
+            Annotated[
+                ut3_apart.UT3Supercores,
+                Spec(name='tucker_supercore', shape='(d,)+(old_n, N)',            real='(mold_n[i], N[i])'),
+                Spec(name='tt_supercore',     shape='(d,)+(old_r, old_n, old_r)', real='(mold_r[i], mold_n[i], mold_r[i+1])'),
+                Spec(name='shape',            value='(N[0],...,N[d-1])')
+            ],  # with its masks, tied if sharing: a pair
         ],  # the old point; rank 0 = the zero tensor; no stack: a limitation
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
@@ -1774,9 +1798,9 @@ def augmented_start(
 
         plan: Optional[Plan] = None,  # how the engine runs, for memory and time; None = Plan()
 ) -> Tuple[
-    Annotated[
-        Union[bvf.T3BasePoint, ubv.UT3BasePoint],
-        Spec(properties='orthonormal frame, squashed')
+    Union[
+        Annotated[Union[bvf.T3BasePoint, ubv.UT3BasePoint], Spec(properties='orthonormal frame, squashed')],
+        ut3_apart.UT3BasePointSupercores,  # with the masks of its frame: a pair
     ],  # x_old at the target ranks, at a frame aligned with the misfit gradient; tied if the geometry is shared
     Tuple[float, ...],  # the movement of each pass
     float,              # the seconds of the alignment, to a synchronized end
@@ -1792,7 +1816,9 @@ def augmented_start(
     the alignment's, and ``max_passes=0`` is the hint-free augmented start. ``x_old`` is reduced to minimal ranks first;
     a structurally zero ``x_old`` (any Tucker or interior TT rank 0) is the zero tensor. A uniform start keeps the
     padded widths of ``x_old``, and a target rank above them raises ``ValueError``: widen it first,
-    ``x_old.widened(n=, r=)``. In safe mode, on a shared
+    ``x_old.widened(n=, r=)``. Of a pair ``(x_old, masks)`` the start is the pair of a
+    :py:class:`~t3toolbox.uniform.tangent_vectors.UT3BasePointSupercores` and the masks of its frame, and its point
+    ``ut3.base_point_to_ut3(*start)``; with ``use_jit=True`` one compiled alignment serves every set of ranks. In safe mode, on a shared
     geometry ``x_old``'s factors must be tied. The movements and the seconds are there to tune the alignment against
     the fit (``tol``, ``max_passes``) or to decide to go without it. User guide: :doc:`/aligned_augmented_frame`.
 
@@ -1813,23 +1839,32 @@ def augmented_start(
     ((3, 4, 3), True, True)
     >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch, start.to_t3(), start_base_point=start)
     """
-    match_types(augmented_start, locals(), given=fb._jets_given(batch), first=('x_old',),
+    match_types(augmented_start, {**locals(), 'x_old': _arrays_of(x_old)}, given=fb._jets_given(batch), first=('x_old',),
                 notes={'x_old': 'It takes no stack: the alignment stops on a tolerance, so each element needs its own '
                                 'number of passes. Start the elements one at a time.'})
+    x_old = _with_masks(x_old, 'augmented_start: x_old')
+    _require_geometry(geometry, x_old)
     if not _is_manifold(geometry):
         raise ValueError('augmented_start: an augmented start needs a manifold geometry (MANIFOLD, or shared(MANIFOLD, ...))')
     bbatch = prepare_batch(batch, x_old, 'augmented_start')
     sharing = _sharing_of(geometry)
-    uniform = isinstance(x_old, ut3.UniformTuckerTensorTrain)
-    tucker, tt = np.asarray(x_old.tucker_ranks), np.asarray(x_old.tt_ranks)
+    uniform, pair = isinstance(x_old, ut3.UniformTuckerTensorTrain), isinstance(x_old, tuple)
+    tucker, tt = (np.asarray(ranks_) for ranks_ in ((x_old[1] if pair else x_old).tucker_ranks, (x_old[1] if pair else x_old).tt_ranks))
     if not (np.any(tucker == 0) or np.any(tt[1:-1] == 0)):          # the zero tensor as it is (a reduction breaks at
-        safety.check_numerical_properties(augmented_start, locals(), sharing=sharing)            #   rank 0)
+        if pair:                                                    #   rank 0)
+            _require_tied_pair(*x_old, sharing)
+        else:
+            safety.check_numerical_properties(augmented_start, locals(), sharing=sharing)
         x_old = _minimal(x_old, sharing)
-    tucker_ranks, tt_ranks = ranks.manifold_ranks(x_old.shape, tuple(tucker_ranks), tuple(tt_ranks), sharing, 'augmented_start')
+    tucker_ranks, tt_ranks = ranks.manifold_ranks(_arrays_of(x_old).shape, tuple(tucker_ranks), tuple(tt_ranks), sharing, 'augmented_start')
     (frame, centers), movements, seconds = fb.augmented_start(
-        bbatch, x_old.data, tucker_ranks, tt_ranks, sharing=sharing, oversampling=oversampling,
+        bbatch, _start_data(x_old, use_jit) if pair else x_old.data, tucker_ranks, tt_ranks, sharing=sharing, oversampling=oversampling,
         oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, alternate=alternate, seed=seed,
         use_jit=use_jit, plan=plan)
+    if pair:
+        stores, frame_shape, frame_masks = frame[:4], frame[4], frame[5]
+        return (ut3_apart.UT3BasePointSupercores(ut3_apart.UT3FrameSupercores(*stores, frame_shape), centers), ut3_apart.UT3FrameMasks(*frame_masks)), \
+            movements, seconds
     if uniform:
         return ubv.UT3BasePoint(ubv._frame_of(frame), centers), movements, seconds
     return bvf.T3BasePoint(bvf.T3Frame(*frame), centers), movements, seconds

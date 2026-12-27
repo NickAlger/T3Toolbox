@@ -225,5 +225,59 @@ class TestOptimizers(unittest.TestCase):
         optimizers.newton_cg(ut3.MANIFOLD, packed if size is None else packed.chunked(size), start, plan=plan, max_newton=2)
 
 
+class TestAugmentedStart(unittest.TestCase):
+
+    def captured(self, geom, batch, x, start):
+        """The length of the gradient of the misfit at the start: how much of the derivative its frame captures."""
+        model = fitting.local_model(geom, batch, x, base_point=start)
+        if isinstance(x, tuple):
+            return float(geom.norm(geom.riesz(*((start[0],) if hasattr(geom, 'sharing') else ()), model.gradient, start[1]), start[1]))
+        return float(geom.norm(geom.riesz(*((start,) if hasattr(geom, 'sharing') else ()), model.gradient)))
+
+    def test_against_the_ragged_layer(self):
+        """The same tensor, at a frame that captures as much of the gradient. Without passes, the hint-free frame."""
+        for which in ('manifold', 'shared manifold'):
+            ragged, geom = GEOMETRIES[which]
+            batch, x_old, _ = problem('apply', n_samples=200, ranks=((2, 2, 3), (1, 2, 2, 1)))
+            x_old = ragged.base_point(x_old).to_t3()
+            x, masks = widths(*ut3.from_t3(x_old))
+            for options in ({}, {'max_passes': 0}):
+                for use_jit in ((False, True) if common.jax_available else (False,)):
+                    with self.subTest(which=which, options=options, use_jit=use_jit):
+                        target = (3, 3, 4), (1, 3, 4, 1)
+                        start, moves, _ = fitting.augmented_start(ragged, batch, x_old, *target, **options)
+                        own, own_moves, _ = fitting.augmented_start(geom, batch.pack(), (x, masks), *target, use_jit=use_jit, **options)
+                        p, frame_masks = own
+                        self.assertEqual(len(own_moves), len(moves))
+                        self.assertEqual(tuple(frame_masks.down_mask.sum(axis=-1)), target[0])
+                        point = ut3.base_point_to_ut3(*own)
+                        np.testing.assert_allclose(ut3.to_dense(*point), x_old.to_dense(), atol=1e-5 if use_jit else 1e-10)
+                        if options:                           # the frame has a random part, which the layers draw alike
+                            continue
+                        want = self.captured(ragged, batch, x_old.resize(SHAPE, *target), start)
+                        x64 = ut3.UT3BasePointSupercores(p.frame.to_numpy(), p.to_numpy().centers) if use_jit else p
+                        np.testing.assert_allclose(self.captured(geom, batch.pack(), point, (x64, frame_masks)), want, rtol=0.05)
+
+    def test_a_fit_from_it(self):
+        batch, x_old, target = problem('apply', n_samples=300, ranks=((3, 3, 3), (1, 3, 3, 1)))
+        x, masks = ut3.randn(SHAPE, (1, 1, 1), (1, 1, 1, 1))
+        x, masks = x.widened(n=3, r=3), masks.widened(n=3, r=3)
+        for rank in (2, 3):
+            start, _, _ = fitting.augmented_start(ut3.MANIFOLD, batch.pack(), (x, masks), (rank,) * 3, (1, rank, rank, 1))
+            (x, masks), stats = optimizers.newton_cg(ut3.MANIFOLD, batch.pack(), ut3.base_point_to_ut3(*start), start_base_point=start,
+                                                     max_newton=40, hessian='exact')
+        self.assertLess(np.linalg.norm(ut3.to_dense(x, masks) - target.to_dense()), 1e-5)
+
+    def test_what_is_refused(self):
+        batch, x_old, _ = problem('apply')
+        x, masks = ut3.from_t3(x_old)
+        with self.assertRaisesRegex(ValueError, 'do not fit the padded widths'):
+            fitting.augmented_start(ut3.MANIFOLD, batch.pack(), (x, masks), (4, 4, 4), (1, 4, 4, 1))
+        with self.assertRaisesRegex(ValueError, 'needs a manifold geometry'):
+            fitting.augmented_start(ut3.COREWISE, batch.pack(), (x, masks), (3, 3, 3), (1, 3, 3, 1))
+        with self.assertRaisesRegex(Exception, 'tied'):
+            fitting.augmented_start(ut3.shared(ut3.MANIFOLD, LABELS), batch.pack(), (x, masks), (2, 2, 3), (1, 2, 2, 1))
+
+
 if __name__ == '__main__':
     unittest.main()

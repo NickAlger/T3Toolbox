@@ -138,6 +138,11 @@
     "orthogonal(tt[0]) if skip_orthogonalization"
    ]
   },
+  "backend.algebra.ut3_svd:ut3_continuation_ranks": {
+   "cores": [
+    "tied if sharing"
+   ]
+  },
   "backend.algebra.ut3_svd:ut3_rank_adjustment_sweep": {
    "cores": [
     "tied if sharing"
@@ -424,6 +429,11 @@
     "orthogonal(tt[0]) if assume_orthogonal"
    ]
   },
+  "uniform.augmented_frames:augmented_base_point": {
+   "x": [
+    "tied if sharing"
+   ]
+  },
   "uniform.manifold:UT3CorewiseGeometry.retract": {
    "x": [
     "tied if sharing"
@@ -546,7 +556,17 @@
     "orthonormal frame"
    ]
   },
+  "uniform.tucker_tensor_train:continuation_ranks": {
+   "x": [
+    "tied if sharing"
+   ]
+  },
   "uniform.tucker_tensor_train:rank_adjustment_sweep": {
+   "x": [
+    "tied if sharing"
+   ]
+  },
+  "uniform.tucker_tensor_train:resize": {
    "x": [
     "tied if sharing"
    ]
@@ -774,6 +794,16 @@
   },
   "tangent_vectors:T3Tangent.align_augmented": {
    "self": [
+    "squashed"
+   ]
+  },
+  "uniform.augmented_frames:augmented_base_point": {
+   "masks": [
+    "squashed"
+   ]
+  },
+  "uniform.augmented_frames:tangent_align_augmented": {
+   "masks": [
     "squashed"
    ]
   },
