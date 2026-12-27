@@ -33,23 +33,13 @@ utv_project_ut3_onto_tangent_space(frame, x, shape, frame_masks, x_masks)
 
 ## Where it stands (2026-12-27, branch `uniform-masks`)
 
-Done: every `ut3_*` function but the few below; the T3 of a tangent and the retraction; every function that *reads* a frame.
-`git log` has one readable commit for each. `dev/HANDOFF.md` says what was in flight when this was written.
+Done: the backend. `CHANGELOG.md` has the tables of the new forms, `git log` a readable commit for each piece.
 
-**Next, the second half of the frames piece: the functions that make a frame or a uniform T3.** Their returns change, so the callers are changed more by hand.
+- A function returns a shape only where it finds it out (`t3_to_ut3`, `t3frame_to_ut3frame`, the loaders), and masks only where it makes them.
+- On signatures: what is about ranks stands on the masks (`squashed`, `prefix masks`, `minimal ranks(N[i])`, the last naming the mode sizes); what is about the numbers
+  (orthogonality, `tied`, `gauged`) on the arrays. A property states the design's intent, a limitation where the implementation falls short of it.
 
-| Function | Takes | Returns |
-|---|---|---|
-| `ut3_orthogonal_representations` | `cores, shape, masks` | `frame, frame_masks, centers` |
-| `ut3_corewise_frame`, `ufv_frame_reverse`, `ufv_squash_tails`, `ufv_segment`, `ufv_concatenate`, and `utv_squash_tails`, `utv_segment`, `utv_concatenate`, `utv_stack_frame_stack`, `utv_unstack_frame_stack` | what each uses | what each makes; where the masks need no arrays and the arrays no masks, two functions, as with `ut3_reverse` and `ut3_reverse_masks` |
-| `t3frame_to_ut3frame`, `t3tangent_to_ut3tangent`, `ufv_empty_frame`, `ufv_zero_point_frame`, `ufv_save`, `ufv_load` | | |
-| the augmented frames (`uniform_augmented_frames.py`), with the `project` callback of the aligned loop | | |
-| `t3_to_ut3`, `ut3_zeros`, `ut3_ones`, `ut3_corewise_randn`, `ut3_load` | as now | `cores, shape, masks` |
-| `ut3_corewise_from_t3`, `ut3_save` | `cores, shape, masks`, and the directions | |
-
-The how-do-I examples and their pages get their final form in the same pass.
-
-**Then,** in this order: the frontend split, showing the maintainer a few functions of `UniformTuckerTensorTrain` before converting the rest (principle 4; the
+**Next,** in this order: the frontend split, showing the maintainer a few functions of `UniformTuckerTensorTrain` before converting the rest (principle 4; the
 first thing he will *see*); masks that may be traced by jax, one function at a time, and out of the optimizers' compilation keys; the docs that still
 describe bundled masks. `uniform_minimal` and the optimization layer (`frame_data` of six parts in `geometry.py`, `fitting.py`) go with the optimizers.
 Rank continuation is another job.

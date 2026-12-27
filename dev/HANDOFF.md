@@ -24,8 +24,9 @@ source, the maintainer's answers): `dev/archive/reorganisation_2026-12-20/`._
   **U24** (`dev/units/performance_followups/`).
 - **In progress: U25, masks unbundled from supercores in the uniform layer,** on the branch `uniform-masks`. Read `dev/units/uniform_masks/README.md`: one page, with the
   idea, how we work, and what is next. The plans of the two attempts before are in its `obsolete/` and `obsolete2/`, for looking things up and not to be worked from.
-  **2026-12-27:** the first half of the frames piece (the functions that read a frame) and the fixes of the CI failures on `b0b331607` are committed. The second half (the functions that make a
-  frame or a uniform T3) is being worked through with the maintainer case by case, starting from `ut3_orthogonal_representations(cores, shape, masks) -> frame, frame_masks, centers`.
+  **2026-12-27:** the backend is done: the functions that read, and that make, a frame or a uniform T3 take and return supercores, shape and masks apart. Still bundled: the optimization layer
+  (goes with the optimizers) and the experimental weights. **Next is the frontend split.** Its design was discussed in earlier sessions; the maintainer says which pages of that still hold, so ask
+  before reading `obsolete*/`. A small thing left: `ufv_zero_point_frame` asks for prefix masks only as a limitation, and could fill the slots of every edge as it does those of the legs.
   - `dev/als_cg_recon/` and `dev/test_tensors_recon/` are the maintainer's reconnaissance from parallel sessions: not
     units yet, and not to be changed by a session that was not asked to.
 - Ready to start: U12, U17's rewrites (he sees two or three sketches first), and the small items of U24.
