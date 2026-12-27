@@ -11,7 +11,7 @@ import t3toolbox.backend.sampling.utv_sampling as utv_sampling
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
-from t3toolbox.uniform_tucker_tensor_train import PackedVectors, _require_right_leg_closed, _sample_notes
+from t3toolbox.uniform_tucker_tensor_train import PackedVectors, _NO_OPEN_RIGHT_LEG, _sample_notes
 from t3toolbox.uniform.tangent_vectors import UT3CotangentSupercores, UT3FrameMasks, UT3FrameSupercores, UT3TangentSupercores, _given, _masked
 
 __all__ = [
@@ -109,8 +109,8 @@ def tangent_probe(
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | W+C+(rL,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | W+C+(rR,)')], BoundaryMessage
-        ] = 'ones',  # reads of a message: plain, dot
+            Literal['ones'], Annotated[NDArray, Spec(shape='(rR,) | W+C+(rR,)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain, dot; not 'open': a PackedVectors has no place for an open right leg, a limitation
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[
@@ -131,8 +131,7 @@ def tangent_probe(
     >>> print(np.allclose(z[0], np.einsum('ijk,j,k->i', ut3.tangent_to_dense(v, masks), ww[1], ww[2])))
     True
     """
-    match_types(tangent_probe, locals(), given={'F': packing._box(order, 'ut3.tangent_probe')}, notes=_sample_notes(v.shape, v.frame.N, order, ww=ww))
-    _require_right_leg_closed(incoming_right, 'ut3.tangent_probe')
+    match_types(tangent_probe, locals(), given={'F': packing._box(order, 'ut3.tangent_probe')}, notes={**_sample_notes(v.shape, v.frame.N, order, ww=ww), 'incoming_right': _NO_OPEN_RIGHT_LEG})
     frame, coordinates = _masked(v, masks)
     z = utv_sampling.utv_probe(
         frame, coordinates, ww.array,
@@ -250,8 +249,8 @@ def tangent_probe_transpose(
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rL,) | W+C+(rL,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, tilde
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(rR,) | W+C+(rR,)')], BoundaryMessage
-        ] = 'ones',  # reads of a message: plain, tilde
+            Literal['ones'], Annotated[NDArray, Spec(shape='(rR,) | W+C+(rR,)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain, tilde; not 'open': a PackedVectors has no place for an open right leg, a limitation
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[
@@ -267,8 +266,7 @@ def tangent_probe_transpose(
 ]:
     """The transpose of :py:func:`tangent_probe`: the covector at ``frame`` whose value at a vector ``v`` is ``<c, tangent_probe(v, ww, masks)>``, summed over the samples, or one for each sample. A leg
     that is open in ``c`` is contracted."""
-    match_types(tangent_probe_transpose, locals(), given={'F': packing._box(order, 'ut3.tangent_probe_transpose')}, notes=_sample_notes(frame.shape, frame.N, order, ww=ww, c=c))
-    _require_right_leg_closed(incoming_right, 'ut3.tangent_probe_transpose')
+    match_types(tangent_probe_transpose, locals(), given={'F': packing._box(order, 'ut3.tangent_probe_transpose')}, notes={**_sample_notes(frame.shape, frame.N, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
     coordinates = utv_sampling.utv_probe_transpose(
         ufv_masking.ufv_apply_frame_masks(frame.supercores, frame.shape, _given(frame, masks).data), ww.array, c.array,
         order=order, sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)

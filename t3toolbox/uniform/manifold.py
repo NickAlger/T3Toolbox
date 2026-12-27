@@ -145,7 +145,7 @@ class UT3ManifoldGeometry:
         ],
         Annotated[
             UT3Masks,
-            Spec(properties='prefix masks, squashed if masks'),
+            Spec(properties='prefix masks, squashed if masks, minimal ranks(N[i]) if masks'),
             Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
             Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
         ],
@@ -372,7 +372,7 @@ class UT3SharedManifoldGeometry(_Sharing):
         ],
         Annotated[
             UT3Masks,
-            Spec(properties='prefix masks, squashed if masks'),
+            Spec(properties='prefix masks, squashed if masks, minimal ranks(N[i]) if masks'),
             Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(m,)',   value='mm'),
             Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(q,)', value='mq')
         ],
@@ -518,8 +518,14 @@ class UT3CorewiseGeometry(_Sharing):
             x:      UT3Supercores,
             masks:  Union[UT3Masks, None],  # x's; required; None: every slot is in use
     ) -> Tuple[
-        Annotated[UT3Supercores, Spec(properties='tied if sharing')],
-        Annotated[UT3Masks, Spec(properties='squashed if masks, prefix masks if masks')],
+        Annotated[
+            UT3Supercores,
+            Spec(properties='tied if sharing'),
+            Spec(name='tucker_supercore', shape='(d,)+C+(n, N)',    real='(mn[i], N[i])'),
+            Spec(name='tt_supercore',     shape='(d,)+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+            Spec(name='shape',            value='(N[0],...,N[d-1])')
+        ],
+        Annotated[UT3Masks, Spec(properties='squashed if masks, minimal ranks(N[i]) if masks, prefix masks if masks')],
     ]:
         """``x`` itself, and its masks: the core space puts no frame at it. Shared, ``x`` with its factors tied by the mean over each group."""
         match_types(UT3CorewiseGeometry.base_point, locals())
@@ -527,16 +533,20 @@ class UT3CorewiseGeometry(_Sharing):
 
     def riesz(
             self,
-            g: UT3CorewiseCotangentSupercores,
-            masks: Union[
-                Annotated[
-                    UT3Masks,
-                    Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
-                    Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
-                ],
-                None
-            ],  # the point's, of a stack C that S ends with; required; None: every slot is in use
-    ) -> Annotated[UT3CorewiseTangentSupercores, Spec(properties='tied if sharing')]:
+            g: Annotated[
+                UT3CorewiseCotangentSupercores,
+                Spec(name='coordinates.dB', space='X*', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG', space='X*', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+                Spec(name='shape',          value='(N[0],...,N[d-1])')
+            ],
+            masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
+    ) -> Annotated[
+        UT3CorewiseTangentSupercores,
+        Spec(properties='tied if sharing'),
+        Spec(name='coordinates.dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+        Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+        Spec(name='shape',          value='(N[0],...,N[d-1])')
+    ]:
         """The vector that represents the covector ``g``: ``inner(riesz(g), v) = pair(g, v)`` for every ``v``. It has the same arrays. Shared, their mean over each group,
         which represents ``g`` on the tied vectors."""
         match_types(UT3CorewiseGeometry.riesz, locals())
@@ -551,32 +561,33 @@ class UT3CorewiseGeometry(_Sharing):
 
     def inner(
             self,
-            u: UT3CorewiseTangentSupercores,
-            v: UT3CorewiseTangentSupercores,
-            masks: Union[
-                Annotated[
-                    UT3Masks,
-                    Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
-                    Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
-                ],
-                None
-            ],  # the point's, of a stack C that S ends with; required; None: every slot is in use
-    ) -> Annotated[NDArray, Spec(shape='S')]:
+            u: Annotated[
+                UT3CorewiseTangentSupercores,
+                Spec(name='coordinates.dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+                Spec(name='shape',          value='(N[0],...,N[d-1])')
+            ],
+            v: Annotated[
+                UT3CorewiseTangentSupercores,
+                Spec(name='coordinates.dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+                Spec(name='shape',          value='(N[0],...,N[d-1])')
+            ],
+            masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The dot of two vectors, over the entries in use: :py:func:`~t3toolbox.uniform.coordinate_dot`."""
         return coordinate_dot(u, v, masks)
 
     def norm(
             self,
-            v: UT3CorewiseTangentSupercores,
-            masks: Union[
-                Annotated[
-                    UT3Masks,
-                    Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
-                    Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
-                ],
-                None
-            ],  # the point's, of a stack C that S ends with; required; None: every slot is in use
-    ) -> Annotated[NDArray, Spec(shape='S')]:
+            v: Annotated[
+                UT3CorewiseTangentSupercores,
+                Spec(name='coordinates.dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+                Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+                Spec(name='shape',          value='(N[0],...,N[d-1])')
+            ],
+            masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The norm of a vector, over the entries in use: :py:func:`~t3toolbox.uniform.coordinate_norm`."""
         return coordinate_norm(v, masks)
 
@@ -601,7 +612,7 @@ class UT3CorewiseGeometry(_Sharing):
         ],
         Annotated[
             UT3Masks,
-            Spec(properties='squashed if masks, prefix masks if masks'),
+            Spec(properties='squashed if masks, minimal ranks(N[i]) if masks, prefix masks if masks'),
             Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+K+C+(n,)',   value='mn'),
             Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+K+C+(r,)', value='mr')
         ],

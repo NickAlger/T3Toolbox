@@ -119,7 +119,7 @@ def shape_named(sizes, call):
 def masks_at_shape(masks, shape):
     """The zero T3 of mode sizes ``shape`` on the two masks, or the zero frame on the four: what ``minimal ranks(N[i])`` of masks is
     asked of. Anything else as it is: an object that has a shape."""
-    if getattr(masks[0], 'dtype', None) != bool:
+    if not isinstance(masks, (tuple, list)) or getattr(masks[0], 'dtype', None) != bool:
         return masks
     if len(masks) == 4:
         (nD, nU, rL, rR), C = (m.shape[-1] for m in masks), masks[0].shape[:-1]

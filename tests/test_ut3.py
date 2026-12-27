@@ -328,7 +328,7 @@ class TestSampling(unittest.TestCase):
         np.testing.assert_allclose(ut3.cotangent_coordinate_dot(g, v, m), np.sum(c * z), rtol=1e-7)
         for call in (lambda: ut3.tangent_probe(v, packed, m, order=order, incoming_right='open'),
                      lambda: ut3.tangent_probe_transpose(v.frame, packed, ut3.tangent_probe(v, packed, m, order=order), m, order=order, incoming_right='open')):
-            with self.assertRaisesRegex(ValueError, 'open'):
+            with self.assertRaisesRegex(TypeError, 'open right leg'):
                 call()
 
 
@@ -857,8 +857,89 @@ class TestCorewiseVectors(unittest.TestCase):
             ut3.apply(self.x, [np.ones(N) for N in SHAPE], self.m)
         with self.assertRaisesRegex(TypeError, "'masks'"):
             ut3.apply(self.x, ut3.PackedVectors.pack([np.ones(N) for N in SHAPE], N=self.x.N))
-        with self.assertRaisesRegex(ValueError, 'open'):
+        with self.assertRaisesRegex(TypeError, 'open right leg'):
             ut3.probe(self.x, ut3.PackedVectors.pack([np.ones(N) for N in SHAPE], N=self.x.N), self.m, incoming_right='open')
+
+
+def with_gaps(rng, x, masks, n=6, r=7):
+    """The same T3 at larger widths, the slots of every edge in another order, and junk at those that are not in use."""
+    x, masks = x.widened(n=n, r=r), masks.widened(n=n, r=r)
+    B, G, mn, mr = (np.array(A) for A in (*x.supercores, *masks.data))
+    k = len(x.stack_shape)
+    for i in range(x.d):
+        p = rng.permutation(n)
+        B[i], G[i], mn[i] = B[i].take(p, axis=k), G[i].take(p, axis=k + 1), mn[i][..., p]
+    for i in range(x.d + 1):
+        p = rng.permutation(r)
+        mr[i] = mr[i][..., p]
+        if i > 0:
+            G[i - 1] = G[i - 1].take(p, axis=k + 2)
+        if i < x.d:
+            G[i] = G[i].take(p, axis=k)
+    masks = ut3.UT3Masks(mn, mr)
+    used = ut3.apply_masks(ut3.UT3Supercores(np.ones_like(B), np.ones_like(G), x.shape), masks).supercores
+    return ut3.UT3Supercores(*(np.where(u != 0, A, JUNK) for A, u in zip((B, G), used)), x.shape), masks
+
+
+class TestPropertiesKept(unittest.TestCase):
+    """What a signature says of its result if the argument has a property, on arguments that have it."""
+
+    def setUp(self):
+        np.random.seed(5)
+        self.rng = np.random.default_rng(14)
+
+    def orthogonal(self, side, stack=(2,)):
+        """Of minimal ranks and orthogonal, its slots in any order."""
+        x, m, _, _ = ut3.t3svd(*random_t3(self.rng, stack=stack, legs=(2, 1)))
+        x, m = ut3.rank_adjustment_sweep(x, m)                                             # right-orthogonal
+        if side == 'left':
+            x, m = ut3.rank_adjustment_sweep(x, m, 'left_to_right')
+        x, m = with_gaps(self.rng, x, m)
+        self.assertTrue(np.all(getattr(ut3, 'is_%s_orthogonal' % side)(x, m)) and np.all(ut3.has_minimal_ranks(x, m)))
+        return x, m
+
+    def test_minimal_ranks(self):
+        x, m = self.orthogonal('left')
+        p, p_m = ut3.MANIFOLD.base_point(x, m)
+        v, w = ut3.MANIFOLD.randn(p.frame, p_m, (3,)), ut3.COREWISE.randn(x, m, (3,))
+        results = [step(x, m) for step in (ut3.down_orthogonalize_tucker_cores, ut3.up_orthogonalize_tt_cores, ut3.left_orthogonalize_tt_cores,
+                                           ut3.right_orthogonalize_tt_cores, ut3.COREWISE.base_point)]
+        results += [ut3.base_point_to_ut3(p, p_m), ut3.MANIFOLD.retract(p, 0.1 * v, p_m), ut3.COREWISE.retract(x, w, m), ut3.ones(SHAPE), (x.reverse(), m.reverse()),
+                    (x.widened(n=9), m.widened(n=9))]
+        for k, (y, y_m) in enumerate(results):
+            with self.subTest(result=k):
+                self.assertTrue(np.all(ut3.has_minimal_ranks(y, y_m)))
+        self.assertTrue(np.all(ut3.frame_has_minimal_ranks(p.frame, p_m)))
+        tied, t_m = ut3.t3svd(*ut3.randn((5, 5, 6), (2, 2, 2), (1, 2, 2, 1)))[:2]
+        geom = ut3.shared(ut3.MANIFOLD, (0, 0, 1))
+        q, q_m = geom.base_point(tied, t_m)
+        self.assertTrue(ut3.has_minimal_ranks(*geom.retract(q, 0.1 * geom.randn(q, q_m), q_m), sharing=(0, 0, 1)))
+        a = t3t.TuckerTensorTrain.randn(SHAPE, (4, 5, 4), (1, 4, 4, 1)).t3svd()[0]
+        self.assertEqual(bool(ut3.has_minimal_ranks(*ut3.from_t3(a))), a.has_minimal_ranks())
+
+    def test_orthogonality(self):
+        for side, kept in (('left', ut3.is_left_orthogonal), ('right', ut3.is_right_orthogonal)):
+            other = ut3.is_right_orthogonal if side == 'left' else ut3.is_left_orthogonal
+            x, m = self.orthogonal(side)
+            wide, wide_m = x.widened(n=9, r=8), m.widened(n=9, r=8)
+            for y, y_m in ((ut3.apply_masks(x, m), m), (wide, wide_m), (wide.narrowed(n=6, r=7), wide_m.narrowed(n=6, r=7)), (x.segment(1), m.segment(1)),
+                           (x.segment(0, 2), m.segment(0, 2))):
+                self.assertTrue(np.all(kept(y, y_m)))
+            self.assertTrue(np.all(other(x.reverse(), m.reverse())))
+            if side == 'left':                                                             # a number goes to the last core
+                for y in (2.0 * x, x / 3.0, -x, np.array([2.0, 5.0]) * x):
+                    self.assertTrue(np.all(kept(y, m)))
+
+    def test_frames_and_vectors(self):
+        v, m = orthonormal_tangent(self.rng, (2,), (3,))
+        for w, w_m in ((v.reverse(), m.reverse()), (v.segment(1), m.segment(1))):
+            self.assertTrue(np.all(ut3.frame_is_orthogonal(w.frame, w_m)))
+            self.assertEqual((type(w), w.tangent_stack_shape), (type(v), (3,)))
+        g = ut3.gauged(v, m)
+        for w in (ut3.normalized(g, m), 2.0 * g, ut3.tangent_add(g, -3.0 * g, m), g.sum_tangents()):
+            self.assertTrue(np.all(ut3.is_gauged(w, m)))
+        p, p_m = ut3.MANIFOLD.base_point(*random_t3(self.rng, stack=(2,)))
+        self.assertTrue(np.all(ut3.is_gauged(p.as_tangent(), p_m)) and np.all(ut3.frame_is_orthogonal(p.reverse().frame, p_m.reverse())))
 
 
 class TestRefusals(unittest.TestCase):

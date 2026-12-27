@@ -24,7 +24,7 @@ from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.sampling.sampling_variables import BoundaryMessage, uniform_index
 from t3toolbox.uniform.tucker_tensor_train import UT3Supercores, _given, _masked
-from t3toolbox.uniform_tucker_tensor_train import PackedVectors, UT3Masks, _require_right_leg_closed, _sample_notes
+from t3toolbox.uniform_tucker_tensor_train import PackedVectors, UT3Masks, _NO_OPEN_RIGHT_LEG, _sample_notes
 
 if common.jax_available:
     import jax
@@ -80,13 +80,13 @@ class _CorewiseCoordinates(common.ExplicitEquality):
     def _like(self, coordinates):
         return type(self)(tuple(coordinates), self.shape)
 
-    def to_jax(self):
+    def to_jax(self) -> '_CorewiseCoordinates':  # of this class
         return self._like(common.to_jax(A) for A in self.coordinates)
 
-    def to_numpy(self):
+    def to_numpy(self) -> '_CorewiseCoordinates':  # of this class
         return self._like(common.to_numpy(A) for A in self.coordinates)
 
-    def copy(self):
+    def copy(self) -> '_CorewiseCoordinates':  # of this class
         return self._like(A.copy() for A in self.coordinates)
 
     @classmethod
@@ -94,7 +94,7 @@ class _CorewiseCoordinates(common.ExplicitEquality):
             cls,
             x:      UT3Supercores,                                 # the point
             stack:  Annotated[Sequence[int], Spec(value='K')] = (),  # of the vectors, in front of the point's
-    ):  # of this class
+    ) -> '_CorewiseCoordinates':  # of this class
         """Zeros in the layout of ``x``."""
         xnp, _, _ = common.get_backend(True, x.contains_jax)
         return cls(tuple(xnp.zeros(A.shape[:1] + tuple(stack) + A.shape[1:], dtype=A.dtype) for A in x.supercores), x.shape)
@@ -108,16 +108,22 @@ class _CorewiseCoordinates(common.ExplicitEquality):
             raise ValueError('v %s w: the two have different layouts, %s and %s' % ((op,) + tuple(shapes)))
         return self._like(combine(self.coordinates, other.coordinates))
 
-    def __add__(self, other):
+    def __add__(
+            self,
+            other: '_CorewiseCoordinates',  # of this class
+    ) -> '_CorewiseCoordinates':  # of this class
         return self._combined(other, corewise.corewise_add, '+')
 
-    def __sub__(self, other):
+    def __sub__(
+            self,
+            other: '_CorewiseCoordinates',  # of this class
+    ) -> '_CorewiseCoordinates':  # of this class
         return self._combined(other, corewise.corewise_sub, '-')
 
     def __mul__(
             self,
             s: Annotated[Union[float, NDArray], Spec(shape='()')],
-    ):  # of this class
+    ) -> '_CorewiseCoordinates':  # of this class
         if not (np.isscalar(s) or common.is_ndarray(s)) or np.ndim(s) != 0:
             raise TypeError('%s times a number; got %s of shape %s' % (type(self).__name__, type(s).__name__, getattr(s, 'shape', None)))
         return self._like(corewise.corewise_scale(self.coordinates, s))
@@ -128,10 +134,10 @@ class _CorewiseCoordinates(common.ExplicitEquality):
     def __truediv__(
             self,
             s: Annotated[Union[float, NDArray], Spec(shape='()')],
-    ):  # of this class
+    ) -> '_CorewiseCoordinates':  # of this class
         return self * (1.0 / s)
 
-    def __neg__(self):
+    def __neg__(self) -> '_CorewiseCoordinates':  # of this class
         return self * (-1.0)
 
 
@@ -172,33 +178,34 @@ def _dot(u, v, masks) -> Annotated[NDArray, Spec(shape='S')]:
 
 
 def coordinate_dot(
-        u: UT3CorewiseTangentSupercores,
-        v: UT3CorewiseTangentSupercores,
-        masks: Union[
-            Annotated[
-                UT3Masks,
-                Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
-                Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
-            ],
-            None
-        ],  # the point's, of a stack C that S ends with; required; None: every slot is in use
-) -> Annotated[NDArray, Spec(shape='S')]:
+        u: Annotated[
+            UT3CorewiseTangentSupercores,
+            Spec(name='coordinates.dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+            Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+            Spec(name='shape',          value='(N[0],...,N[d-1])')
+        ],
+        v: Annotated[
+            UT3CorewiseTangentSupercores,
+            Spec(name='coordinates.dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+            Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+            Spec(name='shape',          value='(N[0],...,N[d-1])')
+        ],
+        masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
+) -> Annotated[NDArray, Spec(shape='K+C')]:
     """The dot of two vectors of the core space, over the entries in use: the metric of the core space."""
     match_types(coordinate_dot, locals())
     return _dot(u, v, masks)
 
 
 def coordinate_norm(
-        v: UT3CorewiseTangentSupercores,
-        masks: Union[
-            Annotated[
-                UT3Masks,
-                Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
-                Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
-            ],
-            None
-        ],  # the point's, of a stack C that S ends with; required; None: every slot is in use
-) -> Annotated[NDArray, Spec(shape='S')]:
+        v: Annotated[
+            UT3CorewiseTangentSupercores,
+            Spec(name='coordinates.dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+            Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+            Spec(name='shape',          value='(N[0],...,N[d-1])')
+        ],
+        masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
+) -> Annotated[NDArray, Spec(shape='K+C')]:
     """The norm of a vector of the core space, over the entries in use."""
     match_types(coordinate_norm, locals())
     xnp, _, _ = common.get_backend(True, v.contains_jax)
@@ -206,17 +213,20 @@ def coordinate_norm(
 
 
 def pair(
-        g: UT3CorewiseCotangentSupercores,
-        v: UT3CorewiseTangentSupercores,
-        masks: Union[
-            Annotated[
-                UT3Masks,
-                Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(n,)',   value='mn'),
-                Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(r,)', value='mr')
-            ],
-            None
-        ],  # the point's, of a stack C that S ends with; required; None: every slot is in use
-) -> Annotated[NDArray, Spec(shape='S')]:
+        g: Annotated[
+            UT3CorewiseCotangentSupercores,
+            Spec(name='coordinates.dB', space='X*', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+            Spec(name='coordinates.dG', space='X*', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+            Spec(name='shape',          value='(N[0],...,N[d-1])')
+        ],
+        v: Annotated[
+            UT3CorewiseTangentSupercores,
+            Spec(name='coordinates.dB', space='X', shape='(d,)+K+C+(n, N)',    real='(mn[i], N[i])'),
+            Spec(name='coordinates.dG', space='X', shape='(d,)+K+C+(r, n, r)', real='(mr[i], mn[i], mr[i+1])'),
+            Spec(name='shape',          value='(N[0],...,N[d-1])')
+        ],
+        masks: Union[UT3Masks, None],  # the point's; required; None: every slot is in use
+) -> Annotated[NDArray, Spec(shape='K+C')]:
     """The covector ``g`` applied to the vector ``v``."""
     match_types(pair, locals())
     return _dot(g, v, masks)
@@ -404,8 +414,8 @@ def probe_corewise_tangent(
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
-        ] = 'ones',  # reads of a message: plain, dot
+            Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain, dot; not 'open': a PackedVectors has no place for an open right leg, a limitation
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[
@@ -415,8 +425,7 @@ def probe_corewise_tangent(
 ]:
     """The derivative ``J v`` of :py:func:`probe` as the cores of ``x`` move along ``v``: the same values of the tensor
     :py:func:`pushforward`, without forming it."""
-    match_types(probe_corewise_tangent, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_tangent')}, notes=_sample_notes(x.shape, x.N, order, ww=ww))
-    _require_right_leg_closed(incoming_right, 'ut3.probe_corewise_tangent')
+    match_types(probe_corewise_tangent, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_tangent')}, notes={**_sample_notes(x.shape, x.N, order, ww=ww), 'incoming_right': _NO_OPEN_RIGHT_LEG})
     z = ut3_sampling.ut3_probe_corewise_tangent(
         _masked(x, masks), ww.array, _masked_at(x, v, masks),
         order=order, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -522,8 +531,8 @@ def probe_corewise_transpose(
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, tilde
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
-        ] = 'ones',  # reads of a message: plain, tilde
+            Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain, tilde; not 'open': a PackedVectors has no place for an open right leg, a limitation
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[
@@ -534,8 +543,7 @@ def probe_corewise_transpose(
 ]:
     """The transpose of the derivative of :py:func:`probe`: the covector ``v -> <c, J v>`` of the core space, the gradient of ``<c, probe(x)>`` in
     the cores. ``c`` is a value of :py:func:`probe`, with a stack ``K`` if there are several. ``sum_over_samples=False`` gives a covector for each sample."""
-    match_types(probe_corewise_transpose, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_transpose')}, notes=_sample_notes(x.shape, x.N, order, ww=ww, c=c))
-    _require_right_leg_closed(incoming_right, 'ut3.probe_corewise_transpose')
+    match_types(probe_corewise_transpose, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_transpose')}, notes={**_sample_notes(x.shape, x.N, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
     z = ut3_sampling.ut3_probe_corewise_transpose(
         _masked(x, masks), ww.array, c.array,
         order=order, sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)
@@ -648,8 +656,8 @@ def probe_corewise_hessian(
             Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
         ] = 'ones',  # reads of a message: plain, dot, tilde, tilde_dot
         incoming_right: Union[
-            Literal['open', 'ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
-        ] = 'ones',  # reads of a message: plain, dot, tilde, tilde_dot
+            Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | W+C+(r,)')], BoundaryMessage
+        ] = 'ones',  # reads of a message: plain, dot, tilde, tilde_dot; not 'open': a PackedVectors has no place for an open right leg, a limitation
 
         compiled: bool = True,  # the call on jax arrays as one program, or operation by operation; elsewhere no change
 ) -> Annotated[
@@ -660,8 +668,7 @@ def probe_corewise_hessian(
 ]:
     """The Hessian of ``<c, probe(x)>`` in the cores of ``x``, applied to ``v``: a covector of the core space. At ``c = M r``, with ``r`` a residual, it is
     the term that the exact Hessian of a least squares fit adds to Gauss-Newton."""
-    match_types(probe_corewise_hessian, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_hessian')}, notes=_sample_notes(x.shape, x.N, order, ww=ww, c=c))
-    _require_right_leg_closed(incoming_right, 'ut3.probe_corewise_hessian')
+    match_types(probe_corewise_hessian, locals(), given={'F': packing._box(order, 'ut3.probe_corewise_hessian')}, notes={**_sample_notes(x.shape, x.N, order, ww=ww, c=c), 'incoming_right': _NO_OPEN_RIGHT_LEG})
     z = ut3_sampling.ut3_probe_corewise_hessian(
         _masked(x, masks), ww.array, c.array, _masked_at(x, v, masks),
         order=order, sum_over_samples=sum_over_samples, incoming_left=incoming_left, incoming_right=incoming_right, compiled=compiled)

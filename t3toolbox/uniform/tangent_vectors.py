@@ -68,10 +68,10 @@ class UT3FrameSupercores(common.ExplicitEquality):
 
     @property
     def supercores(self) -> Tuple[
-        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)')],
-        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)')],
-        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)')],
-        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)')],
+        Annotated[NDArray, Spec(name='down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])')],
     ]:
         """The four arrays, ``(down, up, left, right)``, as the backend's functions take them."""
         return self.down_tucker_supercore, self.up_tt_supercore, self.left_tt_supercore, self.right_tt_supercore
@@ -127,6 +127,7 @@ class UT3FrameSupercores(common.ExplicitEquality):
     # ---- the masks have the same method
     def reverse(self) -> Annotated[
         'UT3FrameSupercores',
+        Spec(properties='orthonormal frame if self'),
         Spec(name='down_tucker_supercore', shape='(d,)+C+(mD, M)',  real='(mmD[i], M[i])'),
         Spec(name='up_tt_supercore',       shape='(d,)+C+(sL, mU, sR)', real='(msL[i], mmU[i], msR[i+1])'),
         Spec(name='left_tt_supercore',     shape='(d,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
@@ -143,6 +144,7 @@ class UT3FrameSupercores(common.ExplicitEquality):
             stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
     ) -> Annotated[
         'UT3FrameSupercores',
+        Spec(properties='orthonormal frame if self'),
         Spec(name='down_tucker_supercore', shape='(e,)+C+(mD, M)',  real='(mmD[i], M[i])'),
         Spec(name='up_tt_supercore',       shape='(e,)+C+(sL, mU, sR)', real='(msL[i], mmU[i], msR[i+1])'),
         Spec(name='left_tt_supercore',     shape='(e,)+C+(sL, mD, sL)', real='(msL[i], mmD[i], msL[i+1])'),
@@ -217,34 +219,20 @@ class _AtFrame(common.ExplicitEquality):
     def contains_jax(self) -> bool:
         return common.tree_contains_jax((self.frame.supercores, self._pair))
 
-    def to_jax(self):
+    def to_jax(self) -> '_AtFrame':  # of this class
         return type(self)(self.frame.to_jax(), tuple(common.to_jax(A) for A in self._pair))
 
-    def to_numpy(self):
+    def to_numpy(self) -> '_AtFrame':  # of this class
         return type(self)(self.frame.to_numpy(), tuple(common.to_numpy(A) for A in self._pair))
 
-    def copy(self):
+    def copy(self) -> '_AtFrame':  # of this class
         return type(self)(self.frame.copy(), tuple(A.copy() for A in self._pair))
-
-    # ---- the masks have the same method
-    def reverse(self):
-        """At the reversed frame, :py:meth:`UT3FrameSupercores.reverse`. The masks: :py:meth:`UT3FrameMasks.reverse`."""
-        return type(self)(self.frame.reverse(), ufv_operations.ufv_coordinates_reverse(self._pair))
-
-    def segment(
-            self,
-            start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
-            stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
-    ):
-        """The piece at the sites ``start, ..., stop - 1``, at the frame's piece. The masks: :py:meth:`UT3FrameMasks.segment`."""
-        frame, pair = utv_operations.utv_segment(self.frame.supercores, self._pair, start, stop)
-        return type(self)(UT3FrameSupercores(*frame, self.shape[start:stop]), pair)
 
     @classmethod
     def concatenate(
             cls,
             pieces: Sequence,  # of this class, in order, with one stack
-    ):
+    ) -> '_AtFrame':  # of this class, at the largest widths of the pieces
         """The pieces joined end to end, at their largest widths; the inverse of :py:meth:`segment`. A join does not keep the gauge. The masks:
         :py:meth:`UT3FrameMasks.concatenate`."""
         pieces = [cls._of_this_class(v, 'concatenate') for v in pieces]
@@ -260,7 +248,7 @@ class _AtFrame(common.ExplicitEquality):
     def stack(
             cls,
             tree,  # a nested tuple of objects of this class, of one shape, one N, nD, nU, rL, rR and one K
-    ):
+    ) -> '_AtFrame':  # of this class
         """The inverse of :py:meth:`unstack`. The masks: :py:meth:`UT3FrameMasks.stack`; the ranks may differ from element to element."""
         shape = _one_layout(tree, cls.__name__ + '.stack', lambda v: cls._of_this_class(v, 'stack').frame)
         frame, pair = utv_operations.utv_stack_frame_stack(stacking.apply_func_to_leaf_subtrees(tree, lambda v: (v.frame.supercores, v._pair), None))
@@ -273,8 +261,15 @@ class _AtFrame(common.ExplicitEquality):
         return v
 
 
+@dataclass(frozen=True, eq=False, repr=False)
 class _Coordinates(_AtFrame):
     """What a vector and a covector share: a stack ``K`` of them at one frame, and the operations of a vector space that need no masks. Not public."""
+    frame: UT3FrameSupercores
+    coordinates: Tuple[
+        Annotated[NDArray, Spec(name='V', shape='(d,)+K+C+(nU, N)',      real='(mnU[i], N[i])')],
+        Annotated[NDArray, Spec(name='H', shape='(d,)+K+C+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')],
+    ]
+
     _sum = None  # the name of the function that adds two
 
     def __repr__(self) -> str:
@@ -288,9 +283,9 @@ class _Coordinates(_AtFrame):
     @classmethod
     def zeros(
             cls,
-            frame:  UT3FrameSupercores,
+            frame:  Annotated[UT3FrameSupercores, Spec(frame='F')],
             stack:  Annotated[Sequence[int], Spec(value='K')] = (),
-    ):
+    ) -> Annotated['_Coordinates', Spec(frame='F')]:  # of this class
         """Zeros in the slots of ``frame``."""
         xnp, _, _ = common.get_backend(True, frame.contains_jax)
         full = (frame.d,) + tuple(stack) + frame.stack_shape
@@ -298,9 +293,9 @@ class _Coordinates(_AtFrame):
 
     # ---- the frame and the masks stay the same
     def __mul__(
-            self,
-            s: Annotated[Union[float, NDArray], Spec(shape='()')],
-    ):
+            self:  Annotated['_Coordinates', Spec(frame='F')],
+            s:     Annotated[Union[float, NDArray], Spec(shape='()')],
+    ) -> Annotated['_Coordinates', Spec(frame='F')]:  # of this class
         """Times a number, the same one for all of a stack."""
         if not (np.isscalar(s) or common.is_ndarray(s)) or np.ndim(s) != 0:
             raise TypeError('%s times a number; got %s of shape %s' % (type(self).__name__, type(s).__name__, getattr(s, 'shape', None)))
@@ -310,25 +305,37 @@ class _Coordinates(_AtFrame):
     __array_ufunc__ = None  # an array on the left, s * v, defers to __rmul__ and is not broadcast by numpy
 
     def __truediv__(
-            self,
-            s: Annotated[Union[float, NDArray], Spec(shape='()')],
-    ):
+            self:  Annotated['_Coordinates', Spec(frame='F')],
+            s:     Annotated[Union[float, NDArray], Spec(shape='()')],
+    ) -> Annotated['_Coordinates', Spec(frame='F')]:  # of this class
         """Times ``1/s``."""
         return self * (1.0 / s)
 
-    def __neg__(self):
+    def __neg__(
+            self: Annotated['_Coordinates', Spec(frame='F')],
+    ) -> Annotated['_Coordinates', Spec(frame='F')]:  # of this class
         return self * (-1.0)
 
-    def _refuse_sum(self, other) -> NoReturn:
+    def _refuse_sum(self, other: object) -> NoReturn:
         raise TypeError('The sum of two is ut3.%s(u, v, masks), and the difference ut3.%s(u, -v, masks): they must be at one frame, and the masks say which slots '
                         'of the two frames are to be equal.' % (self._sum, self._sum))
 
     __add__ = __radd__ = __sub__ = __rsub__ = _refuse_sum
 
     def sum_tangents(
-            self,
-            axis: Union[None, int, Sequence[int]] = None,  # one or several of the axes of K; None: all
-    ):
+            self:  Annotated['_Coordinates', Spec(frame='F')],
+            axis:  Union[None, int, Sequence[int]] = None,  # one or several of the axes of K; None: all
+    ) -> Annotated[
+        '_Coordinates',
+        Spec(frame='F'),
+        Spec(name='frame.down_tucker_supercore', shape='(d,)+C+(nD, N)',      real='(mnD[i], N[i])'),
+        Spec(name='frame.up_tt_supercore',       shape='(d,)+C+(rL, nU, rR)', real='(mrL[i], mnU[i], mrR[i+1])'),
+        Spec(name='frame.left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)', real='(mrL[i], mnD[i], mrL[i+1])'),
+        Spec(name='frame.right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)', real='(mrR[i], mnD[i], mrR[i+1])'),
+        Spec(name='frame.shape',                 value='(N[0],...,N[d-1])'),
+        Spec(name='coordinates.V',               shape='(d,)+T+(nU, N)',      real='(mnU[i], N[i])'),
+        Spec(name='coordinates.H',               shape='(d,)+T+(rL, nD, rR)', real='(mrL[i], mnD[i], mrR[i+1])')
+    ]:  # of this class; T is K+C without the axes summed
         """The sum over the stack ``K``, or over some of its axes."""
         return type(self)(self.frame, utv_operations.utv_sum_tangent_stack(self.coordinates, len(self.tangent_stack_shape), axis))
 
@@ -336,6 +343,40 @@ class _Coordinates(_AtFrame):
         """The elements of the stack ``K``, in a nested tuple of its shape, all at the one frame. :py:func:`stack_tangents` is the inverse."""
         return _map_leaves(lambda pair: type(self)(self.frame, pair), utv_operations.utv_unstack_tangent_stack(self.frame.supercores, self.coordinates),
                            len(self.tangent_stack_shape))
+
+    # ---- the masks have the same method
+    def reverse(self) -> Annotated[
+        '_Coordinates',
+        Spec(properties='orthonormal frame if self'),
+        Spec(name='frame.down_tucker_supercore', shape='(d,)+C+(mD, M)',        real='(mmD[i], M[i])'),
+        Spec(name='frame.up_tt_supercore',       shape='(d,)+C+(sL, mU, sR)',   real='(msL[i], mmU[i], msR[i+1])'),
+        Spec(name='frame.left_tt_supercore',     shape='(d,)+C+(sL, mD, sL)',   real='(msL[i], mmD[i], msL[i+1])'),
+        Spec(name='frame.right_tt_supercore',    shape='(d,)+C+(sR, mD, sR)',   real='(msR[i], mmD[i], msR[i+1])'),
+        Spec(name='frame.shape',                 value='(M[0],...,M[d-1])'),
+        Spec(name='coordinates.V',               shape='(d,)+K+C+(mU, M)',        real='(mmU[i], M[i])'),
+        Spec(name='coordinates.H',               shape='(d,)+K+C+(sL, mD, sR)',   real='(msL[i], mmD[i], msR[i+1])')
+    ]:  # of this class; M[i] = N[d-1-i], mD = nD, mU = nU, sL = rR, sR = rL
+        """At the reversed frame, :py:meth:`UT3FrameSupercores.reverse`. The masks: :py:meth:`UT3FrameMasks.reverse`."""
+        return type(self)(self.frame.reverse(), ufv_operations.ufv_coordinates_reverse(self._pair))
+
+    def segment(
+            self,
+            start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
+            stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+    ) -> Annotated[
+        '_Coordinates',
+        Spec(properties='orthonormal frame if self'),
+        Spec(name='frame.down_tucker_supercore', shape='(e,)+C+(mD, M)',        real='(mmD[i], M[i])'),
+        Spec(name='frame.up_tt_supercore',       shape='(e,)+C+(sL, mU, sR)',   real='(msL[i], mmU[i], msR[i+1])'),
+        Spec(name='frame.left_tt_supercore',     shape='(e,)+C+(sL, mD, sL)',   real='(msL[i], mmD[i], msL[i+1])'),
+        Spec(name='frame.right_tt_supercore',    shape='(e,)+C+(sR, mD, sR)',   real='(msR[i], mmD[i], msR[i+1])'),
+        Spec(name='frame.shape',                 len='e'),
+        Spec(name='coordinates.V',               shape='(e,)+K+C+(mU, M)',        real='(mmU[i], M[i])'),
+        Spec(name='coordinates.H',               shape='(e,)+K+C+(sL, mD, sR)',   real='(msL[i], mmD[i], msR[i+1])')
+    ]:  # of this class; e = stop - start; M[i] = N[start+i]; the widths stay
+        """The piece at the sites ``start, ..., stop - 1``, at the frame's piece. The masks: :py:meth:`UT3FrameMasks.segment`."""
+        frame, pair = utv_operations.utv_segment(self.frame.supercores, self._pair, start, stop)
+        return type(self)(UT3FrameSupercores(*frame, self.shape[start:stop]), pair)
 
 
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
@@ -359,9 +400,43 @@ class UT3BasePointSupercores(_AtFrame):
     def __repr__(self) -> str:
         return 'UT3BasePointSupercores(%r)' % (self.frame,)
 
+    # ---- the masks have the same method
+    def reverse(self) -> Annotated[
+        'UT3BasePointSupercores',
+        Spec(properties='orthonormal frame if self'),
+        Spec(name='frame.down_tucker_supercore', shape='(d,)+C+(mD, M)',        real='(mmD[i], M[i])'),
+        Spec(name='frame.up_tt_supercore',       shape='(d,)+C+(sL, mU, sR)',   real='(msL[i], mmU[i], msR[i+1])'),
+        Spec(name='frame.left_tt_supercore',     shape='(d,)+C+(sL, mD, sL)',   real='(msL[i], mmD[i], msL[i+1])'),
+        Spec(name='frame.right_tt_supercore',    shape='(d,)+C+(sR, mD, sR)',   real='(msR[i], mmD[i], msR[i+1])'),
+        Spec(name='frame.shape',                 value='(M[0],...,M[d-1])'),
+        Spec(name='centers.Vc',                  shape='(d,)+C+(mU, M)',        real='(mmU[i], M[i])'),
+        Spec(name='centers.Hc',                  shape='(d,)+C+(sL, mD, sR)',   real='(msL[i], mmD[i], msR[i+1])')
+    ]:  # M[i] = N[d-1-i], mD = nD, mU = nU, sL = rR, sR = rL
+        """At the reversed frame, :py:meth:`UT3FrameSupercores.reverse`. The masks: :py:meth:`UT3FrameMasks.reverse`."""
+        return type(self)(self.frame.reverse(), ufv_operations.ufv_coordinates_reverse(self._pair))
+
+    def segment(
+            self,
+            start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
+            stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+    ) -> Annotated[
+        'UT3BasePointSupercores',
+        Spec(properties='orthonormal frame if self'),
+        Spec(name='frame.down_tucker_supercore', shape='(e,)+C+(mD, M)',        real='(mmD[i], M[i])'),
+        Spec(name='frame.up_tt_supercore',       shape='(e,)+C+(sL, mU, sR)',   real='(msL[i], mmU[i], msR[i+1])'),
+        Spec(name='frame.left_tt_supercore',     shape='(e,)+C+(sL, mD, sL)',   real='(msL[i], mmD[i], msL[i+1])'),
+        Spec(name='frame.right_tt_supercore',    shape='(e,)+C+(sR, mD, sR)',   real='(msR[i], mmD[i], msR[i+1])'),
+        Spec(name='frame.shape',                 len='e'),
+        Spec(name='centers.Vc',                  shape='(e,)+C+(mU, M)',        real='(mmU[i], M[i])'),
+        Spec(name='centers.Hc',                  shape='(e,)+C+(sL, mD, sR)',   real='(msL[i], mmD[i], msR[i+1])')
+    ]:  # e = stop - start; M[i] = N[start+i]; the widths stay
+        """The piece at the sites ``start, ..., stop - 1``, at the frame's piece. The masks: :py:meth:`UT3FrameMasks.segment`."""
+        frame, pair = utv_operations.utv_segment(self.frame.supercores, self._pair, start, stop)
+        return type(self)(UT3FrameSupercores(*frame, self.shape[start:stop]), pair)
+
     def as_tangent(
             self: Annotated['UT3BasePointSupercores', Spec(frame='F')],
-    ) -> Annotated['UT3TangentSupercores', Spec(frame='F')]:
+    ) -> Annotated['UT3TangentSupercores', Spec(frame='F', properties='gauged')]:
         """The point as a tangent vector at its own frame, gauged: ``Hc[d-1]`` in the last slot, zeros in the others. With ``v`` a tangent vector there,
         ``ut3.tangent_add(p.as_tangent(), v, masks)`` has the tensor ``x + v``."""
         return UT3TangentSupercores(self.frame, ufv_operations.ufv_point_coordinates(self.centers))
@@ -559,7 +634,7 @@ def orthogonal_representations(
         x:      Annotated[UT3Supercores, Spec(point='X', properties='orthogonal(tt[d-1]) if already_left_orthogonal')],
         masks:  Union[UT3Masks, None],           # x's; required; None: every slot is in use
 
-        already_left_orthogonal:  bool = False,  # x is left-orthogonal already, as t3svd returns it: skip that sweep
+        already_left_orthogonal:  bool = False,  # x's TT cores are left-orthogonal and its Tucker cores orthonormal, as t3svd returns it
 ) -> Tuple[
     Annotated[UT3BasePointSupercores, Spec(point='X', properties='orthonormal frame')],
     Annotated[UT3FrameMasks, Spec(properties='prefix masks, squashed if masks')],
@@ -596,9 +671,9 @@ def t3svd_orthogonal_representations(
 ) -> Tuple[
     Annotated[UT3BasePointSupercores, Spec(properties='orthonormal frame')],
     Annotated[UT3FrameMasks, Spec(properties='prefix masks, squashed if masks')],
-    Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(n,)')],
-    Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(r,)')],
-]:  # the singular values as t3svd returns them, in the slots of its masks
+    Annotated[NDArray, Spec(name='ss_tucker', shape='(d,)+C+(n,)',   real='(mm[i],)')],
+    Annotated[NDArray, Spec(name='ss_tt',     shape='(d+1,)+C+(r,)', real='(mq[i],)')],
+]:  # the singular values as t3svd returns them; mm, mq the masks of its T3
     """The T3-SVD of ``x``, truncated as :py:func:`~t3toolbox.uniform.t3svd` is asked to, with an orthonormal frame at it whose Tucker basis is the singular one; the masks of the
     frame; and the singular values of the Tucker edges and of the bonds."""
     match_types(t3svd_orthogonal_representations, locals())
@@ -635,7 +710,7 @@ def base_point_to_ut3(
     ],
     Annotated[
         UT3Masks,
-        Spec(properties='squashed if masks, prefix masks if masks'),
+        Spec(properties='squashed if masks, minimal ranks(N[i]) if masks, prefix masks if masks'),
         Spec(name='tucker_edge_mask', tags='HOST bool', shape='(d,)+C+(nD,)',  value='mnD'),
         Spec(name='tt_edge_mask',     tags='HOST bool', shape='(d+1,)+C+(q,)', value='mq')
     ],
@@ -876,8 +951,8 @@ def tangent_squash_tails(
         Spec(name='frame.left_tt_supercore',     shape='(d,)+C+(rL, nD, rL)',    real='(msL[i], mnD[i], msL[i+1])'),
         Spec(name='frame.right_tt_supercore',    shape='(d,)+C+(rR, nD, rR)',    real='(msR[i], mnD[i], msR[i+1])'),
         Spec(name='frame.shape',                 value='(N[0],...,N[d-1])'),
-        Spec(name='coordinates.V',               shape='(d,)+K+C+(nU, N)',       real='(mnU[i], N[i])'),
-        Spec(name='coordinates.H',               shape='(d,)+K+C+(rL, nD, rR)',  real='(msL[i], mnD[i], msR[i+1])')
+        Spec(name='coordinates.V',               space='X', shape='(d,)+K+C+(nU, N)',       real='(mnU[i], N[i])'),
+        Spec(name='coordinates.H',               space='X', shape='(d,)+K+C+(rL, nD, rR)',  real='(msL[i], mnD[i], msR[i+1])')
     ],
     Annotated[
         UT3FrameMasks,
@@ -1091,7 +1166,7 @@ def tangent_coordinate_norm(
 def normalized(
         v:      Annotated[UT3TangentSupercores, Spec(frame='F', properties='orthonormal frame')],
         masks:  Union[UT3FrameMasks, None],  # the frame's; required; None: every slot is in use
-) -> Annotated[UT3TangentSupercores, Spec(frame='F')]:
+) -> Annotated[UT3TangentSupercores, Spec(frame='F', properties='gauged if v')]:
     """Each vector divided by the norm of its tensor. The coordinates are gauged if those of ``v`` are."""
     match_types(normalized, locals())
     safety.check_numerical_properties(normalized, locals())
